@@ -4,6 +4,7 @@ public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetCoreCounted.addresses_Address
 public import FictionetLayerIpCounted.mask4
 public import FictionetLayerIpCounted.routes_lookup4_loop
+public import FictionetLayerIpCounted.v4_broadcast_of
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -112,7 +113,7 @@ def Host.next_hop4_for_at
   else
     if ((self.redirect4_set && (self.redirect4_src = source)) &&
       (self.redirect4_dst = destination)) && (self.redirect4_tos = tos)
-    then _root_.Counted.C.pure (some self.redirect4_gw)
+    then Host.gateway4_hop memoryMemoryInst self self.redirect4_gw
     else
       if self.routes4_len > 0#usize
       then
@@ -124,12 +125,12 @@ def Host.next_hop4_for_at
         | none =>
           if self.config.gateway4 = 0#u32
           then _root_.Counted.C.pure none
-          else _root_.Counted.C.pure (some self.config.gateway4)
-        | some _ => _root_.Counted.C.pure o
+          else Host.gateway4_hop memoryMemoryInst self self.config.gateway4
+        | some gw => Host.gateway4_hop memoryMemoryInst self gw
       else
         if self.config.gateway4 = 0#u32
         then _root_.Counted.C.pure none
-        else _root_.Counted.C.pure (some self.config.gateway4)
+        else Host.gateway4_hop memoryMemoryInst self self.config.gateway4
 
 def Host.next_hop4_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -329,6 +330,7 @@ theorem Host.next_hop4_for_at.up
   (destination : Std.U32) (tos : Std.U8) (now : Std.U64)  :
     Up (fictionet_layer_ip.Host.next_hop4_for_at memoryMemoryInst self source destination tos now) (Host.next_hop4_for_at memoryMemoryInst self source destination tos now) := by
   have := @fictionet_layer_ip.Counted.Host.is_direct4.up
+  have := @fictionet_layer_ip.Counted.Host.gateway4_hop.up
   have := @fictionet_layer_ip.Counted.routes.lookup4.up
   unfold fictionet_layer_ip.Host.next_hop4_for_at Host.next_hop4_for_at
   count_walk
@@ -348,6 +350,7 @@ theorem Host.next_hop4_for_at.down
   (destination : Std.U32) (tos : Std.U8) (now : Std.U64)  :
     Down (fictionet_layer_ip.Host.next_hop4_for_at memoryMemoryInst self source destination tos now) (Host.next_hop4_for_at memoryMemoryInst self source destination tos now) := by
   have := @fictionet_layer_ip.Counted.Host.is_direct4.down
+  have := @fictionet_layer_ip.Counted.Host.gateway4_hop.down
   have := @fictionet_layer_ip.Counted.routes.lookup4.down
   unfold fictionet_layer_ip.Host.next_hop4_for_at Host.next_hop4_for_at
   count_walk

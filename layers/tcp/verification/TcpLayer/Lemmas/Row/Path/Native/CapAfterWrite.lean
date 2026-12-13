@@ -80,30 +80,24 @@ the log's limit), given the learned path stays above the option floor
 theorem RowPathCong.of_write {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {room : Nat} (h : RowPathCong deviceMtu row inc)
     (w : PathMtuWrite row row' room (rowIpHeader row) (rowOptions row)) (hroom : room < 2 ^ 32)
-    (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 27 < row'.send_cold.path_mss.val)
+    (floor : HasFourTuple row'.state → 27 < row'.send_cold.path_mss.val)
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       cfgPath deviceMtu rb key (rowIpVersion row) inc'.proto =
         min (cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
           (flooredLimit (room - rowIpHeader row))) :
     RowPathCong deviceMtu row' inc' := by
-  obtain ⟨pmss, smss, cmss, owes, hp, -, hc, -, -, -, -, -, _, shape⟩ := w
+  obtain ⟨pmss, smss, cmss, owes, hp, hs, hc, -, -, -, -, -, _, shape⟩ := w
   have hst : row'.state = row.state := by rw [shape]
   have hen : row'.ends.network = row.ends.network := by rw [shape]
   have hag : row'.agreed.stamps = row.agreed.stamps := by rw [shape]
   have hpm : row'.send_cold.path_mss = pmss := by rw [shape]
   have hcm : row'.congestion.mss = cmss := by rw [shape]
+  have hsm : row'.agreed.send_mss = smss := by rw [shape]
   have hip : rowIpHeader row ≤ 40 := by unfold rowIpHeader; split <;> decide
-  have core : HasFourTuple row'.state → row'.state ≠ .TimeWait → RowPathCong deviceMtu row' inc' := by
-    intro four live
-    have fl := floor four live
-    rw [hpm, hp] at fl
-    exact h.of_cut (max (room - rowIpHeader row - 20) 512) (by omega) (RowPathCong.same_state hst)
-      hen hag (by rw [hpm, hp]) (by rw [hcm, hc]) floor (fun rb key => by
-        rw [pl rb key]; unfold fixedHeaderLen flooredLimit minPathMtu4; congr 1; omega)
-  exact {
-    path_sync := fun four live => (core four live).path_sync four live
-    mss_path := fun four live => (core four live).mss_path four live
-    path_floor := floor }
+  exact h.of_cut (max (room - rowIpHeader row - 20) 512) (by omega) (RowPathCong.same_state hst)
+    hen hag (by rw [hpm, hp]) (by rw [hcm, hc]) (by rw [hsm, hs]) floor (fun rb key => by
+      rw [pl rb key]; unfold fixedHeaderLen flooredLimit minPathMtu4; congr 1; omega)
+    (fun s => hst ▸ s) (RowPathCong.tw_same hst)
 
 /-- The native path MTU run on a live row, for the ICMP dispatcher: either
 the row is unchanged, or it is the write for a report `reported` (the MTU
@@ -116,7 +110,7 @@ theorem path_mtu_row_path {Bf Rn : Type}
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row')
-    (h : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
+    (h : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state) :
     row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
       rowIpHeader row + 20 + rowOptions row < reported.val ∧
       PathMtuWrite row row' reported.val (rowIpHeader row) (rowOptions row) ∧
@@ -126,7 +120,7 @@ theorem path_mtu_row_path {Bf Rn : Type}
             (flooredLimit (reported.val - rowIpHeader row))) →
         RowPathCong deviceMtu row' inc' := by
   have fl1 := path_mtu_preserves_floor bR bM eR eM mtu quoted_total_len quoted_ihl_bytes run
-    (h.path_floor four live)
+    (h.path_floor four)
   obtain ⟨after, run', outcome⟩ :=
     path_mtu_exact_spec_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
   rw [run] at run'
@@ -144,7 +138,7 @@ theorem path_mtu_row_path {Bf Rn : Type}
         cases hn : row.ends.network <;> simp only [hn] at atFloor ⊢ <;> omega
       omega
     refine Or.inr ⟨reported, chosen, big, w', fun inc' pl => ?_⟩
-    exact RowPathCong.of_write h w' (by scalar_tac) (fun _ _ => fl1) pl
+    exact RowPathCong.of_write h w' (by scalar_tac) (fun _ => fl1) pl
 
 /-- The Timestamps octets the cap charges are at most the row's option use:
 the agreement clause ties `tsOk` to the row's Timestamps. -/
@@ -242,7 +236,7 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
     · exact path.mss_path four live far
   have currentFit : row.congestion.mss.val + rowOptions row ≤
       cfgPath deviceMtu rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
-    rw [← path.path_sync four live rb key]
+    rw [← path.path_sync four rb key]
     exact Nat.le_min.mpr ⟨learnedFit, initialFit⟩
   obtain ⟨_, _, mss, _, _, _, mssRead, _, _, _, _, _, _, shape⟩ := write
   have afterRead : after.congestion.mss = mss := by rw [shape]
@@ -258,7 +252,7 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
 /-- The native learned path write, clamped at the opening limit, represents the RFC path minimum. -/
 theorem RowPathCong.path_min_after_write {Bf Rn : Type}
     {row after : conn.Conn Bf Rn} {inc : Inc Msg} {room : Nat}
-    (path : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (path : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
     (write : PathMtuWrite row after room (rowIpHeader row) (rowOptions row))
     (rb : Usize) (key : Std.Array U8 32#usize) :
     min after.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) =
@@ -267,7 +261,7 @@ theorem RowPathCong.path_min_after_write {Bf Rn : Type}
   obtain ⟨mss, _, _, _, mssRead, _, _, _, _, _, _, _, _, shape⟩ := write
   have written : after.send_cold.path_mss = mss := by rw [shape]
   rw [written, mssRead]
-  have sync := path.path_sync four live rb key
+  have sync := path.path_sync four rb key
   unfold fixedHeaderLen at sync
   unfold fixedHeaderLen flooredLimit minPathMtu4
   simp only [Nat.min_def] at sync ⊢
@@ -276,14 +270,14 @@ theorem RowPathCong.path_min_after_write {Bf Rn : Type}
 /-- A reported limit above the transport header cuts the clamped native path exactly when it cuts the RFC path. -/
 theorem RowPathCong.path_cut_iff_after_write {Bf Rn : Type}
     {row after : conn.Conn Bf Rn} {inc : Inc Msg} {room : Nat}
-    (path : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (path : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
     (write : PathMtuWrite row after room (rowIpHeader row) (rowOptions row))
     (legal : fixedHeaderLen ≤ room - rowIpHeader row)
     (rb : Usize) (key : Std.Array U8 32#usize) :
     min after.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) ↔
     flooredLimit (room - rowIpHeader row) < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
-  rw [RowPathCong.path_min_after_write path four live write rb key, path.path_sync four live rb key]
+  rw [RowPathCong.path_min_after_write path four write rb key, path.path_sync four rb key]
   unfold flooredLimit minPathMtu4
   simp only [Nat.min_def]
   split_ifs <;> omega
@@ -386,7 +380,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
         rw [rowHeader]
         unfold fixedHeaderLen
         omega
-      exact (RowPathCong.path_cut_iff_after_write path four liveRow familyWrite legal rb key).mp strict
+      exact (RowPathCong.path_cut_iff_after_write path four familyWrite legal rb key).mp strict
   rw [rowVersion, rowHeader] at decrease
   let current := cfgPath deviceMtu rb key .v4 inc.proto
   have minLimit : minPathMtu4 - 20 ≤ flooredLimit (reported.val - 20) := Nat.le_max_right _ _
@@ -398,7 +392,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     message bounds reading ipv4 protocol flight lengthPositive canReduce
   have valid := before.2.2.2.2.1
   have openingLimit : current ≤ tcpDeviceMms .v4 deviceMtu.val := by
-    have sync := path.path_sync four liveRow rb key
+    have sync := path.path_sync four rb key
     rw [rowVersion, cfgPath_nil] at sync
     have clamped := Nat.min_le_right row.send_cold.path_mss.val
       (tcpDeviceMms .v4 deviceMtu.val - fixedHeaderLen)
@@ -469,7 +463,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
-    (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (networkRead : network inc.pair = some net)
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32) (total ihl : U16)
@@ -499,7 +493,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net tolPpm cfg inc.agreed appended reopened staleOffer handedOff (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations cfg inc.agreed appended reopened (cookie := inc.own.any Ev.isRebuilt) := by
   have changed : after ≠ row := fun same => by rw [same] at cut; exact (Nat.lt_irrefl _ cut).elim
-  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four liveRow with
+  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four with
       same | ⟨reported, selected, _, write, _⟩
   · exact (changed same).elim
   have selectedMtu := selected nonzero
@@ -521,7 +515,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     rw [ipHeader]
     unfold fixedHeaderLen
     cases v6 <;> simp at floor ⊢ <;> omega
-  have lowering := (RowPathCong.path_cut_iff_after_write path four liveRow write legal rb key).mp cut
+  have lowering := (RowPathCong.path_cut_iff_after_write path four write legal rb key).mp cut
   rw [ipHeader, ← versionRead] at lowering
   refine ⟨write, ?_⟩
   exact icmp_reading_explicit_reduction_trace t e msg v6 mtu before (by exact_flag pending) time message bounds

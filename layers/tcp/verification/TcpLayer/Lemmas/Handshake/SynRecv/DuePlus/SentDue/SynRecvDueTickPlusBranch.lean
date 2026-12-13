@@ -455,6 +455,9 @@ theorem synRecv_due_tick_plus_branch
               DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+            (quiet := fun e he => by
+              obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+              exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
             (recordsFit := fun cs' => cs' = records)
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)

@@ -414,7 +414,7 @@ impl Layers {
     /// `Stack::copied`: what the stack keeps of IP's addresses and sizes.
     fn copied(&mut self) {
         let host = &self.ip.host;
-        self.generation = host.six.changes;
+        self.generation = host.configured6().changes;
         self.sources = (
             if host.v4_len > 0 {
                 host.v4[0].address
@@ -459,7 +459,7 @@ impl Layers {
     }
 
     fn sync6(&mut self) -> bool {
-        if self.ip.host.six.changes == self.generation {
+        if self.ip.host.configured6().changes == self.generation {
             return false;
         }
         self.copied();
@@ -602,7 +602,7 @@ impl Layers {
             return None;
         }
         let unit = Layer::prepare(&mut self.ip, now)?;
-        match Layer::header(&self.link, &unit.requested) {
+        match Layer::header(&mut self.link, &unit.requested) {
             Sending::Now(h) => {
                 let total = h.len + unit.len;
                 Some(Lower::Ip(Plan {
@@ -682,7 +682,7 @@ impl Layers {
         unit: fictionet_core::layer::Header<fictionet_layer_ip::Send>,
     ) -> Result<Plan, Step> {
         let now = self.last_now;
-        let iph = match Layer::header(&self.ip, &unit.requested) {
+        let iph = match Layer::header(&mut self.ip, &unit.requested) {
             Sending::Now(h) => h,
             Sending::Later => {
                 Layer::want(&mut self.ip, now, &unit.requested);
@@ -694,7 +694,7 @@ impl Layers {
                 return Err(Step::Retry);
             }
         };
-        match Layer::header(&self.link, &iph.requested) {
+        match Layer::header(&mut self.link, &iph.requested) {
             Sending::Now(lh) => {
                 let hdr_len = lh.len + iph.len;
                 let total = hdr_len + unit.len;

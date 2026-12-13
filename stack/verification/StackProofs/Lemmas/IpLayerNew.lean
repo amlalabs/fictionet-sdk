@@ -419,7 +419,8 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
         address_limits := (need.addresses4, need.addresses6)
         route_limits := (need.routes4, need.routes6) }
       reasm := r0
-      deferred_at := core.num.U64.MAX }
+      deferred_at := core.num.U64.MAX
+      retry := none }
   refine ⟨ip0, (p4, p6), ?_, hp, rfl⟩
   unfold ip_layer
   rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok]
@@ -427,6 +428,6 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   simp only [Std.bind_ok]
   change fictionet_layer_ip.Ip.new mem cfg limits arenas = ok (some ip0)
   exact IpEffect.ip_new_of_run _ _ _ _ _
-    (.created hvalid lok.layoutCall hfit howed_eq hhost_eq hr0.ok_eq rfl rfl rfl)
+    (.created hvalid lok.layoutCall hfit howed_eq hhost_eq hr0.ok_eq rfl rfl rfl rfl)
 
 end StackDifftest

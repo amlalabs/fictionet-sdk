@@ -46,9 +46,13 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.header
   : layer.Learns U Clause4_Lesson)
   (self : layer.Chain L U Clause1_Request Clause2_Clause0_Request
   Clause2_Clause0_Unsendable) (request : Clause1_Request) :
-  Result (layer.Sending Clause2_Clause0_Requested Clause2_Clause0_Unsendable)
+  Result ((layer.Sending Clause2_Clause0_Requested Clause2_Clause0_Unsendable)
+    × (layer.Chain L U Clause1_Request Clause2_Clause0_Request
+    Clause2_Clause0_Unsendable))
   := do
-  layer.header_through TakesInst1.LayerInst LayerInst self.lower self.upper
-    request
+  let (s, t, t1) ←
+    layer.header_through TakesInst1.LayerInst LayerInst self.lower self.upper
+      request
+  ok (s, { self with lower := t, upper := t1 })
 
 end fictionet_core

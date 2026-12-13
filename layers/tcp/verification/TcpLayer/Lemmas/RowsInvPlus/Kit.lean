@@ -358,7 +358,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
           sendCold.prev_loss (by rw [send]) (by rw [send])
           (by unfold ourSyns; rw [htx]) hrx
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
-      sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
+      sendCold.path (by rw [congestion]) (by rw [agreedRow]) (sm := by rw [agreedRow]) (ss := fun h => by rwa [state] at h) log noPath
   · exact sack.of_quiet (fun four => state ▸ four) agreed log quiet send board resendEq
       (by rw [congestion]) rxtEq (by rw [congestion])
 

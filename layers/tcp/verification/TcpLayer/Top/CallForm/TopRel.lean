@@ -85,7 +85,7 @@ theorem topRel_recoverable {Secret : Type}
     (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t :=
   TcpProtoSpec.HostCalls.recoverable_of_hostFinished
     (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd) hq hprs hnd
-    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) t
+    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) (pathLimit_of_noConn hnc) t
 
 /-- Such a log is allowed. -/
 theorem topRel_allowed {Secret : Type}
@@ -99,7 +99,8 @@ theorem topRel_allowed {Secret : Type}
     (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg).Allowed l :=
   ⟨TcpProtoSpec.HostForm.form_finished_allowed
       (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd),
-    ⟨_, hq⟩, ⟨_, hprs⟩, hnd, unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc⟩
+    ⟨_, hq⟩, ⟨_, hprs⟩, hnd, unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc,
+    pathLimit_of_noConn hnc⟩
 
 /-- A call that steps the host's clock to `effNow` and logs an event at the call's clock
 keeps the clock within the log. -/

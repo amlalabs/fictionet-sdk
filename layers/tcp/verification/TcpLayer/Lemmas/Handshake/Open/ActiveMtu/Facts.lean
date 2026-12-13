@@ -49,7 +49,7 @@ theorem open_active_mtu_records_fields (lw : PoolProofs.Lawful iR iM)
     c'.send_cold.first_syn_ack = .Gone ∧
     c'.flight = TcpEffect.flightCleared c.flight := by
   obtain ⟨c0, cg, h0, hcg, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  obtain ⟨-, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, -, r13, r14, -, -, -, -, r19, -, r21, r22⟩ :=
+  obtain ⟨-, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, -, r13, r14, -, -, -, -, r19, -, r21, r22, -, -⟩ :=
     TcpLayerTopRowsInvPlusHost.open_active_records_fields iR iM eR eM lw c c0 ends now hcl href h0
   obtain ⟨hle, hspos⟩ := activeSendMss_bounds ends.network mtu hpos
   obtain ⟨cgo, hcgo, hcgo_mss, -, hcgo_ss, hcgo_rec, hcgo_recovery, -, -, hcgo_cw⟩ :=

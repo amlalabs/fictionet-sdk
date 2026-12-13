@@ -4,13 +4,15 @@ import FictionetLayerIp
 import CodecMeaning
 import Table
 import IpLayer.Lemmas.LimitsValid
+import IpLayer.Lemmas.Configured6
 
 /-! # `Ip::build`, the one place proofs read it
 
 `build` checks a configuration and its limits (hop limit, reassembly timeout,
 MTU against `buildMinMtu`, then the limits with `memory.limits_valid`, the
 check `Ip.new` also makes: the ICMP ring and room to reassemble `buildEmtuR`
-octets; `any_ip` off, valid addresses), makes the layer with `Ip.new`, adds
+octets; `any_ip` off, valid addresses, no more IPv6 addresses than the
+eight it configures, `CONFIGURED6`), makes the layer with `Ip.new`, adds
 the IPv4 and IPv6 addresses and joins the IPv4 and IPv6 groups (four loops,
 each stopping at the first refusal), and finishes with `Ip.configured`. Any
 failed check, a refused address or group, or arenas too small answer `none`.
@@ -244,10 +246,17 @@ inductive IpBuildRun
       (checks : BuildChecksOk config limits addrs6 layout w)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok false) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
+  /-- More IPv6 addresses than IP configures (`CONFIGURED6`, eight). -/
+  | tooMany6 {layout : memory.Layout} {w : BuildChecksWitness}
+      (checks : BuildChecksOk config limits addrs6 layout w)
+      (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
+      (many : 8 < addrs6.length) :
+      IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- The arenas are too small for the limits. -/
   | newFailed {layout : memory.Layout} {w : BuildChecksWitness}
       (checks : BuildChecksOk config limits addrs6 layout w)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
+      (few6 : addrs6.length ≤ 8)
       (new : Ip.new mem config limits arenas = ok none) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- An address or a group was refused. -/
@@ -256,6 +265,7 @@ inductive IpBuildRun
       {ok1 ok2 ok3 : Bool}
       (checks : BuildChecksOk config limits addrs6 layout w)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
+      (few6 : addrs6.length ≤ 8)
       (new : Ip.new mem config limits arenas = ok (some ip0))
       (add4 : BuildAdd4Run mem addrs4 ip0 true 0#usize ip1 ok1)
       (add6 : BuildAdd6Run mem addrs6 ip1 ok1 0#usize ip2 ok2)
@@ -268,6 +278,7 @@ inductive IpBuildRun
       {ok1 ok2 ok3 : Bool}
       (checks : BuildChecksOk config limits addrs6 layout w)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
+      (few6 : addrs6.length ≤ 8)
       (new : Ip.new mem config limits arenas = ok (some ip0))
       (add4 : BuildAdd4Run mem addrs4 ip0 true 0#usize ip1 ok1)
       (add6 : BuildAdd6Run mem addrs6 ip1 ok1 0#usize ip2 ok2)
@@ -663,11 +674,17 @@ theorem ip_build_to_run
             exact .badAddrs hchecks hvalid
           | true =>
             simp only [↓reduceIte] at h
+            rw [IpLayerSix.configured6_eq, bind_ok] at h
+            by_cases hmany : Slice.len addrs6 > 8#usize
+            · simp only [hmany, ↓reduceIte, ok.injEq] at h; subst h
+              exact .tooMany6 hchecks hvalid (by scalar_tac)
+            have few6 : addrs6.length ≤ 8 := by scalar_tac
+            simp only [hmany, ↓reduceIte] at h
             obtain ⟨o, hnew, h⟩ := CodecMeaning.bind_eq_ok h
             cases o with
             | none =>
               simp only [ok.injEq] at h; subst h
-              exact .newFailed hchecks hvalid hnew
+              exact .newFailed hchecks hvalid few6 hnew
             | some ip0 =>
               dsimp only at h
               obtain ⟨⟨ip1, ok1⟩, hl0, h⟩ := CodecMeaning.bind_eq_ok h
@@ -682,13 +699,13 @@ theorem ip_build_to_run
               | false =>
                 simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
                 subst h
-                exact .installFailed hchecks hvalid hnew hr0 hr1 hr2 hr3
+                exact .installFailed hchecks hvalid few6 hnew hr0 hr1 hr2 hr3
               | true =>
                 simp only [Std.uncurry_apply_pair, ↓reduceIte] at h
                 obtain ⟨six, held, h⟩ := CodecMeaning.bind_eq_ok h
                 obtain ⟨ip5, hcfg, h⟩ := CodecMeaning.bind_eq_ok h
                 obtain rfl := Result.ok_injective h
-                exact .built hchecks hvalid hnew hr0 hr1 hr2 hr3 held hcfg
+                exact .built hchecks hvalid few6 hnew hr0 hr1 hr2 hr3 held hcfg
 
 /-- The limit facts `Ip.build` and `Ip.new` read make `limits_valid` answer `true`. -/
 theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
@@ -770,19 +787,22 @@ private theorem build_after_checks
       (do
         let b1 ← Ip.addrs_valid mem addrs4 addrs6
         if b1 then do
-          let o ← Ip.new mem config limits arenas
-          match o with
-          | none => ok none
-          | some ip =>
-            let (ip1, ok1) ← Ip.build_loop0 mem addrs4 ip true 0#usize
-            let (ip2, ok2) ← Ip.build_loop1 mem addrs6 ip1 ok1 0#usize
-            let (ip3, ok3) ← Ip.build_loop2 mem groups4 ip2 ok2 0#usize
-            let (ip4, ok4) ← Ip.build_loop3 mem groups6 ip3 ok3 0#usize
-            if ok4 then do
-              let six ← held6 addrs6 ip4.host.config.gateway6
-              let ip5 ← Ip.configured mem {ip4 with host := {ip4.host with six}}
-              ok (some ip5)
-            else ok none
+          let i4 ← CONFIGURED6
+          if Slice.len addrs6 > i4 then ok none
+          else do
+            let o ← Ip.new mem config limits arenas
+            match o with
+            | none => ok none
+            | some ip =>
+              let (ip1, ok1) ← Ip.build_loop0 mem addrs4 ip true 0#usize
+              let (ip2, ok2) ← Ip.build_loop1 mem addrs6 ip1 ok1 0#usize
+              let (ip3, ok3) ← Ip.build_loop2 mem groups4 ip2 ok2 0#usize
+              let (ip4, ok4) ← Ip.build_loop3 mem groups6 ip3 ok3 0#usize
+              if ok4 then do
+                let six ← held6 addrs6 ip4.host.config.gateway6
+                let ip5 ← Ip.configured mem {ip4 with host := {ip4.host with six}}
+                ok (some ip5)
+              else ok none
         else ok none) := by
   have h1 : ¬ (config.reassembly_timeout_ms > w.halfU64) := by
     have : config.reassembly_timeout_ms.val ≤ w.halfU64.val := hc.timeoutBound; scalar_tac
@@ -886,17 +906,24 @@ theorem ip_build_of_run
   | badAddrs hc hvalid =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-  | newFailed hc hvalid hnew =>
+  | tooMany6 hc hvalid many =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
-    simp only [↓reduceIte, hnew, Std.bind_ok]
-  | installFailed hc hvalid hnew hr0 hr1 hr2 hr3 =>
+    have hmany : Slice.len addrs6 > 8#usize := by scalar_tac
+    simp only [↓reduceIte, IpLayerSix.configured6_eq, Std.bind_ok, hmany]
+  | newFailed hc hvalid few6 hnew =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
-    simp only [↓reduceIte, hnew, Std.bind_ok,
+    have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
+    simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok]
+  | installFailed hc hvalid few6 hnew hr0 hr1 hr2 hr3 =>
+    rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
+    have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
+    simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
       Std.uncurry_apply_pair, Bool.false_eq_true]
-  | built hc hvalid hnew hr0 hr1 hr2 hr3 held hcfg =>
+  | built hc hvalid few6 hnew hr0 hr1 hr2 hr3 held hcfg =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
-    simp only [↓reduceIte, hnew, Std.bind_ok,
+    have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
+    simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
       Std.uncurry_apply_pair, held, hcfg]
 
@@ -948,7 +975,7 @@ theorem ip_build_empty_of_new_and_configured
       unfold hostNewState NO_CONFIGURED6
       rfl
   exact ip_build_of_run mem config limits arenas addrs4 addrs6 groups4 groups6 (some ipCfg)
-    (.built hchecks hvalid hnew
+    (.built hchecks hvalid (by scalar_tac) hnew
       (.done (by simp [h4]))
       (.done (by simp [h6]))
       (.done (by simp [hg4]))
@@ -956,5 +983,3 @@ theorem ip_build_empty_of_new_and_configured
       six hcfg)
 
 end IpEffect
-#print axioms IpEffect.ip_build_effect
-#print axioms IpEffect.ip_build_empty_of_new_and_configured

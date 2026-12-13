@@ -257,7 +257,8 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     | onLink hhere =>
       rw [hdir_eq] at hhere
       exact ⟨dst, by unfold hop4For; simp [hhere], rfl⟩
-    | cached e hrem hfound _ =>
+    | cached e hrem hfound _ hlegal =>
+      have hremote := hrem
       rw [hdir_eq] at hrem
       have he_mem : e ∈ st.routes := List.mem_of_find?_eq_some hfound
       have he_key : e.key = ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ := by
@@ -270,14 +271,17 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         rcases hre with hredirect | ⟨hgnz, hgw⟩
         · obtain ⟨r⟩ := redirect_route hredirect
           exact absurd (hro.symm.trans r.redir_eq) (by simp)
-        · exact ⟨c.gateway4, by simp [hgnz], hgw⟩
+        · have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 _ rfl hremote c.gateway4
+            (hgw ▸ hlegal)
+          exact ⟨c.gateway4, by simp [hgnz, gatewayHop4, hnb], hgw⟩
       | some r4 =>
         rcases r4 with ⟨rs, rd, rt, rg⟩
         by_cases hm : rs = src ∧ rd = dst ∧ rt = tos
         · obtain ⟨rfl, rfl, rfl⟩ := hm
           have hfr := hred rs rd rt rg hro
           rw [hfr.2] at hfound; injection hfound with heq; subst heq
-          exact ⟨rg, by simp, rfl⟩
+          have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 _ rfl hremote rg hlegal
+          exact ⟨rg, by simp [gatewayHop4, hnb], rfl⟩
         · rcases hre with hredirect | ⟨hgnz, hgw⟩
           · obtain ⟨r⟩ := redirect_route hredirect
             have hsome := hro.symm.trans r.redir_eq; have hkeq := r.key_eq
@@ -291,8 +295,11 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
             exact ⟨UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) hsk.symm),
               UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) hdk.symm),
               UScalar.eq_of_val_eq htk.symm⟩
-          · exact ⟨c.gateway4, by simp [hm, hgnz], hgw⟩
-    | byDefault _ hrem hno hlist _ =>
+          · have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 _ rfl hremote c.gateway4
+              (hgw ▸ hlegal)
+            exact ⟨c.gateway4, by simp [hm, hgnz, gatewayHop4, hnb], hgw⟩
+    | byDefault _ hrem hno hlist _ hlegal =>
+      have hremote := hrem
       rw [hdir_eq] at hrem
       have hnotrep : ∀ x, ¬ Replaceable (hostOf c e4 e6 g4 g6) st false x := by
         intro x hr; unfold Replaceable at hr; rw [hfl] at hr; exact List.not_mem_nil hr.2.1
@@ -303,16 +310,18 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         · simp [hg0] at hlist
         · simp only [Bool.false_eq_true, ↓reduceIte, hg0, List.mem_singleton] at hlist
           exact ⟨hg0, hlist⟩
+      have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 _ rfl hremote c.gateway4
+        (hdg.2 ▸ hlegal)
       unfold hop4For; simp only [hrem, Bool.false_eq_true, ↓reduceIte]
       cases hro : redir with
-      | none => exact ⟨c.gateway4, by simp [hdg.1], hdg.2⟩
+      | none => exact ⟨c.gateway4, by simp [hdg.1, gatewayHop4, hnb], hdg.2⟩
       | some r4 =>
         rcases r4 with ⟨rs, rd, rt, rg⟩
         by_cases hm : rs = src ∧ rd = dst ∧ rt = tos
         · obtain ⟨rfl, rfl, rfl⟩ := hm
           have hfr := hred rs rd rt rg hro
           exact absurd (hno _ hfr.2) (hnotrep _)
-        · exact ⟨c.gateway4, by simp [hm, hdg.1], hdg.2⟩
+        · exact ⟨c.gateway4, by simp [hm, hdg.1, gatewayHop4, hnb], hdg.2⟩
   · rintro ⟨y, hy, rfl⟩
     have := firstHop4_of_hop4For c e4 e6 g4 g6 redir st hp src dst tos
     rw [hy] at this

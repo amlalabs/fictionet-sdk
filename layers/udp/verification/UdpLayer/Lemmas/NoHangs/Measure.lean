@@ -51,6 +51,25 @@ noncomputable def rowTxLen (n : Usize) (s : Udp X M P R AD) (j : Nat) : Nat :=
 noncomputable def burst (n : Usize) (s : Udp X M P R AD) : Nat :=
   ((List.range n.val).map (rowTxLen mem n s)).sum
 
+/-- An occupied row's send queue contributes its length to `burst`. -/
+theorem tx_len_le_burst {n : Usize} {s : Udp X M P R AD} {i : Usize} {sock : Socket M P}
+    (hi : i.val < n.val)
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock)) :
+    sock.tx.len.val ≤ burst mem n s := by
+  have len : rowTxLen mem n s i.val = sock.tx.len.val := by
+    classical
+    unfold rowTxLen
+    simp only [hi, ↓reduceDIte, idx_of_val]
+    split
+    · rename_i occupied
+      have sameRow := (Classical.choose_spec occupied).symm.trans hrow
+      rw [Result.ok.injEq, Option.some.injEq] at sameRow
+      rw [sameRow]
+    · rename_i empty
+      exact False.elim (empty ⟨sock, hrow⟩)
+  rw [← len]
+  exact List.le_sum_of_mem (List.mem_map_of_mem (List.mem_range.mpr hi))
+
 /-- 1 while an IP SEND error waits for `pull`, else 0. -/
 def errs (s : Udp X M P R AD) : Nat :=
   match s.send_error with

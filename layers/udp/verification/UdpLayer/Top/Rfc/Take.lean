@@ -62,8 +62,9 @@ What the statement assumes, beyond the storage reading back:
   destination, the link frame's addressing and the specific destination
   those of the record's fields. IP's own consistency of the specific
   destination with the arrival interface (`Udp.IpDelivery`, RFC 1122
-  3.2.1.3: an IP-layer rule).
-* The IP options are the record's (`hopt`, `optionsOf`): the octets of its
+  3.2.1.3: an IP-layer rule). The typed delivery agrees with the destination
+  and link classification (`hdelivery`).
+* The IP options are the record's (`hopt`): the octets of its
   packet after the fixed IPv4 or IPv6 header up to the datagram.
 * Each receive queue has at least one entry and room for this datagram's
   options and the largest data (65527 octets): `rfc/udp` allows a loss only
@@ -93,8 +94,25 @@ theorem take_rfc
     (hbytes : a.bytes = octs octets.val)
     (haddr : fromIp src dst a)
     (hfacts : ipFacts dg a)
+    (hdelivery :
+      (!(match dg.delivery with
+        | .Unicast => true
+        | .Multicast | .Broadcast => false)) =
+      ((match dst with
+        | .V4 d => (Udp.Host.Address.v4 (octs d.val) (by simp)).groupAddress
+        | .V6 d => (Udp.Host.Address.v6 (octs d.val) (by simp)).groupAddress) ||
+        a.directedBroadcast || a.linkBroadcast))
     (hdel : ∀ ctx, a.ctx {} = some ctx → Udp.IpDelivery ctx)
-    (hopt : a.options = (optionsOf dg))
+    (hopt : a.options =
+      (let fixed := match (generalizing := false) (fictionet_interface_datagrams.Datagram.endpoints dg) with
+            | .V4 _ _ => 20
+            | .V6 _ _ => 40
+         let start := (fictionet_interface_datagrams.Datagram.start dg).val
+         let «end» := (fictionet_interface_datagrams.Datagram.end dg).val
+         if fixed ≤ start ∧ start ≤ «end» ∧ «end» ≤ (fictionet_interface_datagrams.Datagram.packet dg).length ∧
+             «end» - fixed ≤ 65535 then
+           octs (((fictionet_interface_datagrams.Datagram.packet dg).val.drop fixed).take (start - fixed))
+         else []))
     (hspec : dg.specific ≠ .Acquiring)
     (hM : lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hR : ∀ i, ∃ o back, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows i = ok (o, back))
@@ -107,7 +125,7 @@ theorem take_rfc
       p.address.map Udp.Host.Address.octets = localOf s.address → st.Waiting p)
     (hq : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → ∀ met pay,
       mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.rx.meta = ok met → mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.rx.payload = ok pay →
-      0 < met.length ∧ (optionsOf dg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
+      0 < met.length ∧ a.options.length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
       pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
@@ -331,7 +349,12 @@ theorem take_rfc
             (by rw [← remoteOf_eq]; exact hrow.remote) (by rw [← localOf_eq]; exact hrow.address)
             hrow.port_ne).1 hrc
           exact hfm i (by simp) hrow.below s hrow.row this
-        obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a hipf.directed_broadcast hipf.link hipf.source_directed_broadcast hipf.source_anycast
+        have deliveryRead : (!UdpEffect.deliveryIsUnicast dg.delivery) =
+            ((toAddress dst).groupAddress || a.directedBroadcast || a.linkBroadcast) := by
+          cases hd : dg.delivery <;> cases dst <;>
+            simpa only [hd, UdpEffect.deliveryIsUnicast, toAddress] using hdelivery
+        obtain ⟨u, hu, huv⟩ :=
+          unanswerable_spec src dst dg ctx.addrs hA a deliveryRead hipf.source_directed_broadcast hipf.source_anycast
         by_cases hut : u = true
         · subst hut
           refine ⟨.Done, self, UdpEffect.take_of_run (.unmatched_silent hacq hval hlk
@@ -404,8 +427,11 @@ theorem take_rfc
           rfl
         have hs2small : s2.length ≤ Udp.maxLength - Udp.headerLen := by
           rw [hs2len]; omega
-        obtain ⟨opts, hopts, hoptsv⟩ := options_in_spec dg
-        rw [← hopt] at hoptsv
+        obtain ⟨opts, hopts, readOpts⟩ := options_in_spec dg
+        have optionsRead : (optionsOf dg) = a.options := by
+          rw [hopt]
+          cases h : dg.endpoints <;> simp only [DatagramsEffect.datagramIsIpv6, h, Bool.false_eq_true, ↓reduceIte]
+        have hoptsv := readOpts.trans optionsRead
         have hpS0 : Udp.parseHeader (octs s0.val) = some H := by
           rw [hs0v]
           simp only [List.slice, Nat.sub_zero, List.drop_zero]
@@ -450,8 +476,7 @@ theorem take_rfc
             rcases hfull with h | h | h
             · exact h (by rw [h0]; rfl)
             · omega
-            · have e1 : opts.length = (optionsOf dg).length := by rw [hoptl, hopt]
-              omega
+            · omega
           refine Or.inl ⟨j, s, back, p, D, hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, UdpClause.lost_iff.mpr
               { receive := hD, port_held := hpmem, receives := hrecv, cause := Or.inl ?_ }⟩, hnorej⟩

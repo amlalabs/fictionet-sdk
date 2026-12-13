@@ -517,9 +517,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
         }
         let _ = self.pull_phase(sockets);
-        if self.stack.sync6() {
-            self.sync_sockets_slow(sockets);
-        }
         let changed = sockets.arrived_changed
             | sockets.finish_poll(self.stack.last_now())
             | (sockets.udp_rx_total() != udp_before);
@@ -1001,9 +998,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         // arrival left owed up. Only socket calls enqueue UDP datagrams, so
         // empty send queues stay empty through the remainder of this poll.
         let udp_tx_empty = self.pull_phase(sockets);
-        if received && self.stack.sync6() {
-            self.sync_sockets_slow(sockets);
-        }
         self.finish_frame_cycle::<D, IS_IP, false>(eff_ts, device, sockets, received, udp_tx_empty)
     }
 

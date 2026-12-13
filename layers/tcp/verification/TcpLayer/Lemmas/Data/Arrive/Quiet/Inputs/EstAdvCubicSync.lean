@@ -153,7 +153,7 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now' : U64} (h : RowPathCong deviceMtu row inc) :
     RowPathCong deviceMtu { row with now := now' } inc :=
-  ⟨h.path_sync, h.mss_path, h.path_floor⟩
+  h.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => rfl)
 
 variable {M Bf Rn Rw Ow : Type}
 

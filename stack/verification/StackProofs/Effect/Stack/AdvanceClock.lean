@@ -18,11 +18,7 @@ theorem advance_clock_eq
     Stack.advance_clock self raw_now_ms = (
   do
     let now ← Stack.clamped_now self raw_now_ms
-    let h ←
-      fictionet_layer_ip.Host.path_mtu_clock
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
-        self.ip.host now
-    ok (now, { self with last_now := now, ip := { self.ip with host := h } })) := by
+    ok (now, { self with last_now := now })) := by
   rfl
 
 end StackEffect

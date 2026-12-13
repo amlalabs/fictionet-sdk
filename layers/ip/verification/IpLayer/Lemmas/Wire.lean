@@ -400,4 +400,3 @@ theorem MemLaws.mutB
   rw [href, ok.injEq] at hs; subst hs; exact ⟨back, law.mut_eq, law.back_ref⟩
 
 end IpLayerWire
-#print axioms IpLayerWire.sendRefusalOf

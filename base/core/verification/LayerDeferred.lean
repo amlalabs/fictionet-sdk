@@ -317,7 +317,7 @@ variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- `MeetsRfc.prepare` of a layer that never defers, at one call, from a
 proof in which `deferred` leaves what crossed as it was. -/
-theorem prepare_of_plain (nd : ∀ e, ¬ r.Defers e)
+theorem prepare_of_plain {allowLowerWait : Bool} (nd : ∀ e, ¬ r.Defers e)
     (keep : ∀ (s : S) (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (t : Nat),
       Rel s l h → Rel s l (h ++ [.deferred t]))
     {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {now : U64}
@@ -343,7 +343,7 @@ theorem prepare_of_plain (nd : ∀ e, ¬ r.Defers e)
           (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-            r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))) :
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) → QuietEnd allowLowerWait m s' (r.Finished (l ++ es))))) :
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
@@ -366,7 +366,7 @@ theorem prepare_of_plain (nd : ∀ e, ¬ r.Defers e)
           (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-            r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) → QuietEnd allowLowerWait m s' (r.Finished (l ++ es)))) := by
   obtain ⟨o, s', es, e, rel', at', some', none'⟩ := p
   refine ⟨o, s', es, e, rel', at', fun hd ho => ?_, none'⟩
   obtain ⟨bd, sd, on, ke, ku, s'', es', ed, r'', at'', on''⟩ := some' hd ho

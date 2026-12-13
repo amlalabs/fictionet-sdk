@@ -86,8 +86,13 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
+    layer_with(Config::new(1500))
+}
+
+/// The layer `layer` makes, on the configuration `config` its user gives.
+fn layer_with(config: Config) -> Ip<Heap> {
     let limits = Limits::new(1500, 1504);
-    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
@@ -266,11 +271,13 @@ fn own_ipv4_sources_are_allowed_only_on_a_loopback_link() {
     l.set_acquiring4(true);
     let acquisition = v4(17, ME, YOU, &[1; 8]);
     assert!(matches!(arrive4(&mut l, &acquisition), Arrival::Done));
-    l.set_acquiring4(false);
-    l.host.config.loopback = true;
-    assert!(matches!(arrive4(&mut l, &unicast), Arrival::Up(_)));
+    let mut looped = layer_with(Config {
+        loopback: true,
+        ..Config::new(1500)
+    });
+    assert!(matches!(arrive4(&mut looped, &unicast), Arrival::Up(_)));
     assert!(matches!(
-        arrive4_as(&mut l, LinkCast::Broadcast, &broadcast),
+        arrive4_as(&mut looped, LinkCast::Broadcast, &broadcast),
         Arrival::Up(_)
     ));
 }
@@ -349,7 +356,7 @@ fn transport_receives_ip_and_link_destination_class() {
 
 #[test]
 fn a_send_with_mixed_versions_gets_no_header() {
-    let l = ip();
+    let mut l = ip();
     let mut d = send(ME, YOU);
     d.source = Address::v6(ME6);
     assert!(matches!(
@@ -522,11 +529,29 @@ fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
     let remote = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
     let old_router = YOU6;
     let new_router = YOU6 + 1;
-    assert!(l.host.add6(Cidr6 {
-        address: source,
-        prefix: 64
-    }));
-    l.host.config.gateway6 = old_router;
+    let link = |router| {
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1500,
+            cur_hop_limit: 64,
+            router,
+        })
+    };
+    l.configure6(
+        0,
+        &[Cidr6 {
+            address: source,
+            prefix: 64,
+        }],
+        0,
+    );
+    assert!(matches!(
+        l.arrive(
+            0,
+            ToIp::Address(fictionet_interface_packets::AddressReport::Assigned(source))
+        ),
+        Arrival::Done
+    ));
+    assert!(matches!(l.arrive(0, link(old_router)), Arrival::Done));
     let packet = v6(17, remote, source, &[0, 1, 0, 2, 0, 8, 0, 0]);
     let Up::Upward(Upward::Transport { d, .. }) = handed(arrive6(&mut l, &packet)) else {
         panic!("a datagram");
@@ -538,8 +563,7 @@ fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
     );
     let before = l.host.icmp.first_bytes().to_vec();
 
-    l.host.config.gateway6 = new_router;
-    l.host.revalidate_owed6(0);
+    assert!(matches!(l.arrive(0, link(new_router)), Arrival::Done));
 
     let ready = l.prepare(0).expect("the error is still owed");
     assert_eq!(ready.requested.next_hop, Address::v6(new_router));
@@ -551,7 +575,17 @@ fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
 #[test]
 fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
     let mut l = ip();
-    l.host.v6_len = 0;
+    // The address is configured and its uniqueness not yet reported (RFC
+    // 4862 5.4): IP holds no IPv6 address.
+    l.configure6(
+        0,
+        &[Cidr6 {
+            address: ME6,
+            prefix: 64,
+        }],
+        0,
+    );
+    assert!(l.host.addresses6().is_empty());
     assert!(
         l.host
             .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
@@ -591,12 +625,35 @@ fn headers_are_written_for_the_transports() {
         matches!(l.header(&far), Sending::Never(SendRefusal::NoRoute)),
         "no route without a gateway"
     );
-    l.host.config.gateway4 = 0x0a00_00fe;
-    l.configured();
+    let mut routed = layer_with(Config {
+        gateway4: 0x0a00_00fe,
+        ..Config::new(1500)
+    });
     assert_eq!(
-        now(l.header(&far)).requested.next_hop,
+        now(routed.header(&far)).requested.next_hop,
         Address::v4(0x0a00_00fe)
     );
+}
+
+/// RFC 1122 3.3.6: "When a host sends a datagram to a link-layer broadcast
+/// address, the IP destination address MUST be a legal IP broadcast or IP
+/// multicast address." A gateway that is a broadcast address (the limited
+/// broadcast, or the directed broadcast of the host's network) goes to the
+/// link-layer broadcast address, so a datagram to a unicast destination off
+/// the link has no next hop through it.
+#[test]
+fn rfc1122_no_broadcast_gateway_for_a_unicast_destination() {
+    let far = send(ME, 0x0808_0808);
+    for gateway in [0x0a00_00ff, u32::MAX] {
+        let mut routed = layer_with(Config {
+            gateway4: gateway,
+            ..Config::new(1500)
+        });
+        assert!(
+            matches!(routed.header(&far), Sending::Never(SendRefusal::NoRoute)),
+            "a datagram to 8.8.8.8 through the broadcast gateway {gateway:#x}"
+        );
+    }
 }
 
 fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
@@ -1123,7 +1180,7 @@ fn path_mtu_does_not_expire_early_near_u64_max() {
 
 #[test]
 fn a_send_ip_can_never_make_is_refused_with_sends_error() {
-    let l = ip();
+    let mut l = ip();
     let mut big = send(ME, YOU);
     big.payload = u32::try_from(l.host.config.mtu).unwrap();
     assert!(
@@ -1602,11 +1659,13 @@ fn the_icmp_ring_is_its_arenas_size() {
 
 #[test]
 fn static_routes4_lpm_and_expiry() {
-    let mut l = ip();
     let gw_default = 0x0a00_00fe;
     let gw_16 = 0x0a00_0010;
     let gw_24 = 0x0a00_0024;
-    l.host.config.gateway4 = gw_default;
+    let mut l = layer_with(Config {
+        gateway4: gw_default,
+        ..Config::new(1500)
+    });
     assert!(l.host.add_route4(Route4 {
         prefix: 0xc0a8_0000,
         prefix_len: 16,
@@ -1668,12 +1727,14 @@ fn static_routes6_lpm_and_expiry() {
 
 #[test]
 fn any_ip_accepts_routed_unicast_v4_and_v6() {
-    let mut l = ip();
     let remote_v4 = 0xc633_6405;
     let pkt4 = v4(17, YOU, remote_v4, b"hello");
     // Without any_ip, non-local destination is dropped.
-    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
-    l.host.config.any_ip = true;
+    assert!(matches!(arrive4(&mut ip(), &pkt4), Arrival::Done));
+    let mut l = layer_with(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
     // Still dropped without a route pointing to our own address.
     assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
     assert!(l.host.add_route4(Route4 {
@@ -1714,33 +1775,39 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
 /// refused, as a source not assigned to the host (RFC 1122 3.2.1.3).
 #[test]
 fn any_ip_answers_from_the_address_it_took() {
-    let mut l = ip();
     let site = 0xc633_6405;
     let site6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
     let reply = send(site, YOU);
     let mut reply6 = send(site, YOU);
     reply6.source = Address::v6(site6);
     reply6.destination = Address::v6(YOU6);
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc633_6400,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
-        prefix_len: 48,
-        gateway: ME6,
-        expires_at: u64::MAX,
-    }));
+    let routed = |config| {
+        let mut l = layer_with(config);
+        assert!(l.host.add_route4(Route4 {
+            prefix: 0xc633_6400,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }));
+        assert!(l.host.add_route6(Route6 {
+            prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+            prefix_len: 48,
+            gateway: ME6,
+            expires_at: u64::MAX,
+        }));
+        l
+    };
+    let mut l = routed(Config::new(1500));
     assert!(matches!(
         l.header(&reply),
         Sending::Never(SendRefusal::Arguments)
     ));
     assert!(matches!(l.header(&reply6), Sending::Later));
 
-    l.host.config.any_ip = true;
-    l.configured();
+    let mut l = routed(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
     assert!(matches!(
         arrive4(&mut l, &v4(6, YOU, site, &[0; 20])),
         Arrival::Up(_)
@@ -1962,7 +2029,7 @@ fn unaddressed() -> Ip<Heap> {
 /// broadcast address; it never looks at a port.
 #[test]
 fn only_an_initializing_udp_broadcast_goes_from_this_network() {
-    let l = unaddressed();
+    let mut l = unaddressed();
     let initializing = |from: u32, to: u32, protocol: u8| {
         let mut s = send(from, to);
         s.protocol = protocol;
@@ -1988,7 +2055,7 @@ fn only_an_initializing_udp_broadcast_goes_from_this_network() {
         );
     }
     // A held source sends as before, initializing or not.
-    let held = ip();
+    let mut held = ip();
     let mut renew = send(ME, YOU);
     renew.protocol = 17;
     assert!(matches!(held.header(&renew), Sending::Now(_)));
@@ -2072,7 +2139,7 @@ fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
 /// initialization flag alone is not enough.
 #[test]
 fn only_dad_and_router_solicitations_go_from_unspecified6() {
-    let l = ip();
+    let mut l = ip();
     let from_unspec = |to: u128, protocol: u8, hop: Option<u8>, init: bool| {
         let mut s = send(ME, YOU);
         s.source = Address::v6(0);
@@ -2113,4 +2180,180 @@ fn only_dad_and_router_solicitations_go_from_unspecified6() {
             "{why}"
         );
     }
+}
+
+/// RFC 4862 5.4.5 and RFC 4861 6.3.6: IP's IPv6 addresses and default router
+/// follow what the link reports. An address `Ip::build` held from the start
+/// that the link finds a duplicate is no longer IP's, and with no configured
+/// IPv6 gateway the router the link hands up becomes IP's default router.
+#[test]
+fn ipv6_addresses_and_default_router_follow_the_link() {
+    let limits = Limits::new(1500, 1504);
+    let mine = Cidr6 {
+        address: ME6,
+        prefix: 64,
+    };
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[mine],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
+    assert_eq!(l.host.config.gateway6, 0, "no configured IPv6 gateway");
+    assert_eq!(l.host.addresses6(), &[mine]);
+    let _ = l.arrive(
+        10,
+        ToIp::Address(fictionet_interface_packets::AddressReport::Duplicate {
+            address: ME6,
+            ipv6_disabled: false,
+        }),
+    );
+    assert!(
+        l.host.addresses6().is_empty(),
+        "RFC 4862 5.4.5: a duplicate is not assigned"
+    );
+    let router = YOU6;
+    let _ = l.arrive(
+        20,
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1500,
+            cur_hop_limit: 0,
+            router,
+        }),
+    );
+    assert_eq!(
+        l.host.config.gateway6, router,
+        "RFC 4861 6.3.6: the link's default router"
+    );
+}
+
+/// RFC 4862 5.4, 5.4.5: IP holds the configured addresses the link reported
+/// unique, in the order configured; an address reported unique again comes
+/// back in its place, not at the end.
+#[test]
+fn ipv6_addresses_stay_in_their_configured_order() {
+    let limits = Limits::new(1500, 1504);
+    let at = |n: u128| Cidr6 {
+        address: 0x2001_0db8_0000_0000_0000_0000_0000_0000 + n,
+        prefix: 64,
+    };
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[at(1), at(2), at(3)],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
+    let report = |l: &mut Ip<Heap>, r| {
+        let _ = l.arrive(0, ToIp::Address(r));
+    };
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Duplicate {
+            address: at(2).address,
+            ipv6_disabled: false,
+        },
+    );
+    assert_eq!(l.host.addresses6(), &[at(1), at(3)]);
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Invalid(at(1).address),
+    );
+    assert_eq!(l.host.addresses6(), &[at(3)]);
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Assigned(at(2).address),
+    );
+    assert_eq!(l.host.addresses6(), &[at(2), at(3)]);
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Assigned(at(1).address),
+    );
+    assert_eq!(l.host.addresses6(), &[at(1), at(2), at(3)]);
+    assert_eq!(
+        l.host.configured6().changes,
+        4,
+        "each change reconfigured IP"
+    );
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Assigned(at(1).address),
+    );
+    assert_eq!(
+        l.host.configured6().changes,
+        4,
+        "a report that changes nothing does not"
+    );
+}
+
+/// RFC 4861 5.3, 6.3.5: when the default router changes, the owed IPv6
+/// messages go to the new first hop; an owed message from an address IP
+/// no longer holds is dropped (RFC 4862 5.4.5: a duplicate is not
+/// assigned, so nothing is sent from it).
+#[test]
+fn owed_ipv6_messages_follow_a_reconfiguration() {
+    let limits = Limits::new(1500, 1504);
+    let a = 0x2001_0db8_0001_0000_0000_0000_0000_0001;
+    let b = 0x2001_0db8_0001_0000_0000_0000_0000_0002;
+    let remote = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[
+            Cidr6 {
+                address: a,
+                prefix: 64,
+            },
+            Cidr6 {
+                address: b,
+                prefix: 64,
+            },
+        ],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
+    let parameters = |router| {
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1500,
+            cur_hop_limit: 0,
+            router,
+        })
+    };
+    let _ = l.arrive(0, parameters(YOU6));
+    let refuse = |l: &mut Ip<Heap>, to: u128| {
+        let packet = v6(17, remote, to, &[0, 1, 0, 2, 0, 8, 0, 0]);
+        let Up::Upward(Upward::Transport { d, .. }) = handed(arrive6(l, &packet)) else {
+            panic!("a datagram");
+        };
+        l.refused(0, PairRefusal::Refused(PortUnreachable { datagram: d }));
+    };
+    refuse(&mut l, a);
+    assert_eq!(
+        l.host.icmp.front().unwrap().requested.next_hop,
+        Address::v6(YOU6)
+    );
+    let _ = l.arrive(0, parameters(YOU6 + 1));
+    assert_eq!(
+        l.host.icmp.front().unwrap().requested.next_hop,
+        Address::v6(YOU6 + 1),
+        "the new default router"
+    );
+    let _ = l.arrive(
+        0,
+        ToIp::Address(fictionet_interface_packets::AddressReport::Duplicate {
+            address: a,
+            ipv6_disabled: false,
+        }),
+    );
+    assert!(l.prepare(0).is_none(), "nothing goes from a duplicate");
 }

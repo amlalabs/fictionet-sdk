@@ -640,7 +640,7 @@ theorem v4_deliver_spec
                 (by rw [hhost1_eq]; exact hs4)
                 (by rw [hhost1_eq]; exact hs4le)
                 (by rw [hhost1_eq]; exact hs4eq) h
-                { cast := cast, link := link } p (wire p.val) rfl hwf hhl htl httl hdst
+                { cast := cast, link := link } p (wire p.val) rfl hwf hhl htl httl hsrc hdst
                 h8 hcast_ne haddr hours hbc)
             cases ou with
             | none =>
@@ -800,7 +800,9 @@ theorem v4_deliver_spec
       rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
     obtain ⟨dg, hdgp⟩ :=
       datagram_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h cast link pkt
-        (wire p.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hcast_ne hcast_acq haddr hours hbc
+        (wire p.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst
+        (by have taken := taken_ingress_spec p; rw [hot, WP.spec_ok] at taken; exact taken.1.tos_eq)
+        hcast_ne hcast_acq haddr hours hbc
     have hdg := hdgp.run
     have hdg_pkt := hdgp.packet_eq
     obtain ⟨spec_d, ifaces, hrecv⟩ := hdgp.received

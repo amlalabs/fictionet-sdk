@@ -110,18 +110,23 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (en.reach = .Incomplete ∨ en.reach = .Delay ∨ en.reach = .Probe) →
         ∃ nb ∈ s.nd.cache.val, nb.address = addr ∧ nb.failed = false ∧ nb.entry.reach = en.reach) →
       (∀ en, after = some en → (∀ nb ∈ s.nd.cache.val, nb.address ≠ addr) → actions = nd.NO_ACTIONS) →
+      (actions.routers = .Remove → addr ≠ 0#u128 ∧ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
       let confBool : Bool := (match confirmed with | .Yes => true | .No => false) &&
         after.any (fun e => match e.reach with | .Reachable => true | _ => false)
-      let q_app : _root_.Link.Calls.State :=
-        { q with nd :=
-            ((q.nd.setObservedEntry s.now.val (ip6Of addr) (after.map readEntry) confBool).act
-              (ip6Of addr) (readActions actions)) }
-      ∃ s' es q',
+      let n1 : _root_.Link.Calls.NdState :=
+        (q.nd.setObservedEntry s.now.val (ip6Of addr) (after.map readEntry) confBool).act
+          (ip6Of addr) (readActions actions)
+      ∃ d s' es q',
+        ((readActions actions).contains .removeRouter = true → n1.DefaultRouter d) ∧
         discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
         s' = { s with
           nd := { s.nd with
-            cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-            generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+            cache := s'.nd.cache
+            routers := s'.nd.routers
+            dests := s'.nd.dests
+            generation := s'.nd.generation
+            ns_unheld := s'.nd.ns_unheld
+            router_told := s'.nd.router_told }
           owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len,
           owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
         (actions = nd.NO_ACTIONS →
@@ -134,7 +139,10 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
                 (fun nb => if nb.failed then none else some nb.entry) = some en0 ∧
                 en0.reach = en.reach) →
             TimersQuiescent s')) ∧
-        (Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∨
+        (Machines.Rfc.Runs (fun x => x =
+            { q with
+              nd := if (readActions actions).contains .removeRouter = true then LinkLayerNdCore.toldOf c.maxOwedUp n1 d else n1 })
+            (_root_.Link.Calls.Step c) es q' ∨
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
@@ -216,11 +224,11 @@ theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
 /-- Events produced during ND packet receive/dispatch that preserve `missedDeadline = false`,
 `¬ Overdue c t`, and non-expired anycast NAs at `t`. -/
 def IsRecvCleanEv (t : Nat) : _root_.Link.Calls.Ev → Prop
-  | .nd _ _ t' _ _ _ _ _ => t' = t
+  | .nd _ _ t' .. => t' = t
   | .evict t' _ _ => t' = t
   | .retargetNa _ _ => True
   | .nsUnsendable t' _ _ => t' = t
-  | .collectRouter t' _ => t' = t
+  | .collectRouter t' .. => t' = t
   | .resolve t' _ => t' = t
   | .dropUnresolvedNa t' _ => t' = t
   | .expireUnresolvedAnycastNa t' _ => t' = t

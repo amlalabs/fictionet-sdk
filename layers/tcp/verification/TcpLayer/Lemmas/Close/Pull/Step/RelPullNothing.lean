@@ -165,7 +165,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       (l ++ [.pullReport t (tcpNameId rr.name) (tcpReportOf rr.report)])
       (h ++ [.up (.record (.Report rr))]) := by
   obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
-  obtain ⟨h1, h2, -, h4, hicmp, hthrottle⟩ := hal
+  obtain ⟨h1, h2, -, h4, hicmp, hthrottle, hpath⟩ := hal
   have hhost : toHostLog (l ++ [.pullReport t (tcpNameId rr.name) (tcpReportOf rr.report)]) =
       toHostLog l := by rw [toHostLog_append]; simp [toHostLog]
   have howed : owedState (l ++ [.pullReport t (tcpNameId rr.name) (tcpReportOf rr.report)]) =
@@ -184,7 +184,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt)
       (fun x hx => by cases hx)
     simpa using this
-  refine ⟨⟨?_, by rw [howed]; exact h2, ⟨prs', hpend⟩, hnd, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, by rw [howed]; exact h2, ⟨prs', hpend⟩, hnd, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · show (HostForm.form Msg _ key 0 tcpEndpointConfig (tcpCookieTags cookieKey)).Allowed (toHostLog _); rw [hhost]; exact h1
   · exact unmatchedIcmpOk_append hicmp (by
       intro e he t' err same
@@ -192,6 +192,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       subst e
       cases same)
   · simpa only [HostChallengeThrottleOk, hhost] using hthrottle
+  · exact pathLimitOk_append hpath (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
   · rw [List.flatMap_append, hbe, tookBelow_append]
     simp [tcpHostForm, HostCalls.form, CallsEv.below, tookBelow]
   · rw [List.flatMap_append, hab, tookAbove_append]

@@ -278,7 +278,7 @@ fn tcp_syn_to_a_failed_neighbour_is_refused() {
                 let mut buf = [0u8; 256];
                 stack.emit_lower(&step, &mut buf[..step.frame_len()]);
             }
-            let never = matches!(Layer::header(&stack.link, &request), Sending::Never(_));
+            let never = matches!(Layer::header(&mut stack.link, &request), Sending::Never(_));
             let step = stack.prepare_tcp_eth(&mut tcp);
             if never {
                 never_seen += 1;
@@ -306,7 +306,7 @@ fn stale_neighbour_with_a_full_cache_is_deferred_udp() {
     stale_with_cache_one_short(&mut stack, YOU6, [2, 0, 0, 0, 0, 2]);
     let hop = Address::v6(YOU6);
     assert!(matches!(
-        Layer::header(&stack.link, &frame_to(hop, 100)),
+        Layer::header(&mut stack.link, &frame_to(hop, 100)),
         Sending::Later
     ));
     let mut udp = udp(&stack);
@@ -326,7 +326,7 @@ fn stale_neighbour_with_a_full_cache_is_deferred_tcp() {
     stale_with_cache_one_short(&mut stack, YOU6, [2, 0, 0, 0, 0, 2]);
     let hop = Address::v6(YOU6);
     assert!(matches!(
-        Layer::header(&stack.link, &frame_to(hop, 100)),
+        Layer::header(&mut stack.link, &frame_to(hop, 100)),
         Sending::Later
     ));
     let now = stack.last_now();
@@ -354,7 +354,7 @@ fn ipv6_hop_with_no_link_source_is_refused() {
     assert!(!stack.link.nd.has_tentative());
     let hop = Address::v6(YOU6);
     assert!(matches!(
-        Layer::header(&stack.link, &frame_to(hop, 100)),
+        Layer::header(&mut stack.link, &frame_to(hop, 100)),
         Sending::Never(_)
     ));
     let mut udp = udp(&stack);
@@ -419,7 +419,7 @@ fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
             receiver_limit: None,
             initializing: false,
         };
-        match Layer::header(&stack.ip, &send(mtu - header)) {
+        match stack.ip.host.header_for(&send(mtu - header)) {
             Sending::Now(h) => {
                 assert_eq!(h.requested.bytes, mtu);
                 assert!(stack.link.fits_mtu(&h.requested));
@@ -427,7 +427,7 @@ fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
             other => panic!("IP refused a datagram of the MTU: {other:?}"),
         }
         assert!(matches!(
-            Layer::header(&stack.ip, &send(mtu - header + 1)),
+            stack.ip.host.header_for(&send(mtu - header + 1)),
             Sending::Never(fictionet_interface_datagrams::SendRefusal::TooLarge(_))
         ));
     }

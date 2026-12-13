@@ -7,32 +7,35 @@ import RfcFormTcpInPlace
 
 `net` drives `fictionet-stack` through its fused entrances, not through
 core's `Chain` and `Pair` (`net/src/iface.rs`). `State` is the stack and the
-translated upper it is driven with, `Transports` (the TCP and UDP hosts,
-the device's IP MTU, a too-big notice owed); `Call s s'` is one call of
+translated upper it is driven with, `Transports` (the TCP and UDP hosts);
+`Call s s'` is one call of
 `net` that brings `s` to `s'`, moving `m` across the stack's outer sides
 (`Moved`: a frame received, the octets of a frame written, or neither):
 
-* `clock`: `advance_time` (`iface.rs:322`), `Stack::advance_clock`, then on
-  Ethernet `Stack::advance_link_now`;
+* `clock`: `advance_time` (`iface.rs:355`), `Stack::advance_clock`;
 * `deliver`, `deliverIp`, `deliverEth`: a received frame (`iface.rs:447`,
   `:478`, `:1091`, `:1147-1149`), `deliverIp` on a bare IP link and
   `deliverEth` on Ethernet only, as `net` calls them;
-* `maintenance`: `poll_maintenance_now` (`:429`, `:512`);
+* `maintenance`: `poll_maintenance_now` with the transports (`pull_phase`,
+  `:455`), which pulls what the link owes up and tells the upper;
+  `maintenanceWith`: the same entrance with another upper whose state the
+  facade drops (`poll_maintenance`, `:490`, with `NoTransports`);
 * `sync6Same`: `sync6` when the link's Neighbor Discovery has not moved
   (`:448` and the rest); a change of IPv6 configuration is Stage B;
-* `link`, `linkEmit`, `ip`, `ipEmit`: the link's and IP's own outputs
-  (`drain_link`, `drain_ip`, `:531-556`);
+* `lower`, `lowerEmit`: the link's own output, else IP's own
+  (`Stack::prepare_lower`, `Stack::emit_lower`; `lower_step`, `:578-596`);
 * `tcpIp`, `tcpIpEmit`, `tcpEth`, `tcpEthEmit`: TCP's outputs (`:917-965`);
 * `udpIp`, `udpIpEmit`, `udpEth`, `udpEthEmit`: UDP's (`drain_udp_tx_body`);
 * `udpErrors`: one `pull` of `drain_udp_send_errors` (`:2710`);
 * `tcpCall`, `udpCall`: a socket call on either host;
 * `seat`, `unseat`: `Tcp::seat`, `Tcp::unseat`.
 
-A prepare alone is a call (`link`, `ip`, `tcpIp` and the rest, whatever
-it answers), as core's `OneCall.prepare` is: `net` prepares and stops
-without emitting when the device has no transmit buffer (`iface.rs:551`,
-`:924`, `:960`). A prepare followed by its emit, on a buffer of the planned
-length, is one call (`linkEmit` and the rest), as `OneCall.emit` pairs them.
+A prepare alone is a call (`lower`, `tcpIp` and the rest, whatever it
+answers), as core's `OneCall.prepare` is: `net` prepares and stops without
+emitting when the device has no transmit buffer (`lower_send`, `:593`, and
+the transports' turns). A prepare followed by its emit, on a buffer of the
+planned length, is one call (`lowerEmit` and the rest), as `OneCall.emit`
+pairs them.
 The stack's read-only entrances change no state; `Rel.lean` asks that they
 return (`Returns`). -/
 
@@ -82,12 +85,11 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 structure State (R MB : Usize) (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
   /-- The stack: link, IP and its own clock and configuration. -/
   stack : Stack R MB
-  /-- The translated upper: the TCP and UDP hosts, the device's IP MTU and
-  a too-big notice owed. -/
+  /-- The translated upper: the TCP and UDP hosts. -/
   up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD
 
 /-- The translated `Upper` of `Transports`: a record to TCP or UDP by its
-protocol number, TCP reading it at the device's IP MTU. -/
+protocol number. -/
 abbrev transportsUpper (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :
     Upper (upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD) :=
@@ -100,10 +102,9 @@ A delivery hands IP's records to `transportsUpper`. -/
 inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :
     State R MB M Bf Rn Rw Ow UX UM UP UR UAD → State R MB M Bf Rn Rw Ow UX UM UP UR UAD → Moved → Prop
-  /-- `advance_time`: the stack's clock, then on Ethernet the link's. -/
-  | clock {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {now : U64} {st₁ st' : Stack R MB} (raw : U64) :
-      Stack.advance_clock s.stack raw = ok (now, st₁) →
-      (st' = st₁ ∨ Stack.advance_link_now st₁ = ok st') →
+  /-- `advance_time`: the stack's clock. -/
+  | clock {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {now : U64} {st' : Stack R MB} (raw : U64) :
+      Stack.advance_clock s.stack raw = ok (now, st') →
       Call tmem umem s { s with stack := st' } .quiet
   /-- A received frame, by medium. -/
   | deliver {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB}
@@ -124,32 +125,29 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       s.stack.link.medium = .Ethernet →
       Stack.deliver_frame_eth (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took true frame)
-  /-- The link's and IP's timers at the stack's time. -/
-  | maintenance {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB} :
-      Stack.poll_maintenance_now s.stack = ok st' →
+  /-- What the link owes up pulled at the stack's time, the transports told. -/
+  | maintenance {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {changed : Bool} {st' : Stack R MB}
+      {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} :
+      Stack.poll_maintenance_now (transportsUpper tmem umem) s.stack s.up = ok (changed, st', up') →
+      Call tmem umem s ⟨st', up'⟩ .quiet
+  /-- The same pull with another upper, whose state the facade drops. -/
+  | maintenanceWith {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {U : Type} (UpperInst : Upper U)
+      {u u' : U} {changed : Bool} {st' : Stack R MB} :
+      Stack.poll_maintenance_now UpperInst s.stack u = ok (changed, st', u') →
       Call tmem umem s { s with stack := st' } .quiet
   /-- `sync6` when the IPv6 configuration has not moved. -/
   | sync6Same {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB} :
       Stack.sync6 s.stack = ok (false, st') → Call tmem umem s { s with stack := st' } .quiet
-  /-- The link's own output planned, whatever the answer. -/
-  | link {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {plan : Option tx.LinkPlan} {st' : Stack R MB} :
-      tx.Stack.prepare_link s.stack = ok (plan, st') →
+  /-- The link's own output, else IP's own, planned, whatever the answer. -/
+  | lower {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : Option tx.LowerStep} {st' : Stack R MB} :
+      tx.Stack.prepare_lower s.stack = ok (step, st') →
       Call tmem umem s { s with stack := st' } .quiet
-  /-- The link's own output planned and written. -/
-  | linkEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB} {plan : tx.LinkPlan}
-      {out out' : Slice U8} :
-      tx.Stack.prepare_link s.stack = ok (some plan, st₁) → out.length = plan.frame_len.val →
-      tx.Stack.emit_link st₁ plan out = ok (st', out') →
-      Call tmem umem s { s with stack := st' } (.wrote out')
-  /-- IP's own output planned, whatever the answer. -/
-  | ip {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : Option tx.IpStep} {st' : Stack R MB} :
-      tx.Stack.prepare_ip s.stack = ok (step, st') →
-      Call tmem umem s { s with stack := st' } .quiet
-  /-- IP's own output planned and written. -/
-  | ipEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB} {plan : tx.IpOnlyPlan}
-      {out out' : Slice U8} :
-      tx.Stack.prepare_ip s.stack = ok (some (.Emit plan), st₁) → out.length = plan.frame_len.val →
-      tx.Stack.emit_ip st₁ plan out = ok (st', out') →
+  /-- The link's or IP's own output planned and written. -/
+  | lowerEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB} {step : tx.LowerStep}
+      {len : Usize} {out out' : Slice U8} :
+      tx.Stack.prepare_lower s.stack = ok (some step, st₁) →
+      tx.LowerStep.frame_len step = ok len → out.length = len.val →
+      tx.Stack.emit_lower st₁ step out = ok (st', out') →
       Call tmem umem s { s with stack := st' } (.wrote out')
   /-- TCP's output on the IP medium planned, whatever the answer. -/
   | tcpIp {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.TcpIpStep} {st' : Stack R MB}

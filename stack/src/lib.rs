@@ -682,7 +682,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cold]
     #[inline(never)]
     fn copied(&mut self) {
-        self.generation = self.ip.host.six.changes;
+        self.generation = self.ip.host.configured6().changes;
         self.sources = self.first_addresses();
         self.addresses = self.all_addresses();
         let mtu = self.ip.host.config.mtu;
@@ -715,7 +715,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn sync6(&mut self) -> bool {
-        if self.ip.host.six.changes == self.generation {
+        if self.ip.host.configured6().changes == self.generation {
             return false;
         }
         self.copied();
@@ -1800,7 +1800,7 @@ mod tests {
                 stack.link.addresses,
                 stack.link.addresses_len,
                 stack.link.nd.own_len,
-                stack.ip.host.six,
+                *stack.ip.host.configured6(),
                 stack.config_gen,
             );
             assert!(!apply(&mut stack, a4, a6), "{a4:?} {a6:?}");
@@ -1813,7 +1813,7 @@ mod tests {
                 stack.link.addresses,
                 stack.link.addresses_len,
                 stack.link.nd.own_len,
-                stack.ip.host.six,
+                *stack.ip.host.configured6(),
                 stack.config_gen,
             );
             assert_eq!(before, after, "{a4:?} {a6:?}");

@@ -413,12 +413,6 @@ theorem synRecv_go_rowPathCong_any
     hverd hrfin hnoKept hbytes hgo hrun
   have cg := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native state wf hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hnf hprev hui hmax1
-  have hv : TcpLayerTopRowPath.rowIpVersion c' = TcpLayerTopRowPath.rowIpVersion c := by
-    unfold TcpLayerTopRowPath.rowIpVersion
-    rw [k.ends]
-  have hopt : TcpLayerTopRowPath.rowOptions c' = TcpLayerTopRowPath.rowOptions c := by
-    unfold TcpLayerTopRowPath.rowOptions
-    rw [k.agreed]
   -- The arrival and its reaction entries log no path-MTU event.
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   have q1 : ∀ e ∈ proj es, ∀ t n, e ≠ .pathMtuReduced t n ∧ e ≠ .pathMtuConfirmed t n := by
@@ -431,26 +425,20 @@ theorem synRecv_go_rowPathCong_any
     rw [List.mem_singleton] at he
     subst he
     exact ⟨nofun, nofun⟩
-  have hp : ∀ rb key v, TcpLayerTopRowPath.cfgPath deviceMtu rb key v
-      (procInc inc (.received x m :: es)).proto = TcpLayerTopRowPath.cfgPath deviceMtu rb key v inc.proto := by
-    intro rb key v
-    unfold TcpLayerTopRowPath.cfgPath
-    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es,
-      TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ q1,
-      TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ q2]
-  refine ⟨fun _ _ rb key => ?_, fun _ _ hfar => ?_, fun _ _ => ?_⟩
-  · rw [hpm, hv, hp]
-    exact old.path_sync hft hntw rb key
-  · rw [cg.mss, hopt, hpm]
-    exact old.mss_path hft hntw (by rw [← hpm]; exact hfar)
-  · rw [hpm]
-    exact old.path_floor hft hntw
+  exact old.of_same (fun _ _ => ⟨hft, hntw⟩) (by rw [k.ends]) hpm cg.mss (by rw [k.agreed])
+    (fun cfg => by
+      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es,
+        TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ q1,
+        TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ q2])
+    (sm := by rw [k.agreed])
+    (ss := fun h => by
+      rcases k.state with (e | e | e) | ⟨-, e | e⟩ <;> rw [e] at h <;> cases h)
 
 /-- `RowPathCong` reads the log only through its protocol events. -/
 theorem rowPathCong_of_proto {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hp : inc'.proto = inc.proto) (h : TcpLayerTopRowPath.RowPathCong deviceMtu row inc) :
     TcpLayerTopRowPath.RowPathCong deviceMtu row inc' :=
-  ⟨fun a b rb key => by rw [hp]; exact h.path_sync a b rb key, h.mss_path, h.path_floor⟩
+  h.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => by rw [hp])
 
 end GoParts
 

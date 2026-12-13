@@ -5,6 +5,7 @@ public import FictionetLayerLinkCounted.Kept
 public import FictionetLayerLinkCounted.Link_destination_slot
 public import FictionetLayerLinkCounted.Link_fits_mtu
 public import FictionetLayerLinkCounted.Link_mtu_for
+public import FictionetLayerLinkCounted.Link_remember_neighbour
 public import FictionetLayerLinkCounted.Link_resolution_failed_closure
 public import FictionetLayerLinkCounted.Link_stale_would_fill_active
 public import FictionetLayerLinkCounted.Link_supports_family
@@ -185,6 +186,41 @@ def Link.decide
   else
     _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+
+def Link.prepare_header
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
+  C ((fictionet_core.layer.Sending (Array Std.U8 6#usize)
+    fictionet_interface_datagrams.SendRefusal) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
+  := counted_do
+  _root_.Counted.tick.{0}
+  let s ← Link.decide memoryMemoryInst self request
+  match s with
+  | fictionet_core.layer.Sending.Now header =>
+    let («to», slot) := header.requested
+    if slot != core.num.Usize.MAX
+    then
+      let self1 ← Link.remember_neighbour memoryMemoryInst self slot
+      _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
+        { len := header.len, requested := «to», least := header.least },
+        self1)
+    else
+      _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
+        { len := header.len, requested := «to», least := header.least },
+        self)
+  | fictionet_core.layer.Sending.Later =>
+    _root_.Counted.C.pure (fictionet_core.layer.Sending.Later, self)
+  | fictionet_core.layer.Sending.Never why =>
+    _root_.Counted.C.pure (fictionet_core.layer.Sending.Never why, self)
 
 theorem nd.Nd.has_tentative_loop.up
   (owned : Slice nd.Own) («at» : Std.Usize)  :
@@ -369,5 +405,50 @@ theorem Link.decide.erase
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32)  :
     Erases (fictionet_layer_link.Link.decide memoryMemoryInst self request) (Link.decide memoryMemoryInst self request) :=
   Erases.of (Link.decide.up memoryMemoryInst self request) (Link.decide.down memoryMemoryInst self request)
+
+theorem Link.prepare_header.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32)  :
+    Up (fictionet_layer_link.Link.prepare_header memoryMemoryInst self request) (Link.prepare_header memoryMemoryInst self request) := by
+  have := @fictionet_layer_link.Counted.Link.decide.up
+  have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
+  unfold fictionet_layer_link.Link.prepare_header Link.prepare_header
+  count_walk
+
+theorem Link.prepare_header.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32)  :
+    Down (fictionet_layer_link.Link.prepare_header memoryMemoryInst self request) (Link.prepare_header memoryMemoryInst self request) := by
+  have := @fictionet_layer_link.Counted.Link.decide.down
+  have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
+  unfold fictionet_layer_link.Link.prepare_header Link.prepare_header
+  count_walk
+
+theorem Link.prepare_header.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32)  :
+    Erases (fictionet_layer_link.Link.prepare_header memoryMemoryInst self request) (Link.prepare_header memoryMemoryInst self request) :=
+  Erases.of (Link.prepare_header.up memoryMemoryInst self request) (Link.prepare_header.down memoryMemoryInst self request)
 
 end fictionet_layer_link.Counted

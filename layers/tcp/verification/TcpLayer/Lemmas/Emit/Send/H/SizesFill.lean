@@ -281,7 +281,7 @@ theorem segSize_of_ctx
   rw [hsend]
   -- The path limit: the opening one cut by the learned path.
   rw [mmsS_eq]
-  have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
+  have hsync := C.hpathRow.path_sync hft config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
   have hdl := C.hdlen
   rw [hlen] at hL
@@ -349,9 +349,9 @@ theorem send_fits_path
     cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
   have hpl20 := cfgPath_ge_twenty C
   have hsm := sendMss_le_smss C hnss
-  have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
+  have hsync := C.hpathRow.path_sync hft config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
-  have hfl := C.hpathRow.path_floor hft hntw
+  have hfl := C.hpathRow.path_floor hft
   rw [cfgPath_nil] at hsync
   unfold fixedHeaderLen at hsync
   have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
@@ -420,8 +420,8 @@ theorem bytes_le_path
   · by_cases hsyn : s'.built.plan.flags.val.testBit 1 = true
     · have hb := TcpLayerTopEmitSendWireLen.syn_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
         s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn
-      have hsync := C.hpathRow.path_sync hft htw config.receive_bytes key
-      have hfl := C.hpathRow.path_floor hft htw
+      have hsync := C.hpathRow.path_sync hft config.receive_bytes key
+      have hfl := C.hpathRow.path_floor hft
       rw [cfgPath_nil] at hsync
       unfold fixedHeaderLen at hsync
       -- NOT PROVED, false as typed: an active SYN carries 32 octets (MSS, window scale,

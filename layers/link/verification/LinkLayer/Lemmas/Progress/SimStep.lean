@@ -14,6 +14,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace LinkLayerProgress
 
 /-- What `sim_step_delay` gives about `q'`. -/
@@ -766,7 +768,7 @@ theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6
 /-- The default routers listed, counted over `rdom`: what `routerExpires`
 steps still have to discard. -/
 def simRouters (rdom : List Ip6) (q : _root_.Link.Calls.State) : Nat :=
-  (rdom.filter fun a => (q.nd.routers a).isSome).length
+  2 * (rdom.filter fun a => (q.nd.routers a).isSome).length
 
 theorem routers_none_of_simRouters {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat} (si : SimInv c dom rdom q cur_t)
@@ -778,7 +780,9 @@ theorem routers_none_of_simRouters {c : _root_.Link.Calls.Config} {dom rdom : Li
     have ha := si.routers_dom a d h
     have : 0 < simRouters rdom q := by
       unfold simRouters
-      exact List.length_pos_of_mem (List.mem_filter.mpr ⟨ha, by simp [h]⟩)
+      have := List.length_pos_of_mem (l := rdom.filter fun a => (q.nd.routers a).isSome)
+        (List.mem_filter.mpr ⟨ha, by simp [h]⟩)
+      omega
     omega
 
 theorem simRouters_eq_of {rdom : List Ip6} {q q' : _root_.Link.Calls.State}
@@ -815,36 +819,55 @@ theorem filter_remove_lt (rdom : List Ip6) (p p' : Ip6 → Bool) (r : Ip6) (hmem
       split <;> (try simp only [List.length_cons]) <;> omega
 
 /-- What `sim_step_routerExpires` gives about `q'`. -/
-structure SimStepRouterExpiresPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (r : Ip6) (q' : _root_.Link.Calls.State) : Prop where
-  step : _root_.Link.Calls.Step c q (.routerExpires next_t r) q'
-  own : (_root_.Link.Calls.rfc c).Own (.routerExpires next_t r)
-  from_time : (_root_.Link.Calls.rfc c).From next_t [.routerExpires next_t r]
+structure SimStepRouterExpiresPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (r : Ip6) (sel : Option Ip6) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.routerExpires next_t r sel) q'
+  own : (_root_.Link.Calls.rfc c).Own (.routerExpires next_t r sel)
+  from_time : (_root_.Link.Calls.rfc c).From next_t [.routerExpires next_t r sel]
   sim_inv : SimInv c dom rdom q' next_t
-  rank_eq : simRank dom q' = simRank dom q
-  routers_lt : simRouters rdom q' < simRouters rdom q
+  rank_le : simRank dom q' ≤ simRank dom q + 1
+  routers_lt : simRouters rdom q' + 2 ≤ simRouters rdom q
 
 /-- Priority 5, a default router: its lifetime ended by `next_t`, so it is
-discarded at `next_t` (RFC 4861 section 6.3.5). -/
+discarded at `next_t` (RFC 4861 section 6.3.5), naming a default router of
+what is left. -/
 theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
     (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
     {r : Ip6} {d : Nat} (hr : q.nd.routers r = some d) (hdue : d ≤ next_t) :
-    ∃ q', SimStepRouterExpiresPost c dom rdom q next_t r q' := by
+    ∃ sel q', SimStepRouterExpiresPost c dom rdom q next_t r sel q' := by
+  let removed : _root_.Link.Calls.NdState := { q.nd with
+      routers := fun x => if x = r then none else q.nd.routers x
+      dest := q.nd.dest.dropRouter r
+      missedDeadline := false }
+  obtain ⟨sel, hsel⟩ := removed.exists_defaultRouter
+  obtain ⟨o, rt, he⟩ := _root_.Link.Calls.NdState.eq_of_tellUnless
+    (rfl : (if sel = removed.routerTold then removed else removed.tell c.maxOwedUp sel) = _)
   let q' : _root_.Link.Calls.State :=
     { q.at next_t with nd := { q.nd with
       routers := fun x => if x = r then none else q.nd.routers x
       dest := q.nd.dest.dropRouter r
-      missedDeadline := false } }
-  have hstep : _root_.Link.Calls.Step c q (.routerExpires next_t r) q' :=
-    LinkStep.routerExpires_iff.mpr ⟨d, false, { clock_le := Nat.le_trans si.clock_le hle, router_eq := hr, expired := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
+      missedDeadline := false
+      owedUp := o
+      routerTold := rt } }
+  have hstep : _root_.Link.Calls.Step c q (.routerExpires next_t r sel) q' :=
+    LinkStep.routerExpires_iff.mpr ⟨d, false,
+      { clock_le := Nat.le_trans si.clock_le hle
+        router_eq := hr
+        expired := hdue
+        missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next]
+        next := ⟨_, ⟨hsel, rfl⟩, by rw [he]⟩ }⟩
   have hsub : ∀ a dd, q'.nd.routers a = some dd → q.nd.routers a = some dd := by
     intro a dd h; simp only [q'] at h; split at h
     · cases h
     · exact h
-  refine ⟨q', hstep, ⟨rfl, rfl⟩, fun e he t' ht => by
+  have ho : o.length ≤ q.nd.owedUp.length + 1 := by
+    have := _root_.Link.Calls.NdState.tellUnless_owedUp_length removed c.maxOwedUp sel
+    rw [he] at this
+    exact this
+  refine ⟨sel, q', hstep, ⟨rfl, rfl⟩, fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; omega,
-    ?_, rfl, ?_⟩
+    ?_, ?_, ?_⟩
   · exact
       { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid, arp_owed_nil := si.arp_owed_nil
         clock_le := le_refl _, ipv6_enabled := si.ipv6_enabled, missed_false := rfl
@@ -860,9 +883,18 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
           obtain ⟨h1, h2⟩ := si.owedNa_inv s hs
           exact ⟨Nat.le_trans h1 hle, h2⟩
         routers_dom := fun a dd h => si.routers_dom a dd (hsub a dd h) }
+  · unfold simRank
+    have e0 : q'.nd.owedUp = o := rfl
+    have e1 : (q'.nd.own.map simOwnWeight).sum = (q.nd.own.map simOwnWeight).sum := rfl
+    have e2 : (dom.map (simCacheWeight q')).sum = (dom.map (simCacheWeight q)).sum := rfl
+    have e3 : (q'.nd.owedNa.map (simNaWeight q')).sum = (q.nd.owedNa.map (simNaWeight q)).sum := rfl
+    rw [e0, e1, e2, e3]
+    omega
   · unfold simRouters
-    exact filter_remove_lt rdom _ _ r (si.routers_dom r d hr) (by simp [hr]) (fun x => by
+    have := filter_remove_lt rdom (fun a => (q.nd.routers a).isSome) (fun a => (q'.nd.routers a).isSome) r
+      (si.routers_dom r d hr) (by simp [hr]) (fun x => by
       by_cases hx : x = r <;> simp [q', hx])
+    omega
 
 /-- An empty `owedUp` has room for a terminal resolution notice when the configured capacity is
 positive. -/

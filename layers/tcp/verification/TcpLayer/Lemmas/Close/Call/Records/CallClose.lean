@@ -481,6 +481,50 @@ private theorem release_close_reads (l tail : List (CallsEv Msg)) (t n : Nat) :
     exact List.mem_append.2 (belongs.imp_right (List.mem_cons_of_mem _))
   exact ⟨host, owed, reported, defer⟩
 
+/-- Folding the close entry into the release keeps `PathLimitOk`: every event
+after them reads the same host log before it. -/
+private theorem pathLimitOk_fold_release (l rest : List (CallsEv Msg)) (t n : Nat)
+    (h : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)
+      (tcpCookieTags cookieKey)) :
+    PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (l ++ .release t n true :: rest) (tcpCookieTags cookieKey) := by
+  have tk : ∀ (a r : List (CallsEv Msg)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
+    intro a r j
+    rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
+  intro i x hi cs reads
+  by_cases hlt : i < l.length
+  · have hi' : (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)[i]? =
+        some x := by
+      rw [List.getElem?_append_left hlt]; rwa [List.getElem?_append_left hlt] at hi
+    have ht1 : (l ++ .release t n true :: rest).take i = l.take i :=
+      List.take_append_of_le_length (Nat.le_of_lt hlt)
+    have ht2 : (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest).take i =
+        l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
+    rw [ht1] at reads ⊢
+    have := h i x hi' cs (by rwa [ht2])
+    rwa [ht2] at this
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
+    cases k with
+    | zero =>
+      rw [Nat.add_zero, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hi
+      cases hi
+      trivial
+    | succ k =>
+      have hi' : (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)[
+          l.length + (k + 2)]? = some x := by
+        rw [List.getElem?_append_right (by omega)]
+        rw [List.getElem?_append_right (by omega)] at hi
+        simpa [show l.length + (k + 1) - l.length = k + 1 by omega,
+          show l.length + (k + 2) - l.length = k + 2 by omega] using hi
+      have hostEq : toHostLog ((l ++ .release t n true :: rest).take (l.length + (k + 1))) =
+          toHostLog ((l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest).take
+            (l.length + (k + 2))) := by
+        rw [tk, tk]
+        simp [toHostLog_append, toHostLog]
+      rw [hostEq] at reads ⊢
+      exact h (l.length + (k + 2)) x hi' cs reads
+
 /-- Folding the release and close entries also preserves the recovery continuation. -/
 private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : Nat)
     (nonDecreasing : NonDecreasing l) (latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
@@ -497,7 +541,7 @@ private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : N
   obtain ⟨host, owed, reports, defer⟩ := release_close_reads l (tail ++ extra) t n
   have hostEq : toHostLog final = toHostLog before := (release_close_reads l tail t n).1
   change (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Finished (before ++ extra) at finished
-  obtain ⟨⟨cs, reads, ack, live⟩, drained, pulled, nd, unmatched, throttle⟩ := finished
+  obtain ⟨⟨cs, reads, ack, live⟩, drained, pulled, nd, unmatched, throttle, path⟩ := finished
   have hostAll : toHostLog (final ++ extra) = toHostLog (before ++ extra) := by
     simp only [toHostLog_append, hostEq]
   have owedAll : owedState (final ++ extra) = owedState (before ++ extra) := by
@@ -519,7 +563,7 @@ private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : N
     · intro eq; cases eq
     · exact noIcmp e rest at_ err
   change (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable final t
-  refine ⟨extra, owned, later, ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨extra, owned, later, ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · rwa [hostAll]
   · rw [hostAll]
     exact fun who hwho c hc => ackDeadlinesOkCalls_mono deferredAll (ack who hwho c hc)
@@ -542,6 +586,9 @@ private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : N
     simpa only [toHostLog_append, hostEq] using after
   · unfold HostChallengeThrottleOk at *
     rwa [hostAll]
+  · have folded := pathLimitOk_fold_release l (tail ++ extra) t n
+      (by simpa only [before, List.append_assoc, List.cons_append] using path)
+    simpa only [final, List.append_assoc, List.cons_append] using folded
 
 private theorem release_log_observation
     {l tail : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
@@ -617,7 +664,7 @@ private theorem fold_release_close
     change max _ (max t _) = max _ (max t (max t _))
     omega
   have kept : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading final (h ++ release) := by
-    obtain ⟨allowed, resets, reports, _, _, throttle⟩ := staged.kept.allowed
+    obtain ⟨allowed, resets, reports, _, _, throttle, path⟩ := staged.kept.allowed
     have noUnmatched : ∀ e ∈ .release t n true :: tail, ∀ at_ err, e ≠ .unmatchedIcmp at_ err := by
       intro e member at_ err
       rcases List.mem_cons.1 member with rfl | rest
@@ -626,7 +673,8 @@ private theorem fold_release_close
     have observed := release_log_observation nm data rel.kept silent noIcmp (t := t)
     exact observed.kept ⟨by rwa [host], by rwa [owed], by rwa [reported], nd,
       unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatched,
-      by unfold HostChallengeThrottleOk at *; rwa [host]⟩
+      by unfold HostChallengeThrottleOk at *; rwa [host],
+      pathLimitOk_fold_release l tail t n path⟩
   obtain ⟨records, reads, rows, nb, due, carry⟩ := recordStep
   obtain ⟨related, postReads, postRows, postNb, postDue⟩ :=
     TcpLayerTopCloseFrame.frame_with laws config staged reads rows nb due (step_same staged (Nat.le_refl _))

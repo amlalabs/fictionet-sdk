@@ -859,7 +859,7 @@ theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_pa
     (unresolved : fictionet_layer_link.Link.destination Mem s (.V4 address) = ok none)
     (failure : ∃ row ∈ s.neighbours.val,
       row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) :
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+    LinkEffect.headerAnswer
       Mem s request = ok (.Never .LocalNetwork) := by
   obtain ⟨result, read, reflects⟩ := resolution_failed4_read s address
   have within : ¬ request.bytes > LinkEffect.sendMtu s request.next_hop := by

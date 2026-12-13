@@ -193,7 +193,7 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m)
     (haddr_nz : address ≠ 0#u128)
-    (hnu : actions.queued ≠ .Unreachable) :
+    (hnu : actions.queued ≠ .Unreachable) (hkeep : actions.routers = .Keep) :
     Nonempty (Apply6Step12 c s q address after1 actions confirmed m) := by
   let q_base := apply6QBase s q address after1 actions confirmed m
   -- Step 1: `actions.routers`
@@ -225,83 +225,7 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       exact ⟨s, by simp, rfl, inv.routers_nodup, fun a => by simpa using inv.routers_eq a,
         inv.routers_fields, inv.due_bound.2.2.2, inv.dests_nodup, inv.dests_nonmcast,
         fun a => by simpa using inv.dests_eq a, fun _ => rfl⟩
-    | Remove =>
-      obtain ⟨s1, remove_router_post⟩ := remove_router_spec s address
-      have hs1 := remove_router_post.run
-      have hs1_eq := remove_router_post.frame
-      have hrm_r := remove_router_post.routers
-      have hrm_d := remove_router_post.dests
-      have hr_gets : ∀ j < 2, s1.nd.routers.val[j]? =
-          (s.nd.routers.val[j]?).map (fun r => if r.address = address then nd.NO_ROUTER6 else r) := by
-        intro j hj; simpa [haddr_nz] using hrm_r j hj
-      have hd_gets : ∀ j < 8, s1.nd.dests.val[j]? =
-          (s.nd.dests.val[j]?).map (fun d => if d.hop = address then nd.NO_DEST6 else d) := by
-        intro j hj; simpa [haddr_nz] using hrm_d j hj
-      have hd_map : s1.nd.dests.val = s.nd.dests.val.map (fun d => if d.hop = address then nd.NO_DEST6 else d) := by
-        apply List.ext_getElem?; intro j
-        by_cases hj : j < 8
-        · rw [hd_gets j hj, List.getElem?_map]
-        · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega), List.getElem?_eq_none (by simp; omega)]
-      have hr_map : s1.nd.routers.val = s.nd.routers.val.map (fun r => if r.address = address then nd.NO_ROUTER6 else r) := by
-        apply List.ext_getElem?; intro j
-        by_cases hj : j < 2
-        · rw [hr_gets j hj, List.getElem?_map]
-        · rw [List.getElem?_eq_none (by rw [routers_len_2]; omega), List.getElem?_eq_none (by simp; omega)]
-      refine ⟨s1, by simp [hs1], hs1_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun h => by cases h⟩
-      · intro i j hi hj hij r1 r2 hr1 hr2 h1nz h2nz
-        rw [hr_gets i hi] at hr1; rw [hr_gets j hj] at hr2
-        cases h1 : s.nd.routers.val[i]? with
-        | none => rw [h1] at hr1; simp at hr1
-        | some x1 =>
-          rw [h1] at hr1; simp only [Option.map_some, Option.some.injEq] at hr1
-          cases h2 : s.nd.routers.val[j]? with
-          | none => rw [h2] at hr2; simp at hr2
-          | some x2 =>
-            rw [h2] at hr2; simp only [Option.map_some, Option.some.injEq] at hr2
-            split_ifs at hr1 with hx1
-            · subst hr1; simp [nd.NO_ROUTER6] at h1nz
-            · split_ifs at hr2 with hx2
-              · subst hr2; simp [nd.NO_ROUTER6] at h2nz
-              · subst hr1; subst hr2; exact inv.routers_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
-      · intro a
-        simp only [decide_true, ↓reduceIte]
-        rw [routers_find?_remove s.nd.routers.val address s1.nd.routers.val (routers_len_2 s.nd) (routers_len_2 s1.nd) hr_gets a, inv.routers_eq a]
-      · intro r hr hnz
-        rw [hr_map] at hr; obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
-        split_ifs at hnz ⊢ with hxa
-        · simp [nd.NO_ROUTER6] at hnz
-        · exact inv.routers_fields x hx hnz
-      · intro r hr hnz
-        rw [hr_map] at hr; obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
-        split_ifs at hnz ⊢ with hxa
-        · simp [nd.NO_ROUTER6] at hnz
-        · exact inv.due_bound.2.2.2 x hx hnz
-      · intro i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
-        rw [hd_gets i hi] at hd1; rw [hd_gets j hj] at hd2
-        cases h1 : s.nd.dests.val[i]? with
-        | none => rw [h1] at hd1; simp at hd1
-        | some x1 =>
-          rw [h1] at hd1; simp only [Option.map_some, Option.some.injEq] at hd1
-          cases h2 : s.nd.dests.val[j]? with
-          | none => rw [h2] at hd2; simp at hd2
-          | some x2 =>
-            rw [h2] at hd2; simp only [Option.map_some, Option.some.injEq] at hd2
-            split_ifs at hd1 with hx1
-            · subst hd1; simp [nd.NO_DEST6] at h1nz
-            · split_ifs at hd2 with hx2
-              · subst hd2; simp [nd.NO_DEST6] at h2nz
-              · subst hd1; subst hd2; exact inv.dests_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
-      · intro d hd hnz
-        rw [hd_map] at hd; obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hd
-        split_ifs at hnz ⊢ with hxa
-        · simp [nd.NO_DEST6] at hnz
-        · exact inv.dests_nonmcast x hx hnz
-      · intro a
-        simp only [decide_true, ↓reduceIte]
-        rw [hd_map, dests_find?_drop_router s.nd.dests.val address
-          (fun i j hi hj hij x y hx hy h1 h2 => inv.dests_nodup i j (by rw [dests_len_8] at hi; exact hi) (by rw [dests_len_8] at hj; exact hj) hij x y hx hy h1 h2) a]
-        unfold _root_.Link.Nd.Host.DestinationCache.dropRouter
-        rw [inv.dests_eq a]
+    | Remove => rw [hr] at hkeep; cases hkeep
   obtain ⟨s1, hs1_exec, hs1_eq, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1, hs1_keep_r⟩ := hstep1
   -- Step 2: `actions.queued` is not `Unreachable`, so the rest runs on `s1`
   have hstep2 : ∃ s2 : ArrayLink, s2 = s1 ∧
@@ -378,7 +302,7 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     hat0_ne_raw haddr_nz j hj nb (by rw [hs2_keep.nd_cache]; exact hnb)
   -- Helper: `q_base` shares all non-cache/router/dest/owed fields with `q`
   have hqb_keep : Apply6BaseStateFields q q_base m := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, rfl⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, rfl, rfl⟩
   have hqb_routers : ∀ a, q_base.nd.routers a =
       (s2.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a))).map
         (fun r => r.since.val + r.lifetime_ms.val) := by
@@ -1240,7 +1164,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
                   fun e he => by simp at he; subst he; exact ⟨.router (ip6Of address), ip6Of before.address, fun h => hbef_ne_addr (ip6Of_inj h), rfl⟩,
                   by simp,
                   ⟨by dsimp only [q_col]; rw [hcol_at], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                    rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono⟩,
+                    rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono, rfl⟩,
                   fun a => by
                     dsimp only [q_col]
                     by_cases ha : a = ip6Of before.address
@@ -1259,7 +1183,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
                 have hns_b := hns_bound_note s3 rfl
                 refine ⟨s3, [], q_base, .note rfl hbnz hgive hnote, rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
                   h12.hs2_upeq, .nil rfl, by simp, by simp,
-                  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id⟩,
+                  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl⟩,
                   fun a => by
                     by_cases ha : a = ip6Of before.address
                     · subst ha; simp [hbnz, hbef_q_none]
@@ -1335,7 +1259,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
                   fun e he => by simp at he; subst he; exact ⟨readEvictClaim (ip6Of address) claim, ip6Of before.address, fun h => hbef_ne_addr (ip6Of_inj h), rfl⟩,
                   by simp,
                   ⟨by dsimp only [q_col]; rw [hcol_at], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                    rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono⟩,
+                    rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono, rfl⟩,
                   fun a => by dsimp only [q_col, n1, _root_.Link.Calls.NdState.setEntry]; simp [hbnz],
                   fun a ha => by
                     have hne : a ≠ ip6Of before.address := ha.resolve_right hbnz
@@ -1391,7 +1315,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
                   fun e he => by simp at he; subst he; exact ⟨readEvictClaim (ip6Of address) claim, ip6Of before.address, fun h => hbef_ne_addr (ip6Of_inj h), rfl⟩,
                   by simp,
                   ⟨by dsimp only [q_col]; rw [hcol_at], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                    rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono⟩,
+                    rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono, rfl⟩,
                   fun a => by dsimp only [q_col, _root_.Link.Calls.NdState.setEntry]; simp [hbnz],
                   fun a ha => by
                     have hne : a ≠ ip6Of before.address := ha.resolve_right hbnz
@@ -1402,7 +1326,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
           · have hbz : before.address = 0#u128 := by by_contra h; exact hbnz h
             refine ⟨s2, [], q_base, .keep (by simp [hbz]), rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
               h12.hs2_upeq, .nil rfl, by simp, by simp,
-              ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id⟩,
+              ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl⟩,
               fun a => by simp [hbz], fun _ _ => ⟨rfl, rfl⟩, by simp [hbz], fun a => by simp [hbz], ?_, ?_⟩
             · intro a t ht
               rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
@@ -2185,7 +2109,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
           by dsimp only [place]; split_ifs <;> rfl,
           by dsimp only [place]; split_ifs <;> rfl,
           .nil rfl, by simp, by simp,
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id⟩,
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl⟩,
           hact_le', hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_,
           hpl_live, hcooldown_col⟩⟩
         · intro a t ht
@@ -2389,7 +2313,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             hqcol_f.routers, hqcol_f.dest, hqcol_f.vars, hqcol_f.owed_na,
             hqcol_f.ns_times, hqcol_f.rs, hqcol_f.ras,
             hqcol_f.enabled, hqcol_f.ipv6_enabled, hqcol_f.retrans_changed_at, hqcol_f.dad_finished,
-            hm_ns_mono⟩, rfl, rfl, rfl⟩, ?_, hns_perm1, fun h => absurd hasrc0 h, Or.inr rfl⟩
+            hm_ns_mono, hqcol_f.router_told⟩, rfl, rfl, rfl⟩, ?_, hns_perm1, fun h => absurd hasrc0 h, Or.inr rfl⟩
         · intro α K
           have hd_asrc : decide (asrc = 0#u128) = true := decide_eq_true hasrc0
           have hd_nf : decide (¬ false = true) = true := by decide
@@ -2430,7 +2354,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             hqcol_f.routers, hqcol_f.dest, hqcol_f.vars, hqcol_f.owed_na,
             hqcol_f.ns_times, hqcol_f.rs, hqcol_f.ras,
             hqcol_f.enabled, hqcol_f.ipv6_enabled, hqcol_f.retrans_changed_at, hqcol_f.dad_finished,
-            id⟩, rfl, rfl, rfl⟩, hfields', hns_perm', fun _ => rfl, Or.inl rfl⟩
+            id, hqcol_f.router_told⟩, rfl, rfl, rfl⟩, hfields', hns_perm', fun _ => rfl, Or.inl rfl⟩
         intro α K
         have hd_nT : decide (¬ True) = false := by decide
         have hd_nF : decide (¬ False) = true := by decide
@@ -2804,6 +2728,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
             exact step_evict_failed4 hs)).trans rfl)
       have hqfin_arp : q_fin.arp = q.arp := by rw [hqfin_eq]; exact hqns_f.arp
+      have hqfin_rt : q_fin.nd.routerTold = q.nd.routerTold := by rw [hqfin_eq]; exact hqns_f.router_told
       have hqfin_addrs4 : q_fin.addrs4 = q.addrs4 := by rw [hqfin_eq]; exact hqns_f.addrs4
       have hqfin_dups : q_fin.dups = q.dups := by rw [hqfin_eq]; exact hqns_f.dups
       have hqfin_own : q_fin.nd.own = q.nd.own := by rw [hqfin_eq]; exact hqns_f.own
@@ -2837,7 +2762,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       exact
         (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
-          (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn, hq_def])
+          (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn, hq_def, hqfin_rt])
           (by
             state_frame_rest
             case ownNonceInv =>
@@ -3097,7 +3022,8 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
         s.owed_up_len.val < 32))
     (observed : Bool)
     (hquiet : observed = false → ∀ row ∈ s.nd.cache.val, row.address = address →
-      row.failed = true → row.deadline.val ≤ s.now.val) :
+      row.failed = true → row.deadline.val ≤ s.now.val)
+    (hkeep : actions.routers = .Keep := by first | rfl | simp [LinkEffect.no_actions_eq] | simp_all) :
     let q_base := apply6QBase s q address after1 actions confirmed m observed
     ∃ s' es q',
       discovery.Link.apply6 Mem s s.now address after1 actions confirmed = ok s' ∧
@@ -3117,7 +3043,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
         ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧ ¬ ∃ a, q.nd.assigned a = true)) ∧
        (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a)) ∧
       StateInv c s' q' := by
-  obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz hnu
+  obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz hnu hkeep
   cases after1 with
   | none =>
     obtain ⟨s', es, q', hrun, hshape, hpost, hruns, rfl, hinv'⟩ :=
@@ -3412,6 +3338,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       (fun _ _ _ => by simp [acts, LinkEffect.no_actions_eq])
       (fun _ _ _ => Or.inr ⟨⟨v, hv_exec, hv_lt⟩, hcredit⟩) false
       (fun _ row member same => (hno_cache_s row member same).elim)
+      (by simp [acts, LinkEffect.no_actions_eq])
   have hruns := hruns.resolve_right (fun refused => by
     obtain ⟨nb, present, addressEq⟩ := hpost.target_cache_exists _ rfl
       (Or.inr ⟨⟨v, hv_exec, hv_lt⟩, hcredit⟩)

@@ -221,7 +221,7 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     (g : List E) (T : U64) :
     Lawful m api bound back backUp (Within Rel r g T) sized sizedDown (fun now => now = T) where
   arrive := by
-    rintro s h now rfl b ⟨l, rel, hl⟩
+    rintro s h now rfl b - ⟨l, rel, hl⟩
     obtain ⟨a, s', e, hb, k⟩ := hm.arrive now b rel
     refine ⟨a, s', e, hb, ?_⟩
     rcases k with ⟨es, r', at', on, hk, -⟩ | ⟨da, -, -, es, r', at', on⟩
@@ -240,14 +240,14 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     exact ⟨x, s', e, Within.grow hl r' at' on⟩
   header := by
     rintro s h rq ⟨l, rel, hl⟩
-    obtain ⟨o, e, k, -, kn⟩ := hm.header rq rel
-    refine ⟨o, e, fun hd ho => ?_, fun f ho now hn => ?_⟩
+    obtain ⟨o, prepared, e, related, stable, k, -, kn⟩ := hm.header rq rel
+    refine ⟨o, prepared, e, ⟨l, related, hl⟩, stable, fun hd ho => ?_, fun f ho now hn => ?_⟩
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun f => ?_⟩
+      refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun f selected => ?_⟩
       · subst hn
         obtain ⟨s', out', es, ew, l', d', sd', r', at', on⟩ := k now out hl' hsz
         exact ⟨s', out', ew, l', d', sd', Within.grow hl r' at' on⟩
-      · obtain ⟨g, eg, kg⟩ := ku f
+      · obtain ⟨g, eg, kg⟩ := ku f selected
         refine ⟨g, eg, fun now hn => ?_⟩
         subst hn
         obtain ⟨es, r', at', on⟩ := kg now
@@ -292,7 +292,7 @@ what it handed up, keeping `Within`. -/
 theorem MeetsRfc.answersWithin (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
     (g : List E) (T : U64) : Answers m backUp (Within Rel r g T) (fun now => now = T) where
   refused := by
-    rintro s h s' now rfl b x why ⟨l, rel, hl⟩ ea hb
+    rintro s h s' now rfl b x why - ⟨l, rel, hl⟩ ea hb
     obtain ⟨a, s₁, e, -, k⟩ := hm.arrive now b rel
     rw [ea] at e
     simp only [ok.injEq, Prod.mk.injEq] at e

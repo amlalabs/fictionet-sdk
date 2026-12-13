@@ -14,10 +14,9 @@ import StackProofs.Lemmas.Driven.Joins
   plan its prepare gave and a buffer of that plan's length.
 * `Crossed m H H'`: what crossed the stack's outer sides at a call that
   moved `m`:
-  a delivery offers the link exactly the frame it was given (a complete
-  short Ethernet frame zero-padded to 60 octets, as `deliver_short_eth`
-  shows it, ruling S5); an emit hands down exactly the octets written;
-  every other call neither.
+  a delivery offers the link exactly the frame it was given (the link
+  pads a complete short Ethernet frame itself, ruling S5); an emit hands
+  down exactly the octets written; every other call neither.
 * `MeetsRfc`: each layer meets its own RFC spec (the link's relation also
   kept by `Link::advance`, as `LinkDriven.link_driven_meets_rfc` gives
   it, `AdvanceKeeps`) and every related state is `Rel` of the four; every entrance returns from a related state; every
@@ -157,19 +156,20 @@ structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
     (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
   advance_clock : ∀ raw, ∃ r, Stack.advance_clock s.stack raw = ok r
-  advance_link_now : ∃ r, Stack.advance_link_now s.stack = ok r
   clamped_now : ∀ raw, ∃ r, Stack.clamped_now s.stack raw = ok r
   deliver_frame : ∀ frame, ∃ r, Stack.deliver_frame (transportsUpper tmem umem) s.stack s.up frame = ok r
   deliver_frame_ip : ∀ frame, ∃ r, Stack.deliver_frame_ip (transportsUpper tmem umem) s.stack s.up frame = ok r
   deliver_frame_eth : ∀ frame, ∃ r, Stack.deliver_frame_eth (transportsUpper tmem umem) s.stack s.up frame = ok r
-  poll_maintenance_now : ∃ r, Stack.poll_maintenance_now s.stack = ok r
+  poll_maintenance_now : ∃ r, Stack.poll_maintenance_now (transportsUpper tmem umem) s.stack s.up = ok r
+  poll_maintenance_now_with : ∀ {U : Type} (UpperInst : Upper U) (u : U),
+    (∀ u, ∃ u', UpperInst.unblocked u = ok u') → (∀ u now, ∃ u', UpperInst.pull u now = ok u') →
+    ∃ r, Stack.poll_maintenance_now UpperInst s.stack u = ok r
   sync6 : ∃ r, Stack.sync6 s.stack = ok r
-  prepare_link : ∃ r, tx.Stack.prepare_link s.stack = ok r
-  emit_link : ∀ plan st₁, tx.Stack.prepare_link s.stack = ok (some plan, st₁) →
-    ∀ out : Slice U8, out.length = plan.frame_len.val → ∃ r, tx.Stack.emit_link st₁ plan out = ok r
-  prepare_ip : ∃ r, tx.Stack.prepare_ip s.stack = ok r
-  emit_ip : ∀ plan st₁, tx.Stack.prepare_ip s.stack = ok (some (.Emit plan), st₁) →
-    ∀ out : Slice U8, out.length = plan.frame_len.val → ∃ r, tx.Stack.emit_ip st₁ plan out = ok r
+  prepare_lower : ∃ r, tx.Stack.prepare_lower s.stack = ok r
+  emit_lower : ∀ step st₁, tx.Stack.prepare_lower s.stack = ok (some step, st₁) →
+    ∀ len, tx.LowerStep.frame_len step = ok len →
+    ∀ out : Slice U8, out.length = len.val → ∃ r, tx.Stack.emit_lower st₁ step out = ok r
+  tcp_first : ∃ r, tx.Stack.tcp_first s.stack = ok r
   prepare_tcp_ip : ∃ r, tx.Stack.prepare_tcp_ip tmem s.stack s.up.tcp = ok r
   emit_tcp_ip : ∀ plan st₁ tcp₁,
     tx.Stack.prepare_tcp_ip tmem s.stack s.up.tcp = ok (.Emit plan, st₁, tcp₁) →
@@ -209,12 +209,9 @@ structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
   any_ip : ∃ r, Stack.any_ip s.stack = ok r
   has_group4 : ∀ group, ∃ r, Stack.has_group4 s.stack group = ok r
   has_group6 : ∀ group, ∃ r, Stack.has_group6 s.stack group = ok r
-  link_failed : ∃ r, Stack.impl.link_failed s.stack = ok r
   has_link_owed : ∃ r, tx.Stack.has_link_owed s.stack = ok r
   needs_link_drain : ∃ r, tx.Stack.needs_link_drain s.stack = ok r
   needs_ip_drain : ∃ r, tx.Stack.needs_ip_drain s.stack = ok r
-  has_ip_owed : ∃ r, tx.Stack.has_ip_owed s.stack = ok r
-  ip_head_waits_on_link : ∃ r, tx.Stack.ip_head_waits_on_link s.stack = ok r
   lower_wake : ∃ r, Stack.lower_wake s.stack = ok r
   next_poll_ms : ∀ raw wake, ∃ r, Stack.next_poll_ms s.stack raw wake = ok r
   poll_delay_ms : ∀ raw wake, ∃ r, Stack.poll_delay_ms s.stack raw wake = ok r
@@ -222,13 +219,12 @@ structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
 
 /-! ## What crossed the outer sides -/
 
-/-- The octets `o` are a received frame as the link is offered it: a
-complete short Ethernet frame zero-padded to the least frame, as
-`deliver_short_eth` pads it (ruling S5); any other frame as it came. -/
-def Shown (eth : Bool) (frame : Slice U8) (o : List U8) : Prop :=
-  (eth = true ∧ is_complete_short_eth frame = ok true →
-      o = pad fictionet_layer_link.MIN_FRAME.val frame.val) ∧
-    (¬ (eth = true ∧ is_complete_short_eth frame = ok true) → o = frame.val)
+/-- The octets `o` are a received frame as the link is offered it: the
+frame as it came, on either medium (`Stack::deliver_frame` hands the link
+the frame itself; the link pads a complete short Ethernet frame, ruling
+S5). -/
+def Shown (_eth : Bool) (frame : Slice U8) (o : List U8) : Prop :=
+  o = frame.val
 
 /-- A delivery: exactly the frame shown came to the link from below (taken
 or left), and nothing went down. -/
@@ -256,8 +252,9 @@ def Crossed : Moved → List (DrivenEv Q₃ X₃ Q₄ X₄) → List (DrivenEv Q
 
 /-- `Link::advance` keeps the link's relation, its log grown by events at
 the call's clock that take nothing, and on time: the third part of
-`LinkDriven.link_driven_meets_rfc`, which the stack's `advance_link_now`
-(`Call.clock` on Ethernet) needs besides the link's `MeetsRfc`. -/
+`LinkDriven.link_driven_meets_rfc`, which the `Link::advance` in
+`tx::Stack::prepare_lower` (`Call.lower`) needs besides the link's
+`MeetsRfc`. -/
 def AdvanceKeeps {E₁ B₁ U₁ W₁ D₁ Q₁ A₁ : Type} (r₁ : Rfc E₁ B₁ U₁ W₁ D₁)
     (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
   ∀ {s l h} (now : U64), Rel₁ s l h →

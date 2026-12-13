@@ -20,11 +20,347 @@ import LinkLayer.Inv.State.DeferredNowFresh
 This file: `router_advertised_spec`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
+open LinkLayerNdCore
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace LinkLayerNdRecv
+
+theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n2.dests)
+    {n1' : ArrayNd} (hok : nd.Nd.drop_router Mem n1 router = ok n1') :
+    nd.Nd.drop_router Mem n2 router = ok { n2 with dests := n1'.dests } ∧
+    n1' = { n1 with dests := n1'.dests } := by
+  unfold nd.Nd.drop_router at hok ⊢
+  by_cases h0 : router = 0#u128
+  · simp only [h0, ↓reduceIte, ok.injEq] at hok ⊢
+    subst hok
+    exact ⟨by cases n2; simp [hdeq], rfl⟩
+  · simp only [h0, ↓reduceIte, array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hok ⊢
+    cases hloop : nd.Nd.drop_router_loop router 0#usize n1.dests.to_slice with
+    | div => simp [hloop] at hok
+    | vis _ _ => simp [hloop] at hok
+    | ret d1 =>
+      rw [hloop, Std.bind_ok, ok.injEq] at hok
+      subst hok
+      rw [← hdeq, hloop, Std.bind_ok]
+      exact ⟨rfl, rfl⟩
+
+private def withAdvertisedValues (s : ArrayLink) (values : ArrayNd) : ArrayLink :=
+  { s with nd := { s.nd with
+      base_reachable_ms := values.base_reachable_ms
+      reachable_ms := values.reachable_ms
+      retrans_ms := values.retrans_ms
+      cur_hop_limit := values.cur_hop_limit
+      link_mtu := values.link_mtu
+      random := values.random } }
+
+private theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
+    (now : U64) (router : U128) (seconds : U16) {out : ArrayLink}
+    (run : discovery.Link.router_lifetime Mem s now router seconds = ok out) :
+    ∃ (ready : ArrayLink) (changed : Bool) (deadline : Option U64),
+      (do
+        let reported ← if changed then discovery.Link.routers_changed Mem ready 1#u64 else ok ready
+        match (generalizing := false) deadline with
+        | none => ok reported
+        | some due => Link.schedule Mem reported due) = ok out ∧
+      discovery.Link.router_lifetime Mem (withAdvertisedValues s values) now router seconds = (do
+        let base := withAdvertisedValues ready values
+        let reported ← if changed then discovery.Link.routers_changed Mem base 1#u64 else ok base
+        match (generalizing := false) deadline with
+        | none => ok reported
+        | some due => Link.schedule Mem reported due) ∧
+      ready = { s with nd := { s.nd with routers := ready.nd.routers, dests := ready.nd.dests } } := by
+  let configured := withAdvertisedValues s values
+  have place : ∀ x, discovery.Link.router_place Mem configured x = discovery.Link.router_place Mem s x := by
+    intro x
+    rfl
+  have victim : discovery.Link.router_victim Mem configured now = discovery.Link.router_victim Mem s now := by
+    unfold discovery.Link.router_victim
+    rw [place]
+    rfl
+  unfold discovery.Link.router_lifetime at run ⊢
+  rw [place]
+  obtain ⟨slot, placed, run⟩ := Library.bind_ok_inv run
+  rw [placed, Std.bind_ok]
+  by_cases zero : seconds = 0#u16
+  · simp only [zero, ↓reduceIte, routers_len_eq, Std.bind_ok] at run ⊢
+    by_cases found : slot < 2#usize
+    · simp only [found, ↓reduceIte, array_as_mut_eq, bind_ok_pair] at run ⊢
+      obtain ⟨updated, write, run⟩ := Library.bind_ok_inv run
+      rw [show configured.nd.routers = s.nd.routers from rfl, write, Std.bind_ok]
+      let removed := arrayMutBack s.nd.routers updated
+      obtain ⟨nd', dropped, run⟩ := Library.bind_ok_inv run
+      obtain ⟨result, spec⟩ := drop_router_spec { s.nd with routers := removed } router
+      rw [spec.run, ok.injEq] at dropped
+      subst nd'
+      have other := drop_router_congr
+        { s.nd with routers := removed } { configured.nd with routers := removed } router rfl spec.run
+      rw [other.1, Std.bind_ok]
+      refine ⟨{ s with nd := result }, true, none, ?_, ?_, ?_⟩
+      · simp only [↓reduceIte, run, Std.bind_ok]
+      · rw [other.2]
+        exact (bind_pure _).symm
+      · rw [other.2]
+    · simp only [found, ↓reduceIte] at run ⊢
+      refine ⟨s, false, none, ?_, ?_, rfl⟩
+      · simpa only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok] using run
+      · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  · simp only [zero, ↓reduceIte, lift, Std.bind_ok] at run ⊢
+    obtain ⟨lifetime, scale, run⟩ := Library.bind_ok_inv run
+    rw [scale, Std.bind_ok]
+    obtain ⟨due, deadline, run⟩ := Library.bind_ok_inv run
+    rw [deadline, Std.bind_ok, routers_len_eq, Std.bind_ok]
+    rw [routers_len_eq, Std.bind_ok] at run
+    let entry : nd.Router6 := { address := router, since := now, lifetime_ms := lifetime, «until» := due }
+    by_cases added : slot = 2#usize
+    · simp only [added, ↓reduceIte] at run ⊢
+      rw [victim]
+      obtain ⟨chosen, picked, run⟩ := Library.bind_ok_inv run
+      rw [picked, Std.bind_ok]
+      by_cases full : chosen = 2#usize
+      · simp only [full, ↓reduceIte] at run ⊢
+        refine ⟨s, false, none, ?_, ?_, rfl⟩
+        · simpa only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok] using run
+        · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+      · simp only [full, ↓reduceIte, array_as_ref_eq, Std.bind_ok] at run ⊢
+        rw [show configured.nd.routers = s.nd.routers from rfl]
+        obtain ⟨evicted, fetched, run⟩ := Library.bind_ok_inv run
+        rw [fetched, Std.bind_ok]
+        obtain ⟨nd', dropped, run⟩ := Library.bind_ok_inv run
+        obtain ⟨configuredNd, droppedOther, sameOld, sameNew⟩ :
+            ∃ configuredNd,
+              (if evicted.address != 0#u128 then nd.Nd.drop_router Mem configured.nd evicted.address
+                else ok configured.nd) = ok configuredNd ∧
+              nd' = { s.nd with dests := nd'.dests } ∧
+              configuredNd = { configured.nd with dests := nd'.dests } := by
+          split at dropped
+          · obtain ⟨other, old⟩ := drop_router_congr s.nd configured.nd evicted.address rfl dropped
+            exact ⟨_, by rwa [ite_eq_left (by assumption)], old, rfl⟩
+          · rw [ok.injEq] at dropped
+            subst nd'
+            refine ⟨configured.nd, ?_, rfl, rfl⟩
+            rw [ite_eq_right (by assumption)]
+        rw [droppedOther, Std.bind_ok]
+        simp only [array_as_mut_eq, bind_ok_pair] at run ⊢
+        have sameRouters : configuredNd.routers = nd'.routers := by
+          rw [sameOld, sameNew]
+          rfl
+        rw [sameRouters]
+        obtain ⟨⟨old, put⟩, indexed, run⟩ := Library.bind_ok_inv run
+        rw [indexed, Std.bind_ok, uncurry_apply_pair]
+        simp only [uncurry_apply_pair] at run
+        let table := arrayMutBack nd'.routers (put entry)
+        refine ⟨{ s with nd := { nd' with routers := table } }, true, some due, ?_, ?_, ?_⟩
+        · exact run
+        · dsimp only [table, entry]
+          rw [sameOld, sameNew]
+          rfl
+        · rw [sameOld]
+    · simp only [added, ↓reduceIte, array_as_mut_eq, bind_ok_pair] at run ⊢
+      rw [show configured.nd.routers = s.nd.routers from rfl]
+      obtain ⟨⟨old, put⟩, indexed, run⟩ := Library.bind_ok_inv run
+      rw [indexed, Std.bind_ok, uncurry_apply_pair]
+      simp only [uncurry_apply_pair, Std.bind_ok] at run
+      let table := arrayMutBack s.nd.routers (put entry)
+      refine ⟨{ s with nd := { s.nd with routers := table } }, false, some due, ?_, ?_, rfl⟩
+      · simpa only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok] using run
+      · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+        rfl
+
+private theorem router_lifetime_with_advertised_values (s : ArrayLink) (values : ArrayNd)
+    (now : U64) (router : U128) (seconds : U16) {original : ArrayLink}
+    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
+    (limit : s.upward_notices.val ≤ 32)
+    (run : discovery.Link.router_lifetime Mem s now router seconds = ok original) :
+    ∃ out, discovery.Link.router_lifetime Mem (withAdvertisedValues s values) now router seconds = ok out ∧
+      out = { withAdvertisedValues original values with owed_up := out.owed_up, owed_up_len := out.owed_up_len } ∧
+      out.owed_up_len = original.owed_up_len ∧
+      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
+        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp ++
+          (if s.owed_up_len.val < original.owed_up_len.val then [.parameters (readParameters
+            { link_mtu := values.link_mtu, cur_hop_limit := values.cur_hop_limit,
+              router := selectedRouter original.nd })] else []) := by
+  obtain ⟨ready, changed, deadline, originalRun, configuredRun, readyFrame⟩ :=
+    lifetime_before_notice s values now router seconds run
+  let finish (x : ArrayLink) := { x with due := match (generalizing := false) deadline with
+    | none => x.due
+    | some due => if due < x.due then due else x.due }
+  have finishes (x : ArrayLink) : (match (generalizing := false) deadline with
+    | none => ok x
+    | some due => Link.schedule Mem x due) = ok (finish x) := by
+    cases deadline with
+    | none => rfl
+    | some due => exact schedule_spec x due
+  cases changed with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, finishes, ok.injEq] at originalRun
+    subst original
+    refine ⟨finish (withAdvertisedValues ready values), ?_, rfl, rfl, ?_⟩
+    · simpa only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, finishes] using configuredRun
+    · rw [readyFrame]
+      simp [finish, withAdvertisedValues]
+  | true =>
+    let configured := withAdvertisedValues ready values
+    have selection : selectedRouter configured.nd = selectedRouter ready.nd := rfl
+    obtain ⟨old, oldPost⟩ := routers_changed_spec ready 1#u64
+      (by rw [readyFrame]; exact head) (by rw [readyFrame]; exact length) (by rw [readyFrame]; exact limit)
+    obtain ⟨new, newPost⟩ := routers_changed_spec configured 1#u64
+      (by change ready.owed_up_start.val < 32; rw [readyFrame]; exact head)
+      (by change ready.owed_up_len.val ≤ 32; rw [readyFrame]; exact length)
+      (by change ready.upward_notices.val ≤ 32; rw [readyFrame]; exact limit)
+    simp only [↓reduceIte, oldPost.run, Std.bind_ok, finishes, ok.injEq] at originalRun
+    subst original
+    have told : new.nd.router_told = old.nd.router_told := by
+      rw [newPost.router_told, oldPost.router_told, selection]
+      rfl
+    have sameDue : new.due = old.due := by
+      have h1 := congrArg Link.due newPost.frame
+      have h2 := congrArg Link.due oldPost.frame
+      exact h1.trans h2.symm
+    have modelOld := oldPost.ring
+    have modelNew := newPost.ring
+    rw [selection] at modelNew
+    let readBefore (x : ArrayLink) :=
+      (ringElems x.owed_up.val x.owed_up_start.val x.owed_up_len.val 32).map readOwedUp
+    have hOld : readBefore old = _ := modelOld
+    have hNew : readBefore new = _ := modelNew
+    have sameLengths : new.owed_up_len = old.owed_up_len := by
+      apply UScalar.eq_of_val_eq
+      have h1 := congrArg List.length hNew
+      have h2 := congrArg List.length hOld
+      dsimp only [readBefore] at h1 h2
+      by_cases reports : selectedRouter ready.nd ≠ ready.nd.router_told
+      · by_cases room : ready.owed_up_len.val < ready.upward_notices.val
+        · have full : ¬ ready.upward_notices.val ≤ ready.owed_up_len.val := by omega
+          simp [configured, withAdvertisedValues, _root_.Link.Calls.pushOwedUp, ringElems, reports, full] at h1 h2
+          omega
+        · have full : ready.upward_notices.val ≤ ready.owed_up_len.val := by omega
+          simp [configured, withAdvertisedValues, _root_.Link.Calls.pushOwedUp, ringElems, full] at h1 h2
+          omega
+      · simp [configured, withAdvertisedValues, _root_.Link.Calls.pushOwedUp, ringElems, reports] at h1 h2
+        omega
+    refine ⟨finish new, ?_, ?_, sameLengths, ?_⟩
+    · have native : discovery.Link.routers_changed Mem (withAdvertisedValues ready values) 1#u64 = ok new :=
+        newPost.run
+      simpa only [↓reduceIte, native, Std.bind_ok, finishes] using configuredRun
+    · have frameNew := newPost.frame
+      have frameOld := oldPost.frame
+      have beforeFinish : new = { withAdvertisedValues old values with
+          owed_up := new.owed_up
+          owed_up_len := new.owed_up_len } := by
+        generalize new.owed_up = ring at frameNew ⊢
+        generalize new.owed_up_len = len at frameNew ⊢
+        rw [frameNew, frameOld, told]
+        rfl
+      conv_lhs => rw [beforeFinish]
+      rfl
+    · have selected : selectedRouter (finish old).nd = selectedRouter ready.nd := by
+        rw [oldPost.frame]
+        rfl
+      rw [selected]
+      change readBefore new = readBefore s ++ _
+      have sameSource : readBefore ready = readBefore s := by rw [readyFrame]
+      have sourceLen : ready.owed_up_len.val = s.owed_up_len.val := by rw [readyFrame]
+      have capEq : ready.upward_notices.val = s.upward_notices.val := by rw [readyFrame]
+      have beforeLen : (readBefore s).length = s.owed_up_len.val := by simp [readBefore, ringElems]
+      have oldLen := congrArg List.length hOld
+      change readBefore new = readBefore s ++ (if s.owed_up_len.val < old.owed_up_len.val then _ else [])
+      rw [hNew]
+      change _root_.Link.Calls.pushOwedUp (some ready.upward_notices.val) (readBefore ready)
+        (if selectedRouter ready.nd ≠ ready.nd.router_told then [.parameters (readParameters
+          { link_mtu := values.link_mtu, cur_hop_limit := values.cur_hop_limit, router := selectedRouter ready.nd })] else []) = _
+      rw [sameSource, capEq]
+      by_cases reports : selectedRouter ready.nd ≠ ready.nd.router_told
+      · rw [ite_eq_left reports]
+        by_cases room : ready.owed_up_len.val < ready.upward_notices.val
+        · have full : ¬ ready.upward_notices.val ≤ ready.owed_up_len.val := by omega
+          have grows : s.owed_up_len.val < old.owed_up_len.val := by
+            simp [readBefore, _root_.Link.Calls.pushOwedUp, ringElems, reports, full] at oldLen
+            omega
+          have enough : ¬ s.upward_notices.val ≤ s.owed_up_len.val := by omega
+          simp only [_root_.Link.Calls.pushOwedUp, Option.any_some, beforeLen, decide_eq_false enough,
+            Bool.false_eq_true, ↓reduceIte, ite_eq_left grows]
+        · have full : ready.upward_notices.val ≤ ready.owed_up_len.val := by omega
+          have noGrowth : ¬ s.owed_up_len.val < old.owed_up_len.val := by
+            simp [readBefore, _root_.Link.Calls.pushOwedUp, ringElems, full] at oldLen
+            omega
+          have fullSource : s.upward_notices.val ≤ s.owed_up_len.val := by omega
+          simp only [_root_.Link.Calls.pushOwedUp, Option.any_some, beforeLen, decide_eq_true fullSource,
+            ↓reduceIte, ite_eq_right noGrowth, List.append_nil]
+      · have noGrowth : ¬ s.owed_up_len.val < old.owed_up_len.val := by
+          have afterLen : (readBefore old).length = old.owed_up_len.val := by
+            simp [readBefore, ringElems]
+          rw [afterLen] at oldLen
+          simp [ringElems, reports] at oldLen
+          omega
+        rw [ite_eq_right reports, ite_eq_right noGrowth, _root_.Link.Calls.pushOwedUp_nil, List.append_nil]
+
+
+open _root_.Link.Calls in
+private theorem ra_notice (n : NdState) (selected : Option Link.Nd.Ip6) (cap : Nat)
+    (changed listed : Prop) [Decidable changed] [Decidable listed]
+    (len : Nat) (told : Option Link.Nd.Ip6)
+    (hLen : len = if (listed ∧ selected ≠ n.routerTold) ∧ n.owedUp.length < cap then
+      n.owedUp.length + 1 else n.owedUp.length)
+    (hTold : told = if (listed ∧ selected ≠ n.routerTold) ∧ n.owedUp.length < cap then
+      selected else n.routerTold) :
+    let message := .parameters (n.vars.parameters selected)
+    let extra := if n.owedUp.length < len then [message] else []
+    let report := changed ∧ told = n.routerTold
+    { n with
+      owedUp := pushOwedUp (some cap) (n.owedUp ++ extra) (if report then [message] else [])
+      routerTold := if report ∧ len < cap then selected else told } =
+      if changed ∨ (listed ∧ selected ≠ n.routerTold) then n.tell (some cap) selected else n := by
+  by_cases requested : listed ∧ selected ≠ n.routerTold
+  · by_cases room : n.owedUp.length < cap
+    · have full : ¬ cap ≤ n.owedUp.length := by omega
+      simp [hLen, hTold, requested, room, NdState.tell, pushOwedUp, full]
+    · have full : cap ≤ n.owedUp.length := by omega
+      simp [hLen, hTold, requested, room, NdState.tell, pushOwedUp, full]
+  · by_cases room : n.owedUp.length < cap
+    · have full : ¬ cap ≤ n.owedUp.length := by omega
+      by_cases params : changed <;>
+        simp [hLen, hTold, requested, room, params, NdState.tell, pushOwedUp, full]
+    · have full : cap ≤ n.owedUp.length := by omega
+      by_cases params : changed <;>
+        simp [hLen, hTold, requested, room, params, NdState.tell, pushOwedUp, full]
+
+private theorem advertisement_report (before s : ArrayLink) (told : U128)
+    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
+    (limit : s.upward_notices.val ≤ 32) :
+    let report := (((s.nd.cur_hop_limit != before.nd.cur_hop_limit) ||
+      (s.nd.link_mtu != before.nd.link_mtu)) && (s.nd.router_told = told))
+    let router := selectedRouter s.nd
+    ∃ out, LinkEffect.RaReport Mem before told s out ∧
+      out = { s with
+        nd := { s.nd with router_told := out.nd.router_told }
+        owed_up := out.owed_up
+        owed_up_len := out.owed_up_len } ∧
+      out.owed_up_len.val ≤ 32 ∧
+      out.nd.router_told = (if report = true ∧ s.owed_up_len.val < s.upward_notices.val
+        then router else s.nd.router_told) ∧
+      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
+        _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
+          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+          (if report then [.parameters (readParameters
+            { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router })] else []) := by
+  intro report router
+  by_cases changed : report = true
+  · obtain ⟨out, run, frame, len, notified, ring⟩ := owe_parameters_spec s head length limit
+    refine ⟨out, .report changed run, frame, len, ?_, ?_⟩
+    · by_cases room : s.owed_up_len.val < s.upward_notices.val
+      · rw [ite_eq_left ⟨changed, room⟩]
+        rwa [ite_eq_left room] at notified
+      · rw [ite_eq_right (fun both => room both.2)]
+        rwa [ite_eq_right room] at notified
+    · rw [ite_eq_left changed]
+      exact ring
+  · refine ⟨s, .quiet (Bool.eq_false_iff.mpr changed), rfl, length, ?_, ?_⟩
+    · rw [ite_eq_right (fun both => changed both.1)]
+    · rw [ite_eq_right changed, _root_.Link.Calls.pushOwedUp_nil]
 
 /-- What `router_advertised_spec` gives about `s'`, `es`, `q'`. -/
 structure RouterAdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (env : ndwire.Envelope) (rd : ndwire.Read) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -117,10 +453,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         split at hra_eq
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq)))
-  obtain ⟨s1, es1, q1, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, htail1, _, inv1⟩ :=
+  obtain ⟨_, s1, es1, q1, _, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, htail1, _, inv1⟩ :=
     deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
       (fun _ => ⟨hsrc_nz, hsrc_nm⟩) (fun _ _ _ => hsrc_nlb)
       (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing (fun _ _ _ => rfl)
+      (by simp [LinkEffect.no_actions_eq])
   obtain ⟨declined, hdeclined, observationRun⟩ := apply6_observation_run (s := s) (s' := s1)
     (q := { q with nd := { q.nd with missedDeadline := m0 } }) (address := env.source) (after := after)
     (by simpa [_root_.Link.Calls.NdState.act] using hrun1)
@@ -296,83 +633,32 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       · simp only [hbe, ↓reduceIte]
     simp only [vars', _root_.Link.Nd.Host.Variables.mk.injEq]
     exact ⟨hmtu_val, hhop_val, hbase_val, hreach_field, hretrans_val⟩
-  -- Step 3: Parameters upward report if `hop` or `mtu` changed
+  -- Install the advertised values before updating the router list.
   let nd_vars : ArrayNd :=
     { s1.nd with
       base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := retrans_new,
       cur_hop_limit := hop_new, link_mtu := mtu_new, random := seed_new }
-  let s1_vars : ArrayLink := { s1 with nd := nd_vars }
-  have hparams_changed_iff :
-      ((hop_new != s1.nd.cur_hop_limit) || (mtu_new != s1.nd.link_mtu)) = true ↔
-        vars'.parameters ≠ q.nd.vars.parameters := by
-    rw [inv.vars_eq]
-    simp only [vars', _root_.Link.Nd.Host.Variables.parameters, Bool.or_eq_true, bne_iff_ne, ne_eq,
-      StackBoundary.LinkParameters.mk.injEq, not_and_or, hs1_hop, hs1_mtu]
-    constructor
-    · rintro (h | h)
-      · exact Or.inr (fun e => h (UScalar.eq_of_val_eq e))
-      · exact Or.inl (fun e => h (UScalar.eq_of_val_eq e))
-    · rintro (h | h)
-      · exact Or.inr (fun e => h (congrArg UScalar.val e))
-      · exact Or.inl (fun e => h (congrArg UScalar.val e))
-  have hs2_exists :
-      ∃ s2 : ArrayLink,
-        LinkEffect.RaReport Mem s1 nd_vars s2 ∧
-        s2 = { s1_vars with owed_up := s2.owed_up, owed_up_len := s2.owed_up_len } ∧
-        s2.owed_up_len.val ≤ 32 ∧
-        (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp =
-          _root_.Link.Calls.pushOwedUp c.maxOwedUp q1.nd.owedUp
-            (if vars'.parameters = q.nd.vars.parameters then [] else [.parameters vars'.parameters]) := by
-    by_cases hpc : ((hop_new != s1.nd.cur_hop_limit) || (mtu_new != s1.nd.link_mtu)) = true
-    · have hne_p : vars'.parameters ≠ q.nd.vars.parameters := hparams_changed_iff.mp hpc
-      simp only [↓reduceIte, hne_p]
-      have upperHeadBound : s1_vars.owed_up_start.val < 32 := inv1.owed_up_start_lt
-      have upperLengthBound : s1_vars.owed_up_len.val ≤ 32 := inv1.owed_up_len_le
-      obtain ⟨_, s2, owe_up_any_post⟩ :=
-        deps.owe_up_any_spec s1_vars (OwedUp.Parameters { link_mtu := mtu_new, cur_hop_limit := hop_new }) upperHeadBound upperLengthBound
-          (Nat.le_trans (by change s1.upward_notices.val ≤ 16; rw [hs1_eq]; exact inv.upward_notices_le) (by decide))
-      have howe_ok := owe_up_any_post.run
-      have hlen2 := owe_up_any_post.len_le
-      have hs2_eq := owe_up_any_post.frame
-      have hring2 := owe_up_any_post.ring
-      refine ⟨s2, .report hpc (by unfold discovery.Link.parameters; rfl) howe_ok, hs2_eq, hlen2, ?_⟩
-      · rw [hring2, inv.maxOwedUp_eq]
-        have hprev : (ringElems s1_vars.owed_up.val s1_vars.owed_up_start.val s1_vars.owed_up_len.val 32).map readOwedUp = q1.nd.owedUp :=
-          inv1.owed_up_eq.symm
-        have hup_eq : s1_vars.upward_notices = s.upward_notices := by
-          change s1.upward_notices = s.upward_notices; rw [hs1_eq]
-        rw [hprev, hup_eq]; rfl
-    · have heq_p : vars'.parameters = q.nd.vars.parameters := by
-        by_contra hne; exact hpc (hparams_changed_iff.mpr hne)
-      simp only [↓reduceIte, heq_p, _root_.Link.Calls.pushOwedUp, List.append_nil]
-      refine ⟨s1_vars, .quiet (Bool.eq_false_iff.mpr hpc), rfl, inv1.owed_up_len_le, ?_⟩
-      simp only [s1_vars, ite_self]
-      exact inv1.owed_up_eq.symm
-  obtain ⟨s2, hs2_run, hs2_eq, hs2_up_le, hs2_up_ring⟩ := hs2_exists
-  -- Step 4: `router_lifetime` via `deps.router_lifetime_spec` on `inv1` + `router_lifetime_congr`
   obtain ⟨s1_rl, fullOmit, hrl1_ok, hs1_rl_eq, hfull_iff, inv1_rl⟩ :=
     deps.router_lifetime_spec inv1 env.source lifetime hsrc_nz hlive1
+  obtain ⟨s2, hrl2_ok, hs2_eq, hs2_len, hs2_read⟩ :=
+    router_lifetime_with_advertised_values s1 nd_vars s1.now env.source lifetime
+      inv1.owed_up_start_lt inv1.owed_up_len_le (inv1.upward_notices_le.trans (by decide)) hrl1_ok
+  have head2 : s2.owed_up_start.val < 32 := by rw [hs2_eq]; exact inv1_rl.owed_up_start_lt
+  have len2 : s2.owed_up_len.val ≤ 32 := by rw [hs2_len]; exact inv1_rl.owed_up_len_le
+  have limit2 : s2.upward_notices.val ≤ 32 := by
+    rw [hs2_eq]
+    exact inv1_rl.upward_notices_le.trans (by decide)
+  obtain ⟨s3, hs_report, report_frame, hs3_up_le, hs3_told, hs3_read⟩ :=
+    advertisement_report s1 s2 s1.nd.router_told head2 len2 limit2
+  have hs3_eq : s3 = { withAdvertisedValues s1_rl nd_vars with
+      nd := { (withAdvertisedValues s1_rl nd_vars).nd with router_told := s3.nd.router_told }
+      owed_up := s3.owed_up
+      owed_up_len := s3.owed_up_len } := by
+    conv_lhs => rw [report_frame]
+    rw [hs2_eq]
   let q1_rl : _root_.Link.Calls.State :=
-    if fullOmit then q1
-    else if lifetime = 0#u16 then
-      { q1 with nd := { q1.nd with
-          routers := fun x => if x = ip6Of env.source then none else q1.nd.routers x
-          dest := if (q1.nd.routers (ip6Of env.source)).isSome then q1.nd.dest.dropRouter (ip6Of env.source) else q1.nd.dest } }
-    else
-      { q1 with nd := { q1.nd with
-          routers := fun x => if x = ip6Of env.source then some (s1.now.val + 1000 * lifetime.val) else q1.nd.routers x } }
-  have hs2_congr_eqs : s1.nd.routers = s2.nd.routers ∧ s1.nd.dests = s2.nd.dests ∧
-      s1.nd.generation = s2.nd.generation ∧ s1.due = s2.due := by
-    rw [hs2_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
-  let s3 : ArrayLink :=
-    { s2 with
-      nd := { s2.nd with routers := s1_rl.nd.routers, dests := s1_rl.nd.dests, generation := s1_rl.nd.generation }
-      due := s1_rl.due }
-  have hrl2_ok : discovery.Link.router_lifetime Mem s2 s2.now env.source lifetime = ok s3 := by
-    have hnow2 : s2.now = s1.now := by rw [hs2_eq]
-    rw [hnow2]
-    exact router_lifetime_congr s1 s2 s1.now env.source lifetime
-      hs2_congr_eqs.1 hs2_congr_eqs.2.1 hs2_congr_eqs.2.2.1 hs2_congr_eqs.2.2.2 hrl1_ok hs1_rl_eq
+    if fullOmit then q1 else
+      { q1 with nd := lifetimeTold c.maxOwedUp q1.nd env.source lifetime s1.now.val (selectedRouter s1_rl.nd) }
   -- Step 5: Construct `Step.nd` and lift `es1`
   let q_app0 : _root_.Link.Calls.State :=
     { q with nd :=
@@ -381,7 +667,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hrun1' : Machines.Rfc.Runs (fun x => x = q_app0) (_root_.Link.Calls.Step c) es1 q1 := by
     exact observationRun
   have hq1_rd : q1.nd.routers = q.nd.routers ∧ q1.nd.dest = q.nd.dest ∧ q1.nd.vars = q.nd.vars ∧
-      q1.nd.ras = q.nd.ras ∧ q1.nd.retransChangedAt = q.nd.retransChangedAt := by
+      q1.nd.ras = q.nd.ras ∧ q1.nd.retransChangedAt = q.nd.retransChangedAt ∧ q1.nd.routerTold = q.nd.routerTold := by
     have haux : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
@@ -389,10 +675,10 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.routers = qa.nd.routers ∧ qb.nd.dest = qa.nd.dest ∧ qb.nd.vars = qa.nd.vars ∧
-        qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt := by
+        qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt ∧ qb.nd.routerTold = qa.nd.routerTold := by
       intro qa qb es hr hk
       induction hr with
-      | nil h => subst h; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      | nil h => subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       | snoc _ hst ih =>
         have hp := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
@@ -423,9 +709,139 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     if vars'.retransTimer ≠ q.nd.vars.retransTimer then
       s.now.val
     else q.nd.retransChangedAt
+  let selected := routerOf (selectedRouter s3.nd)
+  let routerTold := routerOf s3.nd.router_told
   let owedUp_ra : List _root_.Link.Calls.Up :=
-    _root_.Link.Calls.pushOwedUp c.maxOwedUp q1.nd.owedUp
-      (if vars'.parameters = q.nd.vars.parameters then [] else [.parameters vars'.parameters])
+    (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
+  have hlisted_eq : lifetimeListed q1.nd env.source lifetime s1.now.val =
+      { q1.nd with
+        routers := fun x => if x = ip6Of env.source then dl_ra else q.nd.routers x
+        dest := if (q.nd.routers (ip6Of env.source)).isSome && dl_ra = none then
+          q.nd.dest.dropRouter (ip6Of env.source) else q.nd.dest } := by
+    by_cases h0 : lifetime = 0#u16
+    · subst h0
+      have hdl : dl_ra = none := by
+        simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, show (0#u16).val = 0 from rfl, ↓reduceIte]
+        cases q.nd.routers (ip6Of env.source) <;> rfl
+      simp only [lifetimeListed, ↓reduceIte, hdl, hq1_rd.1, hq1_rd.2.1, decide_true, Bool.and_true]
+    · have h0v : lifetime.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
+      have hdl : dl_ra = some (s.now.val + 1000 * lifetime.val) := by
+        simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, h0v, ↓reduceIte]
+        cases q.nd.routers (ip6Of env.source) <;> rfl
+      simp only [lifetimeListed, h0, ↓reduceIte, hdl, hq1_rd.1, hq1_rd.2.1, hs1_now,
+        reduceCtorEq, decide_false, Bool.and_false]
+  have hframe : ∃ o r, q1_rl =
+      { q1 with nd := { q1.nd with routers := routers_ra, dest := dest_ra, owedUp := o, routerTold := r } } := by
+    cases hfo : fullOmit
+    · simp only [q1_rl, hfo, Bool.false_eq_true, ↓reduceIte, lifetimeTold, routers_ra, dest_ra]
+      split
+      · refine ⟨q1.nd.owedUp, q1.nd.routerTold, ?_⟩
+        rw [hlisted_eq]
+      · obtain ⟨o, r, eq⟩ := toldOf_eq c.maxOwedUp
+          (lifetimeListed q1.nd env.source lifetime s1.now.val) (routerOf (selectedRouter s1_rl.nd))
+        exact ⟨o, r, by rw [eq, hlisted_eq]⟩
+    · exact ⟨q1.nd.owedUp, q1.nd.routerTold, by
+        simp only [q1_rl, hfo, ↓reduceIte, routers_ra, dest_ra, ← hq1_rd.1, ← hq1_rd.2.1]⟩
+  obtain ⟨o_rl, r_rl, hq1_rl_eq⟩ := hframe
+  have hselected : selected = routerOf (selectedRouter s1_rl.nd) := by
+    unfold selected
+    rw [hs3_eq]
+    rfl
+  have hdefault : q1_rl.nd.DefaultRouter selected := hselected.symm ▸ selectedRouter_default inv1_rl
+  have hdefault_of_cache (n : _root_.Link.Calls.NdState)
+      (routers : n.routers = routers_ra) (cache : n.cache = q1.nd.cache) : n.DefaultRouter selected :=
+    defaultRouter_congr hdefault (routers.trans (by rw [hq1_rl_eq]))
+      (fun a _ => congrFun (cache.trans (by rw [hq1_rl_eq])) a)
+  let changed := vars'.linkMtu ≠ q.nd.vars.linkMtu ∨ vars'.curHopLimit ≠ q.nd.vars.curHopLimit
+  let listed := fullOmit = false ∧ (q.nd.routers (ip6Of env.source)).isSome ≠ dl_ra.isSome
+  have hq1_told := hq1_rd.2.2.2.2.2
+  have hlen1 : q1.nd.owedUp.length = s1.owed_up_len.val := by
+    rw [inv1.owed_up_eq]
+    simp [ringElems]
+  have hlenRl : q1_rl.nd.owedUp.length = s1_rl.owed_up_len.val := by
+    rw [inv1_rl.owed_up_eq]
+    simp [ringElems]
+  have hbefore : (s2.owed_up_len.val, routerOf s2.nd.router_told) =
+      if (listed ∧ selected ≠ q1.nd.routerTold) ∧ q1.nd.owedUp.length < s1.upward_notices.val then
+        (q1.nd.owedUp.length + 1, selected) else (q1.nd.owedUp.length, q1.nd.routerTold) := by
+    have ht : s2.nd.router_told = s1_rl.nd.router_told := by rw [hs2_eq]; rfl
+    rw [hs2_len, ← hlenRl, ht, ← inv1_rl.router_told]
+    change (q1_rl.nd.owedUp.length, q1_rl.nd.routerTold) = _
+    by_cases hfo : fullOmit = false
+    · by_cases roster : (q.nd.routers (ip6Of env.source)).isSome = dl_ra.isSome
+      · simp [q1_rl, hfo, lifetimeTold, hq1_rd.1, roster, hlisted_eq, listed]
+      · by_cases same : selected = q1.nd.routerTold
+        · simp [q1_rl, hfo, lifetimeTold, hq1_rd.1, roster, hlisted_eq, listed,
+            toldOf, ← hselected, same]
+        · by_cases room : q1.nd.owedUp.length < s1.upward_notices.val
+          · have full : ¬ s1.upward_notices.val ≤ q1.nd.owedUp.length := by omega
+            simp [q1_rl, hfo, lifetimeTold, hq1_rd.1, roster, listed, toldOf, ← hselected,
+              same, hlisted_eq, inv1.maxOwedUp_eq, _root_.Link.Calls.NdState.tell, room, full]
+          · have full : s1.upward_notices.val ≤ q1.nd.owedUp.length := by omega
+            simp [q1_rl, hfo, lifetimeTold, hq1_rd.1, roster, listed, toldOf, ← hselected,
+              same, hlisted_eq, inv1.maxOwedUp_eq, _root_.Link.Calls.NdState.tell, room, full]
+    · have kept : fullOmit = true := Bool.eq_true_of_not_eq_false hfo
+      simp [q1_rl, kept, listed]
+  let report := (((s2.nd.cur_hop_limit != s1.nd.cur_hop_limit) ||
+    (s2.nd.link_mtu != s1.nd.link_mtu)) && (s2.nd.router_told = s1.nd.router_told))
+  have report_iff : report = true ↔ changed ∧ routerOf s2.nd.router_told = q1.nd.routerTold := by
+    have hhop : s2.nd.cur_hop_limit = hop_new := by rw [hs2_eq]; rfl
+    have hmtu : s2.nd.link_mtu = mtu_new := by rw [hs2_eq]; rfl
+    have eq_router : ∀ a b : U128, (a = b) ↔ routerOf a = routerOf b :=
+      fun _ _ => ⟨congrArg routerOf, routerOf_inj⟩
+    have eq_hop : (hop_new = s1.nd.cur_hop_limit) ↔ hop_new.val = s1.nd.cur_hop_limit.val :=
+      ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
+    have eq_mtu : (mtu_new = s1.nd.link_mtu) ↔ mtu_new.val = s1.nd.link_mtu.val :=
+      ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
+    simp only [report, changed, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, hhop, hmtu,
+      decide_eq_true_eq, eq_router, inv1.router_told]
+    rw [eq_hop, eq_mtu]
+    simp only [inv.vars_eq, hs1_hop, hs1_mtu, vars']
+    exact and_congr or_comm Iff.rfl
+  have hcap2 : s2.upward_notices = s1.upward_notices := by rw [hs2_eq, hs1_rl_eq]; rfl
+  have hselect2 : routerOf (selectedRouter s2.nd) = selected := by
+    rw [hselected, hs2_eq]
+    rfl
+  have hmessage2 : readParameters
+      { link_mtu := s2.nd.link_mtu, cur_hop_limit := s2.nd.cur_hop_limit, router := selectedRouter s2.nd } = vars'.parameters selected := by
+    rw [readParameters_eq, hselect2, hs2_eq]
+    rfl
+  have hnotice (n : _root_.Link.Calls.NdState)
+      (hnvars : n.vars = vars') (hnup : n.owedUp = q1.nd.owedUp)
+      (hntold : n.routerTold = q1.nd.routerTold) :
+      { n with owedUp := owedUp_ra, routerTold := routerTold } =
+        if changed ∨ (listed ∧ selected ≠ n.routerTold) then n.tell c.maxOwedUp selected else n := by
+    let requested := (listed ∧ selected ≠ n.routerTold) ∧ n.owedUp.length < s1.upward_notices.val
+    have before : (s2.owed_up_len.val, routerOf s2.nd.router_told) =
+        (if requested then n.owedUp.length + 1 else n.owedUp.length,
+         if requested then selected else n.routerTold) := by
+      rw [hbefore, ← hnup, ← hntold]
+      unfold requested
+      split <;> rfl
+    have notice := ra_notice n selected s1.upward_notices.val changed listed s2.owed_up_len.val
+      (routerOf s2.nd.router_told) (congrArg Prod.fst before) (congrArg Prod.snd before)
+    dsimp only at notice
+    have ring := hs3_read
+    change owedUp_ra = _root_.Link.Calls.pushOwedUp (some s2.upward_notices.val)
+      ((ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp)
+      (if report then [.parameters (readParameters
+        { link_mtu := s2.nd.link_mtu, cur_hop_limit := s2.nd.cur_hop_limit, router := selectedRouter s2.nd })]
+        else []) at ring
+    have last := hs3_told
+    change s3.nd.router_told = (if report = true ∧ s2.owed_up_len.val < s2.upward_notices.val then
+      selectedRouter s2.nd else s2.nd.router_told) at last
+    have message1 : readParameters
+        { link_mtu := nd_vars.link_mtu, cur_hop_limit := nd_vars.cur_hop_limit, router := selectedRouter s1_rl.nd } = n.vars.parameters selected := by
+      rw [hnvars, readParameters_eq, hselected]
+      rfl
+    rw [hs2_read, hcap2, hmessage2, message1, ← inv1.owed_up_eq, ← hlen1, ← hnup, ← hs2_len, ← hnvars] at ring
+    simp only [report_iff, ← hntold] at ring
+    have toldEq : routerTold = if (changed ∧ routerOf s2.nd.router_told = n.routerTold) ∧
+        s2.owed_up_len.val < s1.upward_notices.val then selected else routerOf s2.nd.router_told := by
+      unfold routerTold
+      rw [last, apply_ite routerOf]
+      simp only [hcap2, hselect2, report_iff, ← hntold]
+    rwa [← ring, ← toldEq, ← inv1.maxOwedUp_eq] at notice
   have hm0_or : (q.nd.missedDeadline || m0) = m0 := by
     cases hqm : q.nd.missedDeadline
     · simp
@@ -471,15 +887,15 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hov_app0' : q_app0.nd.Overdue c s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val :=
     fun hov => Or.inl (hmd_app0.trans (hov_app0 hov))
   -- Helper: a run with no `.evict` preserves `owedUp` and lifts across RA fields.
-  have hno_evict_owedUp : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
+  have hno_evict_fields : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
       Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
       (∀ e ∈ es,
         (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
         (∃ sol mac, e = .retargetNa sol mac)) →
-      qb.nd.owedUp = qa.nd.owedUp := by
+      qb.nd.owedUp = qa.nd.owedUp ∧ qb.nd.cache = qa.nd.cache ∧ qb.nd.routerTold = qa.nd.routerTold := by
     intro qa qb es hr hk
     induction hr with
-    | nil h => subst h; rfl
+    | nil h => subst h; exact ⟨rfl, rfl, rfl⟩
     | snoc _ hst ih =>
       have hp := ih (fun e he => hk e (List.mem_append_left _ he))
       rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
@@ -511,7 +927,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         obtain ⟨qm, hst0, hrun0⟩ := ih rfl
         exact ⟨qm, hst0, .snoc hrun0 hst⟩
   let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
-    (.accept (LinkNdValidate.bodyView rd.header) os) false declined
+    (.accept (LinkNdValidate.bodyView rd.header) os) false declined selected
   have hnd_and_lift :
       ∃ es_pre m1_ra,
         (q1.nd.missedDeadline = true → m1_ra = true) ∧
@@ -519,7 +935,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
           { q1 with nd := { q1.nd with
             vars := vars', routers := routers_ra, dest := dest_ra,
-            ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m1_ra } } ∧
+            ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } } ∧
         es_pre.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
         es_pre.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
         es_pre.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
@@ -535,7 +951,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
             { q1 with nd := { q1.nd with
               vars := vars', routers := routers_ra, dest := dest_ra,
-              ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m1_ra } } ∧
+              ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } } ∧
           es_pre.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
           es_pre.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
           es_pre.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
@@ -543,14 +959,19 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           (∀ e ∈ es_pre, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
           (∀ e ∈ es_pre, IsRecvCleanEv s.now.val e) := by
       intro hnoev
+      obtain ⟨hq1_up_app, hq1_cache, _⟩ := hno_evict_fields hrun1' hnoev
       have hq1_up : q1.nd.owedUp = q.nd.owedUp := by
         cases declined <;> simpa [q_app0, _root_.Link.Calls.NdState.observe,
-          _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using
-          hno_evict_owedUp hrun1' hnoev
+          _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using hq1_up_app
       let n_nd : _root_.Link.Calls.NdState :=
         { q.nd.observe s.now.val (ip6Of env.source) (after.map readEntry) declined with
           vars := vars', routers := routers_ra, dest := dest_ra,
-          ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra }
+          ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold }
+      have n_nd_default : n_nd.DefaultRouter selected := hdefault_of_cache n_nd rfl
+        ((by rw [hq1_cache]; cases declined <;> rfl))
+      let n_base := { n_nd with owedUp := q.nd.owedUp, routerTold := q.nd.routerTold }
+      have hreported := hnotice n_base rfl hq1_up.symm hq1_told.symm
+      change n_nd = _ at hreported
       let q_nd : _root_.Link.Calls.State := { q with nd := { n_nd with missedDeadline := m0 } }
       have hstep_nd : _root_.Link.Calls.Step c q ev_nd q_nd := by
         refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨n_nd, ?_, ?_, ?_⟩ }⟩
@@ -565,25 +986,40 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             have hnot : ¬ (q.nd.routers ip.src = none ∧ 0 < lifetime.val ∧
                 _root_.Link.Calls.routersFull c q.nd s.now.val) := by
               rw [hip_src]; intro h; have := hfull_q.mpr h; rw [hfo] at this; cases this
-            exact ⟨hnot, by simp only [n_nd, hip_src, hra_eq, dl_ra, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra, hq1_up, hfo, Bool.false_eq_true, ↓reduceIte]⟩
+            refine ⟨hnot, ?_, ?_⟩
+            · apply defaultRouter_congr n_nd_default
+              · simp [n_nd, hip_src, routers_ra, dl_ra, hfo]
+              · intro a _
+                simp only [n_nd, hip_src, hra_eq]
+            · cases declined <;>
+                simpa [n_base, n_nd, hip_src, hra_eq, dl_ra, routers_ra, dest_ra, ras_ra, rca_ra, hfo, listed,
+                changed, _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry,
+                _root_.Link.Calls.NdState.setEntry] using! hreported
           · left
             obtain ⟨hnone, hpos, hrf⟩ := hfull_q.mp hfo
-            refine ⟨hip_src ▸ hnone, hpos, hrf, ?_⟩
-            simp only [n_nd, hip_src, hra_eq, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra, hq1_up, hfo, ↓reduceIte]
+            refine ⟨hip_src ▸ hnone, hpos, hrf, ?_, ?_⟩
+            · apply defaultRouter_congr n_nd_default
+              · simp [n_nd, routers_ra, hfo]
+              · intro a _
+                simp only [n_nd, hip_src, hra_eq]
+            · cases declined <;>
+                simpa [n_base, n_nd, hip_src, hra_eq, routers_ra, dest_ra, ras_ra, rca_ra, hfo, listed, changed,
+                _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry,
+                _root_.Link.Calls.NdState.setEntry] using! hreported
         · cases declined <;> simp [n_nd, _root_.Link.Calls.NdState.observe,
           _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
         · simp only [hrd_hdr, LinkNdValidate.bodyView, q_nd, hqat]
           cases declined <;> simp [n_nd, _root_.Link.Calls.NdState.observe,
             _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm0_or]
       obtain ⟨m1_ra, hm1_ra, hov1_ra, hrun1_lift⟩ :=
-        lift_runs_ra_fields vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m0 (hmd_app0 ▸ id) hov_app0' hrun1'
+        lift_runs_ra_fields vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra routerTold m0 (hmd_app0 ▸ id) hov_app0' hrun1'
           (fun e he => by
             rcases hnoev e he with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
             · exact Or.inl ⟨ip6Of env.source, act, rfl⟩
             · exact Or.inr ⟨sol, mac, rfl⟩)
       have hq_nd : { q_app0 with nd := { q_app0.nd with
           vars := vars', routers := routers_ra, dest := dest_ra, ras := ras_ra,
-          retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m0 } } = q_nd := by
+          retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m0 } } = q_nd := by
         cases declined <;> rfl
       rw [hq_nd] at hrun1_lift
       have hsil1 : ∀ e ∈ es1, SilentAt c s.now.val e := fun e he => by
@@ -626,7 +1062,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             rw [hes1] at empty
             cases empty
         subst declined
-        have hq1_up_mid : q1.nd.owedUp = q_mid.nd.owedUp := hno_evict_owedUp hrun_rest hrest_noev
+        obtain ⟨hq1_up_mid, hq1_cache_mid, hq1_told_mid⟩ := hno_evict_fields hrun_rest hrest_noev
         obtain ⟨q_ev, hstep_ev0, hqev_arp, _, _, _, hqev_own, hqev_routers, hqev_dest, hqev_vars,
           _, hqev_ras, hqev_rca, hqev_dis, hqev_cache_src, hqev_up, hqev_md, hcomm⟩ :=
           commute_evict_before_setObserved inv.clock_eq hm0 hv_ne hstep_ev
@@ -722,7 +1158,21 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         let n_nd_ev : _root_.Link.Calls.NdState :=
           { q_ev.nd.setObservedEntry s.now.val (ip6Of env.source) (after.map readEntry) false with
             vars := vars', routers := routers_ra, dest := dest_ra,
-            ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra }
+            ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold }
+        have hcache_comm : (q_ev.nd.setObservedEntry s.now.val (ip6Of env.source)
+            (after.map readEntry) false).cache = q_mid.nd.cache :=
+          congrArg (fun st : _root_.Link.Calls.State => st.nd.cache)
+            (hcomm vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m_nd)
+        have n_nd_ev_default : n_nd_ev.DefaultRouter selected :=
+          hdefault_of_cache n_nd_ev rfl (hcache_comm.trans hq1_cache_mid.symm)
+        have hqev_told_mid : q_ev.nd.routerTold = q_mid.nd.routerTold := by
+          have ht := congrArg (fun st : _root_.Link.Calls.State => st.nd.routerTold)
+            (hcomm vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m_nd)
+          simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using ht
+        have hqev_told := hqev_told_mid.trans hq1_told_mid.symm
+        let n_base_ev := { n_nd_ev with owedUp := q_ev.nd.owedUp, routerTold := q_ev.nd.routerTold }
+        have hreported_ev := hnotice n_base_ev rfl (hqev_up.trans hq1_up_mid.symm) hqev_told
+        change n_nd_ev = _ at hreported_ev
         let q_nd_ev : _root_.Link.Calls.State := { q_ev with nd := { n_nd_ev with missedDeadline := m_nd } }
         have hstep_nd_ev : _root_.Link.Calls.Step c q_ev ev_nd q_nd_ev := by
           refine LinkStep.nd_iff.mpr ⟨m_nd, { clock_le := by rw [hqev_arp, inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm_nd, outcome := ⟨n_nd_ev, ?_, ?_, ?_⟩ }⟩
@@ -739,15 +1189,25 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               have hnot : ¬ (q_ev.nd.routers ip.src = none ∧ 0 < lifetime.val ∧
                   _root_.Link.Calls.routersFull c q_ev.nd s.now.val) := by
                 rw [hip_src, hqev_routers, hrf_ev]; intro h; have := hfull_q.mpr h; rw [hfo] at this; cases this
-              exact ⟨hnot, by simp only [n_nd_ev, hip_src, hqev_cache_src, hra_eq, hqev_routers, hqev_dest, hqev_ras,
-                hqev_rca, hqev_vars, hqev_up, ← hq1_up_mid, dl_ra, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra,
-                hfo, Bool.false_eq_true, ↓reduceIte]⟩
+              refine ⟨hnot, ?_, ?_⟩
+              · apply defaultRouter_congr n_nd_ev_default
+                · simp [n_nd_ev, hip_src, hqev_routers, routers_ra, dl_ra, hfo]
+                · intro a _
+                  simp only [n_nd_ev, hip_src, hqev_cache_src, hra_eq]
+              · simpa [n_base_ev, n_nd_ev, hip_src, hra_eq, hqev_cache_src, hqev_routers, hqev_dest,
+                  hqev_ras, hqev_rca, hqev_vars, dl_ra, routers_ra, dest_ra, ras_ra, rca_ra, hfo, listed, changed,
+                  hqev_told.trans hq1_told, _root_.Link.Calls.NdState.setObservedEntry,
+                  _root_.Link.Calls.NdState.setEntry] using! hreported_ev
             · left
               obtain ⟨hnone, hpos, hrf⟩ := hfull_q.mp hfo
-              refine ⟨by rw [hqev_routers, hip_src]; exact hnone, hpos, hrf_ev.mpr hrf, ?_⟩
-              simp only [n_nd_ev, hip_src, hqev_cache_src, hra_eq, hqev_routers, hqev_dest, hqev_ras,
-                hqev_rca, hqev_vars, hqev_up, ← hq1_up_mid, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra,
-                hfo, ↓reduceIte]
+              refine ⟨by rw [hqev_routers, hip_src]; exact hnone, hpos, hrf_ev.mpr hrf, ?_, ?_⟩
+              · apply defaultRouter_congr n_nd_ev_default
+                · simp [n_nd_ev, hqev_routers, routers_ra, hfo]
+                · intro a _
+                  simp only [n_nd_ev, hip_src, hqev_cache_src, hra_eq]
+              · simpa [n_base_ev, n_nd_ev, hip_src, hra_eq, hqev_cache_src, hqev_routers, hqev_dest,
+                  hqev_ras, hqev_rca, hqev_vars, routers_ra, dest_ra, ras_ra, rca_ra, hfo, listed, changed,
+                  _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using! hreported_ev
           · simp [n_nd_ev, hqev_dis, inv.ipv6_enabled, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
           · have hm_or_ev : (q_ev.nd.missedDeadline || m_nd) = m_nd := by
               rw [hqev_md]; cases hm0v : m0 with | false => simp | true => simp [hm0_to_mnd hm0v]
@@ -756,10 +1216,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         have hqnd_eq_mid : q_nd_ev =
             { q_mid with nd := { q_mid.nd with
               vars := vars', routers := routers_ra, dest := dest_ra,
-              ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m_nd } } :=
-          hcomm vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m_nd
+              ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m_nd } } :=
+          congrArg (fun st : _root_.Link.Calls.State => { st with nd := { st.nd with routerTold := routerTold } })
+            (hcomm vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m_nd)
         obtain ⟨m1_ra, hm1_ra, hov1_ra, hrun_rest_lift⟩ :=
-          lift_runs_ra_fields vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m_nd hqmid_md_to_mnd hov_mid hrun_rest
+          lift_runs_ra_fields vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra routerTold m_nd hqmid_md_to_mnd hov_mid hrun_rest
             (fun e he => by
               rcases hrest_noev e he with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
               · exact Or.inl ⟨ip6Of env.source, act, rfl⟩
@@ -793,52 +1254,36 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           · exact hrest_noev e ht
   obtain ⟨es_pre, m1_ra, hm1_ra, -, hrun_pre, hpre_bel, hpre_ab, hpre_up, hpre_dn, hpre_tm, hpre_cl⟩ :=
     hnd_and_lift
-  have hq1_rl_eq : q1_rl = { q1 with nd := { q1.nd with routers := routers_ra, dest := dest_ra } } := by
-    cases hfo : fullOmit
-    · by_cases h0 : lifetime = 0#u16
-      · subst h0
-        have hdl : dl_ra = none := by
-          simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, show (0#u16).val = 0 from rfl, ↓reduceIte]
-          cases q.nd.routers (ip6Of env.source) <;> rfl
-        simp only [q1_rl, hfo, Bool.false_eq_true, ↓reduceIte, routers_ra, dest_ra, hdl, hq1_rd.1, hq1_rd.2.1,
-          decide_true, Bool.and_true]
-      · have h0v : lifetime.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
-        have hdl : dl_ra = some (s.now.val + 1000 * lifetime.val) := by
-          simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, h0v, ↓reduceIte]
-          cases q.nd.routers (ip6Of env.source) <;> rfl
-        simp only [q1_rl, hfo, Bool.false_eq_true, h0, ↓reduceIte, routers_ra, dest_ra, hdl, hq1_rd.1, hq1_rd.2.1, hs1_now,
-          reduceCtorEq, decide_false, Bool.and_false]
-    · simp only [q1_rl, hfo, ↓reduceIte, routers_ra, dest_ra, ← hq1_rd.1, ← hq1_rd.2.1]
   have hm_rl_mono : q1_rl.nd.missedDeadline = true → m1_ra = true := by
     rw [hq1_rl_eq]; exact hm1_ra
   let q_final : _root_.Link.Calls.State :=
     { q1_rl with nd := { q1_rl.nd with
-      vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m1_ra } }
+      vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } }
   have hrun_total : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q_final := by
     simpa [q_final, hq1_rl_eq] using hrun_pre
   -- Step 6: `solicit_at` update + optional `refresh_deadlines` + `next_due`
   let s4 : ArrayLink :=
     if lifetime != 0#u16 then { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else s3
-  have hs4_fields : RouterRefreshFields s4 s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new seed_new ∧
+  have hs4_fields : RouterRefreshFields s4 s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new ∧
       s4.due = s1_rl.due ∧ s4.nd.own = s1_rl.nd.own ∧ s4.nd.cache = s1_rl.nd.cache := by
     by_cases h0 : (lifetime != 0#u16) = true <;>
       simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;>
-      dsimp only [s3] <;> rw [hs2_eq] <;> dsimp only [s1_vars, nd_vars] <;>
-      rw [hs1_rl_eq] <;> exact ⟨by constructor <;> first | rfl | frame_same, rfl, rfl, rfl⟩
+      rw [hs3_eq] <;> dsimp only [withAdvertisedValues, nd_vars] <;> exact ⟨by constructor <;> first | rfl | frame_same, rfl, rfl, rfl⟩
   obtain ⟨hs4_f, hs4_due, hs4_own, hs4_cache⟩ := hs4_fields
   have hbc4 : s4.ipv4_broadcasts = s1_rl.ipv4_broadcasts := by
     have h3 : s3.ipv4_broadcasts = s1_rl.ipv4_broadcasts := by
-      dsimp only [s3]; rw [hs2_eq]; dsimp only [s1_vars, nd_vars]
-      rw [hs1_rl_eq]
+      rw [hs3_eq]
+      rfl
     by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h3
   have hbcl4 : s4.broadcasts_len = s1_rl.broadcasts_len := by
     have h3 : s3.broadcasts_len = s1_rl.broadcasts_len := by
-      dsimp only [s3]; rw [hs2_eq]; dsimp only [s1_vars, nd_vars]
-      rw [hs1_rl_eq]
+      rw [hs3_eq]
+      rfl
     by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h3
   have hs4_sol : s4.nd.solicit_at = if lifetime != 0#u16 then core.num.U64.MAX else s1_rl.nd.solicit_at := by
     have hs3_sol : s3.nd.solicit_at = s1_rl.nd.solicit_at := by
-      rw [hs1_rl_eq]; simp only [s3]; rw [hs2_eq]
+      rw [hs3_eq]
+      rfl
     by_cases h0 : (lifetime != 0#u16) = true <;> simp [s4, h0, hs3_sol]
   have hcool4 : NdCooldownInv s4.nd.cache.val s4.now.val q_final.nd := by
     rw [hs4_f.keeps.now, hs4_cache]
@@ -867,12 +1312,13 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         NdCooldownInv sf.nd.cache.val sf.now.val q_final.nd →
         StateInv c sf q_final := by
       intro sf hsf_eq hown_ref hcache_ref hdue_sf hcool
-      have hsf_f : RouterRefreshFields sf s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new seed_new := by
+      have hsf_f : RouterRefreshFields sf s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new := by
         rw [hsf_eq]
         exact {
           keeps := by frame_same using hs4_f.keeps
           owed_up := hs4_f.owed_up
           owed_up_len := hs4_f.owed_up_len
+          router_told := hs4_f.router_told
           nd_base_reachable_ms := hs4_f.nd_base_reachable_ms
           nd_reachable_ms := hs4_f.nd_reachable_ms
           nd_retrans_ms := hs4_f.nd_retrans_ms
@@ -1072,7 +1518,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         rw [heq]; exact ⟨rfl, rfl⟩
       have hnow_eq : sf.now = s.now := hsf_f.keeps.now.trans (by rw [hs1_rl_eq]; exact hs1_now)
       refine
-        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline]
+        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext, .ndRouterTold] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline, .ndRouterTold]
           (by frame_same using hsf_f.keeps)
           (by frame_same [hq1_rl_eq, hq1_rd.2.2.2.1])
           (by
@@ -1107,12 +1553,14 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             case owedUpStartLt =>
               rw [hsf_f.keeps.owed_up_start]; exact inv1_rl.owed_up_start_lt
             case owedUpLenLe =>
-              rw [hsf_f.owed_up_len]; exact hs2_up_le
+              rw [hsf_f.owed_up_len]; exact hs3_up_le
+            case routerTold =>
+              exact (congrArg routerOf hsf_f.router_told).symm
             case owedUpEq =>
-              have hst_eq : sf.owed_up_start = s2.owed_up_start := by
-                rw [hsf_f.keeps.owed_up_start, hs1_rl_eq]; simp only; rw [hs2_eq]
+              have hst_eq : sf.owed_up_start = s3.owed_up_start := by
+                rw [hsf_f.keeps.owed_up_start, hs3_eq]
+                rfl
               rw [hsf_f.owed_up, hsf_f.owed_up_len, hst_eq]
-              exact hs2_up_ring.symm
             case ownLenLe =>
               rw [hown_len_eq]; exact inv1_rl.own_len_le
             case ownNonzero =>
@@ -1435,11 +1883,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       clean := hpre_cl,
       preserved := hrs_fin,
       inv := inv_fin }⟩
-  have hnow_s2 : s.now = s2.now := by rw [hs2_eq]; exact hs1_now.symm
+  rw [hs1_now] at hrl2_ok
   exact (LinkEffect.router_advertised_effect Mem s s.now env rd s_fin).mpr (.advertised
     { header := hrd_hdr, entry := hbefore_ok, learn := hra_ok, apply6 := happ_ok,
       reachable := LinkEffect.clamp_ms_eq _ _,
-      draw := hreach_run, retrans := hretrans_run, report := hs2_run,
-      lifetime := by rw [hnow_s2]; exact hrl2_ok, deadlines := hs_fin_run })
+      draw := hreach_run, retrans := hretrans_run, report := hs_report,
+      lifetime := hrl2_ok, deadlines := hs_fin_run })
 
 end LinkLayerNdRecv

@@ -571,9 +571,9 @@ theorem header_v4_now_le_mtu {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
     (hhop : rq.next_hop = .V4 a)
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (hhdr : linkLayer.header s rq = ok (.Now hd)) :
+    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd)) :
     rq.bytes.val ≤ s.device_mtu.val := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _ at hhdr
+  change LinkEffect.headerAnswer Mem s rq = _ at hhdr
   cases (LinkEffect.header_effect Mem s rq _).mp hhdr with
   | bare _ _ ip => rw [inv.medium] at ip; cases ip
   | v4 fits _ _ _ =>

@@ -1,4 +1,5 @@
 import LinkLayer.Step.DisabledV6Eth.Request
+import LinkLayer.Lemmas.Eth.ArriveDecode
 
 
 /-! # Disabled Ethernet proof: Arrive -/
@@ -112,45 +113,18 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (fun x ha_up why _ => by
         subst ha_up
         exact disabled_refused now why ⟨q1, hrun2, hkept2, inv1⟩)⟩⟩
-  obtain ⟨lng, hlong, hlngv⟩ := LinkEffect.longest_frame_ok Mem s1 (by have := inv.device_mtu_lt; show s.device_mtu.val ≤ 65535; omega)
+  obtain ⟨_, hlong, _⟩ := LinkEffect.longest_frame_ok Mem s1
+    (by have := inv.device_mtu_lt; show s.device_mtu.val ≤ 65535; omega)
   have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
-  have harrive_unfold :
-      linkTakes.arrive s now below =
-      (do
-        let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes lng
-        match r with
-        | .Ok frame =>
-          if core.option.Option.is_some frame.tag
-          then ok (.Done, s1)
-          else do
-            let cast ← cast_of frame.destination
-            let b1 ← match cast with
-              | .Unicast => ok true
-              | .Multicast => ok false
-              | .Broadcast => ok false
-            let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-              frame.destination s1.address
-            if b1 && b2
-            then ok (.Done, s1)
-            else
-              match frame.payload with
-              | .Typed kind span =>
-                let sub ← core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
-                  { start := span.start, «end» := span.end }
-                Link.client Mem s1 frame.source kind cast sub
-              | .Llc _ => ok (.Done, s1)
-        | .Err _ => ok (.Done, s1)) := by
-    change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
-    have hadv_c : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
-      rw [hs_eth, advance_spec, callNow_callNow]
-    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong
-  obtain ⟨decOut, hdec, hdec_rfc⟩ := LinkRfc.eth_receives_up_to_rfc below.bytes lng hlng
+  have hadv_c : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
+    rw [hs_eth, advance_spec, callNow_callNow]
+  obtain ⟨decOut, harrive_unfold, hdec_rfc, hbounds⟩ :=
+    LinkLayerNdBridge.arrive_decoded s s1 now (callNow now) below
+      (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong hlng
   cases decOut with
   | Err err =>
     have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-      rw [harrive_unfold, hdec, Std.bind_ok]
-    dsimp only at hdec_rfc
+      rw [harrive_unfold, LinkLayerNdBridge.dispatchDecoded]
     let err' : _root_.Link.Eth.Error :=
       match err with
       | .TooShort => .tooShort
@@ -165,7 +139,6 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv1.shadow.bareIp_false }⟩
     exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
   | Ok frame =>
-    dsimp only at hdec_rfc
     let f : _root_.Link.Eth.Frame :=
       { dst := macOf frame.destination
         src := macOf frame.source
@@ -224,7 +197,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
     by_cases htag_some : frame.tag.isSome = true
     · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-        rw [harrive_unfold, hdec, Std.bind_ok]
+        rw [harrive_unfold, LinkLayerNdBridge.dispatchDecoded]
         simp only [core.option.Option.is_some, htag_some, ↓reduceIte]
       have hftag_ne : f.tag ≠ none := by intro h; simp [f] at h; simp [h] at htag_some
       exact hdone_drop harr (by unfold _root_.Link.Eth.HandsUp; simp [hftag_ne])
@@ -234,16 +207,11 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       have hcast_ok := cast_of_post.run
       have hcast_eq := cast_of_post.read_cast
       have huni_iff := cast_of_post.unicast_iff
-      have hb1 : ∀ x : fictionet_interface_packets.LinkCast, (match x with
-          | .Unicast => ok true
-          | .Multicast => ok false
-          | .Broadcast => ok false) = ok (!LinkLayerEthArrive.isGroupCast x) := fun x => by
-        cases x <;> rfl
+      have decoded := LinkLayerNdBridge.dispatchDecoded_untagged (s := s1) (b := below.bytes)
+        (Bool.eq_false_iff.mpr htag_some) hcast_ok
       by_cases hother : ((!LinkLayerEthArrive.isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)) = true
       · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-          rw [harrive_unfold, hdec, Std.bind_ok]
-          simp only [core.option.Option.is_some, htag_some, Bool.false_eq_true, ↓reduceIte]
-          rw [hcast_ok, Std.bind_ok, hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok]
+          rw [harrive_unfold, decoded, LinkStationSend.array_ne, Std.bind_ok]
           simp only [hother, ↓reduceIte]
         simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hother
         have hcast_u : cast = .Unicast := by
@@ -271,9 +239,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         cases hpl : frame.payload with
         | Llc sp =>
           have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-            rw [harrive_unfold, hdec, Std.bind_ok]
-            simp only [core.option.Option.is_some, htag_some, Bool.false_eq_true, ↓reduceIte]
-            rw [hcast_ok, Std.bind_ok, hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok, hother_f]
+            rw [harrive_unfold, decoded, LinkStationSend.array_ne, Std.bind_ok, hother_f]
             simp only [Bool.false_eq_true, ↓reduceIte, hpl]
           have hf_llc : f.payload = .llc
               (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) := by
@@ -298,14 +264,12 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                   ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv1.shadow.bareIp_false }⟩
             exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
         | Typed kind span =>
-          obtain ⟨hb1_le, hb2_le⟩ := LinkLayerEthArrive.eth_decode_up_to_typed_bounds below.bytes lng hdec hpl
+          obtain ⟨hb1_le, hb2_le⟩ := hbounds frame kind span rfl hpl
           obtain ⟨sub, hsub_ok, hsub_val⟩ := LinkLayerEthArrive.eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
           have hf_pay' : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by
             simp [f, hpl, hsub_val]
           have harr_client : linkTakes.arrive s now below = Link.client Mem s1 frame.source kind cast sub := by
-            rw [harrive_unfold, hdec, Std.bind_ok]
-            simp only [core.option.Option.is_some, htag_some, Bool.false_eq_true, ↓reduceIte]
-            rw [hcast_ok, Std.bind_ok, hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok, hother_f]
+            rw [harrive_unfold, decoded, LinkStationSend.array_ne, Std.bind_ok, hother_f]
             simp only [Bool.false_eq_true, ↓reduceIte, hpl]
             rw [hsub_ok, Std.bind_ok]
           obtain ⟨own, hown_ok, hown_iff⟩ := LinkLayerEthArrive.sent_here_spec s1 frame.source kind cast
@@ -477,6 +441,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         own_len_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.own_len_zero
                         cache_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.cache_empty
                         routers_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.routers_empty
+                        router_told_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.router_told_zero
                         enabled_no := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.enabled_no
                         solicit_at_max := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.solicit_at_max
                         owed_no_nd := hno_nd2 inv1.nd_empty.owed_no_nd inv1.shadow.owed_start_lt inv1.shadow.owed_len_le
@@ -511,69 +476,8 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                       exact post_arp.run
                     have hcap2 : ResolutionCapacity (shadowLink s2) := by
                       rw [hsh_s2]
-                      have harr_sh : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-                          Mem (shadowLink s1) s1.now below = ok (.Done, s2_sh) := by
-                        have hsh_eth : { shadowLink s1 with medium := .Ethernet } = shadowLink s1 := by
-                          change withMtu 1500#u32 { s1 with medium := .Ethernet } = withMtu 1500#u32 s1
-                          have hs1_eth : { s1 with medium := .Ethernet } = s1 := by
-                            cases s; simp only [s1] at hm_eth ⊢; rw [hm_eth]
-                          rw [hs1_eth]
-                        have hadv_sh : Link.advance Mem { shadowLink s1 with medium := .Ethernet } (callNow s1.now) = ok (shadowLink s1) := by
-                          have hgt : ¬ (callNow s1.now > (shadowLink s1).now) := not_callNow_gt (Nat.min_le_left _ _)
-                          rw [hsh_eth, advance_spec, callNow_callNow, ite_eq_right hgt]
-                        have hsh_addr : (shadowLink s1).address = s1.address := rfl
-                        have hown_sh : Link.sent_here Mem (shadowLink s1) frame.source kind cast = ok false :=
-                          hown_ok.trans (by rw [hown_f])
-                        have hlsh : Link.longest_frame Mem (shadowLink s1) = ok lng := by
-                          obtain ⟨lsh, hl, hv⟩ := LinkEffect.longest_frame_ok Mem (shadowLink s1)
-                            (by show (1500#u32 : U32).val ≤ 65535; decide)
-                          have hmtu : s.device_mtu.val < 1280 := inv.device_mtu_lt
-                          rw [hl, ok.injEq]
-                          apply UScalar.eq_of_val_eq
-                          rw [hv, hlngv]
-                          show max 1996 (14 + (1500#u32 : U32).val) = max 1996 (14 + s.device_mtu.val)
-                          have h1500 : (1500#u32 : U32).val = 1500 := by decide
-                          omega
-                        have harrive_sh_body :
-                            Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-                              Mem (shadowLink s1) s1.now below =
-                            (do
-                              let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes lng
-                              match r with
-                              | .Ok frame =>
-                                if core.option.Option.is_some frame.tag
-                                then ok (.Done, shadowLink s1)
-                                else do
-                                  let cast ← cast_of frame.destination
-                                  let b1 ← match cast with
-                                    | .Unicast => ok true
-                                    | .Multicast => ok false
-                                    | .Broadcast => ok false
-                                  let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-                                    frame.destination (shadowLink s1).address
-                                  if b1 && b2
-                                  then ok (.Done, shadowLink s1)
-                                  else
-                                    match frame.payload with
-                                    | .Typed kind span =>
-                                      let sub ← core.slice.index.Slice.index
-                                        (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
-                                        { start := span.start, «end» := span.end }
-                                      Link.client Mem (shadowLink s1) frame.source kind cast sub
-                                    | .Llc _ => ok (.Done, shadowLink s1)
-                              | .Err _ => ok (.Done, shadowLink s1)) :=
-                          LinkEffect.arrive_eth_eq Mem (shadowLink s1) s1.now (callNow s1.now) below (shadowLink s1)
-                            (LinkLayerState.call_time_eq s1.now) inv1.shadow.medium hadv_sh hlim hlsh
-                        rw [harrive_sh_body, hdec, Std.bind_ok]
-                        simp only [core.option.Option.is_some, htag_some, Bool.false_eq_true, ↓reduceIte]
-                        rw [hcast_ok, Std.bind_ok, hb1 cast, Std.bind_ok, hsh_addr, LinkStationSend.array_ne, Std.bind_ok, hother_f]
-                        simp only [Bool.false_eq_true, ↓reduceIte, hpl]
-                        rw [hsub_ok, Std.bind_ok]
-                        unfold Link.client
-                        rw [hown_sh, Std.bind_ok, ho_in, Std.bind_ok, ho_none hk4 hk6]
-                        simp only [Bool.false_eq_true, hka, ↓reduceIte]
-                        rw [harp_frame_sh, Std.bind_ok]
-                      exact LinkLayerResCap.arrive_preserves_resolution_capacity inv1.shadow inv1.cap harr_sh
+                      exact (LinkLayerResCap.arp_frame_preserves_resCapInv
+                        ⟨inv1.cap, inv1.shadow.cache_nodup, inv1.shadow.upward_notices_le⟩ harp_frame_sh).1
                     have hs2_nd_arp : s2.nd = s1.nd := by
                       have h1 : s2.nd = { s2_sh.nd with link_mtu := s.device_mtu } := rfl
                       have h2 : (shadowLink s1).nd = { s.nd with link_mtu := 1500#u32 } := rfl

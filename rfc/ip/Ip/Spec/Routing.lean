@@ -214,10 +214,20 @@ def rfc6724CommonPrefixLen6 (src : BitVec 128) (prefixLen : Nat) (dst : BitVec 1
   let lim := min prefixLen 128
   commonPrefixFrom6 src dst lim lim
 
-/-- A candidate IPv6 interface address with its prefix length. -/
+/- RFC text (verbatim):
+RFC 4862 5.5.4:
+  A preferred address becomes deprecated when its preferred lifetime
+  expires.  A deprecated address SHOULD continue to be used as a source
+  address in existing communications, but SHOULD NOT be used to
+  initiate new communications if an alternate (non-deprecated) address
+  of sufficient scope can easily be used instead.
+-/
+/-- A candidate IPv6 interface address with its prefix length, and whether it
+is deprecated (RFC 4862 5.5.4: its preferred lifetime expired). -/
 structure Ip6Candidate where
   address : BitVec 128
   prefixLen : Nat
+  deprecated : Bool
   deriving DecidableEq, Repr
 
 /-- Whether an IPv6 address belongs to the RFC 6724 §4 candidate source set
@@ -235,13 +245,18 @@ RFC 6724 5:
   otherwise prefer SA.  Similarly, if Scope(SB) < Scope(SA): If
   Scope(SB) < Scope(D), then prefer SA and otherwise prefer SB.
 
+  Rule 3: Avoid deprecated addresses.
+  The addresses SA and SB have the same scope.  If one of the two
+  source addresses is "preferred" and one of them is "deprecated" (in
+  the RFC 4862 sense), then prefer the one that is "preferred".
+
   Rule 8: Use longest matching prefix.
   If CommonPrefixLen(SA, D) > CommonPrefixLen(SB, D), then prefer SA.
   Similarly, if CommonPrefixLen(SB, D) > CommonPrefixLen(SA, D), then
   prefer SB.
 -/
-/-- RFC 6724 §5 Rules 1, 2, and 8 strict pairwise preference: `sa` is strictly
-preferred over `sb` for destination `dst`. -/
+/-- RFC 6724 §5 Rules 1, 2, 3, and 8 strict pairwise preference: `sa` is
+strictly preferred over `sb` for destination `dst`. -/
 def Rfc6724Prefer6 (sa sb : Ip6Candidate) (dst : BitVec 128) : Prop :=
   if sa.address = dst then sb.address ≠ dst
   else if sb.address = dst then False
@@ -251,15 +266,17 @@ def Rfc6724Prefer6 (sa sb : Ip6Candidate) (dst : BitVec 128) : Prop :=
     let scD := rfc6724Scope6 dst
     if scA < scB then scD ≤ scA
     else if scB < scA then scB < scD
+    else if sa.deprecated = true ∧ sb.deprecated = false then False
+    else if sb.deprecated = true ∧ sa.deprecated = false then True
     else rfc6724CommonPrefixLen6 sa.address sa.prefixLen dst >
          rfc6724CommonPrefixLen6 sb.address sb.prefixLen dst
 
-/-- RFC 6724 §5 (Rules 1, 2, 8) IPv6 Source Address Selection over candidate
+/-- RFC 6724 §5 (Rules 1, 2, 3, 8) IPv6 Source Address Selection over candidate
 list `cands`:
 * `none` iff no candidate in `cands` is valid (RFC 6724 §4);
 * `some addr` iff some valid candidate `s ∈ cands` has `s.address = addr` and
   no valid candidate `c ∈ cands` is strictly preferred over `s` under Rules 1,
-  2, and 8. -/
+  2, 3, and 8. -/
 def Rfc6724SourceSelect6 (cands : List Ip6Candidate) (dst : BitVec 128)
     (res : Option (BitVec 128)) : Prop :=
   match res with
@@ -363,15 +380,18 @@ def route6Slash32 : StaticRoute6 :=
 /-! ### 11. `rfc6724CandidateValid6` witnesses -/
 
 def cand6GlobalA : Ip6Candidate :=
-  { address := 0x20010db8000100000000000000000001#128, prefixLen := 64 }
+  { address := 0x20010db8000100000000000000000001#128, prefixLen := 64, deprecated := false }
 def cand6GlobalB : Ip6Candidate :=
-  { address := 0x20010db8000200000000000000000001#128, prefixLen := 64 }
+  { address := 0x20010db8000200000000000000000001#128, prefixLen := 64, deprecated := false }
+/-- `cand6GlobalA` once deprecated (RFC 4862 5.5.4). -/
+def cand6GlobalADeprecated : Ip6Candidate :=
+  { address := 0x20010db8000100000000000000000001#128, prefixLen := 64, deprecated := true }
 def cand6LinkLocal : Ip6Candidate :=
-  { address := 0xfe800000000000000000000000000001#128, prefixLen := 64 }
+  { address := 0xfe800000000000000000000000000001#128, prefixLen := 64, deprecated := false }
 def cand6Unspec : Ip6Candidate :=
-  { address := 0#128, prefixLen := 128 }
+  { address := 0#128, prefixLen := 128, deprecated := false }
 def cand6Multicast : Ip6Candidate :=
-  { address := 0xff020000000000000000000000000001#128, prefixLen := 8 }
+  { address := 0xff020000000000000000000000000001#128, prefixLen := 8, deprecated := false }
 
 /-! ### 12. `Rfc6724Prefer6` witnesses -/
 

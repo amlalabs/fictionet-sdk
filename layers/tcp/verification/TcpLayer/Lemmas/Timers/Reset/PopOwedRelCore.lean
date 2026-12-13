@@ -84,7 +84,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
     (hrec : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
       ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]))) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l) := by
-  obtain ⟨ext, hex_own, hex_from, ⟨cs, hR, hack, hlive⟩, howed_fin, hprs_fin, hnd_fin, icmp_fin, challenge_fin⟩ := hrec
+  obtain ⟨ext, hex_own, hex_from, ⟨cs, hR, hack, hlive⟩, howed_fin, hprs_fin, hnd_fin, icmp_fin, challenge_fin, path_fin⟩ := hrec
   have hlat : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) = t := by
     rw [latest_append, latest_singleton _ _ t ht]; omega
   have hdef_iff : ∀ nm rx, AckDeferredBelow (l ++ ev' :: ext) nm rx ↔
@@ -161,7 +161,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
             htw, hnp, hcl, hab, hrt, hact⟩
       exact hmap _ (hlive nm hnm)
   · have hnd' : NonDecreasing (l ++ ev :: ext) := by simpa [List.append_assoc] using hnd_fin
-    refine ⟨nonDecreasing_swap_same_time (ht.trans ht'.symm) hnd', ?_, ?_⟩
+    refine ⟨nonDecreasing_swap_same_time (ht.trans ht'.symm) hnd', ?_, ?_, ?_⟩
     · have prefixSafe : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey) := by
         intro i t feedback atEvent protocol pair quote reading reads
         have before := (List.getElem?_eq_some_iff.mp atEvent).1
@@ -181,6 +181,13 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       subst e
       cases owned.1
     · simpa only [HostChallengeThrottleOk, hhost_eq] using challenge_fin
+    · have prefixPath := pathLimitOk_prefix (l := l) (d := [ev] ++ ext) (by simpa [List.append_assoc] using path_fin)
+      have joined := pathLimitOk_append prefixPath (d := ev' :: ext) (by
+        intro e mem
+        rcases List.mem_cons.mp mem with rfl | tail
+        · exact CallsEv.sizeQuiet_of_below_nil hown'.1
+        · exact CallsEv.sizeQuiet_of_below_nil (hex_own e tail).1)
+      exact joined
 
 variable {M Bf Rn Rw Ow : Type}
 

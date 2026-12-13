@@ -29,13 +29,14 @@ theorem Link.call_configured_work (self : ArrayLink) (now : U64)
     (requestCost : ∀ self now request, Bounded (discovery.Link.request Mem self now request) A)
     (confirmCost : ∀ self now confirm, Bounded (discovery.Link.confirm6 Mem self now confirm) C) :
     Bounded (Link.call Mem self now call)
-      (1 + (Link.advance.cost + (ipv4Work + A + C + 10 + discovery.Link.parameters.cost))) := by
+      (1 + (Link.advance.cost + (ipv4Work + A + C + 49))) := by
   unfold Link.call
   apply Bounded.bind_tick
   apply Bounded.bind (Link.advance.bounded Mem self now)
   intro next
   have ipv4 := Link.address4_configured_work next
   have report := address_report_work next
+  have parameters := discovery.Link.parameters_configured_work next
   cases call <;> bound_done_split
 
 private theorem advance_owed_len (self : ArrayLink) (now : U64) (next : ArrayLink)
@@ -76,7 +77,7 @@ theorem Link.call_fixed_work (self : ArrayLink) (now : U64)
       (1 + (Link.advance.cost + (ipv4Work +
         (1 + max (discovery.Link.configured_install_cost N) (discovery.Link.configured_withdraw_cost N)) +
         (1 + (Link.ipv6_disabled.cost + (12 + nd.nud_step.cost + A))) +
-        10 + discovery.Link.parameters.cost))) := by
+        49))) := by
   unfold Link.call
   apply Bounded.bind_tick
   apply Bounded.bind_dep (Link.advance.bounded Mem self now)
@@ -88,6 +89,7 @@ theorem Link.call_fixed_work (self : ArrayLink) (now : U64)
     (fun self address after actions => applyCost self next.now address after actions)
   have ipv4 := Link.address4_configured_work next
   have report := address_report_work next
+  have parameters := discovery.Link.parameters_configured_work next
   cases call <;> bound_done_split
 
 end fictionet_layer_link.Counted

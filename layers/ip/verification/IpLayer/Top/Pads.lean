@@ -57,8 +57,7 @@ private theorem header4_least {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by
-  simp only [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header] at h
+    (h : Host.header_for mem s.host rq = ok (.Now hd)) : hd.least.val = 0 := by
   cases (IpEffect.header_for_effect mem _ _ _).mp h with
   | unspecified _ _ _ _ _ _ route =>
     cases route with
@@ -80,8 +79,12 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- IP pads nothing (`PadsNothing`), in every state. -/
 theorem pads_nothing : Machines.Calls.PadsNothing (ipTakes) (fun _ => True) := by
-  intro s rq hd _ h
-  rw [header_least mem s rq hd h]
+  intro s prepared rq hd _ h
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq = _ at h
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at h
+  obtain ⟨_, read, same⟩ := Library.bind_ok_inv h
+  cases Result.ok_injective same
+  rw [header_least mem s rq hd read]
   exact Nat.zero_le _
 
 

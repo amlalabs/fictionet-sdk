@@ -1,4 +1,5 @@
 import RfcFormTcpInPlace
+import StackProofs.Lemmas.UdpJoin
 import LayerJoin
 import FictionetLayerLink
 import LinkLayer.Effect.Arrive
@@ -163,74 +164,6 @@ theorem ipBackUp_eq_pairBack :
     cases pu with
     | mk dg =>
       simp [RfcFormIpReading.ipBackUp, pairBack, TcpProtoSpec.HostCalls.tcpBack]
-
-private theorem forall₂_append_singleton_right {α β : Type} {R : α → β → Prop}
-    {xs : List α} {a : α} {ys : List β}
-    (h : List.Forall₂ R (xs ++ [a]) ys) : ∃ b, R a b := by
-  induction xs generalizing ys with
-  | nil =>
-    cases h with
-    | cons hab _ => exact ⟨_, hab⟩
-  | cons _ _ ih =>
-    cases h with
-    | cons _ hrest => exact ih hrest
-
-/-- Strengthen `sizedDown` for any top-of-stack transport (`NoUnit` above, `IpSend` below)
-whose `Reading.down` equates emitted octet length with `rq.payload.val`. -/
-theorem meetsRfc_strengthen_sizedDown_noUnit
-    {S E B U W D Ab Rf Ur Q A N K : Type}
-    {m : layer.Takes S
-      (fictionet_interface_datagrams.Up
-        (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      Ab Rf Ur layer.NoUnit (fictionet_interface_datagrams.IpSend U32 Unit) N K}
-    {api : Api S Q A} {r : Rfc E B U W D}
-    {rd : Reading B U W D
-      (Took (fictionet_interface_datagrams.Up
-        (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8))) N)
-      (Told Ab A N)
-      (Asked layer.NoUnit Ur Q)
-      (Item (fictionet_interface_datagrams.IpSend U32 Unit) Rf)}
-    {bound : Nat}
-    {back : Rf → fictionet_interface_datagrams.Up
-      (fictionet_interface_datagrams.Datagram (Slice U8))
-      (fictionet_interface_datagrams.Errored (Slice U8)) → Prop}
-    {backUp : Ur → Ab → Prop}
-    {Rel : S → List E → List (Ev
-      (fictionet_interface_datagrams.Up
-        (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      Ab layer.NoUnit Ur (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q A N) → Prop}
-    (hm : MeetsRfc m api r rd bound back backUp Rel (fun _ _ => True) (fun _ _ => True))
-    (hdown : ∀ (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8) (o : D),
-      rd.down (.unit rq octets) o → octets.length = rq.payload.val) :
-    MeetsRfc m api r rd bound back backUp Rel
-      (fun _ _ => True) (fun rq n => n = rq.payload.val) where
-  kept := hm.kept
-  arrive := hm.arrive
-  call := hm.call
-  pull := hm.pull
-  header := fun rq _ => nomatch rq
-  want := fun _ rq _ => nomatch rq
-  prepare := fun {s l h} now rel => by
-    obtain ⟨o, s', es, eprep, rel', hat, hsome, hnone⟩ := hm.prepare now rel
-    refine ⟨o, s', es, eprep, rel', hat, fun hd ho => ?_, hnone⟩
-    obtain ⟨hbd, -, hont, hemit, hunsent, hdef⟩ := hsome hd ho
-    have hsz : hd.len.val = hd.requested.payload.val := by
-      let dummy : Slice U8 := Slice.from (List.replicate hd.len.val 0#u8) (by simp; scalar_tac)
-      have hdummy : dummy.length = hd.len.val := by simp [dummy, Slice.length]
-      obtain ⟨s'', out', es', -, hout'_len, rel'', -, -⟩ := hemit dummy hdummy
-      have hkd := (hm.kept rel'').down
-      rw [downs_append] at hkd
-      obtain ⟨o', hrel_down⟩ := forall₂_append_singleton_right hkd
-      have hlen := hdown hd.requested out'.val o' hrel_down
-      have hout'_val : out'.val.length = hd.len.val := hout'_len
-      omega
-    exact ⟨hbd, hsz, hont, hemit, hunsent, hdef⟩
-  unblocked := hm.unblocked
-  wake := hm.wake
-  progress := hm.progress
 
 theorem udpReading_down_len
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8)
@@ -629,8 +562,8 @@ theorem iface_reach_joined_of_link_and_tcp
   have p₄ : PadsNothing (udpTakes udpMem) (fun t => ∃ l h, Rel₄ t l h) :=
     UdpLayerTop.pads_nothing udpMem _
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j₁₂, j₂₃₄⟩ :=
-    Machines.Calls.iface_reach_joined
-      m₁ m₂ m₃ m₄ p₂ p₃ p₄
+    Machines.Calls.iface_reach_joined_ev
+      m₁ m₂ m₃ m₄ (ip_hands_udp_evidence m₂.kept) p₂ p₃ p₄
       (link_arrive_ne_held arrayLinkMem)
       ipUpRouted_total
       (iface_bounds_le_usize_max deviceMtu hmtu)
@@ -875,8 +808,8 @@ theorem stack_reach_joined_of_link_and_tcp
   have p₄ : PadsNothing (udpTakes udpMem) (fun t => ∃ l h, Rel₄ t l h) :=
     UdpLayerTop.pads_nothing udpMem _
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j₁₂, j₂₃₄⟩ :=
-    Machines.Calls.stack_reach_joined
-      m₁ m₂ m₃ m₄ p₂ p₃ p₄
+    Machines.Calls.stack_reach_joined_ev
+      m₁ m₂ m₃ m₄ (ip_hands_udp_evidence m₂.kept) p₂ p₃ p₄
       ipUpRouted_total
       (stack_bounds_le_usize_max deviceMtu hmtu)
       run hRel₁ hRel₂ hRel₃ hRel₄

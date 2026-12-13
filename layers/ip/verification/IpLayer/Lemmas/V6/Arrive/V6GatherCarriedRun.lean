@@ -66,7 +66,7 @@ theorem v6_gather_abandoned_overlap
           { q with reasm := qrRest ++ [(k, r_next)] })
       (hqbase_zok :
         ∀ (z : Host.Zero), q_base.zero = some z → IpLayerV6.V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
-      (hqbase_live : live → ∀ (z : Host.Zero), q_base.zero = some z → IpLayerV6.V6ZeroOk (hostOf c e4 e6 g4 g6) z)
+      (hqbase_live : live → ∀ (z : Host.Zero), q_base.zero = some z → IpLayerV6.V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
       (hqbase_pos : ∀ f ∈ q_base.fragments, f.start < f.finish)
       (hqbase_key :
         ∀ (z : Host.Zero),

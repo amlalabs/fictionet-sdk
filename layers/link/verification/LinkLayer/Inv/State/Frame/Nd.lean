@@ -15,13 +15,15 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 open PartFrame
 
 namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive NdFld where
-  | routersNodup | routersEq | routersFields | destsNodup | destsNonmcast | destNextLt | destsEq
+  | routersNodup | routersEq | routersFields | routerTold | destsNodup | destsNonmcast | destNextLt | destsEq
   | varsEq | mtuBounds | retransBounds | reachableBounds | enabledEq | enabledInv | rsLen
   | rsLast | rsSolicitAt | dueBoundFld | random | nonces
   deriving DecidableEq, Repr
@@ -31,6 +33,7 @@ def NdFld.reads : NdFld → List Part
   | .routersNodup => [.ndRouters]
   | .routersEq => [.ndRouters]
   | .routersFields => [.ndRouters, .now]
+  | .routerTold => [.ndRouterTold]
   | .destsNodup => [.ndDests]
   | .destsNonmcast => [.ndDests]
   | .destNextLt => [.ndDestNext]
@@ -53,6 +56,7 @@ def NdFld.specReads : NdFld → List SpecPart
   | .routersNodup => []
   | .routersEq => [.ndRouters]
   | .routersFields => []
+  | .routerTold => [.ndRouterTold]
   | .destsNodup => []
   | .destsNonmcast => []
   | .destNextLt => []
@@ -86,6 +90,7 @@ def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
             (fun r => r.since.val + r.lifetime_ms.val)
   | .routersFields => ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 →
         r.since.val ≤ s.now.val ∧ r.until.val = activeAt (r.since.val + r.lifetime_ms.val)
+  | .routerTold => q.nd.routerTold = routerOf s.nd.router_told
   | .destsNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ d1 d2, s.nd.dests.val[i]? = some d1 → s.nd.dests.val[j]? = some d2 →
           d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination
@@ -129,6 +134,7 @@ theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | routersNodup => exact h.routers_nodup
   | routersEq => exact h.routers_eq
   | routersFields => exact h.routers_fields
+  | routerTold => exact h.router_told
   | destsNodup => exact h.dests_nodup
   | destsNonmcast => exact h.dests_nonmcast
   | destNextLt => exact h.dest_next_lt
@@ -168,6 +174,12 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     have e1 : s'.now = s.now := ha .now (by decide)
     simp only [NdFld.holds] at h ⊢
     simp only [e0, e1]
+    exact h
+  | routerTold =>
+    have e0 : s'.nd.router_told = s.nd.router_told := ha .ndRouterTold (by decide)
+    have g0 : q'.nd.routerTold = q.nd.routerTold := hq .ndRouterTold (by decide)
+    simp only [NdFld.holds] at h ⊢
+    simp only [e0, g0]
     exact h
   | destsNodup =>
     have e0 : s'.nd.dests = s.nd.dests := ha .ndDests (by decide)

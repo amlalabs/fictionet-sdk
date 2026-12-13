@@ -863,11 +863,11 @@ private theorem common_prefix_len6_spec (src : U128) (plen : U8) (dst : U128) :
   | zero => simp [commonPrefixFrom6]
   | succ m => simp
 
-theorem prefer6_spec (sa sb : Cidr6) (dst : U128) :
-    routes.prefer6 sa sb dst ⦃ b =>
-      b = true ↔ Rfc6724Prefer6 ⟨sa.address.bv, sa.«prefix».val⟩
-        ⟨sb.address.bv, sb.«prefix».val⟩ dst.bv ⦄ := by
-  unfold routes.prefer6 Rfc6724Prefer6
+theorem prefer6_avoiding_spec (sa : Cidr6) (da : Bool) (sb : Cidr6) (db : Bool) (dst : U128) :
+    routes.prefer6_avoiding sa da sb db dst ⦃ b =>
+      b = true ↔ Rfc6724Prefer6 ⟨sa.address.bv, sa.«prefix».val, da⟩
+        ⟨sb.address.bv, sb.«prefix».val, db⟩ dst.bv ⦄ := by
+  unfold routes.prefer6_avoiding Rfc6724Prefer6
   have ha_iff : sa.address = dst ↔ sa.address.bv = dst.bv :=
     ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
   have hb_iff : sb.address = dst ↔ sb.address.bv = dst.bv :=
@@ -902,29 +902,48 @@ theorem prefer6_spec (sa sb : Cidr6) (dst : U128) :
         · have hlt2' : ¬ rfc6724Scope6 sb.address.bv < rfc6724Scope6 sa.address.bv := by
             rw [← hsca, ← hscb]; scalar_tac
           simp only [hlt2, hlt2', ↓reduceIte]
-          step with common_prefix_len6_spec sa.address sa.«prefix» dst as ⟨ca, hca⟩
-          step with common_prefix_len6_spec sb.address sb.«prefix» dst as ⟨cb, hcb⟩
-          simp only [decide_eq_true_eq]
-          rw [← hca, ← hcb]
-          constructor <;> intro h <;> scalar_tac
+          by_cases hd : da = db
+          · subst hd
+            simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+            have hn1 : ¬ (da = true ∧ da = false) := by cases da <;> simp
+            have hn2 : ¬ (da = true ∧ da = false) := hn1
+            simp only [hn1, ↓reduceIte]
+            step with common_prefix_len6_spec sa.address sa.«prefix» dst as ⟨ca, hca⟩
+            step with common_prefix_len6_spec sb.address sb.«prefix» dst as ⟨cb, hcb⟩
+            simp only [decide_eq_true_eq]
+            rw [← hca, ← hcb]
+            constructor <;> intro h <;> scalar_tac
+          · have hne : (da != db) = true := by simpa using hd
+            simp only [hne, ↓reduceIte, WP.spec_ok]
+            cases da <;> cases db <;> simp_all
 
-/-- Ranking key for RFC 6724 §5 Rules 1, 2, 8: a larger 4-tuple means strictly
+/-- Rules 1, 2 and 8 with neither candidate deprecated. -/
+theorem prefer6_spec (sa sb : Cidr6) (dst : U128) :
+    routes.prefer6 sa sb dst ⦃ b =>
+      b = true ↔ Rfc6724Prefer6 ⟨sa.address.bv, sa.«prefix».val, false⟩
+        ⟨sb.address.bv, sb.«prefix».val, false⟩ dst.bv ⦄ := by
+  unfold routes.prefer6
+  exact prefer6_avoiding_spec sa false sb false dst
+
+/-- Ranking key for RFC 6724 §5 Rules 1, 2, 3, 8: a larger 5-tuple means strictly
 preferred, so `Rfc6724Prefer6` is a strict weak order (transitive + irreflexive). -/
-private def rfc6724Key (dst : BitVec 128) (c : Ip6Candidate) : Nat × Nat × Int × Nat :=
-  if c.address = dst then (1, 0, 0, 0)
+private def rfc6724Key (dst : BitVec 128) (c : Ip6Candidate) : Nat × Nat × Int × Nat × Nat :=
+  if c.address = dst then (1, 0, 0, 0, 0)
   else
     let sc := rfc6724Scope6 c.address
     let scD := rfc6724Scope6 dst
     (0,
      if scD ≤ sc then 1 else 0,
      if scD ≤ sc then -(sc : Int) else (sc : Int),
+     if c.deprecated then 0 else 1,
      rfc6724CommonPrefixLen6 c.address c.prefixLen dst)
 
-private def keyLt (a b : Nat × Nat × Int × Nat) : Prop :=
+private def keyLt (a b : Nat × Nat × Int × Nat × Nat) : Prop :=
   a.1 < b.1 ∨
   (a.1 = b.1 ∧ (a.2.1 < b.2.1 ∨
     (a.2.1 = b.2.1 ∧ (a.2.2.1 < b.2.2.1 ∨
-      (a.2.2.1 = b.2.2.1 ∧ a.2.2.2 < b.2.2.2)))))
+      (a.2.2.1 = b.2.2.1 ∧ (a.2.2.2.1 < b.2.2.2.1 ∨
+        (a.2.2.2.1 = b.2.2.2.1 ∧ a.2.2.2.2 < b.2.2.2.2)))))))
 
 private theorem prefer6_iff_keyLt (sa sb : Ip6Candidate) (dst : BitVec 128) :
     Rfc6724Prefer6 sa sb dst ↔ keyLt (rfc6724Key dst sb) (rfc6724Key dst sa) := by
@@ -939,6 +958,7 @@ private theorem prefer6_iff_keyLt (sa sb : Ip6Candidate) (dst : BitVec 128) :
     set scD := rfc6724Scope6 dst
     by_cases hA : scD ≤ scA <;> by_cases hB : scD ≤ scB <;>
       by_cases h1 : scA < scB <;> by_cases h2 : scB < scA <;>
+      cases sa.deprecated <;> cases sb.deprecated <;>
       simp [hA, hB, h1, h2] <;> omega
 
 theorem prefer6_trans {a b c : Ip6Candidate} {dst : BitVec 128}
@@ -954,6 +974,10 @@ theorem prefer6_irrefl (a : Ip6Candidate) (dst : BitVec 128) :
   unfold keyLt
   omega
 
-def toCand6 (c : Cidr6) : Ip6Candidate := ⟨c.address.bv, c.«prefix».val⟩
+/-- A native IPv6 address as a candidate source, deprecated or not (`d`). -/
+def toCand6D (d : Bool) (c : Cidr6) : Ip6Candidate := ⟨c.address.bv, c.«prefix».val, d⟩
+
+/-- A native IPv6 address as a candidate source, not deprecated. -/
+def toCand6 (c : Cidr6) : Ip6Candidate := toCand6D false c
 
 end IpLayerRoutes

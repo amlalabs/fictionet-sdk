@@ -60,6 +60,10 @@ def testCfg : HostConfig where
   discover4 := true
   discover6 := true
 
+/-- The host of `testCfg` whatever its IPv6 addresses and router, with none
+configured at the start. -/
+def testHosts : Hosts := ⟨fun _ _ => testCfg, ⟨[], [], none, none⟩⟩
+
 def testCh : Choices where
   timestamps := false
   recognizes6 := fun _ => false
@@ -2922,7 +2926,7 @@ theorem hole_positive_frag4_held_and_releaseHeld :
       { q4abInit with held := some (Host.key4 frag4a) } ∧
     Step testCfg testCh { q4abInit with held := some (Host.key4 frag4a) }
       (.releaseHeld 10 (Host.key4 frag4a)) initState ∧
-    (whole testCfg testCh).above (.releaseHeld 10 (Host.key4 frag4a)) = [.releaseHeld] := by
+    (whole testHosts testCh).above (.releaseHeld 10 (Host.key4 frag4a)) = [.releaseHeld] := by
   have hzero4a : zeroIf4 testCfg frag4a .unicast (piece4 frag4a) =
       some (zero4of testCfg frag4a .unicast) := by
     have hs0 : (piece4 frag4a).start = 0 := by
@@ -2970,8 +2974,8 @@ contain `.releaseHeld t k` (a completed deliverable datagram can never be droppe
 silently without an upper `.released` event). -/
 theorem hole_negative_releaseHeld_without_upper_release_rejected
     (t : Nat) (k : Key) (l₁ l₂ : List Ev) :
-    (l₁ ++ [Ev.releaseHeld t k] ++ l₂).flatMap (whole testCfg testCh).above ≠ [] ∧
-    ¬ (whole testCfg testCh).Own (Ev.releaseHeld t k) := by
+    (l₁ ++ [Ev.releaseHeld t k] ++ l₂).flatMap (whole testHosts testCh).above ≠ [] ∧
+    ¬ (whole testHosts testCh).Own (Ev.releaseHeld t k) := by
   refine ⟨?_, ?_⟩
   · simp [whole, Machines.Rfc.ofSteps]
   · intro hown

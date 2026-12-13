@@ -271,7 +271,9 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       recordClosed, fun live => (live closed).elim, fun _ => recordClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
+    noUnmatched (pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2
+      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
+    (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
     intro n member
@@ -292,7 +294,9 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     ⟨final, readback, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords
         (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_closed closed)⟩⟩
-  refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step rel.clock_inv reads rows postRel.clock_inv
+  refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
+    (sized := sized_of_quiet (fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
+    rel.clock_inv reads rows postRel.clock_inv
     postRel.host_queue readback postRows (Nat.le_refl _) (by rw [update.clock])
     active oldRecord finalRecord otherRecords namesBefore rfl ?_ ?_ noUnmatchedEvent
   · intro j r c present

@@ -57,8 +57,14 @@ def Configured6.Insts.CoreCmpPartialEqConfigured6.eq
         then
           if self.len = other.len
           then
-            core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
-              self.assigned other.assigned
+            let b1 ←
+              core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
+                self.assigned other.assigned
+            if b1
+            then
+              core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
+                self.deprecated other.deprecated
+            else ok false
           else ok false
         else ok false
       else ok false

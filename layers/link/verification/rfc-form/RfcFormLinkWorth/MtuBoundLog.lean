@@ -1,4 +1,5 @@
 import RfcFormLinkWorth.TestFinish
+import RfcFormLinkCalls.Routers
 
 /-! # `link_worth` needs the advertised MTU bounded by the device MTU
 
@@ -14,6 +15,8 @@ So `link_worth` needs `configuredMtuBound = true ∨ maxEthernetMtu ≤
 deviceMtu` (`link_worth_needs_bound`). -/
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 
 open Machines Link.Eth Link.Nd Link.Nd.Host Link.HostModel
 
@@ -70,8 +73,9 @@ theorem carriesB : CarriesNd (Model.frame raFrameB) raFB raIp raWireB := by
 def eRa : Ev :=
   .nd (Model.frame raFrameB) raFB 0 raIp raWireB (.accept raBodyB [.mtu 1500]) false false
 
-/-- The parameters it changes: link MTU 1500, hop limit 64. -/
-def pB : StackBoundary.LinkParameters := ⟨1500, 64⟩
+/-- The parameters it changes: link MTU 1500, hop limit 64, no default
+router. -/
+def pB : StackBoundary.LinkParameters := ⟨1500, 64, none⟩
 def eUp : Ev := .up (.parameters pB)
 
 /-- `Ready` but for what is owed to IP. -/
@@ -126,18 +130,18 @@ theorem accepts_ra {n' : NdState}
     AfterRa n' := by
   simp only [Accepts, raBodyB, NdState.WithObservation, NdState.observe] at h
   obtain ⟨sample, vars', -, hv, -, h⟩ := h
-  rcases h with ⟨-, hpos, -, -⟩ | ⟨-, rfl⟩
+  rcases h with ⟨-, hpos, -, -⟩ | ⟨-, -, rfl⟩
   · exact absurd hpos (by decide)
   · subst hv
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
       simp [NdState.setObservedEntry, NdState.setEntry, State.initial, raVariables,
-        raBaseReachableTime, advertisedTime, mtus, kb, Checks.x, pushOwedUp, raLearn, slla,
-        routerUpdate, Variables.parameters, pB, raIp, minLinkMtu, maxEthernetMtu]
+        raBaseReachableTime, advertisedTime, mtus, kb, Checks.x, raLearn, slla,
+        routerUpdate, Variables.parameters, pB, raIp, minLinkMtu, maxEthernetMtu, NdState.tell]
 
 theorem ex_accepts_ra :
     ∃ n', Accepts kb (State.initial kb).nd 0 raIp raWireB raBodyB [.mtu 1500] n' false := by
   simp only [Accepts, raBodyB, NdState.WithObservation, NdState.observe]
-  refine ⟨_, 30000, _, ?_, rfl, ?_, Or.inr ⟨?_, rfl⟩⟩
+  refine ⟨_, 30000, _, ?_, rfl, ?_, Or.inr ⟨?_, fun a => by simp [State.initial, routerUpdate], rfl⟩⟩
   · exact And.intro (by decide) (by decide)
   · intro h; cases h
   · exact fun h => absurd h.2.1 (by decide)

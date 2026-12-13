@@ -111,9 +111,11 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | collectDest _ =>
     rw [hstep]
   | collectRouter _ _ =>
-    replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
+    replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep
+    obtain ⟨_, hc, rfl⟩ := hstep.next; exact hc.owedUp_length_le
   | routerExpires _ _ =>
-    replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
+    replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep
+    obtain ⟨_, hc, rfl⟩ := hstep.next; exact hc.owedUp_length_le
   | age _ _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']; simp
   | address4 rq =>
@@ -138,7 +140,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     rw [hstep]
   | deviceRefusedOwn _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h; cases h
-  | up _ =>
+  | up _ _ =>
     have h := hsil.up_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨_, hq', _⟩ := hstep; rw [hq']

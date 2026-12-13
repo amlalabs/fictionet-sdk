@@ -49,7 +49,8 @@ theorem needs_ip_drain_eq (self : Stack R MB) :
   let ident ← fictionet_layer_ip.Host.identification_wake
     (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
     self.ip.host
-  ok ((((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
+  let queued := (self.ip.host.icmp.len ||| self.ip.host.routes4_len) ||| self.ip.host.routes6_len
+  ok (((queued != 0#usize || (i <= self.last_now)) ||
     (self.ip.host.want_wake <= self.last_now)) || (ident <= self.last_now))
   ) := by
   obtain ⟨ident, run, value⟩ :=
@@ -60,7 +61,7 @@ theorem needs_ip_drain_eq (self : Stack R MB) :
   have shortCircuit (other retry : Bool) :
       (if retry then ok true else ok other : Result Bool) = ok (other || retry) := by
     cases retry <;> cases other <;> rfl
-  simp only [ready, run, Std.bind_ok, shortCircuit]
+  simp only [ready, run, lift, Std.bind_ok, shortCircuit]
   have wantBound : self.ip.host.want_wake.val ≤ U64.max := by scalar_tac
   rw [Result.ok.injEq, Bool.eq_iff_iff]
   simp only [Bool.or_eq_true, decide_eq_true_eq]
@@ -117,28 +118,30 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
   constructor
   · intro w hwake hdue
     obtain ⟨ident, identRun, identVal⟩ := IpEffect.identification_wake_effect mem s.ip.host
-    obtain ⟨w', wakeRun, wake⟩ := IpEffect.ip_wake_effect mem s.ip
-    rw [hwake, Result.ok.injEq] at wakeRun
-    subst w'
     rw [StackEffect.Tx.needs_ip_drain_eq]
     unfold fictionet_layer_ip.reasm.Reassembly.wake
     dsimp only [mem] at identRun
     rw [Std.bind_ok, identRun, Std.bind_ok]
-    by_cases hicmp : s.ip.host.icmp.len > 0#usize
-    · simp [hicmp]
-    · have empty : s.ip.host.icmp.len.val = 0 := by scalar_tac
-      have atWake := wake.quiet empty
+    by_cases queued : ((s.ip.host.icmp.len ||| s.ip.host.routes4_len) ||| s.ip.host.routes6_len) = 0#usize
+    · have noIcmp : s.ip.host.icmp.len.val = 0 := by
+        have bits := congrArg UScalar.val queued
+        simp only [UScalar.val_or] at bits
+        exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
+      obtain ⟨w', wakeRun, atWake⟩ := IpEffect.ip_wake_quiet mem s.ip noIcmp
       rw [← identVal] at atWake
-      by_cases hident : ident ≤ s.last_now
-      · simp [hident]
-      · by_cases hwant : s.ip.host.want_wake ≤ s.last_now
-        · simp [hwant]
-        · have hrem : s.ip.reasm.earliest ≤ s.last_now := by
+      rw [hwake, Result.ok.injEq] at wakeRun
+      subst w'
+      by_cases due : ident ≤ s.last_now
+      · simp [due]
+      · by_cases want : s.ip.host.want_wake ≤ s.last_now
+        · simp [want]
+        · have dueReassembly : s.ip.reasm.earliest ≤ s.last_now := by
             change s.ip.reasm.earliest.val ≤ s.last_now.val
-            have hid : ¬ ident.val ≤ s.last_now.val := hident
-            have hsw : ¬ s.ip.host.want_wake.val ≤ s.last_now.val := hwant
+            change ¬ ident.val ≤ s.last_now.val at due
+            change ¬ s.ip.host.want_wake.val ≤ s.last_now.val at want
             omega
-          simp [hrem]
+          simp [dueReassembly, queued]
+    · simp [queued]
   · intro hpos hle hicmp hr4 hr6 hreasm hmtu
     have hwant_step :
         (if s.ip.host.want_wake != core.num.U64.MAX then do
@@ -206,32 +209,13 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
       simp only [Std.bind_ok, lift, hne0, hreasm,
         show (core.num.U64.MAX != core.num.U64.MAX) = false by decide,
         Bool.false_eq_true, ↓reduceIte]
-      have tail : (do
-        let h1' ← fictionet_layer_ip.Host.path_mtu_clock memInst hId (Machines.callNow s.last_now)
-        let h2 ← if (h1'.icmp.len != 0#usize) = true then
-            fictionet_layer_ip.Host.settle_owed memInst h1' (Machines.callNow s.last_now)
-          else ok h1'
-        if (h2.icmp.len != 0#usize) = true then do
-          let eff ← if Machines.callNow s.last_now > h2.now then ok (Machines.callNow s.last_now)
-            else ok h2.now
-          if s.ip.deferred_at = eff then ok (none, { s.ip with host := h2 })
-          else do
-            let o ← fictionet_layer_ip.icmp.Icmp.front memInst h2.icmp
-            ok (o, { s.ip with host := h2 })
-        else do
-          let o ← fictionet_layer_ip.icmp.Icmp.front memInst h2.icmp
-          ok (o, { s.ip with host := h2 })) = ok (none, ip1) := by
-        rw [hclk_run, Std.bind_ok]
-        unfold fictionet_layer_ip.icmp.Icmp.front
-        simp only [hicmp1, show (0#usize != 0#usize) = false by decide, Bool.false_eq_true,
-          ↓reduceIte, Std.bind_ok, ip1]
       rw [show { s.ip.host with want_wake := core.num.U64.MAX } = h0 from rfl]
       by_cases idle : h0.ident4_wake = 0#u64
       · have same : hId = h0 := idleId (fun due => due.1 (congrArg UScalar.val idle))
         rw [ite_eq_right (show ¬ (h0.ident4_wake != 0#u64) = true by simp [idle]), Std.bind_ok]
         change (fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) >>= _) = _
         rw [← same]
-        exact tail
+        simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
       · have armed : (h0.ident4_wake != 0#u64) = true := by simp [idle]
         rw [ite_eq_left armed]
         obtain ⟨eff, ticked, step⟩ := IpLayerHost.host_tick_val memInst h0 (Machines.callNow s.last_now)
@@ -251,7 +235,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
           change (fictionet_layer_ip.Host.path_mtu_clock memInst
             { ticked with ident4_wake := 0#u64 } (Machines.callNow s.last_now) >>= _) = _
           rw [← same]
-          exact tail
+          simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
         · by_cases current : h0.ident4_wake ≤ h0.now
           · have same := stepState ⟨nonzero, Nat.le_trans current (Nat.le_max_right _ _)⟩
             change ¬ s.ip.host.ident4_wake ≤ Machines.callNow s.last_now at call
@@ -262,7 +246,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
             change (fictionet_layer_ip.Host.path_mtu_clock memInst
               { ticked with ident4_wake := 0#u64 } (Machines.callNow s.last_now) >>= _) = _
             rw [← same]
-            exact tail
+            simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
           · have same : hId = h0 := idleId (by
               intro due
               have hc : ¬ h0.ident4_wake.val ≤ (Machines.callNow s.last_now).val := call
@@ -274,33 +258,19 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
             rw [ite_eq_right call, ite_eq_right current, Std.bind_ok]
             change (fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) >>= _) = _
             rw [← same]
-            exact tail
-    have hloop_done : tx.Stack.prepare_ip_loop s.last_now s.link ip1 none true =
-        ok (s.link, ip1, none) := by
-      rw [StackEffect.Tx.prepare_ip_loop_eq]; simp
-    have hloop : tx.Stack.prepare_ip_loop s.last_now s.link s.ip none false =
-        ok (s.link, ip1, none) := by
-      conv_lhs => rw [StackEffect.Tx.prepare_ip_loop_eq]
-      dsimp only [memInst] at hprep
-      simp only [Bool.false_eq_true, ↓reduceIte, hprep, Std.bind_ok]
-      exact hloop_done
-    let ld := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due
-    let s' : Stack R MB := { s with link := s.link, ip := ip1, link_due := ld }
-    have hsync : Stack.sync_link_due { s with link := s.link, ip := ip1 } = ok s' := by
-      rw [StackEffect.sync_link_due_eq]
-      by_cases hlt : s.link.due < s.link.arp_due <;> simp [s', ld, hlt]
-    have hstack_prep : tx.Stack.prepare_ip s = ok (none, s') := by
-      rw [StackEffect.Tx.prepare_ip_eq, bind_triple_ok hloop, hsync, Std.bind_ok]
+            simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
+    let s' : Stack R MB := { s with ip := ip1 }
+    have hstack_prep : tx.Stack.prepare_ip s = ok (none, s') :=
+      StackEffect.Tx.prepare_ip_empty s ip1 hprep
     refine ⟨s', hstack_prep, by change h1.want_wake = _; exact hwant1,
       by change _ ≤ h1.config.mtu.val; rw [hclk_frame, idFrame]; exact hmtu, ?_⟩
-    obtain ⟨deadline, run, wake⟩ := IpEffect.ip_wake_effect mem s'.ip
     have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val hicmp1
     have hmax := LinkLayerState.u64_max_val
     have identBound : IpEffect.identificationWake s'.ip.host.ident4_wake ≤ U64.max := by
       simp only [IpEffect.identificationWake]
       split <;> omega
+    obtain ⟨deadline, run, hw⟩ := IpEffect.ip_wake_quiet mem s'.ip empty
     refine ⟨deadline, run, ?_⟩
-    have hw := wake.quiet empty
     change deadline.val = min (IpEffect.identificationWake s'.ip.host.ident4_wake)
       (min h1.want_wake.val s.ip.reasm.earliest.val) at hw
     rw [hwant1, hreasm, hmax, Nat.min_self, Nat.min_eq_left identBound] at hw

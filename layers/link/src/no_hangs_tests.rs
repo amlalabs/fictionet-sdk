@@ -12,7 +12,7 @@
 //!   tentative address its DAD solicitations left and 6, the Router
 //!   Solicitations left and 1 while one is timed, 1 per live router, per
 //!   unresolved ARP row its requests left and 2;
-//! * `work = 1000 * potential + 10 * owed_up_len + 10 * owed_len +
+//! * `work = 1000 * potential + 10 * notices_left + 10 * owed_len +
 //!   2 * ready DAD solicitations + [no deferral at the clock]`;
 //! * `rank = 4 * potential + 2 * [arp_due stale] + [due stale]`.
 //!
@@ -109,7 +109,7 @@ fn work(l: &Link<Arrays>, now: u64) -> u64 {
     let a = at_clock(l, now);
     let deferred_now = matches!(a.deferred, When::At(t) if t == a.now);
     1000 * potential(&a)
-        + 10 * a.owed_up_len as u64
+        + 10 * crate::pulls_end_tests::notices_left(&a) as u64
         + 10 * a.owed_len as u64
         + 2 * ready_dad(&a)
         + u64::from(!deferred_now)

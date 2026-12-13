@@ -55,7 +55,7 @@ in `Link.Arp`.
 | RFC 4862 5.4, 5.4.5 | The link reports a unique address to IP as assigned and a duplicate as a duplicate (`StackBoundary.AddressReport`) | `DadVerdict.report` |
 | RFC 4862 2, 5.4, 5.4.5 | An address IP installs is tested before it is assigned, except an anycast address or when DupAddrDetectTransmits is zero; a withdrawn address leaves the interface; a unique one is assigned, a duplicate leaves it unassigned | `AddressRequestAllowed`, `TestEnds` |
 | RFC 4862 2, 5.5.4 | An installed address's lifetimes run from its install; at preferred expiry it is reported deprecated, at valid expiry it leaves the interface and is reported invalid | `AddressRequestAllowed`, `age`, `Ages` |
-| RFC 4861 6.3.2, 6.3.4 | LinkMTU and CurHopLimit cross up to IP (`StackBoundary.LinkParameters`) | `Variables.parameters` |
+| RFC 4861 6.3.2, 6.3.4, 6.3.6 | LinkMTU, CurHopLimit and the selected default router cross up to IP (`StackBoundary.LinkParameters`) | `Variables.parameters` |
 | RFC 1112 7.3; RFC 4861 7.2.1 | The link delivers every group IP asked it to join (`StackBoundary.Membership`), and joins Neighbor Discovery's own groups itself | `IpWants`, `JoinsIpGroups`, `Memberships` |
 | RFC 4862 5.5, 5.5.3 | Autoconfiguration enabled by default; the prefix option rules a) to e) | `autoconfigureDefault`, `slaac` |
 | RFC 4862 2, 5.5.4 | Preferred, deprecated and invalid addresses; deprecated stays valid as source and destination; invalid is neither | `addressState`, `AddressState.valid` |
@@ -1210,12 +1210,14 @@ structure Variables where
   retransTimer : Nat
   deriving DecidableEq, Repr
 
-/-- What the link hands IP of its variables, whenever either changes: the
-shared boundary record `StackBoundary.LinkParameters`, LinkMTU and CurHopLimit
-(RFC 4861 6.3.2, 6.3.4). The Prefix List, the Default Router List and the
-other variables stay in the link. -/
-def Variables.parameters (v : Variables) : StackBoundary.LinkParameters :=
-  ⟨v.linkMtu, v.curHopLimit⟩
+/-- What the link hands IP of its variables and of its Default Router List:
+the shared boundary record `StackBoundary.LinkParameters`, LinkMTU and
+CurHopLimit (RFC 4861 6.3.2, 6.3.4) and `router`, the default router it
+selects (`SelectsRouter`, RFC 4861 6.3.6), `none` while the list is empty.
+The Prefix List, the rest of the Default Router List and the other variables
+stay in the link. -/
+def Variables.parameters (v : Variables) (router : Option Ip6) : StackBoundary.LinkParameters :=
+  ⟨v.linkMtu, v.curHopLimit, router.map (·.toList)⟩
 
 /-- The least Retrans Timer or Reachable Time a Router Advertisement sets,
 in milliseconds. Linux floors both at HZ/10 (`ndisc_router_discovery`); a

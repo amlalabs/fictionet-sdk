@@ -65,8 +65,8 @@ theorem timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       fun hbf => calm.failed nb (List.mem_of_getElem? hnb) hnbz hbf,
       fun has0 => calm.want has0 nb (List.mem_of_getElem? hnb) hnbz⟩)
   subst s2
-  have hl2 : discovery.Link.timers_loop2 Mem s.nd s.now 0#usize = ok s.nd :=
-    timers_loop2_noop 2 s.nd s.now 0#usize (by decide) rfl
+  have hl2 : discovery.Link.timers_loop2 Mem s s.now 0#usize = ok (timerLinkFields s) :=
+    timers_loop2_noop 2 s s.now 0#usize (by decide) rfl
       (fun j _ hj rt hrt hnz => hq_s.2.2 rt (List.mem_of_getElem? hrt) hnz)
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec

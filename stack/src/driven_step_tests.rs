@@ -248,11 +248,11 @@ fn maintenance_runs_configure6_when_nd_moved() {
     let (mut stack, mut up) = node(LinkMedium::Ethernet);
     stack.advance_clock(3000);
     let _ = stack.poll_maintenance_now(&mut up);
-    assert_eq!(stack.ip.host.six.changes, stack.generation);
+    assert_eq!(stack.ip.host.configured6().changes, stack.generation);
     let gateway6 = stack.ip.host.config.gateway6;
     stack.deliver_frame(&mut up, &router_advertisement());
     let _ = stack.poll_maintenance_now(&mut up);
-    assert_eq!(stack.ip.host.six.changes, stack.generation);
+    assert_eq!(stack.ip.host.configured6().changes, stack.generation);
     assert_ne!(
         stack.ip.host.config.gateway6, gateway6,
         "maintenance changed IP's configuration"

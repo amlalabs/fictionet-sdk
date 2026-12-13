@@ -39,9 +39,9 @@ theorem pull_rank {c : _root_.Link.Calls.Config} {y y' : ArrayLink} {q : _root_.
     · exact le_refl _
     · obtain ⟨failed, scan⟩ := fail_rank invz.owed_up_start_lt invz.owed_up_len_le fail
       exact (scan_rank scan).1
-  have r3 : nhRank y' = nhRank y2 :=
-    nhRank_congr (by rw [ey]) (by rw [ey]) (by rw [ey]) (by rw [ey]) (by rw [ey]) (by rw [ey])
-      (by rw [ey]) (by rw [ey])
+  have r3 : nhRank y' = nhRank y2 := by
+    rw [ey]
+    rfl
   omega
 
 end LinkNoHangs

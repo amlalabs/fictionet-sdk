@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -209,8 +210,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hci := H.clock_inv
   have hq := H.host_queue
   have hrc : Tcp.unsent_chosen mem s now = ok s'' := by
-    have notRow : ∀ r, s.prepared ≠ .Row r := fun r hr => by rw [hp] at hr; cases hr
-    rw [← TcpEffect.Tcp.layer_unsent_not_row mem s now f notRow]
+    rw [← TcpEffect.Tcp.layer_unsent_not_row mem s now f (fun r hr => by rw [hp] at hr; cases hr)]
     exact hunsent
   simp only [TcpEffect.Tcp.unsent_chosen_eq] at hrc
   rw [step_clock_eq, bind_ok] at hrc

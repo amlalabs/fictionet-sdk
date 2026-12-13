@@ -79,13 +79,24 @@ pub trait Layer {
     /// [`Sending::Later`] while it cannot send it yet (an address not yet
     /// resolved); [`Sending::Never`] when it never can (no route, no
     /// source address, a unit over the MTU, a family the link cannot
-    /// send).
-    fn header(&self, request: &Self::Request) -> Sending<Self::Requested, Self::Unsendable>;
+    /// send). A resolved header may remember the destination it chose.
+    fn header(&mut self, request: &Self::Request) -> Sending<Self::Requested, Self::Unsendable>;
 
     /// Translates a refusal of this layer's wrapped output for the layer
     /// that requested the original datagram.
     fn forward_refusal(&self, why: Self::Unsendable) -> Self::Unsendable {
         why
+    }
+
+    /// Translates a lower refusal using the length of the header just
+    /// selected for this unit. The default uses the layer's forwarding
+    /// rule for refusals without a selected header.
+    fn forward_prepared_refusal(
+        &self,
+        why: Self::Unsendable,
+        _header_len: usize,
+    ) -> Self::Unsendable {
+        self.forward_refusal(why)
     }
 
     /// The layer above has a unit for `request` that `header` answered
@@ -533,8 +544,8 @@ where
 /// layer's behind the lower header.
 #[cfg_attr(not(feature = "small"), inline(always))]
 pub fn header_through<L, U>(
-    lower: &L,
-    upper: &U,
+    lower: &mut L,
+    upper: &mut U,
     request: &U::Request,
 ) -> Sending<L::Requested, L::Unsendable>
 where
@@ -549,7 +560,9 @@ where
     let outer = match lower.header(&inner.requested) {
         Sending::Now(outer) => outer,
         Sending::Later => return Sending::Later,
-        Sending::Never(why) => return Sending::Never(upper.forward_refusal(why)),
+        Sending::Never(why) => {
+            return Sending::Never(upper.forward_prepared_refusal(why, inner.len));
+        }
     };
     let inner_least = outer.len + inner.least;
     Sending::Now(Header {
@@ -763,8 +776,8 @@ where
     }
 
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn header(&self, request: &U::Request) -> Sending<L::Requested, L::Unsendable> {
-        header_through(&self.lower, &self.upper, request)
+    fn header(&mut self, request: &U::Request) -> Sending<L::Requested, L::Unsendable> {
+        header_through(&mut self.lower, &mut self.upper, request)
     }
 
     #[cfg_attr(not(feature = "small"), inline(always))]
@@ -1050,7 +1063,7 @@ where
     type Unsendable = A::Unsendable;
 
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn header(&self, request: &Self::Request) -> Sending<A::Requested, A::Unsendable> {
+    fn header(&mut self, request: &Self::Request) -> Sending<A::Requested, A::Unsendable> {
         match request {
             Either::First(r) => self.first.header(r),
             Either::Second(r) => self.second.header(r),

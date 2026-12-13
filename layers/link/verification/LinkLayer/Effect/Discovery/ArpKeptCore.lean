@@ -32,7 +32,7 @@ def tuple22Arp (r : LinkLayerNdCore.LinkStateFields) :
 
 def tuple43Arp (r : LinkLayerTop.LinkTuple38) :
     Std.Array Neighbour 8#usize × Usize × NeighbourHint :=
-  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
   (nb, used, hint)
 
 theorem arpUnchanged_of_triple {s s' : ArrayLink} (h : arpTriple s' = arpTriple s) :
@@ -100,6 +100,27 @@ theorem dad_refused_arp_unchanged {s s' : ArrayLink} {now : U64} {at_ : Usize}
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
 
+theorem owe_parameters_arp_unchanged {s s' : ArrayLink}
+    (h : discovery.Link.owe_parameters Mem s = ok s') : ArpCacheUnchanged s s' := by
+  unfold discovery.Link.owe_parameters at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨accepted, _, owe, h⟩ := bind_pair_ok_elim h
+  have kept := owe_up_arp_unchanged owe
+  cases accepted <;> simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h <;>
+    rw [← h] <;> exact kept
+
+theorem routers_changed_arp_unchanged {s s' : ArrayLink} {count : U64}
+    (h : discovery.Link.routers_changed Mem s count = ok s') : ArpCacheUnchanged s s' := by
+  unfold discovery.Link.routers_changed at h
+  simp only [lift, Std.bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · have kept := owe_parameters_arp_unchanged h
+    exact kept
+  · rw [ok.injEq] at h
+    rw [← h]
+    exact ⟨rfl, rfl, rfl⟩
+
 theorem remove_router_arp_unchanged {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.remove_router Mem s router = ok s') : ArpCacheUnchanged s s' := by
   unfold discovery.Link.remove_router at h
@@ -108,8 +129,8 @@ theorem remove_router_arp_unchanged {s s' : ArrayLink} {router : U128}
   · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+    have kept := routers_changed_arp_unchanged h
+    exact kept
 
 theorem drop_owed_na_arp_unchanged {s s' : ArrayLink} {address : U128}
     (h : discovery.Link.drop_owed_na Mem s address = ok s') : ArpCacheUnchanged s s' := by

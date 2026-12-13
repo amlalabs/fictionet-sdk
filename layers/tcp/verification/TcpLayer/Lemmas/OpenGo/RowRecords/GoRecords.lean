@@ -930,6 +930,12 @@ theorem go_records {net : TcpProtoSpec.Network}
         · rw [e] at e2; cases e2
         · rw [e] at e2; cases e2⟩)
       (by rw [hout.ends]) pm cm ag hlog (burst_no_path (x := x) (m := m) hes)
+      (tw := fun _ => hst.four)
+      (sm := by
+        obtain ⟨-, -, -, hag, -⟩ :=
+          TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
+        rw [k.agreed.trans hag])
+      (ss := fun h => absurd h st'.2.1)
   · have hs2 := ack_sack hR hRows hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes
       hrepD hsackD hseg hflags.2.2
       (ack_firstOwed hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k hseg

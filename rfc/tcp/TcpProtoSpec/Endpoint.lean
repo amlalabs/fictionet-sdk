@@ -757,6 +757,10 @@ deriving DecidableEq, Repr
   after an idle period (RFC 5681 §4.1). It answers no ACK, timer expiry,
   loss or ICMP error: only a `congestion` record does.
 * `icmp t e`: IP passed up an ICMP error for this connection (§3.9.2.2).
+* `sizeRefusal t limit`: IP refused a SEND of this connection as larger
+  than it may send whole, naming the most transport octets it takes for
+  that unit, `limit` (RFC 1122 §3.4; RFC 1191 §6.4, RFC 8201 §5.4). It is
+  an event TCP responds to (`Entry.input`); no rule asks anything of it.
 * `memoryLost t`: the host lost knowledge of the sequence numbers it used
   (§3.4.3).
 * `optionReset t bytes e`: IP passed up `bytes` for this connection, whose
@@ -793,6 +797,7 @@ inductive Entry (Message : Type) where
   | refused (t : Nat) (c : UserCall) (e : CallError)
   | reclaimed (t : Nat)
   | ecnHoldReleased (t : Nat)
+  | sizeRefusal (t : Nat) (limit : Nat)
 
 variable {Message : Type}
 
@@ -805,7 +810,7 @@ def Entry.time : Entry Message → Nat
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .idleRestart t _ | .icmp t _
   | .memoryLost t => t
   | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t
-  | .ecnHoldReleased t | .orphanTimerExpired t => t
+  | .ecnHoldReleased t | .orphanTimerExpired t | .sizeRefusal t _ => t
 
 /-- The protocol log entry, if this is one. `.user t .close` projects to
 `.closeRequested t` so `activeClose`, `closing`, `timeWait`, and `lastAck`
@@ -850,14 +855,14 @@ arriving segments, and timeouts"): a segment that arrived (with its
 values, or reset for its options), an application call carried out or
 refused, the expiry of the retransmission timer, and what IP or the host
 hands TCP (an ICMP error, the local address IP selected, the interface
-MTUs, path MTU news, the loss of sequence-number memory, resource
-management's request). Every other entry is part of TCP's response: the
+MTUs, path MTU news, a SEND refused as too large, the loss of
+sequence-number memory, resource management's request). Every other entry is part of TCP's response: the
 segments it sends, its reports, RTT samples, congestion and loss records,
 negative advice, and the deletion. -/
 def Entry.input : Entry Message → Bool
   | .received .. | .user .. | .refused .. | .timerExpired _ | .keepAliveExpired _ | .icmp .. | .sourceSelected .. => true
   | .interfaceMtus .. | .memoryLost _ | .optionReset .. | .reclaimed _ | .lowerDeferred .. => true
-  | .orphanTimerExpired _ => true
+  | .orphanTimerExpired _ | .sizeRefusal .. => true
   | .wire (.received _) | .wire (.pathMtuReduced ..) | .wire (.pathMtuConfirmed ..) => true
   | .wire (.pathProbeRequested ..) => true
   | _ => false

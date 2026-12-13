@@ -152,7 +152,7 @@ theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
   have four : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨inc, hlast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot four
   have hpath : RowPathCong deviceMtu row inc := ((records slot row hslot).last inc hlast).2.2.1
-  exact hpath.path_floor12 four (by rw [hst]; exact conn.State.noConfusion)
+  exact hpath.path_floor12 four
 
 /-! ### `RowRecords` across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`) -/
 

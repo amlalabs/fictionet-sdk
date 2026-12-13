@@ -1,4 +1,4 @@
-import FictionetStack.Groups.Stack_drain_link_up_loop
+import FictionetStack.Groups.Upper
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Lemmas.StackMemory
@@ -12,36 +12,6 @@ namespace StackEffect
 
 variable {R MB : Usize}
 
-theorem drain_link_up_loop_eq
-  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
-  (i : StackIp R MB) (b : Bool) (now : Std.U64) (done1 : Bool) :
-    Stack.drain_link_up_loop l i b now done1 = (do
-  if done1
-  then ok (l, i, b)
-  else
-    let (p, l1) ←
-      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        l now
-    match p with
-    | fictionet_core.layer.Pulled.Up record =>
-      let b1 ← link_notice_is_unreachable record
-      let (is_done, i1) ← deliver_link_up_notice i now record
-      massert is_done
-      Stack.drain_link_up_loop l1 i1 (b || b1) now done1
-    | fictionet_core.layer.Pulled.Taken =>
-      Stack.drain_link_up_loop l1 i b now true
-    | fictionet_core.layer.Pulled.Nothing =>
-      Stack.drain_link_up_loop l1 i b now true
-  ) := by
-  exact Stack.drain_link_up_loop.eq_def l i b now done1
-
 /-- The link as `drain_link_up`'s loop holds it. -/
 abbrev DrainLink :=
   fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array Std.U32 4#usize)
@@ -53,52 +23,83 @@ abbrev DrainLink :=
 /-- IP as `drain_link_up`'s loop holds it. -/
 abbrev DrainIp (R MB : Usize) := StackIp R MB
 
-/-- **A run of `drain_link_up`'s loop** at `now`, from the link `l`, IP `i`
-and the link-failure flag `b`, to what it answers: a pull that hands
-nothing up stops it; a pull that hands a notice up gives it to IP, which
-answers `Done`, and the loop goes on. -/
-inductive DrainRun (now : Std.U64) : DrainLink → (DrainIp R MB) → Bool → DrainLink × (DrainIp R MB) × Bool → Prop
-  /-- The link handed nothing up (`Taken` or `Nothing`): the loop ends. -/
-  | stop {l l₁ : DrainLink} {i : (DrainIp R MB)} {b : Bool}
-      {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice Std.U8))}
-      (pull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        l now = ok (p, l₁))
-      (none : ∀ x, p ≠ .Up x) :
-      DrainRun now l i b (l₁, i, b)
-  /-- The link handed a notice up and IP answered `Done`. -/
-  | up {l l₁ : DrainLink} {i i₁ : (DrainIp R MB)} {b b₁ : Bool} {r : DrainLink × (DrainIp R MB) × Bool}
-      {x : fictionet_interface_packets.ToIp (Slice Std.U8)}
-      (pull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        l now = ok (.Up x, l₁))
-      (unreachable : link_notice_is_unreachable x = ok b₁)
-      (done : deliver_link_up_notice i now x = ok (true, i₁))
-      (rest : DrainRun now l₁ i₁ (b || b₁) r) :
-      DrainRun now l i b r
+/-- The link's pull as the stack calls it. -/
+abbrev linkPull :=
+  fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
-private theorem drain_link_up_loop_done (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (now : Std.U64) :
-    Stack.drain_link_up_loop l i b now true = ok (l, i, b) := by
+theorem drain_link_up_loop_eq {U : Type} (UpperInst : Upper U)
+    (l : DrainLink) (i : StackIp R MB) (upper : U) (now : Std.U64) (done1 : Bool) :
+    Stack.drain_link_up_loop UpperInst l i upper now done1 = (do
+  if done1
+  then ok (l, i, upper)
+  else
+    let (p, l1) ← linkPull l now
+    match p with
+    | fictionet_core.layer.Pulled.Up record =>
+      let (taken, i1) ← deliver_link_up_notice i now record
+      massert taken
+      let upper1 ← UpperInst.unblocked upper
+      Stack.drain_link_up_loop UpperInst l1 i1 upper1 now done1
+    | fictionet_core.layer.Pulled.Taken =>
+      let upper1 ← UpperInst.unblocked upper
+      Stack.drain_link_up_loop UpperInst l1 i upper1 now done1
+    | fictionet_core.layer.Pulled.Nothing =>
+      Stack.drain_link_up_loop UpperInst l1 i upper now true
+  ) := by
+  exact Stack.drain_link_up_loop.eq_def UpperInst l i upper now done1
+
+/-- **A run of `drain_link_up`'s loop** at `now`, from the link `l`, IP `i`
+and the upper layer `u`, to what it answers: a pull that hands nothing up
+stops it; a pull that hands a notice up gives it to IP, which takes it,
+and then tells the upper layer the lower one moved; a pull that took
+nothing but made progress tells the upper layer too, and the loop goes on. -/
+inductive DrainRun {U : Type} (UpperInst : Upper U) (now : Std.U64) :
+    DrainLink → (DrainIp R MB) → U → DrainLink × (DrainIp R MB) × U → Prop
+  /-- The link handed nothing up: the loop ends. -/
+  | stop {l l₁ : DrainLink} {i : (DrainIp R MB)} {u : U}
+      (pull : linkPull l now = ok (.Nothing, l₁)) :
+      DrainRun UpperInst now l i u (l₁, i, u)
+  /-- The link handed a notice up, IP took it, and the upper layer was told. -/
+  | up {l l₁ : DrainLink} {i i₁ : (DrainIp R MB)} {u u₁ : U} {r : DrainLink × (DrainIp R MB) × U}
+      {x : fictionet_interface_packets.ToIp (Slice Std.U8)}
+      (pull : linkPull l now = ok (.Up x, l₁))
+      (done : deliver_link_up_notice i now x = ok (true, i₁))
+      (told : UpperInst.unblocked u = ok u₁)
+      (rest : DrainRun UpperInst now l₁ i₁ u₁ r) :
+      DrainRun UpperInst now l i u r
+  /-- The link took a step with nothing to hand up, and the upper layer was told. -/
+  | taken {l l₁ : DrainLink} {i : (DrainIp R MB)} {u u₁ : U} {r : DrainLink × (DrainIp R MB) × U}
+      (pull : linkPull l now = ok (.Taken, l₁))
+      (told : UpperInst.unblocked u = ok u₁)
+      (rest : DrainRun UpperInst now l₁ i u₁ r) :
+      DrainRun UpperInst now l i u r
+
+private theorem drain_link_up_loop_done {U : Type} (UpperInst : Upper U)
+    (l : DrainLink) (i : (DrainIp R MB)) (u : U) (now : Std.U64) :
+    Stack.drain_link_up_loop UpperInst l i u now true = ok (l, i, u) := by
   rw [drain_link_up_loop_eq]
   rfl
 
 /-- **The loop's run, both ways.** -/
-theorem drain_link_up_loop_iff (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (now : Std.U64)
-    (r : DrainLink × (DrainIp R MB) × Bool) :
-    Stack.drain_link_up_loop l i b now false = ok r ↔ DrainRun now l i b r := by
+theorem drain_link_up_loop_iff {U : Type} (UpperInst : Upper U)
+    (l : DrainLink) (i : (DrainIp R MB)) (u : U) (now : Std.U64)
+    (r : DrainLink × (DrainIp R MB) × U) :
+    Stack.drain_link_up_loop UpperInst l i u now false = ok r ↔ DrainRun UpperInst now l i u r := by
   constructor
-  · suffices key : ∀ (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (done : Bool)
-        (r : DrainLink × (DrainIp R MB) × Bool), Stack.drain_link_up_loop l i b now done = ok r →
-        (done = true → r = (l, i, b)) ∧ (done = false → DrainRun now l i b r) from
-      fun h => (key l i b false r h).2 rfl
+  · suffices key : ∀ (l : DrainLink) (i : (DrainIp R MB)) (u : U) (done : Bool)
+        (r : DrainLink × (DrainIp R MB) × U),
+        Stack.drain_link_up_loop UpperInst l i u now done = ok r →
+        (done = true → r = (l, i, u)) ∧ (done = false → DrainRun UpperInst now l i u r) from
+      fun h => (key l i u false r h).2 rfl
     apply Stack.drain_link_up_loop.fixpoint_induct
-      (motive := fun f => ∀ (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (done : Bool)
-        (r : DrainLink × (DrainIp R MB) × Bool), f l i b done = ok r →
-        (done = true → r = (l, i, b)) ∧ (done = false → DrainRun now l i b r))
-    · exact Loop.answers_admissible4 (fun (l : DrainLink) (i : (DrainIp R MB)) (b : Bool)
-        (done : Bool) (r : DrainLink × (DrainIp R MB) × Bool) =>
-        (done = true → r = (l, i, b)) ∧ (done = false → DrainRun now l i b r))
-    · intro f ih l i b done r h
+      (motive := fun f => ∀ (l : DrainLink) (i : (DrainIp R MB)) (u : U) (done : Bool)
+        (r : DrainLink × (DrainIp R MB) × U), f l i u done = ok r →
+        (done = true → r = (l, i, u)) ∧ (done = false → DrainRun UpperInst now l i u r))
+    · exact Loop.answers_admissible4 (fun (l : DrainLink) (i : (DrainIp R MB)) (u : U)
+        (done : Bool) (r : DrainLink × (DrainIp R MB) × U) =>
+        (done = true → r = (l, i, u)) ∧ (done = false → DrainRun UpperInst now l i u r))
+    · intro f ih l i u done r h
       dsimp only at h
       cases done with
       | true =>
@@ -110,31 +111,30 @@ theorem drain_link_up_loop_iff (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (
         obtain ⟨⟨p, l1⟩, hpull, h⟩ := Library.bind_ok_inv h
         cases p with
         | Up x =>
-          obtain ⟨b1, hb1, h⟩ := Library.bind_ok_inv h
           obtain ⟨⟨isDone, i1⟩, hdone, h⟩ := Library.bind_ok_inv h
           cases isDone with
           | false => simp [massert] at h
           | true =>
-            have h' : f l1 i1 (b || b1) false = ok r := by simpa [massert] using h
-            exact .up hpull hb1 hdone ((ih l1 i1 (b || b1) false r h').2 rfl)
+            obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+            obtain ⟨u1, hu1, h⟩ := Library.bind_ok_inv h
+            exact .up hpull hdone hu1 ((ih l1 i1 u1 false r h).2 rfl)
         | Taken =>
-          have e := (ih l1 i b true r h).1 rfl
-          subst e
-          exact .stop hpull (fun x hx => by cases hx)
+          obtain ⟨u1, hu1, h⟩ := Library.bind_ok_inv h
+          exact .taken hpull hu1 ((ih l1 i u1 false r h).2 rfl)
         | Nothing =>
-          have e := (ih l1 i b true r h).1 rfl
+          have e := (ih l1 i u true r h).1 rfl
           subst e
-          exact .stop hpull (fun x hx => by cases hx)
+          exact .stop hpull
   · intro run
     induction run with
-    | @stop l l₁ i b p pull none =>
+    | @stop l l₁ i u pull =>
       rw [drain_link_up_loop_eq]
-      cases p with
-      | Up x => exact absurd rfl (none x)
-      | Taken => simp [pull, drain_link_up_loop_done]
-      | Nothing => simp [pull, drain_link_up_loop_done]
-    | @up l l₁ i i₁ b b₁ r x pull unreachable done rest ih =>
+      simp [pull, drain_link_up_loop_done]
+    | @up l l₁ i i₁ u u₁ r x pull done told rest ih =>
       rw [drain_link_up_loop_eq]
-      simpa [pull, unreachable, done, massert] using ih
+      simpa [pull, done, told, massert] using ih
+    | @taken l l₁ i u u₁ r pull told rest ih =>
+      rw [drain_link_up_loop_eq]
+      simpa [pull, told] using ih
 
 end StackEffect

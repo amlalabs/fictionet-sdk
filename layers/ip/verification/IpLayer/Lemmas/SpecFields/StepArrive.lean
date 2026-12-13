@@ -3,7 +3,7 @@ import RfcFormIpHost
 /-! # Named views of `Whole.Step`: arrival events
 
 One view per clause of `Whole.Step` for `recv4`, `recv6`, `reject6`, `icmp4`,
-`icmp6`, `handBack4` and `handBack6`: `Step<Event>Facts`, with
+`icmp6`, `handBack4`, `handBack6` and `errorBack`: `Step<Event>Facts`, with
 `step_<event>_facts` and `Step<Event>Facts.step`. Each view is a structure
 with one named field per conjunct of the spec's definition, in the spec's
 order and with the spec's text, and the two theorems between them; proofs read
@@ -216,5 +216,23 @@ theorem StepHandBack6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {n
     Step cfg ch q (.handBack6 now p link why owe) q' := by
   obtain ⟨x_hand_back, x_state_eq⟩ := hview
   exact ⟨x_hand_back, x_state_eq⟩
+
+/-- The facts of an `errorBack` step (RFC 1122 3.2.2), by name. -/
+structure StepErrorBackFacts (q q' : State) : Prop where
+  state_eq : q' = q
+
+/-- `Step` on `.errorBack`, read by name. -/
+theorem step_error_back_facts {cfg : HostConfig} {ch : Choices} {q : State} {protocol : Nat}
+    {e : Error} {q' : State}
+    (hview : Step cfg ch q (.errorBack protocol e) q') :
+    StepErrorBackFacts q q' :=
+  ⟨hview⟩
+
+/-- `Step` on `.errorBack`, from its named facts. -/
+theorem StepErrorBackFacts.step {cfg : HostConfig} {ch : Choices} {q : State} {protocol : Nat}
+    {e : Error} {q' : State}
+    (hview : StepErrorBackFacts q q') :
+    Step cfg ch q (.errorBack protocol e) q' :=
+  hview.state_eq
 
 end FictionetSpec.Ip.Host.Whole

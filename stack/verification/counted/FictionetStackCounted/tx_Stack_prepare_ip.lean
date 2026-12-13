@@ -30,11 +30,11 @@ def tx.Stack.prepare_ip
   match o with
   | none => _root_.Counted.C.pure (none, { self with ip := i })
   | some unit =>
-    let s ←
+    let (s, l) ←
       fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link unit.requested
-    let (l, i1, result) ←
+    let (l1, i1, result) ←
       match s with
       | fictionet_core.layer.Sending.Now link_hdr =>
         counted_do
@@ -43,7 +43,7 @@ def tx.Stack.prepare_ip
           if total < link_hdr.least
           then _root_.Counted.C.pure link_hdr.least
           else _root_.Counted.C.pure total
-        _root_.Counted.C.pure (self.link, i, tx.IpStep.Emit
+        _root_.Counted.C.pure (l, i, tx.IpStep.Emit
           {
             link_len := link_hdr.len,
             total,
@@ -52,19 +52,19 @@ def tx.Stack.prepare_ip
           })
       | fictionet_core.layer.Sending.Later =>
         counted_do
-        let (o1, l1) ←
+        let (o1, l2) ←
           fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
             fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            self.link self.last_now unit.requested
-        _root_.Counted.C.pure (l1, i, tx.IpStep.DrainLink o1)
+            l self.last_now unit.requested
+        _root_.Counted.C.pure (l2, i, tx.IpStep.DrainLink o1)
       | fictionet_core.layer.Sending.Never why =>
         counted_do
         let i2 ←
           fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
             (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
             R MB) i self.last_now why
-        _root_.Counted.C.pure (self.link, i2, tx.IpStep.DrainLink none)
-    let self1 ← Stack.sync_link_due { self with link := l, ip := i1 }
+        _root_.Counted.C.pure (l, i2, tx.IpStep.DrainLink none)
+    let self1 ← Stack.sync_link_due { self with link := l1, ip := i1 }
     _root_.Counted.C.pure (some result, self1)
 
 theorem tx.Stack.prepare_ip.up

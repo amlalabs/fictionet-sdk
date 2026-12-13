@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.Coherent
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Sim.Report
 import UdpLayer.Lemmas.Sim.Small
@@ -69,8 +70,10 @@ theorem arrive_sim
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (b : Bl)
     (facts : Udp.Host.Facts) (hset : facts.settings = { receiveBuffer := some c.cap })
     (hhosts : facts.hostAddresses = hostAddressesOf c)
-    (htp : facts.sendTunnelPorts = Udp.noTunnelPorts) :
+    (htp : facts.sendTunnelPorts = Udp.noTunnelPorts)
+    (received : Udp.Host.udpArrivalEvidence b) :
     ∃ a s', ArriveOut mem s now b a s' (∃ ev q', ArriveStep mem facts q b a c s' ups n ev q') := by
+  unfold Udp.Host.udpArrivalEvidence at received
   cases b with
   | Upward u =>
     cases u with
@@ -96,7 +99,7 @@ theorem arrive_sim
                         down := .nil,
                         sim := by simpa using hsim }⟩ }⟩
       obtain ⟨a, s', hto⟩ :=
-        take_sim mem hM hP hRows hcfg.min_receive_buffer hs dg hsp
+        take_sim mem hM hP hRows hcfg.min_receive_buffer hs dg hsp (received hsp).1 (received hsp).2
       have htake := hto.take
       have hpu := hto.refused
       obtain ⟨r, host', htr⟩ := hto.run
@@ -140,12 +143,12 @@ theorem arrive_sim
         | Up _ => exact False.elim hmatch
         | Held => exact False.elim hmatch
     | Error proto te =>
-      obtain ⟨a, hro⟩ := report_sim mem hRows hcfg hs te
+      obtain ⟨a, hro⟩ := report_sim mem hRows hcfg hs te (IpLayerCoherent.coherent_of_reading received)
       have hrep := hro.report
       obtain ⟨r, hrun⟩ := hro.run
       have hstep := hrun.step
       have hmatch := hrun.answer
-      obtain ⟨slot,read⟩ := UdpEffect.reportSlot_total s.too_big a
+      obtain ⟨slot,read⟩ := UdpEffect.reportSlot_total s.too_big te a
       have placed : Sim mem c {s with too_big := slot} q ups n := by
         cases hs
         constructor <;> assumption
@@ -203,5 +206,7 @@ theorem arrive_sim
                     up := .nil,
                     down := .nil,
                     sim := by simpa using hs }⟩ }⟩
+
+#print axioms arrive_sim
 
 end UdpLayerSim

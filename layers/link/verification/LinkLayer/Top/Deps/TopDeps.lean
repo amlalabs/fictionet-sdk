@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
@@ -8,6 +9,7 @@ import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Bridge.Results
 import LinkLayer.Lemmas.Nd.Core.PruneOwed
+import LinkLayer.Lemmas.Nd.Core.Query.Routers
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Top.Deps.Macros
@@ -21,7 +23,7 @@ import LinkLayer.Top.Deps.Takes
 This file: `TopDeps`, `finish_topRel`, `prepare_eq_at_now`, `pull_ne_taken`, `pull_owed_spec`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkLayerState LinkLayerArp
+open LinkLayerState LinkLayerArp LinkLayerNdCore
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
@@ -327,6 +329,7 @@ theorem pull_ne_taken (s : ArrayLink) (now : U64) (s' : ArrayLink) :
       obtain ⟨_, _, run⟩ := bind_ok_elim run
       obtain ⟨_, _, run⟩ := bind_ok_elim run
       obtain ⟨_, _, run⟩ := bind_ok_elim run
+      obtain ⟨_, _, run⟩ := bind_ok_elim run
       cases item with
       | Address _ | Parameters _ =>
         rw [ok.injEq, Prod.mk.injEq] at run
@@ -475,17 +478,9 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
          let cap ← Link.up_capacity Mem s2
          let i ← after s2.owed_up_start cap
          let i1 ← s2.owed_up_len - 1#usize
-         match item with
-         | OwedUp.Address report => ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Address report), { s2 with owed_up_start := i, owed_up_len := i1 })
-         | OwedUp.Parameters params => ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Parameters params), { s2 with owed_up_start := i, owed_up_len := i1 })
-         | OwedUp.Unreachable hop => do
-           let a ← lift (core.num.U128.to_be_bytes hop)
-           let sl ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-           ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Unreachable { next_hop := .V6 a, packet := sl }), { s2 with owed_up_start := i, owed_up_len := i1 })
-         | OwedUp.Unreachable4 hop => do
-           let a ← lift (core.num.U32.to_be_bytes hop)
-           let sl ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-           ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Unreachable { next_hop := .V4 a, packet := sl }), { s2 with owed_up_start := i, owed_up_len := i1 })) := by
+         let popped := { s2 with owed_up_start := i, owed_up_len := i1 }
+         let out ← LinkEffect.retryAfterPop Mem s2 popped
+         ok (fictionet_core.layer.Pulled.Up (queuedNotice item), out)) := by
     unfold fictionet_layer_link.Link.pull_owed
     rw [advance_spec, Std.bind_ok]
     dsimp only [s1] at htm
@@ -498,7 +493,14 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     split
     · rfl
     · rw [array_as_ref_eq, Std.bind_ok]
-      rfl
+      unfold LinkEffect.retryAfterPop
+      congr 1
+      funext item
+      have packet : core.array.Array.index
+          (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
+          EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
+      cases media : s2.medium <;> cases item <;>
+        simp [queuedNotice, lift, Std.bind_ok, packet]
   by_cases h0 : s2.owed_up_len = 0#usize
   · refine ⟨.Nothing, s2, .tick now1.val :: es2, q2, { run := ?_,
                                                        cases := Or.inl rfl,
@@ -548,8 +550,6 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     let q3 : _root_.Link.Calls.State :=
       { q2 with nd := { q2.nd with owedUp :=
           (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp } }
-    have hstep3 : _root_.Link.Calls.Step c q2 (.up (readOwedUp item)) q3 :=
-      ⟨[], _, hq2_up, rfl⟩
     have inv3 : StateInv c s3 q3 :=
       (LinkStateFrame.inv_frame inv2 [.owedUpStart, .owedUpLen] [.ndOwedUp]
         (by frame_same)
@@ -560,142 +560,82 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             simp [s3, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
           case owedUpLenLe =>
             have := inv2.owed_up_len_le; simp [s3]; scalar_tac))
-    have hsol3 : SolicitAtInv s3 := hsol2
-    have hclean3 : CleanAt c s2 q2 now1.val → CleanAt c s3 q3 now1.val := by
+    have queueLength : q2.nd.owedUp.length = s2.owed_up_len.val := by
+      rw [inv2.owed_up_eq]
+      simp [ringElems]
+    have full_iff : c.maxOwedUp = some q2.nd.owedUp.length ↔
+        s2.owed_up_len = s2.upward_notices := by
+      rw [inv2.maxOwedUp_eq, queueLength, Option.some.injEq]
+      exact ⟨fun same => UScalar.eq_of_val_eq same.symm, fun same => by rw [same]⟩
+    obtain ⟨s4, q4, selected, retry, step, inv4, frame⟩ :
+        ∃ s4 q4 selected,
+          LinkEffect.retryAfterPop Mem s2 s3 = ok s4 ∧
+          _root_.Link.Calls.Step c q2 (.up (readOwedUp item) selected) q4 ∧
+          StateInv c s4 q4 ∧
+          s4 = { s3 with
+            nd := { s3.nd with router_told := s4.nd.router_told },
+            owed_up := s4.owed_up, owed_up_len := s4.owed_up_len } := by
+      by_cases full : s2.owed_up_len = s2.upward_notices
+      · have room : s3.owed_up_len.val < s3.upward_notices.val := by
+          change len1.val < s2.upward_notices.val
+          rw [← full]
+          scalar_tac
+        obtain ⟨out, retry, same, related⟩ := retry_router_report_spec inv3 room
+        dsimp only at retry same related
+        have told : out.nd.router_told = selectedRouter s3.nd := by rw [same]
+        let router := routerOf (selectedRouter s2.nd)
+        let next := { q3 with nd := toldOf c.maxOwedUp q3.nd router }
+        refine ⟨out, next, router, ?_, ?_, related, ?_⟩
+        · rw [LinkEffect.retryAfterPop_ethernet Mem (popped := s3) inv2.medium rfl,
+            ite_eq_left full, default_router_eq, Std.bind_ok]
+          exact retry
+        · refine ⟨[], _, hq2_up, ?_⟩
+          rw [ite_eq_left ⟨inv2.bareIp_false, full_iff.mpr full⟩]
+          exact ⟨selectedRouter_default inv2, rfl⟩
+        · rwa [told]
+      · refine ⟨s3, q3, none, by rw [LinkEffect.retryAfterPop, ite_eq_right full], ⟨[], _, hq2_up, ?_⟩, inv3, rfl⟩
+        rw [ite_eq_right (fun h => full (full_iff.mp h.2))]
+        rfl
+    let event := _root_.Link.Calls.Ev.up (readOwedUp item) selected
+    have hrun_all := runs_append (runs_append hrun1 hrun2) (runs_single step)
+    have now4 : s4.now = s2.now := by rw [frame]
+    have hsol4 : SolicitAtInv s4 := by rw [frame]; exact hsol2
+    have hclean4 : CleanAt c s2 q2 now1.val → CleanAt c s4 q4 now1.val := by
       intro hcl
+      obtain ⟨owed, router, qframe⟩ := _root_.Link.Calls.step_up_frame step
       obtain ⟨hnm, hnod, lv, hp, hl⟩ := hcl
-      exact ⟨hnm, hnod, lv, hp, hl.imp fun _ _ h =>
-        by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q3] using h⟩
-    have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
-        ((.tick now1.val :: es2) ++ [.up (readOwedUp item)]) q3 :=
-      runs_append (runs_append hrun1 hrun2) (runs_single hstep3)
-    cases hitem_case : item with
-    | Address rep =>
-      refine ⟨.Up (.Address rep), s3, (.tick now1.val :: es2) ++ [.up (readOwedUp item)], q3, { run := ?_,
-                                                                                                cases := Or.inr ⟨.Address rep, rfl⟩,
-                                                                                                runs := hrun_all,
-                                                                                                below_nil := ?_,
-                                                                                                above_nil := ?_,
-                                                                                                up_out := ?_,
-                                                                                                down_nil := ?_,
-                                                                                                time_ok := ?_,
-                                                                                                inv := inv3,
-                                                                                                solicit_at := hsol3,
-                                                                                                now_eq := by change s2.now.val = _; rw [hs2_now, hnow1_val],
-                                                                                                clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
-                                                                                                rank_le := fun h => by cases h }⟩
-      · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, Std.bind_ok]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hitem_case, readOwedUp, readToIp]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
-      · intro e he
-        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-        rcases he with (h1 | he') | h3
-        · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-        · simpa [hnow1_val] using ht2 e he'
-        · rw [h3]; exact Or.inl rfl
-    | Parameters par =>
-      refine ⟨.Up (.Parameters par), s3, (.tick now1.val :: es2) ++ [.up (readOwedUp item)], q3, { run := ?_,
-                                                                                                   cases := Or.inr ⟨.Parameters par, rfl⟩,
-                                                                                                   runs := hrun_all,
-                                                                                                   below_nil := ?_,
-                                                                                                   above_nil := ?_,
-                                                                                                   up_out := ?_,
-                                                                                                   down_nil := ?_,
-                                                                                                   time_ok := ?_,
-                                                                                                   inv := inv3,
-                                                                                                   solicit_at := hsol3,
-                                                                                                   now_eq := by change s2.now.val = _; rw [hs2_now, hnow1_val],
-                                                                                                   clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
-                                                                                                   rank_le := fun h => by cases h }⟩
-      · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, Std.bind_ok]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hitem_case, readOwedUp, readToIp]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
-      · intro e he
-        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-        rcases he with (h1 | he') | h3
-        · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-        · simpa [hnow1_val] using ht2 e he'
-        · rw [h3]; exact Or.inl rfl
-    | Unreachable hop =>
-      obtain ⟨sl, hsl⟩ : ∃ sl : Slice U8,
-          core.array.Array.index
-            (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-            EMPTY_PACKET () = ok sl :=
-        ⟨EMPTY_PACKET.to_slice, rfl⟩
-      let x : fictionet_interface_packets.ToIp (Slice U8) :=
-        .Unreachable { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := sl }
-      have hread_x : readToIp x = readOwedUp item := by
-        simp only [x, hitem_case, readToIp, readOwedUp, readAddress, bytes16]
-        congr 1
-        rw [CodecMeaning.u128_to_be_bytes]
-      refine ⟨.Up x, s3, (.tick now1.val :: es2) ++ [.up (readOwedUp item)], q3, { run := ?_,
-                                                                                   cases := Or.inr ⟨x, rfl⟩,
-                                                                                   runs := hrun_all,
-                                                                                   below_nil := ?_,
-                                                                                   above_nil := ?_,
-                                                                                   up_out := ?_,
-                                                                                   down_nil := ?_,
-                                                                                   time_ok := ?_,
-                                                                                   inv := inv3,
-                                                                                   solicit_at := hsol3,
-                                                                                   now_eq := by change s2.now.val = _; rw [hs2_now, hnow1_val],
-                                                                                   clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
-                                                                                   rank_le := fun h => by cases h }⟩
-      · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, lift, hsl, x, Std.bind_ok]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hread_x]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
-      · intro e he
-        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-        rcases he with (h1 | he') | h3
-        · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-        · simpa [hnow1_val] using ht2 e he'
-        · rw [h3]; exact Or.inl rfl
-
-    | Unreachable4 hop =>
-      obtain ⟨sl, hsl⟩ : ∃ sl : Slice U8,
-          core.array.Array.index
-            (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-            EMPTY_PACKET () = ok sl :=
-        ⟨EMPTY_PACKET.to_slice, rfl⟩
-      let x : fictionet_interface_packets.ToIp (Slice U8) :=
-        .Unreachable { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := sl }
-      have hread_x : readToIp x = readOwedUp item := by
-        simp only [x, hitem_case, readToIp, readOwedUp, readAddress]
-        congr 1
-        exact to_be_bytes4_eq hop
-      refine ⟨.Up x, s3, (.tick now1.val :: es2) ++ [.up (readOwedUp item)], q3, { run := ?_,
-                                                                                   cases := Or.inr ⟨x, rfl⟩,
-                                                                                   runs := hrun_all,
-                                                                                   below_nil := ?_,
-                                                                                   above_nil := ?_,
-                                                                                   up_out := ?_,
-                                                                                   down_nil := ?_,
-                                                                                   time_ok := ?_,
-                                                                                   inv := inv3,
-                                                                                   solicit_at := hsol3,
-                                                                                   now_eq := by change s2.now.val = _; rw [hs2_now, hnow1_val],
-                                                                                   clean := fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
-                                                                                   rank_le := fun h => by cases h }⟩
-      · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
-        simp only [hitem, up_capacity_spec, hnxt, hlen1, hitem_case, lift, hsl, x, Std.bind_ok]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hread_x]; rfl
-      · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
-      · intro e he
-        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-        rcases he with (h1 | he') | h3
-        · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-        · simpa [hnow1_val] using ht2 e he'
-        · rw [h3]; exact Or.inl rfl
+      rw [frame, qframe]
+      exact ⟨hnm, hnod, lv, hp, hl.imp fun _ _ h => h⟩
+    refine ⟨.Up (queuedNotice item), s4, (.tick now1.val :: es2) ++ [event], q4, {
+      run := ?_
+      cases := Or.inr ⟨_, rfl⟩
+      runs := hrun_all
+      below_nil := ?_
+      above_nil := ?_
+      up_out := ?_
+      down_nil := ?_
+      time_ok := ?_
+      inv := inv4
+      solicit_at := hsol4
+      now_eq := by rw [now4, hs2_now, hnow1_val]
+      clean := fun hcl => by rw [← hnow1_val]; exact hclean4 (hclean2 (hclean1 hcl))
+      rank_le := fun h => by cases h }⟩
+    · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
+      simp only [hitem, up_capacity_spec, hnxt, hlen1, Std.bind_ok]
+      change (do
+        let out ← LinkEffect.retryAfterPop Mem s2 s3
+        ok (fictionet_core.layer.Pulled.Up (queuedNotice item), out)) =
+        ok (fictionet_core.layer.Pulled.Up (queuedNotice item), s4)
+      rw [retry, Std.bind_ok]
+    · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
+    · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
+    · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, read_queuedNotice]; rfl
+    · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
+    · intro e he
+      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with (h1 | he') | h3
+      · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+      · simpa [hnow1_val] using ht2 e he'
+      · rw [h3]; exact Or.inl rfl
 
 end LinkLayerTop

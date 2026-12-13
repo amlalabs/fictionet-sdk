@@ -65,6 +65,8 @@ structure TimersLoop2PurePost (s : ArrayLink) (now : U64) (r : Usize) (out : Arr
   run : discovery.Link.timers_loop2 Mem s now r = ok (timerLinkFields out)
   start_eq : out.owed_up_start = s.owed_up_start
   len_le : out.owed_up_len.val ≤ 32
+  len_ge : s.owed_up_len.val ≤ out.owed_up_len.val
+  now_eq : out.now = s.now
   notices_eq : out.upward_notices = s.upward_notices
   own_eq : out.nd.own = s.nd.own
   own_len_eq : out.nd.own_len = s.nd.own_len
@@ -87,7 +89,7 @@ theorem timers_loop2_pure :
     have hnot : ¬ (r < 2#usize) := by scalar_tac
     exact ⟨s,
       { run := by rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_right hnot]
-        start_eq := rfl, len_le := len, notices_eq := rfl
+        start_eq := rfl, len_le := len, len_ge := le_refl _, now_eq := rfl, notices_eq := rfl
         own_eq := rfl, own_len_eq := rfl, cache_eq := rfl, retrans_ms_eq := rfl, reachable_ms_eq := rfl
         solicitations_eq := rfl, solicit_at_eq := rfl, enabled_at_eq := rfl }⟩
   | succ m ih =>
@@ -112,6 +114,8 @@ theorem timers_loop2_pure :
         { run := ?_
           start_eq := hf.start_eq.trans startEq
           len_le := hf.len_le
+          len_ge := update.len_ge.trans hf.len_ge
+          now_eq := hf.now_eq.trans (by rw [update.frame])
           notices_eq := hf.notices_eq.trans noticeEq
           own_eq := hf.own_eq.trans (by rw [update.frame]; change nd_dr.own = s.nd.own; rw [drop.frame])
           own_len_eq := hf.own_len_eq.trans (by rw [update.frame]; change nd_dr.own_len = s.nd.own_len; rw [drop.frame])

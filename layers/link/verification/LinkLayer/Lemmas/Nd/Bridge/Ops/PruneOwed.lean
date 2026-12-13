@@ -403,75 +403,20 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
   unfold discovery.Link.timers at htim
   rw [hl0, Std.bind_ok] at htim
   simp only [uncurry_apply_pair, ← hs0_now, hl1, Std.bind_ok] at htim
-  obtain ⟨n3, timers_loop2_pure_post⟩ :=
-    timers_loop2_pure 2 s2.nd s0.now 0#usize (by decide) rfl
-  have hl2 := timers_loop2_pure_post.run
-  have hn3_ownl := timers_loop2_pure_post.own_len_eq
-  have hn3_cache := timers_loop2_pure_post.cache_eq
-  rw [hl2, Std.bind_ok] at htim
-  have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-    obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-      (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
-    rwa [this] at hr
-  let sol3 : U64 :=
-    if ((n3.solicit_at ≤ s0.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s0.now.val)
-    then core.num.U64.MAX else n3.solicit_at
-  have hsol_step : (if (((n3.solicit_at ≤ s0.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s0.now.val)) = true
-      then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
-    dsimp only [sol3]; split_ifs <;> rfl
-  rw [h1001, Std.bind_ok, elapsed_spec, Std.bind_ok] at htim
-  have h1001v : (1001#u64).val = 1001 := rfl
-  rw [h1001v, hsol_step, Std.bind_ok] at htim
-  have hs2_repack : ({
-      medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
-      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
-      broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint,
-      keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
-      nd := {
-        own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
-        base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
-        retrans_ms := n3.retrans_ms, cur_hop_limit := n3.cur_hop_limit,
-        link_mtu := n3.link_mtu, dad_transmits := n3.dad_transmits,
-        solicitations := n3.solicitations,
-        solicit_at := sol3, random := n3.random, nonces := n3.nonces, generation := n3.generation,
-        dests := n3.dests, enabled := n3.enabled, enabled_at := n3.enabled_at,
-        rs_delay := n3.rs_delay, last_rs := n3.last_rs, ns_unheld := n3.ns_unheld,
-        dest_next := n3.dest_next },
-      owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
-      owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-      upward_notices := s2.upward_notices,
-      now := s2.now, due := s2.due, arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) =
-      { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
-  obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
-    (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.own_len_le)
-  rw [hs2_repack, hd', Std.bind_ok] at htim
-  have hs1_eq_d' : ({
-      medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
-      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
-      broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint,
-      keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
-      nd := {
-        own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
-        base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
-        retrans_ms := n3.retrans_ms, cur_hop_limit := n3.cur_hop_limit,
-        link_mtu := n3.link_mtu, dad_transmits := n3.dad_transmits,
-        solicitations := n3.solicitations,
-        solicit_at := sol3, random := n3.random, nonces := n3.nonces, generation := n3.generation,
-        dests := n3.dests, enabled := n3.enabled, enabled_at := n3.enabled_at,
-        rs_delay := n3.rs_delay, last_rs := n3.last_rs, ns_unheld := n3.ns_unheld,
-        dest_next := n3.dest_next },
-      owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
-      owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-      upward_notices := s2.upward_notices,
-      now := s2.now, due := d', arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) =
-      { s2 with nd := { n3 with solicit_at := sol3 }, due := d' } := by cases s2; cases n3; rfl
-  rw [hs1_eq_d', ok.injEq] at htim; subst htim
+  have limit : s2.upward_notices.val ≤ 32 := by
+    rw [timers_loop1_quiescent_pure_post.notices_eq, hs0_eq]
+    exact inv.upward_notices_le.trans (by decide)
+  obtain ⟨n3, loop2⟩ := timers_loop2_pure 2 s2 s0.now 0#usize (by decide) rfl
+    hcp2.owed_up_start_lt hcp2.owed_up_len_le limit
+  simp only [loop2.run, Std.bind_ok, timerLinkFields, uncurry_apply_pair] at htim
+  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
+  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
+  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
+  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
+  rw [ok.injEq] at htim
+  subst s1
   obtain ⟨nb1, hnb1, hnb1a, hnb1l, hnb1r⟩ := hs2_k
-  exact ⟨nb1, by change n3.cache.val[k]? = some nb1; rw [hn3_cache]; exact hnb1, hnb1a, hnb1l, hnb1r⟩
+  exact ⟨nb1, by change n3.nd.cache.val[k]? = some nb1; rwa [loop2.cache_eq], hnb1a, hnb1l, hnb1r⟩
 
 def HasHole (cache : Std.Array nd.Neighbour6 8#usize) : Prop :=
   ∃ j < 8, ∃ n, cache.val[j]? = some n ∧ n.address = 0#u128

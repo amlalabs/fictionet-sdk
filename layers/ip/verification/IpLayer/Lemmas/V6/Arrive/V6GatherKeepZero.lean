@@ -241,7 +241,7 @@ theorem v6_gather_finish_spec
     (k : FictionetSpec.Ip.Host.Key) (hk_v6 : ∃ sv dv i, k = .v6 sv dv i)
     (r_new : FictionetSpec.Ip.Host.Reassembly)
     (hzok_new : ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
-    (hzeroLive : live → ∀ z, r_new.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z)
+    (hzeroLive : live → ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
     (headerAdmitted : ∀ z, r_new.zero = some z → Addressed6 (hostOf c e4 e6 g4 g6) z.header)
     (hpos_new : ∀ f ∈ r_new.fragments, f.start < f.finish)
     (hkey_new : ∀ z, r_new.zero = some z → ∀ source destination ident,

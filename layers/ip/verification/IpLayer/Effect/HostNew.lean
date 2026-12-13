@@ -212,4 +212,3 @@ theorem host_new_effect
    fun ⟨_, r⟩ => host_new_of_run mem config v4 v6 rt4 rt6 owed pathMtus out r⟩
 
 end IpEffect
-#print axioms IpEffect.host_new_effect

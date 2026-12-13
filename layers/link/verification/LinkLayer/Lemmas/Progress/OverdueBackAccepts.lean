@@ -22,7 +22,8 @@ theorem routerUpdate_ge {now lifetime : Nat} {o : Option Nat} {d : Nat}
 theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Link.Calls.NdState}
     {ip : IpFields} {icmp : List UInt8} {body : Body} {os : List Option'} {declined : Bool}
     (hk : NsKind n) (hnd : OwnNodup n)
-    (h : _root_.Link.Calls.Accepts c n T ip icmp body os n' declined) : Back c T n n' := by
+    {selected : Option Ip6}
+    (h : _root_.Link.Calls.Accepts c n T ip icmp body os n' declined selected) : Back c T n n' := by
   cases body with
   | ns target =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
@@ -62,9 +63,9 @@ theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
       · exact back_ends hnd h
       · split at h
         · rw [h]; exact back_refl c T n
-        · rw [h]
-          exact ((back_setEntry hk target _ _).trans (by back_same)).trans
-            (back_act fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _))
+        · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]
+          exact (((back_setEntry hk target _ _).trans (by back_same)).trans
+            (back_act (cap := none) fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _))).trans (by back_same)
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
@@ -113,10 +114,12 @@ theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr ⟨hp, by rw [hs], by rw [ht], h1, h2⟩)
       · rw [hro1]; exact hro x dd h
-    rcases h with ⟨-, -, -, h⟩ | ⟨-, h⟩
-    · rw [h]
+    rcases h with ⟨-, -, -, -, h⟩ | ⟨-, -, h⟩
+    · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h
+      rw [h]
       exact hob.trans (hbase _ rfl rfl rfl rfl rfl rfl rfl rfl rfl fun x dd h => Or.inr h)
-    · rw [h]
+    · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h
+      rw [h]
       refine hob.trans (hbase _ rfl rfl rfl rfl rfl rfl rfl rfl rfl fun x dd h => ?_)
       dsimp only at h
       split at h

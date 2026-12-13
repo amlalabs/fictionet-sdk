@@ -591,20 +591,9 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           exact TcpLayerTopRowReads.rtoArmed_of_idle
               (by rw [g_send]; exact Nat.le_of_not_lt release.no_outstanding)
       · -- `RowPathCong row1 inc'`
-        have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
-          unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
-        have ho : TcpLayerTopRowPath.rowOptions row1 = TcpLayerTopRowPath.rowOptions row := by
-          unfold TcpLayerTopRowPath.rowOptions; rw [g_ag]
-        exact
-          { path_sync := fun _ hntw rb k => by
-              rw [g_sc, hv, hinc'_proto]; rw [g_st] at hntw
-              exact hpath0.path_sync hft hntw rb k
-            mss_path := fun _ hntw hfar => by
-              rw [g_cong, ho, g_sc]; rw [g_st] at hntw; rw [g_sc] at hfar
-              exact hpath0.mss_path hft hntw hfar
-            path_floor := fun _ hntw => by
-              rw [g_sc]; rw [g_st] at hntw
-              exact hpath0.path_floor hft hntw }
+        exact hpath0.of_same (fun _ t => ⟨hft, by rw [g_st] at t; exact t⟩) (by rw [g_ends])
+          (by rw [g_sc]) (by rw [g_cong]) (by rw [g_ag]) (fun _ => by rw [hinc'_proto])
+          (sm := by rw [g_ag]) (ss := fun h => by rwa [g_st] at h)
       · -- `RowSackCong (runsLaw laws) row1 inc'`
         refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
                  sack_right := fun _ blk hb => ?_

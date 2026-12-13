@@ -712,3 +712,51 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
     assert!(at_end > 0, "the runs reach the clock's end");
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+#[test]
+fn resolved_ethernet_prepare_matches_layer_header_state() {
+    use crate::{Announced, Insert, SendTo};
+
+    let first = 0x0a00_0002;
+    let second = 0x0a00_0003;
+    let first_mac = [2, 0, 0, 0, 0, 2];
+    let second_mac = [2, 0, 0, 0, 0, 3];
+    let mut fast = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        sources(1),
+        crate::MTU,
+    )
+    .unwrap();
+    fast.address4(Address4Request::Install(ME4));
+    fast.learn(first, first_mac, 0, Insert::Yes, Announced::No);
+    fast.learn(second, second_mac, 0, Insert::Yes, Announced::No);
+    let mut joined = copy(&fast);
+    let request = Frame {
+        next_hop: Address::v4(first),
+        bytes: 64,
+        tos: 0,
+    };
+    let SendTo::Now(mac) = fast.send_to(&request) else {
+        panic!("the first peer is resolved");
+    };
+    assert_eq!(mac, first_mac);
+    assert!(matches!(
+        Layer::header(&mut joined, &request),
+        fictionet_core::layer::Sending::Now(_)
+    ));
+    let fast_prepared = fast.neighbour_hint.address;
+    let joined_prepared = joined.neighbour_hint.address;
+    let mut fast_frame = [0u8; 78];
+    let mut joined_frame = [0u8; 78];
+    fast.wrap_resolved(0, &request, mac, &mut fast_frame);
+    Layer::wrap(&mut joined, 0, &request, &mut joined_frame);
+    assert_eq!(fast_frame, joined_frame);
+    assert_eq!(fields(&fast), fields(&joined));
+    assert_eq!(
+        fast_prepared, joined_prepared,
+        "neighbor hint after prepare"
+    );
+}

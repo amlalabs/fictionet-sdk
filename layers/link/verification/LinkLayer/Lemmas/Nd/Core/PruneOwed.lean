@@ -10,7 +10,9 @@ import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
+import LinkLayer.Lemmas.Nd.Core.Query.Routers
 import LinkLayer.Lemmas.Nd.Core.Schedule
+import LinkLayer.Step.Driven.Plan.ArpRest
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Inv.State.DeferredNowFresh
 
@@ -326,6 +328,7 @@ private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U6
     obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
       (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
     rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok] at pull
+    obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
     cases item with
     | Address _ | Parameters _ => simp at pull
     | Unreachable _ | Unreachable4 _ =>
@@ -342,7 +345,8 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ swept,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept ∧
       swept.owed_up_start.val < 32 ∧ swept.owed_up_len.val ≤ 32 ∧
-      s.owed_up_len.val ≤ swept.owed_up_len.val := by
+      s.owed_up_len.val ≤ swept.owed_up_len.val ∧ swept.upward_notices.val ≤ 32 ∧
+      swept.medium = .Ethernet := by
   by_cases due : s.due ≤ s.now
   · obtain ⟨swept, es, q', timers_post⟩ := timers_spec inv due
     have read := timers_post.run
@@ -353,8 +357,10 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨-, -, -, -, -, keptOwnLen, -⟩ := timers_post.fields_kept
     have valid := timers_post.inv
     rw [ite_eq_left due]
-    exact ⟨swept, read, StateInv.owed_up_start_lt valid, StateInv.owed_up_len_le valid, keptOwnLen⟩
-  · exact ⟨s, by rw [ite_eq_right due], inv.owed_up_start_lt, inv.owed_up_len_le, le_refl _⟩
+    exact ⟨swept, read, valid.owed_up_start_lt, valid.owed_up_len_le, keptOwnLen,
+      valid.upward_notices_le.trans (by decide), valid.medium⟩
+  · exact ⟨s, by rw [ite_eq_right due], inv.owed_up_start_lt, inv.owed_up_len_le, le_refl _,
+      inv.upward_notices_le.trans (by decide), inv.medium⟩
 
 /-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
 theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -363,10 +369,10 @@ theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLi
     (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Nothing, s')) :
     s.owed_up_len = 0#usize := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
-  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due)
-  · simp only [Bool.and_eq_true, decide_eq_true_eq] at fast; exact fast.1
+  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at fast; exact fast.1.1
   · rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at hpull
-    obtain ⟨swept, read, start, capacity, queue⟩ := pull_timers_read inv
+    obtain ⟨swept, read, start, capacity, queue, _, _⟩ := pull_timers_read inv
     have empty := pull_nothing_after_timers hle read start capacity hpull
     exact UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero (empty ▸ queue))
 
@@ -377,25 +383,26 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ x s', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Up x, s') := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
   have hne : s.owed_up_len ≠ 0#usize := fun h => by rw [h] at hpos; simp at hpos
-  have fast : ((s.owed_up_len = 0#usize) && (now < s.due)) = false := by simp [hne]
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [fast]; decide))]
+  have fast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false := by simp [hne]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (Bool.eq_false_iff.mp fast))]
   unfold Link.pull_owed
   rw [advance_spec, Std.bind_ok]
   have clock : ¬ (callNow now > s.now) := not_callNow_gt hle
   rw [ite_eq_right clock]
-  obtain ⟨swept, read, start, capacity, queue⟩ := pull_timers_read inv
+  obtain ⟨swept, read, start, capacity, queue, limit, medium⟩ := pull_timers_read inv
   rw [read, Std.bind_ok]
-  obtain ⟨scanned, read2, queue2, offset⟩ :
+  obtain ⟨scanned, read2, queue2, offset, scanLimit, scanMedium⟩ :
       ∃ scanned,
         (if s.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s.now else ok swept) = ok scanned ∧
         swept.owed_up_len.val ≤ scanned.owed_up_len.val ∧
-        scanned.owed_up_start = swept.owed_up_start := by
+        scanned.owed_up_start = swept.owed_up_start ∧ scanned.upward_notices.val ≤ 32 ∧
+        scanned.medium = .Ethernet := by
     by_cases due : s.now ≥ swept.arp_due
     · obtain ⟨scanned, _, read, trace⟩ := fail_due_arp_read swept s.now start capacity
       rw [ite_eq_left due]
       have kept := arp_scan_keeps_upper_queue trace
-      exact ⟨scanned, read, kept.1, kept.2.1⟩
-    · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl⟩
+      exact ⟨scanned, read, kept.1, kept.2.1, by rw [trace.frame]; exact limit, by rw [trace.frame]; exact medium⟩
+    · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl, limit, medium⟩
   rw [read2, Std.bind_ok]
   have hne3 : scanned.owed_up_len ≠ 0#usize := fun h => by
     have : scanned.owed_up_len.val = 0 := by rw [h]; rfl
@@ -405,12 +412,32 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
       (by simpa [Slice.length, Array.val_to_slice, scanned.owed_up.property] using inside))
-  obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start 32#usize
+  obtain ⟨next, nextRead, nextVal⟩ := after_spec scanned.owed_up_start 32#usize
     inside (by scalar_tac)
   have positive : 0 < scanned.owed_up_len.val := by omega
-  obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨remaining, remainingRead, remainingVal⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
   rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok]
+  let popped := { scanned with owed_up_start := next, owed_up_len := remaining }
+  obtain ⟨final, retry⟩ : ∃ final,
+      LinkEffect.retryAfterPop Mem scanned popped = ok final := by
+    rw [LinkEffect.retryAfterPop_ethernet Mem (popped := popped) scanMedium rfl]
+    by_cases full : scanned.owed_up_len = scanned.upward_notices
+    · rw [ite_eq_left full, default_router_eq, Std.bind_ok]
+      by_cases changed : selectedRouter scanned.nd ≠ scanned.nd.router_told
+      · have nextBound : next.val < 32 := by
+          rw [nextVal]
+          exact Nat.mod_lt _ (by decide)
+        have room : popped.owed_up_len.val < popped.upward_notices.val := by
+          change remaining.val < scanned.upward_notices.val
+          rw [← full]
+          scalar_tac
+        obtain ⟨out, run, _, _⟩ := owe_parameters_with_room popped nextBound scanLimit room
+        exact ⟨out, by simpa [changed] using run⟩
+      · exact ⟨popped, by simp [Classical.not_not.mp changed]⟩
+    · exact ⟨popped, by rw [ite_eq_right full]⟩
+  simp only [LinkEffect.retryAfterPop, scanMedium, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, popped] at retry ⊢
+  rw [retry, Std.bind_ok]
   have packet :
       core.array.Array.index
         (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))

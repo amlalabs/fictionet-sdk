@@ -46,17 +46,20 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
-  Result (fictionet_core.layer.Sending fictionet_interface_frames.Device
-    fictionet_interface_datagrams.SendRefusal)
+  Result ((fictionet_core.layer.Sending fictionet_interface_frames.Device
+    fictionet_interface_datagrams.SendRefusal) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
   := do
-  let s ← Link.decide memoryMemoryInst self request
+  let (s, self1) ← Link.prepare_header memoryMemoryInst self request
   match s with
   | fictionet_core.layer.Sending.Now header =>
     ok (fictionet_core.layer.Sending.Now
-      { len := header.len, requested := (), least := header.least })
-  | fictionet_core.layer.Sending.Later => ok fictionet_core.layer.Sending.Later
+      { len := header.len, requested := (), least := header.least }, self1)
+  | fictionet_core.layer.Sending.Later =>
+    ok (fictionet_core.layer.Sending.Later, self1)
   | fictionet_core.layer.Sending.Never why =>
-    ok (fictionet_core.layer.Sending.Never why)
+    ok (fictionet_core.layer.Sending.Never why, self1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
@@ -78,6 +81,10 @@ impl_def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M :
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_frames.Device
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal
+    memoryMemoryInst)
   want := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
     memoryMemoryInst
   want_retry :=

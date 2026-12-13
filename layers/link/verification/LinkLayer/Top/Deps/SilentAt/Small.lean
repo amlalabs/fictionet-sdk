@@ -65,9 +65,9 @@ theorem silentAt_step_preserves_not_overdue_collectDest {c : _root_.Link.Calls.C
 
 /-- Collecting a router. -/
 theorem silentAt_step_preserves_not_overdue_collectRouter {c : _root_.Link.Calls.Config} {t : Nat}
-    {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6}
-    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.collectRouter t0 a) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collectRouter t0 a))
+    {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6} {router : Option Ip6}
+    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.collectRouter t0 a router) q')
+    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collectRouter t0 a router))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
@@ -83,14 +83,14 @@ theorem silentAt_step_preserves_not_overdue_collectRouter {c : _root_.Link.Calls
   replace hstep := LinkStep.collectRouter_iff.mp hstep
   obtain ⟨m, hstep⟩ := hstep
   have hm := hstep.missed
-  obtain rfl := hstep.next
+  obtain ⟨_, _, rfl⟩ := hstep.next_eq
   exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
 
 /-- A router's lifetime ending. -/
 theorem silentAt_step_preserves_not_overdue_routerExpires {c : _root_.Link.Calls.Config} {t : Nat}
-    {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6}
-    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.routerExpires t0 a) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.routerExpires t0 a))
+    {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6} {router : Option Ip6}
+    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.routerExpires t0 a router) q')
+    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.routerExpires t0 a router))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
@@ -106,7 +106,7 @@ theorem silentAt_step_preserves_not_overdue_routerExpires {c : _root_.Link.Calls
   replace hstep := LinkStep.routerExpires_iff.mp hstep
   obtain ⟨_, m, hstep⟩ := hstep
   have hm := hstep.missed
-  obtain rfl := hstep.next
+  obtain ⟨_, _, rfl⟩ := hstep.next_eq
   exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
 
 end LinkLayerTop

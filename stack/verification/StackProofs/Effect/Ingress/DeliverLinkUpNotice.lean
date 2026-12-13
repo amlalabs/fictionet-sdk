@@ -1,5 +1,6 @@
 import FictionetStack.Groups.deliver_link_up_notice
 import StackProofs.Lemmas.EffectSupport
+import CallTime
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
 import IpLayer.Step.DropTo
@@ -16,17 +17,46 @@ namespace StackDifftest
 
 variable {R MB : Usize}
 
+private def afterLowerProgress (ip : StackIp R MB) : StackIp R MB :=
+  match ip.retry with
+  | some (_, .OnLowerProgress) => { ip with deferred_at := core.num.U64.MAX, retry := none }
+  | _ => ip
+
+private theorem lower_progress_eq (ip : StackIp R MB) :
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+      (StackEffect.stackMem R MB) ip = ok (afterLowerProgress ip) := by
+  rcases ip with ⟨host, reasm, deferred, retry⟩
+  rcases retry with _ | ⟨hop, kind⟩
+  · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
+      afterLowerProgress]
+  · cases kind
+    · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
+        afterLowerProgress]
+    · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked, afterLowerProgress]
+
 theorem deliver_link_up_notice_address
-    (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
-      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
-      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
-    (now : U64) (r : fictionet_interface_packets.AddressReport) :
-    deliver_link_up_notice ip now (.Address r) = ok (true, ip) := by
+    (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
+    deliver_link_up_notice ip now (.Address r) = (do
+      let next ← fictionet_layer_ip.Ip.address6 (StackEffect.stackMem R MB) ip
+        (Machines.callNow now) r
+      ok (true, afterLowerProgress next)) := by
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq]
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    Machines.call_time_eq, lower_progress_eq, StackEffect.stackMem]
+
+/-- The parameter notice updates both the link MTU and the selected IPv6
+router before releasing retry work waiting on the lower layer. -/
+theorem deliver_link_up_notice_parameters_eq
+    (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
+    deliver_link_up_notice ip now (.Parameters p) = (do
+      let host ← fictionet_layer_ip.Host.link_parameters (StackEffect.stackMem R MB) ip.host p
+      let next ← fictionet_layer_ip.Ip.router6 (StackEffect.stackMem R MB)
+        { ip with host } (Machines.callNow now) p.router
+      ok (true, afterLowerProgress next)) := by
+  simp [deliver_link_up_notice,
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    Machines.call_time_eq, lower_progress_eq, StackEffect.stackMem]
 
 private theorem payload_limits_exists (mtu : Usize) :
     ∃ sizes, fictionet_layer_ip.payload_limits mtu = ok sizes := by
@@ -53,14 +83,15 @@ private theorem payload_limits_exists (mtu : Usize) :
   exact ⟨(four, six), rfl⟩
 
 theorem deliver_link_up_notice_parameters
-    (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
+    (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters)
+    (sameRouter : p.router = ip.host.six.router) :
     ∃ ip', deliver_link_up_notice ip now (.Parameters p) = ok (true, ip') ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧
       ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.ident4_wake = ip.host.ident4_wake := by
   let mem := (StackEffect.stackMem R MB)
   have readback : ∃ host, fictionet_layer_ip.Host.link_parameters mem ip.host p = ok host ∧
       host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake ∧
-      host.ident4_wake = ip.host.ident4_wake := by
+      host.ident4_wake = ip.host.ident4_wake ∧ host.six = ip.host.six := by
     unfold fictionet_layer_ip.Host.link_parameters
     simp only [lift, Std.bind_ok]
     by_cases valid : (UScalar.cast .Usize p.link_mtu : Usize) ≥ fictionet_layer_ip.v6.MTU_MIN
@@ -79,14 +110,17 @@ theorem deliver_link_up_notice_parameters
       rw [mtuRead, Std.bind_ok]
       obtain ⟨⟨_, six⟩, hsize⟩ := payload_limits_exists mtu
       rw [hsize, Std.bind_ok]
-      exact ⟨{ ip.host with payload_max := (ip.host.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl⟩
+      exact ⟨{ ip.host with payload_max := (ip.host.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl, rfl⟩
     · rw [ite_eq_right valid]
-      exact ⟨ip.host, rfl, rfl, rfl, rfl⟩
-  obtain ⟨host, run, queue, wake, ident⟩ := readback
-  refine ⟨{ ip with host := host }, ?_, rfl, queue, wake, ident⟩
-  simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
-    run, mem]
+      exact ⟨ip.host, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨host, run, queue, wake, ident, six⟩ := readback
+  refine ⟨afterLowerProgress { ip with host := host }, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [deliver_link_up_notice_parameters_eq, run, bind_ok]
+    simp [fictionet_layer_ip.Ip.router6, six, sameRouter]
+  · unfold afterLowerProgress; split <;> rfl
+  · unfold afterLowerProgress; split <;> exact queue
+  · unfold afterLowerProgress; split <;> exact wake
+  · unfold afterLowerProgress; split <;> exact ident
 
 theorem deliver_link_up_notice_unreachable
     (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
@@ -97,7 +131,7 @@ theorem deliver_link_up_notice_unreachable
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
-    deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip) := by
+    deliver_link_up_notice ip now (.Unreachable u) = ok (true, afterLowerProgress ip) := by
   -- With no ICMP message owed, dropping those owed to the unresolved hop changes nothing.
   have hloop : fictionet_layer_ip.icmp.Icmp.drop_to_loop
       (StackEffect.stackMem R MB)
@@ -113,8 +147,8 @@ theorem deliver_link_up_notice_unreachable
     rw [hloop]
     simp only [Std.bind_ok, Std.uncurry_apply_pair]
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
-    hu]
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, Machines.call_time_eq,
+    hu, lower_progress_eq]
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- Delivering the actual unreachable notice filters just this next hop
@@ -142,10 +176,16 @@ theorem deliver_link_up_notice_unreachable_filter
         q.owed.filter keep = entry :: rest.filter keep) := by
   dsimp only
   obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop
-  refine ⟨ip', ?_, hclock, hinv', ?_⟩
+  refine ⟨afterLowerProgress ip', ?_, ?_, ?_, ?_⟩
   · simp [deliver_link_up_notice,
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
-      hrun]
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, Machines.call_time_eq,
+      hrun, lower_progress_eq]
+  · unfold afterLowerProgress; split <;> exact hclock
+  · unfold afterLowerProgress
+    split
+    · refine ⟨?_, hinv'.holdNone⟩
+      exact { hinv'.toIpInv0 with pmax := hinv'.pmax.frame rfl rfl rfl }
+    · exact hinv'
   · intro entry rest hhead hkeep
     rw [hhead]
     simp [hkeep]

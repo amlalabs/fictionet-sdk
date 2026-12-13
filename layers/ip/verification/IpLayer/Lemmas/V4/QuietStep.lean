@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # A silent step of the whole IPv4 host, by name
 
@@ -23,12 +24,12 @@ structure QuietStep
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q0 : Whole.State) (ev : Whole.Ev) (q' : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q'
-  below_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = []
-  above_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = []
-  up_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
-  down_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = []
-  time_ok : ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t)
+  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
+  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time_ok : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
+      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
   inv : IpInv mem c e4 e6 g4 g6 s' q'
   sent4_eq : q'.sent4 = q.sent4
   errors6_eq : q'.errors6 = q.errors6

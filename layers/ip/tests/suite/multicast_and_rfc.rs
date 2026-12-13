@@ -314,14 +314,9 @@ fn rfc6864_atomic_wrap_uses_df1_id0() {
     assert_eq!(h2.identification, 0);
 }
 
-#[test]
-fn rfc1122_redirect_updates_next_hop() {
-    let mut ip = build_dual_stack();
-    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
-    let new_gw: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
-    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 0), Some(GW4));
-
-    // Build ICMPv4 Redirect (type 5, code 1) from current gateway GW4 quoting ME4->remote.
+/// An ICMPv4 Redirect (type 5, code 1) from the current gateway `GW4`,
+/// naming `new_gw` for datagrams from `ME4` to `remote`.
+fn redirect4(remote: u32, new_gw: u32) -> [u8; 56] {
     let mut quoted = [0u8; 28];
     let qh = ipv4::Outgoing {
         tos: 0,
@@ -351,7 +346,16 @@ fn rfc1122_redirect_updates_next_hop() {
         destination: ME4,
     };
     assert!(ipv4::write(&mut pkt, &outer));
+    pkt
+}
 
+#[test]
+fn rfc1122_redirect_updates_next_hop() {
+    let mut ip = build_dual_stack();
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let new_gw: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 0), Some(GW4));
+    let pkt = redirect4(remote, new_gw);
     assert!(matches!(
         ip.arrive(
             100,
@@ -363,4 +367,27 @@ fn rfc1122_redirect_updates_next_hop() {
         Arrival::Done
     ));
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(new_gw));
+}
+
+/// RFC 1122 3.3.6: "When a host sends a datagram to a link-layer broadcast
+/// address, the IP destination address MUST be a legal IP broadcast or IP
+/// multicast address." A Redirect naming the directed broadcast of the
+/// host's network as the gateway would send unicast datagrams to the
+/// link-layer broadcast address; it is dropped.
+#[test]
+fn rfc1122_redirect_to_a_broadcast_gateway_is_dropped() {
+    let mut ip = build_dual_stack();
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let pkt = redirect4(remote, 0x0a00_00ff); // 10.0.0.255, the directed broadcast
+    assert!(matches!(
+        ip.arrive(
+            100,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &pkt,
+                link: LinkCast::Unicast,
+            })
+        ),
+        Arrival::Done
+    ));
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
 }

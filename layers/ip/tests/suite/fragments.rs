@@ -1066,3 +1066,54 @@ fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
     held(l.arrive(9, v4in(&last(5))));
     l.release(9, None);
 }
+
+/// RFC 4862 5.4.5: a duplicate address is no longer assigned, and IP holds
+/// it no more; a reassembly its first fragment opened while it was held
+/// stays in its slot until it completes or times out (RFC 8200 4.5), so
+/// what the slot kept of that fragment was addressed to an address IP no
+/// longer holds.
+#[test]
+fn a_reassembly_outlives_the_address_its_first_fragment_was_for() {
+    let limits = Limits::new(1500, 1504);
+    let mine = Cidr6 {
+        address: ME6,
+        prefix: 64,
+    };
+    let other = Cidr6 {
+        address: ME6 + 0x10,
+        prefix: 64,
+    };
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[mine, other],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
+    assert!(done(l.arrive(0, v6in(&frag6(21, 0, true, 17, &[5; 16])))));
+    assert_eq!(l.reasm.slots[0].phase, Phase::Gathering);
+    let _ = l.arrive(
+        1,
+        ToIp::Address(fictionet_interface_packets::AddressReport::Duplicate {
+            address: ME6,
+            ipv6_disabled: false,
+        }),
+    );
+    assert_eq!(l.host.addresses6(), &[other], "ME6 is held no more");
+    assert_eq!(
+        l.reasm.slots[0].phase,
+        Phase::Gathering,
+        "the reassembly to ME6 is still in its slot"
+    );
+    let out = drain(&mut l, 60_000);
+    assert_eq!(out.len(), 1, "it times out with Time Exceeded");
+    assert_eq!((out[0][40], out[0][41]), (3, 1));
+    assert_eq!(
+        &out[0][8..24],
+        &(ME6 + 0x10).to_be_bytes(),
+        "from the address IP still holds"
+    );
+}

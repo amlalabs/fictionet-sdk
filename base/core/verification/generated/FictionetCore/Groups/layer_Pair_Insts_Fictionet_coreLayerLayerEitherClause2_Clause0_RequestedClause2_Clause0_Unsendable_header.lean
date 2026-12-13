@@ -57,11 +57,20 @@ def
   Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
   Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request)
   (request : layer.Either Clause2_Clause0_Request Clause1_Request) :
-  Result (layer.Sending Clause2_Clause0_Requested Clause2_Clause0_Unsendable)
+  Result ((layer.Sending Clause2_Clause0_Requested Clause2_Clause0_Unsendable)
+    × (layer.Pair A B Clause2_Below Clause2_Above Clause2_Refusal
+    Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+    Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Above
+    Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
+    Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request))
   := do
   match request with
-  | layer.Either.First r => TakesInst1.LayerInst.header self.first r
-  | layer.Either.Second r => LayerInst.header self.second r
+  | layer.Either.First r =>
+    let (s, t) ← TakesInst1.LayerInst.header self.first r
+    ok (s, { self with first := t })
+  | layer.Either.Second r =>
+    let (s, t) ← LayerInst.header self.second r
+    ok (s, { self with second := t })
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<fictionet_core::layer::Either<Clause2_Clause0_Request, Clause1_Request>, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}]
     Source: 'base/core/src/layer.rs' -/
@@ -94,6 +103,9 @@ impl_def
     TakesInst LayerInst TakesInst1 RoutedInst
   forward_refusal := layer.Layer.forward_refusal.default (layer.Either
     Clause2_Clause0_Request Clause1_Request) Clause2_Clause0_Requested
+  forward_prepared_refusal := layer.Layer.forward_prepared_refusal.default
+    (layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
+    TakesInst LayerInst TakesInst1 RoutedInst)
   want :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.want
     TakesInst LayerInst TakesInst1 RoutedInst

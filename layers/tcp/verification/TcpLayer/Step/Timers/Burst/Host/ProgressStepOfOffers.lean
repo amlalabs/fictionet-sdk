@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Segment.Out.SegmentOutRfc
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
+import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeRetransmitArmed
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
@@ -124,45 +125,16 @@ theorem prepare_unsent_retransmit_armed
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
-    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now why =
-      ok s'' at unsent
-    rw [TcpEffect.Tcp.layer_unsent_eq] at unsent
+    have run := (TcpEffect.Tcp.layer_unsent_eq mem s' now why).symm.trans unsent
     cases why with
     | Arguments | NoRoute | LocalNetwork =>
+      change Tcp.unsent_chosen mem s' now = ok s'' at run
       exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
-        (old := old) present hp ready.rto_ge occupied unsent)⟩
+        (old := old) present hp ready.rto_ge occupied run)⟩
     | TooLarge limit =>
-      -- `too_large_chosen` (lib.rs): the carrier's segment budget runs `limit_segment` on the
-      -- chosen row, which writes only `owes`, the send MSS, the path MSS and the congestion state.
-      have refused : Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' := unsent
-      have keepSlot := present
-      obtain ⟨n, counted, index, entry⟩ := present
-      obtain ⟨found, back, rowRead, mutRead⟩ := laws.rows.1 s'.rows j
-      obtain rfl : found = some old := ok_inj (rowRead.symm.trans entry)
-      obtain ⟨checked, limited, _, taken⟩ := too_large_chosen_row_readback hp mutRead refused
-      obtain ⟨_, _, _, _, frame⟩ := TcpEffect.limit_segment_frame limited
-      obtain ⟨newCount, newRead⟩ := laws.rows.2.1 s'.rows j old back mutRead checked
-      have slot : ∀ t : Tcp M Bf Rn Rw Ow, t.rows = back (some checked) → SlotSome mem t j checked :=
-        fun t rows => ⟨n, by rw [rows]; exact newCount.trans counted, index,
-          by rw [rows, newRead j]; simp⟩
-      refine ⟨old, keepSlot, ?_⟩
-      by_cases lower : checked.incarnation.agreed.send_mss < old.incarnation.agreed.send_mss
-      · -- The send MSS falls: the prepared segment is dropped and the clock stepped.
-        simp only [lower, ↓reduceIte] at taken
-        have run : stepped { s' with rows := back (some checked), prepared := .Nothing } now = s'' :=
-          ok_inj (by simpa only [TcpLayerStepClock.step_clock_eq, bind_ok,
-            Aeneas.Std.uncurry_apply_pair] using taken)
-        subst run
-        refine Or.inl ⟨checked, slot _ (by rw [stepped_eq]), lower, ?_, ?_, ?_, ?_, by rw [stepped_eq]⟩ <;>
-          rw [frame]
-      · -- The send MSS is kept: the refusal is `unsent_chosen` on the checked row.
-        simp only [lower, ↓reduceIte] at taken
-        obtain ⟨row, present', rtt, frontier, timer⟩ :=
-          TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows
-            (s := { s' with rows := back (some checked) }) (old := checked) (slot _ rfl) hp
-            (by rw [frame]; exact ready.rto_ge) occupied taken
-        subst frame
-        exact Or.inr ⟨row, present', rtt, frontier, timer⟩
+      change Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' at run
+      exact ⟨old, present, too_large_row_retransmit_armed mem laws.rows present hp ready.rto_ge
+        occupied run⟩
 
 #print axioms prepare_emit_retransmit_armed
 #print axioms prepare_unsent_retransmit_armed

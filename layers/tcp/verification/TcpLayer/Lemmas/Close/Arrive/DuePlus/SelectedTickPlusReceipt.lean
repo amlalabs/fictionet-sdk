@@ -703,7 +703,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
   have hPath1 : RowPathCong deviceMtu row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
-      (congrArg (·.stamps) hag) (fun _ => by rw [hproto])
+      (congrArg (·.stamps) hag) (fun _ => by rw [hproto]) (sm := congrArg (·.send_mss) hag)
+      (ss := fun h => by rwa [hstate] at h)
   have hSack1 : RowSackCong lwE row1 afterInc :=
     RowSackCong.of_empty (by rw [hsacked]; exact sacked_len_zero_of_una_eq_max hsackInv huna)
       (fun _ => by

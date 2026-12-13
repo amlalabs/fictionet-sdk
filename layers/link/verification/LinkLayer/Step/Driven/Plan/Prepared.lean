@@ -121,7 +121,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
     have vup : v.owed_up_len = u.owed_up_len := by rw [ex.frame]
     refine ⟨qv, ex.inv, vnow, ⟨fun h => ?_, ?_⟩⟩
     · have a := alm (by rw [← vnow, ← vdue]; exact h)
-      exact a.frame vnow vnd vdue invu.own_len_le (fun n hn hnz hl hw =>
+      exact a.frame vnow (by rw [vnd]) vdue invu.own_len_le (fun n hn hnz hl hw =>
         liveRowQuiet_mono (a.quiescent.2.1 n hn hnz hl hw) vnow (by rw [vnd]) (by rw [vnd])
           (by rw [vup]))
     · intro out hout t0 h
@@ -194,7 +194,7 @@ theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
     have ydef : y.deferred = t.deferred := by rw [frame.1]
     have ylast : y.last_deferral = t.last_deferral := by rw [frame.1]
     have yprior : y.prior_deferral = t.prior_deferral := by rw [frame.1]
-    refine ⟨.arp (rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le frame.2 ylast yprior)
+    refine ⟨.arp (rest.frame ynow (by rw [ynd]) ydue yowed ystart ylen inv.own_len_le frame.2 ylast yprior)
       (by rw [ydef, ynow]; exact undeferred) (ylen.trans empty) ?_ (by rw [ynow, yarp]; exact due)
       (by rw [ynow]; exact no_spent_of_fail inv.owed_up_start_lt inv.owed_up_len_le fail cap)
       (by rw [ynow]; exact wanted) len found, ynow⟩

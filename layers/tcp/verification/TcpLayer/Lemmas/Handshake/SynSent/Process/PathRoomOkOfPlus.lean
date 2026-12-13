@@ -152,7 +152,7 @@ theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, _, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus.rows selected four
-  exact (rowsPlus.path selected last).path_floor12 four (by rw [state]; exact conn.State.noConfusion)
+  exact (rowsPlus.path selected last).path_floor12 four
 
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
