@@ -6,7 +6,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{F_ACK, F_RST, F_SYN, Host, Opens, made_rows as made};
-use fictionet_layer_tcp::{Bound, Syns};
+use fictionet_layer_tcp::{Arrived, Bound, RESETS, State, Syns};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
 const V4: Network = Network::V4 {
@@ -87,6 +87,90 @@ fn listener_resets_exactly_when_mms_s_leaves_no_room() {
                         assert_eq!(flags, F_SYN | F_ACK, "{network:?} {mtu} {offer} {stamps}");
                         let dev = fictionet_layer_tcp::device_mss(&network, mtu);
                         assert_eq!(mss.map(u64::from), Some(dev), "{network:?} {mtu}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What a listener on port 80 (Timestamps offered when `offer`) at device
+/// MTU `mtu` does with a SYN with MSS 1460 (Timestamps when `stamps`) while
+/// its owed-reset ring is full: whether it takes the SYN, and whether the
+/// listener and the full ring are left as they were.
+fn full_ring_take(network: Network, mtu: u32, offer: bool, stamps: bool) -> (Arrived, bool) {
+    let mut host: Host = made(1, 4096, 3);
+    host.listen(0, 80, Bound::Any).unwrap();
+    host.rows[0].set_timestamps(offer);
+    let mut options = Summary::absent();
+    options.mss = Some(1460);
+    if stamps {
+        options.timestamps = Some(Timestamps { value: 7, echo: 0 });
+    }
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 100,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 4096,
+        urgent: 0,
+        options,
+    };
+    let closed = Outgoing {
+        destination_port: 81,
+        ..syn
+    };
+    let header = segment::encode(&network, &closed, &[]).expect("fits");
+    let to_closed = header.bytes[..header.len as usize].to_vec();
+    for _ in 0..RESETS {
+        assert_eq!(
+            host.take_with_mtu(&network, &to_closed, Syns::Taken, false, 0, mtu),
+            Arrived::Closed
+        );
+    }
+    assert_eq!(host.owed_len, RESETS);
+    let header = segment::encode(&network, &syn, &[]).expect("fits");
+    let bytes = header.bytes[..header.len as usize].to_vec();
+    let arrived = host.take_with_mtu(&network, &bytes, Syns::Taken, false, 0, mtu);
+    let kept = host.rows[0].incarnation.state == State::Listen && host.owed_len == RESETS;
+    (arrived, kept)
+}
+
+/// With the owed-reset ring full, a listener refuses (`Untaken`, the SYN
+/// stays offered) exactly the SYN that leaves no send room by RFC 9293
+/// section 3.7.1 (MMS_S at most the SYN,ACK header) and takes every other.
+/// The named case: IPv6, device MTU 68 to 72, Timestamps offered and
+/// carried, MSS option 1460.
+#[test]
+fn listener_with_full_reset_ring_refuses_exactly_the_syn_without_room() {
+    for mtu in 68..=72 {
+        assert_eq!(
+            full_ring_take(V6, mtu, true, true),
+            (Arrived::Untaken, true),
+            "v6 {mtu}"
+        );
+    }
+    assert_eq!(full_ring_take(V6, 73, true, true).0, Arrived::Row(0));
+    assert_eq!(full_ring_take(V6, 0, true, true).0, Arrived::Row(0));
+    for (network, top) in [(V4, 120u32), (V6, 140)] {
+        for mtu in 1..=top {
+            for offer in [false, true] {
+                for stamps in [false, true] {
+                    let (arrived, kept) = full_ring_take(network, mtu, offer, stamps);
+                    if no_room(network, mtu, offer && stamps) {
+                        assert_eq!(
+                            arrived,
+                            Arrived::Untaken,
+                            "{network:?} {mtu} {offer} {stamps}"
+                        );
+                        assert!(kept, "{network:?} {mtu} {offer} {stamps}");
+                    } else {
+                        assert_eq!(
+                            arrived,
+                            Arrived::Row(0),
+                            "{network:?} {mtu} {offer} {stamps}"
+                        );
                     }
                 }
             }

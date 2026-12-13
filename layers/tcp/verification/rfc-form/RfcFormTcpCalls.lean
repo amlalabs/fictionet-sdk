@@ -621,16 +621,20 @@ def CallsEv.time : CallsEv Message → Option Nat
 def NonDecreasing (log : List (CallsEv Message)) : Prop :=
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log
 
-/-- A LISTEN SYN can require a reset when the first decoded MSS option leaves
-no send room with the Timestamps offer of the listener that receives it. -/
-def listenSynNeedsReset (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
-    (src dst : Address) (input : SegmentIn) : Prop :=
+/-- A LISTEN SYN can require a reset when the connection it would set up has
+no send room (`noSendRoom`, RFC 9293 §3.7.1: Eff.snd.MSS = min(SendMSS+20,
+MMS_S) - TCPhdrsize - IPoptionsize), with MMS_S at OPEN for the arrival's IP
+version (`mmsS`, as the LISTEN reply reads it in `HostForm.EvOk`) and
+TCPhdrsize counting the Timestamps option when the listener that receives
+the SYN offers it and the SYN carries it. -/
+def listenSynNeedsReset (mmsS : IpVersion → Nat) (cs : Nat → List (Inc Message))
+    (pre : List (HostEv Message)) (src dst : Address) (input : SegmentIn) : Prop :=
   ∃ s nm w,
     let a : Arriving := ⟨src, dst, input, s⟩
     input.ip.localAddress = dst ∧ a.Accepted ∧ s.isInitialSyn = true ∧
       s.header.flags.rst = false ∧ Lookup.Dispatch (held cs pre) a.pair a.arrival (.listen w) ∧
       Holds cs pre nm (.listen w) ∧
-      ∃ m, s.mssValues.head? = some m ∧ m + 20 ≤ synHdrSize (tsUsedWith (tsForNewAt cs pre nm) s)
+      noSendRoom (mmsS (addressVersion dst)) (tsUsedWith (tsForNewAt cs pre nm) s) s = true
 
 /- RFC 9293 §3.10.7.3 (SYN-SENT STATE), verbatim:
 
@@ -907,7 +911,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                   p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
              ∃ w ∈ (held cs (toHostLog log)).listening,
                w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
-            (listenSynNeedsReset cs (toHostLog log) src dst s ∨
+            (listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s ∨
              synSentSynNeedsReset cs (toHostLog log) src dst s)) ∨
            (hdr.flags.rst = false ∧
             ∃ nm ∈ names (toHostLog log), ∃ c evs,
@@ -938,7 +942,7 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 theorem controlOnly_of_listenSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
-    (needsReset : listenSynNeedsReset cs (toHostLog log) src dst input) :
+    (needsReset : listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst input) :
     (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inl needsReset)))⟩
 
@@ -1789,13 +1793,18 @@ private theorem listenResetDecode :
     decode listenResetNet listenResetInput.bytes = .ok listenResetDecoded := by
   decide +kernel
 
-/-- This initial SYN advertises just enough room for the Timestamps
-option. The listener that offers Timestamps can defer it for its reset. -/
+/-- MMS_S at OPEN of 32 octets (a device whose IP MTU leaves the TCP header
+and twelve octets) on every IP version. -/
+private def listenResetMmsS : IpVersion → Nat := fun _ => 32
+
+/-- With MMS_S 32, this initial SYN carrying Timestamps leaves no send room
+when Timestamps are used: the listener that offers them can defer it for its
+reset. -/
 theorem listener_offer_allows_deferring_syn_without_send_room :
-    listenSynNeedsReset (listenResetRecords true) (listenResetLog true) listenResetSrc listenResetDst
-      listenResetInput := by
+    listenSynNeedsReset listenResetMmsS (listenResetRecords true) (listenResetLog true)
+      listenResetSrc listenResetDst listenResetInput := by
   refine ⟨listenResetDecoded, 1, listenResetAwaits, rfl, ⟨listenResetNet, rfl, ?_⟩,
-    rfl, rfl, ?_, rfl, ⟨12, rfl, by decide +kernel⟩⟩
+    rfl, rfl, ?_, rfl, by decide +kernel⟩
   · exact (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).2 rfl
   · refine ⟨rfl, by decide +kernel, by decide +kernel, rfl, ?_, ?_⟩
     · intro address same
@@ -1803,12 +1812,13 @@ theorem listener_offer_allows_deferring_syn_without_send_room :
     · intro _ remote
       cases remote
 
-/-- The same decoded SYN still has send room when the listener has disabled
-its Timestamps offer, so it cannot be deferred for a reset. -/
+/-- The same decoded SYN at the same MMS_S still has send room when the
+listener has disabled its Timestamps offer, so it cannot be deferred for a
+reset. -/
 theorem listener_without_offer_keeps_syn_with_send_room :
-    ¬ listenSynNeedsReset (listenResetRecords false) (listenResetLog false) listenResetSrc listenResetDst
-      listenResetInput := by
-  rintro ⟨s, nm, w, _, ⟨net, hn, hr⟩, _, _, _, hholds, m, hm, hlimit⟩
+    ¬ listenSynNeedsReset listenResetMmsS (listenResetRecords false) (listenResetLog false)
+      listenResetSrc listenResetDst listenResetInput := by
+  rintro ⟨s, nm, w, _, ⟨net, hn, hr⟩, _, _, _, hholds, hlimit⟩
   have hnet : net = listenResetNet := by exact (Option.some.inj hn).symm
   subst net
   have hs := (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).mp hr
@@ -1818,10 +1828,7 @@ theorem listener_without_offer_keeps_syn_with_send_room :
     by_contra hne
     simp [Holds, recordAt, listenResetRecords, hne, stateOf, current] at hholds
   subst nm
-  have hvalue : m = 12 := by exact (Option.some.inj hm).symm
-  subst m
-  exact (by decide +kernel : ¬ 12 + 20 ≤ synHdrSize
-    (tsUsedWith (tsForNewAt (listenResetRecords false) (listenResetLog false) 1) listenResetDecoded)) hlimit
+  exact absurd hlimit (by decide +kernel)
 
 private def activeResetPair : Lookup.Pair Address :=
   ⟨⟨listenResetDst, listenResetDecoded.header.dstPort⟩,
