@@ -16,9 +16,9 @@ namespace LinkLayerTop
 
 /-- A neighbor timer. -/
 theorem silentAt_step_preserves_not_overdue_nud {c : _root_.Link.Calls.Config} {t : Nat}
-    {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6} {ev : Event}
-    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.nud t0 a ev) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.nud t0 a ev))
+    {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6} {ev : Event} {router : Option Ip6}
+    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.nud t0 a ev router) q')
+    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.nud t0 a ev router))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
@@ -35,7 +35,7 @@ theorem silentAt_step_preserves_not_overdue_nud {c : _root_.Link.Calls.Config} {
   obtain ⟨m, hstep⟩ := hstep
   have hev := hstep.kind
   have hm := hstep.missed
-  obtain rfl := hstep.next
+  obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
   let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) ev
   have hnud_both := silentAt_step_preserves_not_overdue_nud_both (t := t) hev hnod hmatch
   by_cases hfull : (r.2.contains .addressUnreachable &&

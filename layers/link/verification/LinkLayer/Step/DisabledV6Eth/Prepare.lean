@@ -219,6 +219,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         cache_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.cache_empty
         routers_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.routers_empty
         router_told_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.router_told_zero
+        router_next_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.router_next_zero
         enabled_no := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.enabled_no
         solicit_at_max := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.solicit_at_max
         owed_no_nd := by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd
@@ -391,6 +392,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             cache_empty := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.cache_empty
             routers_empty := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.routers_empty
             router_told_zero := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.router_told_zero
+            router_next_zero := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.router_next_zero
             enabled_no := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.enabled_no
             solicit_at_max := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.solicit_at_max
             owed_no_nd := by dsimp only [s3, withMtu]; rw [ho3, hos3, hol3]; exact inv2.nd_empty.owed_no_nd

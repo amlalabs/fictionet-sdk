@@ -184,11 +184,11 @@ theorem step_keeps_deferrals {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     obtain rfl := hstep.next
     keep_deferrals
-  | nud t _ ev =>
+  | nud t _ ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     exact applyNud_deferrals _ _ _ _ _ _
   | resolve t _ =>
     replace hstep := LinkStep.resolve_iff.mp hstep

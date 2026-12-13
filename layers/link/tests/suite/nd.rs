@@ -3116,3 +3116,65 @@ fn a_full_notice_queue_does_not_hide_router_expiry() {
     assert!(!link.nd.is_router(ROUTER));
     assert_eq!(reports.last().map(|report| report.router), Some(0));
 }
+
+/// Fails the address resolution of `router` from `now`: it is wanted, and
+/// none of its solicitations is answered. Returns the routers named by the
+/// parameters handed up meanwhile.
+fn fail_resolution_of(l: &mut Link<Arrays>, router: u128, now: u64) -> Vec<u128> {
+    l.want(now, &hop(router));
+    let mut tried = 0;
+    let mut named = Vec::new();
+    for t in (now..now + 5000).step_by(100) {
+        tried += solicited(drain(l, t))
+            .iter()
+            .filter(|s| **s == router)
+            .count();
+        named.extend(parameters_pulled(l, t).iter().map(|p| p.router));
+    }
+    assert!(tried > 0, "{router:x} is solicited");
+    named
+}
+
+/// RFC 4861 6.3.6: with no router known reachable, "routers SHOULD be
+/// selected in a round-robin fashion". The routers advertise no link
+/// address, so neither has a Neighbor Cache entry; the first listed is the
+/// default router. Each failed resolution passes over the router that
+/// failed: the default router becomes the next listed after it, wrapping,
+/// and IP is handed the parameters naming it.
+#[test]
+fn a_router_whose_resolution_failed_passes_the_default_to_the_next() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 2000);
+    let first = ROUTER;
+    let second = ROUTER + 1;
+    for (router, mac) in [(first, PEER), (second, OTHER)] {
+        let f = icmp6(
+            group_mac(ALL_NODES),
+            mac,
+            router,
+            ALL_NODES,
+            255,
+            &ra(0, 1800, 0, 0, None, None),
+        );
+        l.arrive(3000, Wire { bytes: &f });
+    }
+    assert_eq!(l.nd.entry(first), None);
+    assert_eq!(l.nd.entry(second), None);
+    let named: Vec<u128> = parameters_pulled(&mut l, 3000)
+        .iter()
+        .map(|p| p.router)
+        .collect();
+    assert_eq!(named, vec![first], "the first listed router is the default");
+    assert_eq!(
+        fail_resolution_of(&mut l, first, 3001),
+        vec![second],
+        "the first failed: the second is the default"
+    );
+    assert_eq!(l.nd.default_router(), second);
+    assert_eq!(
+        fail_resolution_of(&mut l, second, 9001),
+        vec![first],
+        "the second failed: wrapping, the first is the default again"
+    );
+    assert_eq!(l.nd.default_router(), first);
+}

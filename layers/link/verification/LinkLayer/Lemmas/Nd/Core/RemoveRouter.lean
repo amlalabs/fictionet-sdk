@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.Core.Places
 
 /-! # Taking a router off the list: `remove_router` against the RFC state
 
@@ -23,6 +24,7 @@ namespace LinkLayerNdCore
 def routerRemoved (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) : _root_.Link.Calls.NdState :=
   { n with
     routers := fun x => if x = a then none else n.routers x
+    routerPlaces := _root_.Link.Calls.unlistRouter n.routerPlaces a
     dest := n.dest.dropRouter a }
 
 /-- A router removed from the native list is removed from the RFC state, and
@@ -52,7 +54,7 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
     · rw [List.getElem?_eq_none (by rw [routers_len_2]; omega), List.getElem?_eq_none (by simp; omega)]
   have hsR_nd : sR.nd = { s.nd with routers := s1.nd.routers, dests := s1.nd.dests } := rfl
   have invR : StateInv c sR { q with nd := routerRemoved q.nd (ip6Of addr) } :=
-    LinkStateFrame.inv_frame inv [.ndRouters, .ndDests] [.ndRouters, .ndDest]
+    LinkStateFrame.inv_frame inv [.ndRouters, .ndDests] [.ndRouters, .ndRouterPlaces, .ndDest]
       (by frame_same [hsR_nd])
       (by frame_same)
       (by
@@ -80,6 +82,10 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
           change (if a = ip6Of addr then none else q.nd.routers a) = _
           rw [routers_find?_remove s.nd.routers.val addr s1.nd.routers.val (routers_len_2 s.nd)
             (routers_len_2 s1.nd) hr_gets a, inv.routers_eq a]
+        case routerPlaces =>
+          change _root_.Link.Calls.unlistRouter q.nd.routerPlaces (ip6Of addr) =
+            s1.nd.routers.val.map (fun r => routerOf r.address)
+          rw [inv.router_places, hr_map, unlist_places _ addr haddr]
         case routersFields =>
           intro r hr hnz
           change r ∈ s1.nd.routers.val at hr
@@ -147,16 +153,28 @@ theorem apply6_remove_eq (s : ArrayLink) (now : U64) (addr : U128) (after : Opti
   simp only [h, Std.bind_ok, ↓reduceIte, Bool.false_eq_true]
 
 
-/-- The default router reads only the routers listed and their cache entries. -/
+/-- The default router reads only the routers listed, their cache entries,
+the places of the list and where selection in turn starts. -/
 theorem defaultRouter_congr {n n' : _root_.Link.Calls.NdState} {d : Option _root_.Link.Nd.Ip6}
     (h : n.DefaultRouter d) (hr : n'.routers = n.routers)
-    (hc : ∀ x, (n.routers x).isSome = true → n'.cache x = n.cache x) : n'.DefaultRouter d := by
+    (hc : ∀ x, (n.routers x).isSome = true → n'.cache x = n.cache x)
+    (hp : n'.routerPlaces = n.routerPlaces) (hnext : n'.routerNext = n.routerNext) :
+    n'.DefaultRouter d := by
+  have reach : (∃ x en, (n'.routers x).isSome ∧ n'.cache x = some en ∧ en.reach ≠ .incomplete) ↔
+      (∃ x en, (n.routers x).isSome ∧ n.cache x = some en ∧ en.reach ≠ .incomplete) := by
+    rw [hr]
+    constructor
+    · rintro ⟨x, en, hx, hcx, hre⟩
+      exact ⟨x, en, hx, by rw [← hc x hx]; exact hcx, hre⟩
+    · rintro ⟨x, en, hx, hcx, hre⟩
+      exact ⟨x, en, hx, by rw [hc x hx]; exact hcx, hre⟩
   cases d with
   | none => intro a; rw [hr]; exact h a
   | some r =>
-    refine ⟨by rw [hr]; exact h.1, fun ⟨x, en, hx, hcx, hreach⟩ => ?_⟩
-    rw [hr] at hx
-    obtain ⟨en', hen', hreach'⟩ := h.2 ⟨x, en, hx, by rw [← hc x hx]; exact hcx, hreach⟩
-    exact ⟨en', by rw [hc r h.1]; exact hen', hreach'⟩
+    refine ⟨by rw [hr]; exact h.1, fun hx => ?_, fun hx => ?_⟩
+    · obtain ⟨en', hen', hreach'⟩ := h.2.1 (reach.mp hx)
+      exact ⟨en', by rw [hc r h.1]; exact hen', hreach'⟩
+    · rw [hp, hnext]
+      exact h.2.2 (fun e => hx (reach.mpr e))
 
 end LinkLayerNdCore

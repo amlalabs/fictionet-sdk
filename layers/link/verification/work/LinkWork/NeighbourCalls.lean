@@ -73,7 +73,7 @@ theorem nd.Nd.victim_configured_work (self : ArrayNd) (claim : nd.Claim) :
     have work := nd.Nd.victim_loop_rounds_le Mem self.own self.own_len self.cache
       self.routers self.base_reachable_ms self.reachable_ms self.retrans_ms
       self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
-      self.solicit_at self.random self.nonces self.generation self.router_told self.dests
+      self.solicit_at self.random self.nonces self.generation self.router_told self.router_next self.dests
       self.enabled self.enabled_at self.rs_delay self.last_rs self.ns_unheld
       self.dest_next 8#usize most cache 8#usize nd.PLACE_RANKS core.num.U64.MAX
       0#usize (R := 2) (routerCapacity self)

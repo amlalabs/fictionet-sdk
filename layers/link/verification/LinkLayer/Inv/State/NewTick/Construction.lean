@@ -42,7 +42,7 @@ local macro "new_link_record" : tactic => `(tactic| (
          cacheFill := hc1, routersMut := rfl, routersFill := hr1, destsMut := rfl,
          destsFill := hds1, ownEq := rfl, ownLenEq := rfl
          cacheEq := rfl, routersEq := rfl, baseReachableEq := rfl, reachableEq := rfl
-         retransEq := rfl, curHopLimitEq := rfl, linkMtuEq := rfl, routerToldEq := rfl, dadTransmitsEq := rfl
+         retransEq := rfl, curHopLimitEq := rfl, linkMtuEq := rfl, routerToldEq := rfl, routerNextEq := rfl, dadTransmitsEq := rfl
          solicitationsEq := rfl, solicitAtEq := rfl, randomEq := rfl, noncesEq := rfl
          generationEq := rfl, destsEq := rfl, enabledEq := rfl, enabledAtEq := rfl
          rsDelayEq := rfl, lastRsEq := rfl, nsUnheldEq := rfl, destNextEq := rfl }⟩
@@ -179,6 +179,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               cur_hop_limit := 0#u8
               link_mtu := deviceMtu
               router_told := 0#u128
+              router_next := 0#usize
               dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS
               solicitations := 0#u8
               solicit_at := core.num.U64.MAX
@@ -406,6 +407,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
                 exact absurd hno_r6_addr hnz
               router_told := by simp [routerOf, _root_.Link.Calls.State.initial, nd₀]
+              router_places := by
+                change List.replicate 2 none =
+                  (arrayMutBack arenas.routers6 r1).val.map (fun r => routerOf r.address)
+                rw [hrv]
+                simp [routerOf, hno_r6_addr]
+              router_next := by simp [_root_.Link.Calls.State.initial, nd₀]
               dests_nodup := by
                 intro i j hi _ _ d1 _ hd1 _ hne
                 change (arrayMutBack arenas.destinations6 ds1).val[i]? = some d1 at hd1
@@ -474,6 +481,7 @@ structure NewOkBareIpPost (deviceMtu : U32) (s₀ : ArrayLink) : Prop where
   neighbours_empty : ∀ n ∈ s₀.neighbours.val, n = NO_NEIGHBOUR
   cache_empty : ∀ n ∈ s₀.nd.cache.val, n.address = 0#u128
   routers_empty : ∀ r ∈ s₀.nd.routers.val, r.address = 0#u128
+  router_next_zero : s₀.nd.router_next = 0#usize
 
 /-- Extracting the initial state fields from a successful bare-IP `Link.new`. -/
 theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
@@ -510,7 +518,8 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           { own := arrayMutBack arenas.own o1, own_len := 0#usize,
             cache := arrayMutBack arenas.neighbours6 c1, routers := arrayMutBack arenas.routers6 r1,
             base_reachable_ms := nd.REACHABLE_TIME_MS, reachable_ms := rm, retrans_ms := nd.RETRANS_TIMER_MS,
-            cur_hop_limit := 0#u8, link_mtu := deviceMtu, router_told := 0#u128, dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
+            cur_hop_limit := 0#u8, link_mtu := deviceMtu, router_told := 0#u128, router_next := 0#usize,
+            dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
             solicitations := 0#u8, solicit_at := core.num.U64.MAX, random := st', nonces := ns0,
             generation := 0#u64, dests := arrayMutBack arenas.destinations6 ds1, enabled := .No, enabled_at := 0#u64,
             rs_delay := 0#u64, last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
@@ -521,7 +530,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
         have hrv : (arrayMutBack arenas.routers6 r1).val = List.replicate 2 nd.NO_ROUTER6 := by
           rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
-        refine ⟨rfl, rfl, rfl, hmtu_le, rfl, rfl, rfl, rfl, rfl, hup_le, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+        refine ⟨rfl, rfl, rfl, hmtu_le, rfl, rfl, rfl, rfl, rfl, hup_le, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl⟩
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
           rw [hnbv] at hn; exact (List.mem_replicate.mp hn).2
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn

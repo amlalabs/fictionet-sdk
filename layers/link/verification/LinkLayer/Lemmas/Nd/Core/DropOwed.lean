@@ -1591,6 +1591,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; frame_same
   have hrt : s'.nd.router_told = s.nd.router_told := by
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
+  have hrn : s'.nd.router_next = s.nd.router_next := by
+    rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
   have hs'_keep_a : LinkRecord.Keeps ([.owedUp, .owedUpLen, .due] ++ LinkRecord.ndParts) s1_a s' := by
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; frame_same [hs1a_eq]
   have hs'_keep3 : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] s3 s' := by
@@ -1867,12 +1869,14 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       exact cap.frame hs'_keep.neighbours (by rw [hs'_nd]) (by omega)
   refine ⟨s', own', reports, q', hinst_exec, hstep, hrs_post, ?_, keepsCapacity⟩
   exact
-    (LinkStateFrame.inv_frame hinv_m [.addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndNonces, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext, .ndRouterTold] [.dups, .ndCache, .ndOwn, .ndStarted, .ndDadTimes, .ndRouters, .ndOwedNa, .ndEnabled, .ndOwedUp, .ndDadRefused, .ndDadNonce]
+    (LinkStateFrame.inv_frame hinv_m [.addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndNonces, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext, .ndRouterTold, .ndRouterNext] [.dups, .ndCache, .ndOwn, .ndStarted, .ndDadTimes, .ndRouters, .ndOwedNa, .ndEnabled, .ndOwedUp, .ndDadRefused, .ndDadNonce]
       (by frame_same using hs'_keep)
       (by frame_same [hqen])
       (by
         state_frame_rest
         case routerTold => rw [hrt]; exact hinv_m.router_told
+        case routerNext => rw [hrn]; exact hinv_m.router_next
+        case routerPlaces => rw [hs'_nd]; exact hinv_m.router_places
         case stationBroadcasts =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.station_broadcasts
         case transmitsEq =>

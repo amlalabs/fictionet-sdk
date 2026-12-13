@@ -125,3 +125,36 @@ end Nd.Host.Checks
 end Link
 
 end
+
+section
+
+namespace Link.Nd.Host
+
+/-- Selection in turn selects a router on the list. -/
+theorem nextInTurn_mem {places : List (Option Ip6)} {next : Nat} {r : Ip6}
+    (h : nextInTurn places next = some r) : some r ∈ places := by
+  unfold nextInTurn at h
+  obtain ⟨a, mem, ha⟩ := List.exists_of_findSome?_eq_some h
+  simp only [id] at ha
+  subst ha
+  rcases List.mem_append.mp mem with h | h
+  · exact List.mem_of_mem_drop h
+  · exact List.mem_of_mem_take h
+
+/-- Selection in turn selects a router whenever the list holds one. -/
+theorem nextInTurn_isSome {places : List (Option Ip6)} (listed : ∃ r, some r ∈ places)
+    (next : Nat) : (nextInTurn places next).isSome = true := by
+  obtain ⟨r, mem⟩ := listed
+  unfold nextInTurn
+  cases h : (places.drop next ++ places.take next).findSome? id with
+  | some _ => rfl
+  | none =>
+    have inTurn : some r ∈ places.drop next ++ places.take next := by
+      rw [List.mem_append, or_comm, ← List.mem_append, List.take_append_drop]
+      exact mem
+    have none := List.findSome?_eq_none_iff.mp h (some r) inTurn
+    simp at none
+
+end Link.Nd.Host
+
+end

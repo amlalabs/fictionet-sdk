@@ -71,11 +71,13 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     rw [hq']; dsimp only; rw [hn']; simp
   | rs _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
-  | nud _ _ ev =>
+  | nud _ _ ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨_, hstep⟩ := hstep
     have hq' := hstep.next
     rw [hq']
+    dsimp only
+    refine Nat.le_trans ?_ (_root_.Link.Calls.NdState.applyNud_owedUp_le_afterNud _ _ _ _ _ _)
     cases ev <;> simp only [_root_.Link.Calls.NdState.applyNud] <;>
       split_ifs <;> simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   | resolve _ _ =>

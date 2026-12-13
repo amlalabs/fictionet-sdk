@@ -290,6 +290,31 @@ theorem StateAgree.applyNud_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
       · exact { hact with }
       · exact { hact with }
 
+/-- A neighbor timer from agreeing states, naming the same default router,
+leads to agreeing states. -/
+theorem StateAgree.afterNud_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
+    (c : _root_.Link.Calls.Config) (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6) :
+    StateAgree { q₁ with nd := q₁.nd.afterNud c t a ev router }
+               { q₂ with nd := q₂.nd.afterNud c t a ev router } := by
+  have hp : q₁.nd.passesRouter c.resolutionOwedUp a ev = q₂.nd.passesRouter c.resolutionOwedUp a ev := by
+    unfold _root_.Link.Calls.NdState.passesRouter
+    rw [h.cache_eq, h.owedUp_perm.length_eq, h.routers_eq]
+  have hn := h.applyNud_agree c.resolutionOwedUp c.unreachableMs t a ev
+  have hpassed : StateAgree { q₁ with nd := q₁.nd.passedNud c t a ev }
+      { q₂ with nd := q₂.nd.passedNud c t a ev } := by
+    unfold _root_.Link.Calls.NdState.passedNud
+    dsimp only
+    rw [hp]
+    split
+    · exact { hn with }
+    · exact hn
+  have htold : (q₁.nd.passedNud c t a ev).routerTold = (q₂.nd.passedNud c t a ev).routerTold :=
+    hpassed.routerTold_eq
+  unfold _root_.Link.Calls.NdState.afterNud
+  dsimp only
+  rw [hp, htold]
+  exact hpassed.tellIf_agree _ c.maxOwedUp router
+
 theorem ends_agree {c : _root_.Link.Calls.Config}
     {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
     {a : Ip6} {v : DadVerdict} {n₁' n₂' : _root_.Link.Calls.NdState}
@@ -670,8 +695,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
     intro a v hv; exact hb a v (by rw [hn'] at hv; exact hv)
   | rs _ _ _ _ _ _ =>
     replace hstep := LinkStep.rs_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
-  | nud _ _ ev =>
-    replace hstep := LinkStep.nud_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next
+  | nud _ _ ev _ =>
+    replace hstep := LinkStep.nud_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     intro a v hv
     apply hb a v
     simp only [_root_.Link.Calls.NdState.applyNud] at hv

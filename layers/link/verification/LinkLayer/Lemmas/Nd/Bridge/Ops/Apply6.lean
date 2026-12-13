@@ -451,7 +451,7 @@ theorem timers_loop0_preserves_cache_now :
          y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
          y.nd.reachable_ms, y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu,
          y.nd.dad_transmits, y.nd.solicitations, y.nd.solicit_at,
-         y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
+         y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.router_next, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
          y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next,
          y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,

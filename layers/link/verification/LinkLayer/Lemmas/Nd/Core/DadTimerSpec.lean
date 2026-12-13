@@ -317,7 +317,7 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
        s'.nd.link_mtu, s'.nd.dad_transmits,
        s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
-       s'.nd.generation, s'.nd.router_told, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
+       s'.nd.generation, s'.nd.router_told, s'.nd.router_next, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
        s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
@@ -578,6 +578,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         let q1 : _root_.Link.Calls.State := { q with nd := { q.nd with
             routers := fun x => if x = ip6Of rt.address then none else q.nd.routers x,
+            routerPlaces := _root_.Link.Calls.unlistRouter q.nd.routerPlaces (ip6Of rt.address),
             dest := q.nd.dest.dropRouter (ip6Of rt.address),
             missedDeadline := m } }
         have hrouters_pair : ∃ ra rb : nd.Router6, s.nd.routers.val = [ra, rb] := by
@@ -609,12 +610,25 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
               have hne_ip : ip6Of ra.address ≠ ip6Of rb.address := fun e => hne_ab (ip6Of_inj e)
               simp [hne_ip, hnz]
         have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
+        have hrt_at : (s.nd.routers.val[r.val]'(by rw [hlen2]; exact hr2)) = rt := by
+          have h := List.getElem?_eq_getElem (by rw [hlen2]; exact hr2 : r.val < s.nd.routers.val.length)
+          rw [hrt_get] at h; exact (Option.some.inj h).symm
+        have hplaces_r : _root_.Link.Calls.unlistRouter q.nd.routerPlaces (ip6Of rt.address) =
+            (s.nd.routers.val.set r.val nd.NO_ROUTER6).map (fun x => routerOf x.address) := by
+          rw [inv.router_places, unlist_places _ rt.address hnz,
+            set_eq_map_remove _ r.val rt.address (by rw [hlen2]; exact hr2) (by rw [hrt_at])
+              (fun j hj hji e => by
+                have hj2 : j < 2 := by rw [hlen2] at hj; exact hj
+                exact inv.routers_nodup j r.val hj2 hr2 hji _ rt (List.getElem?_eq_getElem hj) hrt_get
+                  (by rw [e]; exact hnz) hnz e)]
         have hinv_r : StateInv c { s with nd := n1 } q1 :=
-            (LinkStateFrame.inv_frame hinv_m [.ndRouters, .ndDests] [.ndRouters, .ndDest]
+            (LinkStateFrame.inv_frame hinv_m [.ndRouters, .ndDests] [.ndRouters, .ndRouterPlaces, .ndDest]
               (by frame_same [hn1_eq])
               (by frame_same)
               (by
                 state_frame_rest
+                case routerPlaces =>
+                  rw [hn1_eq]; dsimp only [q1]; rw [hr_val]; exact hplaces_r
                 case routersNodup =>
                   intro i j hi hj hij x y hx hy h1nz h2nz
                   rw [hn1_eq] at hx hy; dsimp only at hx hy; rw [hr_val] at hx hy
@@ -704,6 +718,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                     exact d4 _ (List.getElem_mem (by simpa using hj)) hxz))
         obtain ⟨s_ch, notice⟩ := routers_changed_spec { s with nd := n1 } 1#u64
           inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+          (by change n1.router_next.val < 2; rw [hn1_eq]; exact inv.router_next.2)
         let d := routerOf (selectedRouter n1)
         have hd := selectedRouter_default hinv_r
         have hstep : _root_.Link.Calls.Step c q (.routerExpires s.now.val (ip6Of rt.address) d)

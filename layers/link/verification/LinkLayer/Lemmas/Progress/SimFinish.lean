@@ -507,7 +507,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                     · rename_i hnotin
                       simp only [Option.some.injEq] at hsome
                       have hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t := by omega
-                      obtain ⟨q', sim_step_retrans_post⟩ :=
+                      obtain ⟨router, q', sim_step_retrans_post⟩ :=
                         sim_step_retrans si hle hnod_next (fun s' hs' => (hno_ready_all s' hs').2)
                           hc (Or.inl hr) hnotin.1 hnotin.2 hdue (owedUp_room_of_nil hroom hup)
                       have hstep := sim_step_retrans_post.step
@@ -521,7 +521,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                       have hfrom2 := ih_post.from_at
                       have hrun2 := ih_post.runs
                       have hdone := ih_post.done
-                      exact ⟨[.nud next_t a (.retransTimeout (q.nd.sent a))] ++ ext, q_fin,
+                      exact ⟨[.nud next_t a (.retransTimeout (q.nd.sent a)) router] ++ ext, q_fin,
                           { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
                             from_at := from_mono hle (from_append hfrom hfrom2),
                             runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
@@ -532,7 +532,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                     · rename_i hnotin
                       simp only [Option.some.injEq] at hsome
                       have hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t := by omega
-                      obtain ⟨q', sim_step_retrans_post⟩ :=
+                      obtain ⟨router, q', sim_step_retrans_post⟩ :=
                         sim_step_retrans si hle hnod_next (fun s' hs' => (hno_ready_all s' hs').2)
                           hc (Or.inr hr) hnotin.1 hnotin.2 hdue (owedUp_room_of_nil hroom hup)
                       have hstep := sim_step_retrans_post.step
@@ -546,7 +546,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                       have hfrom2 := ih_post.from_at
                       have hrun2 := ih_post.runs
                       have hdone := ih_post.done
-                      exact ⟨[.nud next_t a (.retransTimeout (q.nd.sent a))] ++ ext, q_fin,
+                      exact ⟨[.nud next_t a (.retransTimeout (q.nd.sent a)) router] ++ ext, q_fin,
                           { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
                             from_at := from_mono hle (from_append hfrom hfrom2),
                             runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩

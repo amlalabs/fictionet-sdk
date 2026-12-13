@@ -242,10 +242,10 @@ theorem step_ownNodup {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     nodup_same h
-  | nud t a ev =>
+  | nud t a ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     refine h.frame ?_
     unfold _root_.Link.Calls.NdState.applyNud
     dsimp only

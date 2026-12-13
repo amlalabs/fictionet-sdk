@@ -141,10 +141,11 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
       have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .delayTimeout)
           (apply6QBase s q n.address after1 acts discovery.Confirmed.No m) := by
-        refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inl rfl), timer := ?_, missed := hm, next := ?_ }⟩
+        refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inl rfl), timer := ?_, missed := hm, selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_delayTimeout] at hp; cases hp), next := ?_ }⟩
         · dsimp only [_root_.Link.Nd.Host.TimerAfter, _root_.Link.Nd.Host.delayFirstProbeTime]
           rw [← hn_cf.since_eq hlive]; exact hel
-        · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
+        · rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _ (_root_.Link.Calls.NdState.passesRouter_delayTimeout _ _ _)]
+          dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
           rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
           have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) .delayTimeout =
               (after1.map readEntry, readActions acts) := by
@@ -221,12 +222,20 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
                 (by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3))
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
+        have np : q.nd.passesRouter c.resolutionOwedUp (ip6Of n.address) (.retransTimeout n.sent.val) = false := by
+          apply _root_.Link.Calls.NdState.passesRouter_of_not_failed
+          rw [hq_cache_n]
+          rcases hne : n.entry with ⟨rc, lk, rt⟩
+          rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
+          simp [readEntry, readReach, _root_.Link.Nd.Host.nudStep,
+            _root_.Link.Nd.Host.maxMulticastSolicit, _root_.Link.Nd.Host.maxUnicastSolicit, hlt3]
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val))
             (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m) := by
           have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := (hn_cf.sent_eq hlive).symm
-          refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, next := ?_ }⟩
+          refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, selects := (fun hp => by rw [np] at hp; cases hp), next := ?_ }⟩
           · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
-          · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
+          · rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _ np]
+            dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
             have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) (.retransTimeout n.sent.val) =
                 ((some n.entry).map readEntry, readActions acts) := by

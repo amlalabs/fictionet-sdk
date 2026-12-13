@@ -378,7 +378,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
          y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits,
-         y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.dests, y.nd.enabled,
+         y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.router_next, y.nd.dests, y.nd.enabled,
          y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
          y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.upward_notices, y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       ResCapInv y := by
@@ -505,12 +505,12 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
   rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9,
-    i10, i11, nc, i12, told, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22, dfr0, ldf0, pdf0⟩
+    i10, i11, nc, i12, told, rn, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22, dfr0, ldf0, pdf0⟩
   let nd0 : ArrayNd := {
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
     reachable_ms := i4, retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7,
     dad_transmits := i8, solicitations := i9, solicit_at := i10,
-    random := i11, nonces := nc, generation := i12, router_told := told, dests := a2, enabled := e, enabled_at := i13,
+    random := i11, nonces := nc, generation := i12, router_told := told, router_next := rn, dests := a2, enabled := e, enabled_at := i13,
     rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 }
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,

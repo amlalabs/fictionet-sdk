@@ -76,24 +76,26 @@ structure TimersLoop2PurePost (s : ArrayLink) (now : U64) (r : Usize) (out : Arr
   solicitations_eq : out.nd.solicitations = s.nd.solicitations
   solicit_at_eq : out.nd.solicit_at = s.nd.solicit_at
   enabled_at_eq : out.nd.enabled_at = s.nd.enabled_at
+  router_next_eq : out.nd.router_next = s.nd.router_next
 
 /-- Pure totality and field-preservation spec for `discovery.Link.timers_loop2`. -/
 theorem timers_loop2_pure :
     ∀ (m : Nat) (s : ArrayLink) (now : U64) (r : Usize),
       r.val ≤ 2 → 2 - r.val = m →
       s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
+      s.nd.router_next.val < 2 →
       ∃ out : ArrayLink, TimersLoop2PurePost s now r out := by
   intro m; induction m with
   | zero =>
-    intro s now r hle hm head len limit
+    intro s now r hle hm head len limit next
     have hnot : ¬ (r < 2#usize) := by scalar_tac
     exact ⟨s,
       { run := by rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_right hnot]
         start_eq := rfl, len_le := len, len_ge := le_refl _, now_eq := rfl, notices_eq := rfl
         own_eq := rfl, own_len_eq := rfl, cache_eq := rfl, retrans_ms_eq := rfl, reachable_ms_eq := rfl
-        solicitations_eq := rfl, solicit_at_eq := rfl, enabled_at_eq := rfl }⟩
+        solicitations_eq := rfl, solicit_at_eq := rfl, enabled_at_eq := rfl, router_next_eq := rfl }⟩
   | succ m ih =>
-    intro s now r hle hm head len limit
+    intro s now r hle hm head len limit next
     have hr2 : r.val < 2 := by omega
     have hlt : r < 2#usize := hr2
     obtain ⟨rt, hrt, -⟩ := LinkStationSend.ok_of_spec
@@ -105,11 +107,15 @@ theorem timers_loop2_pure :
     · obtain ⟨sl2, hsl2, -⟩ := LinkStationSend.ok_of_spec
         (Slice.update_spec s.nd.routers.to_slice r nd.NO_ROUTER6 (by simp [Slice.length, Array.val_to_slice]; omega))
       obtain ⟨nd_dr, drop⟩ := drop_router_spec { s.nd with routers := arrayMutBack s.nd.routers sl2 } rt.address
+      have nextDr : nd_dr.router_next = s.nd.router_next := by rw [drop.frame]
       obtain ⟨changed, update⟩ := routers_changed_spec { s with nd := nd_dr } 1#u64 head len limit
+        (by rw [nextDr]; exact next)
+      have nextChanged : changed.nd.router_next = s.nd.router_next := by rw [update.frame]; exact nextDr
       have startEq : changed.owed_up_start = s.owed_up_start := by rw [update.frame]
       have noticeEq : changed.upward_notices = s.upward_notices := by rw [update.frame]
       obtain ⟨out, hf⟩ := ih changed now r1 (by omega) (by omega)
         (by rw [startEq]; exact head) update.len_le (by rw [noticeEq]; exact limit)
+        (by rw [nextChanged]; exact next)
       refine ⟨out,
         { run := ?_
           start_eq := hf.start_eq.trans startEq
@@ -124,12 +130,13 @@ theorem timers_loop2_pure :
           reachable_ms_eq := hf.reachable_ms_eq.trans (by rw [update.frame]; change nd_dr.reachable_ms = s.nd.reachable_ms; rw [drop.frame])
           solicitations_eq := hf.solicitations_eq.trans (by rw [update.frame]; change nd_dr.solicitations = s.nd.solicitations; rw [drop.frame])
           solicit_at_eq := hf.solicit_at_eq.trans (by rw [update.frame]; change nd_dr.solicit_at = s.nd.solicit_at; rw [drop.frame])
-          enabled_at_eq := hf.enabled_at_eq.trans (by rw [update.frame]; change nd_dr.enabled_at = s.nd.enabled_at; rw [drop.frame]) }⟩
+          enabled_at_eq := hf.enabled_at_eq.trans (by rw [update.frame]; change nd_dr.enabled_at = s.nd.enabled_at; rw [drop.frame])
+          router_next_eq := hf.router_next_eq.trans nextChanged }⟩
       rw [discovery.Link.timers_loop2.eq_1]
       simp only [routers_len_eq, Std.bind_ok, ite_eq_left hlt, array_as_ref_eq, hrt, elapsed_spec,
         hcond, ↓reduceIte, array_as_mut_eq, hsl2, drop.run, update.run, uncurry_apply_pair, hr1]
       exact hf.run
-    · obtain ⟨out, hf⟩ := ih s now r1 (by omega) (by omega) head len limit
+    · obtain ⟨out, hf⟩ := ih s now r1 (by omega) (by omega) head len limit next
       refine ⟨out, { hf with run := ?_ }⟩
       rw [discovery.Link.timers_loop2.eq_1]
       simp only [routers_len_eq, Std.bind_ok,

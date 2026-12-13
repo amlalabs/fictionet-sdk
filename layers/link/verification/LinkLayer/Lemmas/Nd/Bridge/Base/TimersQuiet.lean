@@ -524,7 +524,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
        s1.unreachable_ms, s1.nd.own, s1.nd.own_len, s1.nd.cache, s1.nd.routers, s1.nd.base_reachable_ms,
        s1.nd.reachable_ms, s1.nd.retrans_ms, s1.nd.cur_hop_limit, s1.nd.link_mtu,
        s1.nd.dad_transmits, s1.nd.solicitations, s1.nd.solicit_at,
-       s1.nd.random, s1.nd.nonces, s1.nd.generation, s1.nd.router_told, s1.nd.dests, s1.nd.enabled, s1.nd.enabled_at,
+       s1.nd.random, s1.nd.nonces, s1.nd.generation, s1.nd.router_told, s1.nd.router_next, s1.nd.dests, s1.nd.enabled, s1.nd.enabled_at,
        s1.nd.rs_delay, s1.nd.last_rs, s1.nd.ns_unheld, s1.nd.dest_next,
        s1.owed, s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
        s1.upward_notices,

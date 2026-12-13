@@ -388,11 +388,11 @@ theorem step_nsFine {c : _root_.Link.Calls.Config}
     have hle := hstep.clock_le
     obtain rfl := hstep.next
     ns_timed hle
-  | nud t a ev =>
+  | nud t a ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hle := hstep.clock_le
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     exact ⟨hle, ((nsFine_applyNud _ _ _ t a ev).frame rfl rfl rfl rfl rfl).mono hle⟩
   | resolve t a =>
     replace hstep := LinkStep.resolve_iff.mp hstep

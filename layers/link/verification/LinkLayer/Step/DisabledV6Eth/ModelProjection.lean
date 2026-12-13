@@ -113,6 +113,7 @@ structure NdEmpty (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   cache_empty : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128
   routers_empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128
   router_told_zero : s.nd.router_told = 0#u128
+  router_next_zero : s.nd.router_next = 0#usize
   enabled_no : s.nd.enabled = .No
   solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
   owed_no_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8
@@ -458,7 +459,7 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
   | rs _ _ _ _ _ _ =>
     rcases hst with ⟨-, -, -, -, -, -, _, -, hq'⟩
     subst hq'; exact ⟨[], by simp⟩
-  | nud t a ev =>
+  | nud t a ev _ =>
     rcases hst with ⟨-, -, -, _, -, hq'⟩
     subst hq'
     rcases applyNud_owedUp_cases q_a.nd (shadowCfg c).resolutionOwedUp (shadowCfg c).unreachableMs t a ev with h1 | h2
@@ -820,7 +821,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
               cases hcon
         subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl hou_eq
-      | nud t a ev =>
+      | nud t a ev _ =>
         rcases hst with ⟨hclk, -, -, _, -, hq'⟩
         have hou_eq : qf.nd.owedUp = qm.nd.owedUp := onlyIPv4 a (by
           rw [hq']

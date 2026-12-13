@@ -34,9 +34,10 @@ rule of `rfc/link` applied to the state.
   `Host.TestEnds`, `Host.Ages`), the host variables IP reads with the
   default router the host selects (`StackBoundary.LinkParameters`,
   `Host.Variables.parameters`, `NdState.DefaultRouter`) when a Router
-  Advertisement changes the variables or a change of the Default Router List
-  changes the default router from the one IP was told of
-  (`NdState.RoutersChanged`), and the next hop whose address
+  Advertisement changes the variables or a change of the Default Router List,
+  or the failed address resolution of a router passed over for selection in
+  turn (`NdState.passesRouter`), changes the default router from the one IP
+  was told of (`NdState.RoutersChanged`), and the next hop whose address
   resolution failed (`Host.Action.addressUnreachable`: the packets queued
   for it wait in IP, which answers each).
 * **Down**: the octets of the frames sent: the station's, solicited
@@ -64,9 +65,8 @@ rule of `rfc/link` applied to the state.
 
 **Not read here**: the Prefix List and on-link determination
 (`Nd.OnLinkEffects`), stateless autoconfiguration (`Host.slaac`), the
-destination address filter of an IPv6 host, the round-robin selection among
-routers none of which is known reachable (`Host.RoundRobin`), unsolicited
-Neighbor Advertisements and proxy service. -/
+destination address filter of an IPv6 host, unsolicited Neighbor
+Advertisements and proxy service. -/
 
 open Machines Aeneas.Std
 
@@ -253,6 +253,16 @@ structure NdState where
   /-- The default router IP was last told of (`Up.parameters`), `none` for
   none. -/
   routerTold : Option Ip6 := none
+  /-- The Default Router List in its order: a place for each router listed
+  (`none` for an empty place), the order selection in turn follows (RFC
+  4861 section 6.3.6, `Host.nextInTurn`). A new router takes the first
+  empty place (`listRouter`); a router leaving empties its place
+  (`unlistRouter`). -/
+  routerPlaces : List (Option Ip6) := []
+  /-- The place selection in turn starts at when no router is known
+  reachable (RFC 4861 section 6.3.6, "in a round-robin fashion"): the place
+  after the last router whose address resolution failed (`Host.passOver`). -/
+  routerNext : Nat := 0
   /-- Whether IPv6 operation on the interface was disabled after a hardware
   link-local Duplicate Address Detection failure (RFC 4862 section 5.4.5). -/
   ipv6Disabled : Bool := false
@@ -479,6 +489,17 @@ theorem pushOwedUp_perm {cap : Option Nat} {xs₁ xs₂ extra : List Up}
   · exact h
   · exact h.append_right extra
 
+/-- The Default Router List in its order with router `a` listed: in the
+first empty place, or after the last place when none is empty. -/
+def listRouter (places : List (Option Ip6)) (a : Ip6) : List (Option Ip6) :=
+  match places.findIdx? (· = none) with
+  | some i => places.set i (some a)
+  | none => places ++ [some a]
+
+/-- The Default Router List in its order with router `a`'s place emptied. -/
+def unlistRouter (places : List (Option Ip6)) (a : Ip6) : List (Option Ip6) :=
+  places.map fun p => if p = some a then none else p
+
 /-- What a step's actions for neighbor `a` make the host do: solicitations
 owed, the router removed from the Default Router List with the Destination
 Cache entries that use it (`DestinationCache.dropRouter`), and IP told when
@@ -495,6 +516,7 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
       else n.owedNa
     owedNs := n.owedNs ++ (acts.filter fun x => x == .multicastNs || x == .unicastNs).map (a, ·)
     routers := if removes then fun x => if x = a then none else n.routers x else n.routers
+    routerPlaces := if removes then unlistRouter n.routerPlaces a else n.routerPlaces
     dest := if removes then n.dest.dropRouter a else n.dest
     owedUp := pushOwedUp cap n.owedUp
       (if unreach then [Up.unreachable a.toList] else []) }
@@ -503,7 +525,9 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
 (RFC 4861 section 6.3.6, `Host.SelectsRouter` over the routers listed):
 `none` exactly when the list is empty; otherwise a listed router, one whose
 Neighbor Cache entry is in a state other than INCOMPLETE when some listed
-router's is.
+router's is, and when none is, the router selection in turn reaches
+(`Host.nextInTurn`): the first in list order from the place after the last
+router whose address resolution failed, wrapping.
 
   RFC text (verbatim):
   RFC 4861 6.3.6:
@@ -511,12 +535,19 @@ router's is.
         state other than INCOMPLETE) SHOULD be preferred over routers
         whose reachability is unknown or suspect (i.e., in the
         INCOMPLETE state, or for which no Neighbor Cache entry exists).
+     2) When no routers on the list are known to be reachable or
+        probably reachable, routers SHOULD be selected in a round-robin
+        fashion, so that subsequent requests for a default router do not
+        return the same router until all other routers have been
+        selected.
 -/
 def NdState.DefaultRouter (n : NdState) : Option Ip6 → Prop
   | none => ∀ a, n.routers a = none
   | some r => (n.routers r).isSome ∧
       ((∃ x en, (n.routers x).isSome ∧ n.cache x = some en ∧ en.reach ≠ .incomplete) →
-        ∃ en, n.cache r = some en ∧ en.reach ≠ .incomplete)
+        ∃ en, n.cache r = some en ∧ en.reach ≠ .incomplete) ∧
+      ((¬ ∃ x en, (n.routers x).isSome ∧ n.cache x = some en ∧ en.reach ≠ .incomplete) →
+        nextInTurn n.routerPlaces n.routerNext = some r)
 
 /-- IP told the link's parameters naming the default router `d`
 (`Up.parameters`), queued as `pushOwedUp` queues a report: with room under
@@ -558,6 +589,36 @@ def NdState.applyNud (n : NdState) (cap : Option Nat) (hold : Nat) (t : Nat) (a 
       { timed with failedUntil := fun x =>
           if x = a then some (min (2 ^ 64 - 2) (t + hold)) else timed.failedUntil x }
     else timed
+
+/-- Whether neighbor `a`'s timer `ev` ends its address resolution in failure
+with room under `cap` to tell IP, `a` being a listed router: the host passes
+over it (`passedNud`, `Host.passOver`) and selects a default router again,
+handed up when it is not the one IP was told of (RFC 4861 section 6.3.6:
+"Cycling through the router list in this case ensures that all available
+routers are actively probed"). -/
+def NdState.passesRouter (n : NdState) (cap : Option Nat) (a : Ip6) (ev : Event) : Bool :=
+  (nudStep (n.cache a) ev).2.contains .addressUnreachable && !(cap.any (· ≤ n.owedUp.length)) &&
+    (n.routers a).isSome
+
+/-- The state after neighbor `a`'s timer `ev` at `t` (`applyNud`); when the
+timer fails the address resolution of a listed router (`passesRouter`),
+selection in turn starts after it (`Host.passOver`). -/
+def NdState.passedNud (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event) : NdState :=
+  let n₁ := n.applyNud c.resolutionOwedUp c.unreachableMs t a ev
+  if n.passesRouter c.resolutionOwedUp a ev = true then
+    { n₁ with routerNext := passOver n₁.routerPlaces n₁.routerNext a }
+  else n₁
+
+/-- The state after neighbor `a`'s timer `ev` at `t` (`passedNud`); when the
+timer passes over a listed router, the default router `router` the host then
+selects is handed up with the link's parameters when it is not the one IP
+was told of (`tell`). -/
+def NdState.afterNud (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event)
+    (router : Option Ip6) : NdState :=
+  let n₁ := n.passedNud c t a ev
+  if n.passesRouter c.resolutionOwedUp a ev = true ∧ router ≠ n₁.routerTold then
+    n₁.tell c.maxOwedUp router
+  else n₁
 
 /-- The tentative address `a`'s test becomes `d`. -/
 def NdState.setTest (n : NdState) (a : Ip6) (d : Dad) : NdState :=
@@ -696,6 +757,10 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes)
       (¬ (n.routers ip.src = none ∧ 0 < lifetime ∧ routersFull c n t) ∧
         let listed : NdState := { base with
           routers := fun x => if x = ip.src then deadline else n.routers x
+          routerPlaces :=
+            if deadline.isNone then unlistRouter n.routerPlaces ip.src
+            else if (n.routers ip.src).isNone then listRouter n.routerPlaces ip.src
+            else n.routerPlaces
           dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest }
         listed.DefaultRouter selected ∧
           n' = if changed ∨ ((n.routers ip.src).isSome ≠ deadline.isSome ∧ selected ≠ n.routerTold) then
@@ -803,8 +868,10 @@ inductive Ev where
   | dadEnd (t : Nat) (a : Ip6)
   /-- A Router Solicitation at `t`. -/
   | rs (t : Nat) (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request) (w : Bytes)
-  /-- A Neighbor Cache timer for `a` at `t`. -/
-  | nud (t : Nat) (a : Ip6) (ev : Event)
+  /-- A Neighbor Cache timer for `a` at `t`; `router` is the default router
+  the host selects after when the timer fails the address resolution of a
+  listed router (`NdState.passesRouter`). -/
+  | nud (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6 := none)
   /-- Address resolution for `a` starts at `t`. -/
   | resolve (t : Nat) (a : Ip6)
   /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`, at `t`. -/
@@ -1360,14 +1427,15 @@ def Step (c : Config) (q : State) : Ev → State → Prop
      Solicitation messages every RetransTimer milliseconds until
      reachability confirmation is obtained.
   -/
-  | .nud t a ev, q' => q.arp.clock ≤ t ∧
+  | .nud t a ev router, q' => q.arp.clock ≤ t ∧
       (ev = .reachableTimeout ∨ ev = .delayTimeout ∨
         (ev = .retransTimeout (q.nd.sent a) ∧
           (q.nd.cache a).any (fun en => en.reach == .incomplete || en.reach == .probe) = true ∧
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
       ∃ m, missedAt c q.nd t m ∧
-      q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with missedDeadline := m } }
+      (q.nd.passesRouter c.resolutionOwedUp a ev = true → (q.nd.passedNud c t a ev).DefaultRouter router) ∧
+      q' = { q.at t with nd := { q.nd.afterNud c t a ev router with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
@@ -1423,6 +1491,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ m, missedAt c q.nd t m ∧ ∃ n',
       ({ q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
+        routerPlaces := unlistRouter q.nd.routerPlaces a
         dest := q.nd.dest.dropRouter a
         missedDeadline := m } : NdState).RoutersChanged c.maxOwedUp router n' ∧
       q' = { q.at t with nd := n' }
@@ -1431,6 +1500,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ m, missedAt c q.nd t m ∧ ∃ n',
       ({ q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
+        routerPlaces := unlistRouter q.nd.routerPlaces a
         dest := q.nd.dest.dropRouter a
         missedDeadline := m } : NdState).RoutersChanged c.maxOwedUp router n' ∧
       q' = { q.at t with nd := n' }
@@ -1570,6 +1640,7 @@ def State.initial (c : Config) : State where
       started := fun _ => 0
       dadTimes := fun _ => []
       routers := fun _ => none
+      routerPlaces := List.replicate (c.maxRouters.getD 0) none
       dest := fun _ => none
       vars := c.vars₀
       owedNa := []
@@ -1620,7 +1691,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
       | .tick t | .nd _ _ t .. | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
       | .ns t .. | .nsUnsendable t .. | .dadNs t ..
-      | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
+      | .dadEnd t _ | .rs t .. | .nud t .. | .resolve t _ | .send6 t ..
       | .collect t _ | .evict t _ _ | .collectRouter t .. | .routerExpires t .. | .age t _ _ | .request t .. | .confirm t _
       | .deferred t =>
         some t

@@ -249,7 +249,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
   | dadNs t _ _ _ _ _ _ => replace hs := LinkStep.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadEnd t _ => replace hs := LinkStep.dadEnd_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | rs t _ _ _ _ _ => replace hs := LinkStep.rs_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
-  | nud t _ _ => replace hs := LinkStep.nud_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | nud t _ _ _ => replace hs := LinkStep.nud_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, _, rfl⟩ := hs.next_applyNud; exact ⟨hle, rfl⟩
   | resolve t _ => replace hs := LinkStep.resolve_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
     replace hs := LinkStep.send6_iff.mp hs
@@ -414,7 +414,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
          s.unreachable_ms, s.nd.own, s.nd.own_len, s.nd.cache, s.nd.routers, s.nd.base_reachable_ms,
          s.nd.reachable_ms, s.nd.retrans_ms, s.nd.cur_hop_limit, s.nd.link_mtu,
          s.nd.dad_transmits, s.nd.solicitations, s.nd.solicit_at,
-         s.nd.random, s.nd.nonces, s.nd.generation, s.nd.router_told, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
+         s.nd.random, s.nd.nonces, s.nd.generation, s.nd.router_told, s.nd.router_next, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
@@ -483,7 +483,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       link_mtu := s.nd.link_mtu, dad_transmits := s.nd.dad_transmits,
       solicitations := s.nd.solicitations,
       solicit_at := s.nd.solicit_at, random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation,
-      router_told := s.nd.router_told, dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
+      router_told := s.nd.router_told, router_next := s.nd.router_next, dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
       rs_delay := s.nd.rs_delay, last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld,
       dest_next := s.nd.dest_next },
     owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,

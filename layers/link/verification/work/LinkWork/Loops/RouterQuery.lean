@@ -99,7 +99,8 @@ theorem nd.Nd.any_router_configured_work (self : ArrayNd) :
   rw [array_as_ref_eq] at read
   have eq := Library.ok_inj read
   subst rows
-  have loop := nd.Nd.any_router_loop_rounds_le self.routers.to_slice 0#usize
+  have loop := nd.Nd.any_router_loop_rounds_le self.router_next self.routers.to_slice
+    (Slice.len self.routers.to_slice) 0#usize
   have numeric : (Slice.len self.routers.to_slice).val - (0#usize).val = 2 := by
     simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.routers.property]
     scalar_tac

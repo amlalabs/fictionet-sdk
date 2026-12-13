@@ -317,7 +317,8 @@ theorem rs_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {opts
     exact ⟨h0, h1, h2, h3, h4, h5, m, h6, h7⟩
 
 /-- The facts of `Link.Calls.Step` at `.nud`, by name. -/
-structure Nud (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (ev : Event) (m : Bool) (q' : Link.Calls.State) : Prop where
+structure Nud (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (ev : Event)
+    (router : Option Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
   kind :
     (ev = .reachableTimeout ∨ ev = .delayTimeout ∨
@@ -326,15 +327,37 @@ structure Nud (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6)
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs))
   timer : TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t
   missed : missedAt c q.nd t m
-  next : q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with missedDeadline := m } }
+  selects : q.nd.passesRouter c.resolutionOwedUp a ev = true →
+    (q.nd.passedNud c t a ev).DefaultRouter router
+  next : q' = { q.at t with nd := { q.nd.afterNud c t a ev router with missedDeadline := m } }
 
-theorem nud_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} {ev : Event} :
-    Link.Calls.Step c q (.nud t a ev) q' ↔ ∃ m, Nud c q t a ev m q' := by
+/-- The state after a neighbor timer: `applyNud`'s, with at most where
+selection in turn starts, what is owed to IP and the router IP was told of
+changed. -/
+theorem Nud.next_applyNud {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
+    {ev : Event} {router : Option Ip6} {m : Bool} (h : Nud c q t a ev router m q') :
+    ∃ k o r, q' = { q.at t with nd :=
+      { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with
+        routerNext := k, owedUp := o, routerTold := r, missedDeadline := m } } := by
+  obtain ⟨k, o, r, e⟩ := q.nd.afterNud_eq c t a ev router
+  exact ⟨k, o, r, by rw [h.next, e]⟩
+
+/-- The state after a neighbor timer that passes over no router. -/
+theorem Nud.next_of_not_passes {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
+    {ev : Event} {router : Option Ip6} {m : Bool} (h : Nud c q t a ev router m q')
+    (np : q.nd.passesRouter c.resolutionOwedUp a ev = false) :
+    q' = { q.at t with nd :=
+      { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with missedDeadline := m } } := by
+  rw [h.next, Link.Calls.NdState.afterNud_of_not_passes _ np]
+
+theorem nud_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} {ev : Event}
+    {router : Option Ip6} :
+    Link.Calls.Step c q (.nud t a ev router) q' ↔ ∃ m, Nud c q t a ev router m q' := by
   constructor
-  · rintro ⟨h0, h1, h2, m, h3, h4⟩
-    exact ⟨m, ⟨h0, h1, h2, h3, h4⟩⟩
-  · rintro ⟨m, ⟨h0, h1, h2, h3, h4⟩⟩
-    exact ⟨h0, h1, h2, m, h3, h4⟩
+  · rintro ⟨h0, h1, h2, m, h3, h4, h5⟩
+    exact ⟨m, ⟨h0, h1, h2, h3, h4, h5⟩⟩
+  · rintro ⟨m, ⟨h0, h1, h2, h3, h4, h5⟩⟩
+    exact ⟨h0, h1, h2, m, h3, h4, h5⟩
 
 /-- The facts of `Link.Calls.Step` at `.resolve`, by name. -/
 structure Resolve (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where
@@ -467,6 +490,7 @@ structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat)
   next : ∃ n',
     ({ q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
+        routerPlaces := Link.Calls.unlistRouter q.nd.routerPlaces a
         dest := q.nd.dest.dropRouter a
         missedDeadline := m } : Link.Calls.NdState).RoutersChanged c.maxOwedUp router n' ∧
     q' = { q.at t with nd := n' }
@@ -476,6 +500,7 @@ to IP and the router IP was told of changed besides. -/
 theorem CollectRouter.next_eq {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
     {router : Option Ip6} {m : Bool} (h : CollectRouter c q t a router m q') : ∃ o r, q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
+        routerPlaces := Link.Calls.unlistRouter q.nd.routerPlaces a
         dest := q.nd.dest.dropRouter a
         missedDeadline := m
         owedUp := o
@@ -502,6 +527,7 @@ structure RouterExpires (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat)
   next : ∃ n',
     ({ q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
+        routerPlaces := Link.Calls.unlistRouter q.nd.routerPlaces a
         dest := q.nd.dest.dropRouter a
         missedDeadline := m } : Link.Calls.NdState).RoutersChanged c.maxOwedUp router n' ∧
     q' = { q.at t with nd := n' }
@@ -511,6 +537,7 @@ to IP and the router IP was told of changed besides. -/
 theorem RouterExpires.next_eq {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
     {router : Option Ip6} {d : Nat} {m : Bool} (h : RouterExpires c q t a router d m q') : ∃ o r, q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
+        routerPlaces := Link.Calls.unlistRouter q.nd.routerPlaces a
         dest := q.nd.dest.dropRouter a
         missedDeadline := m
         owedUp := o

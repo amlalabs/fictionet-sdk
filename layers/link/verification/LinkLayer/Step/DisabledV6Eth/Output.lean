@@ -15,7 +15,7 @@ namespace LinkLayerDisabledV6Eth
 
 private theorem retry_after_pop_no_router (s : ArrayLink) (start len : Usize)
     (empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128)
-    (told : s.nd.router_told = 0#u128) :
+    (told : s.nd.router_told = 0#u128) (next : s.nd.router_next = 0#usize) :
     LinkEffect.retryAfterPop Mem s { s with owed_up_start := start, owed_up_len := len } =
       ok { s with owed_up_start := start, owed_up_len := len } := by
   let popped : ArrayLink := { s with owed_up_start := start, owed_up_len := len }
@@ -26,7 +26,7 @@ private theorem retry_after_pop_no_router (s : ArrayLink) (start len : Usize)
   | Ethernet =>
     rw [LinkEffect.retryAfterPop_ethernet Mem medium same]
     by_cases full : s.owed_up_len = s.upward_notices
-    · rw [ite_eq_left full, LinkLayerNdCore.default_router_eq,
+    · rw [ite_eq_left full, LinkLayerNdCore.default_router_eq _ (by rw [next]; decide),
         LinkLayerNdCore.selectedRouter_eq_zero empty, told, Std.bind_ok]
       rfl
     · rw [ite_eq_right full]
@@ -118,6 +118,9 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have told : s3.nd.router_told = 0#u128 := by
         rw [hs3_comm.2.2.1]
         exact inv.nd_empty.router_told_zero
+      have next : s3.nd.router_next = 0#usize := by
+        rw [hs3_comm.2.2.1]
+        exact inv.nd_empty.router_next_zero
       change (do
         let out ← LinkEffect.retryAfterPop Mem s3 { s3 with owed_up_start := i1, owed_up_len := i2 }
         _) = _ at h
@@ -125,8 +128,8 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
         let out ← LinkEffect.retryAfterPop Mem (shadowLink s3)
           { shadowLink s3 with owed_up_start := i1, owed_up_len := i2 }
         _) = _) ∧ _
-      rw [retry_after_pop_no_router s3 i1 i2 empty told, bind_tc_ok] at h
-      rw [retry_after_pop_no_router (shadowLink s3) i1 i2 empty told, bind_tc_ok]
+      rw [retry_after_pop_no_router s3 i1 i2 empty told next, bind_tc_ok] at h
+      rw [retry_after_pop_no_router (shadowLink s3) i1 i2 empty told next, bind_tc_ok]
       cases item with
       | Address rep =>
         rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
@@ -326,6 +329,7 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       { due_max := inv.nd_empty.due_max, own_len_zero := inv.nd_empty.own_len_zero,
         cache_empty := inv.nd_empty.cache_empty, routers_empty := inv.nd_empty.routers_empty,
         router_told_zero := inv.nd_empty.router_told_zero,
+        router_next_zero := inv.nd_empty.router_next_zero,
         enabled_no := inv.nd_empty.enabled_no, solicit_at_max := inv.nd_empty.solicit_at_max,
         owed_no_nd := inv.nd_empty.owed_no_nd, q_own_nil := inv.nd_empty.q_own_nil,
         q_dups_nil := inv.nd_empty.q_dups_nil, q_cache_none := inv.nd_empty.q_cache_none,
@@ -458,6 +462,7 @@ theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         cache_empty := by rw [hnd]; exact inv.nd_empty.cache_empty
         routers_empty := by rw [hnd]; exact inv.nd_empty.routers_empty
         router_told_zero := by rw [hnd]; exact inv.nd_empty.router_told_zero
+        router_next_zero := by rw [hnd]; exact inv.nd_empty.router_next_zero
         enabled_no := by rw [hnd]; exact inv.nd_empty.enabled_no
         solicit_at_max := by rw [hnd]; exact inv.nd_empty.solicit_at_max
         owed_no_nd := hno_nd
@@ -635,6 +640,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               cache_empty := by rw [hnd2]; exact inv1.nd_empty.cache_empty
               routers_empty := by rw [hnd2]; exact inv1.nd_empty.routers_empty
               router_told_zero := by rw [hnd2]; exact inv1.nd_empty.router_told_zero
+              router_next_zero := by rw [hnd2]; exact inv1.nd_empty.router_next_zero
               enabled_no := by rw [hnd2]; exact inv1.nd_empty.enabled_no
               solicit_at_max := by rw [hnd2]; exact inv1.nd_empty.solicit_at_max
               owed_no_nd := by rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd
@@ -828,6 +834,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       apply finish_up (queuedNotice item)
       · have retry : LinkEffect.retryAfterPop Mem s2 s3 = ok s3 :=
           retry_after_pop_no_router s2 nxt len1 inv2.nd_empty.routers_empty inv2.nd_empty.router_told_zero
+            inv2.nd_empty.router_next_zero
         rw [hpo_step, ite_eq_right h0]
         simp only [hitem, up_capacity_spec, hnxt, hlen1, Std.bind_ok]
         change (do

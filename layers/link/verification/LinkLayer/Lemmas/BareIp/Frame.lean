@@ -30,7 +30,7 @@ inductive BareFld where
   | addrs4Eq | nbEmpty | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
-  | ownAssigned | ownEq | cacheEmpty | routersEmpty | enabledNo | solicitAtMax
+  | ownAssigned | ownEq | cacheEmpty | routersEmpty | routerNextZero | enabledNo | solicitAtMax
   | solicitationsZero | dueMax | owedStartLt | owedLenZero | owedUpStartLt | owedUpLenLe
   | owedUpEq
   deriving DecidableEq, Repr
@@ -80,6 +80,7 @@ def BareFld.reads : BareFld → List Part
   | .ownEq => [.ndOwn, .ndOwnLen]
   | .cacheEmpty => [.ndCache]
   | .routersEmpty => [.ndRouters]
+  | .routerNextZero => [.ndRouterNext]
   | .enabledNo => [.ndEnabled]
   | .solicitAtMax => [.ndSolicitAt]
   | .solicitationsZero => [.ndSolicitations]
@@ -135,6 +136,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .ownEq => [.ndOwn]
   | .cacheEmpty => []
   | .routersEmpty => []
+  | .routerNextZero => []
   | .enabledNo => []
   | .solicitAtMax => []
   | .solicitationsZero => []
@@ -197,6 +199,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
         ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
   | .cacheEmpty => ∀ n ∈ s.nd.cache.val, n.address = 0#u128
   | .routersEmpty => ∀ r ∈ s.nd.routers.val, r.address = 0#u128
+  | .routerNextZero => s.nd.router_next = 0#usize
   | .enabledNo => s.nd.enabled = .No
   | .solicitAtMax => s.nd.solicit_at = core.num.U64.MAX
   | .solicitationsZero => s.nd.solicitations = 0#u8
@@ -256,6 +259,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | ownEq => exact h.own_eq
   | cacheEmpty => exact h.cache_empty
   | routersEmpty => exact h.routers_empty
+  | routerNextZero => exact h.router_next_zero
   | enabledNo => exact h.enabled_no
   | solicitAtMax => exact h.solicit_at_max
   | solicitationsZero => exact h.solicitations_zero
@@ -488,6 +492,11 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
+  | routerNextZero =>
+    have e0 : s'.nd.router_next = s.nd.router_next := ha .ndRouterNext (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
   | enabledNo =>
     have e0 : s'.nd.enabled = s.nd.enabled := ha .ndEnabled (by decide)
     simp only [BareFld.holds] at h ⊢
@@ -587,6 +596,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         own_eq := h .ownEq
         cache_empty := h .cacheEmpty
         routers_empty := h .routersEmpty
+        router_next_zero := h .routerNextZero
         enabled_no := h .enabledNo
         solicit_at_max := h .solicitAtMax
         solicitations_zero := h .solicitationsZero

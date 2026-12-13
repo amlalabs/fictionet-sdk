@@ -191,9 +191,9 @@ theorem step_inv (hc : TestCfg c) {q q' : State} {e : Ev} (hi : Inv c q)
     simp [rfc, Rfc.ofSteps] at htime
     obtain ⟨-, -, -, -, -, -, m, hm, rfl⟩ := hs
     exact Or.inl (latched hm (pre_of hc hi htime))
-  | nud t a ev =>
+  | nud t a ev router =>
     simp [rfc, Rfc.ofSteps] at htime
-    obtain ⟨-, -, -, m, hm, rfl⟩ := hs
+    obtain ⟨-, -, -, m, hm, -, rfl⟩ := hs
     exact Or.inl (latched hm (pre_of hc hi htime))
   | resolve t a =>
     simp [rfc, Rfc.ofSteps] at htime

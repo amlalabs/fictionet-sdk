@@ -233,11 +233,12 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
   rw [hcfg_sh, hq0_sh] at inv_sh₀
   have hdmtu : s₀.device_mtu = deviceMtu :=
     (LinkEffect.link_new_device_mtu Mem config arenas .Ethernet address sources deviceMtu s₀ hnew).1
-  obtain ⟨hnd_mtu, hdue_max, hnow0, hown0, hen0, hol0, hcache0, hrouters0, hrouterTold0⟩ :
+  obtain ⟨hnd_mtu, hdue_max, hnow0, hown0, hen0, hol0, hcache0, hrouters0, hrouterTold0, hrouterNext0⟩ :
       s₀.nd.link_mtu = deviceMtu ∧ s₀.due = core.num.U64.MAX ∧ s₀.now = 0#u64 ∧
       s₀.nd.own_len = 0#usize ∧ s₀.nd.enabled = .No ∧ s₀.owed_len = 0#usize ∧
       (∀ nb ∈ s₀.nd.cache.val, nb.address = 0#u128) ∧
-      (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) ∧ s₀.nd.router_told = 0#u128 := by
+      (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) ∧ s₀.nd.router_told = 0#u128 ∧
+      s₀.nd.router_next = 0#usize := by
     cases hnew_run with
     | created _ _ _ _ _ _ hnd _ _ _ _ hf =>
       obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
@@ -268,7 +269,8 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
         simp only [Slice.length, Array.val_to_slice, arenas.routers6.property] at hr1v
         exact (arrayMutBack_val arenas.routers6 r1 (by rw [hr1v, List.length_replicate])).trans hr1v
       refine ⟨by rw [hf.ndEq, hw.linkMtuEq], hf.dueEq, hf.nowEq, by rw [hf.ndEq, hw.ownLenEq],
-        by rw [hf.ndEq, hw.enabledEq], hf.owedLenEq, ?_, ?_, by rw [hf.ndEq, hw.routerToldEq]⟩
+        by rw [hf.ndEq, hw.enabledEq], hf.owedLenEq, ?_, ?_, by rw [hf.ndEq, hw.routerToldEq],
+        by rw [hf.ndEq, hw.routerNextEq]⟩
       · intro nb hnb; rw [hcv] at hnb; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hnb; simp [nd.NO_NEIGHBOUR6]
       · intro r hr; rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [nd.NO_ROUTER6]
   let c := _root_.Link.Calls.linkLayerConfig address sources.nd false
@@ -290,6 +292,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
           cache_empty := hcache0
           routers_empty := hrouters0
           router_told_zero := hrouterTold0
+          router_next_zero := hrouterNext0
           enabled_no := hen0
           solicit_at_max := hsol_max
           owed_no_nd := by intro out hout; rw [hol0] at hout; simp [ringElems] at hout

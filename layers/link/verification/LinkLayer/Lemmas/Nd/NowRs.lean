@@ -253,6 +253,19 @@ theorem remove_router_now_rs {s s' : ArrayLink} {r : U128}
     have dropRs := drop_router_rs hdrop
     exact ⟨hnow, hrs.trans dropRs⟩
 
+/-- `pass_router` keeps the Router Solicitation fields. -/
+theorem pass_router_now_rs {s s' : ArrayLink} {r : U128}
+    (h : discovery.Link.pass_router Mem s r = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
+  unfold discovery.Link.pass_router at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    have changed := routers_changed_now_rs h
+    exact changed
+
 /-- `router_lifetime` keeps the Router Solicitation fields. -/
 theorem router_lifetime_rs {s2 s3 : ArrayLink} {t : U64} {r : U128} {lifetime : U16}
     (hrl : discovery.Link.router_lifetime Mem s2 t r lifetime = ok s3) :
@@ -471,16 +484,20 @@ private theorem fail_resolution6_now_rs {s s' : ArrayLink} {now : U64} {addr : U
     have dropped := drop_owed_na_to_now_rs drop
     obtain ⟨_, -, run⟩ := bind_ok_elim run
     obtain ⟨_, -, run⟩ := bind_ok_elim run
-    split at run
-    · obtain ⟨_, -, run⟩ := bind_ok_elim run
-      obtain ⟨_, -, run⟩ := bind_ok_elim run
-      obtain ⟨_, _, -, run⟩ := bind_pair_ok_elim run
-      obtain ⟨_, _, -, run⟩ := bind_pair_ok_elim run
-      have scheduled := schedule_now_rs run
-      exact ⟨scheduled.1.trans (dropped.1.trans appended.1),
-        scheduled.2.trans (dropped.2.trans appended.2)⟩
-    · rw [← ok.injEq.mp run]
-      exact ⟨dropped.1.trans appended.1, dropped.2.trans appended.2⟩
+    obtain ⟨marked, mark, run⟩ := bind_ok_elim run
+    have passed := pass_router_now_rs run
+    have markedRs : marked.now = kept.now ∧ rsFields marked.nd = rsFields kept.nd := by
+      split at mark
+      · obtain ⟨_, -, mark⟩ := bind_ok_elim mark
+        obtain ⟨_, -, mark⟩ := bind_ok_elim mark
+        obtain ⟨_, _, -, mark⟩ := bind_pair_ok_elim mark
+        obtain ⟨_, _, -, mark⟩ := bind_pair_ok_elim mark
+        have scheduled := schedule_now_rs mark
+        exact scheduled
+      · rw [← ok.injEq.mp mark]
+        exact ⟨rfl, rfl⟩
+    exact ⟨passed.1.trans (markedRs.1.trans (dropped.1.trans appended.1)),
+      passed.2.trans (markedRs.2.trans (dropped.2.trans appended.2))⟩
   · rw [← ok.injEq.mp run]
     exact appended
 

@@ -373,7 +373,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       { link_mtu := s1.nd.link_mtu, cur_hop_limit := s1.nd.cur_hop_limit, router := router }
     have parameters : discovery.Link.parameters Mem s1 = ok p := by
       unfold discovery.Link.parameters
-      rw [LinkLayerNdCore.default_router_eq, Std.bind_ok]
+      rw [LinkLayerNdCore.default_router_eq _ (by rw [inv1.nd_empty.router_next_zero]; decide), Std.bind_ok]
     have hcall : linkApi.call s now .Parameters = ok (.Parameters p, s1) := by
       change Link.call Mem s now .Parameters = _
       unfold Link.call

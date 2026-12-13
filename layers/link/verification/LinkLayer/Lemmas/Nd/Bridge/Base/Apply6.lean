@@ -672,7 +672,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     have head := inv.owed_up_start_lt
     have length := inv.owed_up_len_le
     have limit : s.upward_notices.val ≤ 32 := Nat.le_trans inv.upward_notices_le (by decide)
-    obtain ⟨s1, post⟩ := remove_router_spec s addr head length limit
+    obtain ⟨s1, post⟩ := remove_router_spec s addr head length limit inv.router_next.2
     obtain ⟨d, hd, inv1⟩ := remove_router_stateInv inv haddr post
     let q1 : _root_.Link.Calls.State := { q with nd := toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d }
     have hs1 := post.frame
