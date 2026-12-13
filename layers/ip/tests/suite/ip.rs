@@ -645,7 +645,7 @@ fn headers_are_written_for_the_transports() {
 fn rfc1122_no_broadcast_gateway_for_a_unicast_destination() {
     let far = send(ME, 0x0808_0808);
     for gateway in [0x0a00_00ff, u32::MAX] {
-        let routed = layer_with(Config {
+        let mut routed = layer_with(Config {
             gateway4: gateway,
             ..Config::new(1500)
         });
