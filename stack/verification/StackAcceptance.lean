@@ -88,6 +88,7 @@ def baseLink : ArrayLink :=
         random := baseRandom
         nonces := baseRandom
         generation := 0#u64
+        router_told := 0#u128
         dests := Std.Array.repeat 8#usize fictionet_layer_link.nd.NO_DEST6
         enabled := .No
         enabled_at := 0#u64
@@ -161,6 +162,13 @@ def baseIp : ArrayIp :=
         link_mtu6 := 0#u32
         acquiring4 := .No
         pmtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+        six :=
+          { addresses := Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
+            len := 0#usize
+            assigned := Std.Array.repeat 8#usize false
+            gateway := 0#u128
+            router := 0#u128
+            changes := 0#u64 }
         address_limits := (4#usize, 4#usize)
         route_limits := (8#usize, 8#usize) }
     reasm :=
@@ -170,7 +178,8 @@ def baseIp : ArrayIp :=
         data_max := 1480#usize
         holding := 0#usize
         earliest := core.num.U64.MAX }
-    deferred_at := core.num.U64.MAX }
+    deferred_at := core.num.U64.MAX
+    retry := none }
 
 def baseStack : StdStack :=
   { last_now := 1000#u64
@@ -180,12 +189,16 @@ def baseStack : StdStack :=
     sources := (0#u32, 0#u128)
     addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
     sizes := (0#usize, 0#usize)
-    addrs6 := Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
-    addrs6_len := 0#usize
-    gateway6 := 0#u128
     link := baseLink
     ip := baseIp
-    link_failed := false }
+    turn := fictionet_core.layer.Turn.First }
+
+/-- An upper layer with nothing to do: every call answers at once. -/
+def quietUpper : Upper Unit :=
+  { arrive := fun u _ _ => ok (none, u)
+    unblocked := fun u => ok u
+    too_big_taken := fun u => ok (none, u)
+    pull := fun u _ => ok u }
 
 /-- Stack with 1 pending `OwedUp` notice (e.g. DAD completion report). -/
 def stackWithOwedUp : StdStack :=
@@ -335,14 +348,16 @@ theorem ready_owed_prepares :
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
-  (witness := ⟨_, _, stackWithOwedUp, by decide, by decide, by decide, by decide,
-    rfl, rfl, rfl, rfl, trivial⟩)
-  (mutant Stack.drain_link_up := fun s => ok s)
+  (witness := ⟨_, _, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, stackWithOwedUp,
+    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, by decide, trivial⟩)
+  (mutant Stack.drain_link_up := fun _ s upper => ok (s, upper))
   (refutes := fun claim => by
-    obtain ⟨s', hok, hup0, -, -, -⟩ :=
-      claim stackWithOwedUp (by decide) (by decide) (by decide) (by decide) rfl rfl rfl rfl
-    simp only [Result.ok.injEq] at hok
-    subst hok
+    obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
+      claim quietUpper () (fun u => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
+        (by decide) rfl rfl rfl rfl (by decide)
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hok
+    obtain ⟨hs, -⟩ := hok
+    subst hs
     simp [stackWithOwedUp] at hup0)
   (pin := 9383866145701915362)
 
