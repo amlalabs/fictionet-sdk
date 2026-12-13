@@ -30,16 +30,11 @@ theorem endpointTrace_snoc_size_reduction {Secret M : Type} (cfgOf : Secret → 
       (tr ++ [Entry.wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [Entry.wire (.pathMtuReduced t limit)]) reopened (cookie := cookie) := by
-  have valid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.2.2.2.2.1
-  have ptime : ∀ ev ∈ proj tr, ev.time ≤ t := by
-    intro ev hev
-    unfold proj at hev
-    obtain ⟨x, hx, hxev⟩ := List.mem_filterMap.mp hev
-    have hxt := ht x hx
-    cases x <;> simp [Entry.event?] at hxev <;> subst hxev <;> exact hxt
+  obtain ⟨-, -, -, -, valid, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ⟨-, pmtuOld⟩, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := id htr
+  have ptime : ∀ ev ∈ proj tr, ev.time ≤ t :=
+    TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht
   have pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [Entry.wire (.pathMtuReduced t limit)]) :=
-    icmpPathMtuOk_snoc_size t limit htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2
-      notAfterIcmp
+    icmpPathMtuOk_snoc_size t limit pmtuOld notAfterIcmp
   exact endpointTraceUntimed_and_noPending_snoc_size_reduction cfgOf secret net tolPpm cfg a
     tr reopened t limit htr hno ht
     (validTraceUntimed_snoc_size_reduction t limit valid ptime next) pmtu
