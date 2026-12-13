@@ -56,9 +56,10 @@ theorem arriveObl_of_seated_after_tick {cookieKey : Option TcpCookieKey} {device
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final,
+      Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (seated : SeatedRun mem after at_ net decoded sg sy clock) :
+    (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=

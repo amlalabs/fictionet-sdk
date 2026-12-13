@@ -1,4 +1,5 @@
-import TcpLayer.Lemmas.Handshake.Cookie.Take
+import TcpLayer.Lemmas.Handshake.Cookie.TakeMtu
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import TcpLayer.Lemmas.Handshake.Cookie.Path.Arrival
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep
 import TcpLayer.Lemmas.Handshake.Cookie.Final.Facts
@@ -10,12 +11,13 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 
 RFC 4987 §3.6 with RFC 9293 §3.10.7.4: once the lookup (and the tick) named a
 LISTEN row and the confirm hook seated the connection there (the host `s3`
-with the seated row `c` in the slot), `take_general` gives the seated row the
-<ACK> in the same call. `seat_take`: the row takes it on the SYN-RECEIVED go
+with the seated row `c` in the slot), the general path at the device MTU
+gives the seated row the <ACK> in the same call. `seat_take`: the row takes it on the SYN-RECEIVED go
 path (`seated_arrival`: no reply, ESTABLISHED), a full owed ring does not
 refuse it (`seated_no_owed_reset`), and the take answers `Row at_` with the
 final row `c'` written back and its report flag noted
-(`take_general_seated_spec`).
+(`take_general_with_mtu_seated_spec`; a confirmation carries no SYN, so the
+row step reads no MTU).
 
 Native check (`cookie_seat_fact.rs`, probe/opus-pl-p5e1/e2, server 3): in
 every seated confirmation (281,037 to 351,255 per run) the take answers
@@ -67,7 +69,7 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
     (ign : syn_ignored sg.flags syns net = ok false)
     (run : Run mem laws config key cookieKey deviceMtu after cs l at_ row clock sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net decoded sg syns clock 0#u32 =
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net decoded sg syns clock deviceMtu =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) })
     (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some row, back))
@@ -84,7 +86,7 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         (back (some (TcpEffect.cookieSynAckSent seatedRow sent))) at_ =
         ok (some (TcpEffect.cookieSynAckSent seatedRow sent), back3) ∧
-      Tcp.take_general mem start net bytes syns ce startNow =
+      Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu =
         ok (.Row at_, { ({ after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :
             Tcp M Bf Rn Rw Ow) with
           rows := back3 (some c')
@@ -93,7 +95,7 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
   have accepted' : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends clock 0#u32 =
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends clock deviceMtu =
         ok accepted := run.accept
   obtain ⟨st0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -123,9 +125,10 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
   have noReset : Tcp.row_would_owe_reset mem { after with rows := back (some c) } at_ sg = ok false :=
     TcpLayerCookieSeatedAck.seated_no_owed_reset laws run.listening accepted' run.seatIss
       run.synAckEnd bits seatedAt
-  have taken := (TcpLayerCookieTake.take_general_seated_spec mem laws start net bytes syns ce startNow
-    clock decoded sg initial at_ clocked after { after with rows := back (some c) } closed c back3 ends
-    false present ecr advance dec seg ign marks find tick select confirm write3 st0 readEnds
+  have taken := (TcpLayerCookieTake.take_general_with_mtu_seated_spec mem laws start net bytes syns ce
+    startNow clock deviceMtu decoded sg initial at_ clocked after { after with rows := back (some c) }
+    closed c back3 ends false present ecr advance dec seg ign
+    (TcpLayerCookieListenSplit.noSyn_of_confirmBits bits) marks find tick select confirm write3 st0 readEnds
     (fun _ => noReset)).2 (fun h => Bool.false_ne_true h.2) .None c' tos hop arrivesRow resetMarks
   exact ⟨sack, sackLen, ce', c', back3, opens, established, write3, taken.1 rfl⟩
 
