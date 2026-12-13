@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.Handshake.DeviceMms
 -/
 
 open Aeneas Aeneas.Std
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
