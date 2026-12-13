@@ -1,13 +1,15 @@
 import FictionetStackCounted.Upper
-import StackProofs.Top.Driven.Call
+import StackProofs.Effect.Stack.DrainLinkUpLoop
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Top.Driven.PullsEnd
 import CoreProofs.Lemmas.CountedBound
 
 /-! # Work composition for draining link notices
 
-The caller supplies a state predicate preserved by an upward pull and a
-rank lowered by it. -/
+The caller supplies a state predicate preserved by every pull that hands
+something up or takes a step, and a rank such a pull lowers. Telling the
+upper layer the lower one moved is a callback, which the counted twin
+charges one step (`Counted.storage`). -/
 
 open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
@@ -18,26 +20,26 @@ namespace fictionet_stack.Counted
 private abbrev pullLink :=
   fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem
 
-theorem Stack.drain_link_up_loop_work {RA MB : Usize}
-    (l : ArrayLink) (ip : StackDriven.IpState RA MB) (b : Bool) (now : U64) (done : Bool)
+theorem Stack.drain_link_up_loop_work {RA MB : Usize} {U : Type} (UpperInst : Upper U)
+    (l : ArrayLink) (ip : StackEffect.DrainIp RA MB) (upper : U) (now : U64) (done : Bool)
     (valid : ArrayLink → Prop) (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, valid l → Bounded (pullLink l now) pullWork)
-    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
-    (decreases : ∀ l record l' c, valid l →
-      (pullLink l now).run = ok ((.Up record, l'), c) →
+    (deliveryCost : ∀ (ip : StackEffect.DrainIp RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
+    (decreases : ∀ l p l' c, valid l →
+      (pullLink l now).run = ok ((p, l'), c) → p ≠ .Nothing →
       valid l' ∧ rank l' < rank l) (holds : valid l) :
-    Bounded (Stack.drain_link_up_loop l ip b now done)
-      ((rank l + 1) * (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork)) := by
+    Bounded (Stack.drain_link_up_loop UpperInst l ip upper now done)
+      ((rank l + 1) * (1 + pullWork + deliveryWork + 1)) := by
   generalize hk : rank l = k
-  induction k using Nat.strong_induction_on generalizing l ip b done with
+  induction k using Nat.strong_induction_on generalizing l ip upper done with
   | _ k ih =>
     subst hk
     rw [Stack.drain_link_up_loop]
     bound_ite
     · bound_done
-    · let R := 1 + pullWork + link_notice_is_unreachable.cost + deliveryWork
+    · let R := 1 + pullWork + deliveryWork + 1
       have eq : (rank l + 1) * R =
-          1 + (pullWork + (link_notice_is_unreachable.cost + deliveryWork + rank l * R)) := by
+          1 + (pullWork + (deliveryWork + 1 + rank l * R)) := by
         rw [Nat.add_mul, Nat.one_mul]
         dsimp only [R]
         omega
@@ -49,73 +51,86 @@ theorem Stack.drain_link_up_loop_work {RA MB : Usize}
       rcases pair with ⟨pulled, next⟩
       cases pulled with
       | Up record =>
-        obtain ⟨holdsNext, dec⟩ := decreases l record next c holds run
-        have IH : ∀ (ip : StackDriven.IpState RA MB) b done, Bounded (Stack.drain_link_up_loop next ip b now done)
-            (rank l * R) := by
-          intro ip b done
-          apply (ih _ dec next ip b done holdsNext rfl).mono
+        obtain ⟨holdsNext, dec⟩ := decreases l _ next c holds run (by simp)
+        have IH : ∀ (ip : StackEffect.DrainIp RA MB) upper done,
+            Bounded (Stack.drain_link_up_loop UpperInst next ip upper now done) (rank l * R) := by
+          intro ip upper done
+          apply (ih _ dec next ip upper done holdsNext rfl).mono
           exact Nat.mul_le_mul_right _ (by omega)
         clear ih
         have deliver := deliveryCost ip record
         bound_done
       | Taken =>
-        change Bounded (Stack.drain_link_up_loop next ip b now true) _
-        rw [Stack.drain_link_up_loop]
-        exact Bounded.pure_le _ _
+        obtain ⟨holdsNext, dec⟩ := decreases l _ next c holds run (by simp)
+        have IH : ∀ (ip : StackEffect.DrainIp RA MB) upper done,
+            Bounded (Stack.drain_link_up_loop UpperInst next ip upper now done) (rank l * R) := by
+          intro ip upper done
+          apply (ih _ dec next ip upper done holdsNext rfl).mono
+          exact Nat.mul_le_mul_right _ (by omega)
+        clear ih
+        bound_done
       | Nothing =>
-        change Bounded (Stack.drain_link_up_loop next ip b now true) _
+        change Bounded (Stack.drain_link_up_loop UpperInst next ip upper now true) _
         rw [Stack.drain_link_up_loop]
         exact Bounded.pure_le _ _
 
-theorem Stack.drain_link_up_work {RA MB : Usize} (self : Stack RA MB)
+theorem Stack.drain_link_up_work {RA MB : Usize} {U : Type} (UpperInst : Upper U)
+    (self : Stack RA MB) (upper : U)
     (valid : ArrayLink → Prop) (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, valid l → Bounded (pullLink l self.last_now) pullWork)
-    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
-    (decreases : ∀ l record l' c, valid l →
-      (pullLink l self.last_now).run = ok ((.Up record, l'), c) →
+    (deliveryCost : ∀ (ip : StackEffect.DrainIp RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
+    (decreases : ∀ l p l' c, valid l →
+      (pullLink l self.last_now).run = ok ((p, l'), c) → p ≠ .Nothing →
       valid l' ∧ rank l' < rank l) (holds : valid self.link) :
-    Bounded (Stack.drain_link_up self)
+    Bounded (Stack.drain_link_up UpperInst self upper)
       (1 + ((rank self.link + 1) *
-        (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork) + Stack.sync_link_due.cost)) := by
+        (1 + pullWork + deliveryWork + 1) + Stack.sync_link_due.cost)) := by
   unfold Stack.drain_link_up
-  have loop := Stack.drain_link_up_loop_work self.link self.ip self.link_failed self.last_now false
+  have loop := Stack.drain_link_up_loop_work UpperInst self.link self.ip upper self.last_now false
     valid rank pullWork deliveryWork pullCost deliveryCost decreases holds
   bound_done
 
-/-- A successful upward pull preserves the related Ethernet states and lowers
-    their established notice rank. -/
+/-- A successful pull that hands something up or takes a step preserves the
+    related Ethernet states and lowers their established notice rank: the
+    link's pull never answers `Taken` (`LinkLayerTop.pull_ne_taken`). -/
 private theorem top_pull_decreases (now : U64) (l : ArrayLink)
-    (record : fictionet_interface_packets.ToIp (Slice U8)) (l' : ArrayLink) (c : Nat)
-    (holds : LinkDriven.TopLinks l) (run : (pullLink l now).run = ok ((.Up record, l'), c)) :
+    (p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))) (l' : ArrayLink) (c : Nat)
+    (holds : LinkDriven.TopLinks l) (run : (pullLink l now).run = ok ((p, l'), c))
+    (moved : p ≠ .Nothing) :
     LinkDriven.TopLinks l' ∧ LinkDriven.pullsLeft now l' < LinkDriven.pullsLeft now l := by
   have native := (Counted.okThen_iff _ _).mp
     ((Counted.down_iff_okThen _ _).mp
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.down Mem l now))
-    ((.Up record, l'), c) run
-  have ordinary : linkTakes.pull l now = ok (.Up record, l') := native
+    ((p, l'), c) run
+  have ordinary : linkTakes.pull l now = ok (p, l') := native
   have next := LinkDriven.topLinks_pull holds ordinary
   obtain ⟨_, _, _, rel⟩ := holds
-  exact ⟨next, LinkDriven.top_pulls_end rel ordinary⟩
+  cases p with
+  | Up record => exact ⟨next, LinkDriven.top_pulls_end rel ordinary⟩
+  | Taken => exact absurd ordinary (LinkLayerTop.pull_ne_taken l now l')
+  | Nothing => exact absurd rfl moved
 
-theorem Stack.drain_link_up_top_loop_work {RA MB : Usize} (l : ArrayLink) (ip : StackDriven.IpState RA MB)
-    (b : Bool) (now : U64) (done : Bool) (pullWork deliveryWork : Nat)
+theorem Stack.drain_link_up_top_loop_work {RA MB : Usize} {U : Type} (UpperInst : Upper U)
+    (l : ArrayLink) (ip : StackEffect.DrainIp RA MB)
+    (upper : U) (now : U64) (done : Bool) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l now) pullWork)
-    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
+    (deliveryCost : ∀ (ip : StackEffect.DrainIp RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
     (holds : LinkDriven.TopLinks l) :
-    Bounded (Stack.drain_link_up_loop l ip b now done)
+    Bounded (Stack.drain_link_up_loop UpperInst l ip upper now done)
       ((LinkDriven.pullsLeft now l + 1) *
-        (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork)) :=
-  Stack.drain_link_up_loop_work l ip b now done LinkDriven.TopLinks (LinkDriven.pullsLeft now)
+        (1 + pullWork + deliveryWork + 1)) :=
+  Stack.drain_link_up_loop_work UpperInst l ip upper now done LinkDriven.TopLinks (LinkDriven.pullsLeft now)
     pullWork deliveryWork pullCost deliveryCost (top_pull_decreases now) holds
 
-theorem Stack.drain_link_up_top_work {RA MB : Usize} (self : Stack RA MB) (pullWork deliveryWork : Nat)
+theorem Stack.drain_link_up_top_work {RA MB : Usize} {U : Type} (UpperInst : Upper U)
+    (self : Stack RA MB) (upper : U) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l self.last_now) pullWork)
-    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
+    (deliveryCost : ∀ (ip : StackEffect.DrainIp RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
     (holds : LinkDriven.TopLinks self.link) :
-    Bounded (Stack.drain_link_up self)
+    Bounded (Stack.drain_link_up UpperInst self upper)
       (1 + ((LinkDriven.pullsLeft self.last_now self.link + 1) *
-        (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork) + Stack.sync_link_due.cost)) :=
-  Stack.drain_link_up_work self LinkDriven.TopLinks (LinkDriven.pullsLeft self.last_now)
+        (1 + pullWork + deliveryWork + 1) + Stack.sync_link_due.cost)) :=
+  Stack.drain_link_up_work UpperInst self upper LinkDriven.TopLinks (LinkDriven.pullsLeft self.last_now)
     pullWork deliveryWork pullCost deliveryCost (top_pull_decreases self.last_now) holds
 
 end fictionet_stack.Counted
