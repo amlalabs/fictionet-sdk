@@ -369,7 +369,7 @@ theorem emit_touched_state_sync
         s'.built.plan.seq.val ≤ row.incarnation.send.max.val))
     (hfw2 : row.state = .FinWait2 → ∃ at' : U64, row.send.fin = .Sent at' ∧ at'.val < row.send.una.val)
     (hrfs : TcpLayerTopRowReads.RecvFinState row) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .state_sync := by
   dsimp only [Fld.holds]
   have hft : HasFourTuple row.state := ready.live
@@ -539,7 +539,7 @@ theorem ts_sync_of_emit
     (hheld : HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row s'.built.plan)
     (hstamps_ss : row.state = .SynSent → row.agreed.stamps = .Off) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l2 nm row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l2 nm row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ts_sync := by
   have hft : HasFourTuple row.state := ready.live
   dsimp only [Fld.holds]

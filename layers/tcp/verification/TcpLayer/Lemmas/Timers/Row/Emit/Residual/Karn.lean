@@ -337,7 +337,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hsyn_bit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin_bit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hencs : Encodes net tx.seg bs) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)])
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)])
       .karn_sync := by
   have four : HasFourTuple row.state := ready.live
   obtain ⟨K1, K2⟩ := hrm0.karn_sync four

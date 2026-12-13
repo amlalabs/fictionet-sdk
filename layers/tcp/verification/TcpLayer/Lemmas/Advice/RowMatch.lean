@@ -64,7 +64,7 @@ theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hproto' : inc'.proto = inc.proto := by
     show proj (entries inc'.log) = inc.proto
     rw [htr', proj_snoc]; rfl
-  have kept := advice_log_kept nm l inc t pair started obligations
+  have kept := advice_log_kept (deviceMtu := deviceMtu) nm l inc t pair started obligations
   refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrm bounds []
     (fun p _ => advised_parts row p) adviceKept kept ?_
   frame_rest

@@ -374,7 +374,7 @@ theorem emit_obs_kept_base (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     ∀ o ∈ emitBaseKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro evs sfx o ho
-  have hquiet := hostQuiet_kept (inc := inc) (sfx := sfx) (l := l)
+  have hquiet := hostQuiet_kept (deviceMtu := deviceMtu) (inc := inc) (sfx := sfx) (l := l)
     (emitCallsEvs_nonOpenOf nm inc.pair t tx more)
   have hproto : (Inc.appendOwn inc sfx).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]

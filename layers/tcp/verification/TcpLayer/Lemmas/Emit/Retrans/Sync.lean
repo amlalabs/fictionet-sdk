@@ -196,7 +196,7 @@ mark here (`sent_advised_cases`). -/
 theorem running
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (l' : List (CallsEv Msg)) (hlt0 : row.send.una.val < row.send.max.val) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))])
       .retrans_sync := by
   dsimp only [Fld.holds]
@@ -401,7 +401,7 @@ theorem fresh_r1
 theorem fresh
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (l' : List (CallsEv Msg)) (hmu : row.send.max.val = row.send.una.val) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))])
       .retrans_sync := by
   dsimp only [Fld.holds]
@@ -414,7 +414,7 @@ theorem fresh
 /-- **`RowMatchesInc.retrans_sync` for the row after a row emit**, as the assembly states it. -/
 theorem retrans_sync_of_ctx
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
-    Fld.holds (bufLaw laws) (runsLaw laws)
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val
         (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair) emitAuxNil)
       (slotRecordId at_ row) row'
