@@ -205,6 +205,7 @@ impl<'a> Socket<'a> {
             row: Row {
                 port: 0,
                 deferred: false,
+                wait_v6: fictionet_layer_udp::WaitV6::None,
                 address: None,
                 checked4: SourceCheck::Unchecked,
                 checked6: SourceCheck::Unchecked,
@@ -308,6 +309,7 @@ impl<'a> Socket<'a> {
     pub fn close(&mut self) {
         self.row.close();
         self.row.tx.clear();
+        self.row.wait_v6 = fictionet_layer_udp::WaitV6::None;
         self.icmp_error = None;
         #[cfg(feature = "async")]
         {

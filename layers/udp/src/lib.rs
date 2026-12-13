@@ -577,6 +577,16 @@ pub enum BootstrapRefusal {
     NotHere,
 }
 
+/// IPv6 neighbour resolution for the datagram at the head of a send queue.
+pub enum WaitV6 {
+    /// The datagram has no outstanding neighbour resolution.
+    None,
+    /// The datagram is waiting for this next hop.
+    Resolving([u8; 16]),
+    /// Resolution failed and a SEND result is owed to the socket.
+    Failed,
+}
+
 /// One socket: the port it is bound to (zero for none), the local address
 /// it is bound to (`None` for every one), and its two queues.
 pub struct Socket<M, P> {
@@ -586,6 +596,8 @@ pub struct Socket<M, P> {
     /// (e.g. waiting for ARP/ND resolution) until time advances or
     /// `Layer::unblocked` fires.
     pub deferred: bool,
+    /// Resolution status of the first datagram queued to send.
+    pub wait_v6: WaitV6,
     /// The local address it takes datagrams for, or every one.
     pub address: Option<Address>,
     /// Whether a datagram this socket sends to an IPv4 destination from its
@@ -913,6 +925,7 @@ impl<M: Memory> Udp<M> {
             if let Some(row) = rows.row_mut(at) {
                 row.close();
                 row.tx.clear();
+                row.wait_v6 = WaitV6::None;
                 row.deferred = false;
             }
             at += 1;
@@ -1927,7 +1940,9 @@ impl<M: Memory> Udp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(m) = self.first(at)
+            if let Some(s) = self.rows.row(at)
+                && !matches!(s.wait_v6, WaitV6::Failed)
+                && let Some(m) = s.tx.front()
                 && !fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
             {
                 let limit = match m.remote {
@@ -2022,6 +2037,28 @@ impl<M: Memory> Udp<M> {
     fn refuse(&mut self, at: usize) {
         if let Some(s) = self.rows.row_mut(at) {
             s.tx.pop();
+            s.wait_v6 = WaitV6::None;
+        }
+    }
+
+    /// Queues one failed datagram's SEND result when the report slot is free.
+    #[cold]
+    fn queue_failed_v6(&mut self) {
+        if self.send_error.is_some() {
+            return;
+        }
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && matches!(s.wait_v6, WaitV6::Failed)
+            {
+                self.refuse(at);
+                self.send_error = Some(SendRefusal::AddressUnreachable6);
+                self.send_error_at = at;
+                return;
+            }
+            at += 1;
         }
     }
 
@@ -2564,12 +2601,15 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
             self.send_error = None;
             if self.send_error_at == UNFIT {
                 self.drop_unfit();
+                self.queue_failed_v6();
                 return Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
                     UdpSendRefusal::DoesNotFit,
                 )));
             }
+            let at = self.send_error_at;
+            self.queue_failed_v6();
             return Pulled::Up(FromUdp::IpResult {
-                handle: Some(self.send_error_at),
+                handle: Some(at),
                 result: SendResult::Refused(why),
             });
         }
@@ -2709,6 +2749,7 @@ impl<M: Memory> Layer for Udp<M> {
             out[HEADER..].copy_from_slice(s.tx.front_data());
         }
         s.tx.pop();
+        s.wait_v6 = WaitV6::None;
         self.turn = at + 1;
     }
 
@@ -2728,6 +2769,29 @@ impl<M: Memory> Layer for Udp<M> {
     #[inline(never)]
     fn deferred(&mut self, now: u64) {
         self.deferred_chosen(now);
+    }
+
+    #[cold]
+    fn waiting_for_v6(&mut self, hop: u128) {
+        if let Some(s) = self.rows.row_mut(self.chosen) {
+            s.wait_v6 = WaitV6::Resolving(hop.to_be_bytes());
+        }
+    }
+
+    #[cold]
+    fn failed_v6(&mut self, _now: u64, hop: u128) {
+        let hop = hop.to_be_bytes();
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at)
+                && matches!(s.wait_v6, WaitV6::Resolving(waiting) if waiting == hop)
+            {
+                s.wait_v6 = WaitV6::Failed;
+            }
+            at += 1;
+        }
+        self.queue_failed_v6();
     }
 
     #[inline]

@@ -629,6 +629,9 @@ pub enum SendRefusal {
     /// "local network error" (RFC 791 3.3: "Error = error in arguments or
     /// local network error").
     LocalNetwork,
+    /// IPv6 neighbour address resolution failed for this waiting datagram
+    /// (RFC 4861 section 7.2.2).
+    AddressUnreachable6,
 }
 
 /// The result of a SEND, `StackBoundary.SendResult`, handed back to the
@@ -1028,6 +1031,14 @@ pub const fn too_big_of(message: IcmpMessage, ipv6: bool, original: &[u8]) -> Op
 }
 
 impl IcmpMessage {
+    /// ICMPv6 Destination Unreachable, Address Unreachable
+    /// (RFC 4443 section 3.1).
+    pub const ADDRESS_UNREACHABLE6: Self = Self {
+        kind: 1,
+        code: 3,
+        rest: [0; 4],
+    };
+
     /// Reads the type, code and type-specific fields at a carrier's ICMP offset.
     #[must_use]
     pub const fn read_fields(packet: &[u8], at: usize) -> Self {

@@ -182,6 +182,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !abort {
             self.incarnation.soft_error = Some(message);
         }
+        self.report_icmp(message, v6);
+        if abort { Effect::Abort } else { Effect::Kept }
+    }
+
+    /// Delivers a local failure associated with this row by the deferred send.
+    pub(crate) fn resolution_failed_v6(&mut self) {
+        let message = IcmpMessage::ADDRESS_UNREACHABLE6;
+        self.incarnation.wait_v6 = 0;
+        self.incarnation.soft_error = Some(message);
+        self.report_icmp(message, true);
+    }
+
+    fn report_icmp(&mut self, message: IcmpMessage, v6: bool) {
         let enabled = self.settings.reports;
         if matches!(enabled, crate::conn::ReportSwitch::On) {
             self.reports.icmp = crate::conn::IcmpReport {
@@ -193,7 +206,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.reports.pending = true;
         }
         self.changed = true;
-        if abort { Effect::Abort } else { Effect::Kept }
     }
 
     /// Whether `quoted_seq` is a sequence number this end sent and has not

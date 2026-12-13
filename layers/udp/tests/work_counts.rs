@@ -128,6 +128,7 @@ fn row(n: usize) -> Row {
     Socket {
         port: 0,
         deferred: false,
+        wait_v6: fictionet_layer_udp::WaitV6::None,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
