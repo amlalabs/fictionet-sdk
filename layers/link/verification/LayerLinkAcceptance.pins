@@ -1,5 +1,5 @@
 theorem LinkLayerNdBridge.link_meets_rfc
-statement 4120123692
+statement 2523747211
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -255,7 +255,7 @@ framework LayerRfc.Form Machines.Calls.HeldBack 12993677440608277813
 framework LayerRfc.Form Machines.Calls.HeldThen 5273190593350620527
 framework LayerRfc.Form Machines.Calls.Item 13417356289431185667
 framework LayerRfc.Form Machines.Calls.Kept 16526038805844481001
-framework LayerRfc.Form Machines.Calls.MeetsRfc 3911592671779498587
+framework LayerRfc.Form Machines.Calls.MeetsRfc 4427809609975653254
 framework LayerRfc.Form Machines.Calls.OnTime 3954051736058431660
 framework LayerRfc.Form Machines.Calls.OwesPrepare 8104226431427845606
 framework LayerRfc.Form Machines.Calls.QuietEnd 9211307959310191141
@@ -268,6 +268,7 @@ framework LayerRfc.Form Machines.Calls.pulled 4698819053963031541
 framework LayerRfc.Form Machines.Calls.tookAbove 14044887822702369538
 framework LayerRfc.Form Machines.Calls.tookBelow 15145434912331559734
 framework LayerRfc.Form Machines.Calls.ups 15692495660715779712
+framework LayerRfc.Form Machines.Calls.withArrivalEvidence 12295458564480952427
 framework RfcRefines Machines.Reading.above 14569276990581471793
 framework RfcRefines Machines.Reading.below 13080375695346078999
 framework RfcRefines Machines.Reading.deferred 10928633135841270140
@@ -996,7 +997,7 @@ framework LayerRfc.Form Machines.Calls.Item.refusal 4975609927708891514
 framework LayerRfc.Form Machines.Calls.Item.request 11817158536376487900
 framework LayerRfc.Form Machines.Calls.Item.unit 4262491621438438660
 framework LayerRfc.Form Machines.Calls.Kept.mk 9869145329844050032
-framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 10304653819515948343
+framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 2330564671183379391
 framework LayerRfc.Form Machines.Calls.Told.answer 10709739396350893237
 framework LayerRfc.Form Machines.Calls.Told.casesOn 3422697478160238333
 framework LayerRfc.Form Machines.Calls.Told.never 17985340945193175095
@@ -1016,6 +1017,7 @@ framework LayerRfc.Form Machines.Calls.tookBelow._f 14654374313574151421
 framework LayerRfc.Form Machines.Calls.tookBelow._sparseCasesOn_1 4381928644512417429
 framework LayerRfc.Form Machines.Calls.tookBelow.match_1 13795453820703513088
 framework LayerRfc.Form Machines.Calls.tookBelow.match_4 4063625393915860436
+framework LayerRfc.Form Machines.Calls.withArrivalEvidence.match_1 16519583264825393987
 framework RfcRefines Machines.Rfc.Runs.nil 2361754313577847987
 framework RfcRefines Machines.Rfc.Runs.snoc 5765147614323627893
 framework RfcRefines Machines.Rfc.latest._f 3987588375289405359
