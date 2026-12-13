@@ -176,9 +176,9 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
       (1 + (address_count.cost + (address_count.cost +
         (153 + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
         (8 * ipv4RoundWork + (B + (8 * (1 + R) + (Q + (51 + (configuredIpWork +
-        ((3 + 7 * 8 + X) + (40 + Stack.sync_link_due.cost))))))))))))) := by
+        ((5 + 12 * 8 + X) + (40 + Stack.sync_link_due.cost))))))))))))) := by
   apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153 B R Q
-    configuredIpWork (3 + 7 * 8 + X) (configured_address_validation_work (RA := RA) (MB := MB))
+    configuredIpWork (5 + 12 * 8 + X) (configured_address_validation_work (RA := RA) (MB := MB))
     broadcastCost requestCost withdrawCost configured_ip_work ?_
   intro ip addresses held
   apply (ip_configure6_work (ipMem RA MB) ip self.last_now addresses routing.gateway6 X

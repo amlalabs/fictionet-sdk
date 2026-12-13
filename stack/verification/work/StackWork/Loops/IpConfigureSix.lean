@@ -8,6 +8,7 @@ import CoreProofs.Lemmas.Loop.For
 
 `Ip.configure6` copies at most the given addresses into its configured set,
 one round each, then `Ip.apply6` installs each assigned one with `Host.add6`
+(`Host.hold6`, once for the addresses in use and once for the deprecated ones)
 and revalidates the owed IPv6 sends once. The revalidation's work is a
 parameter. -/
 
@@ -71,6 +72,7 @@ theorem ip_configure6_loop_at_le (addresses : Slice fictionet_layer_ip.Cidr6)
       obtain ⟨c, _, run⟩ := bind_ok_inv run
       obtain ⟨a, _, run⟩ := bind_ok_inv run
       obtain ⟨a1, _, run⟩ := bind_ok_inv run
+      obtain ⟨a2, _, run⟩ := bind_ok_inv run
       obtain ⟨nxt, hnxt, run⟩ := bind_ok_inv run
       obtain ⟨nxt', hnxt', hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len addresses) hlt'
       rw [hnxt'] at hnxt
@@ -106,14 +108,77 @@ theorem host_add6_six (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl R
     subst e
     rfl
 
-theorem ip_apply6_loop_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) :
-    Bounded (Ip.apply6_loop mem host at_) ((host.six.len.val - at_.val) * 5) := by
+/-- The fields `Host.hold6_loop` answers, read from a host. -/
+abbrev hold6Fields (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+  (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6, h.limit, h.limit4, h.icmp,
+    h.payload_max, h.routes4_len, h.routes6_len, h.now, h.last4_until, h.last6_until, h.routes4,
+    h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
+    h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
+    h.has_pmtu4, h.has_pmtu6, h.ident4, h.ident4_wake, h.link_mtu6, h.six.addresses, h.six.len,
+    h.six.assigned, h.six.deprecated, h.six.gateway, h.six.router, h.six.changes, h.acquiring4,
+    h.pmtu4, h.address_limits, h.route_limits)
+
+/-- `Host.hold6_loop` keeps the configured IPv6 set. -/
+theorem host_hold6_loop_six (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (deprecated : Bool) :
+    ∀ (fuel : Nat) (host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize),
+      host.six.len.val - at_.val = fuel → ∀ r,
+      fictionet_layer_ip.Host.hold6_loop mem host deprecated at_ = ok r →
+      ∃ host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
+        host'.six = host.six ∧ r = hold6Fields host' := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro host at_ rest r run
+    rw [fictionet_layer_ip.Host.hold6_loop] at run
+    have done : ¬ at_ < host.six.len := by scalar_tac
+    rw [ite_eq_right done] at run
+    exact ⟨host, rfl, (Library.ok_inj run).symm⟩
+  | succ fuel ih =>
+    intro host at_ rest r run
+    rw [fictionet_layer_ip.Host.hold6_loop] at run
+    have more : at_ < host.six.len := by scalar_tac
+    rw [ite_eq_left more] at run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨host1, step, run⟩ := bind_ok_inv run
+    have same : host1.six = host.six := by
+      split at step
+      · obtain ⟨cidr, _, step⟩ := bind_ok_inv step
+        obtain ⟨pair, added, step⟩ := bind_ok_inv step
+        rcases pair with ⟨b, host2⟩
+        have e := Library.ok_inj step
+        subst e
+        exact host_add6_six mem host cidr (b, host2) added
+      · exact (Library.ok_inj step) ▸ rfl
+    obtain ⟨nxt, hnxt, run⟩ := bind_ok_inv run
+    obtain ⟨nxt', hnxt', hnxtv⟩ := Loop.loopIndex_next at_ host.six.len more
+    rw [hnxt'] at hnxt
+    have e := Library.ok_inj hnxt
+    subst e
+    obtain ⟨host', six', hr⟩ := ih host1 nxt' (by rw [same]; scalar_tac) r run
+    exact ⟨host', six'.trans same, hr⟩
+
+/-- `Host.hold6` keeps the configured IPv6 set. -/
+theorem host_hold6_six (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (deprecated : Bool)
+    (run : fictionet_layer_ip.Host.hold6 mem host deprecated = ok host') : host'.six = host.six := by
+  unfold fictionet_layer_ip.Host.hold6 at run
+  obtain ⟨r, loop, run⟩ := bind_ok_inv run
+  obtain ⟨h2, six, hr⟩ := host_hold6_loop_six mem deprecated _ host 0#usize rfl r loop
+  subst hr
+  have e := Library.ok_inj run
+  subst e
+  exact six
+
+theorem ip_hold6_loop_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (deprecated : Bool) (at_ : Usize) :
+    Bounded (Host.hold6_loop mem host deprecated at_) ((host.six.len.val - at_.val) * 5) := by
   generalize hk : host.six.len.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing host at_ with
   | _ k ih =>
     subst hk
-    rw [Ip.apply6_loop]
+    rw [Host.hold6_loop]
     bound_ite
     · rename_i hlt
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ host.six.len (by scalar_tac)
@@ -125,6 +190,8 @@ theorem ip_apply6_loop_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R
       apply Bounded.bind_tick
       apply Bounded.bind_lift
       intro assigned _
+      apply Bounded.bind_lift
+      intro dep _
       apply Bounded.bind_dep (K₁ := 4)
       · apply Bounded.ite_same
         · intro _
@@ -156,12 +223,27 @@ theorem ip_apply6_loop_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R
         rw [same]
     · bound_done
 
+theorem ip_hold6_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (deprecated : Bool) :
+    Bounded (Host.hold6 mem host deprecated) (1 + host.six.len.val * 5) := by
+  unfold Host.hold6
+  have loop := ip_hold6_loop_work mem host deprecated 0#usize
+  bound_done_split
+
 theorem ip_apply6_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (V : Nat)
     (revalidateCost : ∀ host, Bounded (Host.revalidate_owed6 mem host now) V) :
-    Bounded (Ip.apply6 mem self now) (1 + self.host.six.len.val * 5 + V) := by
+    Bounded (Ip.apply6 mem self now) (3 + self.host.six.len.val * 10 + V) := by
   unfold Ip.apply6
-  have loop := ip_apply6_loop_work mem { self.host with v6_len := 0#usize } 0#usize
+  rw [show 3 + self.host.six.len.val * 10 + V =
+    1 + ((1 + self.host.six.len.val * 5) + ((1 + self.host.six.len.val * 5) + V)) by omega]
+  apply Bounded.bind_tick
+  apply Bounded.bind_dep (ip_hold6_work mem { self.host with v6_len := 0#usize } false)
+  intro host c run
+  have native := (Host.hold6.erase mem _ false host).mpr ⟨c, run⟩
+  have six := host_hold6_six mem _ host false native
+  have second := ip_hold6_work mem host true
+  rw [six] at second
   have reval := revalidateCost
   bound_done_split
 
@@ -170,11 +252,11 @@ theorem ip_configure6_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6
     (addresses : Slice fictionet_layer_ip.Cidr6) (gateway : U128) (V : Nat)
     (revalidateCost : ∀ host, Bounded (Host.revalidate_owed6 mem host now) V) :
     Bounded (Ip.configure6 mem self now addresses gateway)
-      (3 + 7 * (Slice.len addresses).val + V) := by
+      (5 + 12 * (Slice.len addresses).val + V) := by
   unfold Ip.configure6
-  rw [show 3 + 7 * (Slice.len addresses).val + V =
+  rw [show 5 + 12 * (Slice.len addresses).val + V =
     1 + (((Slice.len addresses).val - (0#usize).val) * 2 + 1 +
-      (1 + (Slice.len addresses).val * 5 + V)) by simp; omega]
+      (3 + (Slice.len addresses).val * 10 + V)) by simp; omega]
   apply Bounded.bind_tick
   apply Bounded.bind_dep (ip_configure6_loop_work addresses self.host.six 0#usize)
   rintro ⟨six, at_⟩ c run
