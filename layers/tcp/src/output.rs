@@ -1238,11 +1238,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// text: the header, then the text from its place in the send buffer,
     /// copied and summed into the checksum in one pass. Answers whether
     /// it was written.
-    #[allow(
-        clippy::inline_always,
-        reason = "keeps both transmit paths fused with the checksum writer"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[inline]
     pub(crate) fn write(&self, built: &Built, out: &mut [u8]) -> bool {
         let header = built.header;
         let text = built.plan.text as usize;
