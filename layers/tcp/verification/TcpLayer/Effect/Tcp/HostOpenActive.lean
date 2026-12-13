@@ -90,7 +90,7 @@ theorem Tcp.host_open_active_eq
                         { self1 with rows := t })
                     | some c =>
                       let (r, c1) ←
-                        user.Conn.open_active_with_mtu
+                        user.Conn.open_active_on_device
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
@@ -167,7 +167,7 @@ theorem Tcp.host_open_active_eq
                             { self1 with rows := t })
                         | some c1 =>
                           let (r, c2) ←
-                            user.Conn.open_active_with_mtu
+                            user.Conn.open_active_on_device
                               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
@@ -193,8 +193,6 @@ theorem Tcp.host_open_active_eq
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                     self)
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
-  simp only [fictionet_layer_tcp.Tcp.host_open_active, open_active_on_device_eq,
-    device_mss_eq, bind_ok]
-  rfl
+  simp only [fictionet_layer_tcp.Tcp.host_open_active, device_mss_eq, bind_ok]
 
 end TcpEffect
