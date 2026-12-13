@@ -240,13 +240,11 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     have idle : seq.reached row.incarnation.timers.wake eff = ok false := by
       rw [wake]; exact TcpLayerTier1.reached_far _
     simp only [current, bind_ok, idle, Bool.false_eq_true, ↓reduceIte, listening, endsRead]
-    first
-      | exact returned
-      | (split
-         · rename_i zeroMtu
-           subst zeroMtu
-           exact returned
-         · exact returned)
+    split
+    · rename_i zeroMtu
+      subst zeroMtu
+      exact returned
+    · exact returned
   have notFull : clocked.owed_len ≠ Slice.len ((owedLaw laws).view clocked.owed) := by
     intro full
     have lengthEq := congrArg UScalar.val full
