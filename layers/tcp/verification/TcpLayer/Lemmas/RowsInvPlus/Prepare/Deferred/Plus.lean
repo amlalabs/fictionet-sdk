@@ -620,7 +620,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hPath_after : RowPathCong marked inc2 :=
       hRec0.2.2.1.of_same (fun f t => ⟨hmarked_state ▸ f, fun htw => t (hmarked_state.trans htw)⟩)
         (by rw [hmarked_ends]) (by rw [m_sc]) (by rw [m_cong]) (by rw [m_ag]) (fun _ => by rw [hproto'])
-        (sm := by rw [m_ag]) (ss := fun h => hmarked_state.trans h)
+        (sm := by rw [m_ag]) (ss := fun h => hmarked_state.symm.trans h)
     have m_send : marked.send = row.send := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_rxt : marked.send_cold.rxt = row.send_cold.rxt := by
