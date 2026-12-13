@@ -774,7 +774,7 @@ theorem noSendRoom_false_of_true (mmsS : Nat) (tsUsed : Bool) (s : Segment)
   have room : ¬ mmsS ≤ synHdrSize true := fun le => by
     rw [(noSendRoom_iff mmsS true s).mpr le] at h; cases h
   apply noSendRoom_false
-  cases tsUsed <;> simp only [synHdrSize] at room ⊢ <;> omega
+  cases tsUsed <;> simp only [synHdrSize, Bool.false_eq_true, ↓reduceIte] at room ⊢ <;> omega
 
 /-- A SYN that leaves no room leaves an effective send MSS of zero whatever
 SendMSS it sets. -/
