@@ -255,8 +255,17 @@ theorem synSent_unsent_zeroMss_controlOnly
   obtain ⟨⟨m, mssHead, mssSmall⟩, _⟩ :=
     zeroMss_mss_head_and_noSendRoom row decoded spec pathRoom
       (by
-        rw [matched.receive_mss_ok four, TcpEffect.deviceMss_zero]
-        cases row.incarnation.ends.network <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq])
+        rw [matched.receive_mss_ok four]
+        apply TcpEffect.deviceMss_gt_12
+        rcases H.toRel.clock_inv.device_mtu_range with zero | ⟨low, _⟩
+        · exact Or.inl zero
+        · right
+          split
+          · omega
+          · sorry /- NOT PROVED: our MSS exceeds the Timestamps option only from an IPv6
+              device MTU of 73; at 68 to 72 the device MSS is 8 to 12 and this exfalso route
+              (`zeroMss_mss_head_and_noSendRoom`) does not apply. Open owner decision on IPv6
+              device MTUs below 73 (as `hpl0`). -/)
       optionsRep zero
   let nm := slotRecordId slot row
   have readers := reads.1 nm matched.in_names

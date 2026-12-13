@@ -183,7 +183,7 @@ theorem synSentStampsOff_of_records
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs) :
-    SynSentStampsOff mem laws config key cookieKey := by
+    SynSentStampsOff mem laws config key cookieKey deviceMtu := by
   intro base l h cs at_ row rel reads rows slot state sent
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four

@@ -66,7 +66,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopDataRfcRx (challengeCountSince)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu LastRecords deviceMtu RecordsInv deviceMtu RowsInvPlus TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerTopCloseArriveCommon (dgCeBit dgArrival)
 open TcpLayerTopHandshakeArriveBase (netOf netSwap received_swap)
 open TcpLayerTopHandshakeSynRecvFront (arrOf)
