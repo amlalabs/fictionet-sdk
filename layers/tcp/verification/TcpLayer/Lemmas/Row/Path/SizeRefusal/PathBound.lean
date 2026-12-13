@@ -62,7 +62,13 @@ theorem send_mss_options_le_path {Bf Rn : Type}
       cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
   obtain ⟨-, hsm, hcap, -⟩ := rmi.cong_sync four hest
   have hsync := hp.path_sync four live rb key
-  rw [opening_room row rb key, options_read row] at hcap
+  have hcap' : row.congestion.mss.val ≤
+      min inc.agreed.sendMss (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) - rowOptions row := by
+    unfold rowOptions
+    rw [cfgPath_nil]
+    unfold rowIpVersion fixedHeaderLen
+    cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
+      simp only [hn, hs] at hcap ⊢ <;> omega
   have path : row.send_cold.path_mss.val = 2 ^ 64 - 1 ∨
       row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val := by
     by_cases far : row.send_cold.path_mss = seq.FAR
@@ -73,7 +79,7 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
   have hlimFar : cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
     rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
-  exact send_bound_arith _ _ _ _ _ _ _ hsm hcap path hsync ho hlim hlimFar
+  exact send_bound_arith _ _ _ _ _ _ _ hsm hcap' path hsync ho hlim hlimFar
 
 /-- A limit `cap` that lowers the send MSS (`cap - 20` less the options is
 below it) lowers the path limit of an established live row's log. -/
@@ -115,10 +121,12 @@ theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
   have hsync := hp.path_sync four live rb key
   have hL : fixedHeaderLen ≤ cfgPath rb key (rowIpVersion row) inc.proto := by
     have hfl := hp.path_floor four live
-    unfold fixedHeaderLen at hsync ⊢
-    simp only [Nat.min_def] at hsync
-    rw [cfgPath_nil] at hsync
-    split_ifs at hsync <;> cases rowIpVersion row <;> simp at hsync <;> omega
+    have h0 : 28 ≤ cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
+      rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
+    have hmin : 28 ≤ min row.send_cold.path_mss.val
+        (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) := Nat.le_min.mpr ⟨by omega, h0⟩
+    rw [hsync] at hmin
+    omega
   have written : (TcpEffect.pathWritten row rawMss mss c).send_cold.path_mss.val =
       if rawMss.val < row.send_cold.path_mss.val then rawMss.val else row.send_cold.path_mss.val := by
     unfold TcpEffect.pathWritten
