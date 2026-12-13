@@ -141,7 +141,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceCut open_fields quietRea
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact
   (QuietReact quietReact_reaction quietReact_react quietReaction_quiet lossSuffix_quiet
-   react_kept react_frame procInc_cons_split reads_kept same_ack_procRowOk_react
+   react_kept (deviceMtu := deviceMtu) react_frame procInc_cons_split reads_kept same_ack_procRowOk_react
    QuietEntry quietEntry_react urgent_quiet_entries)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (routes_of_rel hcap_open adv_reaction_rest_open
@@ -485,7 +485,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     hfin hverd hnoadv hce_back m none (fun _ _ hs => nomatch hs)
     hx
     rfl rfl
-  have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+  have hkept := react_kept (deviceMtu := deviceMtu) (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m]) rest es hesQ
   have hsplit : inc' = TcpLayerTopFrame.Inc.appendOwn (procInc inc [Entry.received x m]) (es.map Ev.entry) := by
     rw [hinc']; exact procInc_cons_split inc _ es
@@ -827,7 +827,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
       show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil]
     exact t_est
-  have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+  have hkept := react_kept (deviceMtu := deviceMtu) (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m]) (rs.map (reactCall (slotRecordId at_ c))) rs
     (fun e he => Or.inl (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   have hsplit : inc' = TcpLayerTopFrame.Inc.appendOwn (procInc inc [Entry.received x m]) (rs.map Ev.entry) :=
@@ -1139,7 +1139,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
       show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil]
     exact t_est
-  have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+  have hkept := react_kept (deviceMtu := deviceMtu) (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m]) (rs.map (reactCall (slotRecordId at_ c))) rs
     (fun e he => Or.inl (lossSuffix_quiet c c' c.now.val (ecnOn c) e he))
   have hsplit : inc' = TcpLayerTopFrame.Inc.appendOwn (procInc inc [Entry.received x m]) (rs.map Ev.entry) :=

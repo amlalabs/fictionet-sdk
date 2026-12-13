@@ -563,7 +563,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
       (decide (c.send.iss.val < c.send.una.val) && decide (c.send.window = 0#u64)) := by
     by_cases acked : c.send.iss.val < c.send.una.val
     · have hzw :=
-        zeroWindowRegime_of_row_snd_sync (lwB := lwB) (lwE := lwE) (l := l) (nm := nm)
+        zeroWindowRegime_of_row_snd_sync (deviceMtu := deviceMtu) (lwB := lwB) (lwE := lwE) (l := l) (nm := nm)
           hm.snd_sync hft hntw acked hum
       change zeroWindowRegime inc.agreed (proj (entries inc.log)) = _ at hzw
       simpa only [decide_eq_true acked, Bool.true_and] using hzw

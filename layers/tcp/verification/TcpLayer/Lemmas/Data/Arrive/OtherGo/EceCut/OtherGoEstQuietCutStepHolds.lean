@@ -108,7 +108,7 @@ open TcpLayerTopDataGeneralGoSameAckFields
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact
   (QuietReact quietReact_reaction quietReact_react quietReaction_quiet lossSuffix_quiet
-   react_kept react_frame procInc_cons_split reads_kept same_ack_procRowOk_react
+   react_kept (deviceMtu := deviceMtu) react_frame procInc_cons_split reads_kept same_ack_procRowOk_react
    QuietEntry quietEntry_react urgent_quiet_entries)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
@@ -309,7 +309,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       have hesQ : ∀ e ∈ es, QuietEntry e := by
         rw [← hesdef]
         exact urgent_quiet_entries x.t u rs (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)))
-      have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+      have hkept := react_kept (deviceMtu := deviceMtu) (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
         (procInc inc [Entry.received x m]) rest es hesQ
       have hsplit : procInc inc (Entry.received x m :: es) =
           TcpLayerTopFrame.Inc.appendOwn (procInc inc [Entry.received x m]) (es.map Ev.entry) :=

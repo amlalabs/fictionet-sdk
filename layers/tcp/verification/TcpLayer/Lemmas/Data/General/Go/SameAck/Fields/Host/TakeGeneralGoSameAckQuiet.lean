@@ -465,7 +465,7 @@ theorem take_general_go_same_ack_quiet
     rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]
     rw [show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, hx]
     exact t_est
-  have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+  have hkept := react_kept (deviceMtu := deviceMtu) (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m])
     ((TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)))

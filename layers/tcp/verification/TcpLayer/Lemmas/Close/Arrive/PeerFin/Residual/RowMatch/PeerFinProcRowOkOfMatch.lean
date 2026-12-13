@@ -666,7 +666,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       active_open_syn_due := fun h => absurd h hnss'
       ack_deadline_armed := fun _ _ _ _ _ => ⟨hncl', hnl', hnss', Or.inl ⟨hack_owed', howes'⟩⟩
       unacked_rto_armed := fun t0 ht0 =>
-        ⟨una_lt_max_of_earliest (lwB := bufLaw laws) (lwE := runsLaw laws)
+        ⟨una_lt_max_of_earliest (deviceMtu := deviceMtu) (lwB := bufLaw laws) (lwE := runsLaw laws)
           (l := l') (nm := slotRecordId at_ c) hmatch'.snd_sync hft' (by rw [g_iss, g_max]; exact hiss_max)
           (le_trans g_un g_nm) ht0, Or.inl hreadyR⟩
       unacked_retransmit_armed := fun hlt => by

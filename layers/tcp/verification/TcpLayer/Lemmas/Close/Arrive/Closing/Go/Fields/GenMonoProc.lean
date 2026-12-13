@@ -424,7 +424,7 @@ theorem una_lt_max_of_earliest {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   unfold earliestOutstanding at ht0
   simp [hu, hn, heq] at ht0
 
-#print axioms una_lt_max_of_earliest
+#print axioms una_lt_max_of_earliest (deviceMtu := deviceMtu)
 
 
 end Log

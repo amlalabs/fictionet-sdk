@@ -725,5 +725,5 @@ def Fw1JoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
 #print axioms adv_record_ca_cubic
 #print axioms adv_cubic_record
 #print axioms retrans_obs_append_quiet
-#print axioms zeroWindowRegime_of_row_snd_sync
+#print axioms zeroWindowRegime_of_row_snd_sync (deviceMtu := deviceMtu)
 end TcpLayerTopDataArriveQuietResidual

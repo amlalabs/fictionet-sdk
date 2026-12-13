@@ -88,7 +88,7 @@ open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs open_ack_step adv_open_cong
 open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceCut)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact (QuietReact quietReact_reaction quietReact_react
-  quietReaction_quiet lossSuffix_quiet react_kept react_frame procInc_cons_split reads_kept
+  quietReaction_quiet lossSuffix_quiet react_kept (deviceMtu := deviceMtu) react_frame procInc_cons_split reads_kept
   QuietEntry quietEntry_react urgent_quiet_entries)
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken

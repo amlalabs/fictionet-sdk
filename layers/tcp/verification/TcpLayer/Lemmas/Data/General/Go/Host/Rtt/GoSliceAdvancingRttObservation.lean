@@ -132,7 +132,7 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
   obtain rfl := Option.some.inj observed
   exact ⟨rfl, isAck, noRst, negotiated, advancing, _, inStamps, chosen, measured.trans (by rw [clock]; rfl)⟩
 
-#print axioms rttm_ok_open_native_timestamp
+#print axioms rttm_ok_open_native_timestamp (deviceMtu := deviceMtu)
 
 open TcpLayerTopCloseArriveAckSpec in
 /-- The advancing ACK's actual sample through a receive tail that keeps its estimator. -/
