@@ -87,10 +87,10 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {bound : conn.Bound} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
     (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
+      row mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
@@ -103,17 +103,17 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
   obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, hnxt, hmax,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, hsc0, -, -, -, -,
       hsackIff, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
+      (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   obtain ⟨acceptedFacts, hrtt_none, _, _, _, _, ⟨_, hrecov0, _⟩, _⟩ :=
-    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
+      (bufLaw laws) row row' mss ws sack_perm sg ends eff deviceMtu hlis hacc
   obtain ⟨_, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _,
@@ -258,10 +258,10 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {rx : Rx} {inc' : Inc Msg}
     (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
+      row mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
@@ -276,18 +276,18 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
-  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, hisnDue, _, _, hiss, hunaC, _, hmax, _, hsfin0, _, _, _, _, _, _, _, _, _, _, _, hfin0, _, _, _, _, _, hper0, _, hack0, _⟩, -, hcold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, hisnDue, _, _, hiss, hunaC, _, hmax, _, hsfin0, _, _, _, _, _, _, _, _, _, _, _, hfin0, _, _, _, _, _, hper0, _, hack0, _⟩, hedge, hcold, -⟩ :=
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
+      (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, ⟨congMss, congRecovery, congWindow, congSs⟩, _⟩ :=
-    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
+      (bufLaw laws) row row' mss ws sack_perm sg ends eff deviceMtu hlis hacc
   obtain ⟨_, _, _, _, _, accCongWf, _, _, _, _,
       _, _, _, _, _, _, _, _, hprb0,
       _, _, _, _, _, _, _, _, _, _, _, _,
@@ -299,10 +299,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     change row'.send_cold.crossing ≠ .Awaited
     rw [hcold]; simp [conn.SendCold.EMPTY_eq]
   obtain ⟨wnd, marker⟩ := TcpLayerTopRowsInvPlusAccept.unsent_of_tsOffset ts_off
-    (TcpLayerTopRowsInvPlusAccept.accept_syn_unsent
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' mss ws sack_perm sg ends eff hacc)
+    (TcpLayerTopRowsInvPlusAccept.unsent_of_empty hedge
+      (by change row'.incarnation.send_cold.crossing = _; rw [hcold]))
   have hpos : 0 < row'.congestion.mss.val := by
     rw [congMss]
     rcases Nat.eq_zero_or_pos row'.agreed.send_mss.val with h0 | h0
@@ -432,19 +430,19 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
 theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32} {inc' : Inc Msg} {rx : Rx}
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
+      row mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hproto' : inc'.proto = [.received rx]) :
     RowSackCong (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
+      (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hmax0, huna0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
     (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
@@ -457,19 +455,19 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {rx : Rx} {inc' : Inc Msg}
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
+      row mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hproto' : inc'.proto = [.received rx]) :
     RowPathCong deviceMtu
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
+      (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } :
       conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
@@ -486,10 +484,10 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {bound : conn.Bound} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
     (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
+      row mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
@@ -530,10 +528,10 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {bound : conn.Bound} {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
     (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
+      row mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
@@ -604,10 +602,10 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
     (listens : row.state = .Listen)
-    (run : user.Conn.accept_syn
+    (run : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := eff } mss ws sack_perm sg ends eff = ok accepted)
+      { row with now := eff } mss ws sack_perm sg ends eff deviceMtu = ok accepted)
     (usable : accepted.agreed.send_mss ≠ 0#u64)
     (clean : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (protoOld : inc.proto = [])
@@ -617,18 +615,18 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     LastRecords deviceMtu (runsLaw laws)
       { accepted with incarnation.send_cold.ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted ts_off }
       (init ++ [inc']) := by
-  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } accepted mss ws
-    sack_perm sg ends eff listens run).1
+    sack_perm sg ends eff deviceMtu listens run).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
+  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } accepted mss ws
-    sack_perm sg ends eff listens run
+    sack_perm sg ends eff deviceMtu listens run
   have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
     rw [challenge]
     simp [conn.ChallengeLimit.DEFAULT_eq]
@@ -656,10 +654,10 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
       ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }))
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := eff } mss ws sack_perm sg ends eff = ok row')
+      { row with now := eff } mss ws sack_perm sg ends eff deviceMtu = ok row')
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (hproto0 : inc.proto = [])
@@ -667,11 +665,11 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hproto' : inc'.proto = [.received rx]) :
     RecordsInv deviceMtu laws s' cs' := by
   obtain ⟨actual, ⟨hrun, _, hgen, -⟩, -, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff
+      (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   have hid : slotRecordId at_
       ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } : conn.Conn Bf Rn) =
