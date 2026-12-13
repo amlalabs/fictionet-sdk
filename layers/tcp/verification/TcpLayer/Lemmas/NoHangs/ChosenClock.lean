@@ -1,9 +1,9 @@
-import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.LayerDeferred
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.TakeOwed
 
@@ -18,7 +18,6 @@ keeps it), so they leave the clock at `max clock now` (`now` read by
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines
-open TcpLayerTopInv
 open TcpLayerStepClock (stepped effNow effNow_val stepped_clock)
 
 set_option autoImplicit false
@@ -39,11 +38,9 @@ theorem take_owed_clock {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
   obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
   split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl⟩ := h; rfl)
 
-/-- `unsent` leaves the clock at `max clock now`. -/
-theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : Nr}
-    (e : (tcpTakes mem).LayerInst.unsent s now f = ok s') :
+private theorem unsent_chosen_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    (e' : Tcp.unsent_chosen mem s now = ok s') :
     s'.clock.val = max (callTime now) s.clock.val := by
-  have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
   rw [TcpEffect.Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
   rw [← effNow_val, ← stepped_clock]
   generalize stepped s now = s1 at e'
@@ -63,9 +60,42 @@ theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : Nr}
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e' <;> (rw [ok.injEq] at e'; subst e'; rfl)
 
+private theorem too_large_chosen_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    {limit : icmp.Limit} (run : Tcp.too_large_chosen mem s now limit = ok s') :
+    s'.clock.val = max (callTime now) s.clock.val := by
+  rw [TcpEffect.Tcp.too_large_chosen_eq] at run
+  cases prepared : s.prepared with
+  | Nothing | Reset =>
+    rw [prepared] at run
+    exact unsent_chosen_clock mem run
+  | Row row =>
+    rw [prepared] at run
+    obtain ⟨⟨entry, restore⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    cases entry with
+    | none =>
+      exact unsent_chosen_clock mem (s := {s with rows := restore none, prepared := .Row row}) run
+    | some conn =>
+      obtain ⟨limited, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      split at run
+      · let before : Tcp M Bf Rn Rw Ow := { s with rows := restore (some limited), prepared := .Nothing }
+        have steppedOk : ok (stepped before now) = ok s' := by
+          simpa only [TcpLayerStepClock.step_clock_eq, bind_ok, Aeneas.Std.uncurry_apply_pair, before] using run
+        rw [← Library.ok_inj steppedOk, stepped_clock, effNow_val]
+      · exact unsent_chosen_clock mem (s := {s with rows := restore (some limited), prepared := .Row row}) run
+
+/-- `unsent` leaves the clock at `max clock now`, including when it
+reduces the chosen row's segment size. -/
+theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_interface_datagrams.SendRefusal}
+    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f = ok s') :
+    s'.clock.val = max (callTime now) s.clock.val := by
+  have run := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
+  cases f with
+  | Arguments | NoRoute | LocalNetwork => exact unsent_chosen_clock mem run
+  | TooLarge limit => exact too_large_chosen_clock mem (limit := .Segment limit) run
+
 /-- `deferred` leaves the clock at `max clock now`. -/
 theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    (e : (tcpTakes mem).LayerInst.deferred s now = ok s') :
+    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok s') :
     s'.clock.val = max (callTime now) s.clock.val := by
   have e' := (TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans e
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
@@ -93,8 +123,5 @@ theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e' <;> (rw [ok.injEq] at e'; subst e'; rfl)
 
-#print axioms take_owed_clock
-#print axioms unsent_clock
-#print axioms deferred_clock
 
 end TcpLayerNoHangs

@@ -114,7 +114,7 @@ theorem Tcp.takes_arrive_zero_eq
       | .ProbeDue _ _ => do
         let (_, next) ← Tcp.step_clock mem self now
         ok (.Done, next)) := by
-  rw [Tcp.takes_arrive_eq, Tcp.arrive_slow_eq, zero]
+  rw [Tcp.takes_arrive_eq, zero, Tcp.arrive_slow_eq]
   cases below with
   | ProbeDue _ _ => rfl
   | Upward up =>

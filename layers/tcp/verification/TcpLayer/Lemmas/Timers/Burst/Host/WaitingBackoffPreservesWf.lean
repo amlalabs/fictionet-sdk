@@ -1,3 +1,4 @@
+import TcpLayer.Effect.SendStore.Icmp.LimitSegment
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -800,20 +801,21 @@ end HostBurst
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- A too-large refusal checks the selected row against the path MTU `pmtu`.
+/-- A too-large refusal checks the selected row against the supplied segment or path limit.
 A smaller MSS leaves that row ready for another preparation, with the clock
 stepped to `now`. -/
 theorem too_large_chosen_row_readback
     {mem : memory.Memory M Bf Rn Rw Ow} {s after : Tcp M Bf Rn Rw Ow}
-    {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
+    {now : U64} {limit : icmp.Limit} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (selected : s.prepared = .Row i)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
-    (run : Tcp.too_large_chosen mem s now pmtu = ok after) :
+    (run : Tcp.too_large_chosen mem s now limit = ok after) :
     ∃ checked,
-      icmp.Conn.path_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      icmp.Conn.limit_segment mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row pmtu 0#u16 0#u16 = ok checked ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row limit 0#u16 0#u16 = ok checked ∧
+      checked.send_buffer.storage = row.send_buffer.storage ∧
       (if checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss then do
         let (_, stepped) ← Tcp.step_clock mem { s with rows := back (some checked), prepared := .Nothing } now
         ok stepped
@@ -821,8 +823,8 @@ theorem too_large_chosen_row_readback
   simp only [TcpEffect.Tcp.too_large_chosen_eq] at run
   rw [selected] at run
   simp only [read, bind_ok, uncurry_apply_pair] at run
-  obtain ⟨checked, mtu, run⟩ := bind_ok_inv run
-  refine ⟨checked, mtu, ?_⟩
+  obtain ⟨checked, mtu, run⟩ := Library.bind_ok_inv run
+  refine ⟨checked, mtu, TcpSendStore.limit_segment_storage mtu, ?_⟩
   simpa only [selected] using run
 
 /-- The existing canonical established guard forces the matched native
@@ -851,5 +853,4 @@ theorem established_row_una_gt_iss
   have synced := (matching.snd_sync four emitted).2.2.2.1
   exact of_decide_eq_true (synced.symm.trans acknowledged)
 
-#print axioms established_row_una_gt_iss
 end TcpLayerTopTimersBurstHost
