@@ -21,7 +21,7 @@ namespace TcpLayerCookieCompose
 
 /-- **The seated cookie step**, from the event rules of the open's protocol log. -/
 theorem cookieSeatStep_of_valid {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} (valid : SeatValidHyp) :
-    TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
+    TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu :=
   cookieSeatStep_of_records_valid TcpLayerCookieRecords.seatRecordsHyp
     TcpLayerCookieRecords.seatRetryHyp valid
 
