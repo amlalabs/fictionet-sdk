@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 /-!
 # The seated row's match: the agreement and the handshake segments
@@ -169,6 +170,11 @@ theorem seat_receive_mss_ok (h : SEAT) :
   intro _
   show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network deviceMtu
   rw [h.acc.facts.ends_eq]; exact h.acc.receiveMss
+
+/-- A cookie connection opens its congestion state with its send MSS (`Congestion::opened`). -/
+theorem seat_smss_le_send_mss (h : SEAT) :
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .smss_le_send_mss :=
+  TcpLayerTopFrame.smss_le_send_mss_of_eq (by exact h.acc.congestionMss)
 
 /-- A cookie connection agrees no Timestamps, and its send MSS is at most the device MSS. -/
 theorem seat_device_mss_sync (h : SEAT) :

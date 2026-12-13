@@ -120,6 +120,7 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case owed_sync => exact seat_owed_sync h
   case receive_mss_ok => exact seat_receive_mss_ok h
   case device_mss_sync => exact seat_device_mss_sync h
+  case smss_le_send_mss => exact seat_smss_le_send_mss h
   case path_room => exact seat_path_room h
   case syn_unacked_no_text => exact off _ (by rw [h.state]; rfl)
   case syn_ack_peer_sync => exact seat_syn_ack_peer_sync h

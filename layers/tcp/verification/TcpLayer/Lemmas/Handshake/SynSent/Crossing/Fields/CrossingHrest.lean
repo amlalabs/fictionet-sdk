@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,6 +281,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
     (hsendPos : row'.agreed.send_mss ≠ 0#u64)
+    (hcmss : row'.congestion.mss = row'.agreed.send_mss)
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
     (htsok : a'.tsOk = (match row'.agreed.stamps with | .On => true | .Off => false))
@@ -320,7 +322,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -351,6 +353,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_owed_sync hnp hact hph0 howed0 hackf hnext
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_receive_mss_ok hmss
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_device_mss_sync hsm hsendPos
+  · exact TcpLayerTopFrame.smss_le_send_mss_of_eq hcmss
   · exact crossing_syn_ack_peer_sync hnp hsyn hact (by rw [hrnext, ofNat_succ, hirs])
   · exact crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive

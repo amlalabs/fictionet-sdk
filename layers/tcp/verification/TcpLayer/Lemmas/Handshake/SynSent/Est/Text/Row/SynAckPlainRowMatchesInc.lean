@@ -35,6 +35,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Row.SynAckUnackedRxLe
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckCongestionMss
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -224,7 +226,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -263,6 +265,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
   · exact fr _ (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read
@@ -481,7 +484,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -519,6 +522,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
   · exact fr _ (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read

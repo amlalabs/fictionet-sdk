@@ -139,7 +139,7 @@ theorem crossingNeeds_eq :
         .syn_recv_reopen_log, .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync,
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
-        .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync,
+        .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,
         .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,

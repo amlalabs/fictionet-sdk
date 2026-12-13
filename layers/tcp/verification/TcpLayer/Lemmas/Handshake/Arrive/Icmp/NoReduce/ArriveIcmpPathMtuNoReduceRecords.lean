@@ -60,6 +60,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.PathMtu.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -535,6 +537,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       exact hrm.receive_mss_ok
     case device_mss_sync =>
       exact TcpLayerTopFrame.device_mss_sync_frame hrm.device_mss_sync id hsm rfl rfl
+    case smss_le_send_mss =>
+      intro _
+      rw [← hred_eq]
+      exact TcpLayerTopHandshakeIcmpSpecs.path_mtu_smss_le_send_mss _ _ _ _ hpmtu_run
+        (hrm.smss_le_send_mss hft)
     case ecn_setup_syn_ack =>
       change TcpLayerTopFrame.Fld.holds deviceMtu _ _ _ _ row' inc' .ecn_setup_syn_ack
       exact fun hft0 hecn huna => by rw [hinc'_proto]; exact hrm.ecn_setup_syn_ack hft0 hecn huna

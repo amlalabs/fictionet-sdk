@@ -811,13 +811,15 @@ theorem crossingRowOk_of
   have hRetrans := TcpLayerTopHandshakeSynSentCrossingSync.crossing_retrans_sync (l' := l ++ es)
     (a' := a') (x := x) (m := m) matched state hs noProc hact hackf hinit una maxEq unaAfter hretrans.1
     hretrans.2.1 hretrans.2.2 hidle houts probeFar
-  have repair := (crossing_congestion_opened
+  have opened := crossing_congestion_opened
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { row with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
-    positive shiftBound after harr).2.2.2.2.1
+    positive shiftBound after harr
+  have repair := opened.2.2.2.2.1
   have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong)
+    (hcmss := opened.1)
     (hsendPos := crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

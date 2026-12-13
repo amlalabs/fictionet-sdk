@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -901,6 +902,9 @@ theorem close_sync_transition
       exact fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
     case device_mss_sync =>
       exact TcpLayerTopFrame.device_mss_sync_kept hm.device_mss_sync (fun _ => hft_r)
+        (by rw [hr1_eq']) (by rw [hr1_eq'])
+    case smss_le_send_mss =>
+      exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft_r)
         (by rw [hr1_eq']) (by rw [hr1_eq'])
     case syn_unacked_no_text =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_unacked_no_text

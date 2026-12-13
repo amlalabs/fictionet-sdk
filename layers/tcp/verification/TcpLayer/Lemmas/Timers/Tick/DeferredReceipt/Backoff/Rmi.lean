@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: RowMatchesInc after a deferred backoff -/
 
@@ -137,6 +138,9 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame waitingBackoffKept hkept ?_
   frame_rest
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft) hwf.agreed
+      (by rw [hwf.congestion] <;> rfl)
   case listen_sync => exact listen_sync_backoff hft hwf.state
   case syn_recv_listen_carried =>
     simp only [Fld.holds, hwf.state, hwf.opened, hwf.bound, hwf.ends,

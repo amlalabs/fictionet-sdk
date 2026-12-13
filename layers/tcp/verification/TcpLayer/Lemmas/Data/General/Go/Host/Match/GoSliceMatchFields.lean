@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -365,6 +366,17 @@ theorem go_slice_match_fields
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
         t_fin_eq finalSettings owner finalRepair finalProbeAt finalInvalidAckAt finalListenerPort) goSliceKept hlog htouched
+  by_cases hsmss : f = .smss_le_send_mss
+  · subst f
+    -- the steps before the text keep the SMSS (`StageKeep.mss`), and the text and the tail
+    -- keep the congestion state
+    have finalMss : c'.congestion.mss = c.congestion.mss := by
+      rw [rowEq]
+      change text.congestion.mss = c.congestion.mss
+      rw [shape]
+      exact stage.mss
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hmatch0.smss_le_send_mss (fun _ => hft)
+      t_agr finalMss
   by_cases hr : f = .no_owed_rst
   · subst f
     change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
@@ -853,7 +865,7 @@ theorem go_slice_match_fields
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro hsmss).elim
 
 #print axioms go_slice_match_fields
 

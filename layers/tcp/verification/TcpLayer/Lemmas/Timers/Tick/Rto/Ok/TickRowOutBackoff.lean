@@ -66,6 +66,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -294,6 +295,9 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   refine ⟨validAfter, resentAfter, ?_, estimate_containment_backoff clk nativeEstimate outstandingInLog⟩
   refine rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_
   frame_rest
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hrm.smss_le_send_mss (fun _ => four)
+      (unchanged .agreed (by decide)) congestionAfter.1
   case tw_retransmit_clear =>
     intro timeWait
     rw [unchanged .state (by decide)] at timeWait

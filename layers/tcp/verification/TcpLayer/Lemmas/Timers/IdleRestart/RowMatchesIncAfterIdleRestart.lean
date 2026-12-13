@@ -48,6 +48,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -462,6 +463,9 @@ theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} 
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
   frame_rest
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hrm.smss_le_send_mss (fun _ => four)
+      (unchanged .agreed (by decide)) hframe.mss
   case ack_owed_read =>
     exact ackOwedRead_of_kept hrm bounds (unchanged .state (by decide)) (unchanged .ackOwed (by decide))
       (kept _ (by decide)) (kept _ (by decide)) (by simp [entries, AckSend, eIdle])

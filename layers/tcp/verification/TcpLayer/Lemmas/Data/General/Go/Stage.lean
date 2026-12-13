@@ -104,7 +104,7 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
   c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧
   c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
-  c'.congestion.repair = c.congestion.repair
+  c'.congestion.repair = c.congestion.repair ∧ c'.congestion.mss = c.congestion.mss
 
 theorem StageKeep.recv_buffer {c c' : conn.Conn B E} (keep : StageKeep c c') :
     c'.recv_buffer = c.recv_buffer := by
@@ -114,8 +114,14 @@ theorem StageKeep.recv_buffer {c c' : conn.Conn B E} (keep : StageKeep c c') :
 
 theorem StageKeep.repair {c c' : conn.Conn B E} (keep : StageKeep c c') :
     c'.congestion.repair = c.congestion.repair := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair⟩ := keep
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair, _⟩ := keep
   exact repair
+
+/-- The steps before the text keep the SMSS. -/
+theorem StageKeep.mss {c c' : conn.Conn B E} (keep : StageKeep c c') :
+    c'.congestion.mss = c.congestion.mss := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, mss⟩ := keep
+  exact mss
 
 /-- User settings read by the row's settings invariant. -/
 def receiveSettings {B E : Type} (row : conn.Conn B E) :=
@@ -152,6 +158,12 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hflight
+  have ackMss := (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec iR iM eR eM
+    lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
+    (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+    env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+    (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+    env.cong env.rtt_valid env.rtt_bounded hflight hgo).2.2
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
@@ -208,7 +220,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
     refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
       a16, by rw [hc3eq]; exact storage.1, by rw [hc3eq]; exact storage.2, by rw [a2],
-      by rw [hc3eq]; exact repair⟩,
+      by rw [hc3eq]; exact repair, by rw [hc3eq]; exact ackMss⟩,
       by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
       by rw [hc3eq], by rw [hc3eq]⟩
     rw [hc3eq]
@@ -243,10 +255,10 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
-    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, repair⟩,
-      hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
+    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, repair,
+      mssKept⟩, hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
     exact ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12, a13, a14,
-      a15, a16, a17, a18, a19, a20, repair⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
+      a15, a16, a17, a18, a19, a20, repair, mssKept⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn

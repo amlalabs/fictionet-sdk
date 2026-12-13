@@ -47,6 +47,8 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStampsMtu
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -818,6 +820,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     cases decoded.options.mss <;> intro _ h2
     · cases net <;> (simp only [net', netSwap, netOf, defaultSendMss, swapNet, TcpProtoSpec.Network.version] at h2 ⊢; cases hst : row'.agreed.stamps <;> simp only [hst] at h2 ⊢ <;> omega)
     · exact h2
+  case smss_le_send_mss =>
+    obtain ⟨-, -, -, -, -, -, ⟨cmss, -⟩, -⟩ :=
+      accept_syn_with_mtu_estimator_spec _ _ _ _ (bufLaw laws) _ _ _ _ _ _ _ _ _ hlis hacc
+    exact TcpLayerTopFrame.smss_le_send_mss_of_eq cmss
   case invalid_ack_sync =>
     intro _ rb k
     rw [hproto', TcpLayerTopInv.invalidAckAt_singleton_received _ _ _]

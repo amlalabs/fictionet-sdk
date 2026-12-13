@@ -44,6 +44,14 @@ theorem smss_le_send_mss_kept (h : Fld.smss_le_send_mss.holds deviceMtu lwB lwE 
     Fld.smss_le_send_mss.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
   smss_le_send_mss_frame h (by rw [state]; exact id) (by rw [congestion]) (by rw [agreed])
 
+/-- `smss_le_send_mss` after a step that makes a row live only where it was live and keeps
+its agreement and its SMSS. -/
+theorem smss_le_send_mss_of_mss (h : Fld.smss_le_send_mss.holds deviceMtu lwB lwE l nm row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (agreed : row'.agreed = row.agreed) (mss : row'.congestion.mss = row.congestion.mss) :
+    Fld.smss_le_send_mss.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
+  smss_le_send_mss_frame h four (by rw [mss]) (by rw [agreed])
+
 /-- `smss_le_send_mss` of a row whose SMSS equals its send MSS. -/
 theorem smss_le_send_mss_of_eq (same : row'.congestion.mss = row'.agreed.send_mss) :
     Fld.smss_le_send_mss.holds deviceMtu lwB' lwE' l' nm' row' inc' :=

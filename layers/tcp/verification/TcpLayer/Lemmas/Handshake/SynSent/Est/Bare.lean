@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Step
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckCongestionMss
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the match of the bare row
 
@@ -188,7 +190,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact hten _ (by simp [synAckTen])
   · exact synAck_phase_eq hst' hest
@@ -220,6 +222,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
       (synAck_send_arm h good hsent hmax1 hres0 hnext0)
   · exact synAck_receive_mss_ok h (hm.receive_mss_ok hft)
   · exact synAck_device_mss_sync h (hm.receive_mss_ok hft)
+  · exact TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h)
   · exact hten _ (by simp [synAckTen])
   · exact synAck_ack_allowance_sync
       (by show row.incarnation.recv.unacknowledged = 0#u8; rw [hrecv]; exact hunack)

@@ -77,6 +77,7 @@ import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -794,6 +795,8 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case owed_sync => exact named.owed_sync
   case receive_mss_ok => exact lf.receive_mss_ok
   case device_mss_sync => exact lf.device_mss_sync
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft) k.agreed k.mss
   case path_room => exact lf.path_room
   case syn_unacked_no_text => exact lf.syn_unacked_no_text
   case early_fin_below_edge => exact lf.early_fin_below_edge

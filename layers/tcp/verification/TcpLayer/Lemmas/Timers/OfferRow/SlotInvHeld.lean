@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,6 +159,8 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
           simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer])
     ?_
   intro f hf; cases f <;> first | exact absurd hf (by decide) | clear hf
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => four) rfl rfl
   case sent_le_now =>
     intro t ht
     exact (hm.sent_le_now t (hNow.trans ht)).trans (hm.sent_le_now eff.val hNow).symm

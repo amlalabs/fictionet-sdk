@@ -62,6 +62,8 @@ import TcpLayer.Lemmas.Frame.Outer.UserConnOpenActive
 import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFlight
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.CongestionMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -502,6 +504,9 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       exact TcpLayerTopFrame.device_mss_sync_of_off
         (fun _ => by rw [hr'_ends]; exact TcpLayerTopHandshakeOpenMtu.open_active_mtu_send_mss_le hoa)
         (fun _ => hr'_stamps_off)
+    case smss_le_send_mss =>
+      exact TcpLayerTopFrame.smss_le_send_mss_of_eq
+        (TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa)
     case path_room =>
       exact fun _ he => by rw [hinc_proto] at he; cases he
     case ecn_setup_syn_ack =>

@@ -98,6 +98,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Retry
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -186,6 +187,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
     (hsendPos : row'.agreed.send_mss ≠ 0#u64)
+    (hcmss : row'.congestion.mss = row'.agreed.send_mss)
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
     (htsok : a'.tsOk = (match row'.agreed.stamps with | .On => true | .Off => false))
@@ -235,7 +237,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -329,6 +331,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       exact Or.inr (Or.inr ⟨rfl, hnext⟩)
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_receive_mss_ok hmss
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_device_mss_sync hsm hsendPos
+  · exact TcpLayerTopFrame.smss_le_send_mss_of_eq hcmss
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_ack_peer_sync hnp hsyn hact
       (by rw [hrnext, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ, hirs])
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ecn_setup_syn_ack hnp hinit hact hecn
@@ -1031,12 +1034,13 @@ theorem arrive_synSent_unsent_crossing_taken
     rw [hpE] at hcl
     simp only [bne_self_eq_false, Bool.and_false, Bool.or_false, Bool.and_eq_true] at hcl
     exact hcl.1
-  have repair := (TcpLayerTopHandshakeSynSentCrossingCompose.crossing_congestion_opened
+  have opened := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_congestion_opened
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowSeat with now := nativeClock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
-    roomSeat positive shiftBound after arrival).2.2.2.2.1
+    roomSeat positive shiftBound after arrival
+  have repair := opened.2.2.2.2.1
   have hstampsX : (match after.agreed.stamps with | .On => true | .Off => false) =
       (tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened &&
         !x.seg.tsValues.isEmpty) := by
@@ -1066,7 +1070,7 @@ theorem arrive_synSent_unsent_crossing_taken
     show (match after.incarnation.agreed.stamps with | .On => true | .Off => false) = _
     rw [h', ← tsOfferSeat, ← hsome]
     cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;> rfl
-  have hrest := crossing_hrest_unsent (hnoCong := hnoCong)
+  have hrest := crossing_hrest_unsent (hnoCong := hnoCong) (hcmss := opened.1)
     (hsendPos := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
