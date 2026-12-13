@@ -181,7 +181,10 @@ theorem tcp_no_hangs
         fictionet_interface_datagrams.SendRefusal.Arguments ceil.1 ceil.2
       rw [same] at d
       obtain ⟨es, rel₁⟩ := next rel e
-      exact ⟨unsent_work_lt now rel e rel₁ d, unsent_silent_lt now early rel e rel₁ d⟩
+      refine ⟨unsent_work_lt now rel e rel₁ d, ?_⟩
+      rcases unsent_silent_lt now early rel e rel₁ d with lt | ⟨⟨_, large⟩, _⟩
+      · exact lt
+      · cases large
     · have below : s₁'.prepared = .Reset → (effNow s₁' now).val < seq.FAR.val - 1 :=
         fun hr => by
           by_contra hn
@@ -205,8 +208,13 @@ theorem tcp_no_hangs
       | taken e => exact (pull_not_taken ⟨l, h, rel⟩ e).elim
       | unsent e u =>
         obtain ⟨es, rel₁⟩ := next rel e
-        have := unsent_silent_lt now early rel e rel₁ u
-        omega
+        rcases unsent_silent_lt now early rel e rel₁ u with lt | _
+        · omega
+        · -- NOT PROVED: a size refusal that lowers a row's send MSS drops the prepared
+          -- segment and keeps `nhSilent` (native run `no_hangs_below_too_large`), so
+          -- `nhSilent` does not bound such silent moves; the measure does not count
+          -- the send MSS a row can still lose.
+          sorry
       | deferred e d =>
         have := (defMove early rel e d).2
         omega

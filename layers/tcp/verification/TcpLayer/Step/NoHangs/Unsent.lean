@@ -56,9 +56,13 @@ theorem unsent_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hunsent : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
-    nhSilent mem now s' < nhSilent mem now s :=
-  Nat.lt_of_lt_of_le (unsent_move_silent_lt now early rel hprep nextRel hunsent)
-    (prepare_silent_le now early rel hprep)
+    nhSilent mem now s' < nhSilent mem now s ∨
+      ((∃ limit, f = .TooLarge limit) ∧ ∃ at_ old row, s₁.prepared = .Row at_ ∧
+        SlotSome mem s₁ at_ old ∧ SlotSome mem s' at_ row ∧
+        row.incarnation.agreed.send_mss < old.incarnation.agreed.send_mss) := by
+  rcases unsent_move_silent_lt now early rel hprep nextRel hunsent with lt | lowered
+  · exact Or.inl (Nat.lt_of_lt_of_le lt (prepare_silent_le now early rel hprep))
+  · exact Or.inr lowered
 
 #print axioms unsent_work_lt
 #print axioms unsent_silent_lt
