@@ -145,7 +145,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
     {built : output.Built} {len : Usize} {end1 : U64} {x : Tx} {m : SendMore}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
-    (four : HasFourTuple row.state) (recovery : RowRecovery row inc) (reads : RowReads row inc)
+    (four : HasFourTuple row.state) (recovery : RowRecovery row inc) (reads : RowReads deviceMtu row inc)
     (sack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

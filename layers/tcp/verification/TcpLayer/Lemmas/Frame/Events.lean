@@ -246,7 +246,7 @@ theorem settings_snoc_rxQuiet {a : Agreed} {p : List Event} {x : Rx} (hx : RxQui
 /-- An arrival of `RxQuiet` keeps every group in `rxKept`. -/
 theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Rx}
     {m : RecvMore} (hx : RxQuiet inc.agreed inc.proto x) :
-    ∀ o ∈ rxKept, o.Kept nm l inc l' [.entry (.received x m)] := by
+    ∀ o ∈ rxKept, o.Kept deviceMtu nm l inc l' [.entry (.received x m)] := by
   have hne := hx.ne_process
   have hp : (Inc.appendOwn inc [.entry (.received x m)]).proto = inc.proto ++ [.received x] := by
     show proj (entries (Inc.appendOwn inc [.entry (.received x m)]).log) = _
@@ -432,7 +432,7 @@ def txKept : List Obs :=
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
     {m : SendMore} (hx : TxQuiet inc.agreed inc.proto x) :
-    ∀ o ∈ txKept, o.Kept nm l inc l' [.entry (.sent x m)] := by
+    ∀ o ∈ txKept, o.Kept deviceMtu nm l inc l' [.entry (.sent x m)] := by
   have hq := hx.quiet
   have hp : (Inc.appendOwn inc [.entry (.sent x m)]).proto = inc.proto ++ [.sent x] := by
     show proj (entries (Inc.appendOwn inc [.entry (.sent x m)]).log) = _
@@ -566,7 +566,7 @@ theorem awaitsAt_append_nonOpen {nm n : Nat} {L L2 : List (HostEv Msg)}
 keep the record names and `nm`'s awaited bound. -/
 theorem hostQuiet_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (hq : ∀ h0 ∈ toHostLog evs, NonOpenOf nm h0) :
-    ∀ o ∈ [Obs.names, Obs.awaits], o.Kept nm l inc (l ++ evs) sfx := by
+    ∀ o ∈ [Obs.names, Obs.awaits], o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro o ho
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho
   rcases ho with rfl | rfl
@@ -587,7 +587,7 @@ theorem rxTx_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : R
     (htx : TxQuiet inc.agreed (inc.proto ++ [.received x]) tx)
     (hq : ∀ h0 ∈ toHostLog evs, NonOpenOf nm h0) :
     ∀ o ∈ Obs.names :: Obs.awaits :: rxKept,
-      o.Kept nm l inc (l ++ evs) [.entry (.received x mx), .entry (.sent tx mt)] := by
+      o.Kept deviceMtu nm l inc (l ++ evs) [.entry (.received x mx), .entry (.sent tx mt)] := by
   have hp : (Inc.appendOwn inc [.entry (.received x mx)]).proto = inc.proto ++ [.received x] := by
     show proj (entries (Inc.appendOwn inc [.entry (.received x mx)]).log) = _
     rw [appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]

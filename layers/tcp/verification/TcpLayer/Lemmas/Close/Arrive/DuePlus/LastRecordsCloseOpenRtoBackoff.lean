@@ -356,7 +356,7 @@ theorem rowRecords_close_open_rto_backoff
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong))
         (TcpLayerTopRowRecovery.R1Row.tick_rto hinv matched old.1 hbr hrun retry)
   -- 2. `RowReads row1 afterInc`
-  have hReads1 : RowReads row1 afterInc := by
+  have hReads1 : RowReads deviceMtu row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
     have hecn_eq : row1.agreed.ecn = row.agreed.ecn := congrArg (·.ecn) hag
     have hfin_eq : row1.recv.fin = row.recv.fin := keptParts .recvFin (by decide)
@@ -369,7 +369,7 @@ theorem rowRecords_close_open_rto_backoff
     case first_syn_ack =>
       -- the RTO keeps the state, the send sequence and `first_syn_ack`, and logs at most a
       -- congestion reduction: no arrival and no segment of ours
-      have hlog : ∀ o ∈ TcpLayerTopRowReads.RObs.protoGroups, o.Kept inc afterInc := by
+      have hlog : ∀ o ∈ TcpLayerTopRowReads.RObs.protoGroups, o.Kept deviceMtu inc afterInc := by
         have hp := hlogEq
         cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
         · rw [cw] at hp

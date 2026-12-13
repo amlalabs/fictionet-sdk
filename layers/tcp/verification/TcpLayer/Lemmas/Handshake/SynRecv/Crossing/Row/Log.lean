@@ -196,7 +196,7 @@ variable {nm : Nat} {l : List (CallsEv Msg)} {inc : Inc Msg} {a' : Agreed} {x : 
   {rs : ReceiveState}
 
 theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
-    ∀ o ∈ crossingKept, o.KeptTo nm l inc (l ++ [procEv nm inc.pair x m])
+    ∀ o ∈ crossingKept, o.KeptTo deviceMtu nm l inc (l ++ [procEv nm inc.pair x m])
       (crossingInc inc a' x m) := by
   have hne := F.ne
   have hnp := F.nonProc

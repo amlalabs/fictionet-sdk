@@ -283,7 +283,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (old : RowReads row inc)
+    (old : RowReads deviceMtu row inc)
     (htw : row.state = .TimeWait)
     (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hnow_le : row.now.val ≤ now1.val)
@@ -296,7 +296,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val))
     (huna_max : row.send.una = row.send.max)
     (notTimeout : row.congestion.recovery ≠ .Timeout) :
-    RowReads c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
+    RowReads deviceMtu c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))
   have hag : inc'.agreed = inc.agreed := rfl
   have hent : entries inc'.log = entries inc.log ++ [.received x m] := by

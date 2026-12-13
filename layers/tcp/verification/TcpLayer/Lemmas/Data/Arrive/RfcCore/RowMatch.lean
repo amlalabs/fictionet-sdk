@@ -132,7 +132,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     simp only [ev, toHostLog, List.mem_singleton] at hh0
     exact ⟨_, hh0, rfl⟩
   let keptL : List Obs := Obs.names :: Obs.awaits :: TcpLayerTopFrame.rxKept
-  have hlog : ∀ o ∈ keptL, o.Kept nm l inc (l ++ [ev]) [.entry (.received x m)] := by
+  have hlog : ∀ o ∈ keptL, o.Kept deviceMtu nm l inc (l ++ [ev]) [.entry (.received x m)] := by
     intro o ho
     rcases List.mem_cons.mp ho with rfl | ho
     · exact TcpLayerTopFrame.hostQuiet_kept hev _ (by simp)

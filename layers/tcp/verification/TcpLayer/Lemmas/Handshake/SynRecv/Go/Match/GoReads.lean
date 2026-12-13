@@ -32,7 +32,7 @@ structure SynRecvGoReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) 
 
 /-- The row reads give the clauses the SYN-RECEIVED go lemmas read. -/
 theorem RowReads.goReads {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowReads row inc) : SynRecvGoReads row inc :=
+    (h : RowReads deviceMtu row inc) : SynRecvGoReads row inc :=
   ⟨h.ka_off_probes, h.probe_sync, h.synrecv_max, h.first_syn_ack⟩
 
 end TcpLayerTopRowReads

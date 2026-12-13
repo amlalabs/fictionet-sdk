@@ -336,7 +336,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           simpa using owed)
     case iw_count => exact TcpLayerTopRowIwCount.IwCount.of_not_est hest2
     case lt_credit => exact TcpLayerTopRowIwCount.LtCredit.of_not_est hest2
-  have hreads2 : RowReads { row with now := eff, owes := ow } inc2 := by
+  have hreads2 : RowReads deviceMtu { row with now := eff, owes := ow } inc2 := by
     refine TcpLayerTopRowReads.RowReads.frame hrec1.2.1 ([])
       (by parts_same)
       []

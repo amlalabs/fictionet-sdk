@@ -1293,7 +1293,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
         .live, .streams, .rto, .calls, .released, .awaits, .listenCarried, .alive, .stall, .probeLatch, .newest]
     have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
-        observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
+        observer.KeptTo deviceMtu (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) next := by
       simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with

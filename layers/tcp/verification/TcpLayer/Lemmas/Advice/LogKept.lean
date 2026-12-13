@@ -151,7 +151,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
     (started : phase inc.agreed inc.proto ≠ .start)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    ∀ o ∈ adviceKept, o.Kept nm l inc (l ++ [.negativeAdvice nm pair t])
+    ∀ o ∈ adviceKept, o.Kept deviceMtu nm l inc (l ++ [.negativeAdvice nm pair t])
       [Ev.entry (.negativeAdvice t)] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.negativeAdvice t)]).log =
       entries inc.log ++ [.negativeAdvice t] := by

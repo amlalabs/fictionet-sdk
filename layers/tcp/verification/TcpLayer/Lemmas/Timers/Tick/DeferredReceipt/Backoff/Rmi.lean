@@ -126,7 +126,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
   have hentriesB : entriesB = rtoBackoffEntries now.val none false na rep := rfl
   let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
   have hkept : ∀ o ∈ waitingBackoffKept,
-      o.Kept nm l inc (l ++ entriesB.map (closeEv nm inc.pair)) (entriesB.map Ev.entry) := by
+      o.Kept deviceMtu nm l inc (l ++ entriesB.map (closeEv nm inc.pair)) (entriesB.map Ev.entry) := by
     rw [hentriesB]
     exact waiting_backoff_log_kept nm l inc now.val none false na rep (by
       have h := hno'

@@ -303,7 +303,7 @@ theorem tos_and3_mod4 (x : U8) (h : (x &&& 3#u8) = 0#u8) : x.val % 4 = 0 := by
 
 theorem emit_cwnd_floor
     (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (old : RowReads row inc) : TcpLayerTopRowReads.CwndFloor row' := by
+    (old : RowReads deviceMtu row inc) : TcpLayerTopRowReads.CwndFloor row' := by
   -- a repeated SYN,ACK caps the window at one SMSS, which keeps a floor of one SMSS
   have mssEq : row'.congestion.mss = row.congestion.mss := C.hpost.mss_eq
   have ssEq : row'.congestion.ssthresh = row.congestion.ssthresh := C.hpost.ssthresh_eq

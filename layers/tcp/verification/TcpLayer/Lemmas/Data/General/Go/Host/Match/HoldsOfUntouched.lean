@@ -92,7 +92,7 @@ theorem holds_of_untouched {Bf Rn : Type}
     {sfx : List (Ev Msg)} (f : Fld)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' sfx)
     (ht : f.Touched changed kept = false) :
     f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) :=
   f.row_frame (fun p hp => hrow p (Fld.untouched_row ht p hp))

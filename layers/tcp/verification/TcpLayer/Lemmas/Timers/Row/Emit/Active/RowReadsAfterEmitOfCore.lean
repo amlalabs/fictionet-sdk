@@ -1275,7 +1275,7 @@ wiring landed `TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent` and
 theorem rowReads_after_emit_of_core {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {pl : output.Plan} {tx : Tx}
     {more : SendMore} {end1 : U64}
-    (hrr0 : RowReads row inc)
+    (hrr0 : RowReads deviceMtu row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hiss_le_max : row.send.iss.val ≤ row.send.max.val)
@@ -1387,7 +1387,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         conn.FirstSynAck.Gone
       else row.send_cold.first_syn_ack)
     (hack_bit : tx.seg.header.flags.ack = pl.flags.val.testBit 4) :
-    RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+    RowReads deviceMtu row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
   have hent2 : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log = entries inc.log ++ [.sent tx more] := by

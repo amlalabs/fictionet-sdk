@@ -537,8 +537,8 @@ theorem recordsInv_after_unsent {occ : Bool}
     (hcm : after.congestion.mss = row.congestion.mss)
     (hrec_new : RowRecovery row inc →
       RowRecovery after (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hrd_new : RowReads row inc →
-      RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hrd_new : RowReads deviceMtu row inc →
+      RowReads deviceMtu after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hmax : row.send.max.val ≤ after.send.max.val)
     (hfirst : after.resend = .First →
       row.resend = .First ∧ after.send_cold.rxt = row.send_cold.rxt ∧

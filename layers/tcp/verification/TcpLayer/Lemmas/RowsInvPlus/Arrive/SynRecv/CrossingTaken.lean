@@ -164,7 +164,7 @@ theorem rowReads_crossing
     {lwB : PoolProofs.Lawful bR bM}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
     {eff : U64} {k : Took}
-    (old : RowReads row inc) (RF : RowFacts lwB row x eff k)
+    (old : RowReads deviceMtu row inc) (RF : RowFacts lwB row x eff k)
     (hsame : Same inc.agreed a' inc.proto)
     (hne : x.d.action ≠ .process) (hreply : x.d.action = .replyAck)
     (hc : crossingSynAck inc.proto x = true)
@@ -174,7 +174,7 @@ theorem rowReads_crossing
         ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
             (entries inc.log ++ [.received x m]) k.ch.window_ms.val)) :
-    RowReads (finalRow row eff k) (crossingInc inc a' x m) := by
+    RowReads deviceMtu (finalRow row eff k) (crossingInc inc a' x m) := by
   have hsr : row.state = .SynReceived := RF.state
   have hle : row.now.val ≤ eff.val := RF.now
   have hsent : row.send.iss.val < row.send.max.val := RF.sent

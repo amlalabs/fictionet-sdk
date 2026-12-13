@@ -564,7 +564,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         m_res
         (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [m_sc]; simp)
         (congrArg (·.repair) m_cong)
-    have hRd_after : RowReads marked inc2 := by
+    have hRd_after : RowReads deviceMtu marked inc2 := by
       refine TcpLayerTopRowReads.RowReads.frame hRec0.2.1
         ([.retransState, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
         (by

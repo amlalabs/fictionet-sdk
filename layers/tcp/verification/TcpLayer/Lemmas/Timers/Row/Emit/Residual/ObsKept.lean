@@ -291,7 +291,7 @@ theorem emit_obs_kept_all
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair tx.t tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
-    ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
+    ∀ o ∈ emitAllKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro nm evs sfx o ho
   have hbase := emit_obs_kept_base nm l inc tx.t tx more
   have hproto : (Inc.appendOwn inc sfx).proto = inc.proto ++ [.sent tx] := by

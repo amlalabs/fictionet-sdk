@@ -340,7 +340,7 @@ theorem go_slice_match_fields
   -- the frame (`rowMatchesInc_frame`'s per-field step): a field that reads only the parts the
   -- run keeps and the record names or bytes sent is carried from the old match
   cases htouched : f.Touched goSliceChanged goSliceKept
-  · have hlog : ∀ o ∈ goSliceKept, o.Kept (slotRecordId at_ c) l inc l'
+  · have hlog : ∀ o ∈ goSliceKept, o.Kept deviceMtu (slotRecordId at_ c) l inc l'
         ([Entry.received x m].map Ev.entry) := by
       intro o ho
       simp only [goSliceKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
