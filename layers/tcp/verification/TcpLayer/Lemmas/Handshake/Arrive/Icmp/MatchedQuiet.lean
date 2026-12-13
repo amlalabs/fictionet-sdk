@@ -373,10 +373,10 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       icmpKept (icmp_log_kept nm l inc t ie hno') ?_
     frame_rest
     case listen_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .listen_sync
       exact fun hlis => by rw [hlis] at hft; exact False.elim hft
     case syn_recv_listen_carried =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_listen_carried
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .syn_recv_listen_carried
       exact fun hsr hop => by
         have hph_ne : phase inc.agreed (proj (entries inc.log)) ≠ .start := by
           show phase inc.agreed inc.proto ≠ .start
@@ -389,7 +389,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop
     case cong_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cong_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .cong_sync
       exact fun hft0 hest => by
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
@@ -440,7 +440,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
           · simp [List.getElem?_append_right (Nat.le_refl _)]
           · intro k hk; rw [getElem?_snoc_lt hk, take_snoc_le _ _ (by omega)]
     case ecn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ecn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .ecn_sync
       exact fun hft0 => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
@@ -462,7 +462,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
         exact e9 hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle
           (fun j hij hj e' he' => hnt j hij (by simp; omega) e' (by rwa [getElem?_snoc_lt hj]))
     case karn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .karn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .karn_sync
       exact fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
@@ -486,7 +486,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
               rw [take_snoc_le _ _ (by omega)]; exact hm
             | _ => exact hm
     case invalid_ack_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .invalid_ack_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .invalid_ack_sync
       exact fun hft0 rb k => by rw [hinc'_proto]; exact hrm.invalid_ack_sync hft0 rb k
   have hsub_ne : ∀ n, n ≠ nm → subLog n (toHostLog (l ++ es)) = subLog n (toHostLog l) := fun n hne => by
     rw [hthl, TcpLayerTopHandshakeHostLog.subLog_append]; simp [subLog, Ne.symm hne]
