@@ -53,8 +53,8 @@ pub use v6::{HEADER as HEADER6, Problem};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{
-    Arrival, Header, Holds, Layer, Learns, NoLesson, PairRefusal, Pulled, Sending, Takes, Told,
-    call_time,
+    Arrival, Header, Holds, Layer, Learns, NoLesson, PairRefusal, Pulled, Retry, Sending, Takes,
+    Told, call_time,
 };
 use fictionet_interface_datagrams::{
     Datagram, DfMode, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
@@ -1755,6 +1755,7 @@ pub struct Ip<M: Memory> {
     /// "later" for the message `prepare` offered: nothing is offered again
     /// at that clock. `u64::MAX` for none.
     pub deferred_at: u64,
+    retry: Option<(Address, Retry)>,
 }
 
 impl<M: Memory> Ip<M> {
@@ -1802,20 +1803,19 @@ impl<M: Memory> Ip<M> {
             host,
             reasm: Reasm::new(reassembly, slots, &need),
             deferred_at: u64::MAX,
+            retry: None,
         })
     }
 
     /// `wake` while a message is owed and the layer below deferred it at a
-    /// clock IP's time has not passed: the earliest of the next time after
-    /// that clock and the timers. The next time stops at `u64::MAX - 1`,
-    /// the last time a call runs at.
+    /// clock IP's time has not passed: the earliest retry or IP timer.
     #[cold]
     #[inline(never)]
-    const fn wake_deferred(&self) -> u64 {
-        let mut at = if self.deferred_at < u64::MAX - 1 {
-            self.deferred_at + 1
-        } else {
-            u64::MAX - 1
+    const fn wake_deferred(&self, retry: Option<Retry>) -> u64 {
+        let mut at = match retry {
+            Some(Retry::At(at)) => at,
+            Some(Retry::OnLowerProgress) => u64::MAX,
+            None => call_time(self.deferred_at.saturating_add(1)),
         };
         let rw = self.reasm.wake();
         if rw < at {
@@ -2209,15 +2209,18 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             }
             ToIp::Unreachable(u) => {
                 self.unreachable(u.next_hop);
+                self.lower_progress();
                 Arrival::Done
             }
             ToIp::Parameters(l) => {
                 self.host.link_parameters(l);
                 self.router6(now, l.router);
+                self.lower_progress();
                 Arrival::Done
             }
             ToIp::Address(report) => {
                 self.address6(now, report);
+                self.lower_progress();
                 Arrival::Done
             }
             ToIp::Packet(IpInput::Failure(_)) => Arrival::Done,
@@ -2393,17 +2396,24 @@ impl<M: Memory> Layer for Ip<M> {
                 self.expire(eff);
             }
         }
-        if self.host.icmp.len != 0 {
-            let eff = if now > self.host.now {
-                now
-            } else {
-                self.host.now
-            };
-            if self.deferred_at == eff {
+        let Some(unit) = self.host.icmp.front() else {
+            return None;
+        };
+        let eff = now.max(self.host.now);
+        if let Some((hop, retry)) = self.retry {
+            if icmp::same_hop(hop, unit.requested.next_hop)
+                && match retry {
+                    Retry::At(at) => eff < at,
+                    Retry::OnLowerProgress => true,
+                }
+            {
                 return None;
             }
+            self.unblocked();
+        } else if self.deferred_at == eff {
+            return None;
         }
-        self.host.icmp.front()
+        Some(unit)
     }
 
     #[cold]
@@ -2427,6 +2437,7 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline(never)]
     fn deferred(&mut self, now: u64) {
         let now = call_time(now);
+        self.retry = None;
         self.deferred_at = if now > self.host.now {
             now
         } else {
@@ -2434,10 +2445,27 @@ impl<M: Memory> Layer for Ip<M> {
         };
     }
 
+    #[cold]
+    #[inline(never)]
+    fn deferred_for(&mut self, now: u64, retry: Retry) {
+        self.deferred(now);
+        if let Some(unit) = self.host.icmp.front() {
+            self.retry = Some((unit.requested.next_hop, retry));
+        }
+    }
+
+    #[inline]
+    fn lower_progress(&mut self) {
+        if matches!(self.retry, Some((_, Retry::OnLowerProgress))) {
+            self.unblocked();
+        }
+    }
+
     /// The layer below may now take what it deferred.
     #[inline]
     fn unblocked(&mut self) {
         self.deferred_at = u64::MAX;
+        self.retry = None;
     }
 
     #[cfg_attr(not(feature = "small"), inline(always))]
@@ -2503,10 +2531,18 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline]
     fn wake(&self) -> u64 {
         if self.host.icmp.len > 0 {
+            if let Some((hop, retry)) = self.retry {
+                if let Some(unit) = self.host.icmp.front()
+                    && icmp::same_hop(hop, unit.requested.next_hop)
+                {
+                    return self.wake_deferred(Some(retry));
+                }
+                return 0;
+            }
             if (self.deferred_at == u64::MAX) | (self.deferred_at < self.host.now) {
                 return 0;
             }
-            return self.wake_deferred();
+            return self.wake_deferred(None);
         }
         let rw = self.reasm.wake();
         let want = if self.host.want_wake < rw {

@@ -15,7 +15,7 @@
 //! answers after `deferred` and `unsent`.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Header, Layer, Sending, Turn};
+use fictionet_core::layer::{Header, Layer, Retry, Sending, Turn};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
 use fictionet_layer_link::SendTo;
@@ -82,10 +82,12 @@ impl LowerStep {
 pub enum IpStep {
     /// Emit this IP packet wrapped by link.
     Emit(IpOnlyPlan),
-    /// IP's message cannot go yet (the link resolves its next hop: IP was
-    /// told it waits) or never can (IP dropped it): the link's own output
-    /// goes next, if it has one, else the transports'.
-    DrainLink,
+    /// IP's message waits on resolution or was refused. The link's own
+    /// output goes next, if it has one, else the transports'.
+    DrainLink {
+        /// The resolution schedule if the link asked IP to wait.
+        retry: Option<Retry>,
+    },
 }
 
 /// A prepared transport frame over a bare IP link (no Ethernet header).
@@ -204,11 +206,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn needs_ip_drain(&self) -> bool {
         let now = self.last_now;
-        self.ip.host.identification_retry_due(now)
-            || ((self.ip.host.icmp.len > 0)
+        let host = &self.ip.host;
+        host.identification_retry_due(now)
+            || (((host.icmp.len | host.routes4_len | host.routes6_len) != 0)
                 | (self.ip.reasm.wake() <= now)
-                | (self.ip.host.want_wake <= now)
-                | ((self.ip.host.routes4_len | self.ip.host.routes6_len) != 0))
+                | (host.want_wake <= now))
     }
 
     /// Whether UDP's output goes before TCP's at the next egress step (core's
@@ -232,14 +234,14 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_lower(&mut self) -> Option<LowerStep> {
         let now = self.last_now;
-        self.link.advance(now);
         if self.needs_link_drain() {
             return self.prepare_lower_link();
         }
-        self.ip.host.path_mtu_clock(now);
+        self.link.advance(now);
         if self.needs_ip_drain() {
             return self.prepare_lower_ip();
         }
+        self.ip.host.path_mtu_clock(now);
         None
     }
 
@@ -250,10 +252,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         if let Some(plan) = self.prepare_link() {
             return Some(LowerStep::Link(plan));
         }
-        self.ip.host.path_mtu_clock(self.last_now);
         if self.needs_ip_drain() {
             return self.prepare_lower_ip();
         }
+        self.ip.host.path_mtu_clock(self.last_now);
         None
     }
 
@@ -263,10 +265,22 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     fn prepare_lower_ip(&mut self) -> Option<LowerStep> {
         match self.prepare_ip() {
             Some(IpStep::Emit(plan)) => Some(LowerStep::Ip(plan)),
-            Some(IpStep::DrainLink) => match self.prepare_link() {
-                Some(plan) => Some(LowerStep::Link(plan)),
-                None => None,
-            },
+            Some(IpStep::DrainLink { retry }) => {
+                let next = self.prepare_link();
+                if let Some(mut retry) = retry {
+                    if next.is_none() && matches!(retry, Retry::OnLowerProgress) {
+                        let wake = self.link.wake();
+                        if wake > self.last_now && wake != u64::MAX {
+                            retry = Retry::At(wake);
+                        }
+                    }
+                    self.ip.deferred_for(self.last_now, retry);
+                }
+                match next {
+                    Some(plan) => Some(LowerStep::Link(plan)),
+                    None => None,
+                }
+            }
             None => None,
         }
     }
@@ -305,6 +319,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let now = self.last_now;
         if (plan.len <= plan.frame_len) & (plan.frame_len <= out.len()) {
             self.link.emit(now, &mut out[..plan.len]);
+            self.ip.lower_progress();
             if plan.len < plan.frame_len {
                 out[plan.len..plan.frame_len].fill(0);
             }
@@ -317,7 +332,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// yet is wanted and IP told it waits; one it never can IP drops.
     pub(crate) fn prepare_ip(&mut self) -> Option<IpStep> {
         let now = self.last_now;
-        let unit = self.ip.prepare(now)?;
+        let Some(unit) = self.ip.prepare(now) else {
+            return None;
+        };
         let result = match self.link.header(&unit.requested) {
             Sending::Now(link_hdr) => {
                 let total = link_hdr.len + unit.len;
@@ -333,14 +350,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                     request: unit.requested,
                 })
             }
-            Sending::Later => {
-                self.link.want(now, &unit.requested);
-                self.ip.deferred(now);
-                IpStep::DrainLink
-            }
+            Sending::Later => IpStep::DrainLink {
+                retry: self.link.want_retry(now, &unit.requested),
+            },
             Sending::Never(why) => {
                 self.ip.unsent(now, why);
-                IpStep::DrainLink
+                IpStep::DrainLink { retry: None }
             }
         };
         self.sync_link_due();

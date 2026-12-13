@@ -918,7 +918,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn pull<U: Upper>(&mut self, upper: &mut U) -> bool {
-        let linked = (self.link.owed_up_len > 0) | (self.last_now >= self.link.due);
+        let linked = (self.link.owed_up_len > 0) | (self.last_now >= self.link_due);
         if linked {
             self.drain_link_up(upper);
         }

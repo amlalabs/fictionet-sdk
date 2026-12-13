@@ -20,6 +20,7 @@ struct Pipe {
     rx: Shared,
     tx: Shared,
     medium: Medium,
+    transmit_blocked: bool,
 }
 
 struct Rx(Vec<u8>);
@@ -50,6 +51,9 @@ impl Device for Pipe {
     }
 
     fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        if self.transmit_blocked {
+            return None;
+        }
         Some(Tx(self.tx.clone()))
     }
 
@@ -72,11 +76,13 @@ fn pair_pipes(medium: Medium) -> (Pipe, Pipe) {
             rx: x.clone(),
             tx: y.clone(),
             medium,
+            transmit_blocked: false,
         },
         Pipe {
             rx: y,
             tx: x,
             medium,
+            transmit_blocked: false,
         },
     )
 }
@@ -593,4 +599,24 @@ fn icmp_error_follows_arp_retries_until_failure() {
         frames.iter().all(|f| f[12..14] == [0x08, 0x06]),
         "only ARP requests went"
     );
+}
+
+/// The retry interval starts when the first ARP request reaches the device.
+#[test]
+fn icmp_error_retries_from_the_first_transmitted_arp_request() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+
+    da.transmit_blocked = true;
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(Instant::from_millis(5), &mut da, &mut sa);
+    assert!(db.rx.borrow().is_empty());
+
+    da.transmit_blocked = false;
+    let sent_at = Instant::from_millis(17);
+    let _ = a.poll(sent_at, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 1);
+    assert_eq!(&db.rx.borrow()[0][12..14], &[0x08, 0x06]);
+    assert_eq!(a.poll_at(sent_at, &sa), Some(Instant::from_millis(1017)));
 }

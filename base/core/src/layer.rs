@@ -51,6 +51,15 @@ pub trait Routed {
     fn protocol(&self) -> u8;
 }
 
+/// When a deferred output can next be offered to the layer below.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Retry {
+    /// The layer below has a scheduled decision at this time.
+    At(u64),
+    /// The decision depends on progress in the layer below.
+    OnLowerProgress,
+}
+
 /// A layer of a stack: what it sends, and when it has work. Times are
 /// milliseconds; `u64::MAX` is never.
 pub trait Layer {
@@ -84,6 +93,13 @@ pub trait Layer {
     /// resolution).
     fn want(&mut self, now: u64, request: &Self::Request);
 
+    /// Starts resolution and reports when the lower layer can decide again,
+    /// if it schedules resolution explicitly.
+    fn want_retry(&mut self, now: u64, request: &Self::Request) -> Option<Retry> {
+        self.want(now, request);
+        None
+    }
+
     /// This layer's own next output, if it owes one at `now`: its length
     /// and what it asks of the layer below. Changes nothing `emit` does not
     /// confirm.
@@ -104,6 +120,14 @@ pub trait Layer {
     /// immediate polls while the layer below resolves, and offer other work
     /// instead.
     fn deferred(&mut self, _now: u64) {}
+
+    /// Defers the offered output using the lower layer's resolution schedule.
+    fn deferred_for(&mut self, now: u64, _retry: Retry) {
+        self.deferred(now);
+    }
+
+    /// The lower layer emitted its own output, which may have started a timer.
+    fn lower_progress(&mut self) {}
 
     /// A lower layer handled a control arrival internally (`Arrival::Done`,
     /// such as ARP or Neighbor Discovery) that may have resolved an earlier
@@ -582,9 +606,21 @@ where
             })
         }
         Sending::Later => {
-            lower.want(now, &unit.requested);
-            upper.deferred(now);
-            prepare_lower(lower, pending, now)
+            let retry = lower.want_retry(now, &unit.requested);
+            let next = prepare_lower(lower, pending, now);
+            match retry {
+                Some(Retry::OnLowerProgress) if next.is_none() => {
+                    let wake = lower.wake();
+                    if wake > now && wake != u64::MAX {
+                        upper.deferred_for(now, Retry::At(wake));
+                    } else {
+                        upper.deferred_for(now, Retry::OnLowerProgress);
+                    }
+                }
+                Some(retry) => upper.deferred_for(now, retry),
+                None => upper.deferred(now),
+            }
+            next
         }
         Sending::Never(why) => {
             upper.unsent(now, why);
@@ -625,7 +661,10 @@ pub fn emit_through<L, U>(
     U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     match pending {
-        Pending::Lower => lower.emit(now, out),
+        Pending::Lower => {
+            lower.emit(now, out);
+            upper.lower_progress();
+        }
         Pending::Upper {
             header,
             request,

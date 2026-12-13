@@ -31,10 +31,10 @@
 mod egress;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes, Told};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Retry, Sending, Takes, Told};
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_frames::Wire;
-use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::{Address4Request, AddressRequest, Frame, Taken};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_ip::{
@@ -497,7 +497,7 @@ impl Layers {
 
     /// The pull: the link's records to IP, then the transports' records.
     fn pull(&mut self, up: &mut Up) {
-        if (self.link.owed_up_len > 0) | (self.last_now >= self.link.due) {
+        if (self.link.owed_up_len > 0) | (self.last_now >= self.link_due()) {
             self.drain_link_up(up);
         }
         while !matches!(Takes::pull(&mut up.tcp, self.last_now), Pulled::Nothing) {}
@@ -616,9 +616,22 @@ impl Layers {
                 }))
             }
             Sending::Later => {
-                Layer::want(&mut self.link, now, &unit.requested);
-                Layer::deferred(&mut self.ip, now);
-                self.link_own()
+                let retry = Layer::want_retry(&mut self.link, now, &unit.requested);
+                let next = self.link_own();
+                match retry {
+                    Some(Retry::OnLowerProgress) if next.is_none() => {
+                        let wake = Layer::wake(&self.link);
+                        let retry = if (now < wake) && (wake < u64::MAX) {
+                            Retry::At(wake)
+                        } else {
+                            Retry::OnLowerProgress
+                        };
+                        Layer::deferred_for(&mut self.ip, now, retry);
+                    }
+                    Some(retry) => Layer::deferred_for(&mut self.ip, now, retry),
+                    None => Layer::deferred(&mut self.ip, now),
+                }
+                next
             }
             Sending::Never(why) => {
                 Layer::unsent(&mut self.ip, now, why);
@@ -632,6 +645,7 @@ impl Layers {
         match step {
             Lower::Link(len, frame_len) => {
                 Layer::emit(&mut self.link, now, &mut out[..len]);
+                Layer::lower_progress(&mut self.ip);
                 out[len..frame_len].fill(0);
             }
             Lower::Ip(plan) => {
@@ -1128,7 +1142,12 @@ impl Twin {
             (LowerStep::Link(_), Lower::Link(..)) | (LowerStep::Ip(_), Lower::Ip(_)) => {}
             (a, b) => panic!("{}: prepare_lower answered {a:?} and {b:?}", self.tag),
         }
-        assert_eq!(pa.frame_len(), pb.frame_len(), "{}: prepare_lower", self.tag);
+        assert_eq!(
+            pa.frame_len(),
+            pb.frame_len(),
+            "{}: prepare_lower",
+            self.tag
+        );
         let mut fa = vec![0xa5; pa.frame_len()];
         let mut fb = vec![0x5a; pb.frame_len()];
         self.fused.emit_lower(&pa, &mut fa);

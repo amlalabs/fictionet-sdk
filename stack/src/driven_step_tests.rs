@@ -328,7 +328,7 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
         // at a time.
         if step % 3 == 0 {
             let _ = a.poll_maintenance_now(&mut ua);
-            if (b.link.owed_up_len > 0) | (b.last_now >= b.link.due) {
+            if (b.link.owed_up_len > 0) | (b.last_now >= b.link_due) {
                 notices += notices_done(&mut b);
             }
             Upper::pull(&mut ub, b.last_now);
@@ -351,7 +351,13 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
                         let mut frame = vec![0; plan.frame_len];
                         s.emit_ip(&plan, &mut frame);
                     }
-                    Some(IpStep::DrainLink) | None => break,
+                    Some(IpStep::DrainLink { retry }) => {
+                        if let Some(retry) = retry {
+                            s.ip.deferred_for(s.last_now, retry);
+                        }
+                        break;
+                    }
+                    None => break,
                 }
             }
             for _ in 0..8 {

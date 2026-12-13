@@ -2174,7 +2174,7 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<ToIp<&'a [u8]>> {
-        if (self.owed_up_len == 0) & (now < self.due) {
+        if (self.owed_up_len == 0) & (now < self.due) & (now < self.arp_due) {
             return Pulled::Nothing;
         }
         self.pull_owed(now)
@@ -2228,6 +2228,24 @@ impl<M: Memory> Layer for Link<M> {
         match request.next_hop {
             Address::V4(a) => self.resolve4(now, u32::from_be_bytes(a)),
             Address::V6(a) => self.resolve6(now, u128::from_be_bytes(a)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn want_retry(
+        &mut self,
+        now: u64,
+        request: &Frame<u32>,
+    ) -> Option<fictionet_core::layer::Retry> {
+        use fictionet_core::layer::Retry;
+
+        self.want(now, request);
+        let wake = self.wake();
+        if wake > self.now && wake != u64::MAX {
+            Some(Retry::At(wake))
+        } else {
+            Some(Retry::OnLowerProgress)
         }
     }
 

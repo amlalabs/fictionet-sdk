@@ -278,7 +278,7 @@ impl<M: Memory> Icmp<M> {
 }
 
 /// Whether two next hops are the same address.
-const fn same_hop(a: Address, b: Address) -> bool {
+pub const fn same_hop(a: Address, b: Address) -> bool {
     match (a, b) {
         (Address::V4(x), Address::V4(y)) => u32::from_be_bytes(x) == u32::from_be_bytes(y),
         (Address::V6(x), Address::V6(y)) => u128::from_be_bytes(x) == u128::from_be_bytes(y),
