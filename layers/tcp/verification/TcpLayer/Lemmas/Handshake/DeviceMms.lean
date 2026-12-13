@@ -46,7 +46,7 @@ theorem config_bounds (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#
     fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes mtu key).pathVersion net.version).initialPathLimit ∧
     ((tcpLocalConfigOf receiveBytes mtu key).pathVersion net.version).initialPathLimit ≤
       maxSegmentLen net := by
-  refine ⟨ge_twenty _ _, le_maxSegmentLen net _, ?_, ?_⟩ <;>
+  refine ⟨ge_twenty .v4 mtu.val, le_maxSegmentLen net mtu.val, ?_, ?_⟩ <;>
     cases net <;> simp only [LocalConfig.pathVersion, Network.version, tcpLocalConfigOf]
   · exact ge_twenty _ _
   · exact ge_twenty _ _
