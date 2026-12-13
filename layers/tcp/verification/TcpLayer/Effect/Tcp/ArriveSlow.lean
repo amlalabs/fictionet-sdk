@@ -33,16 +33,22 @@ theorem Tcp.arrive_slow_eq
               ok (fictionet_interface_datagrams.DatagramDelivery.Multicast, false)
           if b
           then
-            let network ← transport_network d.endpoints
-            let syns ← source_syns d.source_class
-            let i ← lift (d.traffic_class &&& 3#u8)
-            let s ←
-              fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-                { d with delivery := dd }
-            let (_, self1) ←
-              Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8) now
-                mtu
-            ok (fictionet_core.layer.Arrival.Done, self1)
+            let b1 ← destination_group d.endpoints
+            if b1
+            then
+              let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
+              ok (fictionet_core.layer.Arrival.Done, self1)
+            else
+              let network ← transport_network d.endpoints
+              let syns ← source_syns d.source_class
+              let i ← lift (d.traffic_class &&& 3#u8)
+              let s ←
+                fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
+                  { d with delivery := dd }
+              let (_, self1) ←
+                Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8) now
+                  mtu
+              ok (fictionet_core.layer.Arrival.Done, self1)
           else
             let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
             ok (fictionet_core.layer.Arrival.Done, self1)

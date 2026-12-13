@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
 import TcpLayer.Effect.Tcp.ArriveSlow
 import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpLayer.Effect.Tcp.DestinationGroup
 
 /-! # `Tcp::arrive`, the one place proofs read it
 
@@ -39,13 +40,20 @@ theorem Tcp.arrive_with_mtu_eq
         | Multicast | Broadcast =>
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         | Unicast =>
-          by_cases ce : traffic &&& 3#u8 = 3#u8
-          · have noFast : (traffic &&& 3#u8 != 3#u8) = false := by simp [ce]
-            simp only [bind_ok, uncurry_apply_pair, lift, ↓reduceIte, noFast, Bool.false_eq_true]
-          · have fast : (traffic &&& 3#u8 != 3#u8) = true := by simp [ce]
-            rw [Tcp.arrive_slow_eq]
-            simp only [bind_ok, uncurry_apply_pair, lift, ↓reduceIte, fast,
-              transport_network, ce, decide_false]
+          rw [Tcp.arrive_slow_eq]
+          obtain ⟨i, hi, -⟩ := Library.ok_of_spec
+            (UScalar.ShiftRight_IScalar_spec dst 28#i32 (by decide) (by decide))
+          have group : destination_group (.V4 src dst) =
+              ok ((i = 14#u32) || (dst = core.num.U32.MAX)) := by
+            unfold destination_group; rw [hi, bind_ok]
+          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, hi, group, lift]
+          by_cases g14 : i = 14#u32
+          · simp [g14]
+          · by_cases gmax : dst = core.num.U32.MAX
+            · simp [g14, gmax]
+            · by_cases ce : traffic &&& 3#u8 = 3#u8
+              · simp [g14, gmax, ce]
+              · simp [g14, gmax, ce, transport_network]
 
 /-- `Tcp::arrive` agrees with the typed datagram arrival. -/
 theorem Tcp.takes_arrive_eq
@@ -53,35 +61,6 @@ theorem Tcp.takes_arrive_eq
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below =
       Tcp.arrive_slow memoryMemoryInst self now below self.device_mtu :=
   Tcp.arrive_with_mtu_eq memoryMemoryInst self now below self.device_mtu
-
-/-- A transport datagram's typed delivery class determines whether the generated
-TCP entry takes its bytes or only advances the clock. -/
-theorem Tcp.takes_arrive_transport_eq
-    {M B E R O : Type _} (mem : memory.Memory M B E R O) (self : Tcp M B E R O)
-    (now : U64) (protocol : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
-        self now (.Upward (.Transport protocol d)) =
-      (match d.delivery with
-        | .Unicast => do
-          let network ← transport_network d.endpoints
-          let syns ← source_syns d.source_class
-          let traffic ← lift (d.traffic_class &&& 3#u8)
-          let bytes ← fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
-          let (_, next) ← Tcp.take_with_mtu mem self network bytes syns (traffic = 3#u8) now self.device_mtu
-          ok (.Done, next)
-        | _ => do
-          let (_, next) ← Tcp.step_clock mem self now
-          ok (.Done, next)) := by
-  -- Reduce the trait projection without unfolding the underlying arrival.
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive mem self now
-    (.Upward (.Transport protocol d)) = _
-  rw [Tcp.takes_arrive_eq, Tcp.arrive_slow_eq]
-  cases h : d.delivery with
-  | Unicast =>
-    have kept : { d with delivery := .Unicast } = d := by rw [← h]
-    simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, kept]
-  | Broadcast | Multicast =>
-    simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
 /-- At device MTU zero (the value `Tcp::new` sets and the shipping stack
 keeps), `Tcp::arrive` takes a unicast transport datagram through
@@ -98,12 +77,17 @@ theorem Tcp.takes_arrive_zero_eq
       | .Upward (.Transport _ d) =>
         match d.delivery with
         | .Unicast => do
-          let network ← transport_network d.endpoints
-          let syns ← source_syns d.source_class
-          let bytes ← fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
-          let (_, next) ← Tcp.take_with_ce mem self network bytes syns
-            (decide (d.traffic_class &&& 3#u8 = 3#u8)) now
-          ok (.Done, next)
+          let group ← destination_group d.endpoints
+          if group then do
+            let (_, next) ← Tcp.step_clock mem self now
+            ok (.Done, next)
+          else do
+            let network ← transport_network d.endpoints
+            let syns ← source_syns d.source_class
+            let bytes ← fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
+            let (_, next) ← Tcp.take_with_ce mem self network bytes syns
+              (decide (d.traffic_class &&& 3#u8 = 3#u8)) now
+            ok (.Done, next)
         | _ => do
           let (_, next) ← Tcp.step_clock mem self now
           ok (.Done, next)
@@ -125,8 +109,10 @@ theorem Tcp.takes_arrive_zero_eq
       cases h : d.delivery with
       | Unicast =>
         have kept : { d with delivery := .Unicast } = d := by rw [← h]
-        simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, kept, lift,
-          TcpEffect.Tcp.take_with_mtu_zero]
+        simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, kept]
+        cases destination_group d.endpoints with
+        | ok g => cases g <;> simp [lift, TcpEffect.Tcp.take_with_mtu_zero]
+        | fail _ | div => rfl
       | Broadcast | Multicast =>
         simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 

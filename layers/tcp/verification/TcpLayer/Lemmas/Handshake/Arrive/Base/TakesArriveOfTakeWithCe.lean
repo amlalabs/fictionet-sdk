@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Datagram.TypedAddresses
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -86,22 +87,19 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
           ok (.Done, { s with clock := eff })) ∧
       (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
+        s.device_mtu = 0#u32 →
         segIn.facts.broadcastDestination = false →
         (if ce then Tcp.take_with_ce mem s net bytes syns true now
          else Tcp.take mem s net bytes syns now) = ok (r, s') →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) := by
-  obtain ⟨srcA, dstA, net, haddr, hnet_of, hsrc_eq, hdst_eq, hfam⟩ := dg_addresses_spec dg
+  obtain ⟨srcA, dstA, net, haddr, hnet_of, hsrc_eq, hdst_eq, hnetE, hfam⟩ :=
+    TcpLayerDatagram.dg_typed_addresses dg
   obtain ⟨bytes, hbytes, hbytes_val⟩ := dg_datagram_spec dg
   let syns : Syns := if ((match dg.delivery with | .Unicast => false | _ => true)) || (match dg.source_class with | .Broadcast | .Anycast => true | _ => false)
     then Syns.Ignored else Syns.Taken
   have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
-  obtain ⟨ce, hce⟩ := ce_of_spec net dg
-  have hsrc_dst_net :
-      (match tcpToAddr srcA, tcpToAddr dstA with
-        | .v4 s, .v4 d => TcpProtoSpec.Network.ipv4 d s
-        | .v6 s, .v6 d => TcpProtoSpec.Network.ipv6 d s
-        | _, _ => TcpProtoSpec.Network.ipv4 0#32 0#32) = netSwap (netOf net) := by
-    rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;> rfl
+  have hnetDg : tcpDgNetwork dg.endpoints = netSwap (netOf net) := by
+    subst hnetE; cases dg.endpoints <;> rfl
   have hnet_pair : ∀ (sp dp : UInt16),
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
         some (netSwap (netOf net)) := by
@@ -119,72 +117,32 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
             (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
             !(netSwap (netOf net)).remoteGroup
           more := false
-          ce :=
-            if dg.packet.val.length < 2 then false
-            else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-              (((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
-                (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3
-            else ((dg.packet.val.getD 1 0#u8).val % 4) == 3
+          ce := decide (dg.traffic_class.val % 4 = 3)
           returnRoute := none
           sourceUnspecified := unspecifiedSource (tcpToAddr srcA) }
       ip := { localAddress := tcpToAddr dstA, ipOptions := [] } }
   have hbelow_eq :
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) := by
-    dsimp only [tcpReading, segIn]
-    simp only [← hsrc_eq, ← hdst_eq, hbytes_val]
     have hbytes_b :
         (if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length then
           tcpOcts (List.slice dg.start.val dg.«end».val dg.packet.val) else []) =
-        tcpOcts (if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length then
-          List.slice dg.start.val dg.«end».val dg.packet.val else []) := by
+        tcpOcts bytes.val := by
+      rw [hbytes_val]
       by_cases hc : dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length <;>
         simp [hc, tcpOcts]
-    have hbd :
-        ((dg.directed_broadcast ||
-            match dg.link with | .Unicast => false | _ => true) ||
-          (match tcpToAddr srcA, tcpToAddr dstA with
-            | .v4 s, .v4 d => Network.ipv4 d s
-            | .v6 s, .v6 d => Network.ipv6 d s
-            | _, _ => Network.ipv4 0#32 0#32).localGroup) =
-        ((dg.directed_broadcast ||
-            match dg.link with | .Unicast => false | _ => true) ||
-          (netSwap (netOf net)).localGroup) := by
-      rw [hsrc_dst_net]
-    have hsv :
-        ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
-          !(match tcpToAddr srcA, tcpToAddr dstA with
-            | .v4 s, .v4 d => Network.ipv4 d s
-            | .v6 s, .v6 d => Network.ipv6 d s
-            | _, _ => Network.ipv4 0#32 0#32).remoteGroup) =
-        ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
-          !(netSwap (netOf net)).remoteGroup) := by
-      rw [hsrc_dst_net]
-    exact congrArg CallsBelow.host (congrArg (Below.segment (tcpToAddr srcA) (tcpToAddr dstA))
-      (congrArg₂ (fun (b : TcpProtoSpec.Bytes) (f : StackBoundary.Arrival Unit) =>
-        ({ bytes := b, facts := f, ip := { localAddress := tcpToAddr dstA, ipOptions := [] } } :
-          TcpProtoSpec.SegmentIn))
-        hbytes_b
-        (congrArg₂ (fun (bd sv : Bool) =>
-          ({ segment := (), broadcastDestination := bd, sourceValid := sv, more := false,
-             ce := if dg.packet.val.length < 2 then false
-               else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-                 (((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
-                   (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3
-               else ((dg.packet.val.getD 1 0#u8).val % 4) == 3,
-             returnRoute := none
-             sourceUnspecified := unspecifiedSource (tcpToAddr srcA) } : StackBoundary.Arrival Unit)) hbd hsv)))
-  refine ⟨srcA, dstA, net, bytes, syns, ce, segIn,
-    haddr, hnet_of, hbytes, hsyns, hce, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_, ?_⟩
+    simp only [tcpReading, segIn, hsrc_eq, hdst_eq, hnetDg, hbytes_b]
+  refine ⟨srcA, dstA, net, bytes, syns, TcpEffect.dgCe dg, segIn,
+    haddr, hnet_of, hbytes, hsyns, rfl, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_, ?_⟩
   · intro s now eff group clock
     have arrived := TcpLayerHost.arrive_discard_group mem s now proto dg srcA dstA net
       haddr hnet_of (by cases net <;> exact group)
     rw [arrived]
     obtain ⟨rfl, _⟩ := TcpLayerStepClock.step_clock_ok mem clock
     rw [← TcpLayerStepClock.stepped_eq]; rfl
-  · intro s s' now r group taken
-    exact TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns ce r s'
-      haddr hnet_of (by cases net <;> exact group) hbytes hsyns hce taken
+  · intro s s' now r zero group taken
+    exact TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns _ r s'
+      zero haddr hnet_of (by cases net <;> exact group) hbytes hsyns rfl taken
 
 /-- Read the same public packet facts after the caller has already selected
 the native addresses, bytes and SYN classification. -/
@@ -211,6 +169,7 @@ theorem arrive_transport_read (mem : memory.Memory M Bf Rn Rw Ow)
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment (tcpToAddr src) (tcpToAddr dst) packet) ∧
       (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
+        s.device_mtu = 0#u32 →
         packet.facts.broadcastDestination = false →
         (if ce then Tcp.take_with_ce mem s net bytes syns true now
          else Tcp.take mem s net bytes syns now) = ok (r, s') →
