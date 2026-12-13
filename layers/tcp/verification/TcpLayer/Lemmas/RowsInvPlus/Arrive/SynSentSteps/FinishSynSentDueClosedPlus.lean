@@ -343,7 +343,7 @@ theorem finish_synSent_due_closed_plus
     · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
         TcpLayerStepClock.step_clock_at_clock mem hafter_clk
       have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
+        s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk stepAfter hdec hseg
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus now eff proto dg haddr hnet
         hbytes hdec hsy hce hign (by cases net <;> exact hunicast) unmatched hafter_clk heff_clk
@@ -353,7 +353,7 @@ theorem finish_synSent_due_closed_plus
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-          s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
+          s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',

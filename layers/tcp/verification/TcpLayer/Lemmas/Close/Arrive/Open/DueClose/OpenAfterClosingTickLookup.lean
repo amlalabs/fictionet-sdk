@@ -400,11 +400,11 @@ theorem open_after_closing_tick_lookup
         TcpLayerStepClock.step_clock_at_clock mem afterClock
       intro ce canContinue
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
+        s steppedHost after net bytes sy ce now clock 0#u32 decoded seg i step stepAfter
         decode segment keepSegment findBefore tick noMatch canContinue
     · intro ce rst
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-        s steppedHost after net bytes sy ce now clock decoded seg i step decode segment
+        s steppedHost after net bytes sy ce now clock 0#u32 decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
 
 private theorem ite_incarnation_state {Bf Rn : Type} {P : Prop} {inst : Decidable P}

@@ -1009,15 +1009,15 @@ local macro "after_tick_tail" : tactic => `(tactic| (
       · simp [hSpace]))
 
 /-- After the found row's tick closes it and the second lookup finds none, a
-take of a segment that is not a RST, or with room in the reset ring, is the
-take on the ticked host at the clock the first step answered: both ask
+take at the device MTU `mtu` of a segment that is not a RST, or with room in the reset ring, is the
+take at `mtu` on the ticked host at the clock the first step answered: both ask
 `cookie_overflow` on the ticked host and answer what it answers, and when it
 gives no answer (leaving the host, `overflowNone`) both answer the closed
 port the same way, failures included. -/
 theorem take_general_after_tick_no_match_eq
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
+    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize) (owed : Slice Owed) (rst : Bool)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -1031,14 +1031,14 @@ theorem take_general_after_tick_no_match_eq
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
       decoded.fields.destination_port = ok none)
     (overflowNone : ∀ left : Tcp M Bf Rn Rw Ow,
-      cookie.Tcp.cookie_overflow mem ticked net decoded seg eff 0#u32 = ok (none, left) →
+      cookie.Tcp.cookie_overflow mem ticked net decoded seg eff mtu = ok (none, left) →
         left = ticked)
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref ticked.owed = ok owed)
     (readRst : arrive.has seg.flags arrive.RST = ok rst)
     (guard : rst = false ∨ ticked.owed_len ≠ Slice.len owed) :
-    Tcp.take_general mem s net bytes syns ce now =
-      Tcp.take_general mem ticked net bytes syns ce eff := by
-  unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
+    Tcp.take_general_with_mtu mem s net bytes syns ce now mtu =
+      Tcp.take_general_with_mtu mem ticked net bytes syns ce eff mtu := by
+  unfold Tcp.take_general_with_mtu Tcp.take_general_looked
   simp only [↓reduceIte]
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
     Bool.false_eq_true, ↓reduceIte]

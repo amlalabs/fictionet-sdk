@@ -463,7 +463,7 @@ theorem take_general_after_tick_no_match_eq
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
+    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -478,10 +478,10 @@ theorem take_general_after_tick_no_match_eq
       decoded.fields.destination_port = ok none)
     (guard : ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
       ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed)) :
-    Tcp.take_general mem s net bytes syns ce now =
-      Tcp.take_general mem ticked net bytes syns ce eff := by
+    Tcp.take_general_with_mtu mem s net bytes syns ce now mtu =
+      Tcp.take_general_with_mtu mem ticked net bytes syns ce eff mtu := by
   refine TcpLayerTakeGeneral.take_general_after_tick_no_match_eq mem s clocked ticked net bytes syns ce
-    now eff decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
+    now eff mtu decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
     (fun _ h => TcpLayerCookie.cookie_overflow_none mem h)
     ((owedLaw laws).as_ref ticked.owed) (TcpLayerHas.has_eq seg.flags arrive.RST) ?_
   rcases guard with hRst | hSpace
@@ -498,7 +498,7 @@ theorem take_general_after_tick_no_match_rst_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
+    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -512,7 +512,7 @@ theorem take_general_after_tick_no_match_rst_spec
       decoded.fields.destination_port = ok none)
     (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) :
     ∃ owed', (owedLaw laws).view owed' = (owedLaw laws).view ticked.owed ∧
-      Tcp.take_general mem s net bytes syns ce now = ok (.Closed, { ticked with owed := owed' }) := by
+      Tcp.take_general_with_mtu mem s net bytes syns ce now mtu = ok (.Closed, { ticked with owed := owed' }) := by
   obtain ⟨present, echo, stamp⟩ := stampMarks_exists seg
   obtain ⟨rfl, rfl⟩ := stampMarks_eq stamp
   obtain ⟨ends, endsRun⟩ : ∃ ends,
@@ -522,9 +522,9 @@ theorem take_general_after_tick_no_match_rst_spec
     TcpEffect.reset_for_rst (bne_iff_ne.mp rst)
   obtain ⟨_, counted, -⟩ := (TcpLayerFindFor.find_for_effect ticked net _ _ none).mp noMatch
   have quiet := TcpLayerCookieCongr.cookie_overflow_none_of_rst laws.rows counted net decoded seg eff
-    0#u32 rst
+    mtu rst
   refine ⟨ticked.owed, rfl, ?_⟩
-  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
+  refine TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode segment keep
     (.goneClosed selected tick noMatch quiet ((owedLaw laws).as_ref ticked.owed)
       (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsRun resetRun
       ((TcpEffect.owe_with_ts_effect mem ticked ends _ _ _ _ _ _ ticked).mpr (.none rfl))))
