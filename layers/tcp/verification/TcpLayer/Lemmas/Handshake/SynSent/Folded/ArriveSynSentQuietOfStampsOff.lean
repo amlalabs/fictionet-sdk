@@ -416,7 +416,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
         simp only [Bool.or_eq_true, decide_eq_true_eq]
         exact Iff.rfl
       have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-      have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
+      have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp (deviceMtu := deviceMtu) config.receive_bytes key
         inc.agreed inc.proto x
       have echoEq : TcpEffect.echoesUnsentAt row t sg.stamps =
           synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x :=
@@ -530,7 +530,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found

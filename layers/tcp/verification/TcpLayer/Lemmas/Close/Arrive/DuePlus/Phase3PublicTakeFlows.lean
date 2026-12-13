@@ -40,6 +40,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopCloseArriveUntaken (SameRows)
 open TcpLayerStepClock (effNow)
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopCloseArriveCommon
