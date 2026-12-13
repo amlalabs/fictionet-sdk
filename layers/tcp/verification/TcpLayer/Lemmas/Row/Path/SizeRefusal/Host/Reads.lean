@@ -18,6 +18,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
+open TcpLayerTopDataOnTime (extendOwn)
 
 set_option autoImplicit false
 
