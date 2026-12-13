@@ -3,6 +3,12 @@
 //! connection sent a timestamped segment. On an IPv6 device of IP MTU 68
 //! to 71, MMS_S (device MSS + 20, RFC 9293 section 3.7.1) is 28 to 31
 //! octets, so that reset (32 octets) is longer than MMS_S.
+//!
+//! The IPv6 cases are outside RFC 8200 section 5 ("IPv6 requires that every
+//! link in the Internet have an MTU of 1280 octets or greater"): a link below
+//! 1280 octets turns IPv6 off (`Link::ipv6_disabled`), so in the stack no
+//! IPv6 segment reaches TCP at these MTUs. The test keeps the out-of-RFC case
+//! to document what TCP alone does there.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{F_ACK, F_RST, F_SYN, Host, Opens, made_rows as made};
