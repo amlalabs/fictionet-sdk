@@ -72,12 +72,21 @@ theorem tcpDeviceMms_ge_32_of_range (v : IpVersion)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (v6 : v = .v6 → deviceMtu = 0#u32 ∨ 72 ≤ deviceMtu.val) :
     32 ≤ tcpDeviceMms v deviceMtu.val := by
-  have zero : deviceMtu = 0#u32 ↔ deviceMtu.val = 0 :=
-    ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by simpa using h)⟩
+  have zero : deviceMtu = 0#u32 → deviceMtu.val = 0 := fun h => by rw [h]; rfl
   cases v
-  · simp only [tcpDeviceMms]; split <;> rcases range with r | r <;> simp_all <;> omega
+  · simp only [tcpDeviceMms]
+    split
+    · omega
+    · rcases range with r | r
+      · exact absurd (zero r) ‹_›
+      · omega
   · have w := v6 rfl
-    simp only [tcpDeviceMms]; split <;> rcases w with r | r <;> simp_all <;> omega
+    simp only [tcpDeviceMms]
+    split
+    · omega
+    · rcases w with r | r
+      · exact absurd (zero r) ‹_›
+      · omega
 
 /-- The path limit stays at least 32 when the device carries 32 octets (a
 device MTU of 0 or at least 52 for IPv4, 72 for IPv6) and every path MTU event
