@@ -161,7 +161,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The `slot_wf` clause of `RowsInv` at one row. -/
 def SlotWf (deviceMtu : Aeneas.Std.U32) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
     (row : conn.Conn Bf Rn) : Prop :=
-  RowSlotWf laws config deviceMtu (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
+  RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
 
 theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf laws config deviceMtu cs l i r)

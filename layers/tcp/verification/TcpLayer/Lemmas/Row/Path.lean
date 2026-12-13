@@ -421,7 +421,7 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
   have hlim : (TcpEffect.deviceMss row.ends.network deviceMtu).val = L0 - 20 := by
     rw [deviceMss_val_mms, ← hnil]
   have hL0le : L0 ≤ 65535 := by
-    rw [← hnil]; exact tcpDeviceMms_le _ _
+    rw [hnil]; exact tcpDeviceMms_le _ _
   have path : row.send_cold.path_mss.val = 2 ^ 64 - 1 ∨
       row.congestion.mss.val + o ≤ row.send_cold.path_mss.val := by
     by_cases far : row.send_cold.path_mss = seq.FAR

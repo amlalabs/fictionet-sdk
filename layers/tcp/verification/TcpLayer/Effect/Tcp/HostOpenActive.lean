@@ -17,7 +17,7 @@ namespace TcpEffect
 /-- With the standalone MTU `0`, the device leaves room for a segment: the
 open is never refused for want of room. -/
 private theorem device_mss_zero_ne (network : fictionet_proto_tcp.segment.Network) :
-    (deviceMss network deviceMtu = 0#u64) = False := by
+    (deviceMss network 0#u32 = 0#u64) = False := by
   have h := deviceMss_zero_gt_12 network
   apply propext
   constructor
