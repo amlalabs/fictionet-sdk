@@ -48,9 +48,9 @@ open TcpLayerAcceptable (ok_of_spec)
 
 set_option quotPrecheck false in
 scoped notation:max "erroredN " e:max =>
-  ({ ipv6 := match fictionet_interface_datagrams.Errored.control_endpoints e with
+  ({ ipv6 := (match fictionet_interface_datagrams.Errored.control_endpoints e with
         | .V4 _ _ => false
-        | .V6 _ _ => true
+        | .V6 _ _ => true)
       messageLength :=
         if (fictionet_interface_datagrams.Errored.start e).val ≤ (fictionet_interface_datagrams.Errored.end e).val ∧
             (fictionet_interface_datagrams.Errored.end e).val ≤ (fictionet_interface_datagrams.Errored.packet e).length then
@@ -60,12 +60,12 @@ scoped notation:max "erroredN " e:max =>
       code := (fictionet_interface_datagrams.Errored.icmp e).code.val
       rest := octsN (fictionet_interface_datagrams.Errored.icmp e).rest.val
       protocol := (fictionet_interface_datagrams.Errored.protocol e).val
-      quotedSource := match fictionet_interface_datagrams.Errored.quoted_endpoints e with
+      quotedSource := (match fictionet_interface_datagrams.Errored.quoted_endpoints e with
         | .V4 x _ => AddressesRoutes.Address.v4 x.bv
-        | .V6 x _ => AddressesRoutes.Address.v6 x.bv
-      quotedDestination := match fictionet_interface_datagrams.Errored.quoted_endpoints e with
+        | .V6 x _ => AddressesRoutes.Address.v6 x.bv)
+      quotedDestination := (match fictionet_interface_datagrams.Errored.quoted_endpoints e with
         | .V4 _ x => AddressesRoutes.Address.v4 x.bv
-        | .V6 _ x => AddressesRoutes.Address.v6 x.bv
+        | .V6 _ x => AddressesRoutes.Address.v6 x.bv)
       quotedTotalLength := (fictionet_interface_datagrams.Errored.quoted_ip_len e).val
       quotedHeaderLength := (fictionet_interface_datagrams.Errored.quoted_header_len e).val
       quoted :=

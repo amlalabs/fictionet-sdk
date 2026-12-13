@@ -85,9 +85,9 @@ Total Length and header length), the length of the message as it lies in the
 packet, and the quoted transport octets as they lie. -/
 def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     IcmpError fictionet_interface_datagrams.IcmpMessage :=
-  { ipv6 := match e.control_endpoints with
+  { ipv6 := (match e.control_endpoints with
       | .V4 _ _ => false
-      | .V6 _ _ => true
+      | .V6 _ _ => true)
     messageLength :=
       if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
         e.«end».val - e.start.val
@@ -361,9 +361,9 @@ def tcpShiftFor (cap : Nat) : Nat :=
 noncomputable def tcpIsnOffset (key : Std.Array U8 32#usize)
     (net : Network) (lp rp : UInt16) : Nat := by
   classical
-  let (laddr, raddr) := match net with
+  let (laddr, raddr) := (match net with
     | .ipv4 l r => (tcpCoreAddrOf (.v4 l), tcpCoreAddrOf (.v4 r))
-    | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r))
+    | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r)))
   let lpU16 : U16 := UScalar.mk lp.toBitVec
   let rpU16 : U16 := UScalar.mk rp.toBitVec
   exact if h : ∃ v, fictionet_core.endpoints.isn_hash
@@ -377,9 +377,9 @@ SipHash-2-4, disjoint from `isn_hash`). -/
 noncomputable def tcpTsOffset (key : Std.Array U8 32#usize)
     (net : Network) (lp rp : UInt16) : Nat := by
   classical
-  let (laddr, raddr) := match net with
+  let (laddr, raddr) := (match net with
     | .ipv4 l r => (tcpCoreAddrOf (.v4 l), tcpCoreAddrOf (.v4 r))
-    | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r))
+    | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r)))
   let lpU16 : U16 := UScalar.mk lp.toBitVec
   let rpU16 : U16 := UScalar.mk rp.toBitVec
   exact if h : ∃ v, fictionet_core.endpoints.ts_offset_hash
