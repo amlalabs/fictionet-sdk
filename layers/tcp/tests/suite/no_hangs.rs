@@ -577,9 +577,12 @@ fn poll(
                     }
                     2 => {
                         let why = match below {
-                            Below::TooLarge => fictionet_interface_datagrams::SendRefusal::TooLarge(
-                                [60u32, 100, 300, 576, 1000, 1500, 65535][rng.below(7) as usize],
-                            ),
+                            Below::TooLarge => {
+                                fictionet_interface_datagrams::SendRefusal::TooLarge(
+                                    [60u32, 100, 300, 576, 1000, 1500, 65535]
+                                        [rng.below(7) as usize],
+                                )
+                            }
                             _ => fictionet_interface_datagrams::SendRefusal::NoRoute,
                         };
                         let mss_before = send_mss_sum(h);
@@ -1080,7 +1083,10 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
 }
 
 fn report(seen: &Seen) {
-    println!("size refusals that lowered a send MSS: {}", seen.size_lowered);
+    println!(
+        "size refusals that lowered a send MSS: {}",
+        seen.size_lowered
+    );
     println!(
         "polls {} moves {} rests {} due rests {} due ends {} rank falls {} silent max {} (ratio to ticks {:.4})",
         seen.polls,
@@ -1172,6 +1178,60 @@ fn no_hangs_below_refuses() {
 #[test]
 fn no_hangs_below_too_large() {
     check(Below::TooLarge, 200);
+}
+
+/// Size refusals one octet below the send MSS at one time. A row with a small
+/// send buffer on a device of IP MTU 9000 (MSS 8960) holds one octet to send;
+/// the layer below refuses every segment as too large, naming a limit that
+/// lowers the send MSS by one octet. Each refusal drops the segment, the row
+/// owes it again, and `prepare` chooses it again: the silent moves at one
+/// time are one fewer than the send MSS less the floor `MIN_SEND_MSS`.
+#[test]
+fn size_refusals_one_octet_at_a_time() {
+    use crate::common::{Opens, made_rows, row_send, settle};
+    let mut a = made_rows(1, 256, 5);
+    let mut b = made_rows(1, 65536, 6);
+    a.set_device_mtu(9000);
+    b.set_device_mtu(9000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect_on_device(0, ends, 1, 9000).unwrap();
+    settle(&mut a, &mut b, 1);
+    assert_eq!(
+        a.rows[0].incarnation.state,
+        fictionet_layer_tcp::State::Established
+    );
+    let start = a.rows[0].incarnation.agreed.send_mss;
+    let options: u64 = match a.rows[0].incarnation.agreed.stamps {
+        fictionet_layer_tcp::Stamps::On => 12,
+        fictionet_layer_tcp::Stamps::Off => 0,
+    };
+    let _ = row_send(&mut a, 0, &[0x5au8]);
+    let ticks = ticks(&a);
+    let now = 2;
+    let mut silent = 0u64;
+    while prepare(&mut a, now).is_some() {
+        let mss = a.rows[0].incarnation.agreed.send_mss;
+        let cap = u32::try_from(mss + options + 20 - 1).unwrap();
+        Layer::unsent(
+            &mut a,
+            now,
+            fictionet_interface_datagrams::SendRefusal::TooLarge(cap),
+        );
+        silent += 1;
+        if a.rows[0].incarnation.agreed.send_mss >= mss {
+            break;
+        }
+    }
+    println!(
+        "send MSS {start} -> {}: {silent} silent moves at {now}; tcpTicks {ticks}",
+        a.rows[0].incarnation.agreed.send_mss
+    );
+    assert!(silent > ticks, "the size refusals run past tcpTicks");
 }
 
 /// `rank` at the clock's last value, `FAR - 1`, polled at a small `now`: a
