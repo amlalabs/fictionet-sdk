@@ -79,7 +79,7 @@ structure SeatCtx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
     (ce : Bool) (reply : arrive.Reply) (c' : conn.Conn Bf Rn) : Prop where
   run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
     (TcpEffect.cookieAckOwed accepted free) seatedRow sent
-  op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y
+  op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y
   named : slotRecordId at_ row = nm
   localPort : ends.local_port = row.ends.local_port
   ack : SeatAck mem laws (TcpEffect.cookieSynAckSent seatedRow sent) c' sg bytes sack sackLen ce

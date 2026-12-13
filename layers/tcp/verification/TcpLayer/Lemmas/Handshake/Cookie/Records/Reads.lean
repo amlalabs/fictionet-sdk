@@ -65,7 +65,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 theorem seated_final_rowReads
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -44,7 +44,7 @@ structure Seat {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
   cold : accepted.send_cold = conn.SendCold.EMPTY
   /-- The confirmation came to the listener's port (`find_for` named the row). -/
   localPort : ends.local_port = row.ends.local_port
-  op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y
+  op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y
   startVal : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296
   sentVal : sent.val = start.val + 1
 

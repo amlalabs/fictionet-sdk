@@ -87,7 +87,7 @@ theorem seated_final_procRowOk
     -- the seat (part (a)) and the record's side
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (hnm : slotRecordId at_ row = nm)
     (localPort : ends.local_port = row.ends.local_port)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig

@@ -150,7 +150,7 @@ theorem takeOut_quiet (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
 
 /-- **`ListenQuietStep`**, at any key: a non-SYN segment to a LISTEN row whose
 confirm hook left the host as it was meets the step's obligation. -/
-theorem listen_quiet_step : ListenQuietStep cookieKey := by
+theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 sg F R quiet
   obtain ⟨hRel, hnet_of, hdec, hsyns, hign, hfind, hslot, hlis, hnon_syn, hnot_full, hrec_raw,
@@ -164,7 +164,8 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
-  have ham0 := hcsa0.2
+  have ham0 := hcsa0.2.1
+  have hdev0 := hcsa0.2.2
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by

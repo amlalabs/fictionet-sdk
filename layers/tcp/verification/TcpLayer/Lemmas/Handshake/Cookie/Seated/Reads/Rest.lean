@@ -35,7 +35,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem seated_tw_probes_zero
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     (TcpEffect.cookieSynAckSent seatedRow sent).state = .TimeWait → (TcpEffect.cookieSynAckSent seatedRow sent).probes_unanswered = 0#u8 :=
   SeatedFacts.tw_probes_zero (run.seatedFacts op)
 
@@ -43,7 +43,7 @@ theorem seated_tw_probes_zero
 theorem seated_ecn_off_quiet
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).agreed.ecn = conn.Ecn.Off → (TcpEffect.cookieSynAckSent seatedRow sent).ecn.ece_owed = false :=
   SeatedFacts.ecn_off_quiet (run.seatedFacts op)
 
@@ -51,7 +51,7 @@ theorem seated_ecn_off_quiet
 theorem seated_ecn_may_mark
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).state ≠ .SynSent → EcnMayMarkReady (TcpEffect.cookieSynAckSent seatedRow sent) → (TcpEffect.cookieSynAckSent seatedRow sent).agreed.ecn = conn.Ecn.On →
                        TcpProtoSpec.ecnMayMark (seatInc inc p a r rm s sm).proto = true :=
   SeatedFacts.ecn_may_mark (run.seatedFacts op) _
@@ -60,7 +60,7 @@ theorem seated_ecn_may_mark
 theorem seated_tw_no_handoff
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     (TcpEffect.cookieSynAckSent seatedRow sent).state = .TimeWait → (TcpEffect.cookieSynAckSent seatedRow sent).retrans.first_handoff = conn.FirstHandoff.None :=
   SeatedFacts.tw_no_handoff (run.seatedFacts op)
 
@@ -68,7 +68,7 @@ theorem seated_tw_no_handoff
 theorem seated_challenge_sync
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).challenge.window_ms.val ≤ (TcpEffect.cookieSynAckSent seatedRow sent).now.val ∧
                        ∀ (rb : Usize) (key : Std.Array U8 32#usize), (TcpEffect.cookieSynAckSent seatedRow sent).challenge.count.val ≤
                          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) (seatInc inc p a r rm s sm).agreed
@@ -79,13 +79,13 @@ theorem seated_challenge_sync
 theorem seated_syn_sent
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     (TcpEffect.cookieSynAckSent seatedRow sent).state = .SynSent → SynSentFresh (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.syn_sent (run.seatedFacts op) _
 
 /-- `crossing_taken` of the seated row. -/
 theorem seated_crossing_taken
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     CrossingTaken (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.crossing_taken op.shape op.proto
 
@@ -93,7 +93,7 @@ theorem seated_crossing_taken
 theorem seated_crossing_awaited
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     CrossingAwaited (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.crossing_awaited (run.seatedFacts op) _
 
@@ -101,7 +101,7 @@ theorem seated_crossing_awaited
 theorem seated_unsent_wnd
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     UnsentWnd (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.unsent_wnd (run.seatedFacts op)
 
@@ -109,7 +109,7 @@ theorem seated_unsent_wnd
 theorem seated_unsent_crossing
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     UnsentCrossing (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.unsent_crossing (run.seatedFacts op)
 
@@ -117,7 +117,7 @@ theorem seated_unsent_crossing
 theorem seated_awaited_syns
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     AwaitedSyns (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.awaited_syns (run.seatedFacts op) _
 
@@ -125,7 +125,7 @@ theorem seated_awaited_syns
 theorem seated_reopened_settled
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     ReopenedSettled (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.reopened_settled (run.seatedFacts op)
 
@@ -133,7 +133,7 @@ theorem seated_reopened_settled
 theorem seated_fin_ack_owed
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     FinAckOwed (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.fin_ack_owed (run.seatedFacts op)
 
@@ -141,7 +141,7 @@ theorem seated_fin_ack_owed
 theorem seated_awaited_fresh
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     AwaitedFresh (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.awaited_fresh (run.seatedFacts op) _
 
@@ -149,7 +149,7 @@ theorem seated_awaited_fresh
 theorem seated_awaited_open
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     AwaitedOpen (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.awaited_open (run.seatedFacts op) _
 
@@ -157,7 +157,7 @@ theorem seated_awaited_open
 theorem seated_awaited_quiet
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     AwaitedQuiet (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.awaited_quiet (run.seatedFacts op) _
 
@@ -165,13 +165,13 @@ theorem seated_awaited_quiet
 theorem seated_syn_unseen
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     (TcpEffect.cookieSynAckSent seatedRow sent).state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.syn_unseen (run.seatedFacts op)
 
 /-- `synack_head` of the seated row. -/
 theorem seated_synack_head
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).state ≠ .TimeWait →
       TcpLayerTopRowSynUnacked.SynAckOwedHead (seatInc inc p a r rm s sm) :=
   SeatedFacts.synack_head op.shape op.proto
@@ -180,7 +180,7 @@ theorem seated_synack_head
 theorem seated_shift_off
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     ShiftOff (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.shift_off (run.seatedFacts op)
 
@@ -188,7 +188,7 @@ theorem seated_shift_off
 theorem seated_closing_no_text
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     ClosingNoText (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.closing_no_text (run.seatedFacts op)
 
@@ -196,7 +196,7 @@ theorem seated_closing_no_text
 theorem seated_seat_reads
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SeatReads (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.seat_reads (run.seatedFacts op) _
 
@@ -204,7 +204,7 @@ theorem seated_seat_reads
 theorem seated_syn_recv_fresh
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynRecvFresh (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.syn_recv_fresh (run.seatedFacts op)
 
@@ -212,7 +212,7 @@ theorem seated_syn_recv_fresh
 theorem seated_syn_recv_lost
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynRecvLost (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.syn_recv_lost (run.seatedFacts op) op.shape op.proto
 
@@ -220,7 +220,7 @@ theorem seated_syn_recv_lost
 theorem seated_fw1_syn_cong
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     Fw1SynCong (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
   SeatedFacts.fw1_syn_cong (run.seatedFacts op) _
 
@@ -228,7 +228,7 @@ theorem seated_fw1_syn_cong
 theorem seated_recv_fin_state
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     RecvFinState (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.recv_fin_state (run.seatedFacts op)
 
@@ -236,7 +236,7 @@ theorem seated_recv_fin_state
 theorem seated_fin_past_iss
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     FinPastIss (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.fin_past_iss (run.seatedFacts op)
 
@@ -244,7 +244,7 @@ theorem seated_fin_past_iss
 theorem seated_fast_una_le
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     FastUnaLe (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.fast_una_le (run.seatedFacts op)
 
@@ -252,7 +252,7 @@ theorem seated_fast_una_le
 theorem seated_cwnd_le_largest
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     CwndLeLargest (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.cwnd_le_largest (run.seatedFacts op)
 
@@ -260,7 +260,7 @@ theorem seated_cwnd_le_largest
 theorem seated_iss_guard
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     IssGuard (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.iss_guard (run.seatedFacts op)
 
@@ -268,7 +268,7 @@ theorem seated_iss_guard
 theorem seated_isn_due_passive
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     IsnDuePassive (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.isn_due_passive (run.seatedFacts op)
 
@@ -276,7 +276,7 @@ theorem seated_isn_due_passive
 theorem seated_syn_sent_timeout
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynSentTimeoutCwnd (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.syn_sent_timeout (run.seatedFacts op)
 
@@ -284,7 +284,7 @@ theorem seated_syn_sent_timeout
 theorem seated_mss_pos
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     MssPos (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.mss_pos (run.seatedFacts op)
 
@@ -292,7 +292,7 @@ theorem seated_mss_pos
 theorem seated_fast_recover_lt_ru
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     FastRecoverLtRu (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.fast_recover_lt_ru (run.seatedFacts op)
 
@@ -300,7 +300,7 @@ theorem seated_fast_recover_lt_ru
 theorem seated_syn_recv_unheld
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynRecvUnheld (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.syn_recv_unheld (run.seatedFacts op)
 
@@ -308,7 +308,7 @@ theorem seated_syn_recv_unheld
 theorem seated_syn_timers_quiet
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynTimersQuiet (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.syn_timers_quiet (run.seatedFacts op)
 
@@ -316,7 +316,7 @@ theorem seated_syn_timers_quiet
 theorem seated_timer_resend_cursor
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     TimeoutResendCursor (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.timer_resend_cursor (run.seatedFacts op)
 
@@ -324,7 +324,7 @@ theorem seated_timer_resend_cursor
 theorem seated_cwnd_floor
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     CwndFloor (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.cwnd_floor (run.seatedFacts op)
 
@@ -332,7 +332,7 @@ theorem seated_cwnd_floor
 theorem seated_closing_tw_early
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     ClosingTwEarly (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.closing_tw_early (run.seatedFacts op)
 

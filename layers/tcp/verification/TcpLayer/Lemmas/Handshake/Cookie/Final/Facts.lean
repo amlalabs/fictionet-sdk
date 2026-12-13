@@ -106,7 +106,7 @@ theorem seated_wake
 theorem seated_butKarn
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port) :
     RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
       (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) := by
@@ -118,7 +118,7 @@ theorem seated_butKarn
 theorem seated_goReads
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     TcpLayerTopRowReads.SynRecvGoReads (TcpEffect.cookieSynAckSent seatedRow sent)
       (seatInc inc p a r rm s sm) :=
   ⟨seated_ka_off_probes run op, seated_probe_sync run op, seated_synrecv_max run op,

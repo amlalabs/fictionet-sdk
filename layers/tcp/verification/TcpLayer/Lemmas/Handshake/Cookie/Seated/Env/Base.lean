@@ -84,7 +84,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The listener in LISTEN was opened passively: its record's log is a LISTEN log. -/
 theorem Opening.listenerPassive
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (listens : row.state = .Listen) : row.opened = .Passive := by
   have logListens := (op.matched.listen_sync listens).2.1
   unfold listening at logListens
