@@ -449,7 +449,7 @@ theorem arrive_discard_group_delivery_rfc {Message : Type}
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
-    TcpProtoSpec.HostForm.EvOk cs pre (.ignored t a) :=
+    TcpProtoSpec.HostForm.EvOk mmsS cs pre (.ignored t a) :=
   ⟨arrive_discard_group_delivery mem s now protocol d group,
     TcpProtoSpec.HostForm.evOk_ignored_group cs pre t a localAddress accepted
       (by rw [broadcast, group]; rfl)⟩
