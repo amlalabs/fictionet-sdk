@@ -96,7 +96,7 @@ theorem unsent_sim
       (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) with houtBytes
   obtain ⟨ipO, hallow, hdown, -⟩ := hmk outBytes rfl
   set s2 : Udp X M P R AD :=
-    { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX,
+    { s1 with rows := back (some { sock with tx := q', wait_v6 := .None }), turn := t1, chosen := core.num.Usize.MAX,
               send_error := some f, send_error_at := at' }
   have href := refuse_spec mem
     ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop

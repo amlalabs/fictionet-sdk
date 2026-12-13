@@ -854,7 +854,7 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       match hend with | .plain _ hde | .syn_only _ _ hde _ _ | .with_fin _ _ hde _ _ _ _ _ => exact hde
     rw [hde, bind_ok]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (sent_repair_step_of_run eR eM hde hrep)).trans ?_
-    rw [bind_ok]; simp only [uncurry_apply_pair]
+    rw [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (isNoResend self.incarnation.resend))).trans ?_
     · cases self.incarnation.resend <;> rfl
     rw [bind_ok, with_stage0_flight_eq self f0]
