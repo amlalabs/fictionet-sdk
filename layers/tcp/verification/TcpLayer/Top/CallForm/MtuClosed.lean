@@ -57,21 +57,55 @@ theorem owe_with_ts_cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow}
       (do let r ← Tcp.owe_with_ts mem s ends reply tos hop present val ecr
           ok { r with cookie_ack_mtu := m }) := by
   unfold Tcp.owe_with_ts Tcp.queue_owed
-  cases reply <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true, Std.bind_assoc] <;>
-    (try rfl) <;>
-    (congr 1; funext x; obtain ⟨places, back⟩ := x
-     try simp only [uncurry_apply_pair]
-     split
-     · simp
-     · simp only [Std.bind_assoc]
-       congr 1; funext at_
-       try simp only [Std.bind_assoc]
-       congr 1; funext at1
-       try simp only [Std.bind_assoc]
-       congr 1; funext places1
-       try simp only [Std.bind_assoc]
-       congr 1; funext i
-       simp)
+  have queue : ∀ (o : Owed),
+      (do let (_, self1) ← (do
+            let (places, as_mut_back) ← mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed
+            if s.owed_len >= Slice.len places
+            then ok (false, { ({ s with cookie_ack_mtu := m } : Tcp M Bf Rn Rw Ow) with owed := as_mut_back places })
+            else do
+              let «at» ← s.owed_start + s.owed_len
+              let at1 ← if «at» >= Slice.len places then «at» - Slice.len places else ok «at»
+              let places1 ← Slice.update places at1 o
+              let i ← s.owed_len + 1#usize
+              ok (true, { ({ s with cookie_ack_mtu := m } : Tcp M Bf Rn Rw Ow) with
+                owed := as_mut_back places1, owed_len := i }))
+          ok self1) =
+      (do let r ← (do
+            let (_, self1) ← (do
+              let (places, as_mut_back) ← mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed
+              if s.owed_len >= Slice.len places
+              then ok (false, { s with owed := as_mut_back places })
+              else do
+                let «at» ← s.owed_start + s.owed_len
+                let at1 ← if «at» >= Slice.len places then «at» - Slice.len places else ok «at»
+                let places1 ← Slice.update places at1 o
+                let i ← s.owed_len + 1#usize
+                ok (true, { s with owed := as_mut_back places1, owed_len := i }))
+            ok self1)
+          ok { r with cookie_ack_mtu := m }) := by
+    intro o
+    simp only [Std.bind_assoc]
+    congr 1; funext x
+    obtain ⟨places, back⟩ := x
+    simp only [uncurry_apply_pair]
+    split
+    · simp
+    · simp only [Std.bind_assoc]
+      congr 1; funext at_
+      simp only [Std.bind_assoc]
+      congr 1; funext at1
+      simp only [Std.bind_assoc]
+      congr 1; funext places1
+      simp only [Std.bind_assoc]
+      congr 1; funext i
+      simp
+  cases reply with
+  | None => simp
+  | Advise => simp
+  | Reset seq => simpa using queue _
+  | ResetAck ack =>
+    simp only [lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    exact queue _
 
 /-- On a host whose rows are all CLOSED, the general path started with a
 different stashed cookie MTU ends with that one, and otherwise as it would. -/
@@ -102,7 +136,7 @@ theorem take_general_looked_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn R
     · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
       congr 1; funext tup
       obtain ⟨o, present, ecr⟩ := tup
-      try simp only [uncurry_apply_pair, bind_ok, Std.bind_assoc]
+      try simp only [uncurry_apply_pair, Std.bind_assoc]
       congr 1; funext places
       split
       · simp
