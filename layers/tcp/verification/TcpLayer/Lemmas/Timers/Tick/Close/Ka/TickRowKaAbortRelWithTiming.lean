@@ -301,7 +301,8 @@ theorem tick_row_ka_abort_rel_with_timing
   have hpl_ts : ts_opt.isSome = true →
       32 ≤ pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
         (proj (entries inc.log)) := fun _ =>
-    pathLimit_ge_32_of_room config.receive_bytes key net inc.proto hrmi.path_room
+    pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
+          (sorry /- NOT PROVED at device MTUs below 52 (IPv4) or 72 (IPv6): an RST with Timestamps (32 octets) exceeds MMS_S; needs the top theorem's device-MTU premise -/) hrmi.path_room
   have hends_inc := hostReads_entries_ends_match_pair hR hnm inc hmem
   have hph_ne_start : phase inc.agreed inc.proto ≠ .start := by
     rw [hrmi.phase_eq]

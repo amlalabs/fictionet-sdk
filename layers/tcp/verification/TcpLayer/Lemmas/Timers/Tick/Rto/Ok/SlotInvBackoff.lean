@@ -83,7 +83,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
     (last : (cs' (slotRecordId i row)).getLast? = some inc)
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc) :
-    TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs' (l ++ es) i row := by
+    TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs' (l ++ es) i row := by
   obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have four := backoffRun.four_tuple
   have unaSince := backoffRun.effects.stall_origins
