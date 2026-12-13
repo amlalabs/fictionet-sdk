@@ -103,12 +103,11 @@ open TcpLayerTopTimersRowUnsentCond (rowMatchesInc_unsent_of_emit
   changedRows_unsent_of_emit changedNotBefore_unsent_of_emit changedDue_unsent_of_emit
   recordsInv_after_unsent)
 open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus TimerRowUnsentPlus RowEmitPlusResidual RowEmitPlusStepResidual
-  TickDeferredReceiptPlus SelectedTickReceiptPlus deviceMtu IdleRestartReceiptPlus
-  deviceMtu DueOfferReceiptPlus deviceMtu unblocked_step_plus deviceMtu deviceMtu prepare_owed_reset_step_plus
-  deviceMtu prepare_records_of_offers_at_prior_plus offer_row_records_at_prior_plus
-  deviceMtu dueOfferPlus_of_plus_inputs deviceMtu timerResetColdFallback_plus timer_row_emit_plus
-  timerRowDeferred_plus prepare_none_continuations_plus sent_preserves_path_and_cmss
-  progress_step_of_prepare_step_plus idleRestartReceiptPlus
+  TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus DueOfferReceiptPlus
+  unblocked_step_plus prepare_owed_reset_step_plus prepare_records_of_offers_at_prior_plus
+  offer_row_records_at_prior_plus dueOfferPlus_of_plus_inputs timerResetColdFallback_plus
+  timer_row_emit_plus timerRowDeferred_plus prepare_none_continuations_plus
+  sent_preserves_path_and_cmss progress_step_of_prepare_step_plus idleRestartReceiptPlus
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopAssembly
@@ -144,7 +143,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The invariants after the plain step, but the calls kept. -/
 structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (L : List (CallsEv Msg))
+    (deviceMtu : Aeneas.Std.U32) (s' s'' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (L : List (CallsEv Msg))
     (ev : CallsEv Msg) (t : Nat) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc inc2 : Inc Msg) (tx : Tx) : Prop where
   reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -198,7 +197,7 @@ theorem plain_unsent_core
       List.Forall₂ tcpReading.down (downs ([.down (.request hd.requested), .unsent f] : List LayerEv))
         ([CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f)].flatMap
           (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down) ∧
-      PlainOut mem laws config key cookieKey s'
+      PlainOut mem laws config key cookieKey deviceMtu s'
         { s' with
           rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
             (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after)),

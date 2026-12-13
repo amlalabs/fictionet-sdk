@@ -203,7 +203,8 @@ theorem size_refusal_send_lowered_step
     hci.host_time_le
   obtain ⟨lowers, current, hR', nextPending, observedNow, establishedTail, nativeRecord,
       nextRoom⟩ :=
-    size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft routes
+    size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft
+      hci.device_mtu_range routes
       hRows.handOffs_complete t logTime timeWaitLive limit.val atLeast write loweredVal
   set next := sizeNext inc t limit.val current with hnext
   set cs' := Function.update cs nm (init ++ [next]) with hcs'
@@ -382,7 +383,7 @@ theorem size_refusal_send_lowered_step
   have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
       fixedHeaderLen + minSendMss ≤ limit.val ∧
         limit.val < cfgPath deviceMtu rb key' (rowIpVersion row) inc.proto :=
-    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft rb key' limit.val atLeast
+    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft hci.device_mtu_range rb key' limit.val atLeast
       sendLowered
   have pathAfter : RowPathCong deviceMtu w (sizeNext inc t limit.val none) :=
     RowPathCong.of_segment_limit_reduced pathCong segRun t

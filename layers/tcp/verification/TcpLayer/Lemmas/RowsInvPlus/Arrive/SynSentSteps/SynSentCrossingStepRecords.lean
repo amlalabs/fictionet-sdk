@@ -466,11 +466,11 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
               rw [this] at hstA; cases hstA
           rw [hts_on]; decide
       omega
-    refine path.of_mss (csend := fun _ _ => hcmss_after.trans hsm_after.symm) (csendTw := fun _ => hcmss_after.trans hsm_after.symm) (opening := fun syn => by rw [stateAfter] at syn; cases syn) (fun _ _ => ⟨fourTuple, by rw [state]; exact conn.State.noConfusion⟩)
+    refine path.of_mss (csend := fun _ _ => hcmss_after.trans hsm_after.symm) (csendTw := fun _ => hcmss_after.trans hsm_after.symm) (opening := fun syn => by cases stateAfter.symm.trans syn) (fun _ _ => ⟨fourTuple, by rw [state]; exact conn.State.noConfusion⟩)
       (congrArg (·.network) endsAfter) hpath_after (fun _ _ _ => hcmss_after ▸ fitsBase) (fun cfg => by
         rw [crossingInc_proto]; exact pathLimit_append_quiet cfg inc.proto [.received x]
           (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩))
-      (fun _ _ => hsm_after ▸ fitsBase) (tw := fun tw => by rw [stateAfter] at tw; cases tw)
+      (fun _ _ => hsm_after ▸ fitsBase) (tw := fun tw => by cases stateAfter.symm.trans tw)
   · -- no SYN of the peer processed yet: SACK is not agreed before the crossing SYN, so
     -- neither history holds a block
     have hps : peerSyn inc.proto = none :=

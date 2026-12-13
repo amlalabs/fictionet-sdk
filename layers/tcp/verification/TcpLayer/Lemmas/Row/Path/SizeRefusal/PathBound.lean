@@ -49,6 +49,7 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) :
     row.agreed.send_mss.val + rowOptions row ≤
       cfgPath deviceMtu rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
@@ -68,11 +69,23 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     unfold rowOptions fixedHeaderLen
     cases hs : row.agreed.stamps <;> simp only [hs] at hsm ⊢
     · omega
-    · -- NOT PROVED: with Timestamps on and a device MSS below 12 (IPv6 at device MTU
-      -- 68..71: tcpDeviceMms 28..31), `agreed_sync` allows send MSS 0 and the goal
-      -- 12 ≤ tcpDeviceMms - 20 is false. Needs the device MTU range (ClockInv) or a
-      -- send-MSS floor clause; theirs' form held only at device MTU 0.
-      sorry
+    · -- with Timestamps on the device MSS holds the 12 option octets: the device MMS
+      -- is at least 32 at every device MTU in the range (`ClockInv.device_mtu_range`)
+      have mtuNat : deviceMtu.val = 0 ∨ 68 ≤ deviceMtu.val := by
+        rcases range with zero | ⟨low, _⟩
+        · left; rw [zero]; rfl
+        · exact Or.inr low
+      have big : 32 ≤ tcpDeviceMms (rowIpVersion row) deviceMtu.val := by
+        cases hv : rowIpVersion row
+        · simp only [tcpDeviceMms]; split <;> omega
+        · by_cases small : deviceMtu.val ≠ 0 ∧ deviceMtu.val < 72
+          · -- NOT PROVED: IPv6 at device MTU 68..71 gives tcpDeviceMms 28..31, below the
+            -- 12 option octets above the TCP header. RFC 8200 section 5 rules such a
+            -- device out for IPv6 (MTU 0 or at least 1280); the row clause
+            -- `RowMatchesInc.v6_device` (IPV6EV, branch claude-tcp-mtu-ipv6) carries it.
+            sorry
+          · simp only [tcpDeviceMms]; split <;> omega
+      omega
   have hlimFar : cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
     rw [cfgPath_nil]; unfold fixedHeaderLen
     have := tcpDeviceMms_le (rowIpVersion row) deviceMtu.val
@@ -92,11 +105,12 @@ theorem lowers_of_send_lowered {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) (cap : Nat)
     (atLeast : 48 ≤ cap - 20)
     (lowered : cap - 20 - rowOptions row < row.agreed.send_mss.val) :
     fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
-  have bound := send_mss_options_le_path rmi hp four rb key
+  have bound := send_mss_options_le_path rmi hp four range rb key
   unfold fixedHeaderLen minSendMss at *
   constructor <;> omega
 
@@ -113,6 +127,7 @@ the TCP header, the path MSS read against the opening limit is the log's
 path limit cut by `cap` when `cap` lowers it, and that limit otherwise. -/
 theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hp : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) {rawMss mss : U64} {c : congestion.Congestion}
     (cap : Nat) (atLeast : 48 ≤ cap - 20) (rawVal : rawMss.val = cap - 20) :
     min (TcpEffect.pathWritten row rawMss mss c).send_cold.path_mss.val
@@ -122,12 +137,16 @@ theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
   have hsync := hp.path_sync four rb key
   have hL : fixedHeaderLen ≤ cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
     have hfl := hp.path_floor four
-    have h0 : 28 ≤ cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
-      -- NOT PROVED: false at a small device MTU (IPv6 at device MTU 68: tcpDeviceMms 28,
-      -- 28 - 20 = 8); theirs' 1460/1220 bound held only at device MTU 0. What the proof
-      -- needs is 20 ≤ the log's path limit, which the device MTU range gives.
-      sorry
-    have hmin : 28 ≤ min row.send_cold.path_mss.val
+    -- the opening limit is at least 28 octets (IPv6 at device MTU 68) in the device
+    -- MTU range (`ClockInv.device_mtu_range`), so the TCP header fits it
+    have h0 : 8 ≤ cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
+      have mtuNat : deviceMtu.val = 0 ∨ 68 ≤ deviceMtu.val := by
+        rcases range with zero | ⟨low, _⟩
+        · left; rw [zero]; rfl
+        · exact Or.inr low
+      rw [cfgPath_nil]; unfold fixedHeaderLen
+      cases rowIpVersion row <;> simp only [tcpDeviceMms] <;> split <;> omega
+    have hmin : 8 ≤ min row.send_cold.path_mss.val
         (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) := Nat.le_min.mpr ⟨by omega, h0⟩
     rw [hsync] at hmin
     omega
