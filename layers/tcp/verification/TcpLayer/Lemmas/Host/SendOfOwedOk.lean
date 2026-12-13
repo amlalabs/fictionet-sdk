@@ -417,9 +417,6 @@ theorem arrive_discard_group_rfc {Message : Type}
       (broadcast.symm.trans group),
     TcpProtoSpec.HostForm.evOk_ignored_group cs pre t a localAddress accepted group⟩
 
-/-- At device MTU zero, for a datagram the carrier delivered to this host
-alone, arrival hands its transport octets to the ordinary TCP receive path
-with the SYN and congestion decisions of its typed classes. -/
 /-- The layer's arrival of a unicast segment to a host address, at device
 MTU zero, is `take_with_ce` (`take` without a CE mark), answering `Done`. -/
 theorem arrive_unicast_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
@@ -459,6 +456,9 @@ theorem arrive_unicast_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
   · simp only [↓reduceIte]
     rfl
 
+/-- At device MTU zero, for a datagram the carrier delivered to this host
+alone, arrival hands its transport octets to the ordinary TCP receive path
+with the SYN and congestion decisions of its typed classes. -/
 theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (source destination : fictionet_core.addresses.Address)
