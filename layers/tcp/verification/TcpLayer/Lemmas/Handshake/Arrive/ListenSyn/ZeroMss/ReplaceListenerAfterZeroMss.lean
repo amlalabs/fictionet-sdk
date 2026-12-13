@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Frame.Outer.ArriveConnListenAgain
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,23 +86,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: a listener's reply to a SYN with a zero MSS, and the listener kept -/
-
-/-- A listener resetting a SYN for its MSS option: no SYN is rejected so, since
-the option counts at least `minSendMss` (`listenSynMssUsable_always`). -/
-theorem listen_zero_mss_reply_ok {mmsS : Nat} {B E : Type}
-    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (incoming : Arrival) (reply : Segment) (offer : Bool)
-    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
-    (_options : TcpSegmentRfc.Rep decoded.options incoming.segment.options)
-    (_offerRead : row.settings.offer_timestamps = offer)
-    (_admitted : discardsSyn incoming = false)
-    (_unicast : discardsBroadcast incoming = false)
-    (_syn : incoming.segment.header.flags.syn = true)
-    (_rst : incoming.segment.header.flags.rst = false)
-    (_noFin : incoming.segment.header.flags.fin = false)
-    (_reset : RstFormOk incoming.segment reply) :
-    ListenOk mmsS offer incoming (.reply reply) true := by
-  exact absurd (listenSynMssUsable_always row decoded) rejected
 
 variable {M Bf Rn Rw Ow : Type}
 
