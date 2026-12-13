@@ -78,7 +78,7 @@ theorem
       (∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows j = ok (some
           s) → s.tx.len.val ≤ E)) :
     Bounded
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull memoryMemoryInst self now) (12 * n.val + 3 * A + 200 + E * (A + 12)) := by
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull memoryMemoryInst self now) (13 * n.val + 3 * A + 200 + E * (A + 12)) := by
   have hMDc := fun o s2 c h => (hMD o s2 c h).1
   have hMDa4 := fun o s2 c h => (hMD o s2 c h).2.1
   have hMDa6 := fun o s2 c h => (hMD o s2 c h).2.2.1

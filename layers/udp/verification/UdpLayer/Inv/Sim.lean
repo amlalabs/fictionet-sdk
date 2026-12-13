@@ -155,7 +155,7 @@ def udpSendRefusalOf : fictionet_interface_datagrams_with_ports.SendRefusal → 
 def ipSendRefusalOf : Nr → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 /-- The IP addresses of a datagram from `s` to `d` (both of one family; a

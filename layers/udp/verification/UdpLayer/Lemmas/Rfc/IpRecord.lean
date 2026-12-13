@@ -38,34 +38,12 @@ structure V4Addresses (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (
   dst : b.val = (p.val.drop 16).take 4
 
 theorem addresses_v4 (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p : Slice U8)
-    (hp : dg.packet = p)
-    (h20 : 20 ≤ p.length) (hv : ∀ x, p.val[0]? = some x → x.val / 16 ≠ 6) :
+    {source destination : U32} (endpoints : dg.endpoints = .V4 source destination)
+    (source_matches : (core.num.U32.to_be_bytes source).val = (p.val.drop 12).take 4)
+    (destination_matches : (core.num.U32.to_be_bytes destination).val = (p.val.drop 16).take 4) :
     ∃ a b, V4Addresses dg p a b := by
-  have h0' : 0 < p.val.length := by simp only [Slice.length] at h20; omega
-  have hhead : p.val.headD 0#u8 = p.val[0]'h0' := by
-    have h : ∀ (l : List U8) (hl : 0 < l.length), l.headD 0#u8 = l[0]'hl := by
-      intro l hl
-      cases l with
-      | nil => simp at hl
-      | cons _ _ => rfl
-    exact h p.val h0'
-  have hnv6 : DatagramsEffect.datagramIsIpv6 dg = false := by
-    unfold DatagramsEffect.datagramIsIpv6
-    rw [hp, hhead, decide_eq_false_iff_not]
-    exact hv _ (List.getElem?_eq_getElem h0')
-  have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header dg = ok false := by
-    rw [DatagramsEffect.datagram_has_ipv6_header_eq, hnv6]
-  have h12 : (12#usize : Usize).val = 12 := rfl
-  have h16 : (16#usize : Usize).val = 16 := rfl
-  obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val p 12#usize (by scalar_tac)
-  obtain ⟨b, hb_run, hbv⟩ := DatagramsInterface.four_run_val p 16#usize (by scalar_tac)
-  have hle12 : (12#usize : Usize).val + 4 ≤ p.length := by rw [h12]; omega
-  have hle16 : (16#usize : Usize).val + 4 ≤ p.length := by rw [h16]; omega
-  rw [ite_eq_left hle12, h12] at hav
-  rw [ite_eq_left hle16, h16] at hbv
-  refine ⟨a, b, { call := ?_, src := hav, dst := hbv }⟩
-  exact DatagramsEffect.datagram_addresses_of_run
-    (.v4 hflag (by rw [hp]; exact ha_run) (by rw [hp]; exact hb_run))
+  refine ⟨_, _, { call := ?_, src := source_matches, dst := destination_matches }⟩
+  exact DatagramsEffect.datagram_addresses_of_run (.v4 endpoints)
 
 theorem datagram_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p : Slice U8)
     (hp : dg.packet = p)

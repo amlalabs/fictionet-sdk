@@ -1,19 +1,12 @@
-import UdpLayer.Step.Pull
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
+import UdpLayer.Inv.Sim
 
-/-! # Pulling an owed SEND error clears it
+/-! # Pulling an ordinary owed UDP SEND refusal
 
-The stack's `drain_udp_pulls` (`stack/src/tx.rs`) reads `Udp::send_error` and pulls while one is
-owed; its other UDP reads (`deferred_at`, `chosen`) are field reads that change nothing. That loop
-ends after at most one pull: from a state UDP's relation holds of (`Sim`, so `CallRel`), a pull with
-an error owed hands it up (`deliverError`, RFC 1122 3.4, 4.1.4) and leaves the state with none owed
-and nothing else changed. The relation is kept by `udp_meets_rfc`'s `pull` clause
-(`UdpLayerSim.pull_sim`).
-
-The relation is needed: an error owed at `UNFIT` (only `Udp::set_sizes` makes one, which `net`
-calls on its own UDP, outside the stack's calls) is answered by `drop_unfit`, which may owe the
-next one. Native run on d658cdf29b+ (`layers/udp/tests/udp.rs` probe, server 3): after `unsent`,
-`pull` answers `IpResult` and leaves `send_error = None`; after `set_sizes` drops a datagram, `pull`
-leaves `send_error = Some(TooLarge)`. `Sim` excludes `UNFIT` (`SimConfig.send_error`). -/
+Under the UDP simulation, an owed IP SEND refusal is reported to the socket
+and cleared by the generated pull. The size-revalidation marker has its own
+pull branch.
+-/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpLayerSim
 open Machines Machines.Calls
@@ -24,6 +17,17 @@ namespace UdpLayerDriven
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- The UDP simulation excludes the special size-revalidation marker for an
+ordinary owed IP SEND refusal. -/
+theorem owed_send_error_ordinary {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
+    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
+    {why : fictionet_interface_datagrams.SendRefusal} (owed : s.send_error = some why) :
+    s.send_error_at ≠ UNFIT := by
+  rcases hs.config.send_error with empty | ordinary
+  · rw [owed] at empty
+    cases empty
+  · exact ordinary
+
 /-- A pull with a SEND error `f` owed hands it up for its socket and leaves the state with no
 error owed, nothing else changed. -/
 theorem pull_send_error_clears {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
@@ -32,11 +36,10 @@ theorem pull_send_error_clears {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem).pull s now =
       ok (.Up (.IpResult (some s.send_error_at) (.Refused f)), { s with send_error := none }) := by
-  have hU : s.send_error_at ≠ UNFIT := by
-    rcases hs.config.send_error with h | h
-    · rw [hse] at h; cases h
-    · exact h
+  have hU := owed_send_error_ordinary mem hs hse
   simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
     hse, hU]
 
 end UdpLayerDriven
+
+#print axioms UdpLayerDriven.pull_send_error_clears

@@ -1,4 +1,4 @@
-import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_message
+import FictionetInterfaceDatagrams.Groups.too_big_of
 import DatagramsInterface.Effect.ErroredIpv6
 import DatagramsInterface.Effect.ErroredMessage
 import DatagramsInterface.Effect.ErroredOriginalHeader
@@ -288,22 +288,54 @@ theorem too_big_of_total (message : IcmpMessage) (ipv6 : Bool) (original : Slice
           quotedTotal := htot_val,
           quotedHeader := hhdr_val } : TooBigV4 message original tb)⟩ }⟩
 
-/-- `Errored::too_big` always succeeds and reduces to `too_big_of` on the
-message, IPv6 flag, and original header of `self`. -/
+/-- The reported path size and destination encoded by the carrier's validated metadata. -/
+def erroredTooBigOf (self : Errored (Slice U8)) : Option TooBig :=
+  if isTooBigMessage self.icmp (erroredIsIpv6 self) then
+    let destination :=
+      match self.quoted_endpoints with
+      | .V4 _ destination => fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes destination)
+      | .V6 _ destination => fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes destination)
+    let mtu := if erroredIsIpv6 self then core.num.U32.from_be_bytes self.icmp.rest
+      else UScalar.cast .U32 (core.num.U16.from_be_bytes (Std.Array.make 2#usize
+        [self.icmp.rest.val.getD 2 0#u8, self.icmp.rest.val.getD 3 0#u8]))
+    let quoted := if erroredIsIpv6 self then (0#u16, 0#u16)
+      else (self.quoted_ip_len, self.quoted_header_len)
+    some (TooBig.mk (destination := destination) (mtu := mtu) (quoted := quoted))
+  else none
+
+/-- `Errored::too_big` returns the metadata from the carrier's control message and quote. -/
 theorem errored_too_big_eq (self : Errored (Slice U8)) :
-    ErroredSharedASliceU8.too_big self =
-      too_big_of (erroredMessageOf self) (erroredIsIpv6 self)
-        (withinSlice self.packet
-          (core.num.Usize.saturating_add (UScalar.cast .Usize self.start) 8#usize)
-          (UScalar.cast .Usize self.upper)) := by
-  unfold ErroredSharedASliceU8.too_big
-  rw [errored_message_eq, bind_ok, errored_ipv6_eq, bind_ok, errored_original_header_eq, bind_ok]
+    ErroredSharedASliceU8.too_big self = ok (erroredTooBigOf self) := by
+  unfold ErroredSharedASliceU8.too_big erroredTooBigOf
+  rw [errored_ipv6_eq, bind_ok, icmp_message_too_big_eq, bind_ok]
+  by_cases h : isTooBigMessage self.icmp (erroredIsIpv6 self)
+  · simp only [h, ↓reduceIte]
+    cases fam : erroredIsIpv6 self with
+    | true =>
+      cases self.quoted_endpoints <;>
+        simp [DatagramEndpoints.addresses, fictionet_core.addresses.Address.v4,
+          fictionet_core.addresses.Address.v6, lift, bind_ok, uncurry_apply_pair]
+    | false =>
+      have hlen : self.icmp.rest.val.length = 4 := self.icmp.rest.property
+      obtain ⟨b2, hb2, hb2v⟩ := Library.ok_of_spec
+        (Std.Array.index_usize_spec self.icmp.rest 2#usize (by simp))
+      obtain ⟨b3, hb3, hb3v⟩ := Library.ok_of_spec
+        (Std.Array.index_usize_spec self.icmp.rest 3#usize (by simp))
+      have v2 : b2 = self.icmp.rest.val.getD 2 0#u8 := by
+        rw [List.getD_eq_getElem _ _ (by omega)]
+        simpa using hb2v
+      have v3 : b3 = self.icmp.rest.val.getD 3 0#u8 := by
+        rw [List.getD_eq_getElem _ _ (by omega)]
+        simpa using hb3v
+      rw [hb2, bind_ok, hb3, bind_ok, v2, v3]
+      cases self.quoted_endpoints <;>
+        simp [DatagramEndpoints.addresses, fictionet_core.addresses.Address.v4,
+          fictionet_core.addresses.Address.v6, lift, bind_ok, uncurry_apply_pair]
+  · simp only [h, Bool.false_eq_true, ↓reduceIte]
 
 /-- `Errored::too_big` always succeeds. -/
 theorem errored_too_big_total (self : Errored (Slice U8)) :
-    ∃ r, ErroredSharedASliceU8.too_big self = ok r := by
-  rw [errored_too_big_eq]
-  obtain ⟨r, hp⟩ := too_big_of_total _ _ _
-  exact ⟨r, hp.run⟩
+    ∃ r, ErroredSharedASliceU8.too_big self = ok r :=
+  ⟨_, errored_too_big_eq self⟩
 
 end DatagramsEffect

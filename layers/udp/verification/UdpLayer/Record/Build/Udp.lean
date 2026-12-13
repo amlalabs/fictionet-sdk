@@ -41,6 +41,7 @@ namespace UdpBuild
     size6_max := size6_max,
     send_error := send_error,
     send_error_at := send_error_at,
+    too_big := none,
     ephemeral_key := ephemeral_key,
     ephemeral_binds := ephemeral_binds,
     deferred_at := deferred_at,

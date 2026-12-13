@@ -64,7 +64,9 @@ theorem take_sim
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} (hcap : Udp.Host.minReceiveBuffer false ≤ c.cap) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n)
-    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (hspec : dg.specific ≠ .Acquiring) :
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (hspec : dg.specific ≠ .Acquiring)
+    (delivery : dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery)
+    (directedV6 : Udp.Host.udpEndpointIsV6 dg.endpoints = true → dg.directed_broadcast = false) :
     ∃ a s', TakeOut mem c q ups n s dg a s' := by
   have hacq : acquiring dg.specific = ok false := acquiring_false hspec
   set a := arrivalOf dg with hadef
@@ -155,12 +157,17 @@ theorem take_sim
         | V4 y =>
           obtain ⟨gb, hgb, hgbv⟩ := group4_spec (core.num.U32.from_be_bytes y)
           rcases src with x | x <;> simp only [FromIp] at haddr
-          have hnv6 : ¬ (dg.packet.val.headD 0#u8).val / 16 = 6 := by
-            intro hv6
-            have := congrArg List.length haddr.2
-            simp only [a, arrivalOf, hv6, decide_true, ↓reduceIte] at this
-            split at this <;> simp at this
-            · rename_i h40; simp only [Slice.length] at h40; omega
+          have hnv6 : Udp.Host.udpEndpointIsV6 dg.endpoints = false := by
+            have length : a.destination.length = 4 := by
+              rw [haddr.2, octs_length]
+              exact y.property
+            change (arrivalOf dg).destination.length = 4 at length
+            rw [arrivalOf_destination_length] at length
+            cases family : Udp.Host.udpEndpointIsV6 dg.endpoints with
+            | false => rfl
+            | true =>
+              rw [family, ite_eq_left rfl] at length
+              omega
           have hy_dst : a.destination = octs y.val := haddr.2
           have hgrp_iff : (gb || dg.directed_broadcast) = true ↔
               (dg.directed_broadcast = true ∨ a.destination = [255, 255, 255, 255] ∨
@@ -204,11 +211,11 @@ theorem take_sim
                 · simp [h]
                 · simp [h]
                 · rw [decide_eq_true h1, decide_eq_true h2]; simp
-              simp only [a, arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte] at hgb2 ⊢
+              simp only [a, arrivalOf, Udp.Host.udpArrivalOf, hnv6, Bool.false_eq_true, ↓reduceIte, Prod.snd] at hgb2 ⊢
               rw [ite_eq_left hgb2]
               rcases dg.specific with _ | z | _ | _
               · exact congrArg some (by
-                  simp only [a, arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte] at hy_dst
+                  simp only [a, arrivalOf, Udp.Host.udpArrivalOf, hnv6, Bool.false_eq_true, ↓reduceIte, Prod.snd] at hy_dst
                   exact hy_dst)
               · rfl
               · rfl
@@ -251,7 +258,8 @@ theorem take_sim
           have := (receives_iff ctx si sp hsd src sport (portOfSock si) port D rfl rfl hDsrc hDsp
             rfl rfl hpa hs0').1 hrc
           exact hfm i (by simp) hin si hsi this
-        obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a rfl rfl rfl rfl
+        have hclass := arrival_delivery_class dg src dst (by exact ⟨hends, haddr⟩) delivery directedV6
+        obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a hclass rfl rfl
         by_cases hut : u = true
         · subst hut
           exact ⟨.Done, s,

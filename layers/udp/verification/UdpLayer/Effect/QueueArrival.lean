@@ -118,14 +118,16 @@ theorem queue_arrival_of_run {X M P R AD : Type} {mem : memory.Memory X M P R AD
     simp only [uncurry_apply_pair]
     match run with
     | .empty (prep := hp) (row := hrm) =>
-      rw [options_in_of_run hp.options_run, bind_ok, checksummed_of_run hp.checksum_run, bind_ok,
-        hrm, bind_ok]
+      have hopts := options_in_of_run hp.options_run
+      unfold options_in at hopts
+      rw [hopts, bind_ok, checksummed_of_run hp.checksum_run, bind_ok, hrm, bind_ok]
       simp only [uncurry_apply_pair]
     | .queued (prep := hp) (row := hrm) (push := hpu) =>
       match hpu with
       | .mk (slice := hsl) (push := hpush) =>
-        rw [options_in_of_run hp.options_run, bind_ok, checksummed_of_run hp.checksum_run, bind_ok,
-          hrm, bind_ok]
+        have hopts := options_in_of_run hp.options_run
+        unfold options_in at hopts
+        rw [hopts, bind_ok, checksummed_of_run hp.checksum_run, bind_ok, hrm, bind_ok]
         simp only [uncurry_apply_pair]
         have hq := queue_push_parts_of_run hpush
         dsimp only [UdpBuild.queueMeta] at hq

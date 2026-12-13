@@ -1,4 +1,8 @@
-import UdpLayer.Lemmas.Sim.Errored
+import RfcFormUdpReading
+import UdpLayer.Lemmas.Rfc.Verdict
+import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Effect.Group4
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Record.Clause.Proto
@@ -12,7 +16,7 @@ import DatagramsInterface.Lemmas.Read
 `arrivalOf` reads a datagram IP hands up as `rfc/udp`'s arrival;
 `arrivalOf_ipDelivery` is IP's specific destination read from it. -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue UdpEffect
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpEffect
 open Machines Machines.Calls
 
 set_option autoImplicit false
@@ -20,50 +24,17 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+private theorem endpointDestinationLength (endpoints : fictionet_interface_datagrams.DatagramEndpoints) :
+    (Udp.Host.udpEndpointOctets endpoints).2.length = if Udp.Host.udpEndpointIsV6 endpoints then 16 else 4 := by
+  cases endpoints <;> simp [Udp.Host.udpEndpointOctets, Udp.Host.udpEndpointIsV6, Udp.Host.udpOcts]
+
 /-- IP's datagram record, read as `rfc/udp`'s `Arrival` for every input `dg`. -/
-def arrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Host.Arrival :=
-  let v6 : Bool := decide ((dg.packet.val.headD 0#u8).val / 16 = 6)
-  let src : Udp.Bytes :=
-    if v6 then
-      if 24 ≤ dg.packet.length then octs ((dg.packet.val.drop 8).take 16) else List.replicate 16 0
-    else
-      if 16 ≤ dg.packet.length then octs ((dg.packet.val.drop 12).take 4) else List.replicate 4 0
-  let dst : Udp.Bytes :=
-    if v6 then
-      if 40 ≤ dg.packet.length then octs ((dg.packet.val.drop 24).take 16) else List.replicate 16 0
-    else
-      if 20 ≤ dg.packet.length then octs ((dg.packet.val.drop 16).take 4) else List.replicate 4 0
-  let isGrp4 : Bool :=
-    dg.directed_broadcast || decide (dst = [255, 255, 255, 255]) ||
-      (decide (224 ≤ (dst.headD 0).toNat) && decide ((dst.headD 0).toNat < 240))
-  let sd : Option Udp.Bytes :=
-    if v6 then some dst
-    else if isGrp4 then
-      match dg.specific with
-      | .Destination => some dst
-      | .Own4 a => some (octs a.val)
-      | .Unknown | .Acquiring => none
-    else some dst
-  let bytes : Udp.Bytes :=
-    if dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length then
-      octs (dg.packet.val.slice dg.start.val dg.end.val)
-    else []
-  { source := src
-    destination := dst
-    specificDestination := sd
-    bytes := bytes
-    options := optionsOf dg
-    tos := 0
-    replyAllowed := dg.reply_allowed
-    directedBroadcast := dg.directed_broadcast
-    interfaceAddresses := match sd with | some s => [s] | none => []
-    link := match dg.link with
-      | .Unicast => .unicast
-      | .Multicast => .multicast
-      | .Broadcast => .broadcast
-    sourceDirectedBroadcast := dg.source_directed_broadcast
-    fromOutside := dg.from_outside
-    sourceAnycast := dg.source_anycast }
+def arrivalOf := Udp.Host.udpArrivalOf
+
+/-- The logical destination's width follows its recorded address family. -/
+theorem arrivalOf_destination_length (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    (arrivalOf dg).destination.length = if Udp.Host.udpEndpointIsV6 dg.endpoints then 16 else 4 :=
+  endpointDestinationLength dg.endpoints
 
 theorem specific6_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (destination : Std.Array U8 16#usize) :
@@ -99,29 +70,54 @@ structure AddressesOf (dg : fictionet_interface_datagrams.Datagram (Slice U8))
 
 theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ src dst, AddressesOf dg src dst := by
-  by_cases hv6 : (dg.packet.val.headD 0#u8).val / 16 = 6
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header dg = ok true := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hv6, decide_true]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val dg.packet 8#usize (by scalar_tac)
-    obtain ⟨b, hb_run, hbv⟩ := DatagramsInterface.sixteen_run_val dg.packet 24#usize (by scalar_tac)
-    refine ⟨.V6 a, .V6 b,
-      { call := DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run hb_run), from_ip := ?_ }⟩
-    simp only [FromIp, arrivalOf, hv6, decide_true, ↓reduceIte, hav, hbv]
-    constructor
-    · by_cases h : 24 ≤ dg.packet.length <;> simp [h]
-    · by_cases h : 40 ≤ dg.packet.length <;> simp [h]
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header dg = ok false := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hv6, decide_false]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val dg.packet 12#usize (by scalar_tac)
-    obtain ⟨b, hb_run, hbv⟩ := DatagramsInterface.four_run_val dg.packet 16#usize (by scalar_tac)
-    refine ⟨.V4 a, .V4 b,
-      { call := DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run hb_run), from_ip := ?_ }⟩
-    simp only [FromIp, arrivalOf, hv6, decide_false, Bool.false_eq_true, ↓reduceIte, hav, hbv]
-    constructor
-    · by_cases h : 16 ≤ dg.packet.length <;> simp [h]
-    · by_cases h : 20 ≤ dg.packet.length <;> simp [h]
+  cases endpoints : dg.endpoints with
+  | V4 source destination =>
+    refine ⟨.V4 (core.num.U32.to_be_bytes source), .V4 (core.num.U32.to_be_bytes destination),
+      ⟨DatagramsEffect.datagram_addresses_of_run (.v4 endpoints), ?_⟩⟩
+    simp [FromIp, arrivalOf, Udp.Host.udpArrivalOf, endpoints, Udp.Host.udpEndpointOctets, Udp.Host.udpOcts]
+  | V6 source destination =>
+    refine ⟨.V6 (core.num.U128.to_be_bytes source), .V6 (core.num.U128.to_be_bytes destination),
+      ⟨DatagramsEffect.datagram_addresses_of_run (.v6 endpoints), ?_⟩⟩
+    simp [FromIp, arrivalOf, Udp.Host.udpArrivalOf, endpoints, Udp.Host.udpEndpointOctets, Udp.Host.udpOcts]
+
+/-- The typed delivery supplied by IP determines UDP's ICMP suppression flags. -/
+theorem arrival_delivery_class (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (addresses : AddressesOf dg src dst)
+    (delivery : dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery)
+    (directedV6 : Udp.Host.udpEndpointIsV6 dg.endpoints = true → dg.directed_broadcast = false) :
+    (!UdpEffect.deliveryIsUnicast dg.delivery) = ((toAddress dst).groupAddress ||
+      (arrivalOf dg).directedBroadcast || (arrivalOf dg).linkBroadcast) := by
+  obtain ⟨classification, classified, meaning⟩ := endpoints_delivery_nonunicast dg.endpoints dg.link dg.directed_broadcast
+  rw [delivery, Result.ok.injEq] at classified
+  subst classification
+  have link : (arrivalOf dg).linkBroadcast = !UdpEffect.linkIsUnicast dg.link := by
+    cases h : dg.link <;> simp [arrivalOf, Udp.Host.udpArrivalOf, Udp.Host.Arrival.linkBroadcast, h]
+      <;> rfl
+  rw [link]
+  cases endpoints : dg.endpoints with
+  | V4 source destination =>
+    have read := DatagramsEffect.datagram_addresses_of_run (DatagramsEffect.DatagramAddressesRun.v4 endpoints)
+    rw [addresses.call, Result.ok.injEq, Prod.mk.injEq] at read
+    obtain ⟨_, rfl⟩ := read
+    obtain ⟨group, hgroup, logical⟩ := group_spec (.V4 (core.num.U32.to_be_bytes destination))
+    simp only [lift, bind_ok, UdpLayerRfc.from_to_u32, UdpEffect.group4_eq, Result.ok.injEq] at hgroup
+    rw [endpoints] at meaning
+    change (!UdpEffect.deliveryIsUnicast dg.delivery) =
+      (UdpEffect.isGroup4 destination || dg.directed_broadcast || !UdpEffect.linkIsUnicast dg.link) at meaning
+    rw [hgroup, logical] at meaning
+    simpa [endpoints, arrivalOf, Udp.Host.udpArrivalOf] using meaning
+  | V6 source destination =>
+    have read := DatagramsEffect.datagram_addresses_of_run (DatagramsEffect.DatagramAddressesRun.v6 endpoints)
+    rw [addresses.call, Result.ok.injEq, Prod.mk.injEq] at read
+    obtain ⟨_, rfl⟩ := read
+    obtain ⟨group, hgroup, logical⟩ := group_spec (.V6 (core.num.U128.to_be_bytes destination))
+    simp only [lift, bind_ok, UdpLayerRfc.from_to_u128, UdpEffect.group6_eq, Result.ok.injEq] at hgroup
+    rw [endpoints] at meaning
+    change (!UdpEffect.deliveryIsUnicast dg.delivery) =
+      (UdpEffect.isGroup6 destination || false || !UdpEffect.linkIsUnicast dg.link) at meaning
+    rw [hgroup, logical] at meaning
+    have directed := directedV6 (by rw [endpoints]; rfl)
+    simpa [endpoints, arrivalOf, Udp.Host.udpArrivalOf, directed] using meaning
 
 theorem datagram_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ octets, fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok octets ∧
@@ -130,7 +126,7 @@ theorem datagram_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) 
       (UScalar.cast .Usize dg.end), DatagramsEffect.datagram_datagram_eq dg, ?_⟩
   rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
   by_cases h : dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length <;>
-    simp [arrivalOf, h]
+    simp [arrivalOf, Udp.Host.udpArrivalOf, Udp.Host.udpOcts, h]
 
 theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∀ ctx, (arrivalOf dg).ctx {} = some ctx → Udp.IpDelivery ctx := by
@@ -145,31 +141,25 @@ theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice
   | v6 s' d' hs' hd' =>
     rw [hAe] at hA
     rcases src with x | x <;> rcases dst with y | y <;> simp only [SameIp] at hA
-    have hv6 : (dg.packet.val.headD 0#u8).val / 16 = 6 := by
-      by_contra hnv6
-      have := congrArg List.length haddr.2
-      simp only [arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte] at this
-      split at this <;> simp at this
-      · omega
-    simp only [Udp.SpecificDestinationValid, Udp.Host.Arrival.ctxAt, arrivalOf, hv6, decide_true,
-      ↓reduceIte]
     have hd_eq : (arrivalOf dg).destination = d' := by rw [haddr.2, hA.2]
-    simp only [arrivalOf, hv6, decide_true, ↓reduceIte] at hd_eq
-    exact congrArg some hd_eq
+    have hlen := congrArg List.length hd_eq
+    change (Udp.Host.udpEndpointOctets dg.endpoints).2.length = _ at hlen
+    rw [endpointDestinationLength, hd'] at hlen
+    have hv6 : Udp.Host.udpEndpointIsV6 dg.endpoints = true := by
+      cases h : Udp.Host.udpEndpointIsV6 dg.endpoints <;> simp_all
+    simpa [Udp.SpecificDestinationValid, Udp.Host.Arrival.ctxAt, arrivalOf, Udp.Host.udpArrivalOf, hv6] using
+      congrArg some hd_eq
   | v4 s' d' hs' hd' =>
     rw [hAe] at hA
     rcases src with x | x <;> rcases dst with y | y <;> simp only [SameIp] at hA
-    have hnv6 : ¬ (dg.packet.val.headD 0#u8).val / 16 = 6 := by
-      intro hv6
-      have := congrArg List.length haddr.2
-      simp only [arrivalOf, hv6, decide_true, ↓reduceIte] at this
-      split at this <;> simp at this
-      · rename_i h40; simp only [Slice.length] at h40; omega
     have hd_eq : (arrivalOf dg).destination = d' := by rw [haddr.2, hA.2]
+    have hlen := congrArg List.length hd_eq
+    change (Udp.Host.udpEndpointOctets dg.endpoints).2.length = _ at hlen
+    rw [endpointDestinationLength, hd'] at hlen
+    have hnv6 : Udp.Host.udpEndpointIsV6 dg.endpoints = false := by
+      cases h : Udp.Host.udpEndpointIsV6 dg.endpoints <;> simp_all
     have hdlen : d'.length = 4 := hd'
-    have hd_raw : (if 20 ≤ dg.packet.length then octs ((dg.packet.val.drop 16).take 4)
-        else List.replicate 4 0) = d' := by
-      simpa only [arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte] using hd_eq
+    have hd_raw : (Udp.Host.udpEndpointOctets dg.endpoints).2 = d' := hd_eq
     change if ((arrivalOf dg).ctxAt {} (.v4 s' d' hs' hd')).destinationIsBroadcast = true ∨
         d' = [255, 255, 255, 255] ∨ (224 ≤ (d'.headD 0).toNat ∧ (d'.headD 0).toNat < 240) then
       (∃ sd, (arrivalOf dg).specificDestination = some sd ∧ sd.length = 4 ∧
@@ -190,8 +180,9 @@ theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice
           | .Destination => some d'
           | .Own4 a => some (octs a.val)
           | .Unknown | .Acquiring => none := by
-        simp only [arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte, hd_raw,
-          ite_eq_left hgb]
+        simp only [arrivalOf, Udp.Host.udpArrivalOf, hnv6, Bool.false_eq_true, ↓reduceIte, hd_raw, Prod.snd,
+          ite_eq_left hgb, Udp.Host.udpOcts]
+        rfl
       have hia : (arrivalOf dg).interfaceAddresses = match (arrivalOf dg).specificDestination with
           | some s => [s]
           | none => [] := rfl
@@ -221,7 +212,7 @@ theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice
         · have hb : ¬ (d'.headD 0).toNat < 240 := fun hb => h3 ⟨ha, hb⟩
           rw [decide_eq_true ha, decide_eq_false hb]; rfl
         · rw [decide_eq_false ha]; rfl
-      simp only [arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte, hd_raw]
+      simp only [arrivalOf, Udp.Host.udpArrivalOf, hnv6, Bool.false_eq_true, ↓reduceIte, hd_raw, Prod.snd]
       rw [hgb]; rfl
 
 end UdpLayerSim

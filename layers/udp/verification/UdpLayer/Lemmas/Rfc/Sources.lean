@@ -3,6 +3,7 @@ import UdpLayer.Effect.Group4
 import UdpLayer.Effect.Group6
 import UdpLayer.Effect.SourceInvalid
 import UdpLayer.Effect.Unanswerable
+import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_delivery
 
 /-! # Sources and destinations IP hands up
 
@@ -54,14 +55,14 @@ theorem shr24 (n : U32) : ∃ z : U32, n >>> 24#i32 = ok z ∧ z.val = n.val / 1
   exact ⟨z, hz, hzv⟩
 
 theorem source_invalid_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast)
+    (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = UdpEffect.sourceIsBroadcast dg)
     (h2 : f.fromOutside = dg.from_outside) :
     ∃ b, source_invalid (.V4 x) dg = ok b ∧ b = Udp.Host.InvalidSource f (toAddress (.V4 x)) := by
   obtain ⟨o, hx⟩ := v4_list x
   have hn := v4_num x o.b0 o.b1 o.b2 o.b3 hx
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
-  refine ⟨g || dg.source_directed_broadcast || dg.from_outside && decide (z = 127#u32),
+  refine ⟨g || UdpEffect.sourceIsBroadcast dg || dg.from_outside && decide (z = 127#u32),
     UdpEffect.source_invalid_of_run (.v4 hg hz), ?_⟩
   have l0 : o.b0.val < 256 := by scalar_tac
   have l1 : o.b1.val < 256 := by scalar_tac
@@ -75,7 +76,7 @@ theorem source_invalid_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_d
   have e127 : z = 127#u32 ↔ z.val = 127 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, e127, hzv, hn, hgv]
   simp only [Option.some.injEq, ueq, UInt8.reduceToNat]
-  cases dg.source_directed_broadcast <;> cases dg.from_outside <;> simp <;> omega
+  cases UdpEffect.sourceIsBroadcast dg <;> cases dg.from_outside <;> simp <;> omega
 
 theorem beNat_zero_iff : ∀ l : List U8, Wire.beNat l = 0 ↔ ∀ b ∈ l, b.val = 0
   | [] => by simp
@@ -163,7 +164,7 @@ theorem source_invalid_v6 (x : Std.Array U8 16#usize) (dg : fictionet_interface_
   simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, e1, hgv, hh]
 
 theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast) :
+    (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = UdpEffect.sourceIsBroadcast dg) :
     ∃ b, not_single_host (.V4 x) dg = ok b ∧
       (b = true ↔ Udp.Host.NotSingleHost f (toAddress (.V4 x))) := by
   obtain ⟨o, hx⟩ := v4_list x
@@ -172,7 +173,7 @@ theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Da
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
   obtain ⟨w, hw, hwv⟩ := shr28 (core.num.U32.from_be_bytes x)
   refine ⟨decide (z = 0#u32) || decide (z = 127#u32) || g ||
-      dg.source_directed_broadcast || decide (w = 15#u32),
+      UdpEffect.sourceIsBroadcast dg || decide (w = 15#u32),
     UdpEffect.not_single_host_of_run (.v4 hz hg hw), ?_⟩
   have l0 : o.b0.val < 256 := by scalar_tac
   have l1 : o.b1.val < 256 := by scalar_tac
@@ -186,16 +187,16 @@ theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Da
     Udp.Host.Address.classE, hx, List.map_cons, List.map_nil, List.head?_cons, List.all_cons,
     List.all_nil, tn, h1, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     e0, e127, e15, hzv, hwv, hn, hgv, Option.some.injEq, ueq, UInt8.reduceToNat, Bool.and_true]
-  cases dg.source_directed_broadcast <;> simp
+  cases UdpEffect.sourceIsBroadcast dg <;> simp
   omega
 
 theorem nsh_v6 (x : Std.Array U8 16#usize) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (f : Udp.Host.SourceFacts) (h1 : f.anycast = dg.source_anycast) :
+    (f : Udp.Host.SourceFacts) (h1 : f.anycast = UdpEffect.sourceIsAnycast dg) :
     ∃ b, not_single_host (.V6 x) dg = ok b ∧
       (b = true ↔ Udp.Host.NotSingleHost f (toAddress (.V6 x))) := by
   obtain ⟨g, hg, hgv⟩ := group6_spec (core.num.U128.from_be_bytes x)
   obtain ⟨b0, rest, hx, hh⟩ := v6_head x
-  refine ⟨decide (core.num.U128.from_be_bytes x = 0#u128) || g || dg.source_anycast,
+  refine ⟨decide (core.num.U128.from_be_bytes x = 0#u128) || g || UdpEffect.sourceIsAnycast dg,
     UdpEffect.not_single_host_of_run (.v6 hg), ?_⟩
   have e0 : core.num.U128.from_be_bytes x = 0#u128 ↔ (core.num.U128.from_be_bytes x).val = 0 :=
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
@@ -296,7 +297,7 @@ theorem srcOf_eq {src dst : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
 
 theorem source_invalid_spec (src dst : fictionet_core.addresses.Address)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (A : Udp.IpAddrs) (hA : SameIp src dst A)
-    (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast)
+    (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = UdpEffect.sourceIsBroadcast dg)
     (h2 : f.fromOutside = dg.from_outside) :
     ∃ b, source_invalid src dg = ok b ∧ b = Udp.Host.InvalidSource f (Udp.Host.srcOf A) := by
   rw [(srcOf_eq hA).1]
@@ -331,21 +332,83 @@ theorem group_spec (d : fictionet_core.addresses.Address) :
     simp [toAddress, Udp.Host.Address.groupAddress, Udp.Host.Address.multicast,
       Udp.Host.Address.limitedBroadcast, hx]
 
+private def destinationGroup : fictionet_interface_datagrams.DatagramEndpoints → Bool
+  | .V4 _ destination => UdpEffect.isGroup4 destination
+  | .V6 _ destination => UdpEffect.isGroup6 destination
+
+private def directedDelivery (endpoints : fictionet_interface_datagrams.DatagramEndpoints)
+    (directed : Bool) : Bool :=
+  match endpoints with
+  | .V4 _ _ => directed
+  | .V6 _ _ => false
+
+/-- A carrier's typed delivery class subsumes IP destination groups, directed IPv4
+broadcasts, and non-unicast link delivery. -/
+theorem endpoints_delivery_nonunicast
+    (endpoints : fictionet_interface_datagrams.DatagramEndpoints)
+    (link : fictionet_interface_packets.LinkCast) (directed : Bool) :
+    ∃ delivery, endpoints.delivery link directed = ok delivery ∧
+      (!UdpEffect.deliveryIsUnicast delivery) =
+        (destinationGroup endpoints || directedDelivery endpoints directed || !UdpEffect.linkIsUnicast link) := by
+  cases link with
+  | Multicast =>
+    exact ⟨.Multicast, rfl, by simp [UdpEffect.deliveryIsUnicast, UdpEffect.linkIsUnicast]⟩
+  | Broadcast =>
+    exact ⟨.Broadcast, rfl, by simp [UdpEffect.deliveryIsUnicast, UdpEffect.linkIsUnicast]⟩
+  | Unicast =>
+    cases endpoints with
+    | V4 source destination =>
+      by_cases hdir : directed = true
+      · exact ⟨.Broadcast, by simp [fictionet_interface_datagrams.DatagramEndpoints.delivery, hdir],
+          by simp [directedDelivery, hdir, UdpEffect.deliveryIsUnicast, UdpEffect.linkIsUnicast]⟩
+      · by_cases hmax : destination = core.num.U32.MAX
+        · exact ⟨.Broadcast,
+            by simp [fictionet_interface_datagrams.DatagramEndpoints.delivery, hdir, hmax],
+            by simp [destinationGroup, UdpEffect.isGroup4, hmax, UdpEffect.deliveryIsUnicast,
+              UdpEffect.linkIsUnicast]⟩
+        · obtain ⟨top, shifted, asNat⟩ := shr28 destination
+          have hg : top = 14#u32 ↔ destination.val / 268435456 = 14 :=
+            ⟨fun h => by rw [← asNat, h]; rfl,
+              fun h => UScalar.eq_of_val_eq (by rw [asNat]; exact h)⟩
+          by_cases hm : top = 14#u32
+          · exact ⟨.Multicast,
+              by simp [fictionet_interface_datagrams.DatagramEndpoints.delivery, hdir, hmax, shifted, hm],
+              by simp [destinationGroup, UdpEffect.isGroup4, hg.mp hm, UdpEffect.deliveryIsUnicast,
+                UdpEffect.linkIsUnicast]⟩
+          · exact ⟨.Unicast,
+              by simp [fictionet_interface_datagrams.DatagramEndpoints.delivery, hdir, hmax, shifted, hm],
+              by simp [destinationGroup, directedDelivery, UdpEffect.isGroup4, mt hg.mpr hm, hdir,
+                hmax, UdpEffect.deliveryIsUnicast, UdpEffect.linkIsUnicast]⟩
+    | V6 source destination =>
+      obtain ⟨top, shifted, asNat, -⟩ :=
+        Library.ok_of_spec (U128.ShiftRight_IScalar_spec destination 120#i32 (by decide) (by decide))
+      rw [show (120#i32).toNat = 120 from rfl, Nat.shiftRight_eq_div_pow] at asNat
+      have hg : top = 255#u128 ↔ destination.val / 2 ^ 120 = 255 :=
+        ⟨fun h => by rw [← asNat, h]; rfl,
+          fun h => UScalar.eq_of_val_eq (by rw [asNat]; exact h)⟩
+      by_cases hm : top = 255#u128
+      · exact ⟨.Multicast,
+          by simp [fictionet_interface_datagrams.DatagramEndpoints.delivery, shifted, hm],
+          by
+            have group : UdpEffect.isGroup6 destination = true := decide_eq_true (hg.mp hm)
+            simp [destinationGroup, group, UdpEffect.deliveryIsUnicast, UdpEffect.linkIsUnicast]⟩
+      · exact ⟨.Unicast,
+          by simp [fictionet_interface_datagrams.DatagramEndpoints.delivery, shifted, hm],
+          by
+            have group : UdpEffect.isGroup6 destination = false := decide_eq_false (mt hg.mpr hm)
+            simp [destinationGroup, directedDelivery, group, UdpEffect.deliveryIsUnicast,
+              UdpEffect.linkIsUnicast]⟩
+
 theorem unanswerable_spec (src dst : fictionet_core.addresses.Address)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (A : Udp.IpAddrs) (hA : SameIp src dst A)
-    (a : Udp.Host.Arrival) (hdb : a.directedBroadcast = dg.directed_broadcast)
-    (hl : a.link = (match dg.link with
-      | .Unicast => .unicast | .Multicast => .multicast | .Broadcast => .broadcast))
-    (hsdb : a.sourceDirectedBroadcast = dg.source_directed_broadcast)
-    (hany : a.sourceAnycast = dg.source_anycast) :
+    (a : Udp.Host.Arrival)
+    (delivery : (!UdpEffect.deliveryIsUnicast dg.delivery) =
+      ((toAddress dst).groupAddress || a.directedBroadcast || a.linkBroadcast))
+    (hsdb : a.sourceDirectedBroadcast = UdpEffect.sourceIsBroadcast dg)
+    (hany : a.sourceAnycast = UdpEffect.sourceIsAnycast dg) :
     ∃ b, unanswerable src dst dg = ok b ∧ (b = true ↔ Udp.Host.IcmpErrorForbidden a A) := by
   obtain ⟨hs, hd⟩ := srcOf_eq hA
   obtain ⟨g, hg, hgv⟩ := group_spec dst
-  have hlbv : (decide (¬ UdpEffect.linkIsUnicast dg.link = true) = true) ↔
-      a.linkBroadcast = true := by
-    unfold Udp.Host.Arrival.linkBroadcast
-    rw [hl]
-    rcases dg.link with _ | _ | _ <;> decide
   have hn : ∃ n, not_single_host src dg = ok n ∧
       (n = true ↔ Udp.Host.NotSingleHost a.sourceFacts (toAddress src)) := by
     rcases src with x | x
@@ -353,14 +416,17 @@ theorem unanswerable_spec (src dst : fictionet_core.addresses.Address)
     · exact nsh_v6 x dg a.sourceFacts hany
   obtain ⟨n, hn, hnv⟩ := hn
   have hnr := UdpEffect.not_single_host_to_run hn
-  refine ⟨(((g || dg.directed_broadcast) || (¬ UdpEffect.linkIsUnicast dg.link)) || n), ?_, ?_⟩
+  refine ⟨((g || (¬ UdpEffect.deliveryIsUnicast dg.delivery)) || n), ?_, ?_⟩
   · rcases dst with y | y
     · simp only [lift, bind_ok] at hg
       exact UdpEffect.unanswerable_of_run (.v4 hg hnr)
     · simp only [lift, bind_ok] at hg
       exact UdpEffect.unanswerable_of_run (.v6 hg hnr)
   · unfold Udp.Host.IcmpErrorForbidden
-    rw [hs, hd, ← hgv, ← hnv, ← hlbv, hdb]
+    rw [hs, hd, ← hnv, show (decide (¬ UdpEffect.deliveryIsUnicast dg.delivery = true)) =
+        !UdpEffect.deliveryIsUnicast dg.delivery from by
+          cases UdpEffect.deliveryIsUnicast dg.delivery <;> rfl, delivery, hgv]
     simp only [Bool.or_eq_true, or_assoc]
+    tauto
 
 end UdpLayerRfc

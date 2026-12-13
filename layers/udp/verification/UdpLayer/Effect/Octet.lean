@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.octet
+import FictionetInterfaceDatagrams.Groups.octet
 import Library
 
 /-! # `octet`, the one place proofs read it
@@ -9,7 +9,7 @@ or past the end of `p`.
 `octet_effect` states its run as `OctetRun`. This is the only file that unfolds `octet`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_udp
+open fictionet_interface_datagrams
 
 set_option autoImplicit false
 

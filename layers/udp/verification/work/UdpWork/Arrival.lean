@@ -1,12 +1,11 @@
 import FictionetLayerUdpCounted.Udp_queue_arrival
-import FictionetLayerUdpCounted.options_in
+import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram_options
 import FictionetLayerUdpCounted.checksum_ok
 import FictionetLayerUdpCounted.Udp_sender_loop
 import FictionetLayerUdpCounted.Queue_put
 import UdpWork.Find
 import UdpWork.Rows
 import UdpWork.Holds
-import UdpWork.Quoted
 import DatagramsWork.Readers
 import DatagramsWork.Lengths
 import ProtoUdpWork.Datagram
@@ -26,16 +25,17 @@ set_option autoImplicit false
 namespace UdpWork
 
 theorem options_in_len {d : fictionet_interface_datagrams.Datagram (Slice U8)} {r : Slice U8}
-    (h : fictionet_layer_udp.options_in d = ok r) : r.length ≤ d.packet.length := by
-  unfold fictionet_layer_udp.options_in at h
-  obtain ⟨i, -, h⟩ := Counted.bind_ok_inv h
-  obtain ⟨i1, -, h⟩ := Counted.bind_ok_inv h
-  obtain ⟨fixed, -, h⟩ := Counted.bind_ok_inv h
-  simp only [Aeneas.Std.lift, bind_ok] at h
+    (h : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options d = ok r) : r.length ≤ d.packet.length := by
+  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options at h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  unfold Aeneas.Std.lift at h
+  simp only [bind_ok] at h
   split at h
   · have := Counted.len_index_range_to h
     omega
-  · obtain ⟨i3, -, h⟩ := Counted.bind_ok_inv h
+  · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     split at h
     · have := Counted.len_index_range_to h
       omega
@@ -43,10 +43,10 @@ theorem options_in_len {d : fictionet_interface_datagrams.Datagram (Slice U8)} {
       omega
 
 theorem options_in_run_len (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∀ r c, (fictionet_layer_udp.Counted.options_in d).run = ok (r, c) →
+    ∀ r c, (fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options d).run = ok (r, c) →
       r.length ≤ d.packet.length := by
   intro r c h
-  have hd := fictionet_layer_udp.Counted.options_in.down d
+  have hd := fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options.down d
   unfold Counted.Down at hd
   exact options_in_len (hd r c h)
 

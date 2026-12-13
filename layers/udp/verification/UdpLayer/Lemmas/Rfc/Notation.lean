@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.DatagramHasIpv6Header
 import UdpLayer.Lemmas.Rfc.Find
 import UdpLayer.Lemmas.Rfc.Verdict
 
@@ -76,8 +77,7 @@ datagram starts (RFC 1122 3.4: "The parameter opt contains all the IP options
 received in the datagram"); none when the record's start is not past the
 fixed header. -/
 scoped notation:max "optionsOf " dg:max =>
-  (let fixed := if ((fictionet_interface_datagrams.Datagram.packet dg).val.headD 0#u8).val / 16 = 6
-      then 40 else 20
+  (let fixed := if DatagramsEffect.datagramIsIpv6 dg then 40 else 20
    let start := (fictionet_interface_datagrams.Datagram.start dg).val
    let «end» := (fictionet_interface_datagrams.Datagram.end dg).val
    if fixed ≤ start ∧ start ≤ «end» ∧ «end» ≤ (fictionet_interface_datagrams.Datagram.packet dg).length ∧

@@ -4,7 +4,7 @@ import CoreProofs.Lemmas.Loop.For
 
 /-! # Rounds of `Udp.drop_unfit_loop`
 
-One row a round: its first datagram, `fits_family`, and `refuse` once: at most `12` steps a round.
+One row a round: its first datagram, `fits_family`, and `refuse` once: at most `13` steps a round.
     -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -19,11 +19,11 @@ theorem Udp.drop_unfit_loop_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clau
     Std.Usize) (i1 : Std.Usize) (i2 : Std.U32) (i3 : Std.U128) (t1 : Clause0_Addresses) (i4 :
     Std.Usize) (i5 : Std.Usize) (o : Option fictionet_interface_datagrams.SendRefusal) (i6 :
     Std.Usize) (a : Array Std.U8 32#usize) (i7 : Std.U64) (i8 : Std.U64) (bm : BootstrapMode
-    M) (count : Std.Usize) («at» : Std.Usize) :
-    Bounded (Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm count «at»)
-        (((count).val - «at».val) * 12 + 0) := by
+    M) (tooBig : Option fictionet_interface_datagrams.TooBig) (count : Std.Usize) («at» : Std.Usize) :
+    Bounded (Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm tooBig count «at»)
+        (((count).val - «at».val) * 13 + 0) := by
   generalize hk : (count).val - «at».val = k
-  induction k using Nat.strong_induction_on generalizing t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm «at»
+  induction k using Nat.strong_induction_on generalizing t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm tooBig «at»
       with
   | _ k ih =>
   subst hk
@@ -31,11 +31,11 @@ theorem Udp.drop_unfit_loop_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clau
   bound_ite
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» (count) (by scalar_tac)
-    have IH : ∀ t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm, Bounded (Udp.drop_unfit_loop
-        memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm count nxt) (((count).val - nxt.val)
-        * 12 + 0) :=
-      fun t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm => ih _ (by scalar_tac) t i i1 i2 i3 t1 i4 i5 o i6
-          a i7 i8 bm nxt rfl
+    have IH : ∀ t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm tooBig, Bounded (Udp.drop_unfit_loop
+        memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm tooBig count nxt) (((count).val - nxt.val)
+        * 13 + 0) :=
+      fun t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8 bm tooBig => ih _ (by scalar_tac) t i i1 i2 i3 t1 i4 i5 o i6
+          a i7 i8 bm tooBig nxt rfl
     clear ih
     bound_done
   · bound_done

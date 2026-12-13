@@ -6,7 +6,7 @@ import Library
 
 `unanswerable source destination d` decides whether an incoming datagram may
 not receive an ICMP Port Unreachable reply: because `destination` is a group
-or directed broadcast address, the link delivery was non-unicast, or `source`
+address, the carrier classified delivery as non-unicast, or `source`
 is `not_single_host`.
 
 `unanswerable_effect` states its run as `UnanswerableRun`. This is the only file that
@@ -25,6 +25,12 @@ def linkIsUnicast : fictionet_interface_packets.LinkCast → Bool
   | .Multicast => false
   | .Broadcast => false
 
+/-- Whether the carrier delivered this datagram to a single destination. -/
+def deliveryIsUnicast : fictionet_interface_datagrams.DatagramDelivery → Bool
+  | .Unicast => true
+  | .Multicast => false
+  | .Broadcast => false
+
 /-- What a run of `unanswerable` answers. -/
 inductive UnanswerableRun (source : fictionet_core.addresses.Address) :
     fictionet_core.addresses.Address →
@@ -35,18 +41,18 @@ inductive UnanswerableRun (source : fictionet_core.addresses.Address) :
       (group : group4 (core.num.U32.from_be_bytes dst) = ok grp)
       (not_single_run : NotSingleHostRun source d nsh) :
       UnanswerableRun source (.V4 dst) d
-        (((grp || d.directed_broadcast) || (¬ linkIsUnicast d.link)) || nsh)
+        ((grp || (¬ deliveryIsUnicast d.delivery)) || nsh)
   /-- IPv6 destination: runs `group6` on destination and `not_single_host` on source. -/
   | v6 {dst : Std.Array U8 16#usize} {d : fictionet_interface_datagrams.Datagram (Slice U8)}
       {grp nsh : Bool}
       (group : group6 (core.num.U128.from_be_bytes dst) = ok grp)
       (not_single_run : NotSingleHostRun source d nsh) :
       UnanswerableRun source (.V6 dst) d
-        (((grp || d.directed_broadcast) || (¬ linkIsUnicast d.link)) || nsh)
+        ((grp || (¬ deliveryIsUnicast d.delivery)) || nsh)
 
-private theorem datagram_with_link_eq {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {lc : fictionet_interface_packets.LinkCast} (h : d.link = lc) :
-    { d with link := lc } = d := by
+private theorem datagram_with_delivery_eq {d : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {delivery : fictionet_interface_datagrams.DatagramDelivery} (h : d.delivery = delivery) :
+    { d with delivery := delivery } = d := by
   cases d
   simp only at h
   subst h
@@ -60,9 +66,9 @@ theorem unanswerable_to_run {source destination : fictionet_core.addresses.Addre
   obtain ⟨grp, hgrp, h1⟩ := Library.bind_ok_inv h
   have h1' : (do
       let b1 ← not_single_host source d
-      ok (((grp || d.directed_broadcast) || (¬ linkIsUnicast d.link)) || b1)) = ok out := by
-    cases hlk : d.link <;>
-      simp only [hlk, linkIsUnicast, bind_ok, uncurry_apply_pair, datagram_with_link_eq hlk] at h1 ⊢ <;>
+      ok ((grp || (¬ deliveryIsUnicast d.delivery)) || b1)) = ok out := by
+    cases hd : d.delivery <;>
+      simp only [hd, deliveryIsUnicast, bind_ok, uncurry_apply_pair, datagram_with_delivery_eq hd] at h1 ⊢ <;>
       exact h1
   obtain ⟨nsh, hnsh, hret⟩ := Library.bind_ok_inv h1'
   have hrn := not_single_host_to_run hnsh
@@ -85,15 +91,15 @@ theorem unanswerable_of_run {source destination : fictionet_core.addresses.Addre
   | .v4 (group := hg) (not_single_run := hrn) =>
     simp only [lift, bind_ok]
     rw [hg, bind_ok]
-    cases hlk : d.link <;>
-      simp only [linkIsUnicast, bind_ok, uncurry_apply_pair, datagram_with_link_eq hlk] <;>
+    cases hd : d.delivery <;>
+      simp only [deliveryIsUnicast, bind_ok, uncurry_apply_pair, datagram_with_delivery_eq hd] <;>
       rw [not_single_host_of_run hrn, bind_ok] <;>
       rfl
   | .v6 (group := hg) (not_single_run := hrn) =>
     simp only [lift, bind_ok]
     rw [hg, bind_ok]
-    cases hlk : d.link <;>
-      simp only [linkIsUnicast, bind_ok, uncurry_apply_pair, datagram_with_link_eq hlk] <;>
+    cases hd : d.delivery <;>
+      simp only [deliveryIsUnicast, bind_ok, uncurry_apply_pair, datagram_with_delivery_eq hd] <;>
       rw [not_single_host_of_run hrn, bind_ok] <;>
       rfl
 

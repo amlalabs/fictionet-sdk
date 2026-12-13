@@ -147,12 +147,17 @@ theorem take_acquiring_sim
         | V4 y =>
           obtain ⟨gb, hgb, hgbv⟩ := group4_spec (core.num.U32.from_be_bytes y)
           rcases src with x | x <;> simp only [FromIp] at haddr
-          have hnv6 : ¬ (dg.packet.val.headD 0#u8).val / 16 = 6 := by
-            intro hv6
-            have := congrArg List.length haddr.2
-            simp only [a, arrivalOf, hv6, decide_true, ↓reduceIte] at this
-            split at this <;> simp at this
-            · rename_i h40; simp only [Slice.length] at h40; omega
+          have hnv6 : Udp.Host.udpEndpointIsV6 dg.endpoints = false := by
+            have length : a.destination.length = 4 := by
+              rw [haddr.2, octs_length]
+              exact y.property
+            change (arrivalOf dg).destination.length = 4 at length
+            rw [arrivalOf_destination_length] at length
+            cases family : Udp.Host.udpEndpointIsV6 dg.endpoints with
+            | false => rfl
+            | true =>
+              rw [family, ite_eq_left rfl] at length
+              omega
           have hy_dst : a.destination = octs y.val := haddr.2
           have hgrp_iff : (gb || dg.directed_broadcast) = true ↔
               (dg.directed_broadcast = true ∨ a.destination = [255, 255, 255, 255] ∨
@@ -196,11 +201,11 @@ theorem take_acquiring_sim
                 · simp [h]
                 · simp [h]
                 · rw [decide_eq_true h1, decide_eq_true h2]; simp
-              simp only [a, arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte] at hgb2 ⊢
+              simp only [a, arrivalOf, Udp.Host.udpArrivalOf, hnv6, Bool.false_eq_true, ↓reduceIte, Prod.snd] at hgb2 ⊢
               rw [ite_eq_left hgb2]
               rcases dg.specific with _ | z | _ | _
               · exact congrArg some (by
-                  simp only [a, arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte] at hy_dst
+                  simp only [a, arrivalOf, Udp.Host.udpArrivalOf, hnv6, Bool.false_eq_true, ↓reduceIte, Prod.snd] at hy_dst
                   exact hy_dst)
               · rfl
               · rfl

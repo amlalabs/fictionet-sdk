@@ -1,30 +1,30 @@
-import FictionetLayerUdp.Groups.options_in
-import UdpLayer.Effect.Octet
+import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
+import DatagramsInterface.Effect.DatagramHasIpv6Header
+import FictionetLayerUdp.Groups.LENGTH6_MAX
 import Library
 
 /-! # `options_in`, the one place proofs read it
 
-`options_in d` reads the IP version from octet 0 of `d.packet` to determine the
-fixed header length (40 for IPv6, 20 otherwise), checks the bounds and IPv6
+`options_in d` uses the recorded endpoint family to determine the fixed
+header length (40 for IPv6, 20 for IPv4), checks the bounds and IPv6
 payload length limit, and slices either the options range `fixed..start` or the
 empty prefix `0..0`.
 
 `options_in_effect` states its run as `OptionsInRun`. This is the only file that unfolds `options_in`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_udp
+open fictionet_layer_udp fictionet_interface_datagrams
 
 set_option autoImplicit false
 
 namespace UdpEffect
 
-/-- Computing the fixed IP header length from octet 0 of `d.packet`. -/
-inductive OptionsFixed (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    Usize → Prop
-  | mk {b0 ver : U8}
-      (octet_run : OctetRun d.packet 0#usize b0)
-      (shift : b0 >>> 4#i32 = ok ver) :
-      OptionsFixed d (if ver = 6#u8 then 40#usize else 20#usize)
+/-- The carrier's projection of the option bytes accompanying this datagram. -/
+abbrev options_in := DatagramSharedASliceU8.datagram_options
+
+/-- Computing the fixed IP header length from the datagram's endpoint family. -/
+inductive OptionsFixed (d : Datagram (Slice U8)) : Usize → Prop
+  | mk : OptionsFixed d (if DatagramsEffect.datagramIsIpv6 d then 40#usize else 20#usize)
 
 /-- Bounds check and slicing decision in `options_in` once `fixed` is known. -/
 inductive OptionsSlice (d : fictionet_interface_datagrams.Datagram (Slice U8)) (fixed : Usize) :
@@ -67,47 +67,51 @@ inductive OptionsInRun (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
       (slice_run : OptionsSlice d fixed out) :
       OptionsInRun d out
 
+private theorem options_max_eq : UScalar.cast .Usize core.num.U16.MAX = LENGTH6_MAX := by
+  unfold LENGTH6_MAX
+  apply UScalar.eq_of_val_eq
+  rw [U16.cast_Usize_val_eq]
+  rfl
+
 theorem options_in_to_run {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {out : Slice U8} (h : options_in d = ok out) :
     OptionsInRun d out := by
-  unfold options_in at h
-  obtain ⟨b0, hoct, h1⟩ := Library.bind_ok_inv h
-  have hro := octet_to_run hoct
-  obtain ⟨ver, hsh, h2⟩ := Library.bind_ok_inv h1
-  obtain ⟨fixed, hfix, h3⟩ := Library.bind_ok_inv h2
-  have hfeq : fixed = if ver = 6#u8 then 40#usize else 20#usize := by
-    by_cases hv : ver = 6#u8 <;> simp only [hv, ↓reduceIte, Result.ok.injEq] at hfix ⊢ <;>
+  unfold options_in DatagramSharedASliceU8.datagram_options at h
+  rw [DatagramsEffect.datagram_has_ipv6_header_eq, bind_ok] at h
+  obtain ⟨fixed, hfix, h3⟩ := Library.bind_ok_inv h
+  have hfeq : fixed =
+      if DatagramsEffect.datagramIsIpv6 d then 40#usize else 20#usize := by
+    cases hf : DatagramsEffect.datagramIsIpv6 d <;> simp [hf] at hfix ⊢ <;>
       exact hfix.symm
   subst hfeq
-  simp only [lift, bind_ok] at h3
-  set bad := (((if ver = 6#u8 then 40#usize else 20#usize) > UScalar.cast .Usize d.start) ||
+  simp only [options_max_eq, lift, bind_ok] at h3
+  set bad := (((if DatagramsEffect.datagramIsIpv6 d then 40#usize else 20#usize) >
+      UScalar.cast .Usize d.start) ||
     (UScalar.cast .Usize d.start > UScalar.cast .Usize d.end)) ||
     (UScalar.cast .Usize d.end > Slice.len d.packet) with hbad
   cases hb : bad with
   | true =>
     simp only [hb, ↓reduceIte] at h3
-    exact .mk (.mk hro hsh) (.bad_bounds hb h3)
+    exact .mk .mk (.bad_bounds hb h3)
   | false =>
     simp only [hb, Bool.false_eq_true, ↓reduceIte] at h3
     obtain ⟨diff, hsub, h4⟩ := Library.bind_ok_inv h3
     by_cases hover : diff > LENGTH6_MAX
     · simp only [hover, ↓reduceIte] at h4
-      exact .mk (.mk hro hsh) (.too_long hb hsub hover h4)
+      exact .mk .mk (.too_long hb hsub hover h4)
     · simp only [hover, ↓reduceIte] at h4
-      exact .mk (.mk hro hsh) (.ok hb hsub hover h4)
+      exact .mk .mk (.ok hb hsub hover h4)
 
 private theorem options_fixed_eval {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {fixed : Usize} {α : Type} {f : Usize → Result α}
     (h : OptionsFixed d fixed) :
     (do
-      let i ← octet d.packet 0#usize
-      let i1 ← i >>> 4#i32
-      let fx ← if i1 = 6#u8 then ok 40#usize else ok 20#usize
+      let ipv6 ← DatagramSharedASliceU8.has_ipv6_header d
+      let fx ← if ipv6 then ok 40#usize else ok 20#usize
       f fx) = f fixed := by
-  match h with
-  | .mk (octet_run := hro) (shift := hsh) =>
-    rw [octet_of_run hro, bind_ok, hsh, bind_ok]
-    split <;> simp only [bind_ok]
+  cases h
+  rw [DatagramsEffect.datagram_has_ipv6_header_eq, bind_ok]
+  split <;> simp only [bind_ok]
 
 private theorem options_slice_eval {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {fixed : Usize} {out : Slice U8} (h : OptionsSlice d fixed out) :
@@ -146,10 +150,13 @@ private theorem options_slice_eval {d : fictionet_interface_datagrams.Datagram (
 theorem options_in_of_run {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {out : Slice U8} (run : OptionsInRun d out) :
     options_in d = ok out := by
-  unfold options_in
+  unfold options_in DatagramSharedASliceU8.datagram_options
+  rw [options_max_eq]
+  simp only [lift, bind_ok]
   match run with
   | .mk (fixed_run := hf) (slice_run := hs) =>
-    exact Eq.trans (options_fixed_eval hf) (options_slice_eval hs)
+    rw [options_fixed_eval hf]
+    simpa only [lift, bind_ok] using options_slice_eval hs
 
 /-- `options_in` returns `out` if and only if an `OptionsInRun` yields `out`. -/
 theorem options_in_effect (d : fictionet_interface_datagrams.Datagram (Slice U8)) (out : Slice U8) :

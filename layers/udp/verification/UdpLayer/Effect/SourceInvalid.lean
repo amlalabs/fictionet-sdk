@@ -1,4 +1,5 @@
 import FictionetLayerUdp.Groups.source_invalid
+import UdpLayer.Effect.NotSingleHost
 import Library
 
 /-! # `source_invalid`, the one place proofs read it
@@ -25,7 +26,7 @@ inductive SourceInvalidRun : fictionet_core.addresses.Address →
       (group : group4 (core.num.U32.from_be_bytes a) = ok grp)
       (shift24 : core.num.U32.from_be_bytes a >>> 24#i32 = ok hi8) :
       SourceInvalidRun (.V4 a) d
-        ((grp || d.source_directed_broadcast) || (d.from_outside && (hi8 = 127#u32)))
+        ((grp || sourceIsBroadcast d) || (d.from_outside && (hi8 = 127#u32)))
   /-- IPv6 source: checks `group6` and outside loopback (`::1`). -/
   | v6 {a : Std.Array U8 16#usize} {d : fictionet_interface_datagrams.Datagram (Slice U8)}
       {grp : Bool}
@@ -42,7 +43,12 @@ theorem source_invalid_to_run {source : fictionet_core.addresses.Address}
   | V4 a =>
     simp only [lift, bind_ok] at h
     obtain ⟨grp, hg, h1⟩ := Library.bind_ok_inv h
-    obtain ⟨hi8, h24, hret⟩ := Library.bind_ok_inv h1
+    have hstep : (do
+        let hi8 ← core.num.U32.from_be_bytes a >>> 24#i32
+        ok ((grp || sourceIsBroadcast d) || (d.from_outside && (hi8 = 127#u32)))) =
+        ok out := by
+      cases hc : d.source_class <;> simpa only [hc, sourceIsBroadcast, bind_ok] using h1
+    obtain ⟨hi8, h24, hret⟩ := Library.bind_ok_inv hstep
     have hout := Result.ok.injEq.mp hret
     subst hout
     exact .v4 hg h24
@@ -61,7 +67,8 @@ theorem source_invalid_of_run {source : fictionet_core.addresses.Address}
   match run with
   | .v4 (group := hg) (shift24 := h24) =>
     simp only [lift, bind_ok]
-    rw [hg, bind_ok, h24, bind_ok]
+    rw [hg, bind_ok]
+    cases hc : d.source_class <;> simp only [hc, sourceIsBroadcast, bind_ok, h24]
   | .v6 (group := hg) =>
     simp only [lift, bind_ok]
     rw [hg, bind_ok]

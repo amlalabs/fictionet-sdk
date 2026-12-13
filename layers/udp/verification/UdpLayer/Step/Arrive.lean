@@ -145,8 +145,12 @@ theorem arrive_sim
       obtain ⟨r, hrun⟩ := hro.run
       have hstep := hrun.step
       have hmatch := hrun.answer
-      refine ⟨a, s,
-          { arrive := UdpEffect.arrive_of_run (now := now) (.error (proto := proto) hrep),
+      obtain ⟨slot,read⟩ := UdpEffect.reportSlot_total s.too_big a
+      have placed : Sim mem c {s with too_big := slot} q ups n := by
+        cases hs
+        constructor <;> assumption
+      refine ⟨a, {s with too_big := slot},
+          { arrive := UdpEffect.arrive_of_run (now := now) (.error (proto := proto) hrep read),
             not_held := (fun h => by subst h; exact hmatch),
             hands := ?_,
             event := ⟨.step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf te)) (.icmp r), q,
@@ -181,8 +185,8 @@ theorem arrive_sim
         | Held => exact False.elim hmatch
         | Refused _ => exact False.elim hmatch
       · cases a with
-        | Done => simpa using hs
-        | Up x => exact sim_ups hs (fun hd => by rw [handlePort_append])
+        | Done => simpa using placed
+        | Up x => exact sim_ups placed (fun hd => by rw [handlePort_append])
         | Held => exact False.elim hmatch
         | Refused _ => exact False.elim hmatch
   | ProbeDue proto pn =>

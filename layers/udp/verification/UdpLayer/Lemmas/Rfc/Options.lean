@@ -11,7 +11,8 @@ import UdpLayer.Effect.Checksummed
 datagram; `checksummed_spec` and `parseHeader_take` read whether it carried a
 checksum and its header. -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_udp
+open Aeneas Aeneas.Std Result fictionet_layer_udp fictionet_interface_datagrams
+open UdpEffect (options_in)
 
 set_option autoImplicit false
 
@@ -45,17 +46,13 @@ theorem shr4 (n : U8) : ∃ z : U8, n >>> 4#i32 = ok z ∧ z.val = n.val / 16 :=
 (`optionsOf`). -/
 theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ o : Slice U8, options_in dg = ok o ∧ octs o.val = (optionsOf dg) := by
-  obtain ⟨z, hz, hzv⟩ := shr4 (dg.packet.val.headD 0#u8)
   have hst : (UScalar.cast .Usize dg.start).val = dg.start.val := U32.cast_Usize_val_eq _
   have hen : (UScalar.cast .Usize dg.end).val = dg.end.val := U32.cast_Usize_val_eq _
-  set fixed : Usize := if z = 6#u8 then 40#usize else 20#usize with hfixed
-  have hfv : fixed.val = (if (dg.packet.val.headD 0#u8).val / 16 = 6 then 40 else 20) := by
+  set fixed : Usize := if DatagramsEffect.datagramIsIpv6 dg then 40#usize else 20#usize with hfixed
+  have hfv : fixed.val = (if DatagramsEffect.datagramIsIpv6 dg then 40 else 20) := by
     rw [hfixed]
-    by_cases h6 : z = 6#u8
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true h6), ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hzv, h6]; rfl))]; rfl
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false h6), ite_eq_right_of_eq_false _ _ (eq_false (by intro e; exact h6 (UScalar.eq_of_val_eq (by rw [hzv, e]; rfl))))]; rfl
-  have hro := UdpEffect.octet_to_run (octet0_spec dg.packet)
-  have hfix_run : UdpEffect.OptionsFixed dg fixed := .mk hro hz
+    split <;> rfl
+  have hfix_run : UdpEffect.OptionsFixed dg fixed := .mk
   have hpl := slice_len_val dg.packet
   have hL6 : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
   by_cases h1 : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length

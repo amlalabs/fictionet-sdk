@@ -1,9 +1,8 @@
+import RfcFormUdpReading
 import UdpLayer.Inv.Sim
 import UdpLayer.Lemmas.Rfc.IpRecord
-import UdpLayer.Record.Build.IcmpMessage
 import DatagramsInterface.Effect.ErroredBytes
 import DatagramsInterface.Effect.ErroredDestination
-import DatagramsInterface.Effect.ErroredHeader
 import DatagramsInterface.Effect.ErroredHeaderAt
 import DatagramsInterface.Effect.ErroredIpv6
 import DatagramsInterface.Effect.ErroredMessage
@@ -30,10 +29,8 @@ namespace UdpLayerSim
 theorem errored_header_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ r, fictionet_interface_datagrams.ErroredSharedASliceU8.header e = ok r ∧
       r.val = if e.start.val ≤ e.packet.length then e.packet.val.slice 0 e.start.val else [] := by
-  refine ⟨DatagramsEffect.withinSlice e.packet 0#usize (UScalar.cast .Usize e.start),
-    DatagramsEffect.errored_header_eq e, ?_⟩
-  rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq]
-  simp
+  obtain ⟨header, returned, observed⟩ := DatagramsEffect.errored_header_at_eq e
+  exact ⟨header, returned, by simpa [List.slice] using observed⟩
 
 theorem errored_bytes_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ r, fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = ok r ∧
@@ -85,132 +82,40 @@ theorem errored_quoted_total (e : fictionet_interface_datagrams.Errored (Slice U
 
 theorem errored_ipv6_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e =
-      ok (decide ((e.packet.val.getD (if e.start = 0#u32 then 8 else 0) 0#u8).val / 16 = 6)) := by
+      ok (Udp.Host.udpEndpointIsV6 e.control_endpoints) := by
   rw [DatagramsEffect.errored_ipv6_eq]
-  unfold DatagramsEffect.erroredIsIpv6 DatagramsEffect.erroredHeaderAt
-  by_cases h0 : e.start = 0#u32 <;> simp only [h0, ↓reduceIte] <;> rfl
+  cases endpoints : e.control_endpoints <;> simp [DatagramsEffect.erroredIsIpv6, endpoints, Udp.Host.udpEndpointIsV6]
 
 theorem errored_source_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
-    let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
     ∃ a, fictionet_interface_datagrams.ErroredSharedASliceU8.source e = ok a ∧
-      (match a with | .V4 _ => false | .V6 _ => true) = v6 ∧
-      addrOcts a = if v6 then
-        if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
-        else List.replicate 16 0
-      else
-        if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
-        else List.replicate 4 0 := by
-  dsimp only
-  set hdrAt : Nat := if e.start = 0#u32 then 8 else 0 with hhdrAt
-  set v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6) with hv6def
-  have hipv6 : fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
-    errored_ipv6_total e
-  by_cases h0 : e.start = 0#u32
-  · have hha : hdrAt = 8 := by simp [hhdrAt, h0]
-    have hhat : fictionet_interface_datagrams.ErroredSharedASliceU8.header_at e = ok 8#usize := by
-      rw [DatagramsEffect.errored_header_at_eq]
-      simp only [DatagramsEffect.erroredHeaderAt, h0, ↓reduceIte]
-    cases hv6 : v6
-    · obtain ⟨i12, hi12, hi12v⟩ := add_ok 8#usize 12#usize (by scalar_tac)
-      have hi12eq : i12 = 20#usize := UScalar.eq_of_val_eq (by simpa using hi12v)
-      subst hi12eq
-      obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val e.packet 20#usize (by scalar_tac)
-      refine ⟨.V4 a, DatagramsEffect.errored_source_of_run (.v4 hhat (by rw [hipv6, hv6]) hi12 ha_run),
-        rfl, ?_⟩
-      simp only [addrOcts, hav, hha, Bool.false_eq_true, ↓reduceIte]
-      by_cases h : 24 ≤ e.packet.length <;> simp [h]
-    · obtain ⟨i8, hi8, hi8v⟩ := add_ok 8#usize 8#usize (by scalar_tac)
-      have hi8eq : i8 = 16#usize := UScalar.eq_of_val_eq (by simpa using hi8v)
-      subst hi8eq
-      obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val e.packet 16#usize (by scalar_tac)
-      refine ⟨.V6 a, DatagramsEffect.errored_source_of_run (.v6 hhat (by rw [hipv6, hv6]) hi8 ha_run),
-        rfl, ?_⟩
-      simp only [addrOcts, hav, hha, ↓reduceIte]
-      by_cases h : 32 ≤ e.packet.length <;> simp [h]
-  · have hha : hdrAt = 0 := by simp [hhdrAt, h0]
-    have hhat : fictionet_interface_datagrams.ErroredSharedASliceU8.header_at e = ok 0#usize := by
-      rw [DatagramsEffect.errored_header_at_eq]
-      simp only [DatagramsEffect.erroredHeaderAt, h0, ↓reduceIte]
-    cases hv6 : v6
-    · obtain ⟨i12, hi12, hi12v⟩ := add_ok 0#usize 12#usize (by scalar_tac)
-      have hi12eq : i12 = 12#usize := UScalar.eq_of_val_eq (by simpa using hi12v)
-      subst hi12eq
-      obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val e.packet 12#usize (by scalar_tac)
-      refine ⟨.V4 a, DatagramsEffect.errored_source_of_run (.v4 hhat (by rw [hipv6, hv6]) hi12 ha_run),
-        rfl, ?_⟩
-      simp only [addrOcts, hav, hha, Bool.false_eq_true, ↓reduceIte]
-      by_cases h : 16 ≤ e.packet.length <;> simp [h]
-    · obtain ⟨i8, hi8, hi8v⟩ := add_ok 0#usize 8#usize (by scalar_tac)
-      have hi8eq : i8 = 8#usize := UScalar.eq_of_val_eq (by simpa using hi8v)
-      subst hi8eq
-      obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val e.packet 8#usize (by scalar_tac)
-      refine ⟨.V6 a, DatagramsEffect.errored_source_of_run (.v6 hhat (by rw [hipv6, hv6]) hi8 ha_run),
-        rfl, ?_⟩
-      simp only [addrOcts, hav, hha, ↓reduceIte]
-      by_cases h : 24 ≤ e.packet.length <;> simp [h]
+      (match a with | .V4 _ => false | .V6 _ => true) = Udp.Host.udpEndpointIsV6 e.control_endpoints ∧
+      addrOcts a = (Udp.Host.udpEndpointOctets e.control_endpoints).1 := by
+  cases h : e.control_endpoints with
+  | V4 source destination =>
+    exact ⟨.V4 (core.num.U32.to_be_bytes source), DatagramsEffect.errored_source_of_run (.v4 h),
+      rfl, rfl⟩
+  | V6 source destination =>
+    exact ⟨.V6 (core.num.U128.to_be_bytes source), DatagramsEffect.errored_source_of_run (.v6 h),
+      rfl, rfl⟩
 
 theorem errored_destination_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
-    let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
-    let src : Udp.Bytes :=
-      if v6 then
-        if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
-        else List.replicate 16 0
-      else
-        if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
-        else List.replicate 4 0
     ∃ a, fictionet_interface_datagrams.ErroredSharedASliceU8.destination e = ok a ∧
-      addrOcts a = if e.start = 0#u32 then src
-        else if v6 then
-          if 40 ≤ e.packet.length then octs ((e.packet.val.drop 24).take 16) else List.replicate 16 0
-        else
-          if 20 ≤ e.packet.length then octs ((e.packet.val.drop 16).take 4) else List.replicate 4 0 := by
-  dsimp only
-  set hdrAt : Nat := if e.start = 0#u32 then 8 else 0 with hhdrAt
-  set v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6) with hv6def
-  have hipv6 : fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
-    errored_ipv6_total e
-  by_cases h0 : e.start = 0#u32
-  · obtain ⟨a, ha, -, haoct⟩ := errored_source_total e
-    exact ⟨a, DatagramsEffect.errored_destination_of_run
-        (.same_as_source h0 (DatagramsEffect.errored_source_to_run ha)),
-      by simp only [h0, ↓reduceIte]; exact haoct⟩
-  · cases hv6 : v6
-    · obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val e.packet 16#usize (by scalar_tac)
-      refine ⟨.V4 a, DatagramsEffect.errored_destination_of_run
-          (.v4 h0 (by rw [hipv6, hv6]) ha_run), ?_⟩
-      simp only [addrOcts, hav, h0, ↓reduceIte, Bool.false_eq_true]
-      by_cases h : 20 ≤ e.packet.length <;> simp [h]
-    · obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val e.packet 24#usize (by scalar_tac)
-      refine ⟨.V6 a, DatagramsEffect.errored_destination_of_run
-          (.v6 h0 (by rw [hipv6, hv6]) ha_run), ?_⟩
-      simp only [addrOcts, hav, h0, ↓reduceIte]
-      by_cases h : 40 ≤ e.packet.length <;> simp [h]
+      addrOcts a = (Udp.Host.udpEndpointOctets e.control_endpoints).2 := by
+  cases h : e.control_endpoints with
+  | V4 source destination =>
+    exact ⟨.V4 (core.num.U32.to_be_bytes destination),
+      DatagramsEffect.errored_destination_of_run (.v4 h), rfl⟩
+  | V6 source destination =>
+    exact ⟨.V6 (core.num.U128.to_be_bytes destination),
+      DatagramsEffect.errored_destination_of_run (.v6 h), rfl⟩
 
 theorem errored_specific_destination_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
-    let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
-    let src : Udp.Bytes :=
-      if v6 then
-        if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
-        else List.replicate 16 0
-      else
-        if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
-        else List.replicate 4 0
-    let dst : Udp.Bytes :=
-      if e.start = 0#u32 then src
-      else if v6 then
-        if 40 ≤ e.packet.length then octs ((e.packet.val.drop 24).take 16) else List.replicate 16 0
-      else
-        if 20 ≤ e.packet.length then octs ((e.packet.val.drop 16).take 4) else List.replicate 4 0
     ∃ o, fictionet_interface_datagrams.ErroredSharedASliceU8.specific_destination e = ok o ∧
       o.map addrOcts = match e.specific with
-        | .Destination => some dst
+        | .Destination => some (Udp.Host.udpEndpointOctets e.control_endpoints).2
         | .Own4 a => some (octs a.val)
         | .Unknown => none
         | .Acquiring => none := by
-  dsimp only
   cases hsp : e.specific with
   | Destination =>
     obtain ⟨a, ha, haoct⟩ := errored_destination_total e
@@ -225,88 +130,11 @@ theorem errored_specific_destination_total (e : fictionet_interface_datagrams.Er
     exact ⟨none, DatagramsEffect.errored_specific_destination_of_run (.acquiring hsp), rfl⟩
 
 theorem errored_message_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    fictionet_interface_datagrams.ErroredSharedASliceU8.message e =
-      ok (UdpBuild.icmpMessage (e.packet.val.getD e.start.val 0#u8) (e.packet.val.getD (e.start.val + 1) 0#u8) (Std.Array.make 4#usize [
-             e.packet.val.getD (e.start.val + 4) 0#u8,
-             e.packet.val.getD (e.start.val + 5) 0#u8,
-             e.packet.val.getD (e.start.val + 6) 0#u8,
-             e.packet.val.getD (e.start.val + 7) 0#u8 ])) := by
-  have hsat : ∀ k : Usize,
-      e.packet.val.getD (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) k).val 0#u8 =
-      e.packet.val.getD (e.start.val + k.val) 0#u8 := by
-    intro k
-    have hcast : (UScalar.cast .Usize e.start).val = e.start.val := U32.cast_Usize_val_eq e.start
-    have hval : (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) k).val =
-        min (UScalar.max .Usize) (e.start.val + k.val) := by
-      rw [core.num.Usize.saturating_add_val_eq, hcast]
-    rw [hval]
-    have hp : e.packet.val.length ≤ UScalar.max .Usize := by have := e.packet.property; scalar_tac
-    by_cases hlt : e.start.val + k.val < e.packet.val.length
-    · rw [Nat.min_eq_right (by omega)]
-    · have hge1 : e.packet.val.length ≤ e.start.val + k.val := by omega
-      have hge2 : e.packet.val.length ≤ min (UScalar.max .Usize) (e.start.val + k.val) := by omega
-      simp [List.getD, List.getElem?_eq_none hge1, List.getElem?_eq_none hge2]
-  rw [DatagramsEffect.errored_message_eq]
-  unfold DatagramsEffect.erroredMessageOf
-  simp only [hsat, U32.cast_Usize_val_eq]
-  rfl
+    fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok e.icmp :=
+  DatagramsEffect.errored_message_eq e
 
 /-- An ICMP error IP hands up (`Errored`), read as `rfc/udp`'s `IcmpError`. -/
-def erroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    Udp.Host.IcmpError Msg :=
-  let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
-  let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
-  let src : Udp.Bytes :=
-    if v6 then
-      if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
-      else List.replicate 16 0
-    else
-      if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
-      else List.replicate 4 0
-  let dst : Udp.Bytes :=
-    if e.start = 0#u32 then src
-    else if v6 then
-      if 40 ≤ e.packet.length then octs ((e.packet.val.drop 24).take 16) else List.replicate 16 0
-    else
-      if 20 ≤ e.packet.length then octs ((e.packet.val.drop 16).take 4) else List.replicate 4 0
-  let sd : Option Udp.Bytes :=
-    match e.specific with
-    | .Destination => some dst
-    | .Own4 a => some (octs a.val)
-    | .Unknown | .Acquiring => none
-  let hdr : Udp.Bytes :=
-    if e.start.val ≤ e.packet.length then octs (e.packet.val.slice 0 e.start.val) else []
-  let bytes : Udp.Bytes :=
-    if e.start.val ≤ e.end.val ∧ e.end.val ≤ e.packet.length then
-      octs (e.packet.val.slice e.start.val e.end.val)
-    else []
-  let orig : Udp.Bytes :=
-    if e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length then
-      octs (e.packet.val.slice (e.start.val + 8) e.upper.val)
-    else []
-  let quoted : Udp.Bytes :=
-    if e.upper.val ≤ e.end.val ∧ e.end.val ≤ e.packet.length then
-      octs (e.packet.val.slice e.upper.val e.end.val)
-    else []
-  let msg : Msg :=
-    (UdpBuild.icmpMessage (e.packet.val.getD e.start.val 0#u8) (e.packet.val.getD (e.start.val + 1) 0#u8) (Std.Array.make 4#usize [
-        e.packet.val.getD (e.start.val + 4) 0#u8,
-        e.packet.val.getD (e.start.val + 5) 0#u8,
-        e.packet.val.getD (e.start.val + 6) 0#u8,
-        e.packet.val.getD (e.start.val + 7) 0#u8 ]))
-  { control :=
-      { ipv6 := v6
-        source := src
-        destination := dst
-        hopLimit := e.hop_limit.val
-        fragmentHeader := e.fragment_header
-        header := hdr
-        specDest := sd
-        bytes := bytes }
-    protocol := e.protocol.val
-    originalHeader := orig
-    quoted := quoted
-    message := msg }
+def erroredOf := Udp.Host.udpErroredOf
 
 /-- An ICMP error UDP hands up (`TransportError`), read as `rfc/udp`'s `IcmpError`. -/
 def icmpOf (e : fictionet_interface_datagrams.TransportError (Slice U8) Msg) :

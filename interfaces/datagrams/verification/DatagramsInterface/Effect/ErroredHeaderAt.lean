@@ -1,13 +1,6 @@
-import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_header_at
+import DatagramsInterface.Effect.ErroredHeader
 
-/-! # `Errored.header_at`, the one place proofs read it
-
-`ErroredSharedASliceU8.header_at self` returns `8` when `self.start = 0`
-(an embedded packet whose IP header follows the 8-byte ICMP header) and `0`
-otherwise.
-
-`errored_header_at_eq` states its exact result. This is the only file that
-unfolds `ErroredSharedASliceU8.header_at`. -/
+/-! # The carrier error's header prefix -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_interface_datagrams
@@ -16,14 +9,24 @@ set_option autoImplicit false
 
 namespace DatagramsEffect
 
-/-- The byte offset of the IP header in `self.packet`. -/
-def erroredHeaderAt (self : Errored (Slice U8)) : Usize :=
-  if self.start = 0#u32 then 8#usize else 0#usize
-
-/-- `Errored.header_at` always returns `erroredHeaderAt self`. -/
+/-- A header prefix ends at the carrier's recorded offset when that offset is in bounds. -/
 theorem errored_header_at_eq (self : Errored (Slice U8)) :
-    ErroredSharedASliceU8.header_at self = ok (erroredHeaderAt self) := by
-  unfold ErroredSharedASliceU8.header_at erroredHeaderAt
-  by_cases h : self.start = 0#u32 <;> simp only [h, ↓reduceIte]
+    ∃ header : Slice U8, ErroredSharedASliceU8.header self = ok header ∧
+      header.val = if self.start.val ≤ self.packet.length then
+        self.packet.val.take self.start.val
+      else [] := by
+  refine ⟨_, errored_header_eq self, ?_⟩
+  have hcast := U32.cast_Usize_val_eq self.start
+  unfold withinSlice
+  by_cases h : self.start.val ≤ self.packet.length
+  · have hlen : (UScalar.cast .Usize self.start).val ≤ self.packet.length := by
+      rwa [hcast]
+    rw [ite_eq_left ⟨Nat.zero_le _, hlen⟩, Slice.from_val, hcast, ite_eq_left h]
+    simp [List.slice]
+  · have hlen : ¬ ((0#usize).val ≤ (UScalar.cast .Usize self.start).val ∧
+        (UScalar.cast .Usize self.start).val ≤ self.packet.length) := by
+      simpa only [hcast] using fun hm : (0#usize).val ≤ self.start.val ∧
+        self.start.val ≤ self.packet.length => h hm.2
+    rw [ite_eq_right hlen, Slice.from_val, ite_eq_right h]
 
 end DatagramsEffect

@@ -1,3 +1,4 @@
+import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Arrive
 import UdpLayer.Step.Bind
@@ -59,26 +60,8 @@ theorem pads_nothing
 
 #print axioms pads_nothing
 
-/-- What `udp_meets_rfc` relates a layer state `s`, an RFC log `l` and what
-crossed `h` by, at the RFC run state `q`: the run reaches `q` from the empty
-host under `facts`, the log is kept against `h`, and `s` simulates `q`. -/
-structure CallRel (c : Cfg) (facts : Udp.Host.Facts) (n : Usize) (s : Udp X M P R AD)
-    (l : List (Udp.Host.Ev Msg))
-    (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr))
-    (q : Udp.Host.Run) : Prop where
-  /-- The RFC run reaches `q`. -/
-  run : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-    (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q
-  /-- The log is allowed and given. -/
-  kept : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h
-  /-- The layer state simulates `q`. -/
-  sim : Sim mem c s q (ups h) n
-
-/-- `udp_meets_rfc` with what its relation says of a related state: the
-layer's configuration `c`, the rows' count `n` and the RFC spec's `facts`
-(their send facts `c`'s, `c`'s slot count the arena's), and each related state
-simulating a run state of `rfc/udp` (`Sim`). `udp_no_hangs` reads it. -/
-theorem udp_meets_rfc_sim
+/-- The concrete call relation retained for composition with IP. -/
+theorem udp_meets_rfc_with_relation
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hP : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -90,8 +73,14 @@ theorem udp_meets_rfc_sim
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
     let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
-    ∃ Rel,
-      Rel s₀ [] [] ∧
+    ∃ (c : Cfg) (n : Usize) (facts : Udp.Host.Facts),
+      facts = Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
+        config.payload_bytes host.ephemeral_key
+        (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
+        ephemeral_draw ∧
+      facts.sendFacts = sendFactsOf c ∧
+      c.slotCount = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows ∧
+      (∃ q, CallRel mem c facts n s₀ [] [] q) ∧
       MeetsRfc
         (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -103,20 +92,12 @@ theorem udp_meets_rfc_sim
             (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
-        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
-            config.payload_bytes host.ephemeral_key
-            (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
-            ephemeral_draw))
+        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage facts)
         Udp.Host.udpReading
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
-        Rel ∧
-      ∃ (c : Cfg) (n : Usize) (facts : Udp.Host.Facts),
-        facts.sendFacts = sendFactsOf c ∧
-        c.slotCount = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows ∧
-        ∀ s l h, Rel s l h → ∃ q ups, Sim mem c s q ups n := by
+        (fun s l h => ∃ q, CallRel mem c facts n s l h q) := by
   have captured := new_configures_bootstrap mem config host arenas s₀ start
   rcases mem with mem
   set b := s₀.bootstrap.mode
@@ -172,10 +153,7 @@ theorem udp_meets_rfc_sim
     factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
       (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralKey k ports req)
-  set Rel : Udp X M P R AD → List (Udp.Host.Ev Msg) →
-      List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) → Prop :=
-    fun s l h => ∃ q, CallRel mem c facts n s l h q with hReldef
-  refine ⟨Rel, ?_, ?_, c, n, facts, hf_send, rfl, fun s l h ⟨q, r⟩ => ⟨q, _, r.sim⟩⟩
+  refine ⟨c,n,facts,rfl,hf_send,rfl,?_,?_⟩
   · refine ⟨{ host := { ports := [] }, sending := [], errors := [] },
       { run := Rfc.Runs.nil ⟨hcoh, rfl⟩,
         kept :=
@@ -542,7 +520,7 @@ theorem udp_meets_rfc_sim
         (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
     · -- prepare
       intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
-      refine Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True) (fun _ h => h) ?_ ?_
+      refine Machines.Calls.prepare_of_plain (Rel := fun s l h => ∃ q, CallRel mem c facts n s l h q) (r := Udp.Host.form Msg facts) (sizedDown := fun _ _ => True) (fun _ h => h) ?_ ?_
       · intro _ _ _ t hrel'
         obtain ⟨q', r'⟩ := hrel'
         have kept' := r'.kept.deferred (fun _ => rfl) (now := t)
@@ -847,6 +825,57 @@ theorem udp_meets_rfc_sim
         subst hunsent'
         rw [hburst_eq hsim2, hburst_eq hsim]
         exact hlt
+
+#print axioms udp_meets_rfc_with_relation
+
+/-- `udp_meets_rfc` with what its relation says of a related state: the
+layer's configuration `c`, the rows' count `n` and the RFC spec's `facts`
+(their send facts `c`'s, `c`'s slot count the arena's), and each related state
+simulating a run state of `rfc/udp` (`Sim`). `udp_no_hangs` reads it. -/
+theorem udp_meets_rfc_sim
+    (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hP : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
+    (s₀ : Udp X M P R AD)
+    (start : Udp.new mem config host arenas = ok (some s₀)) :
+    let v4 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) []
+    let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
+    let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      MeetsRfc
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        ({ call := fun s now qy => do
+             let (x, s', out') ← Udp.call mem s now qy.1 qy.2
+             ok ((x, out'), s')
+           admits := fun _ _ => True } :
+          Api (Udp X M P R AD)
+            (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
+            (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
+              fictionet_interface_datagrams.IcmpMessage) × Slice U8))
+        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
+            config.payload_bytes host.ephemeral_key
+            (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
+            ephemeral_draw))
+        Udp.Host.udpReading
+        Udp.maxLength
+        Udp.Host.udpBack
+        (fun _ _ => True)
+        Rel ∧
+      ∃ (c : Cfg) (n : Usize) (facts : Udp.Host.Facts),
+        facts.sendFacts = sendFactsOf c ∧
+        c.slotCount = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows ∧
+        ∀ s l h, Rel s l h → ∃ q ups, Sim mem c s q ups n := by
+  intro v4 v6 s4
+  obtain ⟨c,n,facts,e,send,slots,start',meets⟩ :=
+    udp_meets_rfc_with_relation mem hM hP hRows config host arenas s₀ start
+  subst facts
+  exact ⟨_, start', meets, c, n, _, send, slots, fun _ _ _ ⟨q,r⟩ => ⟨q,_,r.sim⟩⟩
 
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
 (`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state

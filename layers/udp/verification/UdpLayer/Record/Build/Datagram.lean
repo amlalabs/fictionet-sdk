@@ -1,4 +1,4 @@
-import FictionetInterfaceDatagrams.Groups.Specific
+import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 
 /-! # The builder of `fictionet_interface_datagrams.Datagram`
 
@@ -20,6 +20,10 @@ namespace UdpBuild
     («end» : U32)
     (specific : fictionet_interface_datagrams.Specific)
     (link : fictionet_interface_packets.LinkCast)
+    (endpoints : fictionet_interface_datagrams.DatagramEndpoints)
+    (delivery : fictionet_interface_datagrams.DatagramDelivery)
+    (source_class : fictionet_interface_datagrams.DatagramSource)
+    (traffic_class : U8)
     (reply_allowed : Bool := true)
     (directed_broadcast : Bool := false)
     (source_directed_broadcast : Bool := false)
@@ -27,6 +31,10 @@ namespace UdpBuild
     (source_anycast : Bool := false) :
     fictionet_interface_datagrams.Datagram Pk :=
   { packet := packet,
+    endpoints := endpoints,
+    delivery := delivery,
+    source_class := source_class,
+    traffic_class := traffic_class,
     start := start,
     «end» := «end»,
     specific := specific,
