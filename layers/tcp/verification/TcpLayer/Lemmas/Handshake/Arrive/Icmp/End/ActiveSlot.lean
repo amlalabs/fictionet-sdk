@@ -269,7 +269,8 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       recordClosed, fun live => (live closed).elim, fun _ => recordClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
+    noUnmatched (by apply pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2; intro e he; simp only [logs] at he; revert e; simp [CallsEv.sizeQuiet])
+    (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
     intro n member

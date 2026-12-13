@@ -314,6 +314,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
       hreads hreads' hrows assembled.1 hnames
       (by rw [hRel.clock_inv.clock_eq]; exact hle_lat) (by rw [hs'_clk, hclk_eq, hlat_eq])
       hRel'.kept.allowed.2.2.2.2.1
+      hRel'.kept.allowed.2.2.2.2.2.2
   exact ⟨hRel', hAt, hOT⟩
 
 /-! ## Shared helper: step `.host he` (no deferred reply) -/
@@ -485,6 +486,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
       hreads hreads' hrows assembled.1 hnames
       (by rw [hRel.clock_inv.clock_eq]; exact hle_lat) (by show eff.val ≤ t; rw [hclk_eq, hlat_eq])
       hRel1.kept.allowed.2.2.2.2.1
+      hRel1.kept.allowed.2.2.2.2.2.2
   exact ⟨hRel1, hAt, hOT⟩
 
 end TcpLayerTopHandshakeArriveDispatch

@@ -898,6 +898,7 @@ theorem arrive_reset_step_with
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev1, ev2] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR2 hRows'
       hsub hle_l (by rw [hlat2]) ?_ ?_ unmatched
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
     · intro i r0 inc0 hact_i
       have hne_i := (hact_to_old i r0 inc0 hact_i).1
       left

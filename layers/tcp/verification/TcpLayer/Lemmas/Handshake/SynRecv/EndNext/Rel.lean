@@ -141,6 +141,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub hle_l (by rw [hlat']) ?_ ?_ hicmp
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
     · intro i r0 inc0 hact_i
       rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, _⟩
       · right

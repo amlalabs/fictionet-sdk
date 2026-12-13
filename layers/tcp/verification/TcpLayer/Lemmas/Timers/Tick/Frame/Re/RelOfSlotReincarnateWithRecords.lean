@@ -631,7 +631,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     hst_new hdefer hhost hwire hwire_nrc hxopen
     (fun x hx => (hxtime x hx).trans (congrArg some sameClock))
     (fun e he => (htime e he).trans (congrArg some sameClock))
-    howed hprs hpend history hnew hclosed hmatched hkept
+    howed hprs hpend history hnew hclosed hmatched hpathOk hkept
 
 theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -695,7 +695,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
     hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hdefer hhost hwire hwire_nrc hxopen
-    hxtime htime howed hprs hpend history hnew ?_ ?_ ?_
+    hxtime htime howed hprs hpend history hnew ?_ ?_ ?_ ?_
   · intro n c closed _ _ _ _ _ _
     have hlatest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ s.clock.val := by
       rw [hRel.clock_inv.clock_eq]
@@ -706,6 +706,10 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     intro event member t feedback equal
     subst event
     cases (hsilent _ member).1
+  · apply pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2
+    intro event member
+    have below := (hsilent _ member).1
+    cases event <;> first | rfl | (simp [CallsEv.below] at below)
   · exact TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
 
 #print axioms rel_of_slot_reincarnate_with_records

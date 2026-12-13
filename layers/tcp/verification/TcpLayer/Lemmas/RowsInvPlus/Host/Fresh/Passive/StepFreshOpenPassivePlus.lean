@@ -777,6 +777,7 @@ theorem step_fresh_open_passive_plus
         simp only [cs', same, ↓reduceIte] at member
         exact ⟨named.resolve_right same, member, fun active => inactive (hown_mpr n c0 active)⟩
     · exact hPlus'.kept.allowed.2.2.2.2.1
+    · exact hPlus'.kept.allowed.2.2.2.2.2.2
   exact ⟨g, row', back, ev, hg, hmut, hop, rfl, hPlus', forward⟩
 
 end OpenCalls

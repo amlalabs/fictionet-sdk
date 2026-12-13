@@ -951,6 +951,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub hle_l (by rw [hlat']) ?_ ?_ unmatched
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
     · intro i r0 inc0 hact_i
       by_cases hnm_eq : slotRecordId i r0 = nm
       · right

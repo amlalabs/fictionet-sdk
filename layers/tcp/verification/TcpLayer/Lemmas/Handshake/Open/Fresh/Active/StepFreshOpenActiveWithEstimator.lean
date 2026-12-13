@@ -1117,6 +1117,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         simp only [cs', same, ↓reduceIte, cs, namedOld] at member
         exact ⟨namedOld, member, fun active => inactive (hown_mpr n c0 active)⟩
     · exact hRel'.kept.allowed.2.2.2.2.1
+    · exact hRel'.kept.allowed.2.2.2.2.2.2
   have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row') := by
     rw [hrow']
     simp only [↓reduceIte]
