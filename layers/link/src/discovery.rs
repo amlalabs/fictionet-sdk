@@ -508,7 +508,7 @@ impl<M: Memory> Link<M> {
         };
         let mut place = Neighbour6 {
             address,
-            resolution: 0,
+            resolution: self.resolution_for(en.reach, moved, before.resolution),
             entry: en,
             since: before.since,
             deadline: before.deadline,
@@ -517,17 +517,6 @@ impl<M: Memory> Link<M> {
             want_ns,
             ns_spaced_from,
         };
-        if matches!(en.reach, Reach::Incomplete) {
-            if moved {
-                self.resolution_serial = self.resolution_serial.wrapping_add(1);
-                if self.resolution_serial == 0 {
-                    self.resolution_serial = 1;
-                }
-                place.resolution = self.resolution_serial;
-            } else {
-                place.resolution = before.resolution;
-            }
-        }
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
         if moved | confirms | re_solicit {
@@ -542,6 +531,17 @@ impl<M: Memory> Link<M> {
             };
         }
         self.finish_apply6(now, at, place);
+    }
+
+    fn resolution_for(&mut self, reach: Reach, moved: bool, previous: u64) -> u64 {
+        if !matches!(reach, Reach::Incomplete) {
+            return 0;
+        }
+        if !moved {
+            return previous;
+        }
+        self.resolution_serial = self.resolution_serial.wrapping_add(1).max(1);
+        self.resolution_serial
     }
 
     /// What a new entry for `address`, made by a step that sends
