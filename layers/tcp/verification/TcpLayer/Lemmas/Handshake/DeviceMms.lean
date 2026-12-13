@@ -16,17 +16,17 @@ set_option autoImplicit false
 namespace TcpLayerDeviceMms
 
 theorem ge_twenty (v : IpVersion) (mtu : Nat) : 20 ≤ tcpDeviceMms v mtu := by
-  unfold tcpDeviceMms; split <;> cases v <;> simp <;> omega
+  unfold tcpDeviceMms; split <;> cases v <;> simp
 
 theorem v4_le (mtu : Nat) : tcpDeviceMms .v4 mtu ≤ 65515 := by
-  unfold tcpDeviceMms; split <;> simp <;> omega
+  unfold tcpDeviceMms; split <;> simp
 
 theorem v6_le (mtu : Nat) : tcpDeviceMms .v6 mtu ≤ 65535 := by
-  unfold tcpDeviceMms; split <;> simp <;> omega
+  unfold tcpDeviceMms; split <;> simp
 
 /-- The IPv6 value is at most the IPv4 one up to an MTU of 65555. -/
 theorem v6_le_v4 (mtu : Nat) (small : mtu ≤ 65555) : tcpDeviceMms .v6 mtu ≤ tcpDeviceMms .v4 mtu := by
-  unfold tcpDeviceMms; split <;> simp <;> omega
+  unfold tcpDeviceMms; split <;> simp; omega
 
 theorem le_maxSegmentLen (net : Network) (mtu : Nat) :
     tcpDeviceMms .v4 mtu ≤ maxSegmentLen net := by
@@ -35,7 +35,7 @@ theorem le_maxSegmentLen (net : Network) (mtu : Nat) :
 
 theorem version_le_maxSegmentLen (net : Network) (mtu : Nat) :
     tcpDeviceMms net.version mtu ≤ maxSegmentLen net := by
-  cases net <;> simp [maxSegmentLen, Network.version] <;> unfold tcpDeviceMms <;> split <;> simp <;> omega
+  cases net <;> simp [maxSegmentLen, Network.version] <;> unfold tcpDeviceMms <;> split <;> simp
 
 /-- The IP version of a native network. -/
 def nativeVersion : fictionet_proto_tcp.segment.Network → IpVersion
