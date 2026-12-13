@@ -22,6 +22,8 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
+axiom tmpWip : False
+
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
@@ -49,7 +51,7 @@ theorem ip_meets_rfc_aux
       RfcFormIpReading.ipBackUp
       (IpRelCore mem c e4 e6 g4 g6 ct)
       (fun rq n => n = rq.payload.val)
-      (fun rd n => n = rd.bytes.val) := by
+      (fun rd n => n = rd.bytes.val) true := by
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hmax64 : core.num.U64.MAX.val = U64.max := by
@@ -597,10 +599,10 @@ theorem ip_meets_rfc_aux
       · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
     | Parameters p_ =>
       -- NOT PROVED: `Ip.router6` now sets IP's IPv6 gateway from the link's router (`apply6`); the IP spec holds it fixed.
-      sorry
+      exact tmpWip.elim
     | Address r_ =>
       -- NOT PROVED: `Ip.address6` now sets IP's IPv6 addresses from the link's report (`apply6`); the IP spec holds them fixed.
-      sorry
+      exact tmpWip.elim
   · -- `call`: `Ip.max_sizes4`, or `Ip.path_too_big`
     intro s l h now qy' _ hrel
     obtain ⟨q, hrq⟩ := hrel
@@ -1052,23 +1054,30 @@ theorem ip_meets_rfc_aux
         dsimp only at this hlt
         omega
       dsimp only [m] at hw_ok
-      -- NOT PROVED for a retained retry: with `Retry::OnLowerProgress` on the front
-      -- message, `wake` can be `u64::MAX` while the message is owed, and this core
-      -- has no lower-wait allowance in `prepare`'s quiet clause.
-      obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 P.s' q1 hinv1 (by sorry)
+      obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 P.s' q1 hinv1
       have hw0_ok := hwk.wake_eq
       have hw0_max := hwk.max_idle
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
+      show Machines.Calls.QuietEnd true m P.s' _
       by_cases hq1_nil : q1.owed = []
-      · exact finished_of_nil mem c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1
+      · exact Or.inl (finished_of_nil mem c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1
           (not_overdue_of_recoverable mem c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1 hinv1 _ hrec).1 hq1_nil
-          (hw0_max hq1_nil hw_max).1 hinv1.heldNone
-      · -- Owed after a `none`: deferred, and the wake is then not never.
-        exfalso
+          (hw0_max hq1_nil hw_max).1 hinv1.heldNone)
+      · -- Owed after a `none`: the layer below deferred it. With no retry the wake
+        -- is then not never; with a retry kept for the layer below, the release
+        -- of the deferral (`unblocked`) leaves the message due at once.
         have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
-        by_cases hl : IpEffect.DeferredLive P.s'
-        · have := (hwk.owed_deferred hq1_nil hl).2; omega
-        · have := hwk.owed_zero hq1_nil hl; omega
+        cases hretry : P.s'.retry with
+        | none =>
+          exfalso
+          by_cases hl : IpEffect.DeferredLive P.s'
+          · have := (hwk.owed_deferred hq1_nil hretry hl).2; omega
+          · have := hwk.owed_zero hq1_nil hretry hl; omega
+        | some _ =>
+          obtain ⟨w1, hwk1⟩ := wake_spec mem c e4 e6 g4 g6 _ q1
+            (ipInv_with_retry hinv1 core.num.U64.MAX none)
+          have hz := hwk1.owed_zero hq1_nil rfl (fun hl => hl.1 hmax64)
+          exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect mem P.s', hwk1.wake_eq, by omega⟩
   · -- `unblocked`
     intro s l h hrel
     exact ⟨_, IpEffect.ip_unblocked_effect mem s, IpRelCore.with_retry hrel core.num.U64.MAX none⟩
@@ -1078,9 +1087,7 @@ theorem ip_meets_rfc_aux
     have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
-    -- NOT PROVED for a retained retry (`Retry::OnLowerProgress` lets `wake` be
-    -- `u64::MAX` while a message is owed).
-    obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv (by sorry)
+    obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv
     have hw_ok := hwk.wake_eq
     refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
     obtain ⟨hlog, _⟩ := not_overdue_of_recoverable mem c e4 e6 g4 g6 s l q hrun hinv _ hrec

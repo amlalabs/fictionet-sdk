@@ -77,7 +77,7 @@ def ReadError4 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = .v4 (icmp4Message bytes) ∧
-  DatagramsEffect.CoherentError e
+  RfcFormIpReading.ipCoherentError e
 
 theorem slice_idx_ok (s : Slice U8) (k : Usize) (n : Nat) (hkn : k.val = n) (hk : n < s.length) :
     ∃ b, Slice.index_usize s k = ok b ∧ b = s.val[n]'(by simpa [Slice.length] using hk) := by

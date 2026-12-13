@@ -132,9 +132,10 @@ structure WakePost
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64) : Prop where
   wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w
   effect : IpEffect.IpWakeRun s w
-  owed_zero : q.owed ≠ [] → ¬ IpEffect.DeferredLive s → w.val = 0
-  /-- Owed and deferred: never after the time after the deferral, and not never. -/
-  owed_deferred : q.owed ≠ [] → IpEffect.DeferredLive s →
+  owed_zero : q.owed ≠ [] → s.retry = none → ¬ IpEffect.DeferredLive s → w.val = 0
+  /-- Owed and deferred with no retry: never after the time after the deferral, and not
+  never. -/
+  owed_deferred : q.owed ≠ [] → s.retry = none → IpEffect.DeferredLive s →
     w.val ≤ IpEffect.deferredNext s ∧ w.val < U64.max
   want_zero : s.host.want_wake = 0#u64 → w.val = 0
   /-- Never after the reassemblies' wake-up. -/
@@ -154,14 +155,14 @@ theorem wake_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (noRetry : s.retry = none) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ w : U64, WakePost mem s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s noRetry
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s
+    (let ⟨o, read, _⟩ := front_spec mem s.host.icmp q.owed hinv.owed; ⟨o, read⟩)
   have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] →
@@ -169,17 +170,15 @@ theorem wake_spec
     fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w,
     { wake_eq := hw_ok, effect := hrun,
-      owed_zero := fun h hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) hl,
-      owed_deferred := fun h hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) hl,
+      owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl,
+      owed_deferred := fun h none hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) none hl,
       want_zero := ?_, le_earliest := hrun.le_earliest, min_eq := hmin,
       earliest_eq := ?_, max_idle := ?_ }⟩
   · intro h0
     have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
-    by_cases hz : s.host.icmp.len.val = 0
-    · rw [hrun.quiet hz, hw0]; simp
-    · by_cases hl : IpEffect.DeferredLive s
-      · rw [hrun.deferred hz hl, hw0]; simp
-      · exact hrun.owed hz hl
+    have := hrun.bounded
+    rw [hw0] at this
+    omega
   · intro hnil hmax hidmax
     have hw := hmin hnil
     have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]

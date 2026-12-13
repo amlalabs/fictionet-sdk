@@ -88,7 +88,7 @@ def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = .v6 (icmp6Message bytes) ∧
-  DatagramsEffect.CoherentError e
+  RfcFormIpReading.ipCoherentError e
 
 /-- `ReadDatagram6 d r`, by name. -/
 structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -156,7 +156,7 @@ structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8)
   original_header_eq : r.originalHeader = slice (wire e.packet.val) (e.start.val + 8) (e.upper.val - (e.start.val + 8))
   quoted_eq : r.quoted = slice (wire e.packet.val) e.upper.val (e.end.val - e.upper.val)
   message_eq : r.message = .v6 (icmp6Message (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val)))
-  coherent : DatagramsEffect.CoherentError e
+  coherent : RfcFormIpReading.ipCoherentError e
 
 theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
     {r : FictionetSpec.Ip.Host.Error}

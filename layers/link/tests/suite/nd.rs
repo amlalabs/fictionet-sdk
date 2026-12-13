@@ -3026,3 +3026,54 @@ fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_survives_a_new_link
     assert_eq!(sent[0].kind, 136);
     assert_eq!(sent[0].target, Some(ME));
 }
+
+/// The parameters pulled up at `now`, in order.
+fn parameters_pulled(
+    l: &mut Link<Arrays>,
+    now: u64,
+) -> Vec<fictionet_interface_packets::LinkParameters> {
+    let mut got = Vec::new();
+    while let Pulled::Up(item) = l.pull(now) {
+        if let ToIp::Parameters(p) = item {
+            got.push(p);
+        }
+    }
+    got
+}
+
+/// RFC 4861 6.3.6 and 5.2: the default router the link selects is handed up
+/// whenever it changes, even when LinkMTU and CurHopLimit stay as they were:
+/// the first advertisement from a router with a nonzero Router Lifetime, with
+/// no Cur Hop Limit and no MTU option, names it, and the end of its lifetime
+/// names none.
+#[test]
+fn a_new_default_router_is_handed_up_with_unchanged_parameters() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 2000);
+    let before = l.parameters();
+    assert_eq!(before.router, 0, "no default router yet");
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(0, 10, 0, 0, Some(PEER), None),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(
+        parameters_pulled(&mut l, 3000),
+        vec![fictionet_interface_packets::LinkParameters {
+            router: ROUTER,
+            ..before
+        }],
+        "LinkMTU and CurHopLimit unchanged, the new default router handed up"
+    );
+    drain(&mut l, 13_000);
+    assert!(!l.nd.is_router(ROUTER), "RFC 4861 6.3.5: timed out");
+    assert_eq!(
+        parameters_pulled(&mut l, 13_000),
+        vec![before],
+        "the router's expiry leaves no default router, handed up"
+    );
+}

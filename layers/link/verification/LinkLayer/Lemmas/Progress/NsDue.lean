@@ -177,7 +177,8 @@ theorem nsFine_applyNud (n : _root_.Link.Calls.NdState) (cap : Option Nat) (hold
 
 theorem nsFine_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {t : Nat} {ip : IpFields} {icmp : List UInt8} {body : Body} {os : List Option'} {declined : Bool}
-    (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined) : NsFine t n n' := by
+    {selected : Option Ip6}
+    (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined selected) : NsFine t n n' := by
   cases body with
   | ns target =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
@@ -212,9 +213,10 @@ theorem nsFine_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.
       · exact nsFine_ends t h
       · split at h
         · rw [h]; exact nsFine_refl t n
-        · rw [h]
-          refine ((nsFine_setEntry n t target _ _).frame rfl rfl rfl rfl rfl).trans
-            (nsFine_act fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _))
+        · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]
+          refine (((nsFine_setEntry n t target _ _).frame rfl rfl rfl rfl rfl).trans
+            (nsFine_act (cap := none) fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _))).frame
+            rfl rfl rfl rfl rfl
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
@@ -235,7 +237,8 @@ theorem nsFine_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.
         refine ⟨hp, by rw [hs], by rw [hn], ?_, ?_⟩
         · rw [hv, _root_.Link.Calls.NdState.observe_vars]; exact Classical.not_not.mp hrt
         · rw [hr, _root_.Link.Calls.NdState.observe_retransChangedAt]; simp [hrt]
-    rcases h with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (rw [h]; exact hbase _ rfl rfl rfl rfl rfl)
+    rcases h with ⟨-, -, -, -, h⟩ | ⟨-, -, h⟩ <;>
+      (obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h; rw [h]; exact hbase _ rfl rfl rfl rfl rfl)
   | redirect target destination =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨-, h⟩ := h
@@ -462,13 +465,13 @@ theorem step_nsFine {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hle := hstep.clock_le
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     ns_timed hle
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     have hle := hstep.clock_le
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     ns_timed hle
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep

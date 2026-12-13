@@ -55,7 +55,17 @@ takes or gives is an input or output of an event the RFC allows:
 * the link's parameters (`linkMtu`): the IPv6 link MTU follows the `LinkMTU`
   the link hands up (RFC 4861 6.3.4, at least 1280 octets, RFC 8200 5), and
   every IPv6 send bound, the first-hop PMTU estimate and the Packet Too Big
-  estimate use it (`State.cfg6`).
+  estimate use it (`State.cfg6`); the default router it names is IP's when
+  none is configured (RFC 4861 6.3.6);
+* the link's reports on the configured IPv6 addresses (`linkAddress`): IP
+  holds a configured address once the link reports it unique and not once it
+  reports it a duplicate or invalid (RFC 4862 5.4, 5.4.5, 2). When the
+  addresses IP holds or its default router change, the host's configuration
+  is the one for the new addresses and router (`Hosts.now`), the IPv6 route
+  cache entries are dropped so each destination's first hop is determined
+  again (RFC 4861 5.3, 6.3.5), and each owed ICMPv6 message from an address
+  IP no longer holds is dropped while the others go to the first hop the new
+  configuration gives (`Revalidated6`).
 
 The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
 `PmtuRaised`, `PathForgotten`, `Ipv4IdentificationUnique`, reassembly
@@ -216,6 +226,51 @@ def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig) (now : Nat)
       (FictionetSpec.Ip.v4TotalLength quote) (FictionetSpec.Ip.v4HeaderLen quote) now
   else cache
 
+/-- The host's IPv6 addresses and default router as the link's reports leave
+them (RFC 4862 5.4, 5.4.5; RFC 4861 6.3.6):
+* `configured`: the configured addresses with their prefix lengths, in the
+  order configured, each with whether the link last reported it unique;
+* `held`: the addresses IP holds: those configured that the link reported
+  unique, in the order configured (before any change, the ones the host was
+  started with);
+* `gateway`: the configured default router, if any;
+* `router`: the default router the link last named (`StackBoundary.LinkParameters`),
+  if any. -/
+structure Six where
+  configured : List ((List UInt8 × Nat) × Bool)
+  held : List (List UInt8 × Nat)
+  gateway : Option (List UInt8)
+  router : Option (List UInt8)
+  deriving DecidableEq
+
+/-- The default router IP uses: the configured one, else the one the link
+named (RFC 4861 6.3.6). -/
+def Six.defaultRouter (v : Six) : Option (List UInt8) :=
+  match v.gateway with
+  | some g => some g
+  | none => v.router
+
+/-- The configured addresses the link reported unique, in the order
+configured. -/
+def Six.assigned (v : Six) : List (List UInt8 × Nat) :=
+  (v.configured.filter (·.2)).map (·.1)
+
+/-- Every configured entry for the address `a` marked unique (`b`) or not. -/
+def Six.mark (v : Six) (a : List UInt8) (b : Bool) : Six :=
+  { v with configured := v.configured.map fun e => if e.1.1 = a then (e.1, b) else e }
+
+/-- What a report of the link says of the configured addresses: `assigned`
+marks the address unique ("Once an address is determined to be unique, it
+may be assigned to an interface", RFC 4862 5.4); `duplicate` ("MUST NOT be
+assigned to an interface", RFC 4862 5.4.5) and `invalid` ("an address that
+is not assigned to any interface", RFC 4862 2) mark it not; `deprecated` and
+`preferred` leave it assigned (RFC 4862 5.5.4). -/
+def Six.report (v : Six) : StackBoundary.AddressReport → Six
+  | .assigned a => v.mark a true
+  | .duplicate a _ => v.mark a false
+  | .invalid a => v.mark a false
+  | .deprecated _ | .preferred _ => v
+
 /-- The host's state as `rfc/ip` reads it:
 * `paths`: routing cache and PMTU state (`HostPaths`),
 * `owed`: ICMP messages decided and not yet sent, in order,
@@ -261,6 +316,8 @@ structure State where
   reassembly_data4 : Option Nat := none
   /-- When the host last aged its learned estimates (`Ev.age`); no rule reads it. -/
   aged : Nat := 0
+  /-- The IPv6 addresses and default router as the link's reports leave them. -/
+  six : Six := ⟨[], [], none, none⟩
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -287,13 +344,15 @@ inductive HandBack where | noTransport | noPort
 
 /-- What IP takes from below: a link-layer arrival/failure, a SEND refusal
 from the link below, the link's notice that it could not resolve a next
-hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2), or the link's
-parameters (`StackBoundary.LinkParameters`, RFC 4861 6.3.2). -/
+hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2), the link's
+parameters (`StackBoundary.LinkParameters`, RFC 4861 6.3.2, 6.3.6), or what
+became of an IPv6 address (`StackBoundary.AddressReport`, RFC 4862 5.4). -/
 inductive Below where
   | input (i : StackBoundary.IpInput (List UInt8))
   | unsent (why : StackBoundary.SendRefusal)
   | unreachable (nextHop : List UInt8)
   | linkParameters (l : StackBoundary.LinkParameters)
+  | linkAddress (r : StackBoundary.AddressReport)
 
 /-- What IP hands up: a received datagram or ICMP error for a transport, a
 SEND refusal (RFC 791 3.3, RFC 1122 3.4), or the sizes `GET_MAXSIZES` answers. -/
@@ -849,6 +908,8 @@ inductive Ev where
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
   | linkMtu (l : StackBoundary.LinkParameters)
+  /-- The link reported what became of an IPv6 address (RFC 4862 5.4, 5.4.5). -/
+  | linkAddress (r : StackBoundary.AddressReport)
   | setAcquiring4 (acquiring : Bool)
   /-- At `now`, a transport's validated report `r` of a path (`PathReported`)
   changes that path's estimate. -/

@@ -85,7 +85,8 @@ theorem ownNodup_ends {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.N
 
 theorem ownNodup_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {t : Nat} {ip : IpFields} {icmp : List UInt8} {body : Body} {os : List Option'} {declined : Bool}
-    (hn : OwnNodup n) (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined) :
+    (hn : OwnNodup n) {selected : Option Ip6}
+    (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined selected) :
     OwnNodup n' := by
   have hob : ∀ (a : Ip6) (e : Option Entry) (d : Bool), OwnNodup (n.observe t a e d) :=
     fun a e d => hn.frame (_root_.Link.Calls.NdState.observe_own n t a e d)
@@ -122,11 +123,12 @@ theorem ownNodup_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Call
       · exact ownNodup_ends hn h
       · split at h
         · rw [h]; exact hn
-        · rw [h]; exact hn.frame rfl
+        · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]; exact hn.frame rfl
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
-    rcases h with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (rw [h]; exact (hob _ _ _).frame rfl)
+    rcases h with ⟨-, -, -, -, h⟩ | ⟨-, -, h⟩ <;>
+      (obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h; rw [h]; exact (hob _ _ _).frame rfl)
   | redirect target destination =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨-, h⟩ := h
@@ -298,12 +300,12 @@ theorem step_ownNodup {c : _root_.Link.Calls.Config}
   | collectRouter t _ =>
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     nodup_same h
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     nodup_same h
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep

@@ -2114,3 +2114,44 @@ fn only_dad_and_router_solicitations_go_from_unspecified6() {
         );
     }
 }
+
+/// RFC 4862 5.4.5 and RFC 4861 6.3.6: IP's IPv6 addresses and default router
+/// follow what the link reports. An address `Ip::build` held from the start
+/// that the link finds a duplicate is no longer IP's, and with no configured
+/// IPv6 gateway the router the link hands up becomes IP's default router.
+#[test]
+fn ipv6_addresses_and_default_router_follow_the_link() {
+    let limits = Limits::new(1500, 1504);
+    let mine = Cidr6 {
+        address: ME6,
+        prefix: 64,
+    };
+    let mut l = Ip::build(Config::new(1500), &limits, heap(&limits), &[], &[mine], &[], &[])
+        .expect("a valid configuration");
+    assert_eq!(l.host.config.gateway6, 0, "no configured IPv6 gateway");
+    assert_eq!(l.host.addresses6(), &[mine]);
+    let _ = l.arrive(
+        10,
+        ToIp::Address(fictionet_interface_packets::AddressReport::Duplicate {
+            address: ME6,
+            ipv6_disabled: false,
+        }),
+    );
+    assert!(
+        l.host.addresses6().is_empty(),
+        "RFC 4862 5.4.5: a duplicate is not assigned"
+    );
+    let router = YOU6;
+    let _ = l.arrive(
+        20,
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1500,
+            cur_hop_limit: 0,
+            router,
+        }),
+    );
+    assert_eq!(
+        l.host.config.gateway6, router,
+        "RFC 4861 6.3.6: the link's default router"
+    );
+}

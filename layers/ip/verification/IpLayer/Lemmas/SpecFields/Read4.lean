@@ -74,7 +74,7 @@ structure ReadError4Fields (e : fictionet_interface_datagrams.Errored (Slice U8)
   quoted_eq : r.quoted = slice (wire e.packet.val) e.upper.val (e.end.val - e.upper.val)
   message_eq : r.message =
     .v4 (icmp4Message (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val)))
-  coherent : DatagramsEffect.CoherentError e
+  coherent : RfcFormIpReading.ipCoherentError e
 
 /-- `ReadError4`, from its named facts. -/
 theorem ReadError4Fields.spec {e : fictionet_interface_datagrams.Errored (Slice U8)}

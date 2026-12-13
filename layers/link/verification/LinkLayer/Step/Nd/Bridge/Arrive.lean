@@ -106,8 +106,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
       (qa qb : _root_.Link.Calls.State) (xs : List _root_.Link.Calls.Ev),
       Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) xs qb →
       xs.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] →
-      ∀ e ∈ xs, ∀ b' f' t' ip icmp out d declined, e ≠ .nd b' f' t' ip icmp out d declined := by
-    intro f d_arp hrec hpay qa qb xs hr hbel e he b' f' t' ip icmp out d declined hnd
+      ∀ e ∈ xs, ∀ b' f' t' ip icmp out d declined router, e ≠ .nd b' f' t' ip icmp out d declined router := by
+    intro f d_arp hrec hpay qa qb xs hr hbel e he b' f' t' ip icmp out d declined router hnd
     subst hnd
     have hb_eq : b' = b := by
       have hm : _root_.Link.Calls.Below.frame b' ∈ xs.flatMap (_root_.Link.Calls.rfc c).below :=

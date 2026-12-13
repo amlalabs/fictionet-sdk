@@ -661,6 +661,7 @@ structure Apply6BaseStateFields (before after : _root_.Link.Calls.State) (missed
   retrans_changed_at : after.nd.retransChangedAt = before.nd.retransChangedAt
   dad_finished : after.nd.dadFinished = before.nd.dadFinished
   missed_deadline : after.nd.missedDeadline = missed
+  router_told : after.nd.routerTold = before.nd.routerTold
 
 /-- Auxiliary structural postconditions of `discovery.Link.apply6`. -/
 theorem routers_mem_of_find?_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -789,6 +790,7 @@ structure Apply6ProtocolFields (before base after : _root_.Link.Calls.State)
   retrans_changed_at : after.nd.retransChangedAt = before.nd.retransChangedAt
   dad_finished : after.nd.dadFinished = before.nd.dadFinished
   missed_deadline : deadline_missed → after.nd.missedDeadline = true
+  router_told : after.nd.routerTold = before.nd.routerTold
 
 theorem runs_preserve_field {c : _root_.Link.Calls.Config} {q0 q' : _root_.Link.Calls.State}
     {es : List _root_.Link.Calls.Ev} {α : Type} (read : _root_.Link.Calls.State → α)

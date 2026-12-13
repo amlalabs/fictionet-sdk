@@ -956,5 +956,3 @@ theorem ip_build_empty_of_new_and_configured
       six hcfg)
 
 end IpEffect
-#print axioms IpEffect.ip_build_effect
-#print axioms IpEffect.ip_build_empty_of_new_and_configured

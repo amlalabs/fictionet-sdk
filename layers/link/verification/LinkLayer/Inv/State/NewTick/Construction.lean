@@ -405,6 +405,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hrv] at hr
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
                 exact absurd hno_r6_addr hnz
+              router_told := by simp [routerOf, _root_.Link.Calls.State.initial, nd₀]
               dests_nodup := by
                 intro i j hi _ _ d1 _ hd1 _ hne
                 change (arrayMutBack arenas.destinations6 ds1).val[i]? = some d1 at hd1

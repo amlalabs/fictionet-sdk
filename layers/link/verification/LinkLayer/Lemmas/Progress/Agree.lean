@@ -373,30 +373,50 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     replace h1 := LinkStep.collectRouter_iff.mp h1
     obtain ⟨m₁, h1⟩ := h1
     have hm1 := h1.missed
-    obtain rfl := h1.next
+    obtain ⟨n₁, hc1, rfl⟩ := h1.next
     replace h2 := LinkStep.collectRouter_iff.mp h2
     obtain ⟨m₂, h2⟩ := h2
     have hm2 := h2.missed
-    obtain rfl := h2.next
-    exact { h with
-            arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
-            routers_eq := by funext x; dsimp only; rw [h.routers_eq]
-            dest_eq := by dsimp only; rw [h.dest_eq]
-            missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    obtain ⟨n₂, hc2, rfl⟩ := h2.next
+    have hR : StateAgree
+        { q₁.at t with nd := { q₁.nd with
+          routers := fun x => if x = a then none else q₁.nd.routers x
+          dest := q₁.nd.dest.dropRouter a
+          missedDeadline := m₁ } }
+        { q₂.at t with nd := { q₂.nd with
+          routers := fun x => if x = a then none else q₂.nd.routers x
+          dest := q₂.nd.dest.dropRouter a
+          missedDeadline := m₂ } } :=
+      { h with
+        arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
+        routers_eq := by funext x; dsimp only; rw [h.routers_eq]
+        dest_eq := by dsimp only; rw [h.dest_eq]
+        missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    exact hR.routersChanged_agree hc1 hc2
   | routerExpires t a =>
     replace h1 := LinkStep.routerExpires_iff.mp h1
     obtain ⟨_, m₁, h1⟩ := h1
     have hm1 := h1.missed
-    obtain rfl := h1.next
+    obtain ⟨n₁, hc1, rfl⟩ := h1.next
     replace h2 := LinkStep.routerExpires_iff.mp h2
     obtain ⟨_, m₂, h2⟩ := h2
     have hm2 := h2.missed
-    obtain rfl := h2.next
-    exact { h with
-            arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
-            routers_eq := by funext x; dsimp only; rw [h.routers_eq]
-            dest_eq := by dsimp only; rw [h.dest_eq]
-            missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    obtain ⟨n₂, hc2, rfl⟩ := h2.next
+    have hR : StateAgree
+        { q₁.at t with nd := { q₁.nd with
+          routers := fun x => if x = a then none else q₁.nd.routers x
+          dest := q₁.nd.dest.dropRouter a
+          missedDeadline := m₁ } }
+        { q₂.at t with nd := { q₂.nd with
+          routers := fun x => if x = a then none else q₂.nd.routers x
+          dest := q₂.nd.dest.dropRouter a
+          missedDeadline := m₂ } } :=
+      { h with
+        arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
+        routers_eq := by funext x; dsimp only; rw [h.routers_eq]
+        dest_eq := by dsimp only; rw [h.dest_eq]
+        missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    exact hR.routersChanged_agree hc1 hc2
   | age t own' reports =>
     replace h1 := LinkStep.age_iff.mp h1
     obtain ⟨m₁, h1⟩ := h1
@@ -713,8 +733,8 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     exact read.frame.1
   | retargetNa _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | collectDest _ => subst h; rfl
-  | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
-  | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
+  | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain ⟨_, _, rfl⟩ := h.next_eq; rfl
+  | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain ⟨_, _, rfl⟩ := h.next_eq; rfl
   | age t _ _ => replace h := LinkStep.age_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | address4 rq =>
     cases rq with

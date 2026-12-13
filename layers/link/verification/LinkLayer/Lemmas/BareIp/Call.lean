@@ -739,10 +739,13 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     rw [default_router_eq, Std.bind_ok]
     let p : fictionet_interface_packets.LinkParameters :=
       ⟨s1.nd.link_mtu, s1.nd.cur_hop_limit, selectedRouter s1.nd⟩
-    have hp_eq : _root_.Link.Calls.linkParametersOf p = q1.nd.vars.parameters := by
-      simp [p, _root_.Link.Calls.linkParametersOf, _root_.Link.Nd.Host.Variables.parameters, inv1.s_mtu, inv1.s_hop, inv1.vars_mtu, inv1.vars_hop]
-    have hst : _root_.Link.Calls.Step c q1 (.queryParameters q1.nd.vars.parameters) q1 := ⟨rfl, rfl⟩
-    let es := [_root_.Link.Calls.Ev.tick now1.val, .queryParameters q1.nd.vars.parameters]
+    have hsel : selectedRouter s1.nd = 0#u128 := selectedRouter_eq_zero inv1.routers_empty
+    have hp_eq : _root_.Link.Calls.linkParametersOf p = q1.nd.vars.parameters none := by
+      simp [p, _root_.Link.Calls.linkParametersOf, _root_.Link.Nd.Host.Variables.parameters, inv1.s_mtu, inv1.s_hop,
+        inv1.vars_mtu, inv1.vars_hop, hsel]
+    have hst : _root_.Link.Calls.Step c q1 (.queryParameters (q1.nd.vars.parameters none)) q1 :=
+      ⟨⟨none, inv1.nd_routers_none, rfl⟩, rfl⟩
+    let es := [_root_.Link.Calls.Ev.tick now1.val, .queryParameters (q1.nd.vars.parameters none)]
     have hrun' := LinkLayerState.runs_append hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hst))
     have hkept' := bare_kept_extend hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hst)) hkept
       (xs := [.above (.call .Parameters), .up (.answer (.Parameters p))])

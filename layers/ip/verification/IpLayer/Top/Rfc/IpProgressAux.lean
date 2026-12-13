@@ -132,7 +132,6 @@ theorem wake_after_prepare
           simp only [IpEffect.wakeRetryAt, maxVal]
           omega
 
-
 /-- A finite wake at the front's own retry deadline cannot leave the old
 retry waiting through a preparation that returned no header. -/
 theorem front_deadline_leaves_empty
@@ -431,6 +430,3 @@ theorem ip_progress_aux
 
 end IpLayerTop
 
-#print axioms IpLayerTop.ip_progress_aux
-
-#print axioms IpLayerTop.front_deadline_leaves_empty

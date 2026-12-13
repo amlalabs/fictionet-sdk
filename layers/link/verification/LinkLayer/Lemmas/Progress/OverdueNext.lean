@@ -185,13 +185,13 @@ theorem step_back {c : _root_.Link.Calls.Config}
   | collectRouter t a =>
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
-    obtain rfl := hstep.next
-    exact back_dropRouter q.nd a _ m
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
+    exact (back_dropRouter q.nd a (q.nd.dest.dropRouter a) m).trans (by back_same)
   | routerExpires t a =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
-    obtain rfl := hstep.next
-    exact back_dropRouter q.nd a _ m
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
+    exact (back_dropRouter q.nd a (q.nd.dest.dropRouter a) m).trans (by back_same)
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep

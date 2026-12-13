@@ -271,8 +271,8 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨hle, rfl⟩
   | retargetNa _ _ => replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; obtain rfl := hs.next; rfl
   | collectDest _ => subst hs; rfl
-  | collectRouter t _ => replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
-  | routerExpires t _ => replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | collectRouter t _ => replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, rfl⟩ := hs.next_eq; exact ⟨hle, rfl⟩
+  | routerExpires t _ => replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, rfl⟩ := hs.next_eq; exact ⟨hle, rfl⟩
   | age t _ _ => replace hs := LinkStep.age_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | address4 rq =>
     cases rq with

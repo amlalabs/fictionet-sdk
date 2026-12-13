@@ -1,4 +1,3 @@
-import DatagramsInterface.Effect.ErroredCoherence
 import RfcFormIpHost
 import LayerRfc
 import FictionetInterfacePackets
@@ -44,10 +43,20 @@ def ipSendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundar
   | .LocalNetwork => .localNetwork
 
 /-- A translated `LinkParameters` read as `StackBoundary.LinkParameters`
-(RFC 4861 6.3.2 `LinkMTU` and `CurHopLimit`). -/
+(RFC 4861 6.3.2 `LinkMTU` and `CurHopLimit`, and the default router, RFC
+4861 6.3.6; the router zero is none). -/
 def ipLinkParametersOf (p : fictionet_interface_packets.LinkParameters) :
     StackBoundary.LinkParameters :=
-  ⟨p.link_mtu.val, p.cur_hop_limit.val⟩
+  ⟨p.link_mtu.val, p.cur_hop_limit.val,
+    if p.router = 0#u128 then none else some (natBytes 16 p.router.val)⟩
+
+/-- A translated `AddressReport` read as `StackBoundary.AddressReport`. -/
+def ipAddressReportOf : fictionet_interface_packets.AddressReport → StackBoundary.AddressReport
+  | .Assigned a => .assigned (natBytes 16 a.val)
+  | .Duplicate a d => .duplicate (natBytes 16 a.val) d
+  | .Deprecated a => .deprecated (natBytes 16 a.val)
+  | .Preferred a => .preferred (natBytes 16 a.val)
+  | .Invalid a => .invalid (natBytes 16 a.val)
 
 /-- 32-bit IPv4 prefix mask for prefix length `k`. -/
 def ipMask4 (k : Nat) : BitVec 32 :=
@@ -70,6 +79,71 @@ def ipDirected (addr : U32) (pfx : U8) : BitVec 32 :=
 (`fictionet_layer_ip.pmtu6_slot`). -/
 def ipPmtuPath6 (k : PathKey) : PathKey :=
   ⟨true, [], [UInt8.ofNat (beNat k.destination 0 16 % 61)], 0⟩
+
+/-- The `rfc/ip` `HostConfig` of the IP layer's configuration for the IPv6
+addresses `held` (each as its octets and prefix length) and the default router
+`router`: `ipHostOf` with those IPv6 addresses and that router. -/
+def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
+    (loopback : Bool) (e4 : List (U32 × U8)) (g4 : List U32) (g6 : List U128)
+    (held : List (List UInt8 × Nat)) (router : Option (List UInt8)) : HostConfig where
+  local4 := fun a => e4.any (fun e => a == natBytes 4 e.1.val)
+  broadcast4 := fun a => e4.any (fun e =>
+    decide (e.2.val < 31) && a == natBytes 4 (ipDirected e.1 e.2).toNat)
+  groups4 := fun a =>
+    a == ([224, 0, 0, 1] : List UInt8) || g4.any (fun g => a == natBytes 4 g.val)
+  own6 := fun a => held.any (fun e => a == e.1)
+  anycast6 := fun _ => false
+  groups6 := fun a =>
+    a == (([255, 1] : List UInt8) ++ List.replicate 13 (0 : UInt8) ++ [1]) ||
+    a == (([255, 2] : List UInt8) ++ List.replicate 13 (0 : UInt8) ++ [1]) ||
+    held.any (fun e =>
+      a == (([255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] : List UInt8) ++ e.1.drop 13)) ||
+    g6.any (fun g => a == natBytes 16 g.val)
+  upper4 := fun n => decide (n ≠ 1)
+  upper6 := fun n => decide (n ≠ 58 ∧ n ≠ 50 ∧ n ≠ 51)
+  upperHeader := fun n => if n = 58 then 4 else if n = 17 then 8 else if n = 6 then 20 else 0
+  knownOption6 := fun _ => false
+  mask4 := fun a =>
+    match e4.find? (fun e => a == natBytes 4 e.1.val) with
+    | some e => ipMask4 e.2.val
+    | none => BitVec.allOnes 32
+  onLink6 := fun a => held.any (fun e =>
+    (BitVec.ofNat 128 (beNat a 0 16) &&& ipMask6 e.2) ==
+      (BitVec.ofNat 128 (beNat e.1 0 16) &&& ipMask6 e.2))
+  gateways4 := if gateway4 = 0#u32 then [] else [natBytes 4 gateway4.val]
+  gateways6 := router.toList
+  mtu4 := mtu.val
+  mtu6 := mtu.val
+  emtu4 := max ipv4MinReassembly mtu.val
+  emtu6 := max ipv6MinReassembly mtu.val
+  timeout4 := max 1 reasmMs.val
+  mdl := max 120000 (max 1 reasmMs.val)
+  defaultTtl := hopLimit.val
+  defaultHopLimit := hopLimit.val
+  unreachable6 := true
+  discover4 := false
+  discover6 := true
+  pmtuPath6 := ipPmtuPath6
+  rejectOwnSource4 := !loopback
+
+/-- The IPv6 addresses and default router of the IP layer's configuration at
+the start: the addresses it was built with, held from the start, the first
+eight of them configured (`fictionet_layer_ip::CONFIGURED6`), each counted
+unique until the link reports otherwise, and the configured gateway; no
+router named by the link yet. -/
+def ipSixOf (gateway6 : U128) (e6 : List (U128 × U8)) : Whole.Six where
+  configured := (e6.take 8).map fun e => ((natBytes 16 e.1.val, e.2.val), true)
+  held := e6.map fun e => (natBytes 16 e.1.val, e.2.val)
+  gateway := if gateway6 = 0#u128 then none else some (natBytes 16 gateway6.val)
+  router := none
+
+/-- The host of the IP layer's configuration: `ipHostAt` for each list of
+IPv6 addresses and default router, starting from `ipSixOf`. -/
+def ipHostsOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
+    (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
+    (g4 : List U32) (g6 : List U128) : Whole.Hosts where
+  hostAt := ipHostAt gateway4 hopLimit mtu reasmMs loopback e4 g4 g6
+  six₀ := ipSixOf gateway6 e6
 
 /-- The `rfc/ip` `HostConfig` read from the IP layer's configuration,
 initial CIDR addresses, and multicast groups. The formal state records
@@ -197,6 +271,28 @@ def ipReadDg4 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Recei
   (∃ source destination, d.endpoints = .V4 source destination) ∧
   (d.specific ≠ .Acquiring → d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery)
 
+/-- The quoted endpoints a typed ICMP error records sit at the header offsets
+of the original header it quotes: octets 12 to 20 of an IPv4 header (RFC 791
+3.1), 8 to 40 of an IPv6 header (RFC 8200 3). -/
+def ipQuoteAt (v4 : Bool) (header : Slice U8) :
+    fictionet_interface_datagrams.DatagramEndpoints → Prop
+  | .V4 source destination => v4 = true ∧ 20 ≤ header.length ∧
+      (core.num.U32.to_be_bytes source).val = (header.val.drop 12).take 4 ∧
+      (core.num.U32.to_be_bytes destination).val = (header.val.drop 16).take 4
+  | .V6 source destination => v4 = false ∧ 40 ≤ header.length ∧
+      (core.num.U128.to_be_bytes source).val = (header.val.drop 8).take 16 ∧
+      (core.num.U128.to_be_bytes destination).val = (header.val.drop 24).take 16
+
+/-- A typed ICMP error's quoted endpoints and message kind are those of its
+octets: the endpoints those of the original header it quotes, the kind the
+message's first octet. -/
+def ipCoherentError (e : fictionet_interface_datagrams.Errored (Slice U8)) : Prop :=
+  (∀ original, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = Result.ok original →
+    ipQuoteAt (match e.control_endpoints with | .V4 _ _ => true | .V6 _ _ => false)
+      original e.quoted_endpoints) ∧
+  ∀ bytes, fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = Result.ok bytes →
+    e.icmp.kind = bytes.val.headD 0#u8
+
 /-- How an IPv4 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ipReadErr4 (e : fictionet_interface_datagrams.Errored (Slice U8))
     (r : FictionetSpec.Ip.Host.Error) : Prop :=
@@ -219,7 +315,7 @@ def ipReadErr4 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = FictionetSpec.Ip.Host.IcmpMessage.v4 (icmp4Message bytes) ∧
-  DatagramsEffect.CoherentError e
+  ipCoherentError e
 
 /-- How an IPv6 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ipReadDg6 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Received) : Prop :=
@@ -261,7 +357,7 @@ def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = FictionetSpec.Ip.Host.IcmpMessage.v6 (icmp6Message bytes) ∧
-  DatagramsEffect.CoherentError e
+  ipCoherentError e
 
 
 /-- Shared `Machines.Reading` relating `layers/ip`'s translated boundary items
@@ -299,8 +395,7 @@ def ipReading :
           nextHop := ipAddrOf f.next_hop })
     | .record (.Unreachable u) => .unreachable (ipAddrOf u.next_hop)
     | .record (.Parameters l) => .linkParameters (ipLinkParametersOf l)
-    | .record (.Address _) => .input (.failure
-        { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] })
+    | .record (.Address r) => .linkAddress (ipAddressReportOf r)
     | .never f => .unsent (ipSendRefusalOf f)
   above := fun _ w =>
     match w with
@@ -359,26 +454,6 @@ theorem ipReading_transport_delivery
         cases ipv6
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, directed, classified⟩ := v6
         exact ⟨classified, fun _ _ _ => directed⟩
-    | _ => exact False.elim read
-  | _ => exact False.elim read
-
-/-- Every transport error IP offers has the typed quote and ICMP kind its wire
-slices establish. -/
-theorem ipReading_transport_error
-    (e : fictionet_interface_datagrams.Errored (Slice U8)) (protocol : U8)
-    (observed : Whole.Up)
-    (read : ipReading.up (.record (.Upward (.Error protocol e))) observed) :
-    DatagramsEffect.CoherentError e := by
-  cases observed with
-  | upward observed =>
-    cases observed with
-    | error protocol' received =>
-      change protocol.val = protocol' ∧ (ipReadErr4 e received ∨ ipReadErr6 e received) at read
-      rcases read.2 with v4 | v6
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent⟩ := v4
-        exact coherent
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent⟩ := v6
-        exact coherent
     | _ => exact False.elim read
   | _ => exact False.elim read
 

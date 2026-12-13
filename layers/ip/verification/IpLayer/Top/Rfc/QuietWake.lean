@@ -56,5 +56,3 @@ theorem unblocked_wake_for_owed
 
 end IpLayerTop
 
-#print axioms IpLayerTop.max_wake_reasm_empty
-#print axioms IpLayerTop.unblocked_wake_for_owed

@@ -1,4 +1,5 @@
 import RfcFormLinkWorth.Admissible
+import RfcFormLinkCalls.Routers
 
 /-! # `link_worth` as typed fails: a test solicitation the host cannot send
 
@@ -228,11 +229,13 @@ theorem step_inv (hc : TestCfg c) {q q' : State} {e : Ev} (hi : Inv c q)
       ⟨hst.1, hst.2, hst.3, hst.4, hst.5, hst.6, hst.7, hst.8, hst.9, hst.10⟩
   | collectRouter t a =>
     simp [rfc, Rfc.ofSteps] at htime
-    obtain ⟨-, -, m, hm, rfl⟩ := hs
+    obtain ⟨-, -, m, hm, n', hrc, rfl⟩ := hs
+    obtain ⟨o, r, rfl⟩ := hrc.eq
     exact Or.inl (latched hm (pre_of hc hi htime))
   | routerExpires t a =>
     simp [rfc, Rfc.ofSteps] at htime
-    obtain ⟨-, d, -, -, m, hm, rfl⟩ := hs
+    obtain ⟨-, d, -, -, m, hm, n', hrc, rfl⟩ := hs
+    obtain ⟨o, r, rfl⟩ := hrc.eq
     exact Or.inl (latched hm (pre_of hc hi htime))
   | age t own' reports =>
     simp [rfc, Rfc.ofSteps] at htime

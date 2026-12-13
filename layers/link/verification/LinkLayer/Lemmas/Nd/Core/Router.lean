@@ -147,17 +147,27 @@ theorem router_victim_spec (s : ArrayLink) (now : U64) :
     · refine ⟨hemp_ne j (by omega) r hr, ?_⟩
       exact hbefore j (Nat.zero_le _) (by omega) r (by simpa [Array.val_to_slice] using hr)
 
-/-- Parameters already owed by a change to the router list. -/
-noncomputable def routerLifetimeNotices
-    (s after : ArrayLink) (q : _root_.Link.Calls.State) (router : U128) (seconds : U16)
-    (fullOmit : Bool) : List _root_.Link.Calls.Up :=
-  if !fullOmit &&
-      (if seconds = 0#u16 then (q.nd.routers (ip6Of router)).isSome
-       else (q.nd.routers (ip6Of router)).isNone) then
-    if selectedRouter after.nd ≠ s.nd.router_told then
-      [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩]
-    else []
-  else []
+/-- The RFC state's Default Router List after `router` advertises Router
+Lifetime `seconds` at `now` (RFC 4861 section 6.3.4): zero takes it off the
+list with the destinations through it; otherwise it is listed until
+`now + 1000 * seconds`. -/
+def lifetimeListed (n : _root_.Link.Calls.NdState) (router : U128) (seconds : U16) (now : Nat) :
+    _root_.Link.Calls.NdState :=
+  if seconds = 0#u16 then
+    { n with
+      routers := fun x => if x = ip6Of router then none else n.routers x
+      dest := if (n.routers (ip6Of router)).isSome then n.dest.dropRouter (ip6Of router) else n.dest }
+  else
+    { n with routers := fun x => if x = ip6Of router then some (now + 1000 * seconds.val) else n.routers x }
+
+/-- The RFC state after the list changes as `lifetimeListed` says: when
+`router` joined or left the list, IP is told of the default router `sel`
+the link selects (`toldOf`). -/
+def lifetimeTold (cap : Option Nat) (n : _root_.Link.Calls.NdState) (router : U128) (seconds : U16)
+    (now : Nat) (sel : U128) : _root_.Link.Calls.NdState :=
+  if (n.routers (ip6Of router)).isSome = ((lifetimeListed n router seconds now).routers (ip6Of router)).isSome then
+    lifetimeListed n router seconds now
+  else toldOf cap (lifetimeListed n router seconds now) (routerOf sel)
 
 private theorem selectedRouter_preserved_by_change {s after : ArrayLink} {count : U64}
     (post : RoutersChangedPost s count after) :
@@ -184,18 +194,7 @@ abbrev RouterLifetimePost (c : _root_.Link.Calls.Config) (s : ArrayLink)
     _root_.Link.Calls.routersFull c q.nd s.now.val) ∧
   StateInv c s'
     (if fullOmit then q
-     else
-       let owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp
-         (routerLifetimeNotices s s' q router seconds fullOmit)
-       if seconds = 0#u16 then
-         { q with nd := { q.nd with
-             routers := fun x => if x = ip6Of router then none else q.nd.routers x
-             dest := if (q.nd.routers (ip6Of router)).isSome then q.nd.dest.dropRouter (ip6Of router) else q.nd.dest
-             owedUp } }
-       else
-         { q with nd := { q.nd with
-             routers := fun x => if x = ip6Of router then some (s.now.val + 1000 * seconds.val) else q.nd.routers x
-             owedUp } })
+     else { q with nd := lifetimeTold c.maxOwedUp q.nd router seconds s.now.val (selectedRouter s'.nd) })
 
 /-- Pure spec for `discovery.Link.router_lifetime` when all prior routers are
 live: returns `fullOmit = true` iff an unlisted positive-lifetime router finds
@@ -371,11 +370,14 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         congr 1
         rw [hn1_eq]
       · have related := notice.stateInv removedInv
-        have told : n1.router_told = s.nd.router_told := congrArg (·.router_told) hn1_eq
-        have mtu : n1.link_mtu = s.nd.link_mtu := congrArg (·.link_mtu) hn1_eq
-        have hop : n1.cur_hop_limit = s.nd.cur_hop_limit := congrArg (·.cur_hop_limit) hn1_eq
-        simpa only [removed, Bool.false_eq_true, ↓reduceIte, hsec, routerLifetimeNotices, Bool.not_false,
-          Bool.true_and, hwas_some, selectedRouter_preserved_by_change notice, s', told, mtu, hop] using related
+        rw [selectedRouter_preserved_by_change notice]
+        have listedEq : lifetimeListed q.nd router seconds s.now.val = removed.nd := by
+          rw [lifetimeListed, ite_eq_left hsec]
+        have htold : lifetimeTold c.maxOwedUp q.nd router seconds s.now.val (selectedRouter s'.nd) =
+            toldOf c.maxOwedUp removed.nd (routerOf (selectedRouter s'.nd)) := by
+          rw [lifetimeTold, listedEq, ite_eq_right (by simp [removed, hwas_some])]
+        rw [ite_eq_right Bool.false_ne_true, htold]
+        exact related
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfound)]
       have hat0_2 : at0.val = 2 := by
         have : ¬ (at0.val < 2) := fun h => hfound (by scalar_tac)
@@ -397,9 +399,10 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           · subst ha; exact hnone.symm
           · rfl
       refine ⟨s, false, rfl, rfl, ⟨by simp, fun h => (hnot_full h).elim⟩, ?_⟩
-      simp only [Bool.false_eq_true, ↓reduceIte, hsec, hnone, Option.isSome_none, Bool.not_false,
-        Bool.true_and, routerLifetimeNotices, _root_.Link.Calls.pushOwedUp_nil]
-      rw [hq_id]
+      have listedEq : lifetimeListed q.nd router seconds s.now.val = q.nd := by
+        rw [lifetimeListed, ite_eq_left hsec, hnone]
+        exact congrArg _root_.Link.Calls.State.nd hq_id
+      simp only [Bool.false_eq_true, ↓reduceIte, lifetimeTold, listedEq]
       exact inv
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hsec)]
     have hsec_pos : 0 < seconds.val := by
@@ -447,11 +450,9 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             owed_up := s'.owed_up
             owed_up_len := s'.owed_up_len } ∧
           StateInv c s'
-            { q with nd := { q.nd with
-                routers := fun x => if x = ip6Of router then some (s.now.val + 1000 * seconds.val) else q.nd.routers x
-                owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp
-                  (if added && (selectedRouter s'.nd != s.nd.router_told) then
-                    [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else []) } } := by
+            (let installed : _root_.Link.Calls.NdState := { q.nd with
+                routers := fun x => if x = ip6Of router then some (s.now.val + 1000 * seconds.val) else q.nd.routers x }
+             { q with nd := if added then toldOf c.maxOwedUp installed (routerOf (selectedRouter s'.nd)) else installed }) := by
       intro at1 added hat1_lt hother hslot
       obtain ⟨⟨_, restore⟩, index, _, writes⟩ := LinkStationSend.ok_of_spec
         (Slice.index_mut_usize_spec s.nd.routers.to_slice at1
@@ -562,7 +563,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             Link.schedule Mem { s with nd := { s.nd with routers := arrayMutBack s.nd.routers (back row) } } unt) = ok s'
           rw [index, Std.bind_ok]
           exact hs'
-        · simpa only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, _root_.Link.Calls.pushOwedUp_nil] using scheduledInv
+        · exact scheduledInv
       | true =>
         obtain ⟨notified, notice⟩ := routers_changed_spec s1 1#u64
           inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
@@ -592,14 +593,9 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             unfold result s'
             rw [notice.frame]
             frame_same
-          exact LinkStateFrame.inv_frame scheduledInv
-            [.ndGeneration, .ndRouterTold, .owedUp, .owedUpLen] [.ndOwedUp]
-            (by frame_same using changedFrame) (by frame_same) (by
-              state_frame_rest
-              case owedUpLenLe => exact notice.len_le
-              case owedUpEq =>
-                rw [sameRouter, inv.maxOwedUp_eq, inv.owed_up_eq]
-                simpa only [installed, Bool.true_and, bne_iff_ne, s1] using notice.ring.symm)
+          rw [sameRouter]
+          exact stateInv_told scheduledInv (by frame_same using changedFrame) notice.len_le
+            notice.router_told notice.ring
     by_cases hnotfound : at0 = 2#usize
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hnotfound)]
       have hat0_2 : at0.val = 2 := by rw [hnotfound]; rfl
@@ -699,8 +695,8 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (fun r hr => by rw [hget_v] at hr; cases hr; exact Or.inl hrv_z)
         refine ⟨s', false, ?_, hs'_eq, ⟨by simp, fun h => (hnot_full h).elim⟩, ?_⟩
         · simpa only [hnotfound, ↓reduceIte, Std.bind_ok] using hrun'
-        · simpa only [Bool.false_eq_true, ↓reduceIte, hsec, hnone, Option.isNone_none,
-            Bool.not_false, Bool.true_and, routerLifetimeNotices, bne_iff_ne] using hinv'
+        · simpa only [Bool.false_eq_true, ↓reduceIte, lifetimeTold, hnone, Option.isSome_none,
+            lifetimeListed, hsec, Option.isSome_some] using hinv'
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hnotfound)]
       have hat0_lt2 : at0.val < 2 := by
         have : at0.val ≠ 2 := fun e => hnotfound (UScalar.eq_of_val_eq e)
@@ -727,8 +723,8 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           cases h : q.nd.routers (ip6Of router) with
           | none => rw [h] at hwas_some; cases hwas_some
           | some _ => rfl
-        simpa only [Bool.false_eq_true, ↓reduceIte, hsec, listed, Bool.false_and, Bool.not_false,
-          Bool.true_and, routerLifetimeNotices] using hinv'
+        simpa only [Bool.false_eq_true, ↓reduceIte, lifetimeTold, hwas_some,
+          lifetimeListed, hsec, Option.isSome_some] using hinv'
 
 /-! ### Core ND helpers: `same_reach`, `note_ns_evicted`, `report`, `parameters`, `missedAt` -/
 

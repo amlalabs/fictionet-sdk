@@ -134,6 +134,3 @@ theorem datagram6_traffic_class_wire (h : fictionet_proto_ip.ipv6.Packet) (proto
 
 end IpLayer
 
-#print axioms IpLayer.datagram4_traffic_class
-#print axioms IpLayer.datagram4_traffic_class_wire
-#print axioms IpLayer.datagram6_traffic_class_wire

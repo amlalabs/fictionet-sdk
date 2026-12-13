@@ -461,7 +461,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     (hup : (_root_.Link.Calls.rfc c).up e = [])
     (hdn : (_root_.Link.Calls.rfc c).down e = [])
     (htm : (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
-    (hnot_nd : ∀ b f t' ip icmp out d declined, e ≠ .nd b f t' ip icmp out d declined)
+    (hnot_nd : ∀ b f t' ip icmp out d declined router, e ≠ .nd b f t' ip icmp out d declined router)
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hmatch : OwedNsMatched q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧ OwedNsMatched q'.nd := by
@@ -498,7 +498,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
     obtain rfl := hstep.next
     exact ⟨hnm, hnod, hmatch⟩
-  | nd b f t' ip icmp out d declined => exact absurd rfl (hnot_nd b f t' ip icmp out d declined)
+  | nd b f t' ip icmp out d declined router => exact absurd rfl (hnot_nd b f t' ip icmp out d declined router)
   | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | send6 _ _ _ _ _
   | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hdn
@@ -847,14 +847,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hm := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | routerExpires t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨_, m, hstep⟩ := hstep
     have hm := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | age t' own' reports =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
@@ -952,7 +952,7 @@ theorem runs_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     (hdn : es.flatMap (_root_.Link.Calls.rfc c).down = [])
     (htm : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some t)
-    (hnot_nd : ∀ e ∈ es, ∀ b f t' ip icmp out d declined, e ≠ .nd b f t' ip icmp out d declined)
+    (hnot_nd : ∀ e ∈ es, ∀ b f t' ip icmp out d declined router, e ≠ .nd b f t' ip icmp out d declined router)
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hmatch : OwedNsMatched q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
@@ -983,7 +983,7 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
     (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).up_nil)
     (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).down_nil)
     (fun e he => (hsil e he).time_eq) ?_ hnm hnod hmatch
-  intro e he b f t' ip icmp out d declined hnd
+  intro e he b f t' ip icmp out d declined router hnd
   have hb := (hsil e he).below_nil
   rw [hnd] at hb
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb

@@ -759,6 +759,18 @@ only in its `deferred` call, after the layer below answered "later". -/
 def HeldBack (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
   ∃ s₁, m.LayerInst.unblocked s = ok s₁ ∧ OwesPrepare m s₁ now
 
+/-- What a quiet layer with no wake leaves: the log `Finished`, or, for a
+layer that may wait on the layer below (`allowLowerWait`), an output it
+holds back until the layer below makes progress: once the layer below
+releases it (`unblocked`), the layer has a finite wake. A layer with no
+such wait uses `false`. -/
+def QuietEnd (allowLowerWait : Bool) (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K)
+    (s : S) (finished : Prop) : Prop :=
+  if allowLowerWait then finished ∨
+    ∃ released w, m.LayerInst.unblocked s = ok released ∧
+      m.LayerInst.wake released = ok w ∧ w.val ≠ U64.max
+  else finished
+
 /-- In the states `P` holds of, every header the layer answers asks no
 least length beyond its own: the join pads nothing behind it. A layer that
 is the upper layer of a chain is one of these (an IP layer, a transport);
@@ -802,7 +814,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
     (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (sized : Rq → Nat → Prop := fun _ _ => True)
-    (sizedDown : Rd → Nat → Prop := fun _ _ => True) : Prop where
+    (sizedDown : Rd → Nat → Prop := fun _ _ => True) (allowLowerWait : Bool := false) : Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; a refusal holds the record
@@ -889,7 +901,9 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   for the request `hd` asked (`DeferredThen`). With `none`, what was due by now was done
   (`OnTime (clock + 1) clock`), and when nothing is owed up
   (`pull = .Nothing`), nothing is `Due` while `wake > clock` and with no
-  wake (`wake = U64.max`) the log is `Finished`. -/
+  wake (`wake = U64.max`) the log is `Finished`, or, when `allowLowerWait`,
+  the layer waits on the layer below and has a finite wake once released
+  (`QuietEnd`). -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
@@ -912,7 +926,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) →
+            QuietEnd allowLowerWait m s' (r.Finished (l ++ es))))
   /-- A lower layer handled a control arrival internally (`Arrival::Done`)
   that may have resolved an earlier `Sending::Later`: clearing deferrals
   preserves `Rel` with no RFC log change. -/

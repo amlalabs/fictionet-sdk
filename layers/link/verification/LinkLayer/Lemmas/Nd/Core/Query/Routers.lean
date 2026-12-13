@@ -218,10 +218,10 @@ theorem is_router_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have heq := ip6Of_inj hp.2
     exact ⟨heq ▸ hp.1, r, hmem, heq⟩
 
-private def firstRouterAddress (routers : List nd.Router6) (usable : nd.Router6 → Bool) : U128 :=
+def firstRouterAddress (routers : List nd.Router6) (usable : nd.Router6 → Bool) : U128 :=
   ((routers.find? usable).map nd.Router6.address).getD 0#u128
 
-private def routerResolved (n : ArrayNd) (router : nd.Router6) : Bool :=
+def routerResolved (n : ArrayNd) (router : nd.Router6) : Bool :=
   (router.address != 0#u128) &&
     ((n.cache.val.find? (fun row => row.address != 0#u128 && decide (ip6Of row.address = ip6Of router.address))).bind
       (fun row => if row.failed then none else
@@ -315,15 +315,104 @@ theorem default_router_eq (n : ArrayNd) : nd.Nd.default_router Mem n = ok (selec
 theorem default_router_ok (n : ArrayNd) : ∃ router, nd.Nd.default_router Mem n = ok router :=
   ⟨_, default_router_eq n⟩
 
+/-- A router the RFC state lists is a nonzero router of the native list. -/
+theorem listed_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (a : _root_.Link.Nd.Ip6) :
+    (q.nd.routers a).isSome = true ↔
+      ∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ ip6Of r.address = a := by
+  rw [inv.routers_eq, Option.isSome_map, List.find?_isSome]
+  simp [bne_iff_ne]
+
+/-- A nonzero native router is resolved exactly when the RFC state holds an
+entry for it in a state other than INCOMPLETE. -/
+theorem resolved_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (r : nd.Router6) (nonzero : r.address ≠ 0#u128) :
+    routerResolved s.nd r = true ↔
+      ∃ en, q.nd.cache (ip6Of r.address) = some en ∧ en.reach ≠ .incomplete := by
+  unfold routerResolved
+  rw [inv.cache_eq]
+  cases s.nd.cache.val.find?
+      (fun row => row.address != 0#u128 && decide (ip6Of row.address = ip6Of r.address)) with
+  | none => simp
+  | some row =>
+    cases hfail : row.failed <;> cases hreach : row.entry.reach <;>
+      simp [nonzero, hfail, hreach, readEntry, readReach]
+
+/-- A native router address as the RFC state's is injective. -/
+theorem routerOf_inj {a b : U128} (h : routerOf a = routerOf b) : a = b := by
+  unfold routerOf at h
+  by_cases ha : a = 0#u128 <;> by_cases hb : b = 0#u128 <;> simp [ha, hb] at h
+  · rw [ha, hb]
+  · exact ip6Of_inj h
+
+/-- The native default router is one the RFC state's `DefaultRouter`
+allows (RFC 4861 section 6.3.6): the first router with an entry other than
+INCOMPLETE, else the first router, else none. -/
+theorem selectedRouter_default {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
+    q.nd.DefaultRouter (routerOf (selectedRouter s.nd)) := by
+  have anyResolved : (∃ x en, (q.nd.routers x).isSome ∧ q.nd.cache x = some en ∧
+      en.reach ≠ .incomplete) → ∃ r ∈ s.nd.routers.val, routerResolved s.nd r = true := by
+    rintro ⟨x, en, listed, cached, reach⟩
+    obtain ⟨r, member, nonzero, rfl⟩ := (listed_iff inv x).mp listed
+    exact ⟨r, member, (resolved_iff inv r nonzero).mpr ⟨en, cached, reach⟩⟩
+  unfold selectedRouter firstRouterAddress
+  cases found : s.nd.routers.val.find? (routerResolved s.nd) with
+  | some r =>
+    have usable := List.find?_some found
+    have member := List.mem_of_find?_eq_some found
+    have nonzero : r.address ≠ 0#u128 := by
+      unfold routerResolved at usable
+      simp only [Bool.and_eq_true, bne_iff_ne] at usable
+      exact usable.1
+    simp only [Option.map_some, Option.getD_some, nonzero, ↓reduceIte, routerOf]
+    exact ⟨(listed_iff inv _).mpr ⟨r, member, nonzero, rfl⟩,
+      fun _ => (resolved_iff inv r nonzero).mp usable⟩
+  | none =>
+    have noneResolved : ¬ ∃ r ∈ s.nd.routers.val, routerResolved s.nd r = true := by
+      rintro ⟨r, member, usable⟩
+      exact (List.find?_eq_none.mp found) r member usable
+    simp only [Option.map_none, Option.getD_none, ↓reduceIte]
+    cases listed : s.nd.routers.val.find? (·.address != 0#u128) with
+    | some r =>
+      have nonzero : r.address ≠ 0#u128 := by
+        simpa only [bne_iff_ne] using List.find?_some listed
+      have member := List.mem_of_find?_eq_some listed
+      simp only [Option.map_some, Option.getD_some, routerOf, nonzero, ↓reduceIte]
+      exact ⟨(listed_iff inv _).mpr ⟨r, member, nonzero, rfl⟩,
+        fun h => absurd (anyResolved h) noneResolved⟩
+    | none =>
+      simp only [Option.map_none, Option.getD_none, routerOf, ↓reduceIte]
+      intro a
+      cases h : q.nd.routers a with
+      | none => rfl
+      | some _ =>
+        obtain ⟨r, member, nonzero, -⟩ := (listed_iff inv a).mp (by simp [h])
+        exact absurd (by simpa only [bne_iff_ne] using nonzero)
+          (List.find?_eq_none.mp listed r member)
+
+/-- An empty router list selects no router. -/
+theorem selectedRouter_eq_zero {n : ArrayNd} (empty : ∀ r ∈ n.routers.val, r.address = 0#u128) :
+    selectedRouter n = 0#u128 := by
+  have none1 : n.routers.val.find? (routerResolved n) = none := by
+    rw [List.find?_eq_none]
+    intro r hr
+    simp [routerResolved, empty r hr]
+  have none2 : n.routers.val.find? (·.address != 0#u128) = none := by
+    rw [List.find?_eq_none]
+    intro r hr
+    simp [empty r hr]
+  simp [selectedRouter, firstRouterAddress, none1, none2]
+
+/-- The native parameters: the variables and the default router selected. -/
 theorem parameters_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     ∃ p, discovery.Link.parameters Mem s = ok p ∧
-      readParameters p = q.nd.vars.parameters := by
-  obtain ⟨router, selected⟩ := default_router_ok s.nd
-  refine ⟨{ link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }, ?_, ?_⟩
+      readParameters p = q.nd.vars.parameters (routerOf (selectedRouter s.nd)) := by
+  refine ⟨{ link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd }, ?_, ?_⟩
   · unfold discovery.Link.parameters
-    rw [selected, Std.bind_ok]
-  · rw [inv.vars_eq]
+    rw [default_router_eq, Std.bind_ok]
+  · rw [readParameters_eq, inv.vars_eq]
     rfl
 
 /-- The router-set update may also append one parameters notice. -/
@@ -341,7 +430,9 @@ structure RoutersChangedPost (s : ArrayLink) (count : U64) (s' : ArrayLink) : Pr
   ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
     _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
       ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-      (if selectedRouter s.nd ≠ s.nd.router_told then [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else [])
+      (if selectedRouter s.nd ≠ s.nd.router_told then
+        [.parameters (readParameters
+          { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd })] else [])
 
 /-- Updating the router generation succeeds with a well-formed notice ring. -/
 theorem routers_changed_spec (s : ArrayLink) (count : U64)
@@ -387,7 +478,7 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
     · change (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-          (if router ≠ s.nd.router_told then [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else [])
+          (if router ≠ s.nd.router_told then [.parameters (readParameters params)] else [])
       rw [ite_eq_left changed]
       cases accepted <;> exact post.ring
   · refine ⟨base, ⟨?_, rfl, length, ?_, ?_⟩⟩
@@ -399,26 +490,101 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
     · change (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-          (if router ≠ s.nd.router_told then [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else [])
+          (if router ≠ s.nd.router_told then [.parameters (readParameters
+            { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router })] else [])
       rw [ite_eq_right changed]
       simp [_root_.Link.Calls.pushOwedUp]
 
-/-- The selected router notice preserves the state relation when the same notice enters the RFC queue. -/
+/-- The RFC state after a change of the router list when the link selects
+`d`: told of `d` when IP was not (`NdState.RoutersChanged`). -/
+def toldOf (cap : Option Nat) (n : _root_.Link.Calls.NdState) (d : Option _root_.Link.Nd.Ip6) :
+    _root_.Link.Calls.NdState :=
+  if d = n.routerTold then n else n.tell cap d
+
+theorem routersChanged_toldOf {n : _root_.Link.Calls.NdState} {cap : Option Nat}
+    {d : Option _root_.Link.Nd.Ip6} (hd : n.DefaultRouter d) : n.RoutersChanged cap d (toldOf cap n d) :=
+  ⟨hd, rfl⟩
+
+theorem toldOf_eq (cap : Option Nat) (n : _root_.Link.Calls.NdState) (d : Option _root_.Link.Nd.Ip6) :
+    ∃ o r, toldOf cap n d = { n with owedUp := o, routerTold := r } :=
+  _root_.Link.Calls.NdState.eq_of_tellUnless rfl
+
+/-- `routers_changed`, read off its effect: from `s₀` related to `q`, a
+state `s₁` that changed only the generation, the router told of and the
+notices up, as `routers_changed` changes them, is related to `q` told of
+the native default router. -/
+theorem stateInv_told {c : _root_.Link.Calls.Config} {s₀ s₁ : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s₀ q)
+    (same : ∀ p, p ∉ [LinkRecord.Part.ndGeneration, .ndRouterTold, .owedUp, .owedUpLen] → p.Same s₀ s₁)
+    (len_le : s₁.owed_up_len.val ≤ 32)
+    (told : s₁.nd.router_told =
+      if selectedRouter s₀.nd ≠ s₀.nd.router_told ∧ s₀.owed_up_len.val < s₀.upward_notices.val then
+        selectedRouter s₀.nd
+      else s₀.nd.router_told)
+    (ring : (ringElems s₁.owed_up.val s₁.owed_up_start.val s₁.owed_up_len.val 32).map readOwedUp =
+      _root_.Link.Calls.pushOwedUp (some s₀.upward_notices.val)
+        ((ringElems s₀.owed_up.val s₀.owed_up_start.val s₀.owed_up_len.val 32).map readOwedUp)
+        (if selectedRouter s₀.nd ≠ s₀.nd.router_told then
+          [.parameters (readParameters
+            { link_mtu := s₀.nd.link_mtu, cur_hop_limit := s₀.nd.cur_hop_limit, router := selectedRouter s₀.nd })]
+        else [])) :
+    StateInv c s₁ { q with nd := toldOf c.maxOwedUp q.nd (routerOf (selectedRouter s₀.nd)) } := by
+  have length : q.nd.owedUp.length = s₀.owed_up_len.val := by
+    rw [inv.owed_up_eq]; simp [ringElems]
+  have sameRouter : routerOf (selectedRouter s₀.nd) = q.nd.routerTold ↔
+      selectedRouter s₀.nd = s₀.nd.router_told := by
+    rw [inv.router_told]
+    exact ⟨routerOf_inj, fun h => by rw [h]⟩
+  have params : q.nd.vars.parameters (routerOf (selectedRouter s₀.nd)) =
+      readParameters
+        { link_mtu := s₀.nd.link_mtu, cur_hop_limit := s₀.nd.cur_hop_limit, router := selectedRouter s₀.nd } := by
+    rw [readParameters_eq, inv.vars_eq]
+    rfl
+  exact LinkStateFrame.inv_frame inv [.ndGeneration, .ndRouterTold, .owedUp, .owedUpLen]
+    [.ndOwedUp, .ndRouterTold] same
+    (LinkRecord.spec_same_of_told (toldOf_eq _ _ _))
+    (by
+      state_frame_rest
+      case owedUpLenLe => exact len_le
+      case routerTold =>
+        rw [told]
+        unfold toldOf
+        by_cases eq : selectedRouter s₀.nd = s₀.nd.router_told
+        · rw [ite_eq_left (sameRouter.mpr eq), ite_eq_right (fun h => h.1 eq)]
+          exact inv.router_told
+        · rw [ite_eq_right (fun h => eq (sameRouter.mp h))]
+          unfold _root_.Link.Calls.NdState.tell
+          rw [inv.maxOwedUp_eq, length]
+          by_cases room : s₀.owed_up_len.val < s₀.upward_notices.val
+          · rw [ite_eq_right (by simpa using room), ite_eq_left ⟨eq, room⟩]
+          · rw [ite_eq_left (by simpa using Nat.le_of_not_lt room), ite_eq_right (fun h => room h.2)]
+            exact inv.router_told
+      case owedUpEq =>
+        have start : s₁.owed_up_start = s₀.owed_up_start := same .owedUpStart (by decide)
+        have upward : s₁.upward_notices = s₀.upward_notices := same .upwardNotices (by decide)
+        rw [ring, ← inv.owed_up_eq, ← inv.maxOwedUp_eq]
+        unfold toldOf
+        by_cases eq : selectedRouter s₀.nd = s₀.nd.router_told
+        · rw [ite_eq_left (sameRouter.mpr eq), ite_eq_right (not_not.mpr eq), _root_.Link.Calls.pushOwedUp_nil]
+        · rw [ite_eq_right (fun h => eq (sameRouter.mp h)), ite_eq_left eq, ← params]
+          unfold _root_.Link.Calls.NdState.tell _root_.Link.Calls.pushOwedUp
+          split <;> rfl)
+
+/-- A change of the router list keeps the state relation: the RFC state is
+told of the native default router. -/
 theorem RoutersChangedPost.stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} {count : U64} (inv : StateInv c s q)
     (post : RoutersChangedPost s count s') :
-    StateInv c s' { q with
-      nd := { q.nd with
-        owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp
-          (if selectedRouter s.nd ≠ s.nd.router_told then
-            [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else []) } } := by
-  exact LinkStateFrame.inv_frame inv [.ndGeneration, .ndRouterTold, .owedUp, .owedUpLen] [.ndOwedUp]
-    (by frame_same [post.frame]) (by frame_same) (by
-      state_frame_rest
-      case owedUpLenLe => exact post.len_le
-      case owedUpEq =>
-        rw [inv.maxOwedUp_eq, inv.owed_up_eq]
-        exact post.ring.symm)
+    StateInv c s' { q with nd := toldOf c.maxOwedUp q.nd (routerOf (selectedRouter s.nd)) } :=
+  stateInv_told inv (by frame_same [post.frame]) post.len_le post.router_told post.ring
+
+/-- The same, as the RFC state's `RoutersChanged`. -/
+theorem RoutersChangedPost.stateInv_changed {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {count : U64} (inv : StateInv c s q)
+    (post : RoutersChangedPost s count s') :
+    ∃ n', q.nd.RoutersChanged c.maxOwedUp (routerOf (selectedRouter s.nd)) n' ∧
+      StateInv c s' { q with nd := n' } :=
+  ⟨_, routersChanged_toldOf (selectedRouter_default inv), post.stateInv inv⟩
 
 /-- What `victim_loop_spec` gives about `idx`. -/
 structure VictimLoopSpecPost (n : ArrayNd) (most : U8) (best : Usize) (best_rank : U8)

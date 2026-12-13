@@ -97,7 +97,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (fun s => ∃ l h, IpRelCore mem c e4 e6 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
       (2 * (2 * K + N) + 1) := by
     refine NoHangs.of_meetsRfc hm
-      (fun now s => 2 * ipBurst mem s + (if DeferredNow s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
+      (fun now s => 2 * ipBurst mem s + (if DeferralUsed s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
     · -- bounded
       intro now s _ ⟨l, h, q, hrq⟩
       obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts hrq.runs
@@ -122,15 +122,14 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       | @deferred s₁ _ hd e d =>
         obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
         have hb := P.burst_le
-        have hnd1 : ¬ DeferredNow s₁ now := fun hdn => by cases P.deferred_none hdn
-        have hnd : ¬ DeferredNow s now := fun hdn => hnd1 (P.deferredNow_iff.mpr hdn)
+        have hnd : ¬ DeferralUsed s now := P.deferral_unused_of_offer
         obtain ⟨dd, hdd, hddv⟩ := ip_deferred_effect mem s₁ now
-        obtain rfl : s' = { s₁ with deferred_at := dd } := by
+        obtain rfl : s' = { s₁ with deferred_at := dd, retry := none } := by
           have e2 := d.symm.trans hdd
           rwa [ok.injEq] at e2
-        have hdn' : DeferredNow { s₁ with deferred_at := dd } now := by
-          unfold DeferredNow; rw [Machines.callNow_val]; exact hddv
-        have hbe : ipBurst mem { s₁ with deferred_at := dd } = ipBurst mem s₁ := rfl
+        have hdn' : DeferralUsed { s₁ with deferred_at := dd, retry := none } now :=
+          ⟨rfl, by simpa only [Machines.callNow_val] using hddv⟩
+        have hbe : ipBurst mem { s₁ with deferred_at := dd, retry := none } = ipBurst mem s₁ := rfl
         simp only [hdn', hnd, ↓reduceIte]
         omega
     · -- no poll that finds nothing leaves a wake that has come
@@ -152,7 +151,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       | @deferred s₁ _ hd e d =>
         obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
         obtain ⟨dd, hdd, -⟩ := ip_deferred_effect mem s₁ now
-        obtain rfl : s' = { s₁ with deferred_at := dd } := by
+        obtain rfl : s' = { s₁ with deferred_at := dd, retry := none } := by
           have e2 := d.symm.trans hdd
           rwa [ok.injEq] at e2
         exact P.rank_le

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.Coherent
 import IpLayer.Lemmas.SpecFields.QuotedCarrier
 import DatagramsInterface.Effect.ErroredMessage
 import IcmpWrite
@@ -451,7 +452,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
               dsimp only [u]
               rw [hi3_v, hi5_v, hi6_v, hpkt_l, hsrc_w', hdst_w', hhdr_w', hbytes_w', hoh_w', hqd_w']
               exact ⟨h40_at, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, hdhl.symm, rfl,
-                rfl, rfl, rfl, rfl, rfl, rfl, rfl, carrier⟩
+                rfl, rfl, rfl, rfl, rfl, rfl, rfl, IpLayerCoherent.reading_of_coherent carrier⟩
             · exact ⟨none, by rw [hq_eq, v6_if_f qualified], Or.inr
                 ⟨pr_u.val, up_u.val - 40,
                   { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,

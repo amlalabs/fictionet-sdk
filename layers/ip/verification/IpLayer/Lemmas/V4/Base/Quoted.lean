@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.Coherent
 import IpLayer.Lemmas.SpecFields.QuotedCarrier
 import DatagramsInterface.Effect.ErroredMessage
 import IpLayer.Lemmas.V4.Base.V4Send
@@ -896,6 +897,7 @@ theorem quoted_spec
       bytes_eq := ?_, protocol_eq := ?_, original_header_eq := ?_, quoted_eq := ?_,
       message_eq := ?_, coherent := ?carrierProof }
     case carrierProof =>
+      apply IpLayerCoherent.reading_of_coherent
       apply DatagramsEffect.coherent_error_from_frame _ d qs
       · simpa only [hi4_v] using hpkt_eq
       · rw [hi1_v, hi4_v, ← hi8]; exact hqs_eq

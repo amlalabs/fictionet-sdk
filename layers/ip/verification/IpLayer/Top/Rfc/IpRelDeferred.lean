@@ -86,4 +86,3 @@ theorem ipInv_lower_progress
 
 end IpLayerTop
 
-#print axioms IpLayerTop.IpRelCore.with_retry

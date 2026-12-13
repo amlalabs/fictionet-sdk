@@ -21,7 +21,7 @@ inductive SpecPart where
   | ndCache | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
   | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndRs | ndRas
   | ndEnabled | ndOwedUp | ndIpv6Disabled | ndRetransChangedAt | ndDadFinished
-  | ndMissedDeadline | ndDadRefused | ndDadNonce | ndDeferrals
+  | ndMissedDeadline | ndDadRefused | ndDadNonce | ndDeferrals | ndRouterTold
   deriving DecidableEq, Repr
 
 /-- `q'` keeps part `p` of `q`. -/
@@ -57,6 +57,7 @@ def SpecPart.Same : SpecPart → _root_.Link.Calls.State → _root_.Link.Calls.S
   | .ndDadRefused, q, q' => q'.nd.dadRefused = q.nd.dadRefused
   | .ndDadNonce, q, q' => q'.nd.dadNonce = q.nd.dadNonce
   | .ndDeferrals, q, q' => q'.nd.deferrals = q.nd.deferrals
+  | .ndRouterTold, q, q' => q'.nd.routerTold = q.nd.routerTold
 
 /-- Every part in `ps` is kept from `q` to `q'`. -/
 def SpecAgree (ps : List SpecPart) (q q' : _root_.Link.Calls.State) : Prop :=
@@ -88,5 +89,16 @@ theorem spec_same_trans {cs₁ cs₂ : List SpecPart} {q q₁ q₂ : _root_.Link
   intro p hp
   rw [List.mem_append, not_or] at hp
   exact (h1 p hp.1).trans (h2 p hp.2)
+
+/-- A step that changes only what is owed to IP and the router IP was told
+of keeps every other part. -/
+theorem spec_same_of_told {q : _root_.Link.Calls.State} {n' : _root_.Link.Calls.NdState}
+    (h : ∃ o r, n' = { q.nd with owedUp := o, routerTold := r }) :
+    ∀ p, p ∉ [SpecPart.ndOwedUp, SpecPart.ndRouterTold] → p.Same q { q with nd := n' } := by
+  obtain ⟨o, r, rfl⟩ := h
+  intro p hp
+  cases p <;> first
+    | (exfalso; revert hp; decide)
+    | rfl
 
 end LinkRecord

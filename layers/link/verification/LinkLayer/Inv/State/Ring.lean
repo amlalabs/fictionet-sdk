@@ -708,9 +708,20 @@ def readAddressReport : fictionet_interface_packets.AddressReport → StackBound
   | .Deprecated a => .deprecated (bytes16 a)
   | .Invalid a => .invalid (bytes16 a)
 
-/-- `LinkParameters` to `StackBoundary.LinkParameters`. -/
+/-- `LinkParameters` to `StackBoundary.LinkParameters`: the router zero is
+none. -/
 def readParameters (p : fictionet_interface_packets.LinkParameters) : StackBoundary.LinkParameters :=
-  ⟨p.link_mtu.val, p.cur_hop_limit.val⟩
+  ⟨p.link_mtu.val, p.cur_hop_limit.val, if p.router = 0#u128 then none else some (bytes16 p.router)⟩
+
+/-- A native router address as the RFC state's: zero is none. -/
+def routerOf (r : U128) : Option _root_.Link.Nd.Ip6 :=
+  if r = 0#u128 then none else some (ip6Of r)
+
+theorem readParameters_eq (p : fictionet_interface_packets.LinkParameters) :
+    readParameters p =
+      ⟨p.link_mtu.val, p.cur_hop_limit.val, (routerOf p.router).map (·.toList)⟩ := by
+  unfold readParameters routerOf
+  split <;> simp [ip6Of_toList]
 
 /-- `ToIp` to `Link.Calls.Up`. -/
 def readToIp : fictionet_interface_packets.ToIp (Slice U8) → _root_.Link.Calls.Up

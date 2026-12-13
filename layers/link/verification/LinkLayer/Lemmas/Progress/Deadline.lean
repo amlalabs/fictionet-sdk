@@ -194,13 +194,13 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inl hm)
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inl hm)
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
@@ -624,7 +624,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inr hod)
   | routerExpires t _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
@@ -632,7 +632,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inr hod)
   | age t _ _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
