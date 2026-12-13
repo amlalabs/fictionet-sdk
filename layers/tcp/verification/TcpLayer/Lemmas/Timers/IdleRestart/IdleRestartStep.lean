@@ -500,7 +500,7 @@ theorem idleRestart_step
     exact hRows.all_syns_ws nm hrm.in_names inc (List.mem_of_getLast? hlast) hcsy
   obtain ⟨hRel', cs'', hR'', hRows', hnb', hdue', hcs_ne, hsFit⟩ :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-      (quiet := fun e he => by (try dsimp only [esIdle] at he); simp only [List.map_cons, List.map_nil, List.mem_singleton] at he; rw [he]; rfl)
+      (quiet := fun e he => by simp only [List.map_cons, List.map_nil, List.mem_singleton] at he; rw [he]; rfl)
       (stillReopen := fun _ => hframe.reopen)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         intro _ member
