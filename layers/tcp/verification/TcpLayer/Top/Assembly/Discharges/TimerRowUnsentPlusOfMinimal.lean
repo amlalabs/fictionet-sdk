@@ -72,6 +72,8 @@ import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
+import TcpLayer.Effect.Tcp.TooLargeChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,19 +138,26 @@ theorem timer_row_unsent_plus_of_minimal :
   intro s s' l es h now hd at_
   dsimp only
   intro H prep selected H' f
-  -- A size refusal goes to `too_large_chosen` (the split below); every other
-  -- refusal is `unsent_chosen`.
-  by_cases tooLarge : ∃ limit, f = .TooLarge limit
-  · obtain ⟨limit, rfl⟩ := tooLarge
+  -- A size refusal goes to `too_large_chosen`. One whose limit leaves no room
+  -- for a segment changes nothing and is taken as `unsent_chosen` takes every
+  -- other refusal, as a lost segment; the others lower a path MSS (not proved
+  -- here yet).
+  by_cases big : ∃ limit, f = .TooLarge limit ∧ ¬ limit.val - 20 < 48
+  · obtain ⟨limit, rfl, big⟩ := big
     sorry
-  have plain : (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem s' now := by
+  have smallLimit : ∀ limit, f = .TooLarge limit → limit.val - 20 < 48 := by
+    intro limit hf
+    by_contra hc
+    exact big ⟨limit, hf, hc⟩
+  have sizeOk : ∀ (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)) (nm : Nat)
+      (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore),
+      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes key) cs pre
+        (.unsentSeg nm pair tx more (tcpRefusalOf f)) := by
+    intro cs pre nm pair tx more
     cases f with
-    | TooLarge limit => exact absurd ⟨limit, rfl⟩ tooLarge
-    | _ => rfl
-  have quietReason : ∃ reason, tcpRefusalOf f = .refused reason := by
-    cases f with
-    | TooLarge limit => exact absurd ⟨limit, rfl⟩ tooLarge
-    | _ => exact ⟨_, rfl⟩
+    | TooLarge limit =>
+      exact TcpLayerSizeRefusal.lowersPath_small _ cs pre nm pair limit.val (smallLimit limit rfl)
+    | _ => trivial
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
@@ -171,8 +180,26 @@ theorem timer_row_unsent_plus_of_minimal :
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
-      Tcp.unsent_chosen mem s' now = Tcp.unsent_chosen mem { s' with rows := t } now :=
-    ⟨s'.rows, fun _ => rfl, rfl, rfl⟩
+      (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem { s' with rows := t } now := by
+    cases f with
+    | TooLarge limit =>
+      obtain ⟨o₀, back₀, hread₀, hmut₀⟩ := laws.rows.1 s'.rows at_
+      rw [hr_at] at hread₀
+      obtain rfl := (ok_inj hread₀).symm
+      obtain ⟨hcnt₀, hrows₀⟩ := laws.rows.2.1 s'.rows at_ row back₀ hmut₀ row
+      refine ⟨back₀ (some row), fun j => ?_, hcnt₀, ?_⟩
+      · rw [hrows₀ j]
+        split
+        · rename_i hj; subst hj; exact hr_at.symm
+        · rfl
+      · change Tcp.too_large_chosen mem s' now (.Segment limit) = _
+        rw [TcpEffect.Tcp.too_large_chosen_eq]
+        change (match s'.prepared with | _ => _) = _
+        rw [show s'.prepared = .Row at_ from selected]
+        simp only [hmut₀, bind_ok, uncurry_apply_pair,
+          TcpLayerSizeRefusal.limit_segment_small _ _ _ _ row limit 0#u16 0#u16 (smallLimit limit rfl),
+          lt_self_iff_false, ↓reduceIte]
+    | _ => exact ⟨s'.rows, fun _ => rfl, rfl, rfl⟩
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
   have hstep_ref : stepped s_ref now = s_ref := by
     unfold stepped
@@ -202,7 +229,6 @@ theorem timer_row_unsent_plus_of_minimal :
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
-    rw [plain]
     rw [heq_unsent]
     simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [step_clock_eq mem s_ref now, bind_ok]
@@ -867,10 +893,16 @@ theorem timer_row_unsent_plus_of_minimal :
     have hhost2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed ((l ++ es) ++ [ev]) := by
       refine ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append rel'.kept.allowed.2.2.2.2.2.2 (fun x hx => by
-        obtain rfl := List.mem_singleton.mp hx
-        obtain ⟨reason, hreason⟩ := quietReason
-        simp [ev, CallsEv.sizeQuiet, hreason])⟩
+      fun i x hi cs hr => by
+        by_cases hlt : i < (l ++ es).length
+        · rw [List.getElem?_append_left hlt] at hi
+          rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
+          exact rel'.kept.allowed.2.2.2.2.2.2 i x hi cs hr
+        · rw [List.getElem?_append_right (by omega)] at hi
+          obtain rfl : x = ev := by
+            have := List.mem_of_getElem? hi
+            exact List.mem_singleton.mp this
+          exact sizeOk cs _ _ _ _ _⟩
       exact unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
         (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; exact fun hc => nomatch hc)
     refine TcpLayerTopDataKept.kept_step rel'.kept hhost2 ?_ ?_ ?_ ?_
