@@ -93,7 +93,8 @@ theorem below_transport_eq (h : List LayerEv) (proto : U8)
           net = .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b)) ∨
        (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
-  obtain ⟨src0, dst0, net0, haddr0, hnet0, hsrc0, hdst0, hfam⟩ := dg_addresses_ok dg
+  obtain ⟨src0, dst0, net0, haddr0, hnet0, hsrc0, hdst0, hnetE, hfam⟩ :=
+    TcpLayerDatagram.dg_typed_addresses dg
   rw [haddr] at haddr0
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj haddr0)
   rw [hnet] at hnet0
@@ -101,12 +102,8 @@ theorem below_transport_eq (h : List LayerEv) (proto : U8)
   obtain ⟨bytes0, hbytes0, hbytes_val⟩ := dg_datagram_ok dg
   rw [hbytes] at hbytes0
   obtain rfl := ok_inj hbytes0
-  have hnet_match :
-      (match toAddr src, toAddr dst with
-       | .v4 s, .v4 d => TcpProtoSpec.Network.ipv4 d s
-       | .v6 s, .v6 d => TcpProtoSpec.Network.ipv6 d s
-       | _, _ => TcpProtoSpec.Network.ipv4 0#32 0#32) = netSwap (TcpSegmentRfc.netOf net) := by
-    rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;> rfl
+  have hnetDg : tcpDgNetwork dg.endpoints = netSwap (TcpSegmentRfc.netOf net) := by
+    subst hnetE; cases dg.endpoints <;> rfl
   let segIn : TcpProtoSpec.SegmentIn :=
     { bytes := tcpOcts bytes.val
       facts :=
@@ -124,17 +121,15 @@ theorem below_transport_eq (h : List LayerEv) (proto : U8)
           sourceUnspecified := unspecifiedSource (toAddr src) }
       ip := { localAddress := toAddr dst, ipOptions := [] } }
   refine ⟨segIn, ?_, rfl, hfam⟩
-  unfold tcpReading
-  dsimp only [segIn]
-  simp only [← hsrc0, ← hdst0, hbytes_val]
-  have hbv32 : ∀ x : U32, BitVec.ofNat 32 x.val = x.bv := fun x =>
-    BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt x.hBounds)
-  have hbv128 : ∀ x : U128, BitVec.ofNat 128 x.val = x.bv := fun x =>
-    BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt x.hBounds)
-  by_cases hc : dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.val.length <;>
-    simp only [hc, ↓reduceIte, tcpOcts] <;>
-    (rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;>
-      (simp [toAddr, netSwap, TcpSegmentRfc.netOf, hbv32, hbv128]; try rfl))
+  have hbytes_b :
+      (if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length then
+        tcpOcts (List.slice dg.start.val dg.«end».val dg.packet.val) else []) =
+      tcpOcts bytes.val := by
+    rw [hbytes_val]
+    by_cases hc : dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length <;>
+      simp [hc, tcpOcts]
+  simp only [tcpReading, segIn, ← hsrc0, ← hdst0, hnetDg, hbytes_b]
+  rfl
 
 theorem decode_received_ok_hdr_facts {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded}
