@@ -64,4 +64,28 @@ theorem advertised_device (network : fictionet_proto_tcp.segment.Network) (mtu :
     · have : mtu.val ≠ 0 := by omega
       cases network <;> simp only [this, ↓reduceIte] at zv <;> omega
 
+/-- At a device MTU of 0 or 68 to 65535 octets the device MSS is positive. -/
+theorem deviceMss_pos (network : fictionet_proto_tcp.segment.Network) (mtu : U32)
+    (range : mtu = 0#u32 ∨ (68 ≤ mtu.val ∧ mtu.val ≤ 65535)) :
+    0 < (TcpEffect.deviceMss network mtu).val := by
+  rw [TcpEffect.deviceMss_val]
+  unfold TcpEffect.deviceMssNat
+  rcases range with rfl | ⟨lo, hi⟩
+  · cases network <;> simp
+  · have : mtu.val ≠ 0 := by omega
+    cases network <;> simp only [this, ↓reduceIte] <;> omega
+
+/-- At a device MTU of 0 or 68 to 65535 octets the device MSS with the TCP
+header fits MMS_R, the IPv4 device MMS. -/
+theorem deviceMss_add_twenty_le (network : fictionet_proto_tcp.segment.Network) (mtu : U32)
+    (range : mtu = 0#u32 ∨ (68 ≤ mtu.val ∧ mtu.val ≤ 65535)) :
+    (TcpEffect.deviceMss network mtu).val + 20 ≤ tcpDeviceMms .v4 mtu.val := by
+  have add := TcpLayerDeviceMms.deviceMss_add_twenty network mtu
+  have mtuLe : mtu.val ≤ 65555 := by
+    rcases range with rfl | ⟨-, hi⟩
+    · simp
+    · omega
+  have v6 := TcpProtoSpec.HostCalls.tcpDeviceMms_v6_le_v4 mtu.val mtuLe
+  cases network <;> simp only [TcpLayerDeviceMms.nativeVersion] at add <;> omega
+
 end TcpLayerCookieAdvertised

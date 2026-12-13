@@ -203,12 +203,12 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   have contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto (seatInc inc p a r rm s sm).agreed
         (entries (seatInc inc p a r rm s sm).log)).estimate := by
-    obtain ⟨_, empty, _, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    obtain ⟨_, empty, _, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } accepted (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff run.listening
-      run.acceptSyn
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
+      run.listening run.accept
     have hest : established (seatInc inc p a r rm s sm).agreed
         (proj (entries inc.log ++ [Entry.received r rm] ++ [Entry.sent s sm])) = false := by
       rw [List.append_assoc, TcpLayerCookieTrace.proj_append',
