@@ -29,9 +29,10 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # The congestion history after a size refusal that cuts the path limit
 
-A `pathLimited` event (IP's MMS_S fell, RFC 9293 section 3.7.1) appends
-`.wire (.pathMtuReduced t limit)` to the connection's log, and the SMSS the
-native write leaves is recorded right after it by `.congestion t current`.
+A `pathLimited` event (IP's MMS_S fell, RFC 9293 section 3.7.1) appends IP's
+refusal `.sizeRefusal t limit` and `.wire (.pathMtuReduced t limit)` to the
+connection's log, and the SMSS the native write leaves is recorded right after
+them by `.congestion t current`.
 These lemmas carry the row's congestion facts over that suffix: the loss
 episode and the loss, ACK and timeout counters read as before
 (`size_reduction_loss_episode`, `size_reduction_congestion_counters`), the
@@ -61,13 +62,15 @@ open TcpLayerScoreboard (ok_inj)
 private theorem size_reduction_loss_episode {M : Type}
     (a : Agreed) (tr : List (Entry M)) (t limit : Nat) 
     (current : CongestionVars) :
-    lossEpisode a (tr ++ [.wire (.pathMtuReduced t limit), .congestion t current]) =
-      lossEpisode a tr := by
-  rw [show tr ++ [.wire (.pathMtuReduced t limit), .congestion t current] =
-      (tr ++ [.wire (.pathMtuReduced t limit)]) ++ [.congestion t current] by
+    lossEpisode a (tr ++ [.sizeRefusal t limit, .wire (.pathMtuReduced t limit),
+      .congestion t current]) = lossEpisode a tr := by
+  rw [show tr ++ [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current] =
+      ((tr ++ [.sizeRefusal t limit]) ++ [.wire (.pathMtuReduced t limit)]) ++
+        [.congestion t current] by
     simp only [List.append_assoc, List.cons_append, List.nil_append]]
   unfold lossEpisode
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+    TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
     TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
   rfl
 
@@ -78,7 +81,7 @@ theorem size_reduction_congestion_history {B E : Type}
     {previous current : CongestionVars}
     (history : rowCongestionHistory row old)
     (log : entries next.log = entries old.log ++
-      [.wire (.pathMtuReduced t limit), .congestion t current])
+      [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current])
     (agreement : next.agreed = old.agreed)
     (oldRecord : congestionNow (entries old.log) = some previous)
     (oldWindow : previous.cwnd = row.congestion.cwnd.val)
@@ -92,18 +95,21 @@ theorem size_reduction_congestion_history {B E : Type}
     rowCongestionHistory after next := by
   obtain ⟨oldLoss, avoidance, repair⟩ := history
   let suffix : List (Entry Msg) :=
-    [.wire (.pathMtuReduced t limit), .congestion t current]
+    [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current]
   let trace := entries old.log
-  let feedback := trace ++ [Entry.wire (.pathMtuReduced t limit)]
+  let refused := trace ++ [Entry.sizeRefusal t limit]
+  let feedback := refused ++ [Entry.wire (.pathMtuReduced t limit)]
   have whole : trace ++ suffix = feedback ++ [.congestion t current] := by
-    simp only [feedback, suffix, List.append_assoc, List.cons_append, List.nil_append]
+    simp only [feedback, refused, suffix, List.append_assoc, List.cons_append, List.nil_append]
   have previousRead : congestionNow feedback = some previous := by
-    unfold feedback
+    unfold feedback refused
     rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intro _ _ h; cases h)
+      (by intro _ _ h; cases h),
+      TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intro _ _ h; cases h)
       (by intro _ _ h; cases h)]
     exact oldRecord
-  have beforeCongestion : (trace ++ suffix).take (trace.length + 1) = feedback := by
-    have index : trace.length + 1 = feedback.length := by simp [feedback]
+  have beforeCongestion : (trace ++ suffix).take (trace.length + 2) = feedback := by
+    have index : trace.length + 2 = feedback.length := by simp [feedback, refused]
     rw [whole, index, List.take_left' rfl]
   have nonincrease : current.cwnd ≤ previous.cwnd := by
     rwa [newWindow, oldWindow]
@@ -113,7 +119,8 @@ theorem size_reduction_congestion_history {B E : Type}
     exact oldLoss
   · unfold rowAvoidanceHistory at avoidance ⊢
     simp only [agreement, log, ← show suffix =
-      [.wire (.pathMtuReduced t limit), .congestion t current] from rfl, send, round]
+      [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current] from rfl,
+      send, round]
     intro i tx more _ sent stream y lower upper occupied hstay
     have oldIndex : i < trace.length := by
       by_contra outside
@@ -121,7 +128,7 @@ theorem size_reduction_congestion_history {B E : Type}
       rw [List.getElem?_append_right (by omega)] at sent
       have mem := List.mem_of_getElem? sent
       simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at mem
-      rcases mem with h | h <;> cases h
+      rcases mem with h | h | h <;> cases h
     rw [List.getElem?_append_left oldIndex] at sent
     rw [List.take_append_of_le_length (Nat.le_of_lt oldIndex)] at stream
     have bound := avoidance i tx more oldIndex sent stream y lower upper occupied (stay_of_prefix (by simp) hstay)
@@ -141,12 +148,15 @@ theorem size_reduction_congestion_history {B E : Type}
         change trace.length ≤ k at lower
         change k < trace.length + suffix.length at upper
         rw [List.getElem?_append_right lower]
-        have short : suffix.length = 2 := rfl
-        have index : k - trace.length = 0 ∨ k - trace.length = 1 := by omega
-        rcases index with first | last
+        have short : suffix.length = 3 := rfl
+        have index : k - trace.length = 0 ∨ k - trace.length = 1 ∨ k - trace.length = 2 := by
+          omega
+        rcases index with first | second | last
         · rw [first]
           rfl
-        · have atCongestion : k = trace.length + 1 := by omega
+        · rw [second]
+          rfl
+        · have atCongestion : k = trace.length + 2 := by omega
           rw [last, atCongestion, beforeCongestion, previousRead]
           change (if _ then current.cwnd - previous.cwnd else 0) = 0
           rw [Nat.sub_eq_zero_of_le nonincrease, ite_self]
@@ -154,9 +164,9 @@ theorem size_reduction_congestion_history {B E : Type}
         repairs old.agreed ((trace ++ suffix).take (trace.length + j)) x = false := by
       have mem := List.mem_of_getElem? found
       simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at mem
-      rcases mem with h | h <;> cases h
+      rcases mem with h | h | h <;> cases h
     by_cases cut : current.cwnd < previous.cwnd
-    · exact rowRepairHistory_of_cut suffix log agreement (.wire (.pathMtuReduced t limit)) rfl rfl 1 t current previous rfl
+    · exact rowRepairHistory_of_cut suffix log agreement (.sizeRefusal t limit) rfl rfl 2 t current previous rfl
         (beforeCongestion.symm ▸ previousRead) cut noRepair
     · refine rowRepairHistory_append suffix repair log agreement threshold ?_ (Or.inl (congrArg UScalar.val round))
         (by rw [send]) (by rw [send]) (by rw [state]; exact id) noRepair ?_
@@ -165,14 +175,15 @@ theorem size_reduction_congestion_history {B E : Type}
       · intro j time cv pc found prior
         match j with
         | 0 => simp [suffix] at found
-        | 1 =>
+        | 1 => simp [suffix] at found
+        | 2 =>
           simp only [suffix, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.congestion.injEq] at found
           obtain ⟨_, rfl⟩ := found
           rw [beforeCongestion, previousRead] at prior
           obtain rfl := Option.some.inj prior
           exact nonincrease
-        | j + 2 => simp [suffix] at found
+        | j + 3 => simp [suffix] at found
 
 
 /-- Pure feedback and its congestion record leave the loss, ACK and timeout
@@ -180,35 +191,40 @@ counters alone. The path event is itself a non-reaction trigger. -/
 private theorem size_reduction_congestion_counters {M : Type}
     (a : Agreed) (tr : List (Entry M)) (t limit : Nat) 
     (current : CongestionVars) :
-    let after := tr ++ [.wire (.pathMtuReduced t limit), .congestion t current]
+    let after := tr ++ [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current]
     dupAcks a after = dupAcks a tr ∧
       inRecovery a after = inRecovery a tr ∧
       rtoRecoveryPoint a after = rtoRecoveryPoint a tr := by
   let path : Entry M := .wire (.pathMtuReduced t limit)
-  let feedback := tr ++ [path]
-  have whole : tr ++ [path, .congestion t current] = feedback ++ [.congestion t current] := by
-    simp only [feedback, List.append_assoc, List.cons_append, List.nil_append]
+  let refused := tr ++ [Entry.sizeRefusal t limit]
+  let feedback := refused ++ [path]
+  have whole : tr ++ [.sizeRefusal t limit, path, .congestion t current] =
+      feedback ++ [.congestion t current] := by
+    simp only [feedback, refused, List.append_assoc, List.cons_append, List.nil_append]
   have notFast : fastRetransmitRecord a feedback = false := by
     have trigger := lastTrigger_of_getLast
       (tr := feedback) (e := path) (by simp [feedback]) (show path.isReaction = false from rfl)
     unfold fastRetransmitRecord
     rw [trigger]
   dsimp only
-  change dupAcks a (tr ++ [path, .congestion t current]) = _ ∧
-    inRecovery a (tr ++ [path, .congestion t current]) = _ ∧
-    rtoRecoveryPoint a (tr ++ [path, .congestion t current]) = _
+  change dupAcks a (tr ++ [.sizeRefusal t limit, path, .congestion t current]) = _ ∧
+    inRecovery a (tr ++ [.sizeRefusal t limit, path, .congestion t current]) = _ ∧
+    rtoRecoveryPoint a (tr ++ [.sizeRefusal t limit, path, .congestion t current]) = _
   rw [whole]
   refine ⟨?_, ?_, ?_⟩
-  · unfold dupAcks feedback
+  · unfold dupAcks feedback refused
     rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+      TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
       TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
     rfl
   · rw [TcpLayerTopCloseArriveOpenFinRfc.inRecovery_snoc_congestion, notFast, Bool.or_false]
-    unfold inRecovery feedback
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
-    rfl
-  · unfold rtoRecoveryPoint feedback
+    unfold inRecovery feedback refused
     rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+      TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+    rfl
+  · unfold rtoRecoveryPoint feedback refused
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+      TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
       TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
     rfl
 
@@ -230,7 +246,7 @@ theorem size_reduction_cong_sync {B E : Type}
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
       flight := stored })
     (log : entries next.log = entries old.log ++
-      [.wire (.pathMtuReduced t limit), .congestion t current])
+      [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current])
     (agreement : next.agreed = old.agreed)
     (record : current.cwnd = after.congestion.cwnd.val ∧
       current.ssthresh = after.congestion.ssthresh.val ∧ current.smss = after.congestion.mss.val)
@@ -256,7 +272,7 @@ theorem size_reduction_cong_sync {B E : Type}
     recovery, recoveryEpisode, episode, rtoPoint, ackWindow, ackValue, history⟩ :=
     matched.cong_sync oldFour oldConnected
   let suffix : List (Entry Msg) :=
-    [.wire (.pathMtuReduced t limit), .congestion t current]
+    [.sizeRefusal t limit, .wire (.pathMtuReduced t limit), .congestion t current]
   have noSent : ∀ e ∈ suffix, ∀ tx more, e ≠ .sent tx more := by
     intro e mem tx more found
     subst e
@@ -268,7 +284,8 @@ theorem size_reduction_cong_sync {B E : Type}
     exact TcpProtoSpec.Progress.rxs_quiet quiet _
   have currentRead : congestionNow (entries next.log) = some current := by
     rw [log, show entries old.log ++ suffix =
-        (entries old.log ++ [.wire (.pathMtuReduced t limit)]) ++ [.congestion t current] by
+        (entries old.log ++ [.sizeRefusal t limit, .wire (.pathMtuReduced t limit)]) ++
+          [.congestion t current] by
       simp only [suffix, List.append_assoc, List.cons_append, List.nil_append]]
     exact TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion _ _ _
   refine ⟨⟨current, currentRead, record⟩, fits oldFits, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

@@ -256,16 +256,12 @@ theorem lost_unsent_step
       cases state : row'.state <;> simp [state] at read
       rfl
     exact twLive1.lt_anchor timeWaitRow (P.notBefore.time_wait_exact at_ row' inc2 active1 timeWaitRow)
-  have notAfterIcmp1 : ∀ t' ie, (entries inc2.log).getLast? ≠ some (.icmp t' ie) := by
-    intro t' ie
-    rw [entries1]
-    simp
   have logTime1 : ∀ e ∈ toHostLog (L ++ [ev1]), ∀ ta, e.time = some ta → ta ≤ t :=
     P.clock.host_time_le
   obtain ⟨current, hR2pre, nextPending, observedNow, establishedTail, nativeRecord, nextRoom⟩ :=
     TcpLayerSizeRefusal.size_record_step_of config.receive_bytes key P.reads named1 hcs1 hrm1
       pathCong1 four' routes1 P.rows.handOffs_complete t logTime1 timeWaitLive1 limit.val write
-      (lowers1 config.receive_bytes key) notAfterIcmp1
+      (lowers1 config.receive_bytes key)
   set next := TcpLayerSizeRefusal.sizeNext inc2 t limit.val current
   set cs2 := Function.update cs1 nm (init ++ [next])
   set esA := TcpLayerSizeRefusal.sizeCalls nm inc.pair t limit.val tx more current
@@ -304,7 +300,8 @@ theorem lost_unsent_step
         rw [TcpLayerSizeRefusal.sizeCalls_hostLog] at member
         obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
         rw [nm1]
-        rcases TcpLayerSizeRefusal.sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩
+        rcases TcpLayerSizeRefusal.sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩
+        · exact ⟨_, rfl, rfl, rfl⟩
         · exact ⟨_, rfl, rfl, rfl⟩
         · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
@@ -331,11 +328,13 @@ theorem lost_unsent_step
         rw [TcpLayerSizeRefusal.sizeCallsLost_hostLog] at member
         obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
         cases current <;> simp [TcpLayerSizeRefusal.sizeReductionTags] at tagged
-        · rcases tagged with rfl | rfl
-          · exact ⟨_, rfl, rfl, congrArg some htx⟩
-          · exact ⟨_, rfl, rfl, rfl⟩
         · rcases tagged with rfl | rfl | rfl
           · exact ⟨_, rfl, rfl, congrArg some htx⟩
+          · exact ⟨_, rfl, rfl, rfl⟩
+          · exact ⟨_, rfl, rfl, rfl⟩
+        · rcases tagged with rfl | rfl | rfl | rfl
+          · exact ⟨_, rfl, rfl, congrArg some htx⟩
+          · exact ⟨_, rfl, rfl, rfl⟩
           · exact ⟨_, rfl, rfl, rfl⟩
           · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
@@ -407,7 +406,7 @@ theorem lost_unsent_step
         · exact P.clock.host_time_le e he ta hta
         · rw [TcpLayerSizeRefusal.sizeCalls_hostLog] at he
           obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp he
-          rcases TcpLayerSizeRefusal.sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩ <;>
+          rcases TcpLayerSizeRefusal.sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;>
             simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta <;>
             exact Nat.le_of_eq hta.symm
       case row_now_le =>
@@ -471,8 +470,8 @@ theorem lost_unsent_step
     obtain ⟨tag, tagged, same⟩ := List.mem_map.mp member
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
     cases current <;> simp [TcpLayerSizeRefusal.sizeReductionTags] at tagged
-    · rcases tagged with rfl | rfl <;> intro hc <;> cases hc
     · rcases tagged with rfl | rfl | rfl <;> intro hc <;> cases hc
+    · rcases tagged with rfl | rfl | rfl | rfl <;> intro hc <;> cases hc
   have rowsB : RowsInv mem laws config key cookieKey S2 cs2 (L ++ esB) :=
     TcpLayerTopFrameHostRows.rowsInv_after_handoff hstepB hR hRows hR_B clockB rowChecksB pairsB
       P.live retainedB missingB ordinaryB

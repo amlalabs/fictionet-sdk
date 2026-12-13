@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Input.Records
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Next
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Records
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Note
@@ -50,17 +51,27 @@ theorem size_row_records {Bf Rn : Type}
     (hpre : row.send.max = row.send.iss → row.send.una = row.send.iss)
     (synced : current.isSome = true → row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) :
     TcpLayerTopRowsInvPlus.RowRecords lwE w (sizeNext inc t cap current) := by
+  let refused := TcpLayerTopRecoverable.extendLast inc (.entry (.sizeRefusal t cap))
+  have refusedLog : entries refused.log = entries inc.log ++ [.sizeRefusal t cap] := by
+    change entries (inc.carried ++ (inc.own ++ [.entry (.sizeRefusal t cap)])) = _
+    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
+    rfl
+  have refusedRebuilt : refused.own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
+    simp [refused, TcpLayerTopRecoverable.extendLast, List.any_append, Ev.isRebuilt]
+  have before : TcpLayerTopRowsInvPlus.RowRecords lwE row refused :=
+    rowRecords_of_size_input t cap old rfl refusedLog refusedRebuilt.symm
   have cut : TcpLayerTopRowsInvPlus.RowRecords lwE w (sizeNext inc t cap none) :=
-    rowRecords_of_size_cut (t := t) (n := cap) old rowShape mssEq rfl
-      (by rw [sizeNext_entries]; rfl) pathAfter cutWindow cutMssLe cutCwndLe cutPos cutFloor
-      cutOneSegment hpre (by rw [sizeNext_rebuilt])
+    rowRecords_of_size_cut (t := t) (n := cap) before rowShape mssEq rfl
+      (by rw [sizeNext_entries, refusedLog]; simp [sizeSuffix, sizeTagEntries, sizeCongestionTail])
+      pathAfter cutWindow cutMssLe cutCwndLe cutPos cutFloor
+      cutOneSegment hpre (by rw [sizeNext_rebuilt, refusedRebuilt])
   cases current with
   | none => exact cut
   | some vars =>
     have stateRead : w.state = row.state := by rw [rowShape]
     exact TcpLayerTopHandshakeArriveIcmp.rowRecords_of_icmp_note w.changed w.soft_error w.reports cut rfl
       (Or.inr (Or.inr ⟨t, vars, rfl⟩)) rfl
-      (by rw [sizeNext_entries, sizeNext_entries]; simp [sizeSuffix, sizeCongestionTail])
+      (by rw [sizeNext_entries, sizeNext_entries]; simp [sizeSuffix, sizeTagEntries, sizeCongestionTail])
       (fun _ _ _ => by rw [stateRead]; exact synced rfl)
       (by rw [sizeNext_rebuilt, sizeNext_rebuilt])
 
@@ -77,7 +88,8 @@ theorem size_orphan_step {l : List (CallsEv Msg)} {nm : Nat} {row w : conn.Conn 
   have oldWaiting := (TcpLayerTopDataGeneralGoTakesText.finWait2_record matched
     (by rwa [state] at waiting)).1
   have logEq : entries (sizeNext inc t cap current).log =
-      entries inc.log ++ .wire (.pathMtuReduced t cap) :: sizeCongestionTail t current :=
+      entries inc.log ++ .sizeRefusal t cap :: .wire (.pathMtuReduced t cap) ::
+        sizeCongestionTail t current :=
     sizeNext_entries inc t cap current
   have live : ended (sizeNext inc t cap current).proto = false := by
     rw [sizeNext_ended]
@@ -91,15 +103,22 @@ theorem size_orphan_step {l : List (CallsEv Msg)} {nm : Nat} {row w : conn.Conn 
   cases size : count - (entries inc.log).length with
   | zero => rw [size] at positive; exact (Nat.lt_irrefl 0 positive).elim
   | succ n =>
-    have quietTail : proj ((sizeCongestionTail t current).take n) = [] :=
-      TcpLayerTopHandshakeListenSynTrace.proj_take_nil (tr := sizeCongestionTail t current)
-        (sizeCongestionTail_neutral t current) n
-    change finWait2 inc.agreed
-      (inc.proto ++ .pathMtuReduced t cap :: proj ((sizeCongestionTail t current).take n)) = true
-    rw [quietTail]
-    have pathQuiet : TcpProtoSpec.Progress.Quiet (.pathMtuReduced t cap) := ⟨rfl, rfl⟩
-    simpa only [finWait2, TcpProtoSpec.Progress.activeClose_quiet pathQuiet,
-      TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet,
-      TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet] using oldWaiting
+    cases n with
+    | zero =>
+      change finWait2 inc.agreed (inc.proto ++ proj [.sizeRefusal t cap]) = true
+      have quiet : proj ([.sizeRefusal t cap] : List (Entry Msg)) = [] := rfl
+      rw [quiet, List.append_nil]
+      exact oldWaiting
+    | succ n =>
+      have quietTail : proj ((sizeCongestionTail t current).take n) = [] :=
+        TcpLayerTopHandshakeListenSynTrace.proj_take_nil (tr := sizeCongestionTail t current)
+          (sizeCongestionTail_neutral t current) n
+      change finWait2 inc.agreed
+        (inc.proto ++ .pathMtuReduced t cap :: proj ((sizeCongestionTail t current).take n)) = true
+      rw [quietTail]
+      have pathQuiet : TcpProtoSpec.Progress.Quiet (.pathMtuReduced t cap) := ⟨rfl, rfl⟩
+      simpa only [finWait2, TcpProtoSpec.Progress.activeClose_quiet pathQuiet,
+        TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet,
+        TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet] using oldWaiting
 
 end TcpLayerSizeRefusal

@@ -27,12 +27,10 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened
 The case `pathLimited … (lost := false)` of `Layer.unsent` on a chosen row:
 `limit_segment (Limit::Segment limit)` lowers the row's send MSS, the chosen
 segment is cleared and the clock is stepped; nothing is sent. The statement is
-the `TooLarge` instance of `TimerRowUnsentPlus` with that native outcome, and
-two facts about the selected connection's current log under every reading
-the row invariants admit: it does not end in an `.icmp` entry (the case of an
-ICMP entry last waits on the `IcmpPathMtuOk` attribution decision). That the
-log has protocol events or owns its OPEN (`lowersPath_hostReads_eq_any`) is
-read from the row (`opened_of_matched`). -/
+the `TooLarge` instance of `TimerRowUnsentPlus` with that native outcome. The
+log records IP's refusal, an input, before the reduction, so the reduction
+follows no ICMP entry. That the log has protocol events or owns its OPEN
+(`lowersPath_hostReads_eq_any`) is read from the row (`opened_of_matched`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,11 +65,7 @@ theorem size_refusal_send_lowered_step
     (hrun : icmp.Conn.limit_segment mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (.Segment limit) 0#u16 0#u16 = ok w)
-    (lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss)
-    (notAfterIcmp : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      RowsInv mem laws config key cookieKey s' cs (l ++ es) →
-      (cs (slotRecordId at_ row)).getLast? = some inc →
-      ∀ t ie, (entries inc.log).getLast? ≠ some (.icmp t ie)) :
+    (lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' es', m.LayerInst.unsent s' now (.TooLarge limit) = ok s'' ∧
@@ -209,7 +203,6 @@ theorem size_refusal_send_lowered_step
       nextRoom⟩ :=
     size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft routes
       hRows.handOffs_complete t logTime timeWaitLive limit.val atLeast write loweredVal
-      (notAfterIcmp cs inc hRows hlast_inc)
   set next := sizeNext inc t limit.val current with hnext
   set cs' := Function.update cs nm (init ++ [next]) with hcs'
   set es' := sizeCalls nm inc.pair t limit.val tx more current with hes'
@@ -270,7 +263,8 @@ theorem size_refusal_send_lowered_step
         intro h0 member
         rw [hes', sizeCalls_hostLog] at member
         obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
-        rcases sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩
+        rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩
+        · exact ⟨_, rfl, rfl, rfl⟩
         · exact ⟨_, rfl, rfl, rfl⟩
         · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
@@ -312,7 +306,7 @@ theorem size_refusal_send_lowered_step
         · exact hci.host_time_le e he ta hta
         · rw [hes', sizeCalls_hostLog] at he
           obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp he
-          rcases sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩ <;>
+          rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;>
             simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta <;>
             exact Nat.le_of_eq hta.symm
       case turn_bound =>
@@ -347,7 +341,7 @@ theorem size_refusal_send_lowered_step
     rw [hes', sizeCalls_hostLog] at member
     obtain ⟨tag, tagged, same⟩ := List.mem_map.mp member
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
-    rcases sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
+    rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
   have hRows'' : RowsInv mem laws config key cookieKey s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR'' hClk'' rowChecks changedPairs
       selectedLive (fun _ => by rw [rowShape]) ordinary

@@ -1,14 +1,15 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Host.Reopens
 import TcpLayer.Lemmas.Data.General.Go.Syns
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Input.Observers
 
 /-! # The connection's last log after a lowering size refusal
 
 A size refusal whose limit `L` lowers the send MSS logs, at time `t`, the
-call `pathLimited nm pair t L tx more false` (the reduction, RFC 1191
-section 6.4, RFC 8201 section 5.4) and, when a congestion state is in force,
-the congestion record of the SMSS it leaves. The connection's last log `inc`
-becomes `sizeNext inc t L current`: its own events gain the reduction and the
-record. These lemmas read that log: its entries, its protocol events (the
+call `pathLimited nm pair t L tx more false` (IP's refusal, then the
+reduction, RFC 1191 section 6.4, RFC 8201 section 5.4) and, when a congestion
+state is in force, the congestion record of the SMSS it leaves. The
+connection's last log `inc` becomes `sizeNext inc t L current`: its own events
+gain IP's refusal, the reduction and the record. These lemmas read that log: its entries, its protocol events (the
 reduction alone) and the protocol readings the reduction leaves alone.
 -/
 
@@ -68,9 +69,10 @@ theorem sizeNext_rebuilt (inc : Inc Msg) (t L : Nat) (current : Option Congestio
     simp [sizeNext, extendOwn, sizeReductionHostTags, sizeCongestionTail, List.any_append,
       Ev.isRebuilt]
 
-/-- The suffix the reduction and its record add to the log's entries. -/
+/-- The suffix IP's refusal, the reduction and its record add to the log's
+entries. -/
 def sizeSuffix (t L : Nat) (current : Option CongestionVars) : List (Entry Msg) :=
-  .wire (.pathMtuReduced t L) :: sizeCongestionTail t current
+  sizeTagEntries t L current
 
 theorem sizeNext_entries (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     entries (sizeNext inc t L current).log = entries inc.log ++ sizeSuffix t L current := by
@@ -80,9 +82,10 @@ theorem sizeNext_entries (inc : Inc Msg) (t L : Nat) (current : Option Congestio
 
 theorem sizeNext_entries_snoc (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     entries (sizeNext inc t L current).log =
-      (entries inc.log ++ [.wire (.pathMtuReduced t L)]) ++ sizeCongestionTail t current := by
+      ((entries inc.log ++ [.sizeRefusal t L]) ++ [.wire (.pathMtuReduced t L)]) ++
+        sizeCongestionTail t current := by
   rw [sizeNext_entries]
-  simp [sizeSuffix]
+  simp [sizeSuffix, sizeTagEntries]
 
 theorem sizeNext_proto (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     (sizeNext inc t L current).proto = inc.proto ++ [.pathMtuReduced t L] := by
@@ -102,18 +105,22 @@ theorem sizeNext_log (inc : Inc Msg) (t L : Nat) (current : Option CongestionVar
 
 theorem sizeSuffix_cases {t L : Nat} {current : Option CongestionVars} {entry : Entry Msg}
     (member : entry ∈ sizeSuffix t L current) :
-    entry = .wire (.pathMtuReduced t L) ∨ ∃ record, entry = .congestion t record := by
+    entry = .sizeRefusal t L ∨ entry = .wire (.pathMtuReduced t L) ∨
+      ∃ record, entry = .congestion t record := by
   cases current with
   | none =>
-    simp only [sizeSuffix, sizeCongestionTail, Option.toList_none, List.map_nil,
-      List.mem_cons, List.not_mem_nil, or_false] at member
-    exact Or.inl member
-  | some c =>
-    simp only [sizeSuffix, sizeCongestionTail, Option.toList_some, List.map_cons, List.map_nil,
+    simp only [sizeSuffix, sizeTagEntries, sizeCongestionTail, Option.toList_none, List.map_nil,
       List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with first | second
     · exact Or.inl first
-    · exact Or.inr ⟨c, second⟩
+    · exact Or.inr (Or.inl second)
+  | some c =>
+    simp only [sizeSuffix, sizeTagEntries, sizeCongestionTail, Option.toList_some, List.map_cons,
+      List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with first | second | third
+    · exact Or.inl first
+    · exact Or.inr (Or.inl second)
+    · exact Or.inr (Or.inr ⟨c, third⟩)
 
 /-! ## Protocol readings the reduction leaves alone -/
 
@@ -174,11 +181,13 @@ theorem sizeNext_fields :
       ended q = ended p ∧ owedReplies inc.agreed q = owedReplies inc.agreed p ∧
       pendingAbort inc.agreed q = false ∧
       phase inc.agreed q = phase inc.agreed p := by
-  have fields := size_reduction_protocol_fields inc.agreed (entries inc.log)
+  have fields := size_reduction_protocol_fields inc.agreed (entries inc.log ++ [.sizeRefusal t L])
     (sizeCongestionTail t current) t L (sizeCongestionTail_neutral t current)
   dsimp only at fields ⊢
+  rw [proj_snoc_input] at fields
   have read : (sizeNext inc t L current).proto =
-      proj (entries inc.log ++ [.wire (.pathMtuReduced t L)] ++ sizeCongestionTail t current) := by
+      proj ((entries inc.log ++ [.sizeRefusal t L]) ++ [.wire (.pathMtuReduced t L)] ++
+        sizeCongestionTail t current) := by
     change proj (entries (sizeNext inc t L current).log) = _
     rw [sizeNext_entries_snoc]
   rw [read]

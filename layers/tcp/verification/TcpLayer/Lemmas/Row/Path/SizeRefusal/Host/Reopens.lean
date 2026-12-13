@@ -1,12 +1,13 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Host.Reads
 import TcpLayer.Lemmas.Timers.Tick.Shared.IncReopensExtendLast
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Lists
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 
 /-! # A size refusal's path reduction keeps the record's reopenings
 
-The incarnation gains `.pathMtuReduced t L`, a protocol event that is neither
-a send nor a receive, then possibly a congestion record, which is no protocol
-event. The record's reopening links hold as before, given that the extended
+The incarnation gains IP's refusal `.sizeRefusal t L`, which is no protocol
+event, then `.pathMtuReduced t L`, a protocol event that is neither a send nor
+a receive, then possibly a congestion record, which is no protocol event. The record's reopening links hold as before, given that the extended
 protocol log is still a valid trace on the connection's network.
 -/
 
@@ -24,9 +25,10 @@ namespace TcpLayerSizeRefusal
 theorem size_reduction_extendOwn (c : Inc Msg) (t limit : Nat) (current : Option CongestionVars) :
     extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev) =
       match current with
-      | none => extendLast c (.entry (.wire (.pathMtuReduced t limit)))
-      | some cv => extendLast (extendLast c (.entry (.wire (.pathMtuReduced t limit))))
-          (.entry (.congestion t cv)) := by
+      | none => extendLast (extendLast c (.entry (.sizeRefusal t limit)))
+          (.entry (.wire (.pathMtuReduced t limit)))
+      | some cv => extendLast (extendLast (extendLast c (.entry (.sizeRefusal t limit)))
+          (.entry (.wire (.pathMtuReduced t limit)))) (.entry (.congestion t cv)) := by
   cases current <;>
     simp [TcpLayerTopDataOnTime.extendOwn, extendLast, sizeReductionHostTags,
       sizeCongestionTail, List.append_assoc]
@@ -50,9 +52,22 @@ theorem size_reduction_reopens {Secret : Type} {cfgOf : Secret → LocalConfig} 
       ValidTraceUntimed cfgOf secret net tolPpm c.agreed (c.proto ++ [.pathMtuReduced t limit])) :
     IncReopens cfgOf secret tolPpm
       (pre ++ [extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev)]) := by
+  let c₁ := extendLast c (.entry (.sizeRefusal t limit))
+  have refused : IncReopens cfgOf secret tolPpm (pre ++ [c₁]) :=
+    TcpLayerTopHandshakeArriveIcmpEnd.incReopens_append_quiet pre c (.sizeRefusal t limit) rfl hre
+  have linked₁ : Linked none ((pre ++ [c₁]).map Inc.toConn) := by
+    rw [List.map_append, List.map_singleton] at hlinked ⊢
+    exact TcpLayerTopHandshakeHostLog.linked_snoc_own_extend none _ _ _ hlinked
+  have pairs₁ : PairsLinked (pre ++ [c₁]) :=
+    TcpLayerTopHandshakeHostLog.pairsLinked_snoc_own_extend pre c _ hpairs
+  have proto₁ : c₁.proto = c.proto := by
+    change proj (entries (c.carried ++ (c.own ++ [.entry (.sizeRefusal t limit)]))) =
+      proj (entries (c.carried ++ c.own))
+    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append, TcpLayerTopDataRfc.proj_append]
+    simp [entries, proj, Entry.event?]
   have reduced : IncReopens cfgOf secret tolPpm
-      (pre ++ [extendLast c (.entry (.wire (.pathMtuReduced t limit)))]) := by
-    apply TcpLayerTopTimersTickShared.incReopens_extendLast hre hlinked hpairs
+      (pre ++ [extendLast c₁ (.entry (.wire (.pathMtuReduced t limit)))]) := by
+    apply TcpLayerTopTimersTickShared.incReopens_extendLast refused linked₁ pairs₁
     · intro ev read
       change some (Event.pathMtuReduced t limit) = some ev at read
       cases read
@@ -60,7 +75,7 @@ theorem size_reduction_reopens {Secret : Type} {cfgOf : Secret → LocalConfig} 
     · intro time incompatible
       cases incompatible
     · intro net read
-      rw [extendLast_wire_proto]
+      rw [extendLast_wire_proto, proto₁]
       exact hvalid net read
   rw [size_reduction_extendOwn]
   cases current with

@@ -152,11 +152,7 @@ theorem timer_row_unsent_plus_of_minimal :
     by_cases lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss
     · -- the limit lowers the send MSS: the chosen segment is cleared
       exact TcpLayerSizeRefusal.size_refusal_send_lowered_step now hd at_ H prep selected H'
-        limit row w hslot hrun lowered (fun cs inc _ _ t ie => by
-          by_cases icmpLast : (entries inc.log).getLast? = some (.icmp t ie)
-          · -- pending IcmpPathMtuOk attribution decision (size refusal right after an ignored ICMP)
-            sorry
-          · exact icmpLast)
+        limit row w hslot hrun lowered
     -- the limit keeps the send MSS: it writes the path MSS alone
     have pathCong0 : RowPathCong row inc := hRowsP.path hslot hlast
     have atLeast : 48 ≤ limit.val - 20 := by omega

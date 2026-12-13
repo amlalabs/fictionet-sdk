@@ -20,8 +20,8 @@ last packet above `limit`: a group longer than the new MSS by the packet
 history, the rest of a partly repaired packet and a pending FIN by the
 earlier reduction, whose limit is above `limit` because the MSS fell.
 
-`RowRetry.after_size_reduction` is the record form, with a silent suffix
-after the reduction (the congestion record). -/
+`RowRetry.after_size_reduction` is the record form, with IP's refusal before
+the reduction and a silent suffix after it (the congestion record). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,11 +171,18 @@ theorem RowRetry.after_size_reduction {Bf Rn : Type}
     (budget : row.flight.retry_end ≠ 0#u64 →
       after.agreed.send_mss.val + flightDataHeaderLen inc.agreed = limit)
     (agreed : next.agreed = inc.agreed)
-    (log : entries next.log = entries inc.log ++ [Entry.wire (Event.pathMtuReduced t limit)] ++ es)
+    (log : entries next.log = entries inc.log ++ [Entry.sizeRefusal t limit] ++
+      [Entry.wire (Event.pathMtuReduced t limit)] ++ es)
     (silent : ∀ e ∈ es, e.event? = none) :
     RowRetry lwE after (init ++ [next]) := by
   refine RowRetry.snoc fun four => ?_
-  have reduced := RowPathRetry.after_size_reduction (t := t) (retry.last (state four)) wf
+  have refused := (retry.last (state four)).frame (after := row)
+    (es := [Entry.sizeRefusal t limit]) rfl rfl rfl rfl rfl
+    (fun e member => by
+      rw [List.mem_singleton] at member
+      subst member
+      rfl)
+  have reduced := RowPathRetry.after_size_reduction (t := t) refused wf
     finBelowMax tracked una max fin lowered budget
   have whole := reduced.frame (after := after) rfl rfl rfl rfl rfl silent
   rw [agreed, log]

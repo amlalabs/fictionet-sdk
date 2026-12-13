@@ -57,11 +57,18 @@ theorem RowRetry.after_size_kept {Bf Rn : Type}
     (mss : after.agreed.send_mss = row.agreed.send_mss)
     (state : HasFourTuple after.state → HasFourTuple row.state)
     (agreed : next.agreed = inc.agreed)
-    (log : entries next.log = entries inc.log ++ [Entry.wire (Event.pathMtuReduced t limit)] ++ es)
+    (log : entries next.log = entries inc.log ++ [Entry.sizeRefusal t limit] ++
+      [Entry.wire (Event.pathMtuReduced t limit)] ++ es)
     (silent : ∀ e ∈ es, e.event? = none) :
     RowRetry lwE after (init ++ [next]) := by
   refine RowRetry.snoc fun four => ?_
-  have reduced := RowPathRetry.after_size_kept (t := t) (limit := limit) (retry.last (state four))
+  have refused := (retry.last (state four)).frame (after := row)
+    (es := [Entry.sizeRefusal t limit]) rfl rfl rfl rfl rfl
+    (fun e member => by
+      rw [List.mem_singleton] at member
+      subst member
+      rfl)
+  have reduced := RowPathRetry.after_size_kept (t := t) (limit := limit) refused
     tracked una max fin mss
   have whole := reduced.frame (after := after) rfl rfl rfl rfl rfl silent
   rw [agreed, log]
