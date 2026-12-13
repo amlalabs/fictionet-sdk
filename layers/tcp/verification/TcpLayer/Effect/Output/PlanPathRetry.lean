@@ -315,6 +315,16 @@ theorem plan_path_retry_context_eq {B E : Type _}
   rw [plan_path_retry_read_eq, plan_path_retry_read_eq]
   rfl
 
+/-- The path retry planner does not read the path MSS. -/
+theorem plan_path_retry_path_mss {B E : Type _}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (p : U64) :
+    output.Conn.plan_path_retry bR bM eR eM { row with incarnation.send_cold.path_mss := p } =
+      output.Conn.plan_path_retry bR bM eR eM row := by
+  rw [plan_path_retry_read_eq, plan_path_retry_read_eq]
+  rfl
+
 /-- The effect lemma of `Conn::plan_path_retry`, the only proof that unfolds it. -/
 theorem plan_path_retry_effect {B E : Type _}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
