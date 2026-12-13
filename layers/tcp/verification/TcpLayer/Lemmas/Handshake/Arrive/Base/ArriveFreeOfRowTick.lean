@@ -34,6 +34,8 @@ theorem arriveFree_of_rowTick {row row1 : conn.Conn Bf Rn} {now : U64}
   unfold TcpLayerTopDataGeneralRowWith.rowTick at tick
   dsimp only at tick
   rw [tick, bind_ok, bind_ok]
-  cases hs : row1.incarnation.state <;> (try simp only []) <;> first | rfl | exact absurd hs nl
+  cases hs : row1.incarnation.state
+  case Listen => exact absurd hs nl
+  all_goals simp only []
 
 end TcpLayerArriveSynMtu
