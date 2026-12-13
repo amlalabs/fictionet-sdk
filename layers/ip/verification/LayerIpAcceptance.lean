@@ -894,7 +894,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 9716091325823181734)
+  (pin := 6605545360145978039)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -1185,7 +1185,7 @@ private def firstValid6 (dst : U128) (cs : List Cidr6) : Option U128 :=
       unfold FictionetSpec.Ip.Rfc6724Prefer6
       decide
     · revert hca; decide)
-  (pin := 5138164724739758483)
+  (pin := 12265479331533535784)
 
 -- Behavioral mutant 6: validates IPv4 candidates and checks exact match, but
 -- skips connected-prefix matching and returns the first valid unicast address.
