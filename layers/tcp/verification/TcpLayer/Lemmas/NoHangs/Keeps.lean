@@ -241,12 +241,15 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         cases o with
         | none =>
-          exact chosen _ s' (p.of_frame (count_back laws hmut none rfl) rfl (ticks_none laws hmut)) e'
+          exact chosen _ s'
+            (p.of_frame (s' := { s with rows := back none }) (count_back laws hmut none rfl) rfl
+              (ticks_none laws hmut)) e'
         | some c =>
           obtain ⟨c1, hlim, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
           have hstore := TcpSendStore.limit_segment_storage hlim
           have pb : Fixed mem s₁ { s with rows := back (some c1) } :=
-            p.of_frame (count_back laws hmut _ rfl) rfl (ticks_some laws hmut hstore)
+            p.of_frame (s' := { s with rows := back (some c1) }) (count_back laws hmut _ rfl) rfl
+              (ticks_some laws hmut hstore)
           split at e'
           · obtain ⟨⟨_, s2⟩, hclk, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
             simp only [Aeneas.Std.uncurry_apply_pair] at e'

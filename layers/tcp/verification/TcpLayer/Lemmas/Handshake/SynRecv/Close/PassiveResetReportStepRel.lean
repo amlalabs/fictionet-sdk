@@ -238,7 +238,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       exact TcpLayerTopHandshakeSynRecvEndNextListenSlot.pendingReports_passive_reset nm inc x m row after _
         positive reported prs before nodup (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup membership) own)
     pend history histories olderEnded unmatched
-    (by apply pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2; intro e he; simp only [es] at he; revert e; simp [CallsEv.sizeQuiet])
+    (by apply pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2; intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
     keep
   have atClock : t = s'.clock.val := by
     change max (callTime now) (form.latest l) = s'.clock.val
@@ -285,7 +285,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (fun _ member => List.mem_append_left _ member)
     (by rw [atClock]; exact rel.clock_inv.clock_eq.symm.le.trans clk)
     (by rw [atClock, latest]) ?_ ?_ unmatched
-    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable recoverable) (by size_quiet))
+    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable recoverable) (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl))
   · intro i actual current owned
     rcases (slotCases i actual).mp owned.1 with ⟨rfl, rfl⟩ | ⟨other, _⟩
     · have listening := settled.resolve_right owned.2.1

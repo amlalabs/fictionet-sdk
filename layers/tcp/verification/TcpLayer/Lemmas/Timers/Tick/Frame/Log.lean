@@ -137,7 +137,6 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
     (observed : SlotLogObservation config.receive_bytes key cookieKey l es h')
-    (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
     (htime : ∀ e ∈ es, e.time = some s.clock.val)
     (howed : row'.reset = row.reset → ∀ st, ∀ e ∈ es, owedStep st e = some st)
     (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
@@ -188,7 +187,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       tag.ev ≠ .entry (.wire (.closed t .handOff)))
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet) :
     TcpTopRel mem laws config key cookieKey s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

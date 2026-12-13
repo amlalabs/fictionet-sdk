@@ -120,7 +120,7 @@ theorem prepare_none_finished_of_rel
   -- 3. `IncLive (IncFinishedCalls ...) (cs' nm)` for every `nm ∈ names (toHostLog (l ++ es))`
   refine ⟨⟨cs', hR', hack_all, fun nm hnm => incLive_of_forall fun inc hinc => ?_⟩,
     hoved_empty, hpend_empty, hRel'.clock_inv.non_decreasing,
-      hRel'.kept.allowed.2.2.2.2.1, hRel'.kept.allowed.2.2.2.2.2.1⟩
+      hRel'.kept.allowed.2.2.2.2.1, hRel'.kept.allowed.2.2.2.2.2⟩
   by_cases hact_owns : ActiveRowOwns mem laws s' (l ++ es) nm inc
   · -- Active row owns `inc`: discharge all 11 conjuncts of `IncFinishedCalls`!
     obtain ⟨i, row, hslot, hlive, hnm_eq, hmatch⟩ := hact_owns
