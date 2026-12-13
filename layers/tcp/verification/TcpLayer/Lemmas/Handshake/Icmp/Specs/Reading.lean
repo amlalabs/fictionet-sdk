@@ -88,7 +88,7 @@ theorem icmp_reading_mtu_wire
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu)) :
     mtu.val = if v6 then be32At (tcpErroredOf e).control.bytes 4
       else be16At (tcpErroredOf e).control.bytes 6 := by
@@ -110,7 +110,7 @@ theorem icmp_reading_explicit_path_feedback
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     (a : Agreed) (pre : List Event) (current : Nat)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -158,7 +158,7 @@ theorem icmpPathMtuOk_append_explicit_reading {cfg : LocalConfig} {a : Agreed}
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -311,7 +311,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (network : net.version = if v6 then .v6 else .v4)

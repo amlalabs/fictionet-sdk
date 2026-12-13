@@ -238,7 +238,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (rowFamily : v6 = quotedNetworkIpv6 row.ends.network)
@@ -315,7 +315,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -493,7 +493,7 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (rowFamily : v6 = quotedNetworkIpv6 row.ends.network)

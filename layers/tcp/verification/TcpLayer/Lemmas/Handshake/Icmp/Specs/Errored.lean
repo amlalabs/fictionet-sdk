@@ -271,7 +271,7 @@ theorem errored_message_rest_spec
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (run : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (i : Nat) (index : i < 4) :
     (msg.rest.val.getD i 0#u8).val = byteAt (tcpErroredOf e).control.bytes (4 + i) := by
   rw [DatagramsEffect.errored_message_eq] at run
