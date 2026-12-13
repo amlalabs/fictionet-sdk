@@ -390,7 +390,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
       by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2
-        (fun x hx => by rw [List.mem_singleton] at hx; rw [hx]; exact CallsEv.sizeQuiet_of_hostLog_nonConn hthl_ev hnc)⟩, ?_, ?_, ?_, ?_⟩
+        (fun x hx => by rw [List.mem_singleton] at hx; rw [hx]; rfl)⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [CallsEv.host he]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]; simpa using hbelow
     · show (l ++ [CallsEv.host he]).flatMap CallsEv.above = tookAbove tcpReading [] (h ++ xs)
