@@ -355,7 +355,7 @@ theorem finish_synSent_due_closed_plus
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-          s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk hdec hseg hign_seg
+          s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
