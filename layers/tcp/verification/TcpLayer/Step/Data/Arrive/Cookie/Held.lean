@@ -59,7 +59,7 @@ theorem overflow_dropped {mem : memory.Memory M Bf Rn Rw Ow} {s s2 : Tcp M Bf Rn
 what the clock step made it. -/
 theorem take_general_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
     {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
@@ -67,18 +67,18 @@ theorem take_general_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
     (keep : syn_ignored sg.flags syns network = ok false)
     (find : Tcp.find_for mem s1 network decoded.fields.source_port
       decoded.fields.destination_port = ok none)
-    (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff 0#u32 =
+    (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff mtu =
       ok (some .Dropped, s2)) :
-    Tcp.take_general mem s network bytes syns ce now = ok (.Dropped, s1) := by
+    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Dropped, s1) := by
   obtain ⟨rfl, -⟩ := overflow_dropped overflow
-  exact TcpLayerTakeGeneral.of_run mem (.kept clock decode seg keep (.cookie find overflow))
+  exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode seg keep (.cookie find overflow))
 
 /-- A held confirmation at the other no-row exit: the tick closed the row the
 first lookup found, the second lookup on the host `after` found nothing, and
 `take_general` answers `Dropped` with `after`. -/
 theorem take_general_cookie_held_gone {mem : memory.Memory M Bf Rn Rw Ow}
     {s s1 after s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {at_ : Usize}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32} {at_ : Usize}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
@@ -89,11 +89,11 @@ theorem take_general_cookie_held_gone {mem : memory.Memory M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, after))
     (findAgain : Tcp.find_for mem after network decoded.fields.source_port
       decoded.fields.destination_port = ok none)
-    (overflow : cookie.Tcp.cookie_overflow mem after network decoded sg eff 0#u32 =
+    (overflow : cookie.Tcp.cookie_overflow mem after network decoded sg eff mtu =
       ok (some .Dropped, s2)) :
-    Tcp.take_general mem s network bytes syns ce now = ok (.Dropped, after) := by
+    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Dropped, after) := by
   obtain ⟨rfl, -⟩ := overflow_dropped overflow
-  exact TcpLayerTakeGeneral.of_run mem
+  exact TcpLayerTakeGeneral.of_run_with_mtu mem
     (.kept clock decode seg keep (.goneCookie find tick findAgain overflow))
 
 /-- The host form's rule for a held confirmation (`HostForm.EvOk (.cookieHeld

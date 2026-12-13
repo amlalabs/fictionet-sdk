@@ -2,6 +2,7 @@ import TcpLayer.Step.Data.Arrive.Cookie.Queued
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.StepHostNonConnWithRec
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Cookie.SlotCongr
+import TcpLayer.Lemmas.Cookie.Advertised
 
 /-! # A <SYN> answered with a cookie <SYN,ACK>, at the top relation
 
@@ -105,7 +106,7 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq : TcpRowsEquiv mem after { s with clock := eff })
-    (hover : cookie.Tcp.cookie_overflow mem after net decoded sg eff 0#u32 = ok (some .Cookie, s2))
+    (hover : cookie.Tcp.cookie_overflow mem after net decoded sg eff deviceMtu = ok (some .Cookie, s2))
     -- The arrival read as the spec's `Arriving`.
     (hsrc : arr.seg.header.srcPort = UInt16.ofNat decoded.fields.source_port.val)
     (hdst : arr.seg.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val)
@@ -203,14 +204,14 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
       ends.remote_port = decoded.fields.source_port := by
     rw [TcpEffect.ends_of_eq] at hends
     cases net <;> cases Library.ok_inj hends <;> exact ⟨rfl, rfl⟩
-  obtain ⟨hadv_le, -⟩ := advertised_default net hdev
+  obtain ⟨hadv_le, -⟩ := TcpLayerCookieAdvertised.advertised_device net deviceMtu
+    hRel.clock_inv.device_mtu_range hdev
   have hok : Cookie.SynAckOk (tcpCookieTag k) (TcpSegmentRfc.netOf ends.network)
       (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR (form.clock l now) arr.seg r := by
     rw [hclock_eq]
     exact cookie_synAckOk { key := k } ends sg (peerMssOf net decoded) adv eff sequence arr.seg _
       hsyn hfl hseq (by rw [hsrc, hremp]) (by rw [hdst, hlocp]) hpeer hissue hadv
-      (by have h' : adv.val ≤ 1460 := hadv_le
-          show adv.val + 20 ≤ 1480; omega)
+      hadv_le
   -- The host the stepper reads: the queued host with the relation's rows.
   let s2b : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
   have hstart_s : s.owed_start.val < ((owedLaw laws).view s.owed).length := hRel.clock_inv.owed_start_lt
@@ -270,7 +271,7 @@ theorem cookie_queued_step_at {mem : memory.Memory M Bf Rn Rw Ow}
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (arr : Arriving)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hclk : s.clock = eff) (hnow : callTime now ≤ eff.val)
-    (hover : cookie.Tcp.cookie_overflow mem s net decoded sg eff 0#u32 = ok (some .Cookie, s2))
+    (hover : cookie.Tcp.cookie_overflow mem s net decoded sg eff deviceMtu = ok (some .Cookie, s2))
     -- The arrival read as the spec's `Arriving`.
     (hsrc : arr.seg.header.srcPort = UInt16.ofNat decoded.fields.source_port.val)
     (hdst : arr.seg.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val)
