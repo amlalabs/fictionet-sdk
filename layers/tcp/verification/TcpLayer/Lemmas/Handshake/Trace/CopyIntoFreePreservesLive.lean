@@ -160,7 +160,7 @@ theorem validTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
 theorem validFinishedTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) :
     ValidFinishedTrace (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [] := by
-  refine ⟨validTrace_nil receiveBytes key net a, rfl, rfl, ?_, ?_⟩
+  refine ⟨validTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a, rfl, rfl, ?_, ?_⟩
   · intro i r hi; simp at hi
   · intro h; simp [lastAck, timeWait, ourFinSeq, peerFinSeq, receiveState, withPrefix, withPrefixAux, rxs, txs] at h
 
@@ -187,8 +187,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     EndpointFinished (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig a
       ([Entry.user t (.openPassive la)] : List (Entry M)) false := by
   have hproj : proj ([Entry.user t (.openPassive la)] : List (Entry M)) = [] := rfl
-  have hvt := validTrace_nil receiveBytes key net a
-  have hvft := validFinishedTrace_nil receiveBytes key net a
+  have hvt := validTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a
+  have hvft := validFinishedTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a
   have htr : EndpointTrace (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig a
       ([Entry.user t (.openPassive la)] : List (Entry M)) false := by
     refine ⟨?_, ?_, tcpEndpointConfig_valid, rfl, by rw [hproj]; exact hvt,
@@ -317,7 +317,7 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
       ([Entry.user t (.openActive (some la) false none)] : List (Entry M)) false := by
   have hproj : proj ([Entry.user t (.openActive (some la) false none)] : List (Entry M)) = [] := rfl
   have hvt := ((validTrace_iff_untimed_and_ackDeadlines _ _ _ _ _ _).mp
-    (validTrace_nil receiveBytes key net a)).1
+    (validTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a)).1
   refine ⟨?_, ?_, tcpEndpointConfig_valid, rfl, by rw [hproj]; exact hvt,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
