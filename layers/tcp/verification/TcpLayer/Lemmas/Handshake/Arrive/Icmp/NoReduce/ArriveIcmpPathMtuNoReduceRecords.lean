@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -533,8 +534,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       change TcpLayerTopFrame.Fld.holds deviceMtu _ _ _ _ row' inc' .receive_mss_ok
       exact hrm.receive_mss_ok
     case device_mss_sync =>
-      change TcpLayerTopFrame.Fld.holds deviceMtu _ _ _ _ row' inc' .device_mss_sync
-      exact hrm.device_mss_sync
+      exact TcpLayerTopFrame.device_mss_sync_frame hrm.device_mss_sync id hsm rfl rfl
     case ecn_setup_syn_ack =>
       change TcpLayerTopFrame.Fld.holds deviceMtu _ _ _ _ row' inc' .ecn_setup_syn_ack
       exact fun hft0 hecn huna => by rw [hinc'_proto]; exact hrm.ecn_setup_syn_ack hft0 hecn huna

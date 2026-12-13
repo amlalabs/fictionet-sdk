@@ -427,10 +427,21 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
               · rw [Nat.min_eq_left hle] at hsync; omega
               · rw [Nat.min_eq_right (by omega)] at hsync
                 by_cases hss : row.state = .SynSent
-                · -- NOT PROVED: native OPEN sets SYN-SENT's send MSS to
-                  -- min(default, device MSS) (user.rs open_active_with_mtu), but no
-                  -- invariant clause states it for a SYN-SENT row.
-                  sorry
+                · -- the send MSS and the Timestamps octets fit the device MSS
+                  -- (`device_mss_sync`; OPEN sets min(default, device MSS))
+                  have cap : row.agreed.send_mss.val +
+                      (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+                      (TcpEffect.deviceMss row.ends.network deviceMtu).val :=
+                    _matched.device_mss_sync four
+                  cases hs : row.agreed.stamps
+                  · have hopt : opt64.val = 0 := by
+                      dsimp only [opt64]; rw [hs]; rfl
+                    simp only [hs] at cap
+                    omega
+                  · have hopt : opt64.val = 12 := by
+                      dsimp only [opt64]; rw [hs]; exact arrive.TIMESTAMPS_LEN_val
+                    simp only [hs] at cap
+                    omega
                 · have cap := (_matched.agreed_sync four hss).1
                   cases hs : row.agreed.stamps
                   · have hopt : opt64.val = 0 := by
