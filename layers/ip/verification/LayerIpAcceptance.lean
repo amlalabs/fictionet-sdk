@@ -1300,7 +1300,8 @@ private theorem fixturePath
       cases reason
       rfl
     subst limit
-    exact (by decide : ¬ FictionetSpec.Ip.Host.RefusedPayloadLimit 1280 40 1280) policy)
+    change (1280 : Nat) = 1280 - 40 at policy
+    omega)
   (pin := 0)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
