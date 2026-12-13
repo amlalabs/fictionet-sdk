@@ -4,7 +4,8 @@ import TcpLayer.Effect.Conn.Constants
 import StackProofs.Effect.Stack.DrainLinkUp
 import StackProofs.Effect.Tx.NeedsLinkDrain
 import StackProofs.Effect.Tx.HasLinkOwed
-import StackProofs.Effect.Ingress.IsCompleteShortEth
+import StackProofs.Effect.Ingress.ShortEthDelivery
+import LinkLayer.Effect.Arrive
 import StackProofs.Effect.Tx.NeedsIpDrain
 import StackProofs.Effect.Stack.IpLayer
 import StackProofs.Lemmas.IpLayerWitness
@@ -17,8 +18,8 @@ witnesses and negative mutants covering every failure mode triaged in
 - Unread `owed_up` busy-poll after DAD completion (`drain_link_up_quiescent_rfc`)
 - Omitted `arp_due` in `needs_link_drain` (`needs_link_drain_complete_rfc`)
 - Ready owed-frame probe (`has_link_owed_iff_ready_rfc`)
-- Pre-fix drop of valid 42B ARP (`short_eth_accepts_complete_arp_rfc`)
-- Blind-pad forgery of 41B truncated ARP (`short_eth_pad_sound_and_runt_rejected_rfc`) -/
+- Short frames reach the link unchanged, which takes a complete 42B ARP (`short_eth_accepts_complete_arp_rfc`)
+- and rejects a 41B truncated ARP (`short_eth_pad_sound_and_runt_rejected_rfc`) -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
@@ -162,13 +163,7 @@ def baseIp : ArrayIp :=
         link_mtu6 := 0#u32
         acquiring4 := .No
         pmtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
-        six :=
-          { addresses := Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
-            len := 0#usize
-            assigned := Std.Array.repeat 8#usize false
-            gateway := 0#u128
-            router := 0#u128
-            changes := 0#u64 }
+        six := fictionet_layer_ip.NO_CONFIGURED6
         address_limits := (4#usize, 4#usize)
         route_limits := (8#usize, 8#usize) }
     reasm :=
@@ -349,12 +344,13 @@ theorem ready_owed_prepares :
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
   (witness := ⟨_, _, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, stackWithOwedUp,
-    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, by decide, by decide, trivial⟩)
+    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, trivial⟩)
   (mutant Stack.drain_link_up := fun _ s upper => ok (s, upper))
   (refutes := fun claim => by
     obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
       claim quietUpper () (fun u => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
-        (by decide) rfl rfl rfl rfl (by decide) (by decide)
+        (by decide) rfl rfl rfl rfl
+        (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]) (by decide)
     simp only [Result.ok.injEq, Prod.mk.injEq] at hok
     obtain ⟨hs, -⟩ := hok
     subst hs
@@ -428,38 +424,66 @@ theorem has_link_owed_rejects_always_true :
   unfold Link.Nd.Host.QueueCapacity at hcap
   simp [baseStack, baseLink] at hcap
 
+/-- The base stack two seconds on, with a link that takes no frame: any
+frame it is offered is over its receive limit, and the offer still moves
+the link's clock to the stack's. -/
+def stackOverLimit : StdStack :=
+  { baseStack with
+    last_now := 2000#u64
+    link := { baseLink with receive_limit := 0#usize } }
+
+/-- A mutant Ethernet entrance that answers without offering the link the
+frame contradicts `deliver_frame_eth_short` at `stackOverLimit`: there the
+offer moves the link's clock from 1000 to 2000. -/
+private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < frame.val.length)
+    (same : (ok (stackOverLimit, ()) : Result (StdStack × Unit)) =
+      Stack.deliver_frame quietUpper stackOverLimit () frame) : False := by
+  have over : Slice.len frame > stackOverLimit.link.receive_limit := by
+    show stackOverLimit.link.receive_limit.val < (Slice.len frame).val
+    have hlen : (Slice.len frame).val = frame.val.length := rfl
+    have zero : stackOverLimit.link.receive_limit.val = 0 := rfl
+    omega
+  have arrive := (LinkEffect.arrive_effect LinkMem stackOverLimit.link stackOverLimit.last_now
+    { bytes := frame } _).mpr
+    (.overLimitEth (Machines.call_time_eq _) rfl (LinkEffect.advance_eq _ _ _) over)
+  have clock : (LinkEffect.advancedNow stackOverLimit.link.now
+      (Machines.callNow stackOverLimit.last_now)).val = 2000 := by
+    rw [LinkEffect.advancedNow_val, Machines.callNow_val]
+    have h1 : stackOverLimit.last_now.val = 2000 := rfl
+    have h2 : stackOverLimit.link.now.val = 1000 := rfl
+    have room : 2000 ≤ U64.max - 1 := by simp [U64.max, U64.numBits]
+    rw [h1, h2]
+    omega
+  have start : stackOverLimit.link.now.val = 1000 := rfl
+  unfold Stack.deliver_frame at same
+  rw [arrive, Std.bind_ok] at same
+  by_cases due : stackOverLimit.link.due < stackOverLimit.link.arp_due <;>
+    simp only [Stack.link_took, quietUpper, StackEffect.sync_link_due_eq, LinkEffect.advancedLink, due, ↓reduceIte,
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked,
+      Std.bind_ok, uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at same <;>
+    · have h := congrArg (fun s : StdStack => s.link.now.val) same.1
+      simp only [start, clock] at h
+      omega
+
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 
 #rfc_acceptance StackDifftest.short_eth_accepts_complete_arp_rfc
-  (witness := ⟨arp42, by decide, by decide, by decide, trivial⟩)
-  (mutant is_complete_short_eth := fun _ => ok false)
+  (witness := ⟨_, _, Unit, quietUpper, baseStack, (), arp42, by decide, by decide, by decide, trivial⟩)
+  (mutant Stack.deliver_frame_eth := fun _ s upper _ => ok (s, upper))
   (refutes := fun claim => by
-    have hiff := claim arp42 (by decide) (by decide) (by decide)
-    have hdec : ∃ pkt, Link.Arp.decode ((arp42.val.drop 14).map Link.ofWire) = .ok pkt ∧
-        0 < pkt.sha.length ∧ 0 < pkt.spa.length :=
-      ⟨arp42Pkt, by decide, by decide, by decide⟩
-    have hfalse := hiff.mpr hdec
-    simp at hfalse)
-  (pin := 431576662287827746)
+    obtain ⟨same, -⟩ := claim quietUpper stackOverLimit () arp42 (by decide) (by decide) (by decide)
+    exact dropping_entrance_refuted arp42 (by decide) same)
+  (pin := 13071873790193894844)
 
-/-! ### 4B. `short_eth_pad_sound_and_runt_rejected_rfc` — Mutant B (blind-pad forgery on 41B ARP) -/
+/-! ### 4B. `short_eth_pad_sound_and_runt_rejected_rfc` — Mutant B (a 41B ARP runt never offered to the link) -/
 
 #rfc_acceptance StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
-  (witness := ⟨arp41, trivial⟩)
-  (mutant is_complete_short_eth := fun frame => ok (decide (Slice.len frame < 60#usize)))
+  (witness := ⟨_, _, Unit, quietUpper, baseStack, (), arp41, trivial⟩)
+  (mutant Stack.deliver_frame_eth := fun _ s upper _ => ok (s, upper))
   (refutes := fun claim => by
-    obtain ⟨-, harp, -⟩ := claim arp41
-    have hiff := harp (by decide) (by decide) (by decide)
-    have htrue : ok (decide (Slice.len arp41 < 60#usize)) = ok true := by
-      have hlen : (Slice.len arp41).val = 41 := by decide
-      have hlt : Slice.len arp41 < 60#usize := by scalar_tac
-      simp [hlt]
-    obtain ⟨pkt, hdec, -, -⟩ := hiff.mp htrue
-    have htrunc : Link.Arp.decode ((arp41.val.drop 14).map Link.ofWire) = .error .truncated := by
-      decide
-    rw [htrunc] at hdec
-    cases hdec)
-  (pin := 12709285645593141704)
+    obtain ⟨same, -⟩ := claim quietUpper stackOverLimit () arp41
+    exact dropping_entrance_refuted arp41 (by decide) (same (by decide)))
+  (pin := 2499450302949319180)
 
 /-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
 def stackWithWantWake : StdStack :=

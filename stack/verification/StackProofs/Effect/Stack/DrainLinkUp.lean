@@ -19,6 +19,7 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Stack.DrainPull
 import IpLayer.Top.Rfc.IpRelCore
+import StackProofs.Lemmas.LinkNotices
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -447,7 +448,8 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
 
 
 /-- `drain_link_up_quiescent_rfc` for an IP the IP relation relates: the
-relation gives IP's bound on its IPv6 addresses. -/
+relation gives IP's bound on its IPv6 addresses. 
+The link's invariant gives the notice limit (`upward_notices_le_of_inv`). -/
 theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
@@ -463,7 +465,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop} {l : List FictionetSpec.Ip.Host.Whole.Ev}
     {h : List IpLayerTop.IpEv}
     (hip : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct s.ip l h)
-    (hnotices : s.link.upward_notices.val ≤ 32) :
+    (hlink : LinkInvOf s.link) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -480,7 +482,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
           s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) :=
   drain_link_up_quiescent_rfc UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
-    (IpLayerTop.IpRelHosts.six_len hip) hnotices
+    (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink)
 end StackDifftest
 
 open Aeneas Aeneas.Std Result ControlFlow Error
