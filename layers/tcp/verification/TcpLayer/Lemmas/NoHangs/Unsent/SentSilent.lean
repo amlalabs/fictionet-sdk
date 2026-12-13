@@ -24,6 +24,22 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
 
+/-- The `owes` a tuple of `sent` carries. -/
+def tupOwes {B E : Type} : SentTup B E → Bool
+  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, owes, _, _, _, _, _, _, _, _, _, _, _, _, _, _) => owes
+
+/-- `tupOwes` reads the `owes` place. -/
+theorem tupOwes_mk {B E : Type} (t : SentTup B E) :
+    tupOwes t = t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
+  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rfl
+
+/-- The row a tuple answers has the tuple's `owes`. -/
+theorem tupToConn_owes {B E : Type} (t : SentTup B E) :
+    (tupToConn t).owes = tupOwes t := by
+  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rfl
+
 /-- The tuple step of `sent` keeps `owes`. -/
 theorem sent_tup_owes {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -51,13 +67,13 @@ theorem sent_tup_owes {B E : Type}
         rw [← ok_inj htup2]
         exact h6s
       · rw [← ok_inj htup2]; rfl
-    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
-    rw [← ok_inj htup]
-    exact h2
+    rw [← ok_inj htup, tupToConn_owes, tupOwes_mk]
+    rw [tupToConn_owes, tupOwes_mk] at h2
+    dsimp only at h2 ⊢
+    rw [h2]
   · rw [← ok_inj htup]; rfl
 
 /-- What one `Conn::sent` of `plan` at `now` does to the parts of the row
