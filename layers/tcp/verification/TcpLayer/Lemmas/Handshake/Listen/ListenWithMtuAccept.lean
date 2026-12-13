@@ -43,7 +43,7 @@ theorem listen_with_mtu_initial_syn_of_accept {B E : Type}
     TcpLayerHas.has_eq _ _
   rw [TcpEffect.listen_with_mtu_eq]
   simp only [hhas, bind_ok, noRst, noAck, noFin, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, syn, Bool.not_false, Bool.and_true, run]
+    ↓reduceIte, syn, run]
   cases h : accepted.settings.offer_timestamps
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     have keep : accepted.incarnation.agreed.send_mss ≠ 0#u64 := nonzero
@@ -73,9 +73,7 @@ theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
   simp only [hhas, bind_ok, read, listen, TcpEffect.device_mss_eq]
   split_ifs <;> try rfl
   all_goals
-    first
-    | (simp only [bind_ok, ok.injEq, decide_eq_false_iff_not]; scalar_tac)
-    | (simp only [bind_ok, ok.injEq, decide_eq_false_iff_not, not_le]
-       first | (rw [tsLen]; exact room) | scalar_tac | omega)
+    simp only [bind_ok, ok.injEq, decide_eq_false_iff_not]
+    scalar_tac
 
 end TcpLayerListenMtu

@@ -85,8 +85,8 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l) :
     ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
-  obtain ⟨ce, input, _, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
-    broadcast, sourceValid, read, finish⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
+  obtain ⟨ce, input, ceRead, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
+    broadcast, sourceValid, read, -⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
   obtain ⟨seg, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -116,6 +116,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
     returnRoute
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss
-    (fun r s' => finish s s' now r (by take_route) (broadcast.trans unicast)) pre
+    (fun r s' taken => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now proto dg
+      addresses network datagram readSyns ceRead taken unicast) pre
 
 end TcpLayerTopHandshakeArriveListenSyn
