@@ -3039,6 +3039,27 @@ impl<M: Memory> Tcp<M> {
                     send.max <= low || row.incarnation.rto_max <= low,
                     "a position above recover was sent before the last timeout"
                 );
+                // Lean `RowPathCong.send_path`: once a path MSS is learned, the
+                // send MSS with its options fits it.
+                let inc = &row.incarnation;
+                let live = !matches!(
+                    inc.state,
+                    State::Closed | State::Listen | State::TimeWait
+                );
+                if live && inc.send_cold.path_mss != FAR {
+                    let options = match inc.agreed.stamps {
+                        Stamps::On => arrive::TIMESTAMPS_LEN,
+                        Stamps::Off => 0,
+                    };
+                    assert!(
+                        inc.agreed.send_mss + options <= inc.send_cold.path_mss,
+                        "send_path: send_mss {} + options {} > path_mss {} in {:?}",
+                        inc.agreed.send_mss,
+                        options,
+                        inc.send_cold.path_mss,
+                        inc.state
+                    );
+                }
             }
             at += 1;
         }
