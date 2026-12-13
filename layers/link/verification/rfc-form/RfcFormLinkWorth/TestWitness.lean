@@ -34,8 +34,6 @@ else 1`, `vars₀.linkMtu := deviceMtu`, `configuredMtuBound := true` and
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 open Machines Link.Eth Link.Nd Link.Nd.Host Link.HostModel
 
 namespace Link

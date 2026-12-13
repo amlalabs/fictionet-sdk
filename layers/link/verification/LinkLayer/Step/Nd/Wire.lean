@@ -27,8 +27,6 @@ open LinkLayerState LinkLayerReceive LinkLayerArp
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerNdWire
 
 /-- `ndwire.writable` for a Neighbor Advertisement guarantees the destination is neither

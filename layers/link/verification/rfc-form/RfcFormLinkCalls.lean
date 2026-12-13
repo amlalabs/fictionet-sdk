@@ -70,8 +70,6 @@ Neighbor Advertisements and proxy service. -/
 
 open Machines Aeneas.Std
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace Link
 namespace Calls
 

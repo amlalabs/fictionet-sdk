@@ -14,8 +14,6 @@ spec is unchanged. -/
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 open Machines Aeneas.Std
 open Link Link.Calls Link.Eth Link.Nd Link.Nd.Host
 

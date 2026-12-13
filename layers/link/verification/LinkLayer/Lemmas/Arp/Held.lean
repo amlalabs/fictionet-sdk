@@ -25,8 +25,6 @@ open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerArp
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer

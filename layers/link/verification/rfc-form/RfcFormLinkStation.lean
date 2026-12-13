@@ -72,8 +72,6 @@ this reading. -/
 
 open Machines Aeneas.Std
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace Link
 namespace Station
 

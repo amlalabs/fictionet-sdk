@@ -10,8 +10,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerDisabledV6Eth
 
 /-- `MeetsRfc.call` for `DisabledV6EthRel`. -/

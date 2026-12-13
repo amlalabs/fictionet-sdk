@@ -379,7 +379,7 @@ theorem lost_unsent_step
     rw [rowShape] at a b c
     exact ⟨a, b, c⟩
   have postMatchA := TcpLayerSizeRefusal.size_row_matches hstepA four' rowBounds1 rowShape exactMss
-    cutMssLe fitsLe window notSynRecv sentOf nextPending nextRoom observedNow establishedTail
+    cutMssLe fitsLe (Nat.le_of_eq (congrArg UScalar.val (mssEq cong1.symm).symm)) window notSynRecv sentOf nextPending nextRoom observedNow establishedTail
     nativeRecord'
   have postMatchB' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ esB) (slotRecordId at_ row')
       row1 next := TcpLayerSizeRefusal.RowMatchesInc.of_hostLog postMatchA hostSame

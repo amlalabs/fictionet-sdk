@@ -16,8 +16,6 @@ deviceMtu` (`link_worth_needs_bound`). -/
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 open Machines Link.Eth Link.Nd Link.Nd.Host Link.HostModel
 
 namespace Link
