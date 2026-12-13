@@ -85,7 +85,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (Fixed mem s₁) where
   arrive := by
     intro s s' now b a ⟨_, _, rel⟩ p e
-    exact arrive_fixed laws rel.toRel.clock_inv.device_mtu_zero e p
+    exact arrive_fixed laws e p
   refused := by
     intro s s' now why _ p e
     have e' := (TcpEffect.Tcp.takes_refused_eq mem s now why).symm.trans e
