@@ -115,7 +115,22 @@ def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List
 def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.Eth.etherTypeIPv4, xIp)]⟩
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
-    ok (.Now ⟨HEADER, (), MIN_FRAME⟩, x) := rfl
+    ok (.Now ⟨HEADER, (), MIN_FRAME⟩, x) := by
+  have broadcast : core.num.U32.from_be_bytes allOnes = core.num.U32.MAX := by decide
+  have cold : Link.cached_link Mem x core.num.U32.MAX x.now = ok none := by
+    unfold Link.cached_link
+    simp [x, NeighbourHint.EMPTY]
+  have slot : Link.destination_slot Mem x toAll.next_hop =
+      ok (some BROADCAST, core.num.Usize.MAX) := by
+    unfold toAll Link.destination_slot
+    simp [lift, broadcast, cold]
+  have ready : LinkEffect.HeaderRun Mem x toAll (.Now LinkEffect.resolvedHeader) :=
+    .v4 (by simp [toAll, LinkEffect.sendMtu, x]) rfl rfl
+      (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl)))
+        (LinkEffect.stale_v4 Mem x allOnes))
+  have decided := LinkEffect.decide_of_run Mem (.now ready rfl slot)
+  rw [LinkEffect.header_prepared_now Mem x toAll HEADER MIN_FRAME BROADCAST core.num.Usize.MAX decided]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
 
 theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
