@@ -101,8 +101,8 @@ use fictionet_core::layer::{
 use fictionet_core::layer::{Places, Rows};
 use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{
-    Datagram, DfMode, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, TooBig, Up, Upward,
-    length,
+    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IpSend,
+    PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -155,13 +155,10 @@ pub(crate) enum Syns {
 )]
 #[must_use]
 pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
-    let link = d.link;
-    let to_broadcast = d.directed_broadcast | !matches!(link, LinkCast::Unicast);
-    let from_invalid = d.source_directed_broadcast | d.source_anycast;
-    if to_broadcast | from_invalid {
-        Syns::Ignored
+    if matches!(d.delivery, DatagramDelivery::Unicast) {
+        source_syns(d.source_class)
     } else {
-        Syns::Taken
+        Syns::Ignored
     }
 }
 
@@ -510,34 +507,33 @@ pub(crate) fn ts_offset(key: &[u8; 32], ends: &Ends) -> u32 {
     ts_offset_hash(key, &local, ends.local_port, &remote, ends.remote_port)
 }
 
-/// The source and destination of a quoted packet, read from its IP
-/// header `original` (RFC 792: the "Internet Header" quoted; RFC 4443 2.4
-/// (c): the invoking packet); `None` when it is too short.
-const fn quoted_ends(original: &[u8]) -> Option<(Address, Address)> {
-    if original.is_empty() {
-        return None;
+#[inline]
+const fn source_syns(source: DatagramSource) -> Syns {
+    match source {
+        DatagramSource::Broadcast | DatagramSource::Anycast => Syns::Ignored,
+        _ => Syns::Taken,
     }
-    if original[0] >> 4 == 6 {
-        if original.len() < 40 {
-            return None;
-        }
-        let mut s = [0u8; 16];
-        let mut d = [0u8; 16];
-        let mut at = 0;
-        while at < 16 {
-            s[at] = original[8 + at];
-            d[at] = original[24 + at];
-            at += 1;
-        }
-        return Some((Address::V6(s), Address::V6(d)));
+}
+
+/// The logical pair used for connection lookup and the segment checksum.
+#[inline]
+const fn transport_network(endpoints: DatagramEndpoints) -> Network {
+    match endpoints {
+        DatagramEndpoints::V4 {
+            source,
+            destination,
+        } => Network::V4 {
+            source,
+            destination,
+        },
+        DatagramEndpoints::V6 {
+            source,
+            destination,
+        } => Network::V6 {
+            source,
+            destination,
+        },
     }
-    if original.len() < 20 {
-        return None;
-    }
-    Some((
-        Address::V4([original[12], original[13], original[14], original[15]]),
-        Address::V4([original[16], original[17], original[18], original[19]]),
-    ))
 }
 
 /// The addresses of an IP header as TCP's pseudo-header reads them; `None`
@@ -945,24 +941,15 @@ impl<M: Memory> Tcp<M> {
         if quoted.len() < 8 {
             return;
         }
-        let orig = e.original_header();
-        let Some((source, destination)) = quoted_ends(orig) else {
-            return;
-        };
-        let Some(network) = network_of(source, destination) else {
-            return;
-        };
-        let v6 = e.ipv6();
+        let network = transport_network(e.quoted_endpoints);
+        let v6 = matches!(e.control_endpoints, DatagramEndpoints::V6 { .. });
         if v6 != matches!(network, Network::V6 { .. }) {
             return;
         }
-        let (quoted_total_len, quoted_ihl_bytes) = if !v6 && orig.len() >= 4 {
-            (
-                (u16::from(orig[2]) << 8) | u16::from(orig[3]),
-                u16::from(orig[0] & 0x0f) * 4,
-            )
-        } else {
+        let (quoted_total_len, quoted_ihl_bytes) = if v6 {
             (0, 0)
+        } else {
+            (e.quoted_ip_len, e.quoted_header_len)
         };
         let ends = Ends {
             network,
@@ -2272,25 +2259,19 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
-    /// IP refused the segment `prepare` chose as larger than the path to its
-    /// destination carries, and the path's MTU is `mtu` (RFC 1191 section
-    /// 6.4 and RFC 8201 section 5.4: TCP uses the PMTU IP holds for the
-    /// destination, however IP learned it; RFC 9293 section 3.7.1: `MMS_S`
-    /// is the path's MTU less the IP header). The row's send MSS is
-    /// recomputed from `mtu`. When that lowers it, the segment is chosen
-    /// again at the new size, as after `Sending::Later`: nothing of it was
-    /// sent, so SND.NXT stays (RFC 9293 section 3.3.1). Otherwise the
-    /// refusal is taken as `unsent_chosen` takes it.
+    /// A carrier refused the selected segment and returned its transport
+    /// capacity in octets including the TCP header. If that lowers the send
+    /// MSS, reselect without advancing SND.NXT. Otherwise treat it as unsent.
     #[cold]
     #[inline(never)]
-    pub(crate) fn too_large_chosen(&mut self, now: u64, mtu: u32) {
+    pub(crate) fn too_large_chosen(&mut self, now: u64, limit: icmp::Limit) {
         #[cfg(test)]
         self.assert_flights();
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
         {
             let before = conn.incarnation.agreed.send_mss;
-            conn.path_mtu(mtu, 0, 0);
+            conn.limit_segment(limit, 0, 0);
             if conn.incarnation.agreed.send_mss < before {
                 self.prepared = Prepared::Nothing;
                 self.step_clock(now);
@@ -3658,21 +3639,6 @@ fn listen_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     Reply::None
 }
 
-/// Whether the IP header of `d` carries the ECN Congestion Experienced
-/// codepoint (`0b11`, RFC 3168 section 5).
-#[inline]
-const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
-    let p = d.packet;
-    if p.len() < 2 {
-        return false;
-    }
-    let tos = match network {
-        Network::V4 { .. } => p[1],
-        Network::V6 { .. } => ((p[0] & 0x0f) << 4) | (p[1] >> 4),
-    };
-    (tos & 3) == 3
-}
-
 /// Builds the `ToIp` request for an owed reset. Marked `#[cold]` (without
 /// `#[inline(never)]`) so LLVM places the reset arm out of line without
 /// introducing a call boundary or `sret` spill in `Layer::prepare`.
@@ -3719,26 +3685,20 @@ impl<M: Memory> Tcp<M> {
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { protocol, d }) => {
-                if !d.has_ipv6_header()
-                    & !d.directed_broadcast
-                    & matches!(d.link, LinkCast::Unicast)
+                if let DatagramEndpoints::V4 {
+                    source,
+                    destination,
+                } = d.endpoints
+                    && matches!(d.delivery, DatagramDelivery::Unicast)
+                    && d.traffic_class & 3 != 3
                 {
-                    let (source, destination) = d.ipv4_endpoints();
                     let network = Network::V4 {
                         source,
                         destination,
                     };
-                    let ok = (destination >> 28 != 14) & (destination != u32::MAX);
-                    if ok && !ce_of(&network, &d) {
-                        let syns = if d.source_directed_broadcast | d.source_anycast {
-                            Syns::Ignored
-                        } else {
-                            Syns::Taken
-                        };
-                        let bytes = d.datagram();
-                        let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
-                        return Arrival::Done;
-                    }
+                    let syns = source_syns(d.source_class);
+                    let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                    return Arrival::Done;
                 }
                 self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
             }
@@ -3762,36 +3722,10 @@ impl<M: Memory> Tcp<M> {
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
-                let network = if d.has_ipv6_header() {
-                    let (source, destination) = d.ipv6_endpoints();
-                    if destination >> 120 == 0xff {
-                        None
-                    } else {
-                        Some(Network::V6 {
-                            source,
-                            destination,
-                        })
-                    }
-                } else {
-                    let (source, destination) = d.ipv4_endpoints();
-                    if (destination >> 28 != 14) & (destination != u32::MAX) {
-                        Some(Network::V4 {
-                            source,
-                            destination,
-                        })
-                    } else {
-                        None
-                    }
-                };
-                if let Some(network) = network
-                    && (!d.directed_broadcast & matches!(d.link, LinkCast::Unicast))
-                {
-                    let syns = if d.source_directed_broadcast | d.source_anycast {
-                        Syns::Ignored
-                    } else {
-                        Syns::Taken
-                    };
-                    let ce = ce_of(&network, &d);
+                if matches!(d.delivery, DatagramDelivery::Unicast) {
+                    let network = transport_network(d.endpoints);
+                    let syns = source_syns(d.source_class);
+                    let ce = d.traffic_class & 3 == 3;
                     let _ = self.take_with_mtu(&network, d.datagram(), syns, ce, now, mtu);
                 } else {
                     let _ = self.step_clock(now);
@@ -3906,14 +3840,13 @@ impl<M: Memory> Layer for Tcp<M> {
         self.write_chosen(now, out);
     }
 
-    /// IP refused the segment: larger than the path carries, it is cut to
-    /// the path's MTU the refusal names ([`Tcp::too_large_chosen`]); any
-    /// other refusal is a segment lost on the way ([`Tcp::unsent_chosen`]).
+    /// A carrier size refusal supplies the segment budget including TCP
+    /// headers. Other refusals count as a segment lost in transit.
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, why: SendRefusal) {
         match why {
-            SendRefusal::TooLarge(mtu) => self.too_large_chosen(now, mtu),
+            SendRefusal::TooLarge(limit) => self.too_large_chosen(now, icmp::Limit::Segment(limit)),
             SendRefusal::Arguments | SendRefusal::NoRoute | SendRefusal::LocalNetwork => {
                 self.unsent_chosen(now);
             }

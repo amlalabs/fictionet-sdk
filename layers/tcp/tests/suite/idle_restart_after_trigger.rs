@@ -9,7 +9,6 @@
 
 use crate::common::FireTimers;
 use crate::common::Opens;
-use fictionet_interface_datagrams::{Errored, Specific};
 
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery,
@@ -279,16 +278,7 @@ fn idle_restart_right_after_a_discarded_source_quench() {
 
     let before = l.a.rows[0].incarnation.congestion;
     let packet = quench_bytes(wire(l.una()));
-    l.a.report(Errored {
-        packet: &packet[..],
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    l.a.report(crate::common::quoted_error(&packet[..], 0, 28, 36, 6));
     let kept = l.a.rows[0].incarnation.congestion;
     assert_eq!(
         (kept.cwnd, kept.ssthresh),

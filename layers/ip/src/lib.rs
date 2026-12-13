@@ -1506,13 +1506,7 @@ impl<M: Memory> Host<M> {
         };
         let most = self.payload_max6(destination);
         if hop.is_some() && send.payload > most {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the IPv6 header is 40 octets"
-            )]
-            return Err(Sending::Never(SendRefusal::TooLarge(
-                most + v6::HEADER as u32,
-            )));
+            return Err(Sending::Never(SendRefusal::TooLarge(most)));
         }
         Ok(hop)
     }
@@ -1737,11 +1731,7 @@ const fn header_to(
         return Sending::Never(SendRefusal::NoRoute);
     };
     if send.payload > most {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "an IP header is 20 or 40 octets"
-        )]
-        return Sending::Never(SendRefusal::TooLarge(most + len as u32));
+        return Sending::Never(SendRefusal::TooLarge(most));
     }
     Sending::Now(Header {
         len,

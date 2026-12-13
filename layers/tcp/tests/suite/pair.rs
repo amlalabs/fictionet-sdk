@@ -963,6 +963,10 @@ fn syns_follow_ip_facts() {
     let mut header = [0u8; 20];
     header[0] = 0x45;
     let datagram = |packet| Datagram {
+        endpoints: crate::common::endpoints(&header),
+        traffic_class: 0,
+        delivery: fictionet_interface_datagrams::DatagramDelivery::Unicast,
+        source_class: fictionet_interface_datagrams::DatagramSource::Unspecified,
         packet,
         start: 20,
         end: 20,
@@ -978,15 +982,19 @@ fn syns_follow_ip_facts() {
     assert_eq!(syns_of(&d), Syns::Taken);
     let mut bcast = datagram(&header[..]);
     bcast.directed_broadcast = true;
+    bcast.delivery = bcast.endpoints.delivery(bcast.link, true);
     assert_eq!(syns_of(&bcast), Syns::Ignored);
     let mut frame = datagram(&header[..]);
     frame.link = LinkCast::Broadcast;
+    frame.delivery = frame.endpoints.delivery(frame.link, false);
     assert_eq!(syns_of(&frame), Syns::Ignored);
     let mut source = datagram(&header[..]);
     source.source_directed_broadcast = true;
+    source.source_class = source.endpoints.source_class(true, false);
     assert_eq!(syns_of(&source), Syns::Ignored);
     let mut anycast = datagram(&header[..]);
     anycast.source_anycast = true;
+    anycast.source_class = anycast.endpoints.source_class(false, true);
     assert_eq!(syns_of(&anycast), Syns::Ignored);
     let unicast = Network::V4 {
         source: A,
@@ -1077,7 +1085,12 @@ fn a_tcp_datagram_to_a_group_has_no_reply() {
             20,
             &mut bytes[start..end]
         ));
+        let endpoints = crate::common::endpoints(&bytes);
         let datagram = Datagram {
+            endpoints,
+            traffic_class: 0,
+            delivery: endpoints.delivery(link, directed_broadcast),
+            source_class: endpoints.source_class(false, false),
             packet: &bytes[..end],
             start: start as u32,
             end: end as u32,

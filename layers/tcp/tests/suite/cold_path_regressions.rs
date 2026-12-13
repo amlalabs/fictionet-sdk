@@ -1015,8 +1015,6 @@ fn reg_congestion_u64_max_no_overflow() {
 /// whose ICMP bytes are shorter than 2 octets.
 #[test]
 fn reg_icmp_report_guards() {
-    use fictionet_interface_datagrams::{Errored, Specific};
-
     let mut a = make_host(1, RESETS, 31);
     let mut b = make_host(1, RESETS, 32);
     establish_pair(&mut a, &mut b, 0, 20000, 80, 100);
@@ -1063,16 +1061,7 @@ fn reg_icmp_report_guards() {
 
     // 1. Wrong protocol (UDP = 17): MUST be ignored.
     let (p1, s1, u1, e1) = make_pkt(false);
-    a.report(Errored {
-        packet: &p1[..],
-        start: s1,
-        upper: u1,
-        end: e1,
-        protocol: 17,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&p1[..], s1, u1, e1, 17));
     assert!(
         !a.reports_owed && !a.rows[0].reports.pending,
         "non-TCP ICMP (protocol=17) recorded a report on a TCP connection"
@@ -1080,32 +1069,14 @@ fn reg_icmp_report_guards() {
 
     // 2. Outer IPv6 with quoted IPv4 header: MUST be ignored.
     let (p2, s2, u2, e2) = make_pkt(true);
-    a.report(Errored {
-        packet: &p2[..],
-        start: s2,
-        upper: u2,
-        end: e2,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&p2[..], s2, u2, e2, 6));
     assert!(
         !a.reports_owed && !a.rows[0].reports.pending,
         "outer-IPv6 / quoted-IPv4 ICMP recorded a report on an IPv4 TCP connection"
     );
 
     // 3. Valid TCP IPv4 ICMP error: MUST be accepted and mark report pending.
-    a.report(Errored {
-        packet: &p1[..],
-        start: s1,
-        upper: u1,
-        end: e1,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&p1[..], s1, u1, e1, 6));
     assert!(
         a.reports_owed && a.rows[0].reports.pending,
         "valid TCP IPv4 ICMP error did not record a pending report"
@@ -4350,8 +4321,6 @@ fn reg_handshake_windows_and_edge() {
 
 #[test]
 fn hard_icmp_after_time_wait_handoff_returns_the_recipient_to_listen() {
-    use fictionet_interface_datagrams::{Errored, Specific};
-
     let mut a = make_host(2, RESETS, 195);
     let mut b = make_host(1, RESETS, 196);
     establish_pair(&mut a, &mut b, 0, 19028, 80, 100);
@@ -4388,16 +4357,7 @@ fn hard_icmp_after_time_wait_handoff_returns_the_recipient_to_listen() {
     packet.extend_from_slice(&19028u16.to_be_bytes());
     packet.extend_from_slice(&80u16.to_be_bytes());
     packet.extend_from_slice(&syn_ack_seq.to_be_bytes());
-    a.report(Errored {
-        packet: &packet,
-        start: 20,
-        upper: 48,
-        end: 56,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&packet, 20, 48, 56, 6));
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(a.rows[1].incarnation.state, State::Listen);
     assert!(!a.rows[1].reopen.from_tw);

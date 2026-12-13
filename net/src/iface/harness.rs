@@ -16,7 +16,9 @@ use std::vec::Vec;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Takes};
-use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{
+    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, LinkCast, Specific, Up, Upward,
+};
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{TcpReport, TcpRowReport};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, Summary, Timestamps};
@@ -252,6 +254,13 @@ impl TestSocket {
         packet.extend_from_slice(&repr.encode(&inbound()));
         let d = Datagram {
             packet: &packet[..],
+            endpoints: DatagramEndpoints::V4 {
+                source: REMOTE_ADDR.to_bits(),
+                destination: LOCAL_ADDR.to_bits(),
+            },
+            traffic_class: 0,
+            delivery: DatagramDelivery::Unicast,
+            source_class: DatagramSource::Unicast,
             start: 20,
             end: u32::try_from(packet.len()).unwrap_or(u32::MAX),
             specific: Specific::Destination,
@@ -377,6 +386,13 @@ impl TestSocket {
         packet.extend_from_slice(&repr.encode(&to_us));
         let d = Datagram {
             packet: &packet[..],
+            endpoints: DatagramEndpoints::V4 {
+                source: source.to_bits(),
+                destination: destination.to_bits(),
+            },
+            traffic_class: 0,
+            delivery: DatagramDelivery::Unicast,
+            source_class: DatagramSource::Unicast,
             start: 20,
             end: u32::try_from(packet.len()).unwrap_or(u32::MAX),
             specific: Specific::Destination,

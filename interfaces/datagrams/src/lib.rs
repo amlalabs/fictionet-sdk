@@ -14,8 +14,8 @@
 //! Each type is one of the shared records in
 //! `rfc/addresses/StackBoundary.lean`, field for field, the
 //! records `rfc/ip`, `rfc/udp` and `rfc/tcp` state their rules over. Octets
-//! are a buffer `B`. An address is core's [`Address`], which carries its
-//! family, so a record's `ipv6` flag is the family of its addresses.
+//! are a buffer `B`. A carrier supplies the logical address family,
+//! delivery and source classes, and the bounds of the transport bytes.
 //!
 //! A fact a record carries is true because the machine that fills it in is
 //! proved against its RFC spec; the type alone holds no rule.
@@ -24,19 +24,16 @@ pub use fictionet_core::Address;
 use fictionet_core::Routed;
 pub use fictionet_interface_packets::LinkCast;
 
-/// A datagram IP hands a transport, `StackBoundary.Received`.
+/// A datagram a carrier hands to a transport, `StackBoundary.Received`.
 ///
 /// It is the one item that crosses between IP and TCP, UDP and ICMP, up as
 /// RECV and back down with a Port Unreachable verdict
-/// ([`Request::PortUnreachable`]): the packet the datagram came in, where its parts lie, and IP's
-/// facts about it. The packet holds the IP header with its options or
-/// extension headers (`..start`), then the transport's datagram
-/// (`start..end`). Each field of the RECV record that the header holds is
-/// read there, in place: the source and destination, the TOS and the
-/// options (RFC 1122 3.4: `RECV(BufPTR, prot => result, src, dst, SpecDest,
-/// TOS, len, opt)`). The rest are IP's facts, which the header does not
-/// hold. A fact is true because IP, which fills it in, is proved against
-/// its RFC spec; the type alone holds no rule.
+/// ([`Request::PortUnreachable`]). The carrier supplies logical addresses
+/// and traffic class. IP lends the original packet, including its header
+/// and options for an error reply. Other carriers can lend the transport's
+/// octets directly. The transport data always lies at `start..end`.
+/// The carrier classifies delivery and source together with the logical
+/// endpoints. Transports use these classifications when admitting traffic.
 #[derive(Copy, Debug)]
 #[repr(C)]
 #[allow(
@@ -44,9 +41,17 @@ pub use fictionet_interface_packets::LinkCast;
     reason = "Field for field with StackBoundary.Received: independent verdicts of IP."
 )]
 pub struct Datagram<P> {
-    /// The packet: the IP header, then the transport's datagram.
+    /// Caller-owned octets. A carrier can include framing it needs for a reply.
     pub packet: P,
-    /// Where the IP headers end: the first octet of `bytes`.
+    /// The carrier's logical source and destination for the transport checksum.
+    pub endpoints: DatagramEndpoints,
+    /// The traffic class, including the low two ECN bits.
+    pub traffic_class: u8,
+    /// How the carrier delivered the datagram.
+    pub delivery: DatagramDelivery,
+    /// How the carrier classified its logical source.
+    pub source_class: DatagramSource,
+    /// The first octet of the transport datagram.
     pub start: u32,
     /// Where the transport's datagram ends.
     pub end: u32,
@@ -74,6 +79,108 @@ pub struct Datagram<P> {
     /// message originator to be an IPv6 anycast address" (RFC 4443 2.4
     /// (e.6)).
     pub source_anycast: bool,
+}
+
+/// Addressing class of a carrier delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramDelivery {
+    /// Delivery to one endpoint.
+    Unicast,
+    /// Delivery to a broadcast group.
+    Broadcast,
+    /// Delivery to a multicast group.
+    Multicast,
+}
+
+/// Addressing class of a carrier source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramSource {
+    /// An individual endpoint.
+    Unicast,
+    /// No assigned source, including the IPv4 current-network range.
+    Unspecified,
+    /// A broadcast address.
+    Broadcast,
+    /// A multicast address.
+    Multicast,
+    /// A known anycast address.
+    Anycast,
+}
+
+/// Logical endpoints of one transport datagram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramEndpoints {
+    /// IPv4 transport identities.
+    V4 {
+        /// Source address.
+        source: u32,
+        /// Destination address.
+        destination: u32,
+    },
+    /// IPv6 transport identities.
+    V6 {
+        /// Source address.
+        source: u128,
+        /// Destination address.
+        destination: u128,
+    },
+}
+
+impl DatagramEndpoints {
+    /// The IP delivery class given its destination and incoming link cast.
+    #[must_use]
+    pub const fn delivery(self, link: LinkCast, directed_broadcast: bool) -> DatagramDelivery {
+        match link {
+            LinkCast::Broadcast => DatagramDelivery::Broadcast,
+            LinkCast::Multicast => DatagramDelivery::Multicast,
+            LinkCast::Unicast => match self {
+                Self::V4 { destination, .. } if directed_broadcast || destination == u32::MAX => {
+                    DatagramDelivery::Broadcast
+                }
+                Self::V4 { destination, .. } if destination >> 28 == 14 => {
+                    DatagramDelivery::Multicast
+                }
+                Self::V6 { destination, .. } if destination >> 120 == 255 => {
+                    DatagramDelivery::Multicast
+                }
+                _ => DatagramDelivery::Unicast,
+            },
+        }
+    }
+
+    /// The IP source class with its locally known address facts.
+    #[must_use]
+    pub const fn source_class(self, directed_broadcast: bool, anycast: bool) -> DatagramSource {
+        if directed_broadcast {
+            return DatagramSource::Broadcast;
+        }
+        if anycast {
+            return DatagramSource::Anycast;
+        }
+        match self {
+            Self::V4 { source, .. } if source == u32::MAX => DatagramSource::Broadcast,
+            Self::V4 { source, .. } if source >> 28 == 14 => DatagramSource::Multicast,
+            Self::V4 { source, .. } if source >> 24 == 0 => DatagramSource::Unspecified,
+            Self::V6 { source, .. } if source >> 120 == 255 => DatagramSource::Multicast,
+            Self::V6 { source: 0, .. } => DatagramSource::Unspecified,
+            _ => DatagramSource::Unicast,
+        }
+    }
+
+    /// The logical source and destination addresses.
+    #[must_use]
+    pub const fn addresses(self) -> (Address, Address) {
+        match self {
+            Self::V4 {
+                source,
+                destination,
+            } => (Address::v4(source), Address::v4(destination)),
+            Self::V6 {
+                source,
+                destination,
+            } => (Address::v6(source), Address::v6(destination)),
+        }
+    }
 }
 
 /// The specific destination IP hands up with a datagram
@@ -138,47 +245,30 @@ fn within(p: &[u8], start: usize, end: usize) -> &[u8] {
 }
 
 impl<P: AsRef<[u8]>> Datagram<P> {
-    /// Whether it came in an IPv6 packet (RFC 8200 3: version 6), else
-    /// IPv4: the family of its addresses.
-    pub fn ipv6(&self) -> bool {
-        octet(self.packet.as_ref(), 0) >> 4 == 6
+    /// Whether the datagram's logical addresses use IPv6.
+    pub const fn ipv6(&self) -> bool {
+        matches!(self.endpoints, DatagramEndpoints::V6 { .. })
     }
 
     /// `source`: src, the source in the IP header (RFC 791 3.1, RFC 8200
     /// 3).
-    pub fn source(&self) -> Address {
-        let p = self.packet.as_ref();
-        if self.ipv6() {
-            Address::V6(sixteen(p, 8))
-        } else {
-            Address::V4(four(p, 12))
-        }
+    pub const fn source(&self) -> Address {
+        self.endpoints.addresses().0
     }
 
     /// `destination`: dst. "The result parameter dst contains the
     /// datagram's destination address" (RFC 1122 3.4).
-    pub fn destination(&self) -> Address {
-        let p = self.packet.as_ref();
-        if self.ipv6() {
-            Address::V6(sixteen(p, 24))
-        } else {
-            Address::V4(four(p, 16))
-        }
+    pub const fn destination(&self) -> Address {
+        self.endpoints.addresses().1
     }
 
-    /// `source` and `destination`, read once: the addresses of the IP
-    /// header.
-    pub fn ends(&self) -> (Address, Address) {
-        let p = self.packet.as_ref();
-        if octet(p, 0) >> 4 == 6 {
-            (Address::V6(sixteen(p, 8)), Address::V6(sixteen(p, 24)))
-        } else {
-            (Address::V4(four(p, 12)), Address::V4(four(p, 16)))
-        }
+    /// The logical source and destination addresses.
+    pub const fn ends(&self) -> (Address, Address) {
+        self.endpoints.addresses()
     }
 
     /// `specificDestination`: `SpecDest` (RFC 1122 3.4).
-    pub fn specific_destination(&self) -> Option<Address> {
+    pub const fn specific_destination(&self) -> Option<Address> {
         match self.specific {
             Specific::Destination => Some(self.destination()),
             Specific::Own4(a) => Some(Address::V4(a)),
@@ -188,13 +278,8 @@ impl<P: AsRef<[u8]>> Datagram<P> {
 
     /// `tos`: the received TOS, or the IPv6 Traffic Class (RFC 1122
     /// 3.2.1.6, RFC 8200 7).
-    pub fn tos(&self) -> u8 {
-        let p = self.packet.as_ref();
-        if self.ipv6() {
-            ((octet(p, 0) & 15) << 4) | (octet(p, 1) >> 4)
-        } else {
-            octet(p, 1)
-        }
+    pub const fn tos(&self) -> u8 {
+        self.traffic_class
     }
 
     /// `bytes`: the transport's datagram, the IP payload after any IPv6
@@ -226,7 +311,7 @@ impl<P: AsRef<[u8]>> Datagram<P> {
     /// its addresses, a broadcast address, or a multicast group it joined;
     /// RFC 4291 2.7), so it is one whose destination is neither a group nor
     /// a directed broadcast.
-    pub fn to_host(&self) -> bool {
+    pub const fn to_host(&self) -> bool {
         self.to_host_at(&self.destination())
     }
 
@@ -237,40 +322,40 @@ impl<P: AsRef<[u8]>> Datagram<P> {
 }
 
 impl<'a> Datagram<&'a [u8]> {
-    /// Whether the packet header uses IPv6.
+    /// Whether the logical endpoints use IPv6.
     #[must_use]
     pub const fn has_ipv6_header(self) -> bool {
-        octet(self.packet, 0) >> 4 == 6
+        matches!(self.endpoints, DatagramEndpoints::V6 { .. })
     }
 
-    /// The IPv4 source and destination in network byte order.
+    /// Its logical IPv4 endpoints when the transport selected IPv4.
     #[must_use]
     pub const fn ipv4_endpoints(self) -> (u32, u32) {
-        (
-            u32::from_be_bytes(four(self.packet, 12)),
-            u32::from_be_bytes(four(self.packet, 16)),
-        )
+        match self.endpoints {
+            DatagramEndpoints::V4 {
+                source,
+                destination,
+            } => (source, destination),
+            DatagramEndpoints::V6 { .. } => (0, 0),
+        }
     }
 
-    /// The IPv6 source and destination in network byte order.
+    /// Its logical IPv6 endpoints when the transport selected IPv6.
     #[must_use]
     pub const fn ipv6_endpoints(self) -> (u128, u128) {
-        (
-            u128::from_be_bytes(sixteen(self.packet, 8)),
-            u128::from_be_bytes(sixteen(self.packet, 24)),
-        )
+        match self.endpoints {
+            DatagramEndpoints::V6 {
+                source,
+                destination,
+            } => (source, destination),
+            DatagramEndpoints::V4 { .. } => (0, 0),
+        }
     }
 
-    /// `source` and `destination`, read once in the packet: the addresses
-    /// of the IP header.
+    /// The logical source and destination addresses.
     #[must_use]
     pub const fn addresses(self) -> (Address, Address) {
-        let p = self.packet;
-        if self.has_ipv6_header() {
-            (Address::V6(sixteen(p, 8)), Address::V6(sixteen(p, 24)))
-        } else {
-            (Address::V4(four(p, 12)), Address::V4(four(p, 16)))
-        }
+        self.endpoints.addresses()
     }
 
     /// `bytes`: the transport's datagram, read in place in the packet, for
@@ -278,6 +363,21 @@ impl<'a> Datagram<&'a [u8]> {
     #[must_use]
     pub fn datagram(self) -> &'a [u8] {
         within(self.packet, self.start as usize, self.end as usize)
+    }
+
+    /// The carrier's IP options with the lifetime of the borrowed packet.
+    #[must_use]
+    pub fn datagram_options(self) -> &'a [u8] {
+        let fixed = if self.has_ipv6_header() { 40 } else { 20 };
+        let start = self.start as usize;
+        let end = self.end as usize;
+        if (fixed > start) | (start > end) | (end > self.packet.len()) {
+            return &self.packet[..0];
+        }
+        if end - fixed > u16::MAX as usize {
+            return &self.packet[..0];
+        }
+        &self.packet[fixed..start]
     }
 }
 
@@ -521,10 +621,9 @@ pub enum SendRefusal {
     Arguments,
     /// `noRoute`: its destination has no first hop.
     NoRoute,
-    /// `tooLarge`: the datagram is larger than IP may send whole and IP may
-    /// not fragment it; the most the path takes, IP header included (its
-    /// MTU: RFC 1191 section 6.4 and RFC 8201 section 5.4, a transport
-    /// sizes what it sends by the PMTU IP holds).
+    /// `tooLarge`: the most octets the called layer accepts for this unit.
+    /// A transport request counts its transport header and payload. A link
+    /// request counts its network packet, including the network header.
     TooLarge(u32),
     /// `localNetwork`: the host could not hand the datagram to the link, a
     /// "local network error" (RFC 791 3.3: "Error = error in arguments or
@@ -731,17 +830,24 @@ impl Leading {
 /// (`..start`), then the ICMP message (`start..end`): its eight octets of
 /// type, code, checksum and the four type-specific octets, then the quote,
 /// the invoking packet's IP header (`start + 8..upper`) and the octets of
-/// its datagram after that header (`upper..end`). A message IP made itself
-/// about a datagram it could not send has no IP header (`start` is zero):
-/// it is from and to the quoted source. Each field of the
-/// `TransportError` record the packet holds is read there, in place; the
-/// rest are IP's facts. A fact is true because IP, which fills it in, is
-/// proved against its RFC spec; the type alone holds no rule.
+/// its datagram after that header (`upper..end`). The carrier supplies the
+/// parsed control facts and logical endpoints. The transport can match the
+/// borrowed quote using those fields and the bytes of the quoted segment.
 #[derive(Copy, Debug)]
 #[repr(C)]
 pub struct Errored<P> {
     /// The packet: the IP header, then the ICMP message.
     pub packet: P,
+    /// Logical endpoints carrying the error.
+    pub control_endpoints: DatagramEndpoints,
+    /// Logical endpoints of the quoted send.
+    pub quoted_endpoints: DatagramEndpoints,
+    /// The IPv4 total length in the quote, zero for IPv6.
+    pub quoted_ip_len: u16,
+    /// The quoted network header length, including options or extensions.
+    pub quoted_header_len: u16,
+    /// The validated ICMP message fields.
+    pub icmp: IcmpMessage,
     /// Where the IP headers end: the first octet of the ICMP message.
     pub start: u32,
     /// Where the quoted packet's IP header ends.
@@ -762,45 +868,22 @@ pub struct Errored<P> {
 }
 
 impl<'a> Errored<&'a [u8]> {
-    /// Where the address fields of the ICMP message's IP header, or for a
-    /// message IP made itself the quote's, start: the packet's first octet
-    /// or the quote's.
-    const fn header_at(self) -> usize {
-        if self.start == 0 { 8 } else { 0 }
-    }
-
-    /// Whether the ICMP message came in an IPv6 packet, else IPv4.
+    /// Whether the carrier reported an `ICMPv6` message.
     #[must_use]
     pub const fn ipv6(self) -> bool {
-        octet(self.packet, self.header_at()) >> 4 == 6
+        matches!(self.control_endpoints, DatagramEndpoints::V6 { .. })
     }
 
-    /// `control.source`: the ICMP message's source; for a message IP made
-    /// itself, the quoted source.
+    /// The logical source of the error.
     #[must_use]
     pub const fn source(self) -> Address {
-        let p = self.packet;
-        let at = self.header_at();
-        if self.ipv6() {
-            Address::V6(sixteen(p, at + 8))
-        } else {
-            Address::V4(four(p, at + 12))
-        }
+        self.control_endpoints.addresses().0
     }
 
-    /// `control.destination`: the ICMP message's destination; for a
-    /// message IP made itself, the quoted source.
+    /// The logical destination of the error.
     #[must_use]
     pub const fn destination(self) -> Address {
-        if self.start == 0 {
-            return self.source();
-        }
-        let p = self.packet;
-        if self.ipv6() {
-            Address::V6(sixteen(p, 24))
-        } else {
-            Address::V4(four(p, 16))
-        }
+        self.control_endpoints.addresses().1
     }
 
     /// `control.specDest`: the specific destination, none when the arrival
@@ -846,26 +929,42 @@ impl<'a> Errored<&'a [u8]> {
     /// What it reports of the quoted packet's path, when it is a
     /// Fragmentation Needed or Packet Too Big ([`too_big_of`]).
     #[must_use]
-    pub fn too_big(self) -> Option<TooBig> {
-        too_big_of(self.message(), self.ipv6(), self.original_header())
+    pub const fn too_big(self) -> Option<TooBig> {
+        let ipv6 = self.ipv6();
+        if !self.icmp.too_big(ipv6) {
+            return None;
+        }
+        let rest = self.icmp.rest;
+        let (mtu, quoted) = if ipv6 {
+            (u32::from_be_bytes(rest), (0, 0))
+        } else {
+            (
+                u16::from_be_bytes([rest[2], rest[3]]) as u32,
+                (self.quoted_ip_len, self.quoted_header_len),
+            )
+        };
+        Some(TooBig {
+            destination: self.quoted_endpoints.addresses().1,
+            mtu,
+            quoted,
+        })
     }
 
-    /// `message`: the ICMP message's type, code and four type-specific
-    /// octets (RFC 792; RFC 4443 2.1).
+    /// The reported transport-octet limit, when the error contains an MTU.
+    #[must_use]
+    pub const fn transport_limit(self) -> Option<u32> {
+        match self.too_big() {
+            Some(report) if report.mtu != 0 => {
+                Some(report.mtu.saturating_sub(self.quoted_header_len as u32))
+            }
+            _ => None,
+        }
+    }
+
+    /// The ICMP type, code and type-specific octets.
     #[must_use]
     pub const fn message(self) -> IcmpMessage {
-        let p = self.packet;
-        let at = self.start as usize;
-        IcmpMessage {
-            kind: octet(p, at),
-            code: octet(p, at.saturating_add(1)),
-            rest: [
-                octet(p, at.saturating_add(4)),
-                octet(p, at.saturating_add(5)),
-                octet(p, at.saturating_add(6)),
-                octet(p, at.saturating_add(7)),
-            ],
-        }
+        self.icmp
     }
 }
 
@@ -929,6 +1028,21 @@ pub const fn too_big_of(message: IcmpMessage, ipv6: bool, original: &[u8]) -> Op
 }
 
 impl IcmpMessage {
+    /// Reads the type, code and type-specific fields at a carrier's ICMP offset.
+    #[must_use]
+    pub const fn read_fields(packet: &[u8], at: usize) -> Self {
+        Self {
+            kind: octet(packet, at),
+            code: octet(packet, at.saturating_add(1)),
+            rest: [
+                octet(packet, at.saturating_add(4)),
+                octet(packet, at.saturating_add(5)),
+                octet(packet, at.saturating_add(6)),
+                octet(packet, at.saturating_add(7)),
+            ],
+        }
+    }
+
     /// Whether it says a packet was too big for its path: Fragmentation
     /// Needed (ICMP type 3, code 4; RFC 1191 section 4) or, an `ICMPv6`
     /// message when `ipv6`, Packet Too Big (type 2; RFC 4443 section 3.2).

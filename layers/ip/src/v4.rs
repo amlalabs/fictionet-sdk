@@ -3,7 +3,10 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{Datagram, Errored, Specific, TooBig, Up, Upward};
+use fictionet_interface_datagrams::{
+    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, Errored, IcmpMessage, Specific,
+    TooBig, Up, Upward,
+};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
@@ -370,8 +373,29 @@ fn datagram<'a, M: Memory>(
 ) -> Datagram<&'a [u8]> {
     let ours = matches!(cast, Cast4::Ours);
     let directed = matches!(cast, Cast4::Broadcast) & (h.destination != u32::MAX);
+    let endpoints = DatagramEndpoints::V4 {
+        source: h.source,
+        destination: h.destination,
+    };
     Datagram {
         packet,
+        endpoints,
+        traffic_class: h.tos,
+        delivery: match link {
+            LinkCast::Broadcast => DatagramDelivery::Broadcast,
+            LinkCast::Multicast => DatagramDelivery::Multicast,
+            LinkCast::Unicast => match cast {
+                Cast4::Broadcast => DatagramDelivery::Broadcast,
+                Cast4::Multicast => DatagramDelivery::Multicast,
+                Cast4::Ours | Cast4::Acquiring | Cast4::Not => DatagramDelivery::Unicast,
+            },
+        },
+        // Admission has already refused broadcast and multicast sources.
+        source_class: if h.source >> 24 == 0 {
+            DatagramSource::Unspecified
+        } else {
+            DatagramSource::Unicast
+        },
         start: h.header_len as u32,
         end: h.total_len as u32,
         specific: if matches!(cast, Cast4::Acquiring) {
@@ -660,6 +684,17 @@ fn quoted<'a, M: Memory>(
         protocol,
         e: Errored {
             packet: &d[..h.total_len],
+            control_endpoints: DatagramEndpoints::V4 {
+                source: h.source,
+                destination: h.destination,
+            },
+            quoted_endpoints: DatagramEndpoints::V4 {
+                source: u32::from_be_bytes([quote[12], quote[13], quote[14], quote[15]]),
+                destination: u32::from_be_bytes([quote[16], quote[17], quote[18], quote[19]]),
+            },
+            quoted_ip_len: u16::from_be_bytes([quote[2], quote[3]]),
+            quoted_header_len: raw_header as u16,
+            icmp: IcmpMessage::read_fields(d, h.header_len),
             start: h.header_len as u32,
             upper: (h.header_len + 8 + header) as u32,
             end: h.total_len as u32,

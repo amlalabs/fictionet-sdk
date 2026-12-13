@@ -10,7 +10,7 @@
 
 use crate::common::FireTimers;
 use crate::common::Opens;
-use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
+use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Effect, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     layout, runs_for,
@@ -206,16 +206,7 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
 
     for seq in [syn_ack_seq.wrapping_add(1), syn_ack_seq] {
         let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, seq);
-        b.report(Errored {
-            packet: &icmp_bytes,
-            start: 0,
-            upper: 28,
-            end: 36,
-            protocol: 6,
-            hop_limit: 64,
-            fragment_header: false,
-            specific: Specific::Destination,
-        });
+        b.report(crate::common::quoted_error(&icmp_bytes, 0, 28, 36, 6));
         if seq != syn_ack_seq {
             assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
             assert!(!b.rows[0].reports.icmp.active);
@@ -246,16 +237,7 @@ fn hard_error_in_passive_syn_received_reports_queued_send() {
     let syn_ack_seq = seq_of(&out[..n]);
     assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 300]), Ok(300));
     let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
-    b.report(Errored {
-        packet: &icmp_bytes,
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    b.report(crate::common::quoted_error(&icmp_bytes, 0, 28, 36, 6));
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(b.rows[0].send_buffer.len, 0);
     let mut abandoned = None;
@@ -289,16 +271,7 @@ fn hard_error_after_close_in_passive_syn_received_closes() {
     assert_eq!(crate::common::row_send(&mut b, 0, &[5u8; 100]), Ok(100));
     assert_eq!(b.rows[0].close(), Ok(()));
     let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
-    b.report(Errored {
-        packet: &icmp_bytes,
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    b.report(crate::common::quoted_error(&icmp_bytes, 0, 28, 36, 6));
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
     assert_eq!(b.rows[0].send_buffer.len, 0);
     assert!(b.rows[0].reports.icmp.active);
@@ -327,16 +300,7 @@ fn hard_error_in_active_syn_received_closes_and_reports() {
     let (n, _) = crate::common::pull(&mut a, &mut out, 2).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], A4, B4, 44, 10000, 80, syn_ack_seq);
-    a.report(Errored {
-        packet: &icmp_bytes,
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&icmp_bytes, 0, 28, 36, 6));
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert!(a.reports_owed);
     assert!(a.rows[0].reports.icmp.active);
@@ -411,16 +375,7 @@ fn old_router_burst_steps_down_one_plateau() {
         assert!(seqs.len() >= 3, "three full segments in flight: {seqs:?}");
         for seq in &seqs {
             let icmp_bytes = make_v4_icmp_bytes(3, 4, [0; 4], A4, B4, 1520, 10000, 80, *seq);
-            let errored = Errored {
-                packet: &icmp_bytes[..],
-                start: 0,
-                upper: 28,
-                end: 36,
-                protocol: 6,
-                hop_limit: 64,
-                fragment_header: false,
-                specific: Specific::Destination,
-            };
+            let errored = crate::common::quoted_error(&icmp_bytes[..], 0, 28, 36, 6);
             a.report(errored);
         }
         assert_eq!(
@@ -448,16 +403,7 @@ fn old_router_burst_steps_down_one_plateau() {
         assert!(seqs.len() >= 3, "three full segments in flight: {seqs:?}");
         for seq in &seqs {
             let icmp_bytes = make_v4_icmp_bytes(3, 4, [0; 4], A4, B4, 1500, 10000, 80, *seq);
-            let errored = Errored {
-                packet: &icmp_bytes[..],
-                start: 0,
-                upper: 28,
-                end: 36,
-                protocol: 6,
-                hop_limit: 64,
-                fragment_header: false,
-                specific: Specific::Destination,
-            };
+            let errored = crate::common::quoted_error(&icmp_bytes[..], 0, 28, 36, 6);
             a.report(errored);
         }
         assert_eq!(
@@ -626,7 +572,7 @@ fn segment_refused_as_too_large_goes_at_the_path_size() {
     let max = a.rows[0].incarnation.send.max;
     let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
     assert_eq!(len, 20 + 1460);
-    a.too_large_chosen(2, 576);
+    a.too_large_chosen(2, crate::icmp::Limit::PathMtu(576));
     assert_eq!(a.rows[0].incarnation.send.max, max);
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
     let sent = settle(&mut a, &mut b, false, 2);
@@ -791,29 +737,11 @@ fn report_sets_too_big_only_for_in_window_fragmentation_needed() {
         80,
         seq.wrapping_add(1 << 30),
     );
-    a.report(Errored {
-        packet: &forged,
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&forged, 0, 28, 36, 6));
     assert!(a.too_big.is_none());
 
     let valid = make_v4_icmp_bytes(3, 4, rest, A4, B4, 1040, 10000, 80, seq);
-    a.report(Errored {
-        packet: &valid,
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&valid, 0, 28, 36, 6));
     let taken = a
         .too_big
         .expect("in-window Fragmentation Needed sets too_big");
@@ -822,16 +750,7 @@ fn report_sets_too_big_only_for_in_window_fragmentation_needed() {
     assert_eq!(taken.quoted, (1040, 20));
 
     let other = make_v4_icmp_bytes(3, 3, [0; 4], A4, B4, 1040, 10000, 80, seq);
-    a.report(Errored {
-        packet: &other,
-        start: 0,
-        upper: 28,
-        end: 36,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    });
+    a.report(crate::common::quoted_error(&other, 0, 28, 36, 6));
     assert!(a.too_big.is_none());
 }
 
@@ -1532,4 +1451,68 @@ fn path_mtu_retry_waits_for_post_timeout_recovery_point() {
         crate::common::pull(&mut a, &mut out, rto_t + 3).is_none(),
         "path retry must not skip unresent post-timeout data before SND.UNA passes recover"
     );
+}
+
+#[test]
+fn carrier_segment_ceiling_includes_tcp_options_and_can_be_below_the_path_floor() {
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_datagrams::SendRefusal;
+    for v6 in [false, true] {
+        for stamps in [false, true] {
+            let (mut a, mut b) = pair_with_timestamps(v6, 16384, stamps);
+            crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+            let max = a.rows[0].incarnation.send.max;
+            let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
+            assert!(len > 500);
+            a.unsent(2, SendRefusal::TooLarge(500));
+            assert_eq!(a.rows[0].incarnation.send.max, max);
+            assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 480);
+            assert_eq!(
+                a.rows[0].incarnation.agreed.send_mss,
+                if stamps { 468 } else { 480 }
+            );
+            let sent = settle(&mut a, &mut b, v6, 2);
+            assert_eq!(sent.first(), Some(&500));
+            assert!(sent.iter().all(|&n| n <= 500));
+            assert_eq!(a.rows[0].incarnation.send.una, max + 1460);
+        }
+    }
+}
+
+#[test]
+fn a_transport_quote_and_typed_facts_identify_the_connection_without_network_headers() {
+    use fictionet_interface_datagrams::{DatagramEndpoints, Errored, Specific};
+    let (mut a, _b) = pair(false, 4096);
+    crate::common::row_send(&mut a, 0, &[9; 1000]).unwrap();
+    let mut out = [0; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    assert_eq!(n, 1020);
+    let e = Errored {
+        packet: &out[..8],
+        start: 0,
+        upper: 0,
+        end: 8,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+        control_endpoints: DatagramEndpoints::V4 {
+            source: B4,
+            destination: A4,
+        },
+        quoted_endpoints: DatagramEndpoints::V4 {
+            source: A4,
+            destination: B4,
+        },
+        quoted_ip_len: 1040,
+        quoted_header_len: 20,
+        icmp: too_big_v4(1000),
+    };
+    assert!(core::ptr::eq(e.quoted(), &out[..8]));
+    a.report(e);
+    let taken = a.too_big.unwrap();
+    assert_eq!(taken.destination, fictionet_core::Address::v4(B4));
+    assert_eq!(taken.mtu, 1000);
+    assert_eq!(taken.quoted, (1040, 20));
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 960);
 }

@@ -311,6 +311,13 @@ fn arrive_scans_the_rows_once() {
         |n| {
             let mut u = layer(n);
             let d = Datagram {
+                endpoints: fictionet_interface_datagrams::DatagramEndpoints::V6 {
+                    source: u128::from_be_bytes(p1[8..24].try_into().unwrap()),
+                    destination: u128::from_be_bytes(p1[24..40].try_into().unwrap()),
+                },
+                traffic_class: 0,
+                delivery: fictionet_interface_datagrams::DatagramDelivery::Unicast,
+                source_class: fictionet_interface_datagrams::DatagramSource::Unicast,
                 packet: &p1[..],
                 start: 72,
                 end: 88,

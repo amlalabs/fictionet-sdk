@@ -12,7 +12,8 @@ use fictionet_core::layer::{
 };
 use fictionet_core_examples::discard::{Call, Discard, Rfc6335};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific, TooBig, Up, Upward,
+    Datagram, DatagramEndpoints, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific,
+    TooBig, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_interface_frames::{Device, Wire};
@@ -819,11 +820,8 @@ fn raw_ip_link_in_place_of_ethernet_carries_tcp() {
 /// its own and hands UDP the shared `Datagram` record. It checks nothing,
 /// routes nothing and fragments nothing.
 ///
-/// The shared record reads the family, TOS and addresses in the packet
-/// itself, at the offsets of an IPv4 header (`Datagram::ends`, `tos`,
-/// `options`), so this header keeps the version nibble at octet 0, the TOS
-/// at octet 1 and the addresses at octets 12 and 16. Its own fields are the
-/// length (octets 2 and 3) and the protocol (octet 9); it has no checksum.
+/// The stub reads its traffic field at octet 1, its length at octets 2 and
+/// 3, its protocol at octet 9, and its addresses at octets 12 and 16.
 #[derive(Default)]
 struct StubNet {
     up: usize,
@@ -912,10 +910,18 @@ impl<'a> Takes<'a> for StubNet {
             return Arrival::Done;
         }
         self.up += 1;
+        let endpoints = DatagramEndpoints::V4 {
+            source: u32::from_be_bytes(packet[12..16].try_into().unwrap()),
+            destination: u32::from_be_bytes(packet[16..20].try_into().unwrap()),
+        };
         Arrival::Up(Up::Upward(Upward::Transport {
             protocol: packet[9],
             d: Datagram {
                 packet,
+                endpoints,
+                traffic_class: packet[1],
+                delivery: endpoints.delivery(LinkCast::Unicast, false),
+                source_class: endpoints.source_class(false, false),
                 start: STUB_HEADER as u32,
                 end: u32::from(end),
                 specific: Specific::Destination,

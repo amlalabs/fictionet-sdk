@@ -73,6 +73,12 @@ pub trait Layer {
     /// send).
     fn header(&self, request: &Self::Request) -> Sending<Self::Requested, Self::Unsendable>;
 
+    /// Translates a refusal of this layer's wrapped output for the layer
+    /// that requested the original datagram.
+    fn forward_refusal(&self, why: Self::Unsendable) -> Self::Unsendable {
+        why
+    }
+
     /// The layer above has a unit for `request` that `header` answered
     /// [`Sending::Later`] for: this layer starts what lets it send it (a
     /// resolution).
@@ -519,7 +525,7 @@ where
     let outer = match lower.header(&inner.requested) {
         Sending::Now(outer) => outer,
         Sending::Later => return Sending::Later,
-        Sending::Never(why) => return Sending::Never(why),
+        Sending::Never(why) => return Sending::Never(upper.forward_refusal(why)),
     };
     let inner_least = outer.len + inner.least;
     Sending::Now(Header {
@@ -652,7 +658,7 @@ pub fn unsent_through<L, U>(
 {
     match pending {
         Pending::Lower => lower.unsent(now, why),
-        Pending::Upper { .. } => upper.unsent(now, why),
+        Pending::Upper { .. } => upper.unsent(now, lower.forward_refusal(why)),
         Pending::Nothing => {}
     }
     *pending = Pending::Nothing;
@@ -711,6 +717,11 @@ where
     type Request = U::Request;
     type Requested = L::Requested;
     type Unsendable = L::Unsendable;
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn forward_refusal(&self, why: Self::Unsendable) -> Self::Unsendable {
+        self.upper.forward_refusal(self.lower.forward_refusal(why))
+    }
 
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn header(&self, request: &U::Request) -> Sending<L::Requested, L::Unsendable> {

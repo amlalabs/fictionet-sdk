@@ -661,7 +661,7 @@ pub fn icmp_error<M: Memory>(
     message: fictionet_interface_datagrams::IcmpMessage,
     seq: u32,
 ) -> fictionet_layer_tcp::Effect {
-    use fictionet_interface_datagrams::{Errored, Specific, Up, Upward};
+    use fictionet_interface_datagrams::{Up, Upward};
     let Some(conn) = host.rows.row(row) else {
         panic!("no row at {row}");
     };
@@ -697,16 +697,7 @@ pub fn icmp_error<M: Memory>(
     packet.extend_from_slice(&ends.local_port.to_be_bytes());
     packet.extend_from_slice(&ends.remote_port.to_be_bytes());
     packet.extend_from_slice(&seq.to_be_bytes());
-    let e = Errored {
-        packet: &packet[..],
-        start: 0,
-        upper,
-        end: packet.len() as u32,
-        protocol: 6,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e = quoted_error(&packet[..], 0, upper, packet.len() as u32, 6);
     let now = host.clock;
     let _ = fictionet_core::layer::Takes::arrive(
         host,
@@ -752,4 +743,54 @@ pub fn take_advice<M: Memory>(host: &mut Tcp<M>) -> bool {
     }
     host.advice_owed = false;
     false
+}
+
+pub fn endpoints(p: &[u8]) -> fictionet_interface_datagrams::DatagramEndpoints {
+    use fictionet_interface_datagrams::DatagramEndpoints;
+    if p[0] >> 4 == 6 {
+        DatagramEndpoints::V6 {
+            source: u128::from_be_bytes(p[8..24].try_into().unwrap()),
+            destination: u128::from_be_bytes(p[24..40].try_into().unwrap()),
+        }
+    } else {
+        DatagramEndpoints::V4 {
+            source: u32::from_be_bytes(p[12..16].try_into().unwrap()),
+            destination: u32::from_be_bytes(p[16..20].try_into().unwrap()),
+        }
+    }
+}
+
+pub fn quoted_error(
+    packet: &[u8],
+    start: u32,
+    upper: u32,
+    end: u32,
+    protocol: u8,
+) -> fictionet_interface_datagrams::Errored<&[u8]> {
+    use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
+    let original = &packet[start as usize + 8..upper as usize];
+    let quoted_endpoints = endpoints(original);
+    Errored {
+        packet,
+        start,
+        upper,
+        end,
+        protocol,
+        control_endpoints: if start == 0 {
+            quoted_endpoints
+        } else {
+            endpoints(packet)
+        },
+        quoted_endpoints,
+        quoted_ip_len: if original[0] >> 4 == 6 {
+            0
+        } else {
+            u16::from_be_bytes([original[2], original[3]])
+        },
+        quoted_header_len: original.len() as u16,
+        icmp: IcmpMessage::read_fields(packet, start as usize),
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    }
 }

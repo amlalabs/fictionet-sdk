@@ -2,7 +2,9 @@
 //! written by `fictionet_proto_ip`'s IPv6 and ICMP codecs.
 
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
+use fictionet_interface_datagrams::{
+    Datagram, DatagramEndpoints, Errored, IcmpMessage, Specific, Up, Upward,
+};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, Family};
 use fictionet_proto_ip::ip::protocol;
@@ -261,10 +263,18 @@ fn transport<'a>(h: &V6, protocol: u8, at: usize, link: LinkCast, d: &'a [u8]) -
     let group = multicast(h.destination);
     let unicast = matches!(link, LinkCast::Unicast);
     let packet = &d[..h.end];
+    let endpoints = DatagramEndpoints::V6 {
+        source: h.source,
+        destination: h.destination,
+    };
     Up::Upward(Upward::Transport {
         protocol,
         d: Datagram {
             packet,
+            endpoints,
+            traffic_class: ((packet[0] & 15) << 4) | (packet[1] >> 4),
+            delivery: endpoints.delivery(link, false),
+            source_class: endpoints.source_class(false, false),
             start: at as u32,
             end: h.end as u32,
             specific: Specific::Destination,
@@ -421,6 +431,17 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
         protocol,
         e: Errored {
             packet: &d[..h.end],
+            control_endpoints: DatagramEndpoints::V6 {
+                source: h.source,
+                destination: h.destination,
+            },
+            quoted_endpoints: DatagramEndpoints::V6 {
+                source: original.source,
+                destination: original.destination,
+            },
+            quoted_ip_len: 0,
+            quoted_header_len: upper as u16,
+            icmp: IcmpMessage::read_fields(d, at),
             start: at as u32,
             upper: (at + 8 + upper) as u32,
             end: h.end as u32,

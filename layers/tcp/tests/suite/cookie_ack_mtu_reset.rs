@@ -178,7 +178,7 @@ fn every_route_leaves_the_stash_at_zero() {
                     drain(&mut host, now);
                 }
                 if round % 50 == 0 {
-                    host.too_large_chosen(now, 576);
+                    host.too_large_chosen(now, crate::icmp::Limit::PathMtu(576));
                     assert_eq!(host.cookie_ack_mtu, 0, "after too_large_chosen");
                     drain(&mut host, now);
                 }

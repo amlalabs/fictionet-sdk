@@ -623,6 +623,12 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     let Arrival::Up(record) = arrive4(&mut ip, &error) else {
         panic!("up to TCP");
     };
+    let Up::Upward(Upward::Error { e, .. }) = &record else {
+        panic!("the ICMP error quotes a TCP segment");
+    };
+    assert_eq!(e.transport_limit(), Some(780));
+    assert_eq!(e.quoted(), &error[48..]);
+    assert_eq!(e.quoted().as_ptr(), error[48..].as_ptr());
     // TCP took it (Linux tcp_v4_err's sequence check).
     let report = report(&record).unwrap();
     ip.path_too_big(0, report);
@@ -630,6 +636,10 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     assert!(matches!(
         ip.header(&request),
         Sending::Never(SendRefusal::TooLarge(_))
+    ));
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::TooLarge(780))
     ));
 
     // A destination sharing the cache slot keeps the link limit.
@@ -893,6 +903,10 @@ fn an_ipv6_send_uses_the_learned_path_limit_until_it_expires() {
     assert!(matches!(
         ip.header(&request),
         Sending::Never(SendRefusal::TooLarge(_))
+    ));
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::TooLarge(1240))
     ));
     request.payload = 1280 - 40;
     let admitted = now(ip.header(&request));

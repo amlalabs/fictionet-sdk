@@ -226,7 +226,16 @@ fn packet(source: Address, destination: Address, payload: &[u8]) -> Vec<u8> {
 /// header, to this host alone.
 fn below(p: &[u8]) -> FromIp<'_> {
     let start = if p[0] >> 4 == 6 { 40 } else { 20 };
+    let endpoints = endpoints(p);
     let d = Datagram {
+        endpoints,
+        traffic_class: if start == 20 {
+            p[1]
+        } else {
+            (p[0] << 4) | (p[1] >> 4)
+        },
+        delivery: endpoints.delivery(LinkCast::Unicast, false),
+        source_class: endpoints.source_class(false, false),
         packet: p,
         start,
         end: p.len() as u32,
@@ -349,6 +358,10 @@ fn below_with(p: &[u8], edit: impl FnOnce(&mut Datagram<&[u8]>)) -> FromIp<'_> {
         unreachable!()
     };
     edit(&mut d);
+    d.delivery = d.endpoints.delivery(d.link, d.directed_broadcast);
+    d.source_class = d
+        .endpoints
+        .source_class(d.source_directed_broadcast, d.source_anycast);
     Up::Upward(Upward::Transport { protocol, d })
 }
 
@@ -809,7 +822,12 @@ fn a_receive_gives_the_data_options_addresses_and_specific_destination() {
     // fixed header.
     p.splice(20..20, [148, 4, 0, 0]);
     p[0] = 0x46;
+    let endpoints = endpoints(&p);
     let d = Datagram {
+        endpoints,
+        traffic_class: p[1],
+        delivery: endpoints.delivery(LinkCast::Broadcast, false),
+        source_class: endpoints.source_class(false, false),
         packet: &p[..],
         start: 24,
         end: p.len() as u32,
@@ -894,16 +912,7 @@ fn error_packet(kind: u8, me: [u8; 4], you: [u8; 4], from: u16, to: u16) -> Vec<
 
 /// That error in its packet, as IP hands it up.
 fn error(packet: &[u8]) -> Errored<&[u8]> {
-    Errored {
-        packet,
-        start: 20,
-        upper: 48,
-        end: packet.len() as u32,
-        protocol: 17,
-        hop_limit: 60,
-        fragment_header: false,
-        specific: Specific::Destination,
-    }
+    quoted_error(packet, 20, 48, 60)
 }
 
 /// What IP hands up with the error `e`.
@@ -1245,46 +1254,19 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
         p
     };
     let p_short = error6_packet(&[0u8, 53, 0x0f, 0xa0]);
-    let e6_short = Errored {
-        packet: &p_short[..],
-        start: 0,
-        upper: 48,
-        end: p_short.len() as u32,
-        protocol: 17,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e6_short = quoted_error(&p_short[..], 0, 48, 64);
     assert!(matches!(
         u.arrive(0, below_error(e6_short)),
         Arrival::Up(FromUdp::Icmp { handle: 0, .. })
     ));
     // Zero-checksum 8-byte ICMPv6 quote is discarded (RFC 6936 §4 item 10).
     let p_zero = error6_packet(&[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0]);
-    let e6_zero = Errored {
-        packet: &p_zero[..],
-        start: 0,
-        upper: 48,
-        end: p_zero.len() as u32,
-        protocol: 17,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e6_zero = quoted_error(&p_zero[..], 0, 48, 64);
     assert!(matches!(u.arrive(0, below_error(e6_zero)), Arrival::Done));
     // Nonzero checksum 8-byte ICMPv6 quote passes up.
     let good_q = [0u8, 53, 0x0f, 0xa0, 0, 8, 0x12, 0x34];
     let p_good = error6_packet(&good_q);
-    let e6_good = Errored {
-        packet: &p_good[..],
-        start: 0,
-        upper: 48,
-        end: p_good.len() as u32,
-        protocol: 17,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e6_good = quoted_error(&p_good[..], 0, 48, 64);
     assert!(matches!(
         u.arrive(0, below_error(e6_good)),
         Arrival::Up(FromUdp::Icmp { handle: 0, .. })
@@ -1793,16 +1775,7 @@ fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
     p[12..16].copy_from_slice(&0x0a00_00feu32.to_be_bytes());
     p[16..20].copy_from_slice(&ME.to_be_bytes());
     p.extend_from_slice(&message([11, 0, 0, 0, 0, 32, 0, 0], &original));
-    let e = Errored {
-        packet: &p[..],
-        start: 20,
-        upper: 48,
-        end: p.len() as u32,
-        protocol: 17,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e = quoted_error(&p[..], 20, 48, 64);
     let Arrival::Up(FromUdp::Icmp {
         handle: 1,
         port,
@@ -1828,16 +1801,7 @@ fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
     p6.extend_from_slice(&message([3, 0, 0, 0, 16, 0, 0, 0], &original6));
     let payload = (p6.len() - 40) as u16;
     p6[4..6].copy_from_slice(&payload.to_be_bytes());
-    let e6 = Errored {
-        packet: &p6[..],
-        start: 40,
-        upper: 88,
-        end: p6.len() as u32,
-        protocol: 17,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e6 = quoted_error(&p6[..], 40, 88, 64);
     let Arrival::Up(FromUdp::Icmp {
         handle: 1,
         port,
@@ -1873,6 +1837,7 @@ fn a_queued_datagram_that_stops_fitting_is_dropped_when_the_sizes_change() {
             break;
         }
         if u.send_error.is_some() {
+            assert!(matches!(u.send_error, Some(SendRefusal::TooLarge(78))));
             assert!(matches!(
                 u.pull(0),
                 Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
@@ -2375,4 +2340,86 @@ fn a_datagram_goes_from_any_of_six_host_addresses() {
     let mut buf = vec![0u8; h.len];
     u.emit(0, &mut buf);
     assert_eq!(buf, udp(sixth, you, 53, 4000, b"sixth", Checksum::Computed));
+}
+fn endpoints(p: &[u8]) -> fictionet_interface_datagrams::DatagramEndpoints {
+    use fictionet_interface_datagrams::DatagramEndpoints;
+    if p[0] >> 4 == 6 {
+        DatagramEndpoints::V6 {
+            source: u128::from_be_bytes(p[8..24].try_into().unwrap()),
+            destination: u128::from_be_bytes(p[24..40].try_into().unwrap()),
+        }
+    } else {
+        DatagramEndpoints::V4 {
+            source: u32::from_be_bytes(p[12..16].try_into().unwrap()),
+            destination: u32::from_be_bytes(p[16..20].try_into().unwrap()),
+        }
+    }
+}
+
+fn quoted_error(packet: &[u8], start: u32, upper: u32, hop_limit: u8) -> Errored<&[u8]> {
+    use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
+    let original = &packet[start as usize + 8..upper as usize];
+    let quoted_endpoints = endpoints(original);
+    Errored {
+        packet,
+        start,
+        upper,
+        end: packet.len() as u32,
+        protocol: 17,
+        control_endpoints: if start == 0 {
+            quoted_endpoints
+        } else {
+            endpoints(packet)
+        },
+        quoted_endpoints,
+        quoted_ip_len: if original[0] >> 4 == 6 {
+            0
+        } else {
+            u16::from_be_bytes([original[2], original[3]])
+        },
+        quoted_header_len: original.len() as u16,
+        icmp: IcmpMessage::read_fields(packet, start as usize),
+        hop_limit,
+        fragment_header: false,
+        specific: Specific::Destination,
+    }
+}
+
+#[test]
+fn a_headerless_datagram_returns_the_same_storage_on_port_refusal() {
+    use fictionet_interface_datagrams::DatagramEndpoints;
+    let mut u = layer();
+    let endpoints = DatagramEndpoints::V4 {
+        source: YOU,
+        destination: ME,
+    };
+    let bytes = udp(
+        Address::v4(YOU),
+        Address::v4(ME),
+        4000,
+        54,
+        b"query",
+        Checksum::Computed,
+    );
+    let d = Datagram {
+        packet: &bytes[..],
+        start: 0,
+        end: bytes.len() as u32,
+        endpoints,
+        traffic_class: 0,
+        delivery: endpoints.delivery(LinkCast::Unicast, false),
+        source_class: endpoints.source_class(false, false),
+        specific: Specific::Destination,
+        link: LinkCast::Unicast,
+        reply_allowed: true,
+        directed_broadcast: false,
+        source_directed_broadcast: false,
+        from_outside: true,
+        source_anycast: false,
+    };
+    let Arrival::Refused(refused) = u.arrive(0, Up::Upward(Upward::Transport { protocol: 17, d }))
+    else {
+        panic!("port is closed")
+    };
+    assert!(core::ptr::eq(refused.datagram.datagram(), &bytes[..]));
 }

@@ -16,7 +16,10 @@
 //! queued datagram goes down written in place behind IP's header, unless
 //! UDP may not send it: then it is dropped.
 
+mod connected;
 mod memory;
+
+pub use connected::{ConnectedUdp, Peer};
 
 pub use memory::{
     ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout,
@@ -29,9 +32,9 @@ use fictionet_core::layer::{
     Arrival, Header, Holds, Layer, Learns, NoUnit, Pulled, Sending, Takes,
 };
 use fictionet_interface_datagrams::{
-    Control, Datagram, DfMode, Errored, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query,
-    Reply, SendRefusal, SendResult, Specific, TooBig, TransportError, Up, Upward, length,
-    too_big_of,
+    Control, Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored,
+    IcmpMessage, IpSend, PortUnreachable, Query, Reply, SendRefusal, SendResult, Specific, TooBig,
+    TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, Delivered, FromUdp, Held, IpAddrs,
@@ -1121,7 +1124,9 @@ const fn source_invalid(source: &Address, d: Datagram<&[u8]>) -> bool {
     match *source {
         Address::V4(a) => {
             let n = u32::from_be_bytes(a);
-            group4(n) | d.source_directed_broadcast | (d.from_outside & ((n >> 24) == 127))
+            group4(n)
+                | matches!(d.source_class, DatagramSource::Broadcast)
+                | (d.from_outside & ((n >> 24) == 127))
         }
         Address::V6(a) => {
             let n = u128::from_be_bytes(a);
@@ -1143,12 +1148,12 @@ const fn not_single_host(source: &Address, d: Datagram<&[u8]>) -> bool {
             ((n >> 24) == 0)
                 | ((n >> 24) == 127)
                 | group4(n)
-                | d.source_directed_broadcast
+                | matches!(d.source_class, DatagramSource::Broadcast)
                 | ((n >> 28) == 0xf)
         }
         Address::V6(a) => {
             let n = u128::from_be_bytes(a);
-            (n == 0) | group6(n) | d.source_anycast
+            (n == 0) | group6(n) | matches!(d.source_class, DatagramSource::Anycast)
         }
     }
 }
@@ -1162,57 +1167,8 @@ const fn unanswerable(source: &Address, destination: &Address, d: Datagram<&[u8]
         Address::V4(a) => group4(u32::from_be_bytes(a)),
         Address::V6(a) => group6(u128::from_be_bytes(a)),
     };
-    let link = !matches!(d.link, LinkCast::Unicast);
-    group | d.directed_broadcast | link | not_single_host(source, d)
-}
-
-/// Octet `at` of `p`, zero past its end.
-const fn octet(p: &[u8], at: usize) -> u8 {
-    if at < p.len() { p[at] } else { 0 }
-}
-
-/// The source address in a quoted original IP header: octets 12 to 15 of
-/// an IPv4 header (RFC 791 3.1), 8 to 23 of an IPv6 header (RFC 8200 3);
-/// `None` when the header is shorter.
-const fn quoted_source(v4: bool, h: &[u8]) -> Option<Address> {
-    if v4 {
-        if h.len() < 20 {
-            return None;
-        }
-        return Some(Address::V4([h[12], h[13], h[14], h[15]]));
-    }
-    if h.len() < 40 {
-        return None;
-    }
-    let mut a = [0u8; 16];
-    let mut i = 0;
-    while i < 16 {
-        a[i] = h[8 + i];
-        i += 1;
-    }
-    Some(Address::V6(a))
-}
-
-/// The destination address in a quoted original IP header: octets 16 to 19 of
-/// an IPv4 header (RFC 791 3.1), 24 to 39 of an IPv6 header (RFC 8200 3);
-/// `None` when the header is shorter.
-const fn quoted_destination(v4: bool, h: &[u8]) -> Option<Address> {
-    if v4 {
-        if h.len() < 20 {
-            return None;
-        }
-        return Some(Address::V4([h[16], h[17], h[18], h[19]]));
-    }
-    if h.len() < 40 {
-        return None;
-    }
-    let mut a = [0u8; 16];
-    let mut i = 0;
-    while i < 16 {
-        a[i] = h[24 + i];
-        i += 1;
-    }
-    Some(Address::V6(a))
+    let group_delivery = !matches!(d.delivery, DatagramDelivery::Unicast);
+    group | group_delivery | not_single_host(source, d)
 }
 
 /// Whether a quoted UDP header contains a zero Checksum field (RFC 768;
@@ -1232,29 +1188,6 @@ const fn checksummed(octets: &[u8]) -> Checksummed {
     } else {
         Checksummed::Checked
     }
-}
-
-/// The IP options of a datagram, read in its packet: the IPv4 options area
-/// past the 20-octet header, or the IPv6 extension headers past the
-/// 40-octet header, up to the datagram (RFC 1122 3.4: "The parameter opt
-/// contains all the IP options received in the datagram").
-#[allow(
-    clippy::inline_always,
-    reason = "the receive path already holds the datagram header offsets"
-)]
-#[cfg_attr(not(feature = "small"), inline(always))]
-fn options_in(d: Datagram<&[u8]>) -> &[u8] {
-    let packet = d.packet;
-    let fixed = if (octet(packet, 0) >> 4) == 6 { 40 } else { 20 };
-    let start = d.start as usize;
-    let end = d.end as usize;
-    if (fixed > start) | (start > end) | (end > packet.len()) {
-        return &packet[..0];
-    }
-    if end - fixed > LENGTH6_MAX {
-        return &packet[..0];
-    }
-    &packet[fixed..start]
 }
 
 /// A datagram's specific destination as IP hands it up (RFC 1122 section
@@ -1374,25 +1307,6 @@ const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: 
     match *remote {
         Address::V4(_) => fits(len, LENGTH4_MAX, size4_max),
         Address::V6(_) => fits(len, LENGTH6_MAX, size6_max),
-    }
-}
-
-/// The most a datagram to `remote` carries whole, IP header included:
-/// `MMS_S` of its family and the header (RFC 1122 section 3.3.3).
-const fn family_mtu(remote: &Address, size4_max: usize, size6_max: usize) -> u32 {
-    let total = match *remote {
-        Address::V4(_) => size4_max.saturating_add(20),
-        Address::V6(_) => size6_max.saturating_add(40),
-    };
-    if total > u32::MAX as usize {
-        u32::MAX
-    } else {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "checked against u32::MAX above"
-        )]
-        let mtu = total as u32;
-        mtu
     }
 }
 
@@ -1605,7 +1519,7 @@ impl<M: Memory> Udp<M> {
         source_port: u16,
         specific: Option<Address>,
     ) {
-        let options = options_in(d);
+        let options = d.datagram_options();
         let entry = Entry::Datagram {
             specific,
             checksummed: checksummed(octets),
@@ -1646,16 +1560,13 @@ impl<M: Memory> Udp<M> {
         let bytes = e.bytes();
         let original = e.original_header();
         let quoted = e.quoted();
-        let v4 = !e.ipv6();
-        if v4 & (octet(bytes, 0) == 4) {
+        let v4 = matches!(e.control_endpoints, DatagramEndpoints::V4 { .. });
+        if (v4 != matches!(e.quoted_endpoints, DatagramEndpoints::V4 { .. }))
+            || (v4 & (e.message().kind == 4))
+        {
             return Arrival::Done;
         }
-        let Some(source) = quoted_source(v4, original) else {
-            return Arrival::Done;
-        };
-        let Some(destination) = quoted_destination(v4, original) else {
-            return Arrival::Done;
-        };
+        let (source, destination) = e.quoted_endpoints.addresses();
         if !self.own(&source) {
             return Arrival::Done;
         }
@@ -1705,9 +1616,8 @@ impl<M: Memory> Udp<M> {
         e: Errored<&'a [u8]>,
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
         let answer = self.report(e);
-        if let Arrival::Up(FromUdp::Icmp { e: taken, .. }) = &answer {
-            let v6 = matches!(taken.control.source, Address::V6(_));
-            self.too_big = too_big_of(taken.message, v6, taken.original_header);
+        if matches!(answer, Arrival::Up(FromUdp::Icmp { .. })) {
+            self.too_big = e.too_big();
         }
         answer
     }
@@ -2018,9 +1928,12 @@ impl<M: Memory> Udp<M> {
             if let Some(m) = self.first(at)
                 && !fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
             {
-                let mtu = family_mtu(&m.remote, self.size4_max, self.size6_max);
+                let limit = match m.remote {
+                    Address::V4(_) => self.size4_max,
+                    Address::V6(_) => self.size6_max,
+                };
                 self.refuse(at);
-                self.send_error = Some(SendRefusal::TooLarge(mtu));
+                self.send_error = Some(SendRefusal::TooLarge(length(limit)));
                 self.send_error_at = UNFIT;
                 return;
             }

@@ -24,6 +24,16 @@ use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
 use crate::Stack;
 
+/// Converts the link's packet capacity to the transport capacity of this packet.
+const fn transport_refusal(why: SendRefusal, ip_header_len: usize) -> SendRefusal {
+    match why {
+        SendRefusal::TooLarge(packet) => {
+            SendRefusal::TooLarge(packet.saturating_sub(ip_header_len as u32))
+        }
+        other => other,
+    }
+}
+
 /// A prepared link-layer frame (ARP or Neighbor Discovery).
 #[derive(Clone, Copy, Debug)]
 pub struct LinkPlan {
@@ -470,7 +480,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 TcpEthStep::Retry
             }
             SendTo::Never(why) => {
-                tcp.unsent(now, why);
+                tcp.unsent(now, transport_refusal(why, ip_hdr.len));
                 self.turn = Turn::Second;
                 TcpEthStep::Retry
             }
@@ -648,7 +658,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 UdpEthStep::Retry
             }
             SendTo::Never(why) => {
-                udp.unsent(now, why);
+                udp.unsent(now, transport_refusal(why, ip_hdr.len));
                 self.turn = Turn::First;
                 UdpEthStep::Retry
             }

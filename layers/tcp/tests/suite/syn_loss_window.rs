@@ -474,7 +474,7 @@ fn lost_syn_then_path_refusal_sends_one_segment() {
     );
     let (len, _) = crate::common::prepare(&mut w.a, now).unwrap();
     assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
-    w.a.too_large_chosen(now, 576);
+    w.a.too_large_chosen(now, crate::icmp::Limit::PathMtu(576));
     let smss = w.a.rows[0].incarnation.agreed.send_mss;
     assert!(smss <= 536, "SMSS {smss} after the refusal");
     let mut out = vec![0u8; 70_000];
@@ -505,7 +505,7 @@ fn path_refusal_keeps_the_initial_window_of_the_new_smss() {
     );
     let (len, _) = crate::common::prepare(&mut w.a, now).unwrap();
     assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
-    w.a.too_large_chosen(now, 576);
+    w.a.too_large_chosen(now, crate::icmp::Limit::PathMtu(576));
     let smss = w.a.rows[0].incarnation.agreed.send_mss;
     let mut out = vec![0u8; 70_000];
     let mut sizes = Vec::new();

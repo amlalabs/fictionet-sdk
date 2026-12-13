@@ -192,7 +192,7 @@ fn too_large_chosen_lowers_the_segment_size() {
     let one = |case: Case| {
         let (mut a, _b) = connected(case);
         retransmission(&mut a);
-        let (c, ()) = counted(|| a.too_large_chosen(5_000, 600));
+        let (c, ()) = counted(|| a.too_large_chosen(5_000, crate::icmp::Limit::PathMtu(600)));
         let (f, r, _) = places(case);
         (c, too_large_chosen_bound(f, r))
     };
@@ -209,7 +209,7 @@ fn local_send_refusal_advances_clock() {
     assert!(len > 600);
     let refusal_time = 3;
     assert!(a.clock < refusal_time);
-    a.too_large_chosen(refusal_time, 600);
+    a.too_large_chosen(refusal_time, crate::icmp::Limit::PathMtu(600));
 
     assert_eq!(a.clock, refusal_time);
 }

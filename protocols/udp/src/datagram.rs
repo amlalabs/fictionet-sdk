@@ -246,18 +246,33 @@ pub fn write(
     checksum: Checksum,
     octets: &mut [u8],
 ) -> bool {
-    let length = octets.len();
-    if length < HEADER_LEN {
+    if octets.len() < HEADER_LEN {
         return false;
     }
-    if LENGTH_MAX < length {
+    let (header, data) = octets.split_at_mut(HEADER_LEN);
+    write_header(addresses, source, destination, checksum, header, data)
+}
+
+/// Writes an eight-octet header for data in a separate buffer.
+/// Returns false without writing when the header or data length is invalid.
+#[must_use]
+pub fn write_header(
+    addresses: &Addresses,
+    source: u16,
+    destination: u16,
+    checksum: Checksum,
+    header: &mut [u8],
+    data: &[u8],
+) -> bool {
+    if header.len() != HEADER_LEN || data.len() > LENGTH_MAX - HEADER_LEN {
         return false;
     }
+    let length = HEADER_LEN + data.len();
     let mut sum = begin(addresses, source, destination, length);
     if matches!(checksum, Checksum::Computed) {
-        sum.run(&octets[HEADER_LEN..]);
+        sum.run(data);
     }
-    seal(source, destination, length as u16, checksum, &sum, octets);
+    seal(source, destination, length as u16, checksum, &sum, header);
     true
 }
 

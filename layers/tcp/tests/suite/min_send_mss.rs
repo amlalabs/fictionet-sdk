@@ -255,6 +255,6 @@ fn ip_refusing_at_mtu_68_leaves_send_mss_512() {
     crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
     let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
     assert_eq!(len, 20 + 1460);
-    a.too_large_chosen(2, 68);
+    a.too_large_chosen(2, crate::icmp::Limit::PathMtu(68));
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512);
 }

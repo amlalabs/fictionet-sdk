@@ -10,6 +10,14 @@ use crate::conn::{Conn, Stamps, State};
 use crate::seq::lift_seq;
 use crate::seq::max64;
 
+/// Raw path reports include the network header. Direct carrier refusals
+/// bound the TCP segment alone.
+#[derive(Clone, Copy)]
+pub enum Limit {
+    PathMtu(u32),
+    Segment(u32),
+}
+
 /// What an ICMP or `ICMPv6` message says, as TCP acts on it (RFC 792,
 /// RFC 1191 section 4, RFC 4443 sections 3.1 to 3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,7 +158,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if let Reading::TooBig(mtu) = said {
             let previous_mss = self.incarnation.agreed.send_mss;
-            self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
+            self.limit_segment(Limit::PathMtu(mtu), quoted_total_len, quoted_ihl_bytes);
             if (self.incarnation.agreed.send_mss < previous_mss)
                 & (self.incarnation.send.iss < self.incarnation.send.una)
             {
@@ -227,9 +235,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
     /// SMSS (RFC 5681 section 2), and before any data is acknowledged the
-    /// initial window with it. A connection's own Packet Too Big and IP's
-    /// refusal of a segment larger than the path (`Tcp::too_large_chosen`)
-    /// both come here.
+    /// initial window with it.
     pub(crate) fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
         let v6 = matches!(self.incarnation.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
@@ -273,6 +279,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         let raw_mss = floored_path_mss(room - ip - 20);
+        self.lower_send_mss(raw_mss, options);
+    }
+
+    /// A direct refusal carries the full segment budget, with carrier
+    /// overhead already deducted. Reject limits below our supported MSS.
+    pub(crate) fn limit_segment(&mut self, limit: Limit, total: u16, header: u16) {
+        let limit = match limit {
+            Limit::PathMtu(mtu) => return self.path_mtu(mtu, total, header),
+            Limit::Segment(cap) => cap,
+        };
+        let raw_mss = u64::from(limit).saturating_sub(20);
+        if raw_mss < crate::conn::MIN_SEND_MSS {
+            return;
+        }
+        let options = match self.incarnation.agreed.stamps {
+            Stamps::On => TIMESTAMPS_LEN,
+            Stamps::Off => 0,
+        };
+        self.lower_send_mss(raw_mss, options);
+    }
+
+    const fn lower_send_mss(&mut self, raw_mss: u64, options: u64) {
         if raw_mss < self.incarnation.send_cold.path_mss {
             self.incarnation.send_cold.path_mss = raw_mss;
         }

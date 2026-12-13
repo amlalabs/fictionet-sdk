@@ -251,7 +251,12 @@ impl TestSocket {
         packet[12..16].copy_from_slice(&REMOTE_ADDR);
         packet[16..20].copy_from_slice(&LOCAL_ADDR);
         packet.extend_from_slice(&repr.encode(&inbound()));
+        let endpoints = crate::common::endpoints(&packet);
         let d = Datagram {
+            endpoints,
+            traffic_class: packet[1],
+            delivery: endpoints.delivery(LinkCast::Unicast, false),
+            source_class: endpoints.source_class(false, false),
             packet: &packet[..],
             start: 20,
             end: u32::try_from(packet.len()).unwrap_or(u32::MAX),

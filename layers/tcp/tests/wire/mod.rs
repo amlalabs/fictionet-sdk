@@ -55,7 +55,29 @@ pub fn out<M: Memory>(host: &mut Tcp<M>, now: u64, packet: &mut [u8]) -> Option<
 /// The IP packet `packet`, whose segment starts at `start`, handed up to
 /// `host` at `now`.
 pub fn into<M: Memory>(host: &mut Tcp<M>, now: u64, packet: &[u8], start: usize) {
+    use fictionet_interface_datagrams::DatagramEndpoints;
+    let (endpoints, traffic_class) = if packet[0] >> 4 == 6 {
+        (
+            DatagramEndpoints::V6 {
+                source: u128::from_be_bytes(packet[8..24].try_into().unwrap()),
+                destination: u128::from_be_bytes(packet[24..40].try_into().unwrap()),
+            },
+            (packet[0] << 4) | (packet[1] >> 4),
+        )
+    } else {
+        (
+            DatagramEndpoints::V4 {
+                source: u32::from_be_bytes(packet[12..16].try_into().unwrap()),
+                destination: u32::from_be_bytes(packet[16..20].try_into().unwrap()),
+            },
+            packet[1],
+        )
+    };
     let d = Datagram {
+        endpoints,
+        traffic_class,
+        delivery: endpoints.delivery(LinkCast::Unicast, false),
+        source_class: endpoints.source_class(false, false),
         packet,
         start: start as u32,
         end: packet.len() as u32,

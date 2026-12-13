@@ -19,9 +19,7 @@
 
 use fictionet_core::CookieKey;
 use fictionet_core::layer::Takes;
-use fictionet_interface_datagrams::{
-    Datagram, Errored, IcmpMessage, LinkCast, Specific, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, IcmpMessage, LinkCast, Specific, Up, Upward};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
@@ -152,7 +150,12 @@ fn packet(seg: &[u8]) -> Vec<u8> {
 /// The packet handed up, through `Takes::arrive` (`mtu` none) or
 /// `arrive_with_mtu`; its callbacks.
 fn up(h: &mut Host, now: u64, p: &[u8], mtu: Option<u32>) -> usize {
+    let endpoints = crate::common::endpoints(p);
     let d = Datagram {
+        endpoints,
+        traffic_class: p[1],
+        delivery: endpoints.delivery(LinkCast::Unicast, false),
+        source_class: endpoints.source_class(false, false),
         packet: p,
         start: 20,
         end: p.len() as u32,
@@ -200,16 +203,7 @@ fn icmp(h: &mut Host, now: u64, port: u16, seq: u32, mtu: Option<u32>) -> usize 
     p.extend_from_slice(&80u16.to_be_bytes());
     p.extend_from_slice(&port.to_be_bytes());
     p.extend_from_slice(&seq.to_be_bytes());
-    let e = Errored {
-        packet: &p[..],
-        start: 0,
-        upper,
-        end: p.len() as u32,
-        protocol: PROTOCOL,
-        hop_limit: 64,
-        fragment_header: false,
-        specific: Specific::Destination,
-    };
+    let e = crate::common::quoted_error(&p[..], 0, upper, p.len() as u32, PROTOCOL);
     let below = Up::Upward(Upward::Error {
         protocol: PROTOCOL,
         e,
