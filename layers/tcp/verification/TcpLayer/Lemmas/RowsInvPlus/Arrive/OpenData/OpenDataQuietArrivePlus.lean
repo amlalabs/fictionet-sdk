@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -210,7 +211,9 @@ theorem openData_quiet_arrive_plus
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have hrecObl : ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
     refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records
-      H.toRel reads rows notBefore due target ?_
+      H.toRel reads rows notBefore due target ?_ (sorry /- NOT PROVED: the arrival at the device MTU of a segment without SYN whose
+      flags are ACK without RST, on a host that sent a cookie SYN,ACK: take with the
+      MTU in cookie_ack_mtu is take with it at 0 (COOKIE3 step 3). -/)
     intro proto dg src dst net bytes sy ce base effective r t prelude hb ha hn hd hunicast hsy hce hroute
       baseRel baseReads baseRows baseNb baseDue baseRec baseClock baseTarget
     let L0 : List (CallsEv Msg) := l ++ prelude

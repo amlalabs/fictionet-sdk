@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Arrive.SendMssFor
 import FictionetLayerTcp
@@ -363,7 +364,11 @@ theorem arrive_synSent_zeroMss_bare_taken
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
+  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp)
+      (fun hb ha hn hd hdec => Or.inl (controls hb ha hn hd hdec).2.2.1))
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,

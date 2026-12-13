@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -140,7 +141,11 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     have fresh0 := (rowsPlus0.reads hslot0 last0).syn_sent state
     exact ⟨fresh0.stamps_off, fresh0.unsent_ts_offer maxIss0⟩
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H target
-    (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_)
+    (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_) (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp)
+      (fun hb ha hn hd hdec => Or.inl (controls hb ha hn hd hdec).2.2.1))
   intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨_, packet, _, _, _, _, decoded, _,

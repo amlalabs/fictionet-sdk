@@ -519,7 +519,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
             openRxWithThrottle, openRx, env.phase, env.time_wait, hwp,
             show (PawsVerdict.rejectSendAck == PawsVerdict.outsideWindow) = false from rfl]
         · intro rb' k'
-          have hel := invalidAckPaceEligible_paws rb' k' a p
+          have hel := invalidAckPaceEligible_paws (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none false)
             (Or.inr env.phase) env.time_wait hact_or hrs hv
           have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
@@ -659,7 +659,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                   have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
                   exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e3]; exact hcc1, noAck⟩
                 · intro rb' k'
-                  have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
+                  have hel := invalidAckPaceEligible_syn_challenge (deviceMtu := deviceMtu) rb' k' a p
                     (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
                     (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
                     hrel
@@ -800,7 +800,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                     · exact Or.inl ⟨h1, h2⟩
                     · exact Or.inr ⟨h1, h2⟩
                   rw [hgo'.2] at this; cases this
-              have hel := invalidAckPaceEligible_oow rb' k' a p
+              have hel := invalidAckPaceEligible_oow (deviceMtu := deviceMtu) rb' k' a p
                 (openRxWithThrottle c t bts arv act false rs.queued none false)
                 (Or.inr env.phase) env.time_wait hact_or hrs
                 (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hinw hzw_f noRetry

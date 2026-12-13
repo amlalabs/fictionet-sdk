@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -178,7 +179,11 @@ theorem arrive_synSent_synAck_bare_records_of
     (facts : SynSentFactsAt mem laws config key cookieKey deviceMtu R) (react : SynAckBareReact deviceMtu mem laws config key cookieKey deviceMtu R) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
-    rows0 notBefore0 due0 target ?_
+    rows0 notBefore0 due0 target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp)
+      (fun hb ha hn hd hdec => Or.inl (controls hb ha hn hd hdec).2.2.1))
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due carry clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
