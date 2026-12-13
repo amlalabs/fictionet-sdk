@@ -612,9 +612,10 @@ structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
     (base_new reach_new retrans_new : U64) (hop_new : U8) (mtu_new : U32)
     (random_new : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) : Prop where
   keeps : LinkRecord.Keeps [.ipv4Broadcasts, .owedUp, .owedUpLen, .due, .ndOwn, .ndCache, .ndBaseReachableMs,
-    .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitAt, .ndRandom, .ndGeneration] s1_rl sf
+    .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitAt, .ndRandom, .ndGeneration, .ndRouterTold] s1_rl sf
   owed_up : sf.owed_up = s2.owed_up
   owed_up_len : sf.owed_up_len = s2.owed_up_len
+  router_told : sf.nd.router_told = s2.nd.router_told
   nd_base_reachable_ms : sf.nd.base_reachable_ms = base_new
   nd_reachable_ms : sf.nd.reachable_ms = reach_new
   nd_retrans_ms : sf.nd.retrans_ms = retrans_new
