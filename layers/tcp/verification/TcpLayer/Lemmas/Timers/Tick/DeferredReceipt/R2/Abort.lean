@@ -392,6 +392,7 @@ theorem deferred_r2_abort_branch
         exact (show _ = TcpEffect.flightCleared ready.flight from rfl).trans
           (congrArg TcpEffect.flightCleared rr.flight))
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+    (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; rfl)
     (stillReopen := fun live => (live hstClosed).elim)
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff
       (TcpLayerTopTimersTickCloseLog.no_handoff_of_close_projection
