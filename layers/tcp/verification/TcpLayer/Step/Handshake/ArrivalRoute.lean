@@ -490,7 +490,10 @@ theorem arrive_transport_of_decoded
         (fun r s' ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu (r := r) mem host s' now
           proto dg addresses network datagram synsRead ceRead
           (TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded (r := r) laws host.device_mtu
-            rel.clock_inv.cookie_ack_mtu_zero decode (by
+            rel.clock_inv.cookie_ack_mtu_zero
+            (by obtain ⟨_, _, rows, _, _⟩ := rel.witness; obtain ⟨n, counted, -⟩ := rows.count_ok
+                exact ⟨n, counted⟩)
+            (TcpLayerFlow.oneConnection_of_topRel rel net) decode (by
               cases ce
               · rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using ht
               · simpa using ht))

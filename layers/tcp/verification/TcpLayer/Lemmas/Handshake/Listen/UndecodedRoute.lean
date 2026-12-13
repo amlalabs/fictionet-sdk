@@ -8,7 +8,7 @@ sent, without CE) to `take` with the MTU in `cookie_ack_mtu`. A segment that
 does not decode is dropped at the decode on every one of them, before any row
 reads the MTU: `take_with_mtu_of_take_with_ce_undecoded` answers what
 `take_with_ce` answers, on a host whose stash is empty (`cookie_ack_mtu = 0`,
-`ClockInv.cookie_ack_mtu_zero`).
+`ClockInv.cookie_ack_mtu_zero`) and whose rows hold one connection per segment.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -28,6 +28,8 @@ theorem take_with_mtu_of_take_with_ce_undecoded (laws : TcpStorageLaws mem)
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived}
     {e : fictionet_proto_tcp.segment.DecodeError} (mtu : U32)
     (ackZero : s.cookie_ack_mtu = 0#u32)
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows network sp dp)
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Err e))
     (take : Tcp.take_with_ce mem s network bytes syns ce now = ok (r, s')) :
     Tcp.take_with_mtu mem s network bytes syns ce now mtu = ok (r, s') := by
@@ -94,7 +96,7 @@ theorem take_with_mtu_of_take_with_ce_undecoded (laws : TcpStorageLaws mem)
       (run_row_quiet laws quiet (TcpLayerTakeGeneral.to_run mem take))
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at take
-    obtain ⟨stashed, keep⟩ := take_stash_of_rowQuiet laws mtu quiet take
+    obtain ⟨stashed, keep⟩ := take_stash_of_rowQuiet laws mtu counted one quiet take
     have keepZero : s'.cookie_ack_mtu = 0#u32 := keep.trans ackZero
     rw [TcpLayerCookieTakeAck.take_with_mtu_cookie_ack s network bytes syns now _ zero long octet
       syn ack sent, stashed, bind_ok]
