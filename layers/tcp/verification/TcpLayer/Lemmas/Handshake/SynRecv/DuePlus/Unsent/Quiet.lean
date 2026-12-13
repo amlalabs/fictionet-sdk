@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import RfcFormTcpReading
@@ -193,8 +194,11 @@ private theorem synRecv_unsent_quiet_selected
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) (r := r) mem s s' now
-      proto dg addresses network datagram syns ceRead ?_ unicast
+    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+      (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
+        ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode, syns,
+          ignore, find, selected, rfl⟩ (by rw [state]; nofun) (by rw [state]; nofun) (by rw [state]; nofun) wake)
+      addresses network datagram syns ceRead ?_ unicast
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   obtain ⟨inc, hgl, hm, -⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows selected hft

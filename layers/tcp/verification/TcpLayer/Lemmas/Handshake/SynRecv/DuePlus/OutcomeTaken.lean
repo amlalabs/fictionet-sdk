@@ -376,8 +376,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
       (fun h0 => by cases h0) howe
     have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
-      TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) mem s sfT now proto dg haddr hnet_of
-        hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake) hunicast
+      htake_arr _ sfT htake
     have h4clk : s4.clock = eff := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe).trans F.clock2
     have h4gen : s4.generation = s.generation :=
       (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation

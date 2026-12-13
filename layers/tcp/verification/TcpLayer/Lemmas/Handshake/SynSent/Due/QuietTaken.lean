@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -121,6 +122,7 @@ theorem takenArrive_selected_of_general_step_unicast
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b)
     (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective,
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -194,8 +196,8 @@ theorem takenArrive_selected_of_general_step_unicast
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/)
-      mem s after now proto dg addr network datagram syns hce ht unicast
+    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route addr network datagram syns hce ht
+      unicast
     exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked
   case true =>
@@ -282,7 +284,8 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine takenArrive_selected_of_general_step_unicast rel target ?_
+  refine takenArrive_selected_of_general_step_unicast rel target
+    (TcpLayerArriveSynMtu.ceRoute_of_hostQuiet rel target (by rw [state]; nofun) (by rw [state]; nofun) (by rw [state]; nofun) quiet) ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,

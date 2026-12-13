@@ -390,6 +390,10 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (hce : TcpEffect.dgCe dg = ce)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -465,9 +469,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
     (fun h0 => by cases h0) howe
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
-    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) mem s sfT now proto dg haddr hnet_of
-      hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake)
-      hunicast
+    htake_arr _ sfT htake
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
   have h4gen : s4.generation = s.generation :=
     (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation
@@ -582,6 +584,10 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
     (hce : TcpEffect.dgCe dg = ce)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -608,7 +614,7 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   (@unsent_arm_replyRst0_taken _ _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc netR rs hrel F hsr
-    hslot haddr hnet_of hbytes hsyns hce hunicast hbelow hloc_eq hroute hseg_ack hroom
+    hslot haddr hnet_of hbytes hsyns hce hunicast htake_arr hbelow hloc_eq hroute hseg_ack hroom
     hR hRows hNB hDue hcs_nm hm hnetR uenv hack0 hopen hrecv hack).toArriveObl
 
 /-- `owe_with_ts` on a full reset ring writes back the ring as it was. -/

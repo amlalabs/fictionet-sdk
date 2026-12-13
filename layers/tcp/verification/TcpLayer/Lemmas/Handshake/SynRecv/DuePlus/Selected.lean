@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import RfcFormTcpReading
@@ -313,8 +314,11 @@ theorem arrive_synRecv_due_selected_plus
          else Tcp.take mem after net bytes sy (effNow s now)) = ok (r, s') →
         (tcpTakes mem).arrive after (effNow s now) (.Upward (.Transport proto dg)) = ok (.Done, s') := by
       intro r s' ht
-      refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) (r := r) mem after s'
-        (effNow s now) proto dg haddr hnet hbytes hsy ceRead ?_ hunicast
+      refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+        (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel_after
+          ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
+            hfind_after, hslot_after, rfl⟩ (by rw [hsr1]; nofun) (by rw [hsr1]; nofun) (by rw [hsr1]; nofun) hnotWakeMax)
+        haddr hnet hbytes hsy ceRead ?_ hunicast
       rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
     obtain ⟨inc', hgl', hm', -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows_after hslot_after hfour_sr1
