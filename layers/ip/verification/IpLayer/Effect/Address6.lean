@@ -21,7 +21,7 @@ mark, and every configured place of `address` from `at` on was already assigned.
 theorem address6_loop0_unchanged (address : U128) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), (small : six.len.val ≤ 8) →
       six.len.val - «at».val = fuel →
-      ∀ A L asg G R C, Ip.address6_loop0 address six changed «at» = ok (A, L, asg, G, R, C, false) →
+      ∀ A L asg D G R C, Ip.address6_loop0 address six changed «at» = ok (A, L, asg, D, G, R, C, false) →
         changed = false ∧ asg = six.assigned ∧
         ∀ j (hj : j < six.len.val), «at».val ≤ j →
           (six.addresses.val[j]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)).address = address →
@@ -29,13 +29,13 @@ theorem address6_loop0_unchanged (address : U128) :
   intro fuel
   induction fuel with
   | zero =>
-    intro six changed i small rest A L asg G R C h
+    intro six changed i small rest A L asg D G R C h
     rw [Ip.address6_loop0, ite_eq_right (by scalar_tac)] at h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, rfl, -, -, -, rfl⟩ := h
+    obtain ⟨-, -, rfl, -, -, -, -, rfl⟩ := h
     exact ⟨rfl, rfl, fun j hj hij => by omega⟩
   | succ fuel ih =>
-    intro six changed i small rest A L asg G R C h
+    intro six changed i small rest A L asg D G R C h
     rw [Ip.address6_loop0, ite_eq_left (by scalar_tac)] at h
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
@@ -46,11 +46,11 @@ theorem address6_loop0_unchanged (address : U128) :
       obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.assigned i true (by scalar_tac))
       rw [hupd, bind_ok, hnext, bind_ok] at h
       have := (ih { six with assigned := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-        A L asg G R C h).1
+        A L asg D G R C h).1
       cases this
     · rename_i hcond
       rw [hnext, bind_ok] at h
-      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L asg G R C h
+      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L asg D G R C h
       refine ⟨h1, h2, fun j hj hij haddr => ?_⟩
       by_cases hji : j = i.val
       · subst hji
@@ -69,7 +69,7 @@ theorem address6_loop0_ok (address : U128) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
       six.len.val - «at».val = fuel →
       ∃ asg ch, Ip.address6_loop0 address six changed «at» =
-        ok (six.addresses, six.len, asg, six.gateway, six.router, six.changes, ch) := by
+        ok (six.addresses, six.len, asg, six.deprecated, six.gateway, six.router, six.changes, ch) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -95,7 +95,7 @@ mark, and every configured place of `address` from `at` on was already assigned.
 theorem address6_loop1_unchanged (address : U128) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), (small : six.len.val ≤ 8) →
       six.len.val - «at».val = fuel →
-      ∀ A L asg G R C, Ip.address6_loop1 address six changed «at» = ok (A, L, asg, G, R, C, false) →
+      ∀ A L asg D G R C, Ip.address6_loop1 address six changed «at» = ok (A, L, asg, D, G, R, C, false) →
         changed = false ∧ asg = six.assigned ∧
         ∀ j (hj : j < six.len.val), «at».val ≤ j →
           (six.addresses.val[j]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)).address = address →
@@ -103,13 +103,13 @@ theorem address6_loop1_unchanged (address : U128) :
   intro fuel
   induction fuel with
   | zero =>
-    intro six changed i small rest A L asg G R C h
+    intro six changed i small rest A L asg D G R C h
     rw [Ip.address6_loop1, ite_eq_right (by scalar_tac)] at h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, rfl, -, -, -, rfl⟩ := h
+    obtain ⟨-, -, rfl, -, -, -, -, rfl⟩ := h
     exact ⟨rfl, rfl, fun j hj hij => by omega⟩
   | succ fuel ih =>
-    intro six changed i small rest A L asg G R C h
+    intro six changed i small rest A L asg D G R C h
     rw [Ip.address6_loop1, ite_eq_left (by scalar_tac)] at h
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
@@ -120,11 +120,11 @@ theorem address6_loop1_unchanged (address : U128) :
       obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.assigned i false (by scalar_tac))
       rw [hupd, bind_ok, hnext, bind_ok] at h
       have := (ih { six with assigned := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-        A L asg G R C h).1
+        A L asg D G R C h).1
       cases this
     · rename_i hcond
       rw [hnext, bind_ok] at h
-      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L asg G R C h
+      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L asg D G R C h
       refine ⟨h1, h2, fun j hj hij haddr => ?_⟩
       by_cases hji : j = i.val
       · subst hji
@@ -143,7 +143,7 @@ theorem address6_loop1_ok (address : U128) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
       six.len.val - «at».val = fuel →
       ∃ asg ch, Ip.address6_loop1 address six changed «at» =
-        ok (six.addresses, six.len, asg, six.gateway, six.router, six.changes, ch) := by
+        ok (six.addresses, six.len, asg, six.deprecated, six.gateway, six.router, six.changes, ch) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -169,7 +169,7 @@ mark, and every configured place of `address` from `at` on was already assigned.
 theorem address6_loop2_unchanged (address : U128) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), (small : six.len.val ≤ 8) →
       six.len.val - «at».val = fuel →
-      ∀ A L asg G R C, Ip.address6_loop2 address six changed «at» = ok (A, L, asg, G, R, C, false) →
+      ∀ A L asg D G R C, Ip.address6_loop2 address six changed «at» = ok (A, L, asg, D, G, R, C, false) →
         changed = false ∧ asg = six.assigned ∧
         ∀ j (hj : j < six.len.val), «at».val ≤ j →
           (six.addresses.val[j]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)).address = address →
@@ -177,13 +177,13 @@ theorem address6_loop2_unchanged (address : U128) :
   intro fuel
   induction fuel with
   | zero =>
-    intro six changed i small rest A L asg G R C h
+    intro six changed i small rest A L asg D G R C h
     rw [Ip.address6_loop2, ite_eq_right (by scalar_tac)] at h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, rfl, -, -, -, rfl⟩ := h
+    obtain ⟨-, -, rfl, -, -, -, -, rfl⟩ := h
     exact ⟨rfl, rfl, fun j hj hij => by omega⟩
   | succ fuel ih =>
-    intro six changed i small rest A L asg G R C h
+    intro six changed i small rest A L asg D G R C h
     rw [Ip.address6_loop2, ite_eq_left (by scalar_tac)] at h
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
@@ -194,11 +194,11 @@ theorem address6_loop2_unchanged (address : U128) :
       obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.assigned i false (by scalar_tac))
       rw [hupd, bind_ok, hnext, bind_ok] at h
       have := (ih { six with assigned := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-        A L asg G R C h).1
+        A L asg D G R C h).1
       cases this
     · rename_i hcond
       rw [hnext, bind_ok] at h
-      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L asg G R C h
+      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L asg D G R C h
       refine ⟨h1, h2, fun j hj hij haddr => ?_⟩
       by_cases hji : j = i.val
       · subst hji
@@ -217,7 +217,7 @@ theorem address6_loop2_ok (address : U128) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
       six.len.val - «at».val = fuel →
       ∃ asg ch, Ip.address6_loop2 address six changed «at» =
-        ok (six.addresses, six.len, asg, six.gateway, six.router, six.changes, ch) := by
+        ok (six.addresses, six.len, asg, six.deprecated, six.gateway, six.router, six.changes, ch) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -244,9 +244,9 @@ theorem configuredOf_mark_same {six : Configured6} {a : U128} {b : Bool} (small 
     (h : ∀ j (hj : j < six.len.val),
       (six.addresses.val[j]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)).address = a →
       six.assigned.val[j]'(by have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega) = b) :
-    (configuredOf six).map (fun e => if e.1.1 = FictionetSpec.Ip.natBytes 16 a.val then (e.1, b) else e) =
+    (configuredOf six).map (fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := b } else e) =
       configuredOf six := by
-  unfold configuredOf
+  unfold configuredOf placesOf
   rw [List.map_map]
   apply List.map_congr_left
   intro x hx
@@ -255,7 +255,9 @@ theorem configuredOf_mark_same {six : Configured6} {a : U128} {b : Bool} (small 
     have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
   have hB : six.assigned.val.length = 8 := by
     have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-  simp only [List.length_zip, List.length_take, hA, hB] at hj
+  have hD : six.deprecated.val.length = 8 := by
+    have h8 := six.deprecated.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
+  simp only [List.length_zip, List.length_take, hA, hB, hD] at hj
   have hjl : j < six.len.val := by omega
   simp only [Function.comp_apply, List.getElem_zip, List.getElem_take, cidr6Of]
   split

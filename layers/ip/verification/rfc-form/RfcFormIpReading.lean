@@ -128,9 +128,9 @@ def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
 
 /-- The IPv6 addresses and default router of the IP layer's configuration at
 the start, as `Ip::build` (`held6`) sets them: the addresses it was built
-with, held from the start, the first eight of them configured
-(`fictionet_layer_ip::CONFIGURED6`), each marked assigned, and the configured
-gateway; no router named by the link yet.
+with (at most `fictionet_layer_ip::CONFIGURED6`, eight: `Ip::build` refuses
+more), held from the start and configured, each marked assigned and not
+deprecated, and the configured gateway; no router named by the link yet.
 
 Marking them assigned is the stated Duplicate Address Detection exception of
 RFC 4862 5.4 for the addresses a host is built with: they are installed as
@@ -139,14 +139,9 @@ DAD on its tentative addresses), so they are never tentative. A later report
 of the link still marks one a duplicate or invalid (`Six.report`). This is
 not the configuration path `Ip::configure6` (`configured6_of`) takes: that
 path starts every entry unassigned and holds none until the link reports it
-unique (RFC 4862 5.4).
-
-Every held address past the eighth is held without being configured. A
-build with more than eight IPv6 addresses (`Limits::addresses6` above eight)
-holds them all while the configured table holds eight, and the first link
-report drops the rest; the native layer does not refuse such a build. -/
+unique (RFC 4862 5.4). -/
 def ipSixOf (gateway6 : U128) (e6 : List (U128 × U8)) : Whole.Six where
-  configured := (e6.take 8).map fun e => ((natBytes 16 e.1.val, e.2.val), true)
+  configured := e6.map fun e => ⟨(natBytes 16 e.1.val, e.2.val), true, false⟩
   held := e6.map fun e => (natBytes 16 e.1.val, e.2.val)
   gateway := if gateway6 = 0#u128 then none else some (natBytes 16 gateway6.val)
   router := none

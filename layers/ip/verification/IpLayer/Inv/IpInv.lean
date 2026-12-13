@@ -218,4 +218,39 @@ theorem IpInv.six_len
     (h : IpInv mem c e4 e6 g4 g6 s q) : s.host.six.len.val ≤ 8 :=
   h.sixLen
 
+/-- Of a list of configured entries, the preferred unique ones and the deprecated unique ones
+are no more than the list. -/
+theorem assigned_length_le : ∀ L : List Whole.SixEntry,
+    (L.filter (fun e => e.assigned && !e.deprecated)).length +
+      (L.filter (fun e => e.assigned && e.deprecated)).length ≤ L.length
+  | [] => le_refl _
+  | e :: L => by
+    have ih := assigned_length_le L
+    rcases e with ⟨c, a, d⟩
+    cases a <;> cases d <;> simp_all <;> omega
+
+/-- **IP holds no IPv6 address it does not configure**: the addresses it holds are the
+configured ones the link reported unique (`SixRel.held_assigned`), so there are at most eight
+(`CONFIGURED6`) of them, and no ninth held address exists in any state IP's invariant holds of. -/
+theorem IpInv.held_le_eight
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv mem c e4 e6 g4 g6 s q) : e6.length ≤ 8 := by
+  have hheld := h.six.held
+  rw [h.six.held_assigned] at hheld
+  have hlen := congrArg List.length hheld
+  simp only [List.length_map] at hlen
+  have hle : q.six.assigned.length ≤ q.six.configured.length := by
+    unfold Whole.Six.assigned
+    rw [List.length_map, List.length_append]
+    exact assigned_length_le _
+  have hconf : q.six.configured.length ≤ 8 := by
+    rw [h.six.configured]
+    unfold configuredOf placesOf
+    simp only [List.length_map, List.length_zip, List.length_take]
+    have := h.sixLen
+    omega
+  omega
+
 end IpLayerSend

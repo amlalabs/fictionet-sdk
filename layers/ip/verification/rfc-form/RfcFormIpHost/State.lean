@@ -1,6 +1,7 @@
 import RfcRefines
 import Ip.Facts.Transport
 import Ip.Facts.HostPaths
+import Ip.Spec.Routing
 
 /-! # `rfc/ip` read as core's `Rfc`, for a whole host
 
@@ -59,7 +60,10 @@ takes or gives is an input or output of an event the RFC allows:
   none is configured (RFC 4861 6.3.6);
 * the link's reports on the configured IPv6 addresses (`linkAddress`): IP
   holds a configured address once the link reports it unique and not once it
-  reports it a duplicate or invalid (RFC 4862 5.4, 5.4.5, 2). When the
+  reports it a duplicate or invalid (RFC 4862 5.4, 5.4.5, 2), the
+  preferred ones before those the link reports deprecated (RFC 4862 5.5.4),
+  and chooses its IPv6 sources among them by RFC 6724 5, Rule 3 avoiding the
+  deprecated ones (`Six.Source6`). When the
   addresses IP holds or its default router change, the host's configuration
   is the one for the new addresses and router (`Hosts.now`), the IPv6 route
   cache entries are dropped so each destination's first hop is determined
@@ -226,18 +230,30 @@ def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig) (now : Nat)
       (FictionetSpec.Ip.v4TotalLength quote) (FictionetSpec.Ip.v4HeaderLen quote) now
   else cache
 
+/-- A configured IPv6 address as the link's reports leave it: its octets and
+prefix length (`cidr`), whether the link last reported it unique (`assigned`,
+RFC 4862 5.4, 5.4.5), and whether it last reported it deprecated, its
+preferred lifetime over (`deprecated`, RFC 4862 5.5.4), and not preferred
+again since (RFC 4862 5.5.3 e)). -/
+structure SixEntry where
+  cidr : List UInt8 × Nat
+  assigned : Bool
+  deprecated : Bool
+  deriving DecidableEq
+
 /-- The host's IPv6 addresses and default router as the link's reports leave
-them (RFC 4862 5.4, 5.4.5; RFC 4861 6.3.6):
+them (RFC 4862 5.4, 5.4.5, 5.5.4; RFC 4861 6.3.6):
 * `configured`: the configured addresses with their prefix lengths, in the
-  order configured, each with whether the link last reported it unique;
+  order configured, each with whether the link last reported it unique and
+  whether deprecated (`SixEntry`);
 * `held`: the addresses IP holds: those configured that the link reported
-  unique, in the order configured (before any change, the ones the host was
-  started with);
+  unique, the preferred ones before the deprecated ones, each in the order
+  configured (before any change, the ones the host was started with);
 * `gateway`: the configured default router, if any;
 * `router`: the default router the link last named (`StackBoundary.LinkParameters`),
   if any. -/
 structure Six where
-  configured : List ((List UInt8 × Nat) × Bool)
+  configured : List SixEntry
   held : List (List UInt8 × Nat)
   gateway : Option (List UInt8)
   router : Option (List UInt8)
@@ -250,26 +266,59 @@ def Six.defaultRouter (v : Six) : Option (List UInt8) :=
   | some g => some g
   | none => v.router
 
-/-- The configured addresses the link reported unique, in the order
-configured. -/
+/-- The configured addresses the link reported unique: the preferred ones,
+then the deprecated ones (RFC 4862 5.5.4), each in the order configured. -/
 def Six.assigned (v : Six) : List (List UInt8 × Nat) :=
-  (v.configured.filter (·.2)).map (·.1)
+  ((v.configured.filter (fun e => e.assigned && !e.deprecated)) ++
+    (v.configured.filter (fun e => e.assigned && e.deprecated))).map (·.cidr)
 
 /-- Every configured entry for the address `a` marked unique (`b`) or not. -/
 def Six.mark (v : Six) (a : List UInt8) (b : Bool) : Six :=
-  { v with configured := v.configured.map fun e => if e.1.1 = a then (e.1, b) else e }
+  { v with configured := v.configured.map fun e => if e.cidr.1 = a then { e with assigned := b } else e }
+
+/-- Every configured entry for the address `a` marked deprecated (`b`) or
+preferred. -/
+def Six.deprecate (v : Six) (a : List UInt8) (b : Bool) : Six :=
+  { v with configured := v.configured.map fun e => if e.cidr.1 = a then { e with deprecated := b } else e }
 
 /-- What a report of the link says of the configured addresses: `assigned`
 marks the address unique ("Once an address is determined to be unique, it
 may be assigned to an interface", RFC 4862 5.4); `duplicate` ("MUST NOT be
 assigned to an interface", RFC 4862 5.4.5) and `invalid` ("an address that
-is not assigned to any interface", RFC 4862 2) mark it not; `deprecated` and
-`preferred` leave it assigned (RFC 4862 5.5.4). -/
+is not assigned to any interface", RFC 4862 2) mark it not; `deprecated`
+marks it deprecated ("A preferred address becomes deprecated when its
+preferred lifetime expires", RFC 4862 5.5.4) and `preferred` marks it
+preferred again (RFC 4862 5.5.3 e)), neither changing whether it is
+unique. -/
 def Six.report (v : Six) : StackBoundary.AddressReport → Six
   | .assigned a => v.mark a true
   | .duplicate a _ => v.mark a false
   | .invalid a => v.mark a false
-  | .deprecated _ | .preferred _ => v
+  | .deprecated a => v.deprecate a true
+  | .preferred a => v.deprecate a false
+
+/-- Whether the link reported the configured address `a` deprecated, and not
+preferred again since (RFC 4862 5.5.4). -/
+def Six.deprecatedAddress (v : Six) (a : List UInt8) : Bool :=
+  v.configured.any fun e => decide (e.cidr.1 = a) && e.deprecated
+
+/-- The candidate source addresses of the host (RFC 6724 4): the addresses it
+holds, each with its prefix length and whether it is deprecated. -/
+def Six.candidates6 (v : Six) : List Ip6Candidate :=
+  v.held.map fun c => ⟨addr6 c.1, c.2, v.deprecatedAddress c.1⟩
+
+/- RFC text (verbatim):
+RFC 4862 5.5.4:
+  A deprecated address SHOULD continue to be used as a source address in
+  existing communications, but SHOULD NOT be used to initiate new
+  communications if an alternate (non-deprecated) address of sufficient
+  scope can easily be used instead.
+-/
+/-- The IPv6 source address the host chooses for `dst` (`res`, none when it
+holds no valid candidate): RFC 6724 5's choice over the addresses it holds,
+Rule 3 avoiding the deprecated ones (`Rfc6724SourceSelect6`). -/
+def Six.Source6 (v : Six) (dst : BitVec 128) (res : Option (BitVec 128)) : Prop :=
+  Rfc6724SourceSelect6 v.candidates6 dst res
 
 /-- The host's state as `rfc/ip` reads it:
 * `paths`: routing cache and PMTU state (`HostPaths`),

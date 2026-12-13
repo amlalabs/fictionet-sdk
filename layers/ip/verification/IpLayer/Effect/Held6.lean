@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Wire
+import IpLayer.Lemmas.Configured6
 
 /-! # `held6`: the IPv6 table `Ip::build` holds from the start
 
@@ -13,14 +14,6 @@ set_option autoImplicit false
 
 namespace IpLayerSix
 
-/-- `CONFIGURED6` is eight. -/
-theorem configured6_eq : CONFIGURED6 = ok 8#usize := by
-  unfold CONFIGURED6 ADDRESSES
-  obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
-  rw [hv]
-  congr 1
-  scalar_tac
-
 /-- `held6`'s loop configures the addresses from `at` up to the first eight,
 each assigned, and keeps the rest of the table. -/
 theorem held6_loop_spec (addresses : Slice Cidr6) :
@@ -33,14 +26,14 @@ theorem held6_loop_spec (addresses : Slice Cidr6) :
         six'.addresses.val.take at'.val = addresses.val.take at'.val ∧
         six'.assigned.val.take at'.val = List.replicate at'.val true ∧
         six'.len = six.len ∧ six'.gateway = six.gateway ∧ six'.router = six.router ∧
-        six'.changes = six.changes := by
+        six'.changes = six.changes ∧ six'.deprecated = six.deprecated := by
   intro fuel
   induction fuel with
   | zero =>
     intro six «at» hle rest haddr hasg
     rw [held6_loop]
     rw [configured6_eq, bind_ok, ite_eq_right (by scalar_tac)]
-    exact ⟨six, «at», rfl, by omega, haddr, hasg, rfl, rfl, rfl, rfl⟩
+    exact ⟨six, «at», rfl, by omega, haddr, hasg, rfl, rfl, rfl, rfl, rfl⟩
   | succ fuel ih =>
     intro six «at» hle rest haddr hasg
     rw [held6_loop]
@@ -64,16 +57,17 @@ theorem held6_loop_spec (addresses : Slice Cidr6) :
         List.getElem?_set_self (by scalar_tac), List.replicate_succ']
       rfl
 
-/-- What `held6` returns: the first eight addresses, each assigned, the
-configured router `gateway`, and no router named by the link. -/
+/-- What `held6` returns: the first eight addresses, each assigned and none
+deprecated, the configured router `gateway`, and no router named by the link. -/
 theorem held6_spec {addresses : Slice Cidr6} {gateway : U128} {six : Configured6}
     (h : held6 addresses gateway = ok six) :
     six.len.val = min addresses.length 8 ∧
       six.addresses.val.take six.len.val = addresses.val.take six.len.val ∧
       six.assigned.val.take six.len.val = List.replicate six.len.val true ∧
+      six.deprecated.val.take six.len.val = List.replicate six.len.val false ∧
       six.gateway = gateway ∧ six.router = 0#u128 := by
   unfold held6 at h
-  obtain ⟨six', at', hloop, hat, haddr, hasg, -, -, hrouter, -⟩ :=
+  obtain ⟨six', at', hloop, hat, haddr, hasg, -, -, hrouter, -, hdep⟩ :=
     held6_loop_spec addresses (min addresses.length 8) NO_CONFIGURED6 0#usize (by simp) (by simp)
       (by simp) (by simp)
   rw [hloop, bind_ok] at h
@@ -82,9 +76,17 @@ theorem held6_spec {addresses : Slice Cidr6} {gateway : U128} {six : Configured6
     rw [Result.ok.injEq] at h
     exact h
   subst h'
-  refine ⟨hat, haddr, hasg, rfl, ?_⟩
-  rw [hrouter]
-  unfold NO_CONFIGURED6
-  rfl
+  refine ⟨hat, haddr, hasg, ?_, rfl, ?_⟩
+  · show six'.deprecated.val.take at'.val = List.replicate at'.val false
+    rw [hdep]
+    have hle : at'.val ≤ 8 := by omega
+    have h8 : NO_CONFIGURED6.deprecated.val = List.replicate 8 false := by
+      unfold NO_CONFIGURED6
+      try simp only [Array.repeat]
+      rfl
+    rw [h8, List.take_replicate, Nat.min_eq_left hle]
+  · rw [hrouter]
+    unfold NO_CONFIGURED6
+    rfl
 
 end IpLayerSix

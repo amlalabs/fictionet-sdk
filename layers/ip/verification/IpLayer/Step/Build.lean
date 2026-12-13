@@ -81,7 +81,7 @@ theorem ip_build_spec
       IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6' := by
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
-  | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid new add4 add6 group4 group6
+  | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid few6 new add4 add6 group4 group6
       six heldSix configured =>
   -- The configuration checks
   have h2u64 : (2#u64 : U64).val = 2 := rfl
@@ -567,13 +567,13 @@ theorem ip_build_spec
         have := (IpLayerSix.held6_spec heldSix).1
         omega
       six := by
-        obtain ⟨hlen, haddr, hasg, hgw, hrt⟩ := IpLayerSix.held6_spec heldSix
+        obtain ⟨hlen, haddr, hasg, hdep, hgw, hrt⟩ := IpLayerSix.held6_spec heldSix
         have hgw' : six.gateway = config.gateway6 := by rw [hgw, hcfg4]
         show SixRel six addrs6.val config.gateway6
           (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
-        exact IpLayerSix.sixRel_held6 hlen haddr hasg hgw' hrt
+        exact IpLayerSix.sixRel_held6 few6 hlen haddr hasg hdep hgw' hrt
       sixFit := by
-        obtain ⟨hlen, haddr, -, -, -⟩ := IpLayerSix.held6_spec heldSix
+        obtain ⟨hlen, haddr, -, -, -, -⟩ := IpLayerSix.held6_spec heldSix
         obtain ⟨s6f, hs6f, hlef, htakef⟩ := haddr6_fin
         have hlen6 : addrs6.length = ip2.host.v6_len.val := by
           have l := congrArg List.length htakef
@@ -621,7 +621,7 @@ theorem ip_build_expiry_minima
     600000 ≤ config.path_mtu_expiry_ms.1.val ∧ 300000 ≤ config.path_mtu_expiry_ms.2.val := by
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
-  | @built _ _ _ _ _ _ _ _ _ _ _ checks _ _ _ _ _ _ _ =>
+  | @built _ _ _ _ _ _ _ _ _ _ _ checks _ _ _ _ _ _ _ _ =>
     have h4 : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := checks.expiry4Lo
     have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
     have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by unfold PATH_MTU_EXPIRY_MS; rfl

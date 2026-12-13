@@ -118,11 +118,11 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Assigned a))).configured =
           IpLayerSend.configuredOf { s.host.six with assigned := asg } := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, true) else e) = _
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := true } else e) = _
         rw [hinv.six.configured, hmark]
       have hchg : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Assigned a))).configured ≠
           q.six.configured := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, true) else e) ≠
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := true } else e) ≠
           q.six.configured
         rw [hinv.six.configured]
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
@@ -157,7 +157,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       have hnow' : s'.host.now = s.host.now := by rw [hhost]
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Assigned a))).configured =
           q.six.configured := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, true) else e) =
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := true } else e) =
           q.six.configured
         rw [hinv.six.configured]
         exact IpLayerSix.configuredOf_mark_same hinv.sixLen
@@ -208,11 +208,11 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))).configured =
           IpLayerSend.configuredOf { s.host.six with assigned := asg } := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, false) else e) = _
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := false } else e) = _
         rw [hinv.six.configured, hmark]
       have hchg : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))).configured ≠
           q.six.configured := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, false) else e) ≠
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := false } else e) ≠
           q.six.configured
         rw [hinv.six.configured]
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
@@ -247,7 +247,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       have hnow' : s'.host.now = s.host.now := by rw [hhost]
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))).configured =
           q.six.configured := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, false) else e) =
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := false } else e) =
           q.six.configured
         rw [hinv.six.configured]
         exact IpLayerSix.configuredOf_mark_same hinv.sixLen
@@ -298,11 +298,11 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Invalid a))).configured =
           IpLayerSend.configuredOf { s.host.six with assigned := asg } := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, false) else e) = _
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := false } else e) = _
         rw [hinv.six.configured, hmark]
       have hchg : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Invalid a))).configured ≠
           q.six.configured := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, false) else e) ≠
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := false } else e) ≠
           q.six.configured
         rw [hinv.six.configured]
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
@@ -337,7 +337,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       have hnow' : s'.host.now = s.host.now := by rw [hhost]
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Invalid a))).configured =
           q.six.configured := by
-        show (q.six.configured.map fun e => if e.1.1 = natBytes 16 a.val then (e.1, false) else e) =
+        show (q.six.configured.map fun e => if e.cidr.1 = natBytes 16 a.val then { e with assigned := false } else e) =
           q.six.configured
         rw [hinv.six.configured]
         exact IpLayerSix.configuredOf_mark_same hinv.sixLen

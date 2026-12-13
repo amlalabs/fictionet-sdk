@@ -25,26 +25,45 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The addresses `Ip::apply6` installs are configured ones. -/
 theorem mem_assignedFrom {six : Configured6} {k : Nat} {e : Cidr6} (h : e ∈ assignedFrom six k) :
     e ∈ six.addresses.val.take six.len.val := by
-  unfold assignedFrom at h
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-  exact List.of_mem_zip (List.mem_of_mem_drop (List.mem_filter.mp hp).1) |>.1
+  unfold assignedFrom holdFrom at h
+  rcases List.mem_append.mp h with h | h <;>
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
+    exact List.of_mem_zip (List.mem_of_mem_drop (List.mem_filter.mp hp).1) |>.1
 
 /-- With no configured address, `Ip::apply6` installs none. -/
 theorem assignedFrom_nil {six : Configured6} (h : six.len.val = 0) : assignedFrom six 0 = [] := by
-  unfold assignedFrom
+  unfold assignedFrom holdFrom placesOf
   simp [h]
 
-/-- The addresses `rfc/ip`'s host holds after a reconfiguration are those `Ip::apply6` installs. -/
-theorem assigned_configuredOf (six : Configured6) :
-    ((configuredOf six).filter (·.2)).map (·.1) = (assignedFrom six 0).map cidr6Of := by
-  unfold configuredOf assignedFrom
+/-- The configured entries the link reported unique and deprecated (`dep`) or not are the places
+`Host::hold6` installs. -/
+theorem held_places : ∀ (dep : Bool) (L : List (Cidr6 × Bool × Bool)),
+    (((L.map fun e => (⟨cidr6Of e.1, e.2.1, e.2.2⟩ : Whole.SixEntry)).filter
+        (fun e => e.assigned && decide (e.deprecated = dep))).map (·.cidr)) =
+      ((L.filter (fun e => e.2.1 && decide (e.2.2 = dep))).map (·.1)).map cidr6Of
+  | _, [] => rfl
+  | dep, e :: L => by
+    have ih := held_places dep L
+    rcases e with ⟨c, a, d⟩
+    cases a <;> cases d <;> cases dep <;> simp_all
+
+/-- The addresses `rfc/ip`'s host holds after a reconfiguration are those `Ip::apply6` installs:
+the preferred ones, then the deprecated ones. -/
+theorem assigned_configuredOf (six : Configured6) (v : Whole.Six) (hconf : v.configured = configuredOf six) :
+    v.assigned = (assignedFrom six 0).map cidr6Of := by
+  unfold Whole.Six.assigned assignedFrom holdFrom
+  rw [hconf, List.map_append, List.map_append]
+  unfold configuredOf
   simp only [List.drop_zero]
-  generalize (six.addresses.val.take six.len.val).zip (six.assigned.val.take six.len.val) = l
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [List.map_cons, List.filter_cons]
-    split <;> simp_all
+  have h1 := held_places false (placesOf six)
+  have h2 := held_places true (placesOf six)
+  have e1 : (fun e : Whole.SixEntry => e.assigned && !e.deprecated) =
+      (fun e => e.assigned && decide (e.deprecated = false)) := by
+    funext e; cases e.deprecated <;> rfl
+  have e2 : (fun e : Whole.SixEntry => e.assigned && e.deprecated) =
+      (fun e => e.assigned && decide (e.deprecated = true)) := by
+    funext e; cases e.deprecated <;> rfl
+  rw [e1, e2, h1, h2]
 
 /-- The default router `Ip::apply6` sets is the one `rfc/ip` reads. -/
 theorem gatewayOf_eq (six : Configured6) :
@@ -150,7 +169,8 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case six =>
       exact
         { configured := hconf
-          held := (assigned_configuredOf six1).symm ▸ (by unfold Whole.Six.assigned; rw [hconf])
+          held := assigned_configuredOf six1 v hconf
+          held_assigned := rfl
           gateway := hvgw
           router := hvrt
           default := gatewayOf_eq six1 }

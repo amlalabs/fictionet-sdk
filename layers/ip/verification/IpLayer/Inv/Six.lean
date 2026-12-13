@@ -4,10 +4,11 @@ import RfcFormIpHost
 /-! # IP's IPv6 address table as `rfc/ip` reads it (`SixRel`)
 
 The native table `Host.six` (`Configured6`: the configured addresses, which of
-them the link reported unique, the configured router and the one the link
-named) stands for `rfc/ip`'s `Whole.Six`; the addresses IP holds are its IPv6
-address table `e6`, and its IPv6 gateway the configured router, else the one
-the link named (`Ip::apply6`). -/
+them the link reported unique and which deprecated, the configured router and
+the one the link named) stands for `rfc/ip`'s `Whole.Six`; the addresses IP
+holds are its IPv6 address table `e6`, exactly the configured ones the link
+reported unique (`Whole.Six.assigned`), and its IPv6 gateway the configured
+router, else the one the link named (`Ip::apply6`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -24,17 +25,25 @@ def routerOf (a : U128) : Option (List UInt8) :=
 /-- A native IPv6 address and prefix length as `rfc/ip` reads them. -/
 def cidr6Of (e : Cidr6) : List UInt8 × Nat := (natBytes 16 e.address.val, e.«prefix».val)
 
+/-- The configured places of the native table, the first `len`: each address
+with whether the link reported it unique and whether deprecated. -/
+def placesOf (six : Configured6) : List (Cidr6 × Bool × Bool) :=
+  (six.addresses.val.take six.len.val).zip
+    ((six.assigned.val.take six.len.val).zip (six.deprecated.val.take six.len.val))
+
 /-- The configured addresses of the native table, the first `len`, each with
-whether the link reported it unique. -/
-def configuredOf (six : Configured6) : List ((List UInt8 × Nat) × Bool) :=
-  ((six.addresses.val.take six.len.val).zip (six.assigned.val.take six.len.val)).map
-    fun e => (cidr6Of e.1, e.2)
+whether the link reported it unique and whether deprecated. -/
+def configuredOf (six : Configured6) : List Whole.SixEntry :=
+  (placesOf six).map fun e => ⟨cidr6Of e.1, e.2.1, e.2.2⟩
 
 /-- The RFC state's IPv6 addresses and router `v` are those of the native table
-`six`, with the addresses `e6` IP holds and its IPv6 gateway `gateway6`. -/
+`six`, with the addresses `e6` IP holds and its IPv6 gateway `gateway6`; the
+addresses held are exactly the configured ones the link reported unique, so IP
+holds no address it does not configure. -/
 structure SixRel (six : Configured6) (e6 : List Cidr6) (gateway6 : U128) (v : Whole.Six) : Prop where
   configured : v.configured = configuredOf six
   held : v.held = e6.map cidr6Of
+  held_assigned : v.held = v.assigned
   gateway : v.gateway = routerOf six.gateway
   router : v.router = routerOf six.router
   default : gateway6 = if six.gateway = 0#u128 then six.router else six.gateway
