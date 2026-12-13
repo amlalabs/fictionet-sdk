@@ -319,7 +319,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
       (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
       (by rw [F.clock_eq, F.eff_eq]; exact hwake)
-      (by rw [hsr]; exact ⟨nofun, Or.inl nofun⟩)
+      ⟨by rw [hsr]; exact nofun, Or.inl (by rw [hsr]; exact nofun)⟩
     exact TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route haddr hnet_of hbytes hsyns hce
       (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht)
       (hbcast_eq.symm.trans hnot_broadcast)

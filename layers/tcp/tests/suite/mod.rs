@@ -13,8 +13,10 @@ mod congestion_ecn_recovery_search;
 mod connection_setup;
 mod cookie_ack_mtu_reset;
 mod cookie_stash_found_row;
+mod cookie_stash_two_rows;
 mod listen_small_device_mtu;
 mod time_wait_handoff_device_mtu;
+mod time_wait_retained_device_mtu;
 mod due_close_syn_device_mtu;
 #[cfg(feature = "cubic")]
 mod cubic_reno_friendly;
