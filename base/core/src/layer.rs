@@ -88,6 +88,17 @@ pub trait Layer {
         why
     }
 
+    /// Translates a lower refusal using the length of the header just
+    /// selected for this unit. The default uses the layer's forwarding
+    /// rule for refusals without a selected header.
+    fn forward_prepared_refusal(
+        &self,
+        why: Self::Unsendable,
+        _header_len: usize,
+    ) -> Self::Unsendable {
+        self.forward_refusal(why)
+    }
+
     /// The layer above has a unit for `request` that `header` answered
     /// [`Sending::Later`] for: this layer starts what lets it send it (a
     /// resolution).
@@ -549,7 +560,9 @@ where
     let outer = match lower.header(&inner.requested) {
         Sending::Now(outer) => outer,
         Sending::Later => return Sending::Later,
-        Sending::Never(why) => return Sending::Never(upper.forward_refusal(why)),
+        Sending::Never(why) => {
+            return Sending::Never(upper.forward_prepared_refusal(why, inner.len));
+        }
     };
     let inner_least = outer.len + inner.least;
     Sending::Now(Header {

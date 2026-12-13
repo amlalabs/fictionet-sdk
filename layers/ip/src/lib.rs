@@ -2397,6 +2397,16 @@ impl<M: Memory> Layer for Ip<M> {
         self.host.header_for(request)
     }
 
+    #[inline]
+    fn forward_prepared_refusal(&self, why: SendRefusal, header_len: usize) -> SendRefusal {
+        match why {
+            SendRefusal::TooLarge(packet) => {
+                SendRefusal::TooLarge(packet.saturating_sub(length(header_len)))
+            }
+            other => other,
+        }
+    }
+
     fn want(&mut self, now: u64, request: &Send) {
         let now = call_time(now);
         if matches!(self.host.header_for(request), Sending::Later) {
