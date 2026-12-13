@@ -478,7 +478,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim quietUpper stackOverLimit () arp42 (by decide) (by decide) (by decide)
     exact dropping_entrance_refuted arp42 (by decide) same)
-  (pin := 431576662287827746)
+  (pin := 13071873790193894844)
 
 /-! ### 4B. `short_eth_pad_sound_and_runt_rejected_rfc` — Mutant B (a 41B ARP runt never offered to the link) -/
 
@@ -488,7 +488,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim quietUpper stackOverLimit () arp41
     exact dropping_entrance_refuted arp41 (by decide) (same (by decide)))
-  (pin := 12709285645593141704)
+  (pin := 2499450302949319180)
 
 /-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
 def stackWithWantWake : StdStack :=
