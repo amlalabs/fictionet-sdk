@@ -45,7 +45,8 @@ theorem rowSilent_limited_le {B E : Type} (e : Nat) (m : Bool) {old new : conn.C
     subst frame; rfl
   have first : (if new.owes = true ∨ coldAt m new = false then 1 else 0) ≤
       (if old.owes = true ∨ coldAt m old = false then 1 else 0) := by
-    rw [if_pos (Or.inl owed)]
+    have one : (if old.owes = true ∨ coldAt m old = false then 1 else 0) = 1 := by simp [owed]
+    rw [one]
     split <;> omega
   unfold rowSilent
   omega
