@@ -105,8 +105,7 @@ theorem arrive_synSent_crossing
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
       (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
       (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp)
-      (fun hb ha hn hd hdec => Or.inl (controls hb ha hn hd hdec).2.2.1))
+      (by unfold ClosingTimerInactive; rw [state]; simp))
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseH clock selected
   have baseRel := baseH.toRel

@@ -4,12 +4,13 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Effect.Tcp.StepClock
 
-/-! # A SYN to a found row that reads no MTU
+/-! # A segment to a found row that reads no MTU
 
 The callers of the arrival glue that take a SYN know its row before the clock
 step: found, in a state that is neither LISTEN, TIME-WAIT nor CLOSED, with no
-timer due at the stepped clock and no TIME-WAIT deadline. That is `SynQuiet`
-on the clock-stepped host (`synQuiet_of_slot`), and the flags octet of the
+timer due at the stepped clock and no TIME-WAIT deadline. That is `RowQuiet`
+on the clock-stepped host (`rowQuiet_of_slot`), and `SynQuiet` for a SYN
+(`synQuiet_of_slot`), and the flags octet of the
 decoded SYN carries the SYN bit, so the layer's arrival answers what
 `take_with_ce` answers at the host's device MTU
 (`takes_arrive_of_take_with_ce_syn_slot`).
@@ -25,6 +26,37 @@ set_option autoImplicit false
 namespace TcpLayerArriveSynMtu
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+
+/-- A decoded segment whose row was found before the clock step, is neither
+LISTEN, TIME-WAIT nor CLOSED, has no timer due at the stepped clock and no
+TIME-WAIT deadline, is `RowQuiet` on the stepped host, whatever its flags. -/
+theorem rowQuiet_of_slot {s : Tcp M Bf Rn Rw Ow} {now : U64}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {slot : Usize} {row : conn.Conn Bf Rn}
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (selected : SlotSome mem s slot row)
+    (notListen : row.incarnation.state ≠ .Listen) (notTw : row.incarnation.state ≠ .TimeWait)
+    (notClosed : row.incarnation.state ≠ .Closed)
+    (wake : ∀ eff s1, Tcp.step_clock mem s now = ok (eff, s1) →
+      ¬ (row.incarnation.timers.wake.val ≤ eff.val ∧
+        row.incarnation.timers.wake.val < seq.FAR.val))
+    (far : ∀ eff s1, Tcp.step_clock mem s now = ok (eff, s1) →
+      ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true)) :
+    ∀ eff s1 decoded' (sg : arrive.Seg), Tcp.step_clock mem s now = ok (eff, s1) →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded') →
+      arrive.seg_of decoded' (Slice.len bytes) = ok sg → RowQuiet mem s1 net decoded' eff := by
+  intro eff s1 decoded' sg clock decode' _
+  have same : decoded' = decoded := by
+    cases Result.ok_injective (decode'.symm.trans decode); rfl
+  subst same
+  obtain ⟨-, s1Eq⟩ := TcpLayerStepClock.step_clock_ok mem clock
+  obtain ⟨count, countRun, -, rowRun⟩ := selected
+  refine ⟨slot, row, ?_, ?_, notListen, notTw, notClosed, wake eff s1 clock, far eff s1 clock⟩
+  · subst s1Eq
+    exact TcpLayerTopDataTake.find_for_congr mem s _ net _ _ rfl (fun _ => rfl) _ find
+  · subst s1Eq; exact rowRun
 
 /-- A decoded SYN whose row was found before the clock step, is neither
 LISTEN, TIME-WAIT nor CLOSED, has no timer due at the stepped clock and no
@@ -47,22 +79,16 @@ theorem synQuiet_of_slot {s : Tcp M Bf Rn Rw Ow} {now : U64}
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded') →
       arrive.seg_of decoded' (Slice.len bytes) = ok sg → SynQuiet mem s1 net decoded' sg eff := by
   intro eff s1 decoded' sg clock decode' seg
+  refine ⟨?_, rowQuiet_of_slot decode find selected notListen notTw notClosed wake
+    (fun _ _ _ ⟨_, far⟩ => Bool.false_ne_true (twFar ▸ far)) eff s1 decoded' sg clock decode' seg⟩
   have same : decoded' = decoded := by
-    have := Result.ok_injective (decode'.symm.trans decode)
-    injection this
+    cases Result.ok_injective (decode'.symm.trans decode); rfl
   subst same
-  obtain ⟨-, s1Eq⟩ := TcpLayerStepClock.step_clock_ok mem clock
   obtain ⟨-, -, -, dataFits, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded' decode
   obtain ⟨sg', segRead, -, -, flagsEq, -⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded' bytes dataFits
   obtain rfl := Library.ok_inj (seg.symm.trans segRead)
-  obtain ⟨count, countRun, -, rowRun⟩ := selected
-  refine ⟨?_, slot, row, ?_, ?_, notListen, notTw, notClosed, wake eff s1 clock, ?_⟩
-  · rw [flagsEq]; simpa using synSet
-  · subst s1Eq
-    exact TcpLayerTopDataTake.find_for_congr mem s _ net _ _ rfl (fun _ => rfl) _ find
-  · subst s1Eq; exact rowRun
-  · rintro ⟨-, far⟩; rw [twFar] at far; exact Bool.false_ne_true far
+  rw [flagsEq]; simpa using synSet
 
 /-- **The layer's arrival of a unicast SYN to a found row that reads no MTU
 answers what `take_with_ce` answers, at the host's device MTU.** -/

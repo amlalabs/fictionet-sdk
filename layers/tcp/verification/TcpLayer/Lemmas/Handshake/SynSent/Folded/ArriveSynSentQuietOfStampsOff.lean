@@ -282,9 +282,10 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_ (sorry /- NOT PROVED: the arrival at the device MTU of a segment without SYN whose
-      flags are ACK without RST, on a host that sent a cookie SYN,ACK: take with the
-      MTU in cookie_ack_mtu is take with it at 0 (COOKIE3 step 3). -/)
+  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp))
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
