@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.PathRetry.Arm
+import TcpLayer.Inv.PathRetry.RowRetry
 
 /-! # The path retry of a row after a size refusal lowers its MSS
 
@@ -20,7 +21,7 @@ after the reduction (the congestion record). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopInv
 open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerPathRetry
