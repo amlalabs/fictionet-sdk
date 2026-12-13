@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Socket
+import FictionetLayerUdp.Groups.WaitV6
 
 /-! # The builder of `fictionet_layer_udp.Socket`
 
@@ -27,6 +27,7 @@ namespace UdpBuild
     Socket M P :=
   { port := port,
     deferred := deferred,
+    wait_v6 := .None,
     address := address,
     checked4 := checked4,
     checked6 := checked6,
