@@ -144,10 +144,6 @@ private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array 
       exact UScalar.eq_of_val_eq (Nat.le_antisymm clockLe (Nat.le_of_not_gt ‹_›))
   rw [clockRead, bind_ok, wake, TcpLayerTier1.reached_far, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, listenerState, readEnds]
-  have same : ({ next with now := clock, incarnation.state := .Listen } : conn.Conn B E) =
-      { next with now := clock } := by
-    rw [← listenerState]
-  rw [same]
   split
   · rename_i zero
     subst zero
@@ -337,7 +333,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     exact usable
   have roomEnds : (if nextNow.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) <
       (TcpEffect.deviceMss ends.network host.device_mtu).val := by
-    have sameNet : ends.network = swapNet net := by cases net <;> exact endsNetwork
+    have sameNet : ends.network = TcpLayerTopHandshakeArriveListenSyn.swapNet net := by cases net <;> exact endsNetwork
     show (if next.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) < _
     rw [sameNet]
     revert roomNet
@@ -475,8 +471,10 @@ private theorem listener_syn_reset_total {host : Tcp M B E R O} {listener : Usiz
   obtain ⟨rstClear, rest⟩ := not_or.mp free
   obtain ⟨synSet, finClear⟩ := not_or.mp rest
   have syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true := by simpa using synSet
-  have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by simpa using rstClear
-  have noFin : (seg.flags &&& arrive.FIN) = 0#u8 := by simpa using finClear
+  have noRst : (seg.flags &&& arrive.RST) = 0#u8 :=
+    bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr rstClear)
+  have noFin : (seg.flags &&& arrive.FIN) = 0#u8 :=
+    bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr finClear)
   by_cases fits : (if next.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) <
       (TcpEffect.deviceMss net mtu).val
   · exact ⟨false, TcpLayerListenMtu.syn_would_owe_reset_listen_room mem host read listening seg mss net
@@ -639,8 +637,8 @@ theorem AcceptedHandoff.listener_slot_wf
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     {last : Option (Inc Msg)} {nm : Nat}
-    (ordinary : RowSlotWf laws config deviceMtu last lf nm prepared) :
-    RowSlotWf laws config deviceMtu last lf nm accepted := by
+    (ordinary : RowSlotWf deviceMtu laws config last lf nm prepared) :
+    RowSlotWf deviceMtu laws config last lf nm accepted := by
   obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ accepted run.listener_refresh
   have liftMatch : LastIncMatched deviceMtu laws last lf nm prepared → LastIncMatched deviceMtu laws last lf nm accepted := by
     rintro ⟨inc, records, matched, positive⟩

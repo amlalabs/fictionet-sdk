@@ -106,10 +106,9 @@ theorem build_total (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR 
     (hEarly : row.early.len.val ≤ (lwE.view row.early.rows).length)
     (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
-    (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
-    (hMss : (plan.flags &&& arrive.SYN) = 0#u8 → row.incarnation.agreed.send_mss.val ≤ 1460) :
+    (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ ob, output.Conn.build bR bM eR eM row plan = ok ob := by
-  obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt hMss
+  obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt
   have hnf := TcpEffect.needs_full_header_val bR bM eR eM row plan
   by_cases hfull :
       ((plan.flags &&& arrive.SYN != 0#u8) || (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = true

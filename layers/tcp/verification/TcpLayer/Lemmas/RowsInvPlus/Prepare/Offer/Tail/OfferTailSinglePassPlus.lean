@@ -267,16 +267,12 @@ theorem offer_tail_single_pass_plus
             (.syn (by simp) (TcpEffect.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)))
         rw [TcpEffect.segment_or_nothing_eq]
         simp [synPlan, synFlags, hs', TcpEffect.planned]
-    have hSynBit : (synPlan.flags &&& arrive.SYN) ≠ 0#u8 := by
-      dsimp only [synPlan, synFlags]
-      cases row.incarnation.state <;> simp only [arrive.SYN_eq, arrive.ACK_eq] <;> decide
     have hNoText : ¬ (synPlan.text > 0#u64) := by dsimp only [synPlan]; decide
     obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) seatedNow synPlan hRing hEarly hShift hWnd
       hNxt
-      (fun hz => (hSynBit hz).elim)
     have hNotLt : ¬ (synPlan.seq < seated.incarnation.send.max) := by
       rw [hSeatEq]; exact Nat.lt_irrefl _
     have hSeatedNowEq : (if effNow s now > seated.now then ok (effNow s now) else ok seated.now) =
@@ -559,7 +555,7 @@ theorem offer_tail_single_pass_plus
       have four := TcpLayerTopTimersOfferRow.plan_segment_four_tuple
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hp
-      obtain ⟨hRing, hEarly, hShift, hWnd, hMss, hCold, hTx⟩ := build_inputs_of_slotInv_local inv four
+      obtain ⟨hRing, hEarly, hShift, hWnd, _, hCold, hTx⟩ := build_inputs_of_slotInv_local inv four
       have hNxt := next_lim_of_slotInv_local inv four
       have hCongMss : row.incarnation.congestion.mss.val ≤ 65535 := by
         have bounds := inv.slot_wf.connected
@@ -629,14 +625,7 @@ theorem offer_tail_single_pass_plus
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws)
             { row2 with now := effNow s now } plan hRing hEarly hShift hWnd
-            hNxt ?_
-          intro hnoSyn
-          by_cases hss : row.state = .SynSent
-          · exact (TcpLayerTopTimersOfferRow.plan_segment_synSent_syn
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              row plan hss hp hnoSyn).elim
-          · exact hMss hss
+            hNxt
         have finishNowBump :
             (∀ ob, output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -943,7 +932,7 @@ theorem offer_tail_single_pass_plus
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   (bufLaw laws) (runsLaw laws) nextRow ack hRing hEarly hShift hWnd
-                  hNxt (fun _ => hMss hNotSyn)
+                  hNxt
                 have hRmiAck : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc →
                     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) nextRow inc :=
                   fun _ matched => (rmi_denied_shape_update_local (rmi_update_cc_local matched cc epoch)
