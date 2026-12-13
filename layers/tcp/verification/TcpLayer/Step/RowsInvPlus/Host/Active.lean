@@ -258,7 +258,7 @@ theorem call_open_active_plus
                         rw [hc_cl_eq, href, bind_ok]; dsimp only
                         rw [hreus1, bind_ok]; simp only [↓reduceIte]
                         rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                        rw [if_pos hzero])
+                        simp only [hzero, ↓reduceIte])
                     exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
                       .InsufficientResources .insufficientResources H heff hcall
                       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
@@ -317,7 +317,7 @@ theorem call_open_active_plus
                       rw [hc_cl_eq, href, bind_ok]; dsimp only
                       rw [hreus1, bind_ok]; simp only [↓reduceIte]
                       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                      rw [if_neg hzero]
+                      simp only [hzero, ↓reduceIte]
                       rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
                       simp only [uncurry_apply_pair]
                       rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]
