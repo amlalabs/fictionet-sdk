@@ -1,5 +1,5 @@
 import UdpWork.Arrive
-import UdpLayer.Step.Arrive
+import UdpLayer.Step.ArriveReturns
 import StackWork.Udp.Bounds
 import StackWork.Udp.Addresses
 
@@ -17,6 +17,8 @@ namespace StackWork.Udp
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+-- Keep the host-facts arguments for callers of the original work theorem.
+set_option linter.unusedVariables false in
 theorem udp_arrive_work
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -29,10 +31,9 @@ theorem udp_arrive_work
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts) :
     ∃ out w, (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive mem s now b).run = ok (out, w) ∧
       w ≤ arriveBound n.val (addrLen c) (fictionet_layer_udp.Counted.belowLen b) := by
-  obtain ⟨a, s', hout⟩ := arrive_sim mem hM hP hRows hcfg hs now b facts hset hhosts htp
-  obtain ⟨w, hw⟩ := (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.erase mem s now b (a, s')).mp
-    hout.arrive
-  exact ⟨(a, s'), w, hw, (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.work mem s now b hs.count
+  obtain ⟨out, returned⟩ := arrive_returns mem hM hP hRows hcfg hs now b
+  obtain ⟨w, hw⟩ := (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.erase mem s now b out).mp returned
+  exact ⟨out, w, hw, (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.work mem s now b hs.count
     (addr4_le mem hs) (addr6_le mem hs)).run_le hw⟩
 
 end StackWork.Udp
