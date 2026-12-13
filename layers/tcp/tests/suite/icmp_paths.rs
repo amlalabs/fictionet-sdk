@@ -1560,6 +1560,9 @@ fn a_quote_whose_ipv4_header_length_is_not_four_times_an_ihl_is_ignored() {
 /// MSS (the peer's MSS option holds the send MSS lower): `limit_segment`
 /// lowers the path MSS while the send MSS stays, and the refusal is then
 /// taken as sent (`unsent_chosen`): SND.MAX moves past the refused segment.
+/// The reduction comes first (`too_large_chosen` runs `limit_segment`, then
+/// `unsent_chosen`), so the log reads IP's refusal, the path reduction, then
+/// the segment sent; the segment fits the reduced path.
 #[test]
 fn size_refusal_above_send_mss_lowers_the_path_mss_only() {
     use fictionet_core::layer::Layer;
@@ -1589,6 +1592,7 @@ fn size_refusal_above_send_mss_lowers_the_path_mss_only() {
     assert_eq!(path_after, 980);
     assert!(path_before > 980);
     assert_eq!(a.rows[0].incarnation.send.max, max + 536);
+    assert!(len - 20 <= path_after as usize);
 }
 
 /// An ICMP error that gives no path feedback (here a soft error quoting a

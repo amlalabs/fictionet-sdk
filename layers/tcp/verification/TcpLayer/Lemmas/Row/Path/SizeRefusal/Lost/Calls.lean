@@ -5,11 +5,12 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.PathLimit
 
 A size refusal whose limit keeps the send MSS but lowers the path limit of
 the log takes the segment as lost (`unsent_chosen`) and logs, at time `t`,
-`pathLimited nm pair t L tx more true`: the segment as sent, then the
-reduction (RFC 1191 section 6.4, RFC 8201 section 5.4); and, when a
-congestion state is in force, the congestion record after the reduction.
-Its host log is the plain lost segment's (`unsentSeg`) followed by the host
-log of a reduction alone (`sizeCalls_lost_hostLog`). -/
+`pathLimited nm pair t L tx more true`: IP's refusal and the reduction
+(RFC 1191 section 6.4, RFC 8201 section 5.4), then the segment as sent; and,
+when a congestion state is in force, the congestion record after them. Its
+host log is that of a reduction that keeps the segment
+(`pathLimited … false`), then the plain lost segment's (`unsentSeg`), then
+the congestion record (`sizeCallsLost_hostLog_split`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,12 +37,14 @@ theorem sizeCallsLost_hostLog :
       (sizeReductionTags pair t L true tx more current).map (HostEv.conn nm) := by
   cases current <;> rfl
 
-/-- The host log of the lost segment and its reduction is that of the plain
-lost segment, then that of the reduction alone. -/
+/-- The host log of the reduction and the lost segment is that of the
+reduction alone, then that of the plain lost segment, then the congestion
+record. -/
 theorem sizeCallsLost_hostLog_split (refusal : IpRefusal) :
     toHostLog (sizeCallsLost nm pair t L tx more current) =
-      toHostLog [CallsEv.unsentSeg nm pair tx more refusal] ++
-        toHostLog (sizeCalls nm pair t L tx more current) := by
+      toHostLog (CallsEv.pathLimited nm pair t L tx more false ::
+        CallsEv.unsentSeg nm pair tx more refusal ::
+        (sizeCongestionTail t current).map (fun entry => .host (.conn nm ⟨none, none, .entry entry⟩))) := by
   cases current <;> rfl
 
 theorem sizeCallsLost_time :

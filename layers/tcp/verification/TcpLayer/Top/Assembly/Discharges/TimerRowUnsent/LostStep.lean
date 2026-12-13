@@ -268,11 +268,15 @@ theorem lost_unsent_step
   set cs2 := Function.update cs1 nm (init ++ [next])
   set esA := TcpLayerSizeRefusal.sizeCalls nm inc.pair t limit.val tx more current
   set esB := TcpLayerSizeRefusal.sizeCallsLost nm inc.pair t limit.val tx more current
+  -- NOT PROVED (owner ruling (a), 2026-12-13): `pathLimited … true` now logs IP's
+  -- refusal and the reduction before the segment sent, as native `too_large_chosen`
+  -- runs `limit_segment` before `unsent_chosen`. This step still composes the plain
+  -- lost step first and the reduction after it, whose host log puts `.sent` first, so
+  -- the two host logs differ and this equation is false. The step must be recomposed:
+  -- the path write and its reduction on the prepared row first, then the plain lost
+  -- step on the row it leaves (see the handoff in the merge report).
   have hostSame : toHostLog (L ++ esB) = toHostLog ((L ++ [ev1]) ++ esA) := by
-    rw [toHostLog_append L esB, toHostLog_append (L ++ [ev1]) esA, toHostLog_append L [ev1],
-      List.append_assoc,
-      TcpLayerSizeRefusal.sizeCallsLost_hostLog_split nm inc.pair t limit.val tx more current
-        (tcpRefusalOf (.TooLarge limit))]
+    sorry
   have hR_B : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ esB)) cs2 (tcpCookieTags cookieKey) := by
     rw [hostSame, toHostLog_append, TcpLayerSizeRefusal.sizeCalls_hostLog]

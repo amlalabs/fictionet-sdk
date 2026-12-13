@@ -1417,7 +1417,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.ListenSynFinWitnesses, `TcpProtoSpec.MinSendMssWitnesses,
     `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses, `TcpProtoSpec.Cookie,
     `TcpProtoSpec.CookieTrace, `TcpProtoSpec.PassiveRetryResendWitnesses,
-    `TcpProtoSpec.SizeRefusalInputWitnesses]
+    `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcTimers where

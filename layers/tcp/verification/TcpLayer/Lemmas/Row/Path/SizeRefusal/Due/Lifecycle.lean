@@ -23,9 +23,9 @@ namespace TcpLayerSizeRefusal
 /-- The tagged entries of a size refusal's path reduction. -/
 def sizeReductionTags (pair : Lookup.Pair Address) (time limit : Nat) (lost : Bool) (tx : Tx)
     (more : SendMore) (current : Option CongestionVars) : List (Tagged Msg) :=
-  (if lost then [⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
-    [⟨some pair, none, .entry (.sizeRefusal time limit)⟩,
+  [⟨some pair, none, .entry (.sizeRefusal time limit)⟩,
       ⟨some pair, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
+    (if lost then [⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
     (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
 
 theorem size_reduction_keeps_lifecycle (recordId time limit : Nat) (pair : Lookup.Pair Address)
