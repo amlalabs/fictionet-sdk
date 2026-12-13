@@ -107,3 +107,5 @@ mod window_update_near_limit_two_reads;
 mod window_update_zero_read;
 mod work_counts;
 mod active_open_device_mtu;
+mod syn_received_r2_device_mtu;
+mod undecoded_device_mtu;
