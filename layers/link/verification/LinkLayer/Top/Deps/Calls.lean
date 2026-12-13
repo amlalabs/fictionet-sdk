@@ -202,7 +202,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now)
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now) := by
   obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
-  by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due)
+  by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
   · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩,
       by simp [Machines.Rfc.At], fun hrec => by simpa using hrec, fun _ hc => by cases hc⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
@@ -679,7 +679,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   | Parameters =>
     obtain ⟨p, hp, hp_eq⟩ := LinkLayerNdCore.parameters_spec inv1
     have hstep2 : _root_.Link.Calls.Step c q1 (.queryParameters (readParameters p)) q1 :=
-      ⟨hp_eq, rfl⟩
+      ⟨⟨_, LinkLayerNdCore.selectedRouter_default inv1, hp_eq⟩, rfl⟩
     let es : List _root_.Link.Calls.Ev := [.tick now1.val, .queryParameters (readParameters p)]
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q1 :=
       .snoc hrun1 hstep2

@@ -627,14 +627,19 @@ private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
     (LinkLayerNdCore.next_due_eq_max_iff inv' hd).mp rfl
   unfold discovery.Link.timers at ht
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
+  obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨p, -, ht⟩ := bind_ok_elim ht
-  obtain ⟨n1, -, ht⟩ := bind_ok_elim ht
+  rcases p with ⟨m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable,
+    nd, owed, ost, olen, up, ust, ulen, ucap, clock, due, arpDue, defr, last, prior⟩
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨i33, -, ht⟩ := bind_ok_elim ht
   obtain ⟨i34, hi34, ht⟩ := bind_ok_elim ht
   rw [ok.injEq] at ht
-  let s4_pre : ArrayLink := { LinkLayerNdCore.linkOfFields p with nd := { n1 with solicit_at := i33 } }
+  let s4_pre : ArrayLink := { LinkLayerNdCore.linkOfFields
+    (m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable,
+      nd, owed, ost, olen, up, ust, ulen, ucap, clock, due, arpDue, defr, last, prior)
+    with nd := { nd with solicit_at := i33 } }
   have hnd_eq : s4_pre.nd = s'.nd := by rw [← ht]
   have hdue_eq : s'.due = i34 := by rw [← ht]
   have hown_le : s4_pre.nd.own_len.val ≤ 4 := by rw [hnd_eq]; exact inv'.own_len_le

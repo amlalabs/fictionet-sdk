@@ -518,6 +518,35 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
           · rw [← ok.injEq.mp timed]
             exact hso
         exact hread_branch after env solicit hd
+  have hclient_step : ∀ (s1 final : ArrayLink) answer source kind cast bytes,
+      Link.client Mem s1 source kind cast bytes = ok (answer, final) →
+      SolicitAtInv s1 → SolicitAtInv final := by
+    intro s1 final answer source kind cast bytes h hso1
+    unfold Link.client at h
+    obtain ⟨own, -, h⟩ := bind_ok_elim h
+    split at h
+    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
+    obtain ⟨o, -, h⟩ := bind_ok_elim h
+    cases o with
+    | none =>
+      dsimp only at h
+      split at h
+      · obtain ⟨s2, haf, h⟩ := bind_ok_elim h
+        rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+        exact LinkEffect.arp_frame_preserves hso1
+          (fun prior timed => (timers_now_solicit timed).2 prior)
+          (fun prior pruned => (prune_owed_now_solicit pruned).2 prior)
+          (fun prior received => solicitAtInv_of_rsFields (harp_rs _ _ _ _ received) prior) haf
+      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
+    | some inp =>
+      dsimp only at h
+      split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
+        split at h
+        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
+        · obtain ⟨b, s2, hdisc, h⟩ := bind_pair_ok_elim h
+          split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hdisc_step s1 s2 _ _ _ b hdisc hso1)
+      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = ok (a, s') at h
   have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
     cases s; simp only at hmed; subst hmed; rfl
@@ -530,6 +559,22 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     rw [hs_eth, advance_spec, callNow_callNow, ok.injEq] at hadv
     rw [← hadv]
     exact hsol
+  | @fast4 now1 _ _ htime _ hadv _ _ _ =>
+    simp only [call_time_eq, ok.injEq] at htime
+    subst htime
+    rw [hs_eth, advance_spec, callNow_callNow, ok.injEq] at hadv
+    rw [← hadv]
+    exact hsol
+  | @short now1 s1 _ htime _ hadv _ _ _ hshort =>
+    simp only [call_time_eq, ok.injEq] at htime
+    subst htime
+    rw [hs_eth, advance_spec, callNow_callNow, ok.injEq] at hadv
+    have hso1 : SolicitAtInv s1 := by rw [← hadv]; exact hsol
+    rcases LinkEffect.arrive_short_client_or_drop hshort with same | ⟨_, _, _, _, client⟩
+    · have sameState : s' = s1 := congrArg Prod.snd same
+      rw [sameState]
+      exact hso1
+    · exact hclient_step _ _ _ _ _ _ _ client hso1
   | @eth now1 s1 _ htime _ hadv _ heth =>
     simp only [call_time_eq, ok.injEq] at htime
     subst htime
@@ -540,32 +585,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     | tagged => exact hso1
     | otherUnicast => exact hso1
     | llc => exact hso1
-    | client _ _ _ _ _ _ _ h =>
-      unfold Link.client at h
-      obtain ⟨own, -, h⟩ := bind_ok_elim h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
-      obtain ⟨o, -, h⟩ := bind_ok_elim h
-      cases o with
-      | none =>
-        dsimp only at h
-        split at h
-        · obtain ⟨s2, haf, h⟩ := bind_ok_elim h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact LinkEffect.arp_frame_preserves hso1
-            (fun prior timed => (timers_now_solicit timed).2 prior)
-            (fun prior pruned => (prune_owed_now_solicit pruned).2 prior)
-            (fun prior received => solicitAtInv_of_rsFields (harp_rs _ _ _ _ received) prior) haf
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
-      | some inp =>
-        dsimp only at h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
-          · obtain ⟨b, s2, hdisc, h⟩ := bind_pair_ok_elim h
-            split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hdisc_step s1 s2 _ _ _ b hdisc hso1)
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
+    | client _ _ _ _ _ _ _ h => exact hclient_step _ _ _ _ _ _ _ h hso1
 
 private theorem arp_queue_up_now_eq {s after : ArrayLink} {item : fictionet_layer_link.OwedUp}
     {limit : Usize} {accepted : Bool} (read : Link.queue_up Mem s item limit = ok (accepted, after)) :
