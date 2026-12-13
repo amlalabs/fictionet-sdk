@@ -44,7 +44,7 @@ open TcpLayerTopFrame (Part Fld Obs Inc.appendOwn appendOwn_entries appendOwn_pr
   hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu recordsInv_after)
+open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)

@@ -70,6 +70,14 @@ def rowOptions {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 
 /-- The path limit of the TCP layer's configuration for IP version `v`
 after `p`. -/
+/-- The MSS TCP offers on a device is what the device carries less the TCP
+header (`tcpDeviceMms`, RFC 9293 section 3.7.1). -/
+theorem deviceMss_val_mms {Bf Rn : Type} (row : conn.Conn Bf Rn) (mtu : Aeneas.Std.U32) :
+    (TcpEffect.deviceMss row.ends.network mtu).val = tcpDeviceMms (rowIpVersion row) mtu.val - 20 := by
+  rw [TcpEffect.deviceMss_val]
+  unfold TcpEffect.deviceMssNat tcpDeviceMms rowIpVersion
+  cases row.ends.network <;> split <;> simp <;> omega
+
 noncomputable def cfgPath (deviceMtu : Aeneas.Std.U32) (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) (p : List Event) : Nat :=
   pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion v) p
 
@@ -89,9 +97,10 @@ theorem RowPathCong.path_floor12 {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : I
     12 < row.send_cold.path_mss.val :=
   Nat.lt_trans (by decide) (h.path_floor four live)
 
-/-- The opening path limit: 1480 for IPv4, 1240 for IPv6. -/
+/-- The opening path limit: what the device carries (`tcpDeviceMms`), 1480 for
+IPv4 and 1240 for IPv6 at device MTU 0. -/
 theorem cfgPath_nil (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) :
-    cfgPath deviceMtu rb key v [] = match v with | .v4 => 1480 | .v6 => 1240 := by
+    cfgPath deviceMtu rb key v [] = tcpDeviceMms v deviceMtu.val := by
   cases v
   · exact (tcpLocalConfigOf_path_limits rb deviceMtu key).1
   · exact (tcpLocalConfigOf_path_limits rb deviceMtu key).2
@@ -243,8 +252,10 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     have heq : cfgPath deviceMtu rb key (rowIpVersion row) inc.proto = cfgPath deviceMtu rb key (rowIpVersion row) [] := by
       unfold cfgPath; exact pl _
     rw [heq, far, seq.FAR_val]
-    revert hnil
-    cases rowIpVersion row <;> intro hnil <;> rw [hnil] <;> simp [fixedHeaderLen]
+    rw [hnil]
+    have := tcpDeviceMms_le (rowIpVersion row) deviceMtu.val
+    simp only [fixedHeaderLen]
+    omega
   mss_path := fun _ _ learned => (learned far).elim
   path_floor := fun _ _ => by rw [far, seq.FAR_val]; decide
 
@@ -341,7 +352,7 @@ theorem RowPathCong.of_stamps_on {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
 /-- The arithmetic of `smss_le_smssCap`. -/
 theorem cap_arith (cm p sm L L0 lim o ts : Nat) (path : p = 2 ^ 64 - 1 ∨ cm + o ≤ p)
     (hcap : cm ≤ min sm lim - o) (hlim : lim = L0 - 20) (hsync : min p (L0 - 20) = L - 20)
-    (hts : ts ≤ o) (hfl : 12 < p) (hL0 : L0 ≤ 1480) : cm ≤ min (sm + 20) L - (20 + ts + 0) := by
+    (hts : ts ≤ o) (hfl : 12 < p) (hL0 : L0 ≤ 65535) : cm ≤ min (sm + 20) L - (20 + ts + 0) := by
   subst hlim
   simp only [Nat.min_def] at hcap hsync ⊢
   rcases path with path | path <;> split_ifs at hcap hsync ⊢ <;> omega
@@ -363,7 +374,7 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
     (hpeer : (peerSyn (proj (entries inc.log))).isSome = true)
     (hcap' : row.congestion.mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
         rowOptions row)
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
     row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) := by
@@ -407,12 +418,10 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
   generalize hL0 : pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (rowIpVersion row)) [] = L0 at hsync hnil
   unfold fixedHeaderLen at hsync ⊢
   generalize rowOptions row = o at hcap' hmp htsle
-  have hlim : (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) = L0 - 20 := by
-    unfold rowIpVersion at hnil
-    cases hn : row.ends.network <;> simp only [hn] at hnil ⊢ <;> omega
-  have hL0le : L0 ≤ 1480 := by
-    unfold rowIpVersion at hnil
-    cases hn : row.ends.network <;> simp only [hn] at hnil <;> omega
+  have hlim : (TcpEffect.deviceMss row.ends.network deviceMtu).val = L0 - 20 := by
+    rw [deviceMss_val_mms, ← hnil]
+  have hL0le : L0 ≤ 65535 := by
+    rw [← hnil]; exact tcpDeviceMms_le _ _
   have path : row.send_cold.path_mss.val = 2 ^ 64 - 1 ∨
       row.congestion.mss.val + o ≤ row.send_cold.path_mss.val := by
     by_cases far : row.send_cold.path_mss = seq.FAR

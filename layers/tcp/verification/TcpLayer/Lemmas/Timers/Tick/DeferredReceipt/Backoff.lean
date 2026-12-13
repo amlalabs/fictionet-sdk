@@ -128,7 +128,7 @@ open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu LastRecords deviceMtu RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

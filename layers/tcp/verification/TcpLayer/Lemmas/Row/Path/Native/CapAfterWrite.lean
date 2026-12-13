@@ -221,13 +221,11 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
   have positive : 0 < row.congestion.mss.val := Nat.lt_of_le_of_lt (Nat.zero_le _) cut
   have beforeBound := (matched.cong_sync four establishedRow).2.2.1
   change row.congestion.mss.val ≤
-    min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+    min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
       rowOptions row at beforeBound
-  have opening : (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) =
+  have opening : (TcpEffect.deviceMss row.ends.network deviceMtu).val =
       cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
-    rw [cfgPath_nil]
-    unfold rowIpVersion
-    cases row.ends.network <;> rfl
+    rw [cfgPath_nil, deviceMss_val_mms]; rfl
   have initialFit : row.congestion.mss.val + rowOptions row ≤
       cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
     have before := Nat.le_trans beforeBound (Nat.sub_le_sub_right (Nat.min_le_right _ _) _)
@@ -238,7 +236,9 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
     · rw [far, seq.FAR_val]
       apply initialFit.trans
       rw [cfgPath_nil]
-      cases rowIpVersion row <;> decide
+      have := tcpDeviceMms_le (rowIpVersion row) deviceMtu.val
+      simp only [fixedHeaderLen]
+      omega
     · exact path.mss_path four live far
   have currentFit : row.congestion.mss.val + rowOptions row ≤
       cfgPath deviceMtu rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
@@ -397,17 +397,18 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
   have ⟨⟨below, feedback⟩, nonsoft⟩ := legacy_feedback_of_reading e msg inc.agreed inc.proto current
     message bounds reading ipv4 protocol flight lengthPositive canReduce
   have valid := before.2.2.2.2.1
-  have openingLimit : current ≤ 1480 := by
+  have openingLimit : current ≤ tcpDeviceMms .v4 deviceMtu.val := by
     have sync := path.path_sync four liveRow rb key
     rw [rowVersion, cfgPath_nil] at sync
-    have clamped := Nat.min_le_right row.send_cold.path_mss.val (1480 - fixedHeaderLen)
+    have clamped := Nat.min_le_right row.send_cold.path_mss.val
+      (tcpDeviceMms .v4 deviceMtu.val - fixedHeaderLen)
     rw [sync] at clamped
+    have := tcpDeviceMms_ge .v4 deviceMtu.val
     unfold fixedHeaderLen at clamped
     omega
   have maxLimit := valid.2.2.2.2.2.1
   change cfgPath deviceMtu rb key net.version [] ≤ maxSegmentLen net at maxLimit
   rw [netVersion, cfgPath_nil] at maxLimit
-  change 1480 ≤ maxSegmentLen net at maxLimit
   have limitBound : flooredLimit (reported.val - 20) ≤ maxSegmentLen net := by omega
   have next := pathMtuReduced_eventOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto t
     (flooredLimit (reported.val - 20)) (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed valid)

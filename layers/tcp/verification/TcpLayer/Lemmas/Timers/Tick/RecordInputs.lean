@@ -85,8 +85,8 @@ open TcpLayerTopTimersTickRtoShape (TickRtoBackoff RtoR2Hit)
 open TcpLayerTopTimersTickRtoCond (rtoSyn rtoZwp rtoSince rtoZwpAnswered)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
-open TcpLayerTopTimersTickCloseR2 (R2RetryMatches deviceMtu R2RetryMatchesCs)
-open TcpLayerTopTimersTickRtoOk (TickRecordInputs deviceMtu TickRecordInputsCs deviceMtu TimerResentRange BackoffRetry)
+open TcpLayerTopTimersTickCloseR2 (R2RetryMatches R2RetryMatchesCs)
+open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickRecordInputsCs TimerResentRange BackoffRetry)
 
 set_option autoImplicit false
 

@@ -986,7 +986,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
         c.smss = row'.congestion.mss.val) ∧
       row'.agreed.send_mss.val ≤ row'.congestion.mss.val ∧
       row'.congestion.mss.val ≤
-        min inc2.agreed.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        min inc2.agreed.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
           (match row'.agreed.stamps with | .On => 12 | .Off => 0) ∧
       (row'.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks inc2.agreed (entries inc2.log) ≥ 3) ∧
       (row'.congestion.duplicate_acks.val < 3 →
