@@ -49,6 +49,5 @@ theorem SegmentLimitWrite.path_only {B E : Type} {row after : conn.Conn B E} {ca
   subst sendEq
   subst cmssEq
   rw [cwndEq]
-  rfl
 
 end TcpLayerSizeRefusal
