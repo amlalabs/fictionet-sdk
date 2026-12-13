@@ -10,7 +10,9 @@ import CoreProofs.Lemmas.Loop.For
 one round each, then `Ip.apply6` installs each assigned one with `Host.add6`
 (`Host.hold6`, once for the addresses in use and once for the deprecated ones)
 and revalidates the owed IPv6 sends once. The revalidation's work is a
-parameter. -/
+premise about the host it actually revalidates (the same ICMP queue and IPv6
+routes, at most the IPv6 address limit of addresses);
+`IpConfigureSixCost.lean` supplies it. -/
 
 open Aeneas Aeneas.Std Result Counted
 open fictionet_layer_ip.Counted
