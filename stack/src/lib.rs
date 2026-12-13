@@ -1232,10 +1232,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         if (frame.len() >= fictionet_layer_link::MIN_FRAME)
             && (frame.len() <= fictionet_layer_link::ENVELOPE)
             && (frame.len() <= self.link.receive_limit())
-            && ((frame[12] == 0x08)
-                & (frame[13] == 0x00)
+            && ((u16::from_be_bytes([frame[12], frame[13]]) == 0x0800)
                 & ((frame[0] & 1) == 0)
-                & (frame[..addr.len()] == addr))
+                & (u32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]])
+                    == u32::from_be_bytes([addr[0], addr[1], addr[2], addr[3]]))
+                & (u16::from_be_bytes([frame[4], frame[5]])
+                    == u16::from_be_bytes([addr[4], addr[5]])))
         {
             self.link.advance(now);
             let packet = fictionet_interface_packets::ToIp::Packet(

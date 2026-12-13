@@ -575,9 +575,10 @@ impl<M: Memory> Link<M> {
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
         let at = self.nd.place(address);
-        let resolution = match self.nd.cache.as_ref().get(at) {
-            Some(n) => n.resolution,
-            None => 0,
+        let resolution = if at < self.nd.cache_len() {
+            self.nd.cache.as_ref()[at].resolution
+        } else {
+            0
         };
         if !self.queue_up(
             crate::OwedUp::Unreachable(address, resolution),
