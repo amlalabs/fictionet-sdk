@@ -32,16 +32,17 @@ theorem sizeCongestionTail_neutral (t : Nat) (current : Option CongestionVars) :
     proj (sizeCongestionTail t current) = [] := by
   cases current <;> rfl
 
-/-- The host-log tags of a size refusal's path reduction: the reduction, then
-the congestion record. -/
-def sizeReductionHostTags (t limit : Nat) (current : Option CongestionVars) :
-    List (Tagged Msg) :=
-  ⟨none, none, .entry (.wire (.pathMtuReduced t limit))⟩ ::
+/-- The host-log tags of a size refusal's path reduction on the connection
+`pair`: the reduction, tagged with the pair as `toHostLog` tags a `pathLimited`
+event, then the congestion record. -/
+def sizeReductionHostTags (pair : Lookup.Pair AddressesRoutes.Address) (t limit : Nat)
+    (current : Option CongestionVars) : List (Tagged Msg) :=
+  ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ ::
     (sizeCongestionTail t current).map (fun entry => ⟨none, none, .entry entry⟩)
 
-theorem sizeReductionHostTags_mem {t limit : Nat} {current : Option CongestionVars}
-    {event : Tagged Msg} (member : event ∈ sizeReductionHostTags t limit current) :
-    event = ⟨none, none, .entry (.wire (.pathMtuReduced t limit))⟩ ∨
+theorem sizeReductionHostTags_mem {pair : Lookup.Pair AddressesRoutes.Address} {t limit : Nat} {current : Option CongestionVars}
+    {event : Tagged Msg} (member : event ∈ sizeReductionHostTags pair t limit current) :
+    event = ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ ∨
       ∃ c, event = ⟨none, none, .entry (.congestion t c)⟩ := by
   cases current with
   | none =>
@@ -55,15 +56,15 @@ theorem sizeReductionHostTags_mem {t limit : Nat} {current : Option CongestionVa
     · exact Or.inl first
     · exact Or.inr ⟨c, second⟩
 
-theorem sizeReductionHostTags_entries (t limit : Nat) (current : Option CongestionVars) :
-    entries ((sizeReductionHostTags t limit current).map Tagged.ev) =
+theorem sizeReductionHostTags_entries (pair : Lookup.Pair AddressesRoutes.Address) (t limit : Nat) (current : Option CongestionVars) :
+    entries ((sizeReductionHostTags pair t limit current).map Tagged.ev) =
       .wire (.pathMtuReduced t limit) :: sizeCongestionTail t current := by
   cases current <;> rfl
 
 /-- The protocol events of the connection after the tags: the reduction is
 appended, nothing else. -/
-theorem sizeReduction_proj (log : List (Ev Msg)) (t limit : Nat) (current : Option CongestionVars) :
-    proj (entries (log ++ (sizeReductionHostTags t limit current).map Tagged.ev)) =
+theorem sizeReduction_proj (log : List (Ev Msg)) (pair : Lookup.Pair AddressesRoutes.Address) (t limit : Nat) (current : Option CongestionVars) :
+    proj (entries (log ++ (sizeReductionHostTags pair t limit current).map Tagged.ev)) =
       proj (entries log) ++ [.pathMtuReduced t limit] := by
   rw [TcpLayerTopRecoverable.entries_append, sizeReductionHostTags_entries]
   rw [show (Entry.wire (.pathMtuReduced t limit) :: sizeCongestionTail t current : List (Entry Msg)) =
@@ -85,23 +86,23 @@ theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     (notEnded : ended (proj (entries c.log)) = false)
     (started : phase c.agreed (proj (entries c.log)) ≠ .start)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
-    (nextOk : (extendOwn c ((sizeReductionHostTags t limit current).map Tagged.ev)).Ok
+    (nextOk : (extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev)).Ok
       cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (reopens : IncReopens cfgOf secret tolPpm
-      (init ++ [extendOwn c ((sizeReductionHostTags t limit current).map Tagged.ev)])) :
+      (init ++ [extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev)])) :
     HostReads cfgOf secret tolPpm cfg
-      (L ++ (sizeReductionHostTags t limit current).map (HostEv.conn nm))
+      (L ++ (sizeReductionHostTags c.pair t limit current).map (HostEv.conn nm))
       (Function.update cs nm
-        (init ++ [extendOwn c ((sizeReductionHostTags t limit current).map Tagged.ev)]))
+        (init ++ [extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev)]))
       cookies := by
-  let tags := sizeReductionHostTags t limit current
+  let tags := sizeReductionHostTags c.pair t limit current
   have prefixLive (j : Nat) :
       ended (proj (entries (c.log ++ (tags.map Tagged.ev).take j))) = false ∧
         phase c.agreed (proj (entries (c.log ++ (tags.map Tagged.ev).take j))) ≠ .start := by
     have shape : (tags.map Tagged.ev).take j = [] ∨
         ∃ k, (tags.map Tagged.ev).take j =
-          ((sizeReductionHostTags t limit current).map Tagged.ev).take (k + 1) := by
+          ((sizeReductionHostTags c.pair t limit current).map Tagged.ev).take (k + 1) := by
       cases j with
       | zero => exact Or.inl rfl
       | succ k => exact Or.inr ⟨k, rfl⟩
@@ -140,8 +141,7 @@ theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     rcases sizeReductionHostTags_mem member with rfl | ⟨_, rfl⟩ <;> rfl
   · intro event member
     rcases sizeReductionHostTags_mem member with rfl | ⟨_, rfl⟩
-    · exact ⟨fun _ eq => (TcpLayerTopHandshakeArriveIcmpEnd.emptyOptionNotSome eq).elim,
-        fun eq => Bool.noConfusion eq,
+    · exact ⟨fun _ eq => Option.some.inj eq.symm, fun _ => rfl,
         ⟨fun _ _ _ eq => (TcpLayerTopHandshakeArriveIcmpEnd.emptyOptionNotSome eq).elim, trivial⟩⟩
     · exact ⟨fun _ eq => (TcpLayerTopHandshakeArriveIcmpEnd.emptyOptionNotSome eq).elim,
         fun eq => Bool.noConfusion eq,
