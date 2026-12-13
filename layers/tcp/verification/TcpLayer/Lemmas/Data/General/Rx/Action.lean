@@ -38,8 +38,6 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
-
-variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralRxAction
@@ -102,7 +100,7 @@ theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action)) := by
-  have hecho := rstEchoAccepted_local rb key a p x
+  have hecho := rstEchoAccepted_local (deviceMtu := deviceMtu) rb key a p x
   unfold ActionOk oowReplyActionOf oowPaceableOf
   rcases hph with hph | hph <;>
     simp only [hph, hecho, htw, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
