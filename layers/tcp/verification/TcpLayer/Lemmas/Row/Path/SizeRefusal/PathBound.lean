@@ -7,7 +7,7 @@ For a live row whose path facts hold (`RowPathCong`), these lemmas read a
 size refusal `TooLarge(cap)` (RFC 9293 section 3.7.1: IP's MMS_S) against
 the path limit of the row's log, `cfgPath`:
 
-* `send_mss_options_le_path`: past SYN-SENT, the send MSS and the
+* `send_mss_options_le_path`: in every live state, the send MSS and the
   options every segment carries fit the path limit less the TCP header.
 * `lowers_of_send_lowered`: a limit that lowers the send MSS lowers the
   path limit.
@@ -37,11 +37,11 @@ theorem options_read {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     (match row.agreed.stamps with | .On => 12 | .Off => 0) = rowOptions row := by
   unfold rowOptions; cases row.agreed.stamps <;> rfl
 
-/-- A live row past SYN-SENT has its send MSS and options inside the path
-limit of its log less the TCP header (RFC 9293 section 3.7.1: Eff.snd.MSS =
-min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize): the agreement keeps it
-within the opening MMS_S (`agreed_sync`) and a learned path MSS holds it
-(`send_path`). -/
+/-- A live row has its send MSS and options inside the path limit of its
+log less the TCP header (RFC 9293 section 3.7.1: Eff.snd.MSS =
+min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize): in SYN-SENT the send
+MSS fits the opening MMS_S (`syn_sent_open`), past it the agreement keeps it
+there (`agreed_sync`), and a learned path MSS holds it (`send_path`). -/
 theorem send_mss_options_le_path {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -49,14 +49,18 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
-    (synced : row.state ≠ .SynSent)
     (rb : Usize) (key : Std.Array U8 32#usize) :
     row.agreed.send_mss.val + rowOptions row ≤
       cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
-  obtain ⟨hsm, -⟩ := rmi.agreed_sync four synced
   have hsync := hp.path_sync four live rb key
   have hopen : row.agreed.send_mss.val + rowOptions row ≤
       cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
+    by_cases synced : row.state = .SynSent
+    · have h := hp.syn_sent_open synced
+      rw [← opening_room row rb key]
+      unfold openingMss at h
+      exact h
+    obtain ⟨hsm, -⟩ := rmi.agreed_sync four synced
     rw [cfgPath_nil]
     unfold rowOptions rowIpVersion fixedHeaderLen
     cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
@@ -70,7 +74,7 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     omega
 
 /-- A limit `cap` that lowers the send MSS (`cap - 20` less the options is
-below it) lowers the path limit of a live row's log past SYN-SENT. -/
+below it) lowers the path limit of a live row's log. -/
 theorem lowers_of_send_lowered {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -78,12 +82,11 @@ theorem lowers_of_send_lowered {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
-    (synced : row.state ≠ .SynSent)
     (rb : Usize) (key : Std.Array U8 32#usize) (cap : Nat)
     (atLeast : 48 ≤ cap - 20)
     (lowered : cap - 20 - rowOptions row < row.agreed.send_mss.val) :
     fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto := by
-  have bound := send_mss_options_le_path rmi hp four live synced rb key
+  have bound := send_mss_options_le_path rmi hp four live rb key
   unfold fixedHeaderLen minSendMss at *
   constructor <;> omega
 
