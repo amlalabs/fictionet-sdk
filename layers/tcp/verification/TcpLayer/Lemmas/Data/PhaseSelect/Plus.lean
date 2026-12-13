@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -132,13 +133,15 @@ theorem arrive_selected_of_general_step_unicast_plus
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey deviceMtu after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
+        r.At t es ∧ OnTime r (l ++ prelude) es t t)
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast H.toRel target
-    fun proto dg src dst net bytes sy ce base effective hb addresses network datagram unicast
+    (fun proto dg src dst net bytes sy ce base effective hb addresses network datagram unicast
       syns hce hbase _ clock baseTarget =>
     step proto dg src dst net bytes sy ce base effective hb addresses network datagram unicast
-      syns hce hbase (tcpTopInvPlus_prelude H hbase) clock baseTarget
+      syns hce hbase (tcpTopInvPlus_prelude H hbase) clock baseTarget)
+    route
 
 /-- **The selected-row arrival at a named witness.**
 `TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast` with the obligation
@@ -182,7 +185,8 @@ theorem arrive_selected_of_general_step_unicast_records
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey deviceMtu after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
-        RecordsStep mem laws config key cookieKey deviceMtu base cs after ((l ++ prelude) ++ es)) :
+        RecordsStep mem laws config key cookieKey deviceMtu base cs after ((l ++ prelude) ++ es))
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
@@ -221,8 +225,8 @@ theorem arrive_selected_of_general_step_unicast_records
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hstep hat htime
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
-      mem s after now proto dg addr network datagram syns hce ht unicast
+    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route
+      addr network datagram syns hce ht unicast
     exact arriveOblRecords_of_done harr hrel hstep hat htime
   cases marked
   case true =>
@@ -392,7 +396,8 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey deviceMtu after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
-        RecordsStep mem laws config key cookieKey deviceMtu base cs after ((l ++ prelude) ++ es)) :
+        RecordsStep mem laws config key cookieKey deviceMtu base cs after ((l ++ prelude) ++ es))
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b) :
     TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have rel := H.toRel
@@ -458,8 +463,8 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         (by simpa only [↓reduceIte, List.append_nil] using notBefore)
         (by simpa only [↓reduceIte, List.append_nil] using due) records
         (by simp only [↓reduceIte, List.append_nil]) target
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
-      mem s after now proto dg addr network datagram syns ce
+    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route
+      addr network datagram syns ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using take) unicast
     exact ⟨after, es, harr,
       TcpTopInvPlus.of_step (by simpa only [↓reduceIte, List.append_nil] using post)
@@ -518,8 +523,8 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       TcpLayerTopInv.relRecords_of_flows (a := folded)
         (TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
         due')
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
-      mem s folded now proto dg addr network datagram syns ce
+    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route
+      addr network datagram syns ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded) unicast
     have foldedPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu folded (l ++ (clockEvents ++ es))
         (h ++ [.below (.Upward (.Transport proto dg))]) := by
