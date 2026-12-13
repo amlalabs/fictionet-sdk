@@ -104,4 +104,41 @@ theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       have := h.path_floor four live
       simp only [Nat.min_def]; split_ifs <;> omega
 
+/-- The path limit after a `.pathMtuReduced t cap` that lowers it is `cap`. -/
+theorem cfgPath_after_reduced {M : Type} (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion)
+    (tr : List (Entry M)) (t cap : Nat)
+    (lowers : cap < cfgPath rb key v (proj tr)) :
+    cfgPath rb key v (proj (tr ++ [.wire (.pathMtuReduced t cap)])) = cap := by
+  unfold cfgPath at lowers ⊢
+  have := pathLimit_proj_append_reduced ((tcpLocalConfigOf rb key).pathVersion v) tr [] [] t cap
+    (fun _ h => by cases h) (fun _ h => by cases h)
+  simp only [List.nil_append] at this
+  rw [this]
+  exact Nat.min_eq_right (Nat.le_of_lt lowers)
+
+/-- `RowPathCong.of_segment_limit` against the log that records the cut,
+when `cap` lowers the path limit. -/
+theorem RowPathCong.of_segment_limit_reduced {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc) {cap : U32} (run : SegmentLimitRun row cap row') (t : Nat)
+    (proto : inc'.proto = proj (entries inc.log ++ [.wire (.pathMtuReduced t cap.val)]))
+    (incProto : inc.proto = proj (entries inc.log))
+    (lowers : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      fixedHeaderLen + minSendMss ≤ cap.val ∧ cap.val < cfgPath rb key (rowIpVersion row) inc.proto) :
+    RowPathCong row' inc' := by
+  refine RowPathCong.of_segment_limit h run fun rb key => ?_
+  rw [ite_eq_left (lowers rb key), proto]
+  have l := (lowers rb key).2
+  rw [incProto] at l
+  exact cfgPath_after_reduced rb key _ _ t cap.val l
+
+/-- `RowPathCong.of_segment_limit` against an unchanged log, when `cap`
+does not lower the path limit. -/
+theorem RowPathCong.of_segment_limit_kept {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc) {cap : U32} (run : SegmentLimitRun row cap row')
+    (proto : inc'.proto = inc.proto)
+    (kept : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      ¬ (fixedHeaderLen + minSendMss ≤ cap.val ∧ cap.val < cfgPath rb key (rowIpVersion row) inc.proto)) :
+    RowPathCong row' inc' :=
+  RowPathCong.of_segment_limit h run fun rb key => by rw [ite_eq_right (kept rb key), proto]
+
 end TcpLayerSizeRefusal
