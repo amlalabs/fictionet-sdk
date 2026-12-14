@@ -93,11 +93,16 @@ syntax "path_bind " term : tactic
 macro_rules
   | `(tactic| path_bind $_) => `(tactic| fail "no map for this bind")
 
+syntax "send_call " term : tactic
+syntax "send_read " term : tactic
+syntax "send_bind " term : tactic
+
 open Lean Elab Tactic Meta in
 /-- One step of two runs that differ only in the row's path MSS, chosen by the
 head of the left side: a bind, an `if`, an `ok`, a `match` on a bound tuple,
 or a call with a frame lemma. -/
-elab "path_sim " pm:term : tactic => do
+private def runSendFrame (row cold inc : TSyntax `term)
+    (read bind call : TSyntax `tactic) : TacticM Unit := do
   let tgt ← instantiateMVars (← getMainTarget)
   let some (_, lhs, _) := tgt.eq? | throwError "path_sim: the goal is not an equation"
   let lhs := lhs.cleanupAnnotations.headBeta
@@ -106,12 +111,12 @@ elab "path_sim " pm:term : tactic => do
   | some ``Bind.bind | some ``Aeneas.Std.bind =>
     evalTactic (← `(tactic| first
       | with_reducible_and_instances refine bind_same (fun _ => ?_)
-      | refine bind_sim (setPath $pm) ?_ (fun _ => ?_)
-      | refine bind_sim (setCold $pm) ?_ (fun _ => ?_)
-      | refine bind_sim (mapFst (setPath $pm)) ?_ (fun _ => ?_)
-      | refine bind_sim (mapFst (setInc $pm)) ?_ (fun _ => ?_)
-      | path_bind $pm
-      | path_read
+      | refine bind_sim $row ?_ (fun _ => ?_)
+      | refine bind_sim $cold ?_ (fun _ => ?_)
+      | refine bind_sim (mapFst $row) ?_ (fun _ => ?_)
+      | refine bind_sim (mapFst $inc) ?_ (fun _ => ?_)
+      | ($bind:tactic)
+      | ($read:tactic)
       | refine bind_sim id ?_ (fun _ => ?_)))
   | some ``Aeneas.Std.uncurry =>
     evalTactic (← `(tactic| first | refine uncurry_pair_sim ?_ | refine uncurry_sim ?_))
@@ -141,11 +146,23 @@ elab "path_sim " pm:term : tactic => do
       else
         throwError "path_sim: a match on no bound tuple"
     else
-      try evalTactic (← `(tactic| path_call))
+      try evalTactic call
       catch _ =>
         try evalTactic (← `(tactic| with_reducible_and_instances exact same_sim rfl))
         catch _ => throwError "path_sim: no step for a call of {c}" 
   | none => throwError "path_sim: no head constant"
+
+open Lean Elab Tactic in
+elab "path_sim " pm:term : tactic => do
+  runSendFrame (← `(term| setPath $pm)) (← `(term| setCold $pm)) (← `(term| setInc $pm))
+    (← `(tactic| path_read)) (← `(tactic| path_bind $pm)) (← `(tactic| path_call))
+
+open Lean Elab Tactic in
+elab "send_sim " fields:term : tactic => do
+  runSendFrame (← `(term| SendFields.row $fields)) (← `(term| SendFields.cold $fields))
+    (← `(term| SendFields.incarnation $fields))
+    (← `(tactic| send_read $fields)) (← `(tactic| send_bind $fields))
+    (← `(tactic| send_call $fields))
 
 open Lean Meta in
 /-- Splits the bound tuple `fv` into all its components. -/
