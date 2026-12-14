@@ -366,6 +366,7 @@ structure Resolve (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
   ipv6_on : q.nd.ipv6Disabled = false
   uncached : q.nd.cache a = none
   not_cooling : ¬ q.nd.CoolingDown a t
+  resolution_room : q.nd.resolutionSerial < 2 ^ 64 - 1
   specified : isUnspecified a = false
   not_loopback : isLoopback a = false
   not_multicast : isMulticast a = false
@@ -377,10 +378,10 @@ structure Resolve (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
 theorem resolve_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} :
     Link.Calls.Step c q (.resolve t a) q' ↔ ∃ m, Resolve c q t a m q' := by
   constructor
-  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7, m, h8, h9⟩
-    exact ⟨m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩⟩
-  · rintro ⟨m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩⟩
-    exact ⟨h0, h1, h2, h3, h4, h5, h6, h7, m, h8, h9⟩
+  · rintro ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, m, h8, h9⟩
+    exact ⟨m, ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, h8, h9⟩⟩
+  · rintro ⟨m, ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, h8, h9⟩⟩
+    exact ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, m, h8, h9⟩
 
 /-- The facts of `Link.Calls.Step` at `.send6`, by name. -/
 structure Send6 (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes) (m : Bool) (q' : Link.Calls.State) : Prop where

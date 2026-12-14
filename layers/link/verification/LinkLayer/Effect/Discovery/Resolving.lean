@@ -36,9 +36,9 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
         s.nd.cache.to_slice index = ok s.nd.cache.val[index.val]? := by
       change ok s.nd.cache.to_slice.val[index.val]? = _
       rw [Array.val_to_slice]
-    simp only [lift, place.run, array_as_ref_eq, Std.bind_ok, get]
+    simp only [lift, Std.bind_ok, Link.resolving6, place.run, array_as_ref_eq, get]
     cases slot : s.nd.cache.val[index.val]? with
-    | none => exact ⟨none, rfl, fun _ impossible => by cases impossible⟩
+    | none => exact ⟨none, by simp only [Std.bind_ok], fun _ impossible => by cases impossible⟩
     | some row =>
       cases failed : row.failed with
       | true =>
