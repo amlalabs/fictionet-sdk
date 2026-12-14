@@ -38,7 +38,7 @@ variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {row : conn.Conn B E} {init : List (Inc Msg)} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l))
     (selected : cs nm = init ++ [inc])
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
@@ -50,7 +50,7 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
     (cap : Nat)
     (lowers : fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     let next := sizeNext inc t cap none
-    HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l ++ (sizeReductionHostTags inc.pair t cap none).map (HostEv.conn nm))
       (Function.update cs nm (init ++ [next])) cookies ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log)
@@ -92,9 +92,9 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
     rw [last] at lastRead
     cases state : row.state <;> simp only [state] at lastRead ackRead
     all_goals first | exact ackRead | cases lastRead
-  have eventNext : EventOk net (tcpLocalConfigOf rb key) inc.agreed
+  have eventNext : EventOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed
       (proj (entries inc.log), .pathMtuReduced t cap) :=
-    pathMtuReduced_eventOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto t cap
+    pathMtuReduced_eventOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto t cap
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed valid)
       matched.not_ended matched.not_awaiting_rst matched.not_pending_abort lastAckLive
       timeWaitLive
@@ -106,10 +106,10 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
   have traceTime : ∀ entry ∈ entries inc.log, entry.time ≤ t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR logTime named inc recorded
   obtain ⟨refusedTrace, -⟩ := endpointTraceUntimed_and_noPending_snoc_size_input
-    (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+    (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened t cap trace matched.no_pending_obl traceTime
   obtain ⟨reducedTrace, reducedPending⟩ := endpointTrace_snoc_size_reduction
-    (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+    (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened t cap trace matched.no_pending_obl traceTime eventNext
   have nextEntries : entries (sizeNext inc t cap none).log =
       (entries inc.log ++ [.sizeRefusal t cap]) ++ [.wire (.pathMtuReduced t cap)] := by

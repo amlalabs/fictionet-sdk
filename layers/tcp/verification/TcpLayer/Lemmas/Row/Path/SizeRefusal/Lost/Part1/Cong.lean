@@ -149,7 +149,7 @@ variable {B E : Type}
 theorem bare_cong_sync (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {t limit : Nat}
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
-    TcpLayerTopFrame.Fld.holds lwB lwE l' nm row (sizeNext inc t limit none) .cong_sync := by
+    TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm row (sizeNext inc t limit none) .cong_sync := by
   let next := sizeNext inc t limit none
   change HasFourTuple row.state → established next.agreed next.proto = true → _
   intro four connected
@@ -194,7 +194,7 @@ theorem bare_cong_sync (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful 
 theorem bare_cubic_sync (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {t limit : Nat}
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
-    TcpLayerTopFrame.Fld.holds lwB lwE l' nm row (sizeNext inc t limit none) .cubic_sync := by
+    TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm row (sizeNext inc t limit none) .cubic_sync := by
   intro four notTimeWait active
   have old := matched.cubic_sync four notTimeWait active
   have bounds : cubicCaBounds (sizeNext inc t limit none).agreed
@@ -224,7 +224,7 @@ theorem bare_stream_closed (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Law
       cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
     (noCongestion : established inc.agreed inc.proto ≠ true →
       congestionNow (entries (sizeNext inc t cap none).log) = none) :
-    TcpLayerTopFrame.Fld.holds lwB lwE l' nm row (sizeNext inc t cap none) .stream_closed := by
+    TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm row (sizeNext inc t cap none) .stream_closed := by
   show StreamClosed (network (sizeNext inc t cap none).pair) (sizeNext inc t cap none).agreed
     (entries (sizeNext inc t cap none).log)
   let suffix : List (Entry Msg) := [.sizeRefusal t cap, .wire (.pathMtuReduced t cap)]
