@@ -57,12 +57,6 @@ theorem sizeNext_agreed (inc : Inc Msg) (t L : Nat) (current : Option Congestion
 theorem sizeNext_pair (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     (sizeNext inc t L current).pair = inc.pair := rfl
 
-theorem sizeNext_start (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
-    (sizeNext inc t L current).start = inc.start := rfl
-
-theorem sizeNext_carried (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
-    (sizeNext inc t L current).carried = inc.carried := rfl
-
 theorem sizeNext_rebuilt (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     (sizeNext inc t L current).own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
   cases current <;>
@@ -92,10 +86,6 @@ theorem sizeNext_proto (inc : Inc Msg) (t L : Nat) (current : Option CongestionV
   change proj (entries (inc.carried ++ (inc.own ++ _))) = _
   rw [← List.append_assoc]
   exact sizeReduction_proj inc.log inc.pair t L current
-
-theorem sizeNext_own (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
-    (sizeNext inc t L current).own =
-      inc.own ++ (sizeReductionHostTags inc.pair t L current).map Tagged.ev := rfl
 
 theorem sizeNext_log (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     (sizeNext inc t L current).log = inc.log ++ (sizeSuffix t L current).map Ev.entry := by
@@ -164,10 +154,6 @@ theorem sizeNext_peerSyn :
 theorem sizeNext_rxs : rxs (sizeNext inc t L current).proto = rxs inc.proto := by
   rw [sizeNext_proto]
   exact TcpProtoSpec.Progress.rxs_quiet (sizeQuiet t L) _
-
-theorem sizeNext_txs : txs (sizeNext inc t L current).proto = txs inc.proto := by
-  rw [sizeNext_proto]
-  exact TcpProtoSpec.Progress.txs_quiet (sizeQuiet t L) _
 
 theorem sizeNext_fields :
     let p := inc.proto

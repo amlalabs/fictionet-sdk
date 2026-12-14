@@ -4,7 +4,6 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Step
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Changed
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Queue
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Table
-import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Origin
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRowPathMss
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Tcp.Prepare
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent

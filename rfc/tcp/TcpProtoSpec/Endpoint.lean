@@ -25,8 +25,10 @@ congestion record, a report, the deletion) asks for it in TCP's response to
 that event, after it and before the next event (`Entry.input`,
 `inResponse`; RFC 9293 §3.10), never at a fixed place: no RFC orders the
 parts of one response. A congestion record answers the last entry before
-it that is not a segment sent, a report or another record TCP makes beside
-it (`lastCause`).
+it that is not one TCP makes beside its records (an RTT sample, another
+congestion record, a restart after idle, a report or a cwnd reduction:
+`Entry.isReaction`). A segment sent is not one of those, so a record right
+after it answers the segment (`lastTrigger`).
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
@@ -2131,33 +2133,6 @@ def dupAcks (a : Agreed) (tr : List (Entry Message)) : Nat :=
    The congestion window (cwnd) MUST NOT be changed when these new
    segments are transmitted.
 -/
-
-/-- The entries TCP makes that leave the congestion state as it was: the
-segments it sends, its reports, RTT samples, the clearing of SRTT and
-RTTVAR, and negative advice. RFC 5681 §3.2 step 3 has a segment sent
-before cwnd is set ("The lost segment starting at SND.UNA MUST be
-retransmitted and cwnd set to ssthresh plus 3*SMSS", RFC 5681 §3.2 step 3),
-and RFC 3042 §2 has
-segments sent on a duplicate ACK with cwnd unchanged ("The congestion
-window (cwnd) MUST NOT be changed when these new segments are
-transmitted"). -/
-def Entry.congestionQuiet : Entry Message → Bool
-  | .sent .. | .report .. | .rtt .. | .rttCleared _ | .negativeAdvice _ => true
-  | _ => false
-
-/-- What a congestion record after the log `tr` answers, with the log
-before it: the last entry of `tr` that is not `Entry.congestionQuiet`. RFC
-5681 ties each change of cwnd to its cause ("a TCP increments cwnd by at
-most SMSS bytes for each ACK received that cumulatively acknowledges new
-data", §3.1; "When the third duplicate ACK is received", §3.2; "When a TCP
-sender detects segment loss using the retransmission timer", §3.1) and
-places it nowhere among the rest of the response. A congestion record is
-not quiet: a second record after one cause answers the first, not the
-cause. -/
-def lastCause (tr : List (Entry Message)) : Option (List (Entry Message) × Entry Message) :=
-  match tr.reverse.dropWhile Entry.congestionQuiet with
-  | e :: rest => some (rest.reverse, e)
-  | [] => none
 
 /- RFC 5681 §3.2, verbatim:
 
@@ -5398,11 +5373,15 @@ def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
     | _ => b) (0, 0)
 
 /-- One congestion record `c` after the log `tr`, with `pc` the record
-before. The record answers `lastCause tr`: the last entry before it that is
-not one TCP makes beside its records (a segment sent, a report, an RTT
-sample, the clearing of SRTT and RTTVAR, negative advice), with the log
-before that entry. Only the first record after a cause answers it; a later
-one answers the record before it, and so only lowers cwnd and ssthresh.
+before. The record answers `lastTrigger tr`: the last entry before it that
+is not one TCP makes beside its records (an RTT sample, a congestion
+record, a restart after idle, a report or a cwnd reduction:
+`Entry.isReaction`), with the log before that entry. A segment sent, the
+clearing of SRTT and RTTVAR and negative advice are not among those, so
+each can be what a record answers; a record answering one of them falls
+under "anything else" below. Only the first record after a trigger answers
+it; a later one, with a record already between the trigger and it, only
+lowers cwnd and ssthresh.
 
 * The first record, at the end of the handshake, is IW (RFC 5681 §3.1): at
   most `initialWindow`; "the SYN/ACK and the acknowledgment of the SYN/ACK

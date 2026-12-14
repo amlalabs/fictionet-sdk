@@ -20,8 +20,6 @@ The SMSS the cut leaves is recorded by a `.congestion t current` entry
 right after it. These lemmas read that log:
 
 * `smssCap_append_size_reduction`: the SMSS cap after the cut.
-* `SegmentLimitWrite.congestion_le_smssCap`: the native SMSS after the
-  write fits that cap.
 * `size_reduction_no_congestion_before_established`: before ESTABLISHED
   there is no congestion record to follow.
 * `congestion_record_after_size_reduction`: the congestion record is a
@@ -69,19 +67,6 @@ theorem smssCap_append_size_reduction {M : Type} (cfg : LocalConfig) (net : Netw
   unfold smssCap
   rw [projected, sendMss, stamps, route]
   simp only [pathLimit, List.foldl_append, List.foldl_cons, List.foldl_nil, reduction, effSndMss]
-  omega
-
-/-- The native SMSS after a written size refusal fits the SMSS cap of the
-log with the cut, on a route without options. -/
-theorem SegmentLimitWrite.congestion_le_smssCap {B E M : Type} {row after : conn.Conn B E}
-    {cap options : Nat} (write : SegmentLimitWrite row after cap options)
-    (cfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (oldCap : row.congestion.mss.val ≤ smssCap cfg net a tr)
-    (optionBytes : options = if tsOkNow a (proj tr) then 12 else 0)
-    (route : routeOptionFloor net tr = 0) :
-    after.congestion.mss.val ≤ smssCap cfg net a (tr ++ [.wire (.pathMtuReduced t cap)]) := by
-  rw [write.congestion_mss_val, smssCap_append_size_reduction, optionBytes, route, Nat.sub_zero,
-    fixedHeaderLen]
   omega
 
 /-- Before ESTABLISHED the log has no congestion record, the cut included. -/

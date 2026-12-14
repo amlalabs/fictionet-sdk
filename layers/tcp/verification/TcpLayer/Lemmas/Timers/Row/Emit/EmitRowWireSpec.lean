@@ -330,39 +330,6 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← rel'.clock_inv.key_eq, ← hflags_ne]
         exact runs
 
-/-- What `prepare_row_origin_spec` reads off a prepare that chose the row in
-slot `at_`: the facts on the chosen row and the header that the emit and the
-refusal steps take from the prepare. -/
-def RowOriginSpec (mem : memory.Memory M Bf Rn Rw Ow) (key : Std.Array U8 32#usize)
-    (s' : Tcp M Bf Rn Rw Ow) (now : U64)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (at_ : Usize) : Prop :=
-    ∃ row : conn.Conn Bf Rn,
-      SlotSome mem s' at_ row ∧
-      PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len ∧
-      TcpLayerSegmentFin.FinOk row s'.built.plan ∧
-      TcpLayerSegmentFin.PlanTextSpan row s'.built.plan ∧
-      ¬ (row.incarnation.state = .SynSent ∧
-          ((s'.built.plan.flags &&& arrive.ACK) != 0#u8) = true ∧
-          (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true) ∧
-      effNow s' now = s'.clock ∧
-      row.now = s'.clock ∧
-      ∃ tos : U8,
-        conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos ∧
-        send_of_with row.incarnation.ends.network hd.len tos row.settings.hop_limit =
-          ok hd.requested ∧
-        tos.val / 4 = row.settings.tos.val / 4 ∧
-        ∃ (initialRow : conn.Conn Bf Rn) (initialBuilt : output.Built),
-          PreparedPlanRuns mem initialRow row key initialBuilt s'.built s'.clock 1#u8
-
-
 end PrepareRowOrigin
 
 section WriteSentEmitTotal

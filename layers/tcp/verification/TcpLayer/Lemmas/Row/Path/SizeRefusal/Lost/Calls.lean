@@ -79,11 +79,6 @@ theorem sizeCallsLost_not_unmatched :
   subst same
   cases current <;> simp [sizeCallsLost, sizeCongestionTail] at member
 
-theorem sizeCallsLost_no_deferred :
-    ∀ time n, CallsEv.deferred time n ∉ sizeCallsLost nm pair t L tx more current := by
-  intro time n member
-  cases current <;> simp [sizeCallsLost, sizeCongestionTail] at member
-
 theorem sizeCallsLost_mem {x : CallsEv Msg} (member : x ∈ sizeCallsLost nm pair t L tx more current) :
     x = .pathLimited nm pair t L tx more true ∨ x.sizeQuiet = true := by
   cases current <;>

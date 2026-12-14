@@ -155,13 +155,6 @@ theorem SegmentLimitWrite.send_mss_val {B E : Type} {row after : conn.Conn B E} 
   obtain ⟨_, smss, _, _, _, sendRead, _, _, _, _, _, _, _, shape⟩ := write
   rw [shape]; exact sendRead
 
-/-- The path MSS a written size refusal leaves. -/
-theorem SegmentLimitWrite.path_mss_val {B E : Type} {row after : conn.Conn B E} {cap options : Nat}
-    (write : SegmentLimitWrite row after cap options) :
-    after.send_cold.path_mss.val = min row.send_cold.path_mss.val (cap - 20) := by
-  obtain ⟨pmss, _, _, _, pathRead, _, _, _, _, _, _, _, _, shape⟩ := write
-  rw [shape]; exact pathRead
-
 /-- The SMSS a written size refusal leaves. -/
 theorem SegmentLimitWrite.congestion_mss_val {B E : Type} {row after : conn.Conn B E} {cap options : Nat}
     (write : SegmentLimitWrite row after cap options) :

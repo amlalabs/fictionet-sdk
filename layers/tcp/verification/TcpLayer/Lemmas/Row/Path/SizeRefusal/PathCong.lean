@@ -128,14 +128,4 @@ theorem RowPathCong.of_segment_limit_reduced {Bf Rn : Type} {row row' : conn.Con
   rw [incProto] at l
   exact cfgPath_after_reduced rb key _ _ t cap.val l
 
-/-- `RowPathCong.of_segment_limit` against an unchanged log, when `cap`
-does not lower the path limit. -/
-theorem RowPathCong.of_segment_limit_kept {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowPathCong deviceMtu row inc) {cap : U32} (run : SegmentLimitRun row cap row')
-    (proto : inc'.proto = inc.proto)
-    (kept : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      ¬ (fixedHeaderLen + minSendMss ≤ cap.val ∧ cap.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)) :
-    RowPathCong deviceMtu row' inc' :=
-  RowPathCong.of_segment_limit h run fun rb key => by rw [ite_eq_right (kept rb key), proto]
-
 end TcpLayerSizeRefusal

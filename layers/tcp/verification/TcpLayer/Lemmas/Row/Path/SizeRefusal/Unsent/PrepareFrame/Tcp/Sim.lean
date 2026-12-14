@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Sim
 /-! # Stepping two host runs whose tables differ in one row's path MSS
 
 `rel_sim pm` takes one step of a goal `RelOk R x y`, chosen by the head of
-`x`: a bind whose bound values agree (`relOk_bind_same`), are related by a
+`x`: a bind whose bound values agree (`relOk_bind_eq'`), are related by a
 host lemma (`rel_bind`, which files extend), or are the same up to a map
 (`relOk_bind_map`, the map shown by `frame_sim`); an `if`; a `match` on
 values both runs read alike; an answer (`rel_close`); or a call related by
@@ -235,13 +235,6 @@ def HostPath (at_ : Usize) (pm : U64) (s s' : fictionet_layer_tcp.Tcp M Bf Rn Rw
 def PairR {α : Type} (at_ : Usize) (pm : U64) (p p' : α × fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) : Prop :=
   p'.1 = p.1 ∧ HostPath mem at_ pm p.2 p'.2
 
-/-- A host and an answer: the hosts as `HostPath`, the same answer. -/
-def PairR' {α : Type} (at_ : Usize) (pm : U64) (p p' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow × α) : Prop :=
-  p'.2 = p.2 ∧ HostPath mem at_ pm p.1 p'.1
-
-theorem hostPath_of {at_ : Usize} {pm : U64} {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {t' : Rw}
-    (h : RowsPath mem at_ pm s.rows t') : HostPath mem at_ pm s { s with rows := t' } := ⟨rfl, h⟩
-
 /-- A bind of `row_mut` on the two tables, by its three cases (`rowMut_cases`). -/
 theorem relOk_rowMut {β β' : Type} {R : β → β' → Prop}
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -353,20 +346,6 @@ theorem relOk_bind_pairR {α β β' : Type} {at_ : Usize} {pm : U64} {R : β →
     RelOk R (Aeneas.Std.bind x f) (Aeneas.Std.bind y g) := by
   refine relOk_bind_rel hx ?_
   rintro ⟨a, s1⟩ ⟨a', s1'⟩ ⟨ha, hs, hr⟩
-  dsimp only at ha hs hr
-  subst a'
-  have e := hf a s1 s1'.rows hr
-  rwa [← hs] at e
-
-theorem relOk_bind_pairR' {α β β' : Type} {at_ : Usize} {pm : U64} {R : β → β' → Prop}
-    {x y : Result (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow × α)}
-    {f : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow × α → Result β}
-    {g : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow × α → Result β'}
-    (hx : RelOk (PairR' mem at_ pm) x y)
-    (hf : ∀ a s1 t1, RowsPath mem at_ pm s1.rows t1 → RelOk R (f (s1, a)) (g ({ s1 with rows := t1 }, a))) :
-    RelOk R (Aeneas.Std.bind x f) (Aeneas.Std.bind y g) := by
-  refine relOk_bind_rel hx ?_
-  rintro ⟨s1, a⟩ ⟨s1', a'⟩ ⟨ha, hs, hr⟩
   dsimp only at ha hs hr
   subst a'
   have e := hf a s1 s1'.rows hr

@@ -71,15 +71,8 @@ theorem relOk_bind_rel {Q : α → α' → Prop} {R : β → β' → Prop} {x : 
   obtain ⟨b, hb, hR⟩ := hf v v' hq r hr
   exact ⟨b, by rw [hv', bind_ok]; exact hb, hR⟩
 
-theorem relOk_eq {x : Result α} : RelOk (fun a b => b = a) x x :=
-  fun a ha => ⟨a, ha, rfl⟩
-
-theorem relOk_bind_same {R : β → β' → Prop} {x : Result α} {f : α → Result β} {g : α → Result β'}
-    (hf : ∀ v, RelOk R (f v) (g v)) :
-    RelOk R (Aeneas.Std.bind x f) (Aeneas.Std.bind x g) :=
-  relOk_bind_rel relOk_eq (fun v v' h => by subst h; exact hf _)
-
-/-- `relOk_bind_same`, the bound value's equation kept. -/
+/-- A bind of one computation into two continuations related at each value
+it answers, the bound value's equation kept. -/
 theorem relOk_bind_same' {R : β → β' → Prop} {x : Result α} {f : α → Result β} {g : α → Result β'}
     (hf : ∀ v, x = ok v → RelOk R (f v) (g v)) :
     RelOk R (Aeneas.Std.bind x f) (Aeneas.Std.bind x g) := by
@@ -88,18 +81,12 @@ theorem relOk_bind_same' {R : β → β' → Prop} {x : Result α} {f : α → R
   obtain ⟨b, hb, hR⟩ := hf v hv r hr
   exact ⟨b, by rw [hv, bind_ok]; exact hb, hR⟩
 
-/-- `relOk_bind_eq`, the bound value's equation kept. -/
+/-- `relOk_bind_same'` on two equal computations. -/
 theorem relOk_bind_eq' {R : β → β' → Prop} {x y : Result α} {f : α → Result β} {g : α → Result β'}
     (hxy : y = x) (hf : ∀ v, x = ok v → RelOk R (f v) (g v)) :
     RelOk R (Aeneas.Std.bind x f) (Aeneas.Std.bind y g) := by
   subst hxy
   exact relOk_bind_same' hf
-
-theorem relOk_bind_eq {R : β → β' → Prop} {x y : Result α} {f : α → Result β} {g : α → Result β'}
-    (hxy : y = x) (hf : ∀ v, RelOk R (f v) (g v)) :
-    RelOk R (Aeneas.Std.bind x f) (Aeneas.Std.bind y g) := by
-  subst hxy
-  exact relOk_bind_same hf
 
 theorem relOk_map {R : β → β' → Prop} {x : Result β} {y : Result β'} {h : β → β'}
     (hy : y = h <$> x) (hR : ∀ v, R v (h v)) : RelOk R x y := by

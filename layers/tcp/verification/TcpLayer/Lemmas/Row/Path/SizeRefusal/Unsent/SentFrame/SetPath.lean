@@ -29,14 +29,4 @@ namespace TcpLayerSentFrame
 @[reducible] def setPath {B E : Type} (pm : U64) (c : conn.Conn B E) : conn.Conn B E :=
   { c with incarnation := setInc pm c.incarnation }
 
-theorem setPath_path_mss {B E : Type} (pm : U64) (c : conn.Conn B E) :
-    (setPath pm c).incarnation.send_cold.path_mss = pm := rfl
-
-/-- Setting the path MSS to the value it has gives the row back. -/
-theorem setPath_self {B E : Type} (c : conn.Conn B E) :
-    setPath c.incarnation.send_cold.path_mss c = c := rfl
-
-theorem setPath_setPath {B E : Type} (p q : U64) (c : conn.Conn B E) :
-    setPath p (setPath q c) = setPath p c := rfl
-
 end TcpLayerSentFrame
