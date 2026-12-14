@@ -20,8 +20,6 @@ open TcpLayerTopRowsInvPlus (RowsInvPlus)
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type}
@@ -30,7 +28,7 @@ variable {M Bf Rn Rw Ow : Type}
 read by `cs` against `L` to the host `s1` read by `cs1` against `L ++ es1`. -/
 structure LostPart1Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
-    (s' s1 : Tcp M Bf Rn Rw Ow) (cs cs1 : Nat → List (Inc Msg)) (L es1 : List (CallsEv Msg))
+    (deviceMtu : Aeneas.Std.U32) (s' s1 : Tcp M Bf Rn Rw Ow) (cs cs1 : Nat → List (Inc Msg)) (L es1 : List (CallsEv Msg))
     (t limit : Nat) (at_ : Usize) (row row1 : conn.Conn Bf Rn) (init : List (Inc Msg))
     (inc next : Inc Msg) : Prop where
   reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

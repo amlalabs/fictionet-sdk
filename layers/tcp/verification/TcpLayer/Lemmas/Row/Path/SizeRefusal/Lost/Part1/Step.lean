@@ -103,7 +103,7 @@ theorem lost_part1
     let cs1 := Function.update cs nm (init ++ [next])
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s1 (l ++ es ++ es1)
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
-      LostPart1Out mem laws config key cookieKey s' s1 cs cs1 (l ++ es) es1 t limit.val at_ row
+      LostPart1Out mem laws config key cookieKey deviceMtu s' s1 cs cs1 (l ++ es) es1 t limit.val at_ row
         row1 init inc next ∧
       r.At (r.clock (l ++ es) now) es1 ∧
       OnTime r (l ++ es) es1 (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
@@ -325,7 +325,7 @@ theorem lost_part1
     have v := congrArg UScalar.val same
     have := hf_i.iss_le_una
     exact UScalar.eq_of_val_eq (by omega)
-  have newRecords : RowRecords (runsLaw laws) row1 next :=
+  have newRecords : RowRecords deviceMtu (runsLaw laws) row1 next :=
     size_row_records ((hRowsP.2 at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
       cutWindow cutMssLe cutCwndLe cutPos cutFloor cutOneSegment hpre (fun present => by
         cases present)
