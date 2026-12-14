@@ -1173,7 +1173,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 /// source deferral passes the socket's turn, so check the next head too.
 /// A deferral that wraps to the same turn has exhausted all eligible
 /// sockets in that round.
-fn pull_udp_heads<M: fictionet_layer_udp::Memory>(udp: &mut Udp<M>, now: u64) {
+fn pull_udp_heads<M: fictionet_layer_udp::Memory>(udp: &mut Udp<M>, now: u64, multiple: bool) {
+    if !multiple {
+        while !matches!(udp.pull(now), Pulled::Nothing) {}
+        return;
+    }
     loop {
         let turn = udp.turn;
         if matches!(udp.pull(now), Pulled::Nothing) && udp.turn == turn {
@@ -2086,6 +2090,7 @@ impl<'a> SocketSet<'a> {
     #[cold]
     #[inline(never)]
     fn pull_udp(&mut self, now: u64) {
+        let multiple = self.bounds.udp_count > 1;
         let slice = self
             .tcp
             .slots_mut()
@@ -2094,11 +2099,11 @@ impl<'a> SocketSet<'a> {
             .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
             let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
-            pull_udp_heads(&mut udp, now);
+            pull_udp_heads(&mut udp, now, multiple);
             self.udp.save_full_view(&udp);
         } else {
             let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
-            pull_udp_heads(&mut udp, now);
+            pull_udp_heads(&mut udp, now, multiple);
             self.udp.save_full_view(&udp);
         }
     }
