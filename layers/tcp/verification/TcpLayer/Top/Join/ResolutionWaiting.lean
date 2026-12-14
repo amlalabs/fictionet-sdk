@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.SetPathFrame
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.TimerResetColdFallbackPlus
 
 /-! Mark the prepared TCP connection and then take the ordinary TCP
 deferral, retaining the new resolution token in the joined history. -/
@@ -19,24 +20,39 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
+private theorem recordWaitingAndDeferred
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv} (now token : U64)
+    (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s log
+      (h ++ [.waiting token.val, .deferred (callTime now)]) :=
+  { related with kept := ⟨related.kept.allowed,
+      by simpa [tookBelow_append, tookBelow, tcpReading] using related.kept.below,
+      by simpa [tookAbove_append, tookAbove] using related.kept.above,
+      by simpa using related.kept.up,
+      by simpa using related.kept.down⟩ }
+
+/-- Mark the prepared connection and retain its token after deferral. The
+prepare proof supplies the plan facts independently of the history to which
+the caller is adding the waiting event. -/
 theorem timerRowWaiting_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)} {prior h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header Rd} {at_ : Usize}
     (token : U64)
-    (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
+    (planReady : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) prior)
+    (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' after h) :
     ∃ marked deferred trace,
       (tcpTakes mem).LayerInst.waiting_for_v6 s' token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok deferred ∧
       (∃ retained, SlotSome mem deferred at_ retained ∧ retained.incarnation.wait_v6 = token) ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (l ++ es ++ trace)
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (after ++ trace)
         (h ++ [.waiting token.val, .deferred (callTime now)]) := by
   obtain ⟨sameTime, row, slot, live, rowClock, seated, _⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts before.toRel prepared selected
   obtain ⟨chosen, chosenSlot, chosenReady, _, span, _⟩ :=
-    TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ before.toRel prepared selected ready.toRel
+    TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ before.toRel prepared selected planReady.toRel
   have sameRow : chosen = row := by
     obtain ⟨_, _, _, chosenRead⟩ := chosenSlot
     obtain ⟨_, _, _, rowRead⟩ := slot
@@ -70,7 +86,7 @@ theorem timerRowWaiting_plus
     TcpLayerSizeRefusal.sendFields_frame (t2 := out.rows) ⟨none, some token⟩ slot newRead
       counted (fun j different => by rw [rowRead, ite_eq_right different])
       selectedLog four { path with } reads rows.1 rows.2 notBefore due ready.clock_inv ready.host_queue
-  have markedRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu marked (l ++ es) h :=
+  have markedRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu marked after h :=
     { ready with
       witness := ⟨cs, reads, ⟨nextRows, records⟩, nextNotBefore, nextDue⟩
       clock_inv := nextClock
@@ -94,13 +110,74 @@ theorem timerRowWaiting_plus
       exact countAfter
     · rw [tableRead, rowsAfter, ite_eq_left rfl]
     · rcases armedShape with shape | ⟨_, _, _, _, shape, _, _⟩ <;> (rw [shape]; rfl)
-  refine ⟨marked, deferred, trace, runMark, deferredCall, waiting, { kept with kept := ?_ }⟩
-  exact ⟨kept.kept.allowed,
-    by simpa [tookBelow_append, tookBelow, tcpReading] using kept.kept.below,
-    by simpa [tookAbove_append, tookAbove] using kept.kept.above,
-    by simpa using kept.kept.up,
-    by simpa using kept.kept.down⟩
+  exact ⟨marked, deferred, trace, runMark, deferredCall, waiting,
+    recordWaitingAndDeferred now token kept⟩
+
+/-- The active TCP side of the transport pair records a wait on the request
+that its prepare actually returned. The ordinary prepare proof supplies the
+planning invariant without changing the operator's joined history. -/
+theorem tcp_waiting_plus
+    (prepareKeeps : ∀ {s log history} (now : U64),
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s log history →
+      ∃ out next trace, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
+        TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ trace) history)
+    {start offered : Tcp M Bf Rn Rw Ow} {beforeHistory history : List LayerEv} {now : U64}
+    {header : fictionet_core.layer.Header Rd} (token : U64)
+    (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu start log beforeHistory)
+    (prepared : (tcpTakes mem).LayerInst.prepare start now = ok (some header, offered))
+    (ready : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu offered log history) :
+    ∃ marked deferred,
+      (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
+      (tcpTakes mem).LayerInst.deferred marked now = ok deferred ∧
+      ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred log
+        (history ++ [.waiting token.val, .deferred (callTime now)]) := by
+  obtain ⟨beforeLog, initial⟩ := before
+  obtain ⟨readyLog, preparedRel⟩ := ready
+  cases selected : offered.prepared with
+  | Nothing =>
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem start now = _ at prepared
+    rw [TcpEffect.Tcp.layer_prepare_eq] at prepared
+    obtain ⟨⟨out, choice⟩, _, result⟩ := Library.bind_ok_inv prepared
+    simp only [uncurry_apply_pair] at result
+    cases out with
+    | none => cases (Library.ok_pair_inj result).1
+    | some len =>
+      cases chosen : choice.prepared with
+      | Nothing => rw [chosen] at result; cases (Library.ok_pair_inj result).1
+      | Reset =>
+        rw [chosen] at result
+        obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
+        obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
+        obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
+        rw [← (Library.ok_pair_inj result).2, chosen] at selected
+        cases selected
+      | Row i =>
+        rw [chosen] at result
+        obtain ⟨row, _, result⟩ := Library.bind_ok_inv result
+        cases row with
+        | none => cases (Library.ok_pair_inj result).1
+        | some row =>
+          simp only [lift, bind_ok] at result
+          obtain ⟨⟨_, _⟩, _, result⟩ := Library.bind_ok_inv result
+          simp only [uncurry_apply_pair] at result
+          obtain ⟨_, _, result⟩ := Library.bind_ok_inv result
+          rw [← (Library.ok_pair_inj result).2] at selected
+          cases selected
+  | Reset =>
+    obtain ⟨_, _, _, deferred, trace, calls, kept, _⟩ :=
+      TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected preparedRel
+    refine ⟨offered, deferred, ?_, calls, readyLog ++ trace, recordWaitingAndDeferred now token kept⟩
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    rw [selected]
+  | Row index =>
+    obtain ⟨out, next, trace, run, planReady⟩ := prepareKeeps now initial
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans prepared)
+    obtain ⟨marked, deferred, written, wait, defer, _, kept⟩ :=
+      timerRowWaiting_plus token initial prepared selected planReady preparedRel
+    exact ⟨marked, deferred, wait, defer, readyLog ++ written, kept⟩
 
 #print axioms timerRowWaiting_plus
+#print axioms tcp_waiting_plus
 
 end TcpLayerTopJoin

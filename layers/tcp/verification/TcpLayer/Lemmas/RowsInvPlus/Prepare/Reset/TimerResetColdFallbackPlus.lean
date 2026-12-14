@@ -492,33 +492,31 @@ theorem prepare_owed_reset_step_plus
 
 /-- Unconditional `.Reset` fallback continuations over `TcpTopInvPlus`
 (`TcpLayerTopTimersColdReset.timerResetColdFallback_live`). -/
-theorem timerResetColdFallback_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+theorem resetAfterPrepare_plus
+    {s s' : Tcp M Bf Rn Rw Ow} {before after : List (CallsEv Msg)} {prior h : List LayerEv}
     (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (_hrem : s.owed_len = 0#usize ∨
-      ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ s.deferred_at = effNow s now))
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s before prior)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hreset : s'.prepared = .Reset)
-    (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
+    (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' after h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
     hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
     (∀ out : Slice U8, out.length = hd.len.val →
       ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-        Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        Rel s'' (after ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+        r.At (r.clock after now) es' ∧
+        OnTime r after es' (r.clock after now) (r.clock after now)) ∧
     (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-      Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-      r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+      Rel s'' (after ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+      r.At (r.clock after now) es' ∧
+      OnTime r after es' (r.clock after now) (r.clock after now)) ∧
     (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      Rel s'' (l ++ es ++ es') h ∧
-      r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
+      Rel s'' (after ++ es') h ∧
+      r.At (r.clock after now) es' ∧
+      OnTime r after es' (r.clock after now) (r.clock after now)) := by
   intro m r Rel
   obtain ⟨_, _, rows, _, _⟩ := H.toRel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok
@@ -559,6 +557,35 @@ theorem timerResetColdFallback_plus
       obtain ⟨hhd, _⟩ := Prod.mk.inj (ok_inj (run.symm.trans run'))
       obtain rfl := Option.some.inj hhd
       exact ⟨limit, emit, unsent, deferred⟩
+
+theorem timerResetColdFallback_plus
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64)
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (_hrem : s.owed_len = 0#usize ∨
+      ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ s.deferred_at = effNow s now))
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (hreset : s'.prepared = .Reset)
+    (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
+    hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
+    (∀ out : Slice U8, out.length = hd.len.val →
+      ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+        Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+    (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+      Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+      r.At (r.clock (l ++ es) now) es' ∧
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+    (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
+      Rel s'' (l ++ es ++ es') h ∧
+      r.At (r.clock (l ++ es) now) es' ∧
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :=
+  resetAfterPrepare_plus now hd H run hreset kept
 
 end ResetLifecycle
 
