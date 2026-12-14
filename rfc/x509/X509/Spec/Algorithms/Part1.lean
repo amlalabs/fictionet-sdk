@@ -2,6 +2,7 @@ import CryptoSpec.Ecdsa
 import CryptoSpec.Ed25519
 import CryptoSpec.Ed448
 import X509.Spec.ProtoSpec
+import X509.Spec.ProtoSpec.Tail10
 
 section
 
