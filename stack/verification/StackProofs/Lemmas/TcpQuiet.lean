@@ -24,19 +24,19 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **TCP's lesson is quiet** for its top relation: it answers `too_big`,
-clears it, and every call a join makes of a held or refused unit commutes
-with the clearing. A lesson read is valid when every `too_big` a related
-state holds is (`good`). -/
-theorem tcp_learns_quiet {valid : fictionet_interface_datagrams.TooBig → Prop}
-    (good : ∀ s l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      ∀ x, s.too_big = some x → valid x) :
-    LearnsQuiet (tcpTakes mem) (tcpLearns mem)
-      (fun s h => ∃ l, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) valid
+/-- **TCP's lesson is quiet** for any relation clearing `too_big` keeps: it
+answers `too_big`, clears it, and every call a join makes of a held or
+refused unit commutes with the clearing. A lesson read is valid when every
+`too_big` a related state holds is (`good`). -/
+theorem tcp_learns_quiet_of {H : Type} {I : Tcp M Bf Rn Rw Ow → H → Prop}
+    {valid : fictionet_interface_datagrams.TooBig → Prop}
+    (keeps : ∀ {s h}, I s h → I { s with too_big := none } h)
+    (good : ∀ {s h}, I s h → ∀ x, s.too_big = some x → valid x) :
+    LearnsQuiet (tcpTakes mem) (tcpLearns mem) I valid
       (fun s => s.too_big) (fun s => { s with too_big := none }) where
   learned s := learned_eq mem s
-  keeps := fun ⟨l, H⟩ => ⟨l, H.with_too_big none⟩
-  valid_of := fun ⟨l, H⟩ e => good _ l _ H _ e
+  keeps := keeps
+  valid_of := fun i e => good i _ e
   held s := by rw [TcpLayerTopJoin.held_eq, TcpLayerTopJoin.held_eq]
   held_refused s w := rfl
   release := by
@@ -50,6 +50,17 @@ theorem tcp_learns_quiet {valid : fictionet_interface_datagrams.TooBig → Prop}
     obtain rfl := Result.ok_injective e
     exact ⟨refused_eq mem _ now why, rfl⟩
 
+/-- **TCP's lesson is quiet** for its top relation, which does not read
+`too_big` (`TcpTopInvPlus.with_too_big`). -/
+theorem tcp_learns_quiet {valid : fictionet_interface_datagrams.TooBig → Prop}
+    (good : ∀ s l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
+      ∀ x, s.too_big = some x → valid x) :
+    LearnsQuiet (tcpTakes mem) (tcpLearns mem)
+      (fun s h => ∃ l, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) valid
+      (fun s => s.too_big) (fun s => { s with too_big := none }) :=
+  tcp_learns_quiet_of (fun ⟨l, H⟩ => ⟨l, H.with_too_big none⟩) (fun ⟨l, H⟩ x e => good _ l _ H x e)
+
 end StackTcpQuiet
 
+#print axioms StackTcpQuiet.tcp_learns_quiet_of
 #print axioms StackTcpQuiet.tcp_learns_quiet
