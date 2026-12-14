@@ -1,7 +1,7 @@
 # difftest
 
 Differential tests of Fictionet's link, IP, TCP and UDP layers, and of its
-DHCP and DNS clients, through `fictionet-net` (the smoltcp-shaped interface).
+DHCP and DNS clients, through `fictionet-net`.
 Every scenario runs Fictionet against a peer and runs smoltcp 0.14 the same
 way, so a failure only Fictionet shows is Fictionet's.
 

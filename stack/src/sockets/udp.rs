@@ -1,0 +1,439 @@
+//! The UDP table: the UDP layer, one entry per row, and the calls a UDP
+//! socket's user makes on its row's two queues.
+
+use fictionet_core::Address;
+use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
+use fictionet_interface_datagrams::{DfMode, IcmpMessage};
+use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp, WaitV6};
+
+use super::{
+    Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, names,
+    row_u32,
+};
+
+/// The addresses of a datagram: its remote end and, when given, the local
+/// address it goes from or came to.
+#[derive(Clone, Copy, Debug)]
+pub struct UdpTo {
+    /// The remote address and port.
+    pub remote: Endpoint,
+    /// The local address, `None` for the socket's or the interface's.
+    pub local: Option<Address>,
+}
+
+/// A UDP socket as its user reads it: a copy, made at the call.
+#[derive(Clone, Copy, Debug)]
+pub struct UdpStatus {
+    /// What it is bound to; port zero when unbound.
+    pub endpoint: ListenEndpoint,
+    /// It is bound.
+    pub is_open: bool,
+    /// The send queue has room for another datagram's entry.
+    pub can_send: bool,
+    /// A datagram waits to be read, possibly of no octets.
+    pub can_recv: bool,
+    /// Datagrams the receive queue holds.
+    pub packet_recv_capacity: usize,
+    /// Datagrams the send queue holds.
+    pub packet_send_capacity: usize,
+    /// Octets the receive queue holds.
+    pub payload_recv_capacity: usize,
+    /// Octets the send queue holds.
+    pub payload_send_capacity: usize,
+    /// Octets queued to send.
+    pub send_queue: usize,
+    /// Octets queued to read.
+    pub recv_queue: usize,
+}
+
+/// A UDP socket's settings, read and written whole.
+#[derive(Clone, Copy, Debug)]
+pub struct UdpOptions {
+    /// The hop limit, `None` for the interface's; never zero.
+    pub hop_limit: Option<u8>,
+    /// How the Don't Fragment bit is set.
+    pub df_mode: DfMode,
+}
+
+/// Why `bind` was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BindError {
+    /// The handle names no live socket of this set.
+    InvalidHandle,
+    /// The socket is bound.
+    InvalidState,
+    /// The port is zero.
+    Unaddressable,
+}
+
+/// Why a send was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UdpSendError {
+    /// The handle names no live socket of this set.
+    InvalidHandle,
+    /// The socket is unbound, or an address or port is unspecified, or the
+    /// local address is of the other family.
+    Unaddressable,
+    /// The send queue has no room for the datagram now.
+    WouldBlock,
+    /// The datagram is larger than the interface sends.
+    TooLarge,
+    /// No datagram was placed since the last poll or change of the socket.
+    InvalidCount,
+}
+
+/// Why a receive was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UdpRecvError {
+    /// The handle names no live socket of this set.
+    InvalidHandle,
+    /// No datagram waits.
+    WouldBlock,
+    /// The datagram is larger than the buffer given: nothing is copied.
+    Truncated,
+}
+
+/// Why IPv4 acquisition was not permitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootstrapError {
+    /// The handle names no live socket of this set.
+    InvalidHandle,
+    /// The UDP layer's refusal.
+    Refused(BootstrapRefusal),
+}
+
+/// Why `set_options` was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UdpOptionsError {
+    /// The handle names no live socket of this set.
+    InvalidHandle,
+    /// A hop limit of zero (RFC 1122 section 3.2.1.7).
+    InvalidOption,
+}
+
+/// The datagram `send_room` placed and not yet said written: its
+/// addresses and entry, its length, and the poll count it was placed at.
+#[derive(Clone, Copy, Debug)]
+pub struct Pending {
+    pub(crate) local: Address,
+    pub(crate) remote: Address,
+    pub(crate) port: u16,
+    pub(crate) source: SourceCheck,
+    pub(crate) place: usize,
+    pub(crate) len: usize,
+    pub(crate) epoch: u64,
+}
+
+impl Pending {
+    /// None placed.
+    pub(crate) const NONE: Self = Self {
+        local: Address::V4([0; 4]),
+        remote: Address::V4([0; 4]),
+        port: 0,
+        source: SourceCheck::Unchecked,
+        place: 0,
+        len: usize::MAX,
+        epoch: 0,
+    };
+}
+
+/// The most data octets a UDP datagram carries under IP's `MMS_S`
+/// `size` and the Length field's limit `length_max` (RFC 768; RFC 1122
+/// section 3.3.3); `usize::MAX` while `size` is zero, before the set meets
+/// an interface.
+pub const fn payload_max(size: usize, length_max: usize) -> usize {
+    if size == 0 {
+        return usize::MAX;
+    }
+    let most = if size < length_max { size } else { length_max };
+    most.saturating_sub(fictionet_layer_udp::HEADER)
+}
+
+/// Takes UDP's next report; whether another pull is needed.
+#[inline]
+fn pull_once<M: fictionet_layer_udp::Memory>(udp: &mut Udp<M>, now: u64) -> bool {
+    match Takes::pull(udp, now) {
+        Pulled::Nothing => false,
+        Pulled::Taken => true,
+        Pulled::Up(_report) => true,
+    }
+}
+
+/// The UDP table.
+pub struct UdpSockets<UM: UdpMemory> {
+    /// The set's identity, in every handle it gives.
+    set: u32,
+    /// The UDP layer.
+    pub(crate) udp: Udp<UM>,
+    pub(crate) entries: UM::Entries,
+    /// Rows a handle names.
+    pub(crate) count: usize,
+    pub(crate) queue_entries: usize,
+    pub(crate) queue_bytes: usize,
+    /// Polls ended, for the datagram `send_room` placed.
+    pub(crate) epoch: u64,
+}
+
+impl<UM: UdpMemory> UdpSockets<UM> {
+    pub(crate) const fn new(
+        set: u32,
+        udp: Udp<UM>,
+        entries: UM::Entries,
+        queue_entries: usize,
+        queue_bytes: usize,
+    ) -> Self {
+        Self {
+            set,
+            udp,
+            entries,
+            count: 0,
+            queue_entries,
+            queue_bytes,
+            epoch: 0,
+        }
+    }
+
+    /// The layer's rows.
+    pub(crate) fn rows(&self) -> usize {
+        self.udp.rows.count()
+    }
+
+    /// Whether there is one entry per row; every entry is made free.
+    pub(crate) fn entries_match(&mut self) -> bool {
+        let rows = self.rows();
+        let entries = self.entries.as_mut();
+        if entries.len() != rows {
+            return false;
+        }
+        let mut at = 0;
+        while at < rows {
+            entries[at] = UdpEntry::EMPTY;
+            at += 1;
+        }
+        true
+    }
+
+    /// Names a free row.
+    pub(crate) fn add(&mut self) -> Result<UdpHandle, Full> {
+        let set = self.set;
+        let rows = self.rows();
+        let mut at = 0;
+        while at < rows {
+            if let Some(e) = self.entries.as_mut().get_mut(at) {
+                let state = e.state;
+                if matches!(state, Use::Free) && (e.generation < u32::MAX) {
+                    let generation = e.generation + 1;
+                    *e = UdpEntry::EMPTY;
+                    e.generation = generation;
+                    e.state = Use::Named;
+                    self.count += 1;
+                    if let Some(row) = row_u32(at) {
+                        return Ok(UdpHandle {
+                            set,
+                            row,
+                            generation,
+                        });
+                    }
+                }
+            }
+            at += 1;
+        }
+        Err(Full)
+    }
+
+    /// The row `h` names, when it names a live socket of this set.
+    pub(crate) fn row_of(&self, h: UdpHandle) -> Result<usize, InvalidHandle> {
+        let at = h.row as usize;
+        match self.entries.as_ref().get(at) {
+            Some(e) if names(self.set, h.set, h.generation, e.generation, e.state) => Ok(at),
+            _ => Err(InvalidHandle),
+        }
+    }
+
+    /// The handle naming row `at`, if one does.
+    pub(crate) fn handle_at(&self, at: usize) -> Option<UdpHandle> {
+        let set = self.set;
+        match self.entries.as_ref().get(at) {
+            Some(e) => {
+                let state = e.state;
+                match (state, row_u32(at)) {
+                    (Use::Named, Some(row)) => Some(UdpHandle {
+                        set,
+                        row,
+                        generation: e.generation,
+                    }),
+                    _ => None,
+                }
+            }
+            None => None,
+        }
+    }
+
+    /// Clears the row at `at`: unbound, both queues empty, no permission.
+    fn clear_row(&mut self, at: usize) {
+        if let Some(row) = self.udp.rows.row_mut(at) {
+            row.close();
+            row.tx.clear();
+            row.wait_v6 = WaitV6::None;
+            row.deferred = false;
+        }
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.icmp = None;
+            e.pending = Pending::NONE;
+        }
+    }
+
+    /// Removes the socket at `at`.
+    pub(crate) fn remove(&mut self, at: usize) {
+        self.clear_row(at);
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.state = Use::Free;
+        }
+        self.count = self.count.saturating_sub(1);
+    }
+
+    /// An ICMP error for row `at`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn note_icmp(&mut self, at: usize, message: IcmpMessage) {
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            let state = e.state;
+            if matches!(state, Use::Named) {
+                e.icmp = Some(message);
+            }
+        }
+    }
+
+    /// Datagrams queued to send in row `at`.
+    fn tx_len(&self, at: usize) -> usize {
+        match self.udp.rows.row(at) {
+            Some(s) => s.tx.len,
+            None => 0,
+        }
+    }
+
+    /// Whether a row has a datagram queued to send.
+    #[inline]
+    pub(crate) fn waiting(&self) -> bool {
+        if self.rows() == 1 {
+            return self.tx_len(0) > 0;
+        }
+        self.first_waiting() != usize::MAX
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn first_waiting(&self) -> usize {
+        let rows = self.rows();
+        let mut at = 0;
+        while at < rows {
+            if self.tx_len(at) > 0 {
+                return at;
+            }
+            at += 1;
+        }
+        usize::MAX
+    }
+
+    /// Whether row 0 of a one-row table has nothing queued.
+    #[inline]
+    pub(crate) fn single_row_empty(&self) -> bool {
+        (self.rows() == 1) && (self.tx_len(0) == 0)
+    }
+
+    /// Whether a binding acquires IPv4.
+    pub(crate) fn acquiring(&self) -> bool {
+        let rows = self.rows();
+        let mut at = 0;
+        while at < rows {
+            if let Some(s) = self.udp.rows.row(at) {
+                let bootstrap = s.bootstrap;
+                if matches!(bootstrap, Bootstrap::Acquiring) {
+                    return true;
+                }
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// Datagrams queued to read, over every row.
+    pub(crate) fn rx_total(&self) -> usize {
+        let rows = self.rows();
+        let mut total = 0usize;
+        let mut at = 0;
+        while at < rows {
+            if let Some(s) = self.udp.rows.row(at) {
+                total = total.saturating_add(s.rx.len);
+            }
+            at += 1;
+        }
+        total
+    }
+
+    /// UDP's `pull`, until it answers nothing.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn pull_all(&mut self, now: u64) {
+        if self.rows() == 1 {
+            self.pull_single(now);
+            return;
+        }
+        self.pull_heads(now);
+    }
+
+    /// One row: with no refusal or deferral to process, a sendable head
+    /// leaves the pull nothing to report or write back.
+    fn pull_single(&mut self, now: u64) {
+        if self.udp.send_error.is_none()
+            && (self.udp.deferred_at == u64::MAX)
+            && let Some(s) = self.udp.rows.row(0)
+            && let Some(head) = s.tx.front()
+            && self.udp.queued_is_sendable(head)
+        {
+            return;
+        }
+        while pull_once(&mut self.udp, now) {}
+    }
+
+    /// Pulls reports and checks the queued head UDP selects. A silent
+    /// source deferral passes the socket's turn, so the next head is
+    /// checked too; a deferral that wraps to the same turn has passed every
+    /// eligible socket in that round.
+    fn pull_heads(&mut self, now: u64) {
+        loop {
+            let turn = self.udp.turn;
+            if !pull_once(&mut self.udp, now) && (self.udp.turn == turn) {
+                break;
+            }
+        }
+    }
+
+    /// IP's `MMS_S` changed with the interface's configuration or link MTU:
+    /// UDP drops the queued datagrams that no longer fit.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn set_sizes(&mut self, size4_max: usize, size6_max: usize, now: u64) {
+        while self.udp.send_error.is_some() {
+            let _ = pull_once(&mut self.udp, now);
+        }
+        self.udp.set_sizes(size4_max, size6_max);
+        while self.udp.send_error.is_some() {
+            let _ = pull_once(&mut self.udp, now);
+        }
+    }
+
+    /// Clears deferred rows once the layers below may have resolved them.
+    #[inline]
+    pub(crate) fn unblock(&mut self) {
+        if self.udp.deferred_at != u64::MAX {
+            self.unblock_cold();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn unblock_cold(&mut self) {
+        Layer::unblocked(&mut self.udp);
+    }
+}

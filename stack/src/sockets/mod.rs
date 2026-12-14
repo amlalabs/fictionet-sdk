@@ -1,0 +1,457 @@
+//! The socket set: a TCP table and a UDP table, each holding its layer and
+//! one entry per row, with typed handles.
+//!
+//! The set is the stack's [`Upper`](crate::Upper) itself: IP hands each
+//! record straight to the TCP or UDP layer the set holds, with no borrowed
+//! view, no second copy of a layer and no copied queue. The rows live in
+//! the caller's memory (`TcpMemory`, `UdpMemory`) for the set's whole life
+//! and never move: removing a socket frees its row's entry once the row
+//! has settled, and the next socket added there opens the same row again.
+
+pub mod layout;
+mod tcp;
+mod tcp_calls;
+mod tcp_data;
+mod udp;
+mod udp_calls;
+mod upper;
+
+use fictionet_core::Address;
+use fictionet_layer_tcp::Tcp;
+use fictionet_layer_udp::{Addresses as UdpAddresses, Udp};
+
+pub use layout::{LayoutError, SocketConfig, SocketLayout, socket_layout};
+pub use tcp::{
+    Algorithm, ConnectError, ListenError, OptionsError, RecvError, SendError, State, TcpOptions,
+    TcpSockets, TcpStatus,
+};
+pub use udp::{
+    BindError, BootstrapError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpSockets,
+    UdpStatus, UdpTo,
+};
+
+/// TCP memory of a socket set: the layer's arenas and one entry per row.
+pub trait TcpMemory: fictionet_layer_tcp::Memory {
+    /// The entries, one per TCP row.
+    type Entries: AsRef<[TcpEntry]> + AsMut<[TcpEntry]>;
+}
+
+/// UDP memory of a socket set: the layer's arenas and one entry per row.
+pub trait UdpMemory: fictionet_layer_udp::Memory {
+    /// The entries, one per UDP row.
+    type Entries: AsRef<[UdpEntry]> + AsMut<[UdpEntry]>;
+
+    /// Gives `held` the interface's addresses `addresses`.
+    fn set_addresses(held: &mut Self::Addresses, addresses: UdpAddresses);
+}
+
+/// An address and a port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Endpoint {
+    /// The address.
+    pub address: Address,
+    /// The port.
+    pub port: u16,
+}
+
+/// A port, on one address or on every one.
+#[derive(Clone, Copy, Debug)]
+pub struct ListenEndpoint {
+    /// The address, or every one.
+    pub address: Option<Address>,
+    /// The port; zero for none.
+    pub port: u16,
+}
+
+#[allow(
+    clippy::derivable_impls,
+    reason = "the derived default calls Option's, which Aeneas translates as an axiom"
+)]
+impl Default for ListenEndpoint {
+    fn default() -> Self {
+        Self {
+            address: None,
+            port: 0,
+        }
+    }
+}
+
+/// Whether two optional addresses are the same.
+const fn same_address(a: Option<Address>, b: Option<Address>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(Address::V4(x)), Some(Address::V4(y))) => {
+            u32::from_be_bytes(x) == u32::from_be_bytes(y)
+        }
+        (Some(Address::V6(x)), Some(Address::V6(y))) => {
+            u128::from_be_bytes(x) == u128::from_be_bytes(y)
+        }
+        _ => false,
+    }
+}
+
+impl PartialEq for ListenEndpoint {
+    fn eq(&self, other: &Self) -> bool {
+        (self.port == other.port) && same_address(self.address, other.address)
+    }
+}
+
+impl Eq for ListenEndpoint {}
+
+impl From<u16> for ListenEndpoint {
+    fn from(port: u16) -> Self {
+        Self {
+            address: None,
+            port,
+        }
+    }
+}
+
+/// Whether a row's entry is named by a handle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Use {
+    /// No handle names it; the next `add` may take it.
+    Free,
+    /// A live handle names it.
+    Named,
+    /// Its socket was removed or released and the row still owes the
+    /// network or the application something; no handle names it.
+    Leaving,
+}
+
+/// What the set keeps for one TCP row besides the layer's row.
+#[derive(Clone, Copy, Debug)]
+pub struct TcpEntry {
+    pub(crate) generation: u32,
+    pub(crate) state: Use,
+    /// The OPEN count of the row's current connection, for its reports.
+    pub(crate) opened: Option<u64>,
+    /// The local port and address it listens on, while it does.
+    pub(crate) listen: ListenEndpoint,
+    pub(crate) icmp: Option<fictionet_interface_datagrams::IcmpMessage>,
+    pub(crate) abandoned: u64,
+    pub(crate) settings: tcp::Settings,
+    /// The room `send_room` last gave, and the poll count it gave it at.
+    pub(crate) room: usize,
+    pub(crate) room_epoch: u64,
+}
+
+impl TcpEntry {
+    /// An entry no handle has named yet.
+    pub const EMPTY: Self = Self {
+        generation: 0,
+        state: Use::Free,
+        opened: None,
+        listen: ListenEndpoint {
+            address: None,
+            port: 0,
+        },
+        icmp: None,
+        abandoned: 0,
+        settings: tcp::Settings::NEW,
+        room: 0,
+        room_epoch: 0,
+    };
+}
+
+/// What the set keeps for one UDP row besides the layer's row.
+#[derive(Clone, Copy, Debug)]
+pub struct UdpEntry {
+    pub(crate) generation: u32,
+    pub(crate) state: Use,
+    pub(crate) icmp: Option<fictionet_interface_datagrams::IcmpMessage>,
+    pub(crate) hop_limit: Option<u8>,
+    pub(crate) df_mode: fictionet_interface_datagrams::DfMode,
+    /// The datagram `send_room` last placed and the poll count it placed
+    /// it at; `len` is `usize::MAX` when none waits.
+    pub(crate) pending: udp::Pending,
+}
+
+impl UdpEntry {
+    /// An entry no handle has named yet.
+    pub const EMPTY: Self = Self {
+        generation: 0,
+        state: Use::Free,
+        icmp: None,
+        hop_limit: None,
+        df_mode: fictionet_interface_datagrams::DfMode::Want,
+        pending: udp::Pending::NONE,
+    };
+}
+
+/// A TCP socket of a set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpHandle {
+    set: u32,
+    row: u32,
+    generation: u32,
+}
+
+/// A UDP socket of a set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UdpHandle {
+    set: u32,
+    row: u32,
+    generation: u32,
+}
+
+/// The handle names no live socket of this set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvalidHandle;
+
+/// Every row able to take a socket holds one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Full;
+
+/// Why a set was not made from its layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewError {
+    /// The TCP entries are not one per TCP row.
+    TcpEntries,
+    /// The UDP entries are not one per UDP row.
+    UdpEntries,
+    /// More rows than a handle names.
+    TooManyRows,
+}
+
+/// The socket set.
+pub struct SocketSet<TM: TcpMemory, UM: UdpMemory> {
+    pub(crate) tcp: TcpSockets<TM>,
+    pub(crate) udp: UdpSockets<UM>,
+    /// The stack configuration generation the set last copied, with
+    /// `AUX_GEN_BIT` set while a UDP binding acquires IPv4.
+    pub(crate) config_gen: u64,
+    /// An arrival changed a socket.
+    pub(crate) arrived_changed: bool,
+    /// Every UDP send queue was empty when the poll's frames were taken.
+    pub(crate) udp_tx_empty: bool,
+}
+
+/// The row `at` with its generation as a handle's fields, or `None` past
+/// what a handle names.
+const fn row_u32(at: usize) -> Option<u32> {
+    if at > u32::MAX as usize {
+        None
+    } else {
+        Some(at as u32)
+    }
+}
+
+impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
+    /// A set named `id` on the TCP layer `tcp` and the UDP layer `udp`,
+    /// with their entries, one per row; every entry starts free. `id`
+    /// tells this set's handles from another's: give each set a handle of
+    /// which may meet another's a distinct one.
+    ///
+    /// # Errors
+    ///
+    /// When the entries are not one per row, or a table has more rows than
+    /// a handle names.
+    pub fn new(
+        id: u32,
+        tcp: (Tcp<TM>, TM::Entries),
+        udp: (Udp<UM>, UM::Entries),
+        capacities: Capacities,
+    ) -> Result<Self, NewError> {
+        let (host, tcp_entries) = tcp;
+        let (layer, udp_entries) = udp;
+        let mut tcp = TcpSockets::new(
+            id,
+            host,
+            tcp_entries,
+            capacities.tcp_receive,
+            capacities.tcp_send,
+        );
+        let mut udp = UdpSockets::new(
+            id,
+            layer,
+            udp_entries,
+            capacities.udp_entries,
+            capacities.udp_payload,
+        );
+        if !tcp.entries_match() {
+            return Err(NewError::TcpEntries);
+        }
+        if !udp.entries_match() {
+            return Err(NewError::UdpEntries);
+        }
+        if row_u32(tcp.rows()).is_none() | row_u32(udp.rows()).is_none() {
+            return Err(NewError::TooManyRows);
+        }
+        Ok(Self {
+            tcp,
+            udp,
+            config_gen: 0,
+            arrived_changed: false,
+            udp_tx_empty: false,
+        })
+    }
+
+    /// Adds a TCP socket, CLOSED, in a free row.
+    ///
+    /// # Errors
+    ///
+    /// `Full` when no row is free.
+    pub fn add_tcp(&mut self) -> Result<TcpHandle, Full> {
+        self.tcp.add()
+    }
+
+    /// Adds a UDP socket, unbound, in a free row.
+    ///
+    /// # Errors
+    ///
+    /// `Full` when no row is free.
+    pub fn add_udp(&mut self) -> Result<UdpHandle, Full> {
+        self.udp.add()
+    }
+
+    /// Removes the TCP socket `h`: its handle names nothing from now on.
+    /// An open connection is aborted, so the peer gets the reset (RFC 9293
+    /// section 3.10.5). The row is free again once it owes nothing: at
+    /// once when the reset fits the layer's ring of resets, else after a
+    /// poll sends one from it.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn remove_tcp(&mut self, h: TcpHandle) -> Result<(), InvalidHandle> {
+        let at = self.tcp.row_of(h)?;
+        self.tcp.remove(at);
+        Ok(())
+    }
+
+    /// Releases the TCP socket `h`: its handle names nothing from now on,
+    /// and its connection closes as `close` closes it, the layer keeping
+    /// the row until the connection has closed. A socket with no
+    /// connection is removed.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn release_tcp(&mut self, h: TcpHandle) -> Result<(), InvalidHandle> {
+        let at = self.tcp.row_of(h)?;
+        self.tcp.release(at);
+        Ok(())
+    }
+
+    /// Removes the UDP socket `h`: its binding, its queues, its error and
+    /// its permission to acquire IPv4 go with it.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn remove_udp(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+        let at = self.udp.row_of(h)?;
+        self.udp.remove(at);
+        Ok(())
+    }
+
+    /// The TCP table, to read.
+    #[must_use]
+    pub const fn tcp(&self) -> &TcpSockets<TM> {
+        &self.tcp
+    }
+
+    /// The TCP table, to change.
+    pub const fn tcp_mut(&mut self) -> &mut TcpSockets<TM> {
+        &mut self.tcp
+    }
+
+    /// The UDP table, to read.
+    #[must_use]
+    pub const fn udp(&self) -> &UdpSockets<UM> {
+        &self.udp
+    }
+
+    /// The UDP table, to change.
+    pub const fn udp_mut(&mut self) -> &mut UdpSockets<UM> {
+        &mut self.udp
+    }
+
+    /// The handle of the TCP socket in row `at`, if one names it.
+    #[must_use]
+    pub fn tcp_at(&self, at: usize) -> Option<TcpHandle> {
+        self.tcp.handle_at(at)
+    }
+
+    /// The handle of the UDP socket in row `at`, if one names it.
+    #[must_use]
+    pub fn udp_at(&self, at: usize) -> Option<UdpHandle> {
+        self.udp.handle_at(at)
+    }
+
+    /// Lets the UDP socket `h` acquire an IPv4 address. Bind it to a port
+    /// without a local address first. It can then send from 0.0.0.0 to
+    /// the limited broadcast address, and receive IPv4 replies addressed to
+    /// an address the interface does not yet own on Ethernet. Binding or
+    /// closing the socket, or [`Self::end_ipv4_bootstrap`], ends it.
+    ///
+    /// # Errors
+    ///
+    /// An invalid handle, or the UDP layer's refusal: an unbound or
+    /// address-specific socket, or a port another socket shares.
+    pub fn permit_ipv4_bootstrap(&mut self, h: UdpHandle) -> Result<(), BootstrapError> {
+        let Ok(at) = self.udp.row_of(h) else {
+            return Err(BootstrapError::InvalidHandle);
+        };
+        match self.udp.udp.permit_bootstrap(at) {
+            Ok(()) => {
+                self.config_gen = crate::facade::aux_gen_set(self.config_gen, true);
+                Ok(())
+            }
+            Err(why) => Err(BootstrapError::Refused(why)),
+        }
+    }
+
+    /// Ends IPv4 acquisition on the UDP socket `h`. Its queued datagrams
+    /// from 0.0.0.0 are refused before they are sent.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn end_ipv4_bootstrap(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+        let at = self.udp.row_of(h)?;
+        self.udp.udp.end_bootstrap(at);
+        Ok(())
+    }
+
+    /// The TCP socket `h`'s row, when `h` names a live socket of this set.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` otherwise.
+    pub fn tcp_row(&self, h: TcpHandle) -> Result<usize, InvalidHandle> {
+        self.tcp.row_of(h)
+    }
+
+    /// The UDP socket `h`'s row, when `h` names a live socket of this set.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` otherwise.
+    pub fn udp_row(&self, h: UdpHandle) -> Result<usize, InvalidHandle> {
+        self.udp.row_of(h)
+    }
+}
+
+/// The capacities of each row's buffers, as the layers were made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capacities {
+    /// Octets of each TCP receive buffer.
+    pub tcp_receive: usize,
+    /// Octets of each TCP send buffer.
+    pub tcp_send: usize,
+    /// Datagrams each UDP queue holds.
+    pub udp_entries: usize,
+    /// Octets of each UDP queue.
+    pub udp_payload: usize,
+}
+
+/// Whether `h`'s fields name entry `e` of set `set` at a row a handle
+/// names.
+const fn names(set: u32, h_set: u32, generation: u32, e_generation: u32, state: Use) -> bool {
+    (set == h_set) & (generation == e_generation) & matches!(state, Use::Named)
+}
+
+#[cfg(test)]
+mod tests;

@@ -346,6 +346,32 @@ fn a_row_seated_again_is_not_found_by_its_old_entry() {
     assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
 }
 
+#[test]
+fn a_settled_row_opens_again_in_its_place() {
+    let mut h = made_rows(1, BYTES, 2);
+    h.listen(0, 80, Bound::Any).unwrap();
+    let mut q = made_rows(1, BYTES, 3);
+    q.connect(0, ends(10000, 80), 1).unwrap();
+    settle(&mut q, &mut h, 1);
+    assert_eq!(state(&h, 0), State::Established);
+    assert!(!h.settle(0), "an open row does not settle");
+    abort(&mut h, 0, 2);
+    drain_reports(&mut h);
+    assert!(
+        h.settle(0),
+        "a CLOSED row with its reset in the ring settles"
+    );
+    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
+    settle(&mut q, &mut h, 3);
+    h.listen(0, 81, Bound::Any).unwrap();
+    let mut q2 = made_rows(1, BYTES, 4);
+    q2.connect(0, ends(10001, 81), 4).unwrap();
+    settle(&mut q2, &mut h, 4);
+    assert_eq!(state(&h, 0), State::Established);
+    let got = send(&mut q2, 0, b"data", &mut h, 5);
+    assert!(all_row(&got, 0), "{got:?}");
+}
+
 // The randomized check (`find_filed_agrees_with_the_scan`): a host driven
 // by random user calls, segments, timers and pulls, checked after every
 // step against the scan.

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
-public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.IpArena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

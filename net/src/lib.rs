@@ -1,22 +1,22 @@
 #![no_std]
-//! A TCP/IP stack with the API of smoltcp 0.14.
+//! A TCP/IP stack for programs that own their memory, clock and
+//! randomness, as lwIP's `NO_SYS` users do.
 //!
-//! A program written for smoltcp (`iface::{Interface, Config, SocketSet}`,
-//! `phy::Device`, `socket::{tcp, udp}`, `time`, `wire`) runs on this crate
-//! once you change the imports. Underneath are four layers, each its own
-//! crate: link, IP, TCP and UDP (`fictionet_layer_*`). This crate passes
-//! frames between your device and those layers. Where the behavior differs
-//! from smoltcp is listed in [`iface`], [`socket::tcp`] and
-//! [`socket::udp`].
+//! An [`iface::Interface`] runs the stack on a [`phy::Device`]; a
+//! [`iface::SocketSet`] holds a TCP table and a UDP table on memory the
+//! caller hands in once, as typed arenas whose lengths
+//! [`iface::socket_layout`] computes from the limits the caller sets.
+//! Underneath are four layers, each its own crate: link, IP, TCP and UDP
+//! (`fictionet_layer_*`), joined by the stack's poll.
 //!
 //! # Example
 //!
 //! Two interfaces connected in memory, with a TCP server on one and a
 //! client on the other. You own every buffer, the clock and the random
-//! values: `poll` takes the current time, and
-//! [`iface::Config::new`] takes five secret random values, one
-//! for each use. Read each from your system's secure random source; the
-//! fixed values here only keep the example short.
+//! values: `poll` takes the current time, and [`iface::Config::new`]
+//! takes the secret random values, one for each use. Read each from your
+//! system's secure random source; the fixed values here only keep the
+//! example short.
 //!
 //! ```
 //! use std::cell::RefCell;
@@ -25,12 +25,12 @@
 //!
 //! use fictionet_net::iface::{
 //!     Config, DadSource, DhcpSource, DnsSource, Interface, IsnKey, LinkSources, NdSource,
-//!     PortSource, SocketSet,
+//!     PortSource, SocketArenas, SocketConfig, TcpEntry, UdpEntry, UdpPortSource, socket_layout,
+//!     socket_set, tcp_row, udp_row,
 //! };
 //! use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-//! use fictionet_net::socket::tcp;
 //! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+//! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 //!
 //! // A device is a queue of frames each way. Here the frames are IP
 //! // packets passed in memory. The device lends the interface the bytes
@@ -52,10 +52,7 @@
 //!         self.tx.borrow_mut().push_back(frame);
 //!     }
 //!     fn capabilities(&self) -> DeviceCapabilities {
-//!         let mut caps = DeviceCapabilities::default();
-//!         caps.medium = Medium::Ip;
-//!         caps.max_transmission_unit = 1500;
-//!         caps
+//!         DeviceCapabilities { medium: Medium::Ip, max_transmission_unit: 1500, loopback: false }
 //!     }
 //! }
 //!
@@ -65,10 +62,7 @@
 //!         HardwareAddress::Ip,
 //!         IsnKey::new(secret(1)),
 //!         PortSource::new(secret(2)),
-//!         LinkSources {
-//!             nd: NdSource::new(secret(3)),
-//!             dad: DadSource::new(secret(6)),
-//!         },
+//!         LinkSources { nd: NdSource::new(secret(3)), dad: DadSource::new(secret(6)) },
 //!         DhcpSource::new(secret(4)),
 //!         DnsSource::new(secret(5)),
 //!     );
@@ -77,38 +71,74 @@
 //!     iface
 //! }
 //!
+//! // The limits, chosen at run time, and the memory they need.
+//! let tcp = fictionet_layer_tcp::Config {
+//!     connections: 1, receive_bytes: 4096, send_bytes: 4096,
+//!     runs: 4, early_runs: 4, resets: 4,
+//! };
+//! let udp = fictionet_layer_udp::Config { sockets: 0, entries: 1, payload_bytes: 1500 };
+//! let cfg = |id| SocketConfig { id, tcp, udp };
+//! let need = socket_layout(&cfg(0)).unwrap();
+//! struct Memory<'a> {
+//!     rows: Vec<fictionet_net::iface::TcpRow<'a>>, entries: Vec<TcpEntry>, bytes: Vec<u8>,
+//!     runs: Vec<fictionet_layer_tcp::Run>, owed: Vec<fictionet_layer_tcp::Owed>,
+//!     udp_rows: Vec<fictionet_net::iface::UdpRow<'a>>, udp_entries: Vec<UdpEntry>,
+//!     meta: Vec<fictionet_layer_udp::Meta>, udp_bytes: Vec<u8>,
+//! }
+//! let memory = || Memory {
+//!     rows: (0..need.tcp_rows).map(|_| tcp_row()).collect(),
+//!     entries: vec![TcpEntry::EMPTY; need.tcp_entries],
+//!     bytes: vec![0; need.tcp_bytes],
+//!     runs: vec![fictionet_layer_tcp::Run::EMPTY; need.tcp_runs],
+//!     owed: vec![fictionet_layer_tcp::NO_RESET; need.tcp_owed],
+//!     udp_rows: (0..need.udp_rows).map(|_| udp_row()).collect(),
+//!     udp_entries: vec![UdpEntry::EMPTY; need.udp_entries],
+//!     meta: vec![fictionet_layer_udp::Meta::EMPTY; need.udp_meta],
+//!     udp_bytes: vec![0; need.udp_bytes],
+//! };
+//! // The set borrows its memory for its whole life: `'a` on both.
+//! fn arenas<'a>(m: &'a mut Memory<'a>) -> SocketArenas<'a> {
+//!     SocketArenas {
+//!         tcp_rows: &mut m.rows, tcp_entries: &mut m.entries, tcp_bytes: &mut m.bytes,
+//!         tcp_runs: &mut m.runs, tcp_owed: &mut m.owed, udp_rows: &mut m.udp_rows,
+//!         udp_entries: &mut m.udp_entries, udp_meta: &mut m.meta, udp_bytes: &mut m.udp_bytes,
+//!     }
+//! }
+//!
 //! let (ab, ba): (Queue, Queue) = Default::default();
 //! let mut a = Link { rx: ba.clone(), tx: ab.clone(), frame: Vec::new() };
 //! let mut b = Link { rx: ab, tx: ba, frame: Vec::new() };
 //! let mut client_iface = interface(&mut a, 1);
 //! let mut server_iface = interface(&mut b, 2);
 //!
-//! let socket = || tcp::Socket::new(
-//!     tcp::SocketBuffer::new(vec![0; 4096]),
-//!     tcp::SocketBuffer::new(vec![0; 4096]),
-//! );
-//! let mut server_sockets = SocketSet::new(vec![]);
-//! let mut server = socket();
-//! server.listen(80).unwrap();
-//! let server = server_sockets.add(server);
+//! let (mut client_memory, mut server_memory) = (memory(), memory());
+//! let mut server_sockets = socket_set(
+//!     &cfg(1), arenas(&mut server_memory), &server_iface, UdpPortSource::new([7; 32]),
+//! ).unwrap();
+//! let mut client_sockets = socket_set(
+//!     &cfg(2), arenas(&mut client_memory), &client_iface, UdpPortSource::new([8; 32]),
+//! ).unwrap();
 //!
-//! let mut client_sockets = SocketSet::new(vec![]);
-//! let mut client = socket();
-//! client.connect(client_iface.context(), (IpAddress::v4(10, 0, 0, 2), 80), 49152).unwrap();
-//! let client = client_sockets.add(client);
+//! let server = server_sockets.add_tcp().unwrap();
+//! server_sockets.tcp_mut().listen(server, 80.into()).unwrap();
+//! let client = client_sockets.add_tcp().unwrap();
+//! let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+//! client_sockets
+//!     .tcp_mut()
+//!     .connect(client, client_iface.context(), remote.into(), 0.into())
+//!     .unwrap();
 //!
 //! let (mut sent, mut received) = (false, Vec::new());
 //! for ms in 0..1000 {
 //!     let now = Instant::from_millis(ms);
 //!     client_iface.poll(now, &mut a, &mut client_sockets);
 //!     server_iface.poll(now, &mut b, &mut server_sockets);
-//!     let c = client_sockets.get_mut::<tcp::Socket>(client);
-//!     if c.may_send() && !sent {
-//!         sent = c.send_slice(b"hello") == Ok(5);
+//!     let c = client_sockets.tcp_mut();
+//!     if c.status(client).unwrap().may_send && !sent {
+//!         sent = c.send_slice(client, b"hello") == Ok(5);
 //!     }
-//!     let s = server_sockets.get_mut::<tcp::Socket>(server);
 //!     let mut buf = [0; 16];
-//!     if let Ok(n) = s.recv_slice(&mut buf) {
+//!     if let Ok(n) = server_sockets.tcp_mut().recv_slice(server, &mut buf) {
 //!         received.extend_from_slice(&buf[..n]);
 //!     }
 //!     if received == b"hello" {
@@ -205,6 +235,5 @@ extern crate std;
 pub mod iface;
 pub mod phy;
 pub mod socket;
-pub mod storage;
 pub mod time;
 pub mod wire;

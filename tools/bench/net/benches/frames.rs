@@ -104,142 +104,224 @@ macro_rules! device {
     };
 }
 
-macro_rules! program {
-    ($name:ident, $net:ident, $v6:expr, $addr:expr) => {
-        pub mod $name {
-            use std::cell::RefCell;
-            use std::collections::VecDeque;
-            use std::rc::Rc;
+pub mod smol {
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::rc::Rc;
 
-            use super::support::Fixed;
-            use $net::iface::{Config, Interface, SocketSet};
-            use $net::phy::{Device, DeviceCapabilities, Medium};
-            use $net::socket::{tcp, udp};
-            use $net::time::Instant;
-            use $net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+    use super::support::Fixed;
+    use smoltcp::iface::{Config, Interface, SocketSet};
+    use smoltcp::phy::{Device, DeviceCapabilities, Medium};
+    use smoltcp::socket::{tcp, udp};
+    use smoltcp::time::Instant;
+    use smoltcp::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
-            pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
-            type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
-            device!($net);
+    pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
+    type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+    device!(smoltcp);
 
-            fn addr(last: u8) -> IpAddress {
-                $addr(last)
-            }
+    fn addr(last: u8) -> IpAddress {
+        IpAddress::v4(10, 0, 0, last)
+    }
 
-            pub fn run() -> Vec<(char, Vec<u8>)> {
-                let log: Log = Rc::new(RefCell::new(Vec::new()));
-                let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
-                let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
-                let mut da = pipe(x.clone(), y.clone(), 'a', log.clone());
-                let mut db = pipe(y, x, 'b', log.clone());
-                let mk = |d: &mut Pipe, last: u8| {
-                    let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-                    let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
-                    i.update_ip_addrs(|a| {
-                        a.push(IpCidr::new(addr(last), if $v6 { 64 } else { 24 }))
-                            .unwrap()
-                    });
-                    i
-                };
-                let mut a = mk(&mut da, 1);
-                let mut b = mk(&mut db, 2);
-                let mut sa = SocketSet::new(vec![]);
-                let mut sb = SocketSet::new(vec![]);
-                let mut s = tcp::Socket::new(
-                    tcp::SocketBuffer::new(vec![0; 65535]),
-                    tcp::SocketBuffer::new(vec![0; 65535]),
-                );
-                s.set_ack_delay(None);
-                s.listen(80).unwrap();
-                let srv = sb.add(s);
-                let mut c = tcp::Socket::new(
-                    tcp::SocketBuffer::new(vec![0; 65535]),
-                    tcp::SocketBuffer::new(vec![0; 65535]),
-                );
-                c.set_ack_delay(None);
-                c.connect(a.context(), (addr(2), 80), 10000).unwrap();
-                let cli = sa.add(c);
-                let meta = || vec![udp::PacketMetadata::EMPTY; 8];
-                let mut u1 = udp::Socket::new(
-                    udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                    udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                );
-                u1.bind(5000).unwrap();
-                let ua = sa.add(u1);
-                let mut u2 = udp::Socket::new(
-                    udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                    udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                );
-                u2.bind(5001).unwrap();
-                sb.add(u2);
-                let mut now = 0i64;
-                let mut sink = vec![0u8; 65535];
-                macro_rules! settle {
-                    () => {{
-                        for _ in 0..20 {
-                            let t = Instant::from_millis(now);
-                            a.poll(t, &mut da, &mut sa);
-                            b.poll(t, &mut db, &mut sb);
-                            let s = sb.get_mut::<tcp::Socket<'_>>(srv);
-                            while s.can_recv() {
-                                let _ = s.recv_slice(&mut sink);
-                            }
-                            if da.rx.borrow().is_empty() && db.rx.borrow().is_empty() {
-                                break;
-                            }
-                        }
-                    }};
+    pub fn run() -> Vec<(char, Vec<u8>)> {
+        let log: Log = Rc::new(RefCell::new(Vec::new()));
+        let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut da = pipe(x.clone(), y.clone(), 'a', log.clone());
+        let mut db = pipe(y, x, 'b', log.clone());
+        let mk = |d: &mut Pipe, last: u8| {
+            let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
+            let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
+            i.update_ip_addrs(|a| a.push(IpCidr::new(addr(last), 24)).unwrap());
+            i
+        };
+        let mut a = mk(&mut da, 1);
+        let mut b = mk(&mut db, 2);
+        let mut sa = SocketSet::new(vec![]);
+        let mut sb = SocketSet::new(vec![]);
+        let mut s = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; 65535]),
+            tcp::SocketBuffer::new(vec![0; 65535]),
+        );
+        s.set_ack_delay(None);
+        s.listen(80).unwrap();
+        let srv = sb.add(s);
+        let mut c = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; 65535]),
+            tcp::SocketBuffer::new(vec![0; 65535]),
+        );
+        c.set_ack_delay(None);
+        c.connect(a.context(), (addr(2), 80), 10000).unwrap();
+        let cli = sa.add(c);
+        let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+        let mut u1 = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+        );
+        u1.bind(5000).unwrap();
+        let ua = sa.add(u1);
+        let mut u2 = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+        );
+        u2.bind(5001).unwrap();
+        sb.add(u2);
+        let mut now = 0i64;
+        let mut sink = vec![0u8; 65535];
+        macro_rules! settle {
+            () => {{
+                for _ in 0..20 {
+                    let t = Instant::from_millis(now);
+                    a.poll(t, &mut da, &mut sa);
+                    b.poll(t, &mut db, &mut sb);
+                    let s = sb.get_mut::<tcp::Socket<'_>>(srv);
+                    while s.can_recv() {
+                        let _ = s.recv_slice(&mut sink);
+                    }
+                    if da.rx.borrow().is_empty() && db.rx.borrow().is_empty() {
+                        break;
+                    }
                 }
-                for _ in 0..(if $v6 { 60 } else { 3 }) {
-                    settle!();
-                    now += if $v6 { 50 } else { 1 };
-                }
-                for _ in 0..2 {
-                    now += 1;
-                    sa.get_mut::<tcp::Socket<'_>>(cli)
-                        .send_slice(&[7; 64])
-                        .unwrap();
-                    settle!();
-                }
-                now += 1;
-                sa.get_mut::<tcp::Socket<'_>>(cli).close();
-                settle!();
-                now += 1;
-                sb.get_mut::<tcp::Socket<'_>>(srv).close();
-                settle!();
-                now += 1;
-                sa.get_mut::<udp::Socket<'_>>(ua)
-                    .send_slice(&[9; 16], (addr(2), 5001))
-                    .unwrap();
-                settle!();
-                now += 1;
-                sa.get_mut::<udp::Socket<'_>>(ua)
-                    .send_slice(&[9; 16], (addr(2), 5999))
-                    .unwrap();
-                settle!();
-                let out = log.borrow().clone();
-                out
-            }
+            }};
         }
-    };
+        for _ in 0..3 {
+            settle!();
+            now += 1;
+        }
+        for _ in 0..2 {
+            now += 1;
+            sa.get_mut::<tcp::Socket<'_>>(cli)
+                .send_slice(&[7; 64])
+                .unwrap();
+            settle!();
+        }
+        now += 1;
+        sa.get_mut::<tcp::Socket<'_>>(cli).close();
+        settle!();
+        now += 1;
+        sb.get_mut::<tcp::Socket<'_>>(srv).close();
+        settle!();
+        now += 1;
+        sa.get_mut::<udp::Socket<'_>>(ua)
+            .send_slice(&[9; 16], (addr(2), 5001))
+            .unwrap();
+        settle!();
+        now += 1;
+        sa.get_mut::<udp::Socket<'_>>(ua)
+            .send_slice(&[9; 16], (addr(2), 5999))
+            .unwrap();
+        settle!();
+        let out = log.borrow().clone();
+        out
+    }
 }
 
-program!(smol, smoltcp, false, |last| IpAddress::v4(10, 0, 0, last));
-program!(ours, fictionet_net, false, |last| IpAddress::v4(
-    10, 0, 0, last
-));
-// smoltcp is built here without IPv6 (the reference of the `against`
-// bench), so the IPv6 conversation runs on this crate alone.
-program!(ours6, fictionet_net, true, |last| IpAddress::v6(
-    0xfe80,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    u16::from(last)
-));
+/// This crate's conversation, over IPv4 or over IPv6 link-local addresses.
+/// smoltcp is built here without IPv6 (the reference of the `against`
+/// bench), so the IPv6 conversation runs on this crate alone.
+pub mod ours {
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::rc::Rc;
+
+    use super::support::{Fixed, limits, sockets, tune};
+    use fictionet_net::iface::{Config, Interface};
+    use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+    use fictionet_net::socket::udp::UdpTo;
+    use fictionet_net::time::Instant;
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+    pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
+    type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+    device!(fictionet_net);
+
+    fn addr(v6: bool, last: u8) -> IpAddress {
+        if v6 {
+            IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, u16::from(last))
+        } else {
+            IpAddress::v4(10, 0, 0, last)
+        }
+    }
+
+    pub fn run(v6: bool) -> Vec<(char, Vec<u8>)> {
+        let log: Log = Rc::new(RefCell::new(Vec::new()));
+        let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut da = pipe(x.clone(), y.clone(), 'a', log.clone());
+        let mut db = pipe(y, x, 'b', log.clone());
+        let mk = |d: &mut Pipe, last: u8| {
+            let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
+            let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
+            i.update_ip_addrs(|a| {
+                a.push(IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }))
+                    .unwrap()
+            });
+            i
+        };
+        let mut a = mk(&mut da, 1);
+        let mut b = mk(&mut db, 2);
+        let mut sa = sockets(&limits(1, 1, 65535, 1, 8, 8192), &a);
+        let mut sb = sockets(&limits(2, 1, 65535, 1, 8, 8192), &b);
+        let srv = sb.add_tcp().unwrap();
+        tune(sb.tcp_mut(), srv, |o| o.ack_delay = None);
+        sb.tcp_mut().listen(srv, 80.into()).unwrap();
+        let cli = sa.add_tcp().unwrap();
+        tune(sa.tcp_mut(), cli, |o| o.ack_delay = None);
+        sa.tcp_mut()
+            .connect(
+                cli,
+                a.context(),
+                IpEndpoint::new(addr(v6, 2), 80).into(),
+                10000.into(),
+            )
+            .unwrap();
+        let ua = sa.add_udp().unwrap();
+        sa.udp_mut().bind(ua, 5000.into()).unwrap();
+        let ub = sb.add_udp().unwrap();
+        sb.udp_mut().bind(ub, 5001.into()).unwrap();
+        let mut now = 0i64;
+        let mut sink = vec![0u8; 65535];
+        macro_rules! settle {
+            () => {{
+                for _ in 0..20 {
+                    let t = Instant::from_millis(now);
+                    a.poll(t, &mut da, &mut sa);
+                    b.poll(t, &mut db, &mut sb);
+                    while let Ok(1..) = sb.tcp_mut().recv_slice(srv, &mut sink) {}
+                    if da.rx.borrow().is_empty() && db.rx.borrow().is_empty() {
+                        break;
+                    }
+                }
+            }};
+        }
+        for _ in 0..(if v6 { 60 } else { 3 }) {
+            settle!();
+            now += if v6 { 50 } else { 1 };
+        }
+        for _ in 0..2 {
+            now += 1;
+            sa.tcp_mut().send_slice(cli, &[7; 64]).unwrap();
+            settle!();
+        }
+        now += 1;
+        sa.tcp_mut().close(cli).unwrap();
+        settle!();
+        now += 1;
+        sb.tcp_mut().close(srv).unwrap();
+        settle!();
+        now += 1;
+        let to = UdpTo::from(IpEndpoint::new(addr(v6, 2), 5001));
+        sa.udp_mut().send_slice(ua, &[9; 16], &to).unwrap();
+        settle!();
+        now += 1;
+        let to = UdpTo::from(IpEndpoint::new(addr(v6, 2), 5999));
+        sa.udp_mut().send_slice(ua, &[9; 16], &to).unwrap();
+        settle!();
+        let out = log.borrow().clone();
+        out
+    }
+}
 
 fn be16(b: &[u8], i: usize) -> u16 {
     u16::from_be_bytes([b[i], b[i + 1]])
@@ -400,8 +482,8 @@ fn describe(frames: &[(char, Vec<u8>)]) -> Vec<String> {
 fn main() {
     for (name, frames) in [
         ("smoltcp", smol::run()),
-        ("fictionet", ours::run()),
-        ("fictionet IPv6", ours6::run()),
+        ("fictionet", ours::run(false)),
+        ("fictionet IPv6", ours::run(true)),
     ] {
         println!("== {name}");
         for l in describe(&frames) {

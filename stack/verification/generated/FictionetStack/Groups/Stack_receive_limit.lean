@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.IpArena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

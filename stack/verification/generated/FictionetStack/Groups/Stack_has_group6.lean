@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Host_has_group6
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

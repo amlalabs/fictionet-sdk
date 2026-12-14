@@ -5,10 +5,7 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_LinkPlan
-public import FictionetStack.Groups.tx_IpOnlyPlan
 public import FictionetStack.Groups.tx_Stack_emit_ip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

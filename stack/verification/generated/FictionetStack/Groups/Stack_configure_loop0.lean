@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetLayerIp.Groups.Acquiring
@@ -13,8 +12,6 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIp.Groups.Ip_configured
-public import FictionetLayerIp.Groups.NO_CIDR4
-public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.mask4
@@ -23,14 +20,11 @@ public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLink.Groups.Link_withdraw4_loop
-public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.OwedUp
-public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
@@ -39,16 +33,13 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
-public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.Routing
-public import FictionetStack.Groups.address_count
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.link_layer
-public import FictionetStack.Groups.ip_layer
+public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.rotl64
 public import FictionetStack.Groups.contains_addr6_loop
-public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.Stack_first_addresses
-public import FictionetStack.Groups.Stack_sync_link_due
+public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+public import FictionetStack.Groups.address_count
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -458,50 +449,15 @@ def Stack.configure
     ok (true, self2)
   else ok (false, self)
 
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::new]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-def Stack.new
-  (R : Std.Usize) (MB : Std.Usize) (medium : fictionet_layer_link.Medium)
-  (address : Array Std.U8 6#usize) (mtu : Std.Usize)
-  (sources : fictionet_layer_link.Sources) (initial_now_ms : Std.U64) :
-  Result (Option (Stack R MB))
+/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::routes_due]:
+    Source: 'stack/src/iface.rs' -/
+def iface.InterfaceOf.routes_due
+  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB) :
+  Result (iface.InterfaceOf R MB)
   := do
-  let i ← fictionet_layer_link.MAX_DEVICE_MTU
-  let i1 ← lift (UScalar.cast .Usize i)
-  if mtu > i1
-  then ok none
-  else
-    let i2 ← lift (UScalar.cast .U32 mtu)
-    let o ← link_layer medium address i2 sources
-    match o with
-    | none => ok none
-    | some link =>
-      let o1 ← ip_layer R MB mtu
-      match o1 with
-      | none => ok none
-      | some ip =>
-        let link1 ←
-          fictionet_layer_link.Link.advance
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            link initial_now_ms
-        let a := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4
-        let a1 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
-        let (_, stack) ←
-          Stack.configure
-            {
-              last_now := initial_now_ms,
-              link_due := core.num.U64.MAX,
-              config_gen := 1#u64,
-              generation := 0#u64,
-              sources := (0#u32, 0#u128),
-              addresses :=
-                fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE,
-              sizes := (0#usize, 0#usize),
-              link := link1,
-              ip,
-              turn := fictionet_core.layer.Turn.First
-            } a 0#usize a1 0#usize Routing.NONE
-        ok (some stack)
+  let (_, s) ←
+    Stack.configure self.stack self.cx.addressing.v4 self.cx.addressing.n4
+      self.cx.addressing.v6 self.cx.addressing.n6 self.cx.addressing.routing
+  ok { self with changed := false, stack := s }
 
 end fictionet_stack

@@ -1,4 +1,4 @@
-// The device of `host.rs` for Fictionet's `phy`: frame bytes lent in
+// The device of `host_ours.rs` for Fictionet's `phy`: frame bytes lent in
 // place. Included in `ours`.
 
 use std::collections::VecDeque;
@@ -27,10 +27,11 @@ impl Queue {
 
 impl Device for Queue {
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ethernet;
-        caps.max_transmission_unit = self.mtu + 14;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ethernet,
+            max_transmission_unit: self.mtu + 14,
+            ..DeviceCapabilities::default()
+        }
     }
 
     fn receive(&mut self, _: Instant) -> Option<&[u8]> {

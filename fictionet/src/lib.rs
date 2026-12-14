@@ -8,7 +8,8 @@
 //! - [`layers`]: link, IP, UDP and TCP.
 //! - [`engines`]: the protocol engines that run over the layers.
 //! - [`stack`]: the four layers joined into one host.
-//! - [`net`]: that host behind smoltcp's interface.
+//! - [`net`]: that host as an interface and a socket set on memory the
+//!   caller hands in once.
 //! - [`wire`]: the wire between hosts.
 //! - [`codec`] (the codec building blocks and the byte parsers,
 //!   `codec::Parse`), [`crypto`], [`kdf`], [`pz`] and

@@ -1,6 +1,5 @@
-//! Pure smoltcp-compatible interface container types (`Config`, `IpAddrs`,
-//! `Route`, `RouteList`, `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
-//! `SocketStorage`, `SocketHandle`).
+//! The interface's settings, addresses and routes (`Config`, `IpAddrs`,
+//! `Route`, `RouteList`, `Routes`).
 
 #![deny(
     clippy::indexing_slicing,
@@ -14,13 +13,12 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource, Stream};
+use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
 use fictionet_layer_link::Sources;
 use fictionet_stack::Routing;
 use fictionet_stack::facade::micros_to_ms;
 
-use crate::socket::Socket;
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
@@ -131,36 +129,6 @@ impl Config {
     pub const fn with_cookie_key(mut self, key: CookieKey) -> Self {
         self.cookie_key = Some(key);
         self
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-impl Config {
-    /// Settings with `hardware_addr` and every source seeded from the test
-    /// number `seed` and its place, so a test run repeats.
-    pub(crate) const fn for_test(hardware_addr: HardwareAddress, seed: u64) -> Self {
-        const fn of(seed: u64, place: u8) -> [u8; 32] {
-            let mut bytes = [place; 32];
-            let octets = seed.to_le_bytes();
-            let mut at = 0;
-            while at < 8 {
-                bytes[at] = octets[at];
-                at += 1;
-            }
-            bytes
-        }
-        Self::new(
-            hardware_addr,
-            IsnKey::new(of(seed, 1)),
-            PortSource::new(of(seed, 2)),
-            Sources {
-                nd: fictionet_core::NdSource::new(of(seed, 3)),
-                dad: fictionet_core::DadSource::new(of(seed, 6)),
-            },
-            DhcpSource::new(of(seed, 4)),
-            DnsSource::new(of(seed, 5)),
-        )
     }
 }
 
@@ -368,7 +336,9 @@ impl RouteList {
             panic!("no route at {at}");
         };
         let end = self.len.min(self.view.len());
-        crate::storage::shift_left(&mut self.view, at.saturating_add(1), end, at);
+        if let Some(tail) = self.view.get_mut(at..end) {
+            tail.rotate_left(1);
+        }
         self.len = self.len.saturating_sub(1);
         route
     }
@@ -560,202 +530,5 @@ impl Routes {
             }
         }
         routing
-    }
-}
-
-/// What the sockets read of the interface: its time, addresses and
-/// secrets. smoltcp names it `InterfaceInner`.
-pub struct Context {
-    pub(crate) now: Instant,
-    pub(crate) device_ip_mtu: u32,
-    pub(crate) addrs: IpAddrs,
-    pub(crate) routes: Routes,
-    /// The secret key of TCP's ISNs (RFC 6528 section 3), from
-    /// [`Config::isn_key`].
-    pub(crate) tcp_key: [u8; 32],
-    /// The secret key of TCP's SYN cookies, from [`Config::cookie_key`].
-    pub(crate) cookie_key: Option<[u8; 32]>,
-    /// The `ChaCha20` keystream of ephemeral ports (RFC 6056), from
-    /// [`Config::ports`].
-    pub(crate) ports: Stream,
-    /// Whether the next poll has work before its frames: routes handed
-    /// out to change (`routes_mut`), an active open (`connect`), or an
-    /// ephemeral port a `connect` drew, to check against the connections in
-    /// the set (RFC 6056 section 3.3.1).
-    pub(crate) due: bool,
-}
-
-/// Debug output omits the secret keys and keystreams.
-impl core::fmt::Debug for Context {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Context")
-            .field("now", &self.now)
-            .field("addrs", &self.addrs)
-            .field("routes", &self.routes)
-            .field("due", &self.due)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Context {
-    /// The time of the last poll.
-    #[inline]
-    #[must_use]
-    pub const fn now(&self) -> Instant {
-        self.now
-    }
-
-    /// The time of the last poll in milliseconds.
-    #[inline]
-    pub(crate) const fn now_ms(&self) -> u64 {
-        micros_to_ms(self.now.total_micros())
-    }
-
-    /// The interface's addresses.
-    #[inline]
-    #[must_use]
-    pub fn ip_addrs(&self) -> &[IpCidr] {
-        &self.addrs
-    }
-
-    /// The first IPv4 address.
-    #[inline]
-    #[must_use]
-    pub fn ipv4_addr(&self) -> Option<Ipv4Address> {
-        self.addrs.iter().find_map(|c| match c.address() {
-            IpAddress::Ipv4(a) => Some(a),
-            IpAddress::Ipv6(_) => None,
-        })
-    }
-
-    /// The first IPv6 address.
-    #[inline]
-    #[must_use]
-    pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
-        self.addrs.iter().find_map(|c| match c.address() {
-            IpAddress::Ipv6(a) => Some(a),
-            IpAddress::Ipv4(_) => None,
-        })
-    }
-
-    /// The IPv4 source address for `dst_addr`: the first configured IPv4
-    /// address in the same subnet, else the first IPv4 address.
-    #[inline]
-    #[must_use]
-    #[allow(clippy::indexing_slicing)]
-    pub const fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
-        let dst = dst_addr.to_bits();
-        let mut first = None;
-        let limit = if self.addrs.len < IFACE_MAX_ADDR_COUNT {
-            self.addrs.len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
-        let mut i = 0usize;
-        while i < limit {
-            let cidr = self.addrs.view[i];
-            if let IpAddress::Ipv4(a) = cidr.address() {
-                if first.is_none() {
-                    first = Some(a);
-                }
-                let mask = crate::wire::mask4(cidr.prefix_len());
-                if (a.to_bits() & mask) == (dst & mask) {
-                    return Some(a);
-                }
-            }
-            i = i.saturating_add(1);
-        }
-        first
-    }
-
-    /// Selects an IPv6 source address for `dst_addr` using RFC 6724 Rules 1,
-    /// 2, and 8, returning `::1` when `dst_addr` is loopback or the interface
-    /// has no configured IPv6 address (matching smoltcp).
-    ///
-    /// # Panics
-    ///
-    /// Panics if `dst_addr` is the unspecified address `::`.
-    #[must_use]
-    #[allow(clippy::panic)]
-    pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
-        assert!(!dst_addr.is_unspecified());
-        if dst_addr.is_loopback() {
-            return Ipv6Address::LOCALHOST;
-        }
-        self.select_source_address_ipv6(dst_addr)
-            .unwrap_or(Ipv6Address::LOCALHOST)
-    }
-
-    /// Internal RFC 6724 IPv6 source selection returning `None` when the
-    /// interface has no eligible IPv6 address.
-    fn select_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Option<Ipv6Address> {
-        let (_, _, v6, n6) = self.addrs.split_cidrs();
-        fictionet_stack::select_source6(&v6, n6, dst_addr.to_bits()).map(Ipv6Address::from_bits)
-    }
-
-    /// The source for `destination`: an address on its network, else the
-    /// best matching address of its family (RFC 6724 for IPv6).
-    #[inline]
-    #[must_use]
-    pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
-        match destination {
-            IpAddress::Ipv4(d) => self.get_source_address_ipv4(d).map(IpAddress::Ipv4),
-            IpAddress::Ipv6(d) => {
-                if d.is_unspecified() {
-                    return self.ipv6_addr().map(IpAddress::Ipv6);
-                }
-                self.select_source_address_ipv6(d).map(IpAddress::Ipv6)
-            }
-        }
-    }
-
-    /// An ephemeral port for an active open that names none (RFC 6056
-    /// section 3.3.1).
-    #[inline]
-    pub(crate) fn ephemeral_port(&mut self) -> u16 {
-        fictionet_stack::ephemeral_port(&mut self.ports)
-    }
-}
-
-/// What a poll did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PollResult {
-    /// Nothing a socket can see.
-    None,
-    /// A socket may have changed.
-    SocketStateChanged,
-}
-
-/// What `Interface::poll_ingress_single` did, matching smoltcp 0.14.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PollIngressSingleResult {
-    /// No packet was waiting in the device.
-    None,
-    /// One packet was processed, with no socket state change.
-    PacketProcessed,
-    /// One packet was processed and at least one socket may have changed.
-    SocketStateChanged,
-}
-
-/// A place for one socket in a `SocketSet`: holds a socket in place with
-/// zero heap allocation, matching smoltcp's `SocketStorage`.
-#[derive(Debug, Default)]
-pub struct SocketStorage<'a> {
-    pub(crate) socket: Option<Socket<'a>>,
-}
-
-impl SocketStorage<'_> {
-    /// An empty place.
-    pub const EMPTY: Self = Self { socket: None };
-}
-
-/// A socket's handle in its `SocketSet`. A removed socket's handle may be
-/// reused by the next socket added.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct SocketHandle(pub(crate) usize);
-
-impl core::fmt::Display for SocketHandle {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "#{}", self.0)
     }
 }

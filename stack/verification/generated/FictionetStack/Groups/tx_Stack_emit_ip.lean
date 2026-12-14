@@ -4,10 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_IpOnlyPlan
+public import FictionetStack.Groups.IpArena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

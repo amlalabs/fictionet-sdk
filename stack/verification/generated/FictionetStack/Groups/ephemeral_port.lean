@@ -5,6 +5,7 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerTcp.Groups.user_EPHEMERAL_FIRST
+public import FictionetStack.Groups.Routing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +37,15 @@ def ephemeral_port
       random
   let i1 ← fictionet_layer_tcp.user.ephemeral_port i
   ok (i1, random1)
+
+/-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::ephemeral_port]:
+    Source: 'stack/src/iface/context.rs'
+    Visibility: public -/
+def iface.context.Context.ephemeral_port
+  (self : iface.context.Context) :
+  Result (Std.U16 × iface.context.Context)
+  := do
+  let (i, s) ← ephemeral_port self.ports
+  ok (i, { self with ports := s })
 
 end fictionet_stack

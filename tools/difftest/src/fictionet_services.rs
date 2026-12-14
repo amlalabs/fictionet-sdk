@@ -22,7 +22,7 @@ impl Services {
 }
 
 impl ServiceTiming for Services {
-    fn poll(&mut self, sockets: &mut SocketSet<'static>, now: Instant) -> bool {
+    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: Instant) -> bool {
         let mut sent = false;
         for client in &mut self.dhcp {
             sent |= client.poll(sockets, now);
@@ -49,18 +49,18 @@ impl ServiceTiming for Services {
 
 impl Host {
     fn service_dhcp_socket(&mut self) -> usize {
-        let socket = self.sockets.add(service_udp(576));
-        self.sockets
-            .get_mut::<udp::Socket<'_>>(socket)
-            .bind(68)
-            .unwrap();
+        let socket = self
+            .sockets
+            .add_udp()
+            .expect("the host's set has a free UDP row");
+        self.sockets.udp_mut().bind(socket, 68.into()).unwrap();
         let acquiring = self.sockets.permit_ipv4_bootstrap(socket).is_ok();
         let at = self.services.dhcp.len();
         self.services.dhcp.push(DhcpClient::new(
             socket,
             self.services.mac,
             self.services.seed,
-            service_ms(self.iface.context().now()),
+            service_ms(self.now),
             acquiring,
         ));
         at
@@ -73,7 +73,9 @@ impl Host {
             let _ = addrs.push(IpCidr::new(to_net(lease.address.0), lease.address.1));
         });
         if let Some(IpAddr::V4(router)) = lease.router {
-            let _ = self.iface.routes_mut().add_default_ipv4_route(router);
+            self.iface.update_routes(|routes| {
+                let _ = routes.add_default_ipv4_route(router);
+            });
         }
         Some(lease)
     }
@@ -88,7 +90,7 @@ impl Host {
     }
 
     fn service_dns_query(&mut self, socket: usize, name: &str, v6: bool) -> Result<usize, String> {
-        let now = service_ms(self.iface.context().now());
+        let now = service_ms(self.now);
         self.services.dns[socket].start(name, v6, now)
     }
 
@@ -111,13 +113,6 @@ fn service_seed(seed: u64, at: u64, tag: u8) -> [u8; 32] {
     bytes[..8].copy_from_slice(&seed.to_le_bytes());
     bytes[8..16].copy_from_slice(&at.to_le_bytes());
     bytes
-}
-
-fn service_udp(size: usize) -> udp::Socket<'static> {
-    udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 4 * size]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 2 * size]),
-    )
 }
 
 struct DhcpMemory;
@@ -147,7 +142,7 @@ impl dhcp_engine::Entropy for DhcpDraw {
 }
 
 struct DhcpClient {
-    socket: SocketHandle,
+    socket: UdpHandle,
     start: u64,
     draws: DhcpDraw,
     engine: dhcp_engine::Client<Vec<u8>, DhcpMemory, 4, 8>,
@@ -156,7 +151,7 @@ struct DhcpClient {
 }
 
 impl DhcpClient {
-    fn new(socket: SocketHandle, mac: [u8; 6], seed: u64, start: u64, acquiring: bool) -> Self {
+    fn new(socket: UdpHandle, mac: [u8; 6], seed: u64, start: u64, acquiring: bool) -> Self {
         use dhcp_engine::{
             Arenas, Client, ClientConfig, ClientId, Command, HostContext, Span, XidPolicy,
         };
@@ -221,15 +216,14 @@ impl DhcpClient {
             .map(|wake| self.start.saturating_add(wake))
     }
 
-    fn poll(&mut self, sockets: &mut SocketSet<'static>, now: Instant) -> bool {
+    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: Instant) -> bool {
         use dhcp_engine::{Notice, Output, ProbeResult};
         let elapsed = service_ms(now)
             .saturating_sub(self.start)
             .saturating_sub(self.engine.now());
         let _ = self.engine.tick(&self.draws, elapsed);
-        let socket = sockets.get_mut::<udp::Socket<'_>>(self.socket);
-        while let Ok((payload, meta)) = socket.recv() {
-            if meta.endpoint.port == 67
+        while let Ok((payload, from)) = sockets.udp_mut().recv(self.socket) {
+            if from.remote.port == 67
                 && let Some(received) = dhcp_engine::Received::new(payload.to_vec())
             {
                 let _ = self.engine.receive(&self.draws, received);
@@ -248,7 +242,7 @@ impl DhcpClient {
                             }
                         } else {
                             self.acquiring = false;
-                            sockets.end_ipv4_bootstrap(self.socket);
+                            let _ = sockets.end_ipv4_bootstrap(self.socket);
                         }
                     }
                     let mut wire = [0; 576];
@@ -262,13 +256,10 @@ impl DhcpClient {
                         67,
                     );
                     let source = IpAddress::Ipv4(std::net::Ipv4Addr::from_bits(packet.source));
-                    let meta = udp::UdpMetadata {
-                        local_address: Some(source),
-                        ..to.into()
-                    };
+                    let to = net::socket::udp_to(to, Some(source));
                     sent |= sockets
-                        .get_mut::<udp::Socket<'_>>(self.socket)
-                        .send_slice(&wire[..count], meta)
+                        .udp_mut()
+                        .send_slice(self.socket, &wire[..count], &to)
                         .is_ok();
                 }
                 Output::CheckAddress(address) => {
@@ -277,7 +268,7 @@ impl DhcpClient {
                 Output::Notice(Notice::Initialized(config)) => {
                     self.lease = Some(lease_of(&config));
                     self.acquiring = false;
-                    sockets.end_ipv4_bootstrap(self.socket);
+                    let _ = sockets.end_ipv4_bootstrap(self.socket);
                 }
                 Output::Notice(_) | Output::AnnounceAddress(_) => {}
             }
@@ -345,7 +336,7 @@ struct Resolver {
     server_count: usize,
     entropy: Stream,
     answers: Vec<Answer>,
-    bindings: Vec<(usize, SocketHandle, dns_engine::Endpoint)>,
+    bindings: Vec<(usize, UdpHandle, dns_engine::Endpoint)>,
     parser: ReadMessage,
     scratch: Scratch,
 }
@@ -447,7 +438,7 @@ impl Resolver {
         }
     }
 
-    fn poll(&mut self, sockets: &mut SocketSet<'static>, now: u64) -> bool {
+    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: u64) -> bool {
         use dns_engine::{Input, Output, Route};
 
         self.take_replies(sockets);
@@ -458,9 +449,15 @@ impl Resolver {
             self.entropy.fill(&mut case);
             let id = self.entropy.random_u32() as u16;
             let port = 1024 + self.entropy.random_below(64512) as u16;
-            if sockets.iter().any(|(_, socket)| {
-                matches!(socket, net::socket::SocketRef::Udp(udp) if udp.endpoint().port == port)
-            }) {
+            if (0..UDP_SOCKETS)
+                .filter_map(|at| sockets.udp_at(at))
+                .any(|h| {
+                    sockets
+                        .udp()
+                        .status(h)
+                        .is_ok_and(|s| s.endpoint.port == port)
+                })
+            {
                 continue;
             }
             let _ = self.engine.step(Input::Entropy { id, port, case });
@@ -488,10 +485,10 @@ impl Resolver {
                     ) else {
                         continue;
                     };
-                    let to = IpEndpoint::new(to_net(ip_of_dns(remote)), remote.port);
+                    let to = UdpTo::from(IpEndpoint::new(to_net(ip_of_dns(remote)), remote.port));
                     sent |= sockets
-                        .get_mut::<udp::Socket<'_>>(socket)
-                        .send_slice(&wire[..n], to)
+                        .udp_mut()
+                        .send_slice(socket, &wire[..n], &to)
                         .is_ok();
                 }
                 Output::Connect { local, remote } => {
@@ -505,7 +502,7 @@ impl Resolver {
         self.bindings.retain(|(handle, socket, _)| {
             let keep = self.answers[*handle] == Answer::Pending;
             if !keep {
-                let _ = sockets.remove(*socket);
+                let _ = sockets.remove_udp(*socket);
             }
             keep
         });
@@ -514,10 +511,10 @@ impl Resolver {
 
     fn query_binding(
         &mut self,
-        sockets: &mut SocketSet<'static>,
+        sockets: &mut OwnedSocketSet,
         handle: usize,
         local: dns_engine::Endpoint,
-    ) -> SocketHandle {
+    ) -> UdpHandle {
         if let Some((_, socket, _)) = self
             .bindings
             .iter()
@@ -525,21 +522,24 @@ impl Resolver {
         {
             return *socket;
         }
-        let mut socket = service_udp(1232);
-        socket
-            .bind((to_net(ip_of_dns(local)), local.port))
+        let socket = sockets
+            .add_udp()
+            .expect("the host's set has a free UDP row");
+        let at = net::wire::IpListenEndpoint::from((to_net(ip_of_dns(local)), local.port));
+        sockets
+            .udp_mut()
+            .bind(socket, at.into())
             .expect("the resolver chose a bound source port");
-        let socket = sockets.add(socket);
         self.bindings.push((handle, socket, local));
         socket
     }
 
-    fn take_replies(&mut self, sockets: &mut SocketSet<'static>) {
+    fn take_replies(&mut self, sockets: &mut OwnedSocketSet) {
         use dns_engine::{Input, Route, Taken};
         for &(owner, socket, local) in &self.bindings {
-            let udp = sockets.get_mut::<udp::Socket<'_>>(socket);
-            while let Ok((payload, meta)) = udp.recv() {
-                let remote = dns_endpoint(from_net(meta.endpoint.addr), meta.endpoint.port);
+            while let Ok((payload, from)) = sockets.udp_mut().recv(socket) {
+                let from = IpEndpoint::from(from.remote);
+                let remote = dns_endpoint(from_net(from.addr), from.port);
                 let route = Route::Udp { local, remote };
                 let Some(msg) = decode_reply(&mut self.parser, payload, 1232) else {
                     continue;

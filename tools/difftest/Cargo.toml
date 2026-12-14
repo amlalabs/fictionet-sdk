@@ -59,6 +59,7 @@ fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
 fictionet-proto-dns = { path = "../../protocols/dns" }
 fictionet-net = { path = "../../net" }
 fictionet-layer-ip = { path = "../../layers/ip" }
+fictionet-layer-udp = { path = "../../layers/udp" }
 fictionet-stack = { path = "../../stack", default-features = false }
 # The same smoltcp the benches use, with IPv6, fragments and its DHCP and DNS
 # sockets for the scenarios that need them. No congestion-control features:

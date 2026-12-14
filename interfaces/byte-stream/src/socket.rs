@@ -38,8 +38,9 @@ pub enum SendOutcome {
 
 /// Minimal public facade of one TCP socket used by [`SocketStream`].
 ///
-/// The `fictionet-net` crate implements this trait for its TCP socket using
-/// only that socket's public methods.
+/// A caller implements it over one socket of a `fictionet-net` socket set:
+/// the set's TCP table and the socket's handle, with only their public
+/// calls.
 pub trait TcpSocketFacade {
     /// Number of received octets currently buffered in the socket.
     fn recv_ready(&self) -> usize;

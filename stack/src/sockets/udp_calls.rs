@@ -1,0 +1,459 @@
+//! The calls a UDP socket's user makes: bind and close it, and send and
+//! receive whole datagrams, in place or by copy.
+
+use fictionet_core::Address;
+use fictionet_core::layer::Rows;
+use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
+use fictionet_layer_udp::{Entry, Meta, SourceCheck, WaitV6};
+
+use super::udp::{
+    BindError, Pending, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpStatus, UdpTo,
+    payload_max,
+};
+use super::{Endpoint, InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
+
+/// The addresses a datagram read from a queue gives its reader.
+const fn to_of(m: &Meta) -> UdpTo {
+    UdpTo {
+        remote: Endpoint {
+            address: m.remote,
+            port: m.port,
+        },
+        local: Some(m.local),
+    }
+}
+
+/// Whether `a` is the unspecified address of its family.
+pub(super) const fn unspecified(a: Address) -> bool {
+    match a {
+        Address::V4(o) => u32::from_be_bytes(o) == 0,
+        Address::V6(o) => u128::from_be_bytes(o) == 0,
+    }
+}
+
+/// Copies `src` to the front of `dst`, which holds it.
+fn copy_into(dst: &mut [u8], src: &[u8]) {
+    let n = src.len();
+    dst[..n].copy_from_slice(src);
+}
+
+impl<UM: UdpMemory> UdpSockets<UM> {
+    /// The socket at `at` as its user reads it.
+    fn status_at(&self, at: usize) -> UdpStatus {
+        let Some(s) = self.udp.rows.row(at) else {
+            return UdpStatus {
+                endpoint: ListenEndpoint::default(),
+                is_open: false,
+                can_send: false,
+                can_recv: false,
+                packet_recv_capacity: 0,
+                packet_send_capacity: 0,
+                payload_recv_capacity: 0,
+                payload_send_capacity: 0,
+                send_queue: 0,
+                recv_queue: 0,
+            };
+        };
+        UdpStatus {
+            endpoint: ListenEndpoint {
+                address: s.address,
+                port: s.port,
+            },
+            is_open: s.port != 0,
+            can_send: s.tx.len < self.queue_entries,
+            can_recv: s.rx.len > 0,
+            packet_recv_capacity: self.queue_entries,
+            packet_send_capacity: self.queue_entries,
+            payload_recv_capacity: self.queue_bytes,
+            payload_send_capacity: self.queue_bytes,
+            send_queue: s.tx.octets(),
+            recv_queue: s.rx.octets(),
+        }
+    }
+
+    /// The status of the socket `h` names.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn status(&self, h: UdpHandle) -> Result<UdpStatus, InvalidHandle> {
+        let at = self.row_of(h)?;
+        Ok(self.status_at(at))
+    }
+
+    /// The settings of the socket `h` names.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn options(&self, h: UdpHandle) -> Result<UdpOptions, InvalidHandle> {
+        let at = self.row_of(h)?;
+        match self.entries.as_ref().get(at) {
+            Some(e) => Ok(UdpOptions {
+                hop_limit: e.hop_limit,
+                df_mode: e.df_mode,
+            }),
+            None => Err(InvalidHandle),
+        }
+    }
+
+    /// Sets the socket's settings, for the datagrams it queues from now on.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket, `InvalidOption` for a
+    /// hop limit of zero; nothing changes then.
+    pub fn set_options(
+        &mut self,
+        h: UdpHandle,
+        options: &UdpOptions,
+    ) -> Result<(), UdpOptionsError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpOptionsError::InvalidHandle);
+        };
+        if matches!(options.hop_limit, Some(0)) {
+            return Err(UdpOptionsError::InvalidOption);
+        }
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.hop_limit = options.hop_limit;
+            e.df_mode = options.df_mode;
+        }
+        Ok(())
+    }
+
+    /// Binds the socket to `local`: it takes the datagrams for that port
+    /// and address, or every address of the interface.
+    ///
+    /// # Errors
+    ///
+    /// `Unaddressable` for port zero, `InvalidState` when bound.
+    pub fn bind(&mut self, h: UdpHandle, local: ListenEndpoint) -> Result<(), BindError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(BindError::InvalidHandle);
+        };
+        if local.port == 0 {
+            return Err(BindError::Unaddressable);
+        }
+        let (source4, source6) = (self.udp.source4, self.udp.source6);
+        let Some(row) = self.udp.rows.row_mut(at) else {
+            return Err(BindError::InvalidHandle);
+        };
+        if row.port != 0 {
+            return Err(BindError::InvalidState);
+        }
+        let req = BindRequest {
+            address: local.address,
+            port: local.port,
+            remote: None,
+        };
+        match row.bind(&req) {
+            BindOutcome::Bound(_) => {
+                row.check_source(source4, source6, &self.udp.addresses);
+                Ok(())
+            }
+            BindOutcome::Refused(_) => Err(BindError::Unaddressable),
+        }
+    }
+
+    /// Closes the socket: unbound, with both queues empty.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn close(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+        let at = self.row_of(h)?;
+        if let Some(row) = self.udp.rows.row_mut(at) {
+            row.close();
+            row.tx.clear();
+            row.wait_v6 = WaitV6::None;
+        }
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.icmp = None;
+            e.pending = Pending::NONE;
+        }
+        Ok(())
+    }
+
+    /// The last ICMP error reported for the socket, taken.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn take_icmp_error(&mut self, h: UdpHandle) -> Result<Option<IcmpMessage>, InvalidHandle> {
+        let at = self.row_of(h)?;
+        match self.entries.as_mut().get_mut(at) {
+            Some(e) => Ok(e.icmp.take()),
+            None => Ok(None),
+        }
+    }
+
+    /// The local and remote addresses and the source check of a datagram
+    /// of `size` octets to `to` from the socket at `at`.
+    fn addresses_for(
+        &self,
+        at: usize,
+        to: &UdpTo,
+        size: usize,
+    ) -> Result<(Address, Address, SourceCheck), UdpSendError> {
+        let Some(row) = self.udp.rows.row(at) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        if (row.port == 0) | (to.remote.port == 0) | unspecified(to.remote.address) {
+            return Err(UdpSendError::Unaddressable);
+        }
+        let (max, unset, checked) = match to.remote.address {
+            Address::V4(_) => (
+                payload_max(self.udp.size4_max, fictionet_layer_udp::LENGTH4_MAX),
+                Address::V4([0; 4]),
+                row.checked4,
+            ),
+            Address::V6(_) => (
+                payload_max(self.udp.size6_max, fictionet_layer_udp::LENGTH6_MAX),
+                Address::V6([0; 16]),
+                row.checked6,
+            ),
+        };
+        if size > max {
+            return Err(UdpSendError::TooLarge);
+        }
+        if let Some(local) = to.local {
+            if !same_family(local, to.remote.address) {
+                return Err(UdpSendError::Unaddressable);
+            }
+            return Ok((local, to.remote.address, row.source_of(&local)));
+        }
+        match row.address {
+            Some(local) if same_family(local, to.remote.address) => {
+                Ok((local, to.remote.address, checked))
+            }
+            Some(_) => Err(UdpSendError::Unaddressable),
+            None => Ok((unset, to.remote.address, checked)),
+        }
+    }
+
+    /// The entry a datagram the socket at `at` queues carries.
+    fn outbound(&self, at: usize, source: SourceCheck) -> Entry {
+        let (port, hop_limit, df_mode) =
+            match (self.udp.rows.row(at), self.entries.as_ref().get(at)) {
+                (Some(row), Some(e)) => (row.port, e.hop_limit, e.df_mode),
+                _ => (0, None, fictionet_interface_datagrams::DfMode::Want),
+            };
+        Entry::Outbound {
+            source_port: port,
+            tos: 0,
+            hop_limit,
+            df_mode,
+            source,
+        }
+    }
+
+    /// Queues `data` as one datagram to `to`.
+    ///
+    /// # Errors
+    ///
+    /// `Unaddressable` for an unbound socket or an unspecified remote,
+    /// `TooLarge` for a datagram the interface does not send whole,
+    /// `WouldBlock` when the send queue has no room for it.
+    pub fn send_slice(
+        &mut self,
+        h: UdpHandle,
+        data: &[u8],
+        to: &UdpTo,
+    ) -> Result<(), UdpSendError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        let (local, remote, source) = self.addresses_for(at, to, data.len())?;
+        let entry = self.outbound(at, source);
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.pending = Pending::NONE;
+        }
+        let Some(row) = self.udp.rows.row_mut(at) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        if row.tx.push(local, remote, to.remote.port, entry, data) {
+            Ok(())
+        } else {
+            Err(UdpSendError::WouldBlock)
+        }
+    }
+
+    /// The `len` octets of the send queue the next datagram to `to` is to
+    /// fill. Nothing is queued until [`Self::send_written`] says the
+    /// datagram is written; a poll, or another send or close of the socket,
+    /// before then gives the place up.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::send_slice`].
+    pub fn send_room(
+        &mut self,
+        h: UdpHandle,
+        len: usize,
+        to: &UdpTo,
+    ) -> Result<&mut [u8], UdpSendError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        let (local, remote, source) = self.addresses_for(at, to, len)?;
+        let epoch = self.epoch;
+        let Some(row) = self.udp.rows.row_mut(at) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        let Some(place) = row.tx.place(len) else {
+            return Err(UdpSendError::WouldBlock);
+        };
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.pending = Pending {
+                local,
+                remote,
+                port: to.remote.port,
+                source,
+                place,
+                len,
+                epoch,
+            };
+        }
+        let end = place + len;
+        Ok(&mut row.tx.payload.as_mut()[place..end])
+    }
+
+    /// Queues the datagram [`Self::send_room`] last placed, which the
+    /// caller wrote.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidCount` when no datagram was placed since the last poll or
+    /// change of the socket; `WouldBlock` when its place was taken.
+    pub fn send_written(&mut self, h: UdpHandle) -> Result<(), UdpSendError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        let pending = match self.entries.as_mut().get_mut(at) {
+            Some(e) => {
+                let p = e.pending;
+                e.pending = Pending::NONE;
+                p
+            }
+            None => Pending::NONE,
+        };
+        if (pending.len == usize::MAX) | (pending.epoch != self.epoch) {
+            return Err(UdpSendError::InvalidCount);
+        }
+        let entry = self.outbound(at, pending.source);
+        let Some(row) = self.udp.rows.row_mut(at) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        if !matches!(row.tx.place(pending.len), Some(p) if p == pending.place) {
+            return Err(UdpSendError::InvalidCount);
+        }
+        match row.tx.reserve(
+            pending.local,
+            pending.remote,
+            pending.port,
+            entry,
+            pending.len,
+        ) {
+            Some(_) => Ok(()),
+            None => Err(UdpSendError::WouldBlock),
+        }
+    }
+
+    /// Takes the oldest datagram: its octets, which no poll can change
+    /// while they are borrowed, and its addresses.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits.
+    pub fn recv(&mut self, h: UdpHandle) -> Result<(&[u8], UdpTo), UdpRecvError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(row) = self.udp.rows.row_mut(at) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(m) = row.rx.front() else {
+            return Err(UdpRecvError::WouldBlock);
+        };
+        let m = *m;
+        row.rx.pop();
+        Ok((row.rx.data(&m), to_of(&m)))
+    }
+
+    /// Copies the oldest datagram into `out` and takes it.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits; `Truncated` when it is longer than
+    /// `out`: nothing is copied and the datagram is taken.
+    pub fn recv_slice(
+        &mut self,
+        h: UdpHandle,
+        out: &mut [u8],
+    ) -> Result<(usize, UdpTo), UdpRecvError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(row) = self.udp.rows.row_mut(at) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(m) = row.rx.front() else {
+            return Err(UdpRecvError::WouldBlock);
+        };
+        let m = *m;
+        let payload = row.rx.data(&m);
+        let n = payload.len();
+        let fits = n <= out.len();
+        if fits {
+            copy_into(out, payload);
+        }
+        row.rx.pop();
+        if !fits {
+            return Err(UdpRecvError::Truncated);
+        }
+        Ok((n, to_of(&m)))
+    }
+
+    /// The oldest datagram, left in the queue.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits.
+    pub fn peek(&self, h: UdpHandle) -> Result<(&[u8], UdpTo), UdpRecvError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(row) = self.udp.rows.row(at) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(m) = row.rx.front() else {
+            return Err(UdpRecvError::WouldBlock);
+        };
+        Ok((row.rx.data(m), to_of(m)))
+    }
+
+    /// Copies the oldest datagram into `out`, leaving it in the queue.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits; `Truncated` when it is longer than
+    /// `out`: nothing is copied.
+    pub fn peek_slice(&self, h: UdpHandle, out: &mut [u8]) -> Result<(usize, UdpTo), UdpRecvError> {
+        let (payload, to) = self.peek(h)?;
+        let n = payload.len();
+        if out.len() < n {
+            return Err(UdpRecvError::Truncated);
+        }
+        copy_into(out, payload);
+        Ok((n, to))
+    }
+}
+
+/// Whether `a` and `b` are of one family.
+const fn same_family(a: Address, b: Address) -> bool {
+    matches!(
+        (a, b),
+        (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_))
+    )
+}

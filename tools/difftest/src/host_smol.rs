@@ -1,0 +1,240 @@
+// smoltcp 0.14 as a [`crate::stack::Stack`]. Included in `smol`, after
+// `host.rs`; its device is `Queue`, in `device_smol.rs`.
+
+use net::iface::{Config, SocketHandle, SocketSet};
+use net::socket::udp;
+
+trait ServiceTiming {
+    fn poll(&mut self, sockets: &mut SocketSet<'static>, now: Instant) -> bool;
+    fn wake(&mut self) -> Option<i64>;
+}
+
+/// A stack, its device and its sockets.
+pub struct Host {
+    iface: Interface,
+    sockets: SocketSet<'static>,
+    device: Queue,
+    handles: Vec<SocketHandle>,
+    services: Services,
+}
+
+impl Host {
+    /// A host on `config`, started at `now_us`.
+    #[must_use]
+    pub fn new(config: &HostConfig, now_us: i64) -> Self {
+        let mut device = Queue::new(config.mtu);
+        let iface_config = config_of(
+            HardwareAddress::Ethernet(EthernetAddress(config.mac)),
+            config.seed,
+        );
+        let mut iface = Interface::new(iface_config, &mut device, Instant::from_micros(now_us));
+        iface.update_ip_addrs(|addrs| {
+            for (ip, prefix) in &config.addresses {
+                let _ = addrs.push(IpCidr::new(to_net(*ip), *prefix));
+            }
+        });
+        if let Some(IpAddr::V4(router)) = config.router4 {
+            let _ = iface.routes_mut().add_default_ipv4_route(router);
+        }
+        Self {
+            iface,
+            sockets: SocketSet::new(Vec::new()),
+            device,
+            handles: Vec::new(),
+            services: Services::new(config),
+        }
+    }
+
+    fn tcp(&self, socket: usize) -> TcpRef<'_> {
+        self.sockets
+            .get::<tcp::Socket<'static>>(self.handles[socket])
+    }
+
+    fn tcp_mut(&mut self, socket: usize) -> &mut TcpMut {
+        self.sockets
+            .get_mut::<tcp::Socket<'static>>(self.handles[socket])
+    }
+
+    fn add(&mut self, handle: SocketHandle) -> usize {
+        self.handles.push(handle);
+        self.handles.len() - 1
+    }
+}
+
+impl Stack for Host {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn receive(&mut self, frame: Vec<u8>) {
+        self.device.rx.push_back(frame);
+    }
+
+    fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
+        crate::stack::set_clock(now_us);
+        let now = Instant::from_micros(now_us);
+        let _ = self.iface.poll(now, &mut self.device, &mut self.sockets);
+        if self.services.poll(&mut self.sockets, now) {
+            let _ = self
+                .iface
+                .poll_egress(now, &mut self.device, &mut self.sockets);
+        }
+        out.append(&mut self.device.tx);
+    }
+
+    fn poll_at(&mut self, now_us: i64) -> Option<i64> {
+        self.iface
+            .poll_at(Instant::from_micros(now_us), &self.sockets)
+            .map(|t| t.total_micros())
+            .into_iter()
+            .chain(self.services.wake())
+            .min()
+    }
+
+    fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
+        let mut socket = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; options.rx_bytes]),
+            tcp::SocketBuffer::new(vec![0; options.tx_bytes]),
+        );
+        if options.timestamps {
+            socket.set_tsval_generator(Some(crate::stack::tsval));
+        }
+        socket.set_nagle_enabled(options.nagle);
+        socket.set_keep_alive(duration(options.keep_alive_ms));
+        socket.set_timeout(duration(options.timeout_ms));
+        match options.ack_delay {
+            AckDelay::Default => {}
+            AckDelay::Off => socket.set_ack_delay(None),
+            AckDelay::Ms(ms) => socket.set_ack_delay(Some(Duration::from_millis(ms))),
+        }
+        socket.set_hop_limit(options.hop_limit);
+        let handle = self.sockets.add(socket);
+        let at = self.add(handle);
+        set_congestion(self.tcp_mut(at), options.congestion);
+        at
+    }
+
+    fn tcp_listen(&mut self, socket: usize, port: u16) -> Result<(), String> {
+        self.tcp_mut(socket)
+            .listen(port)
+            .map_err(|e| format!("{e:?}"))
+    }
+
+    fn tcp_connect(
+        &mut self,
+        socket: usize,
+        remote: SocketAddr,
+        local_port: u16,
+    ) -> Result<(), String> {
+        let handle = self.handles[socket];
+        let cx = self.iface.context();
+        let remote = IpEndpoint::new(to_net(remote.ip()), remote.port());
+        self.sockets
+            .get_mut::<tcp::Socket<'static>>(handle)
+            .connect(cx, remote, local_port)
+            .map_err(|e| format!("{e:?}"))
+    }
+
+    fn tcp_send(&mut self, socket: usize, data: &[u8]) -> usize {
+        self.tcp_mut(socket).send_slice(data).unwrap_or(0)
+    }
+
+    fn tcp_recv(&mut self, socket: usize, buffer: &mut [u8]) -> Received {
+        match self.tcp_mut(socket).recv_slice(buffer) {
+            Ok(0) => Received::Nothing,
+            Ok(n) => Received::Data(n),
+            Err(tcp::RecvError::Finished) => Received::Finished,
+            Err(_) => Received::Invalid,
+        }
+    }
+
+    fn tcp_close(&mut self, socket: usize) {
+        self.tcp_mut(socket).close();
+    }
+
+    fn tcp_abort(&mut self, socket: usize) {
+        self.tcp_mut(socket).abort();
+    }
+
+    fn tcp_set(&mut self, socket: usize, setting: TcpSetting) -> bool {
+        let socket = self.tcp_mut(socket);
+        match setting {
+            TcpSetting::Nagle(on) => socket.set_nagle_enabled(on),
+            TcpSetting::KeepAlive(ms) => socket.set_keep_alive(duration(ms)),
+            TcpSetting::Timeout(ms) => socket.set_timeout(duration(ms)),
+            TcpSetting::AckDelay(AckDelay::Default) => return false,
+            TcpSetting::AckDelay(AckDelay::Off) => socket.set_ack_delay(None),
+            TcpSetting::AckDelay(AckDelay::Ms(ms)) => {
+                socket.set_ack_delay(Some(Duration::from_millis(ms)));
+            }
+            TcpSetting::HopLimit(hop) => socket.set_hop_limit(hop),
+            TcpSetting::Congestion(c) => set_congestion(socket, c),
+            TcpSetting::Timestamps(on) => {
+                socket.set_tsval_generator(on.then_some(crate::stack::tsval as fn() -> u32));
+            }
+        }
+        true
+    }
+
+    fn tcp_state(&self, socket: usize) -> TcpState {
+        state(self.tcp(socket).state())
+    }
+
+    fn tcp_send_queue(&self, socket: usize) -> usize {
+        self.tcp(socket).send_queue()
+    }
+
+    fn tcp_abandoned(&mut self, socket: usize) -> u64 {
+        abandoned(self.tcp_mut(socket))
+    }
+
+    fn udp_socket(&mut self, port: u16) -> usize {
+        let mut socket = udp::Socket::new(
+            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 64], vec![0; 262_144]),
+            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 64], vec![0; 262_144]),
+        );
+        let _ = socket.bind(port);
+        let handle = self.sockets.add(socket);
+        self.add(handle)
+    }
+
+    fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String> {
+        let handle = self.handles[socket];
+        let to = IpEndpoint::new(to_net(to.ip()), to.port());
+        self.sockets
+            .get_mut::<udp::Socket<'static>>(handle)
+            .send_slice(data, to)
+            .map_err(|e| format!("{e:?}"))
+    }
+
+    fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
+        let handle = self.handles[socket];
+        let (data, meta) = self
+            .sockets
+            .get_mut::<udp::Socket<'static>>(handle)
+            .recv()
+            .ok()?;
+        let from = SocketAddr::new(from_net(meta.endpoint.addr), meta.endpoint.port);
+        Some((data.to_vec(), from))
+    }
+
+    fn dhcp_socket(&mut self) -> usize {
+        self.service_dhcp_socket()
+    }
+
+    fn dhcp_lease(&mut self, socket: usize) -> Option<Lease> {
+        self.service_dhcp_lease(socket)
+    }
+
+    fn dns_socket(&mut self, servers: &[IpAddr]) -> usize {
+        self.service_dns_socket(servers)
+    }
+
+    fn dns_query(&mut self, socket: usize, name: &str, v6: bool) -> Result<usize, String> {
+        self.service_dns_query(socket, name, v6)
+    }
+
+    fn dns_answer(&mut self, socket: usize, query: usize) -> Answer {
+        self.service_dns_answer(socket, query)
+    }
+}

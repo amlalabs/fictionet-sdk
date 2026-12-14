@@ -7,7 +7,6 @@ public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

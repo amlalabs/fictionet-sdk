@@ -2872,6 +2872,37 @@ impl<M: Memory> Tcp<M> {
         self.rows.take(at)
     }
 
+    /// Whether the row at `at` is CLOSED and owes nothing more, for a place
+    /// whose row stays in it: no report the application has not pulled,
+    /// and no reset (a reset it still owes goes to the host's ring first).
+    /// A row that settles is cleared as [`Self::seat`] clears one, ready
+    /// for its place's next OPEN. `false`, with nothing changed, when the
+    /// place holds no row, the row is not CLOSED, it has a report not
+    /// pulled, or it owes a reset and the ring is full.
+    #[cold]
+    #[inline(never)]
+    pub fn settle(&mut self, at: usize) -> bool {
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if !matches!(row.incarnation.state, State::Closed) | row.reports.pending {
+            return false;
+        }
+        if !matches!(row.reset, Reset::None) {
+            if self.owed_len >= self.owed.as_ref().len() {
+                return false;
+            }
+            self.flush_row_reset(at);
+        }
+        if matches!(self.prepared, Prepared::Row(p) if p == at) {
+            self.prepared = Prepared::Nothing;
+        }
+        if let Some(row) = self.rows.row_mut(at) {
+            row.reset_closed_in_place();
+        }
+        true
+    }
+
     #[inline]
     fn host_send(&mut self, now: u64, name: TcpName, count: usize, urgent: bool) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {

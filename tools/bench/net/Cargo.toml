@@ -33,6 +33,7 @@ cc = { version = "1.2", optional = true }
 divan = "0.1"
 fictionet-bench-support = { path = "../support" }
 fictionet-layer-tcp = { path = "../../../layers/tcp", default-features = false }
+fictionet-layer-udp = { path = "../../../layers/udp" }
 fictionet-net = { path = "../../../net" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }
 

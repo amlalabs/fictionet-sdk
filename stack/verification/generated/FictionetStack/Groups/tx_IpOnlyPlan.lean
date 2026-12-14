@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Retry
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetStack.Groups.tx_LinkPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,64 +29,6 @@ structure tx.IpOnlyPlan where
   frame_len : Std.Usize
   request : fictionet_interface_packets.Frame Std.U32
 
-/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpOnlyPlan}::clone]:
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-def tx.IpOnlyPlan.Insts.CoreCloneClone.clone
-  (self : tx.IpOnlyPlan) : Result tx.IpOnlyPlan := do
-  ok self
-
-/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpOnlyPlan}]
-    Source: 'stack/src/tx.rs' -/
-@[reducible]
-def tx.IpOnlyPlan.Insts.CoreCloneClone : core.clone.Clone tx.IpOnlyPlan := {
-  clone := tx.IpOnlyPlan.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::IpOnlyPlan}]
-    Source: 'stack/src/tx.rs' -/
-@[reducible]
-def tx.IpOnlyPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.IpOnlyPlan := {
-  cloneInst := tx.IpOnlyPlan.Insts.CoreCloneClone
-}
-
-/-- [fictionet_stack::tx::LowerStep]
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive tx.LowerStep where
-| Link : tx.LinkPlan → tx.LowerStep
-| Ip : tx.IpOnlyPlan → tx.LowerStep
-
-/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::LowerStep}::clone]:
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-def tx.LowerStep.Insts.CoreCloneClone.clone
-  (self : tx.LowerStep) : Result tx.LowerStep := do
-  ok self
-
-/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::LowerStep}]
-    Source: 'stack/src/tx.rs' -/
-@[reducible]
-def tx.LowerStep.Insts.CoreCloneClone : core.clone.Clone tx.LowerStep := {
-  clone := tx.LowerStep.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::LowerStep}]
-    Source: 'stack/src/tx.rs' -/
-@[reducible]
-def tx.LowerStep.Insts.CoreMarkerCopy : core.marker.Copy tx.LowerStep := {
-  cloneInst := tx.LowerStep.Insts.CoreCloneClone
-}
-
-/-- [fictionet_stack::tx::{fictionet_stack::tx::LowerStep}::frame_len]:
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-def tx.LowerStep.frame_len (self : tx.LowerStep) : Result Std.Usize := do
-  match self with
-  | tx.LowerStep.Link plan => ok plan.frame_len
-  | tx.LowerStep.Ip plan => ok plan.frame_len
-
 /-- [fictionet_stack::tx::IpStep]
     Source: 'stack/src/tx.rs'
     Visibility: public -/
@@ -95,26 +36,5 @@ def tx.LowerStep.frame_len (self : tx.LowerStep) : Result Std.Usize := do
 inductive tx.IpStep where
 | Emit : tx.IpOnlyPlan → tx.IpStep
 | DrainLink : Option fictionet_core.layer.Retry → tx.IpStep
-
-/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpStep}::clone]:
-    Source: 'stack/src/tx.rs'
-    Visibility: public -/
-def tx.IpStep.Insts.CoreCloneClone.clone
-  (self : tx.IpStep) : Result tx.IpStep := do
-  ok self
-
-/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpStep}]
-    Source: 'stack/src/tx.rs' -/
-@[reducible]
-def tx.IpStep.Insts.CoreCloneClone : core.clone.Clone tx.IpStep := {
-  clone := tx.IpStep.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::IpStep}]
-    Source: 'stack/src/tx.rs' -/
-@[reducible]
-def tx.IpStep.Insts.CoreMarkerCopy : core.marker.Copy tx.IpStep := {
-  cloneInst := tx.IpStep.Insts.CoreCloneClone
-}
 
 end fictionet_stack

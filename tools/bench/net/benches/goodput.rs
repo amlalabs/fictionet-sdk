@@ -1,10 +1,10 @@
 //! Goodput of one long TCP transfer on smoltcp 0.14.0 and on this crate,
 //! over an emulated link on a simulated clock.
 //!
-//! The program is written once, in `program!`, and expanded twice: once
-//! with `smoltcp` as its network crate, once with `fictionet_net`. Two
-//! interfaces, a sender (10.0.0.1) and a receiver (10.0.0.2), are joined by
-//! a link emulated here, the same for both stacks:
+//! The program is written once for each crate's socket calls, `smol` and
+//! `ours`, the same steps on each. Two interfaces, a sender (10.0.0.1)
+//! and a receiver (10.0.0.2), are joined by a link emulated here, the same
+//! for both stacks:
 //!
 //! - each direction has a bandwidth (octets per millisecond), a one-way
 //!   delay, and a drop-tail queue: a packet that finds `queue` packets
@@ -48,6 +48,7 @@
 //! per RTT; `GOODPUT_TRACE=2` also each ACK the sender receives.
 //!
 //! Instructions and cycles count the stacks' own work: `poll`, `poll_at`,
+//! the sender's check for room (`can_send`, or `status` here), and
 //! `send_slice` and `recv_slice` on both interfaces (with the device's
 //! queue push and pop inside `poll`), and nothing of the emulator or the
 //! byte check.
@@ -877,184 +878,360 @@ macro_rules! dev {
     };
 }
 
-macro_rules! program {
-    ($name:ident, $net:ident) => {
-        mod $name {
-            use super::{
-                BUFFER, CLIENT_PORT, FlowOutcome, Link, MTU, Outcome, SERVER_PORT, SIM_LIMIT_NS,
-                Scenario, Shared, pattern, ports, start, stop,
-            };
-            use fictionet_bench_support::Counter;
+mod smol {
+    use super::{
+        BUFFER, CLIENT_PORT, FlowOutcome, Link, MTU, Outcome, SERVER_PORT, SIM_LIMIT_NS, Scenario,
+        Shared, pattern, ports, start, stop,
+    };
+    use fictionet_bench_support::Counter;
 
-            use super::support::Fixed;
-            use $net::iface::{Config, Interface, SocketHandle, SocketSet};
-            use $net::socket::tcp;
-            use $net::time::Instant;
-            use $net::wire::{HardwareAddress, IpAddress, IpCidr};
+    use super::support::Fixed;
+    use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
+    use smoltcp::socket::tcp;
+    use smoltcp::time::Instant;
+    use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
 
-            /// The row's one setting: the congestion controller.
-            pub type Setup = fn(&mut tcp::Socket<'static>);
+    /// The row's one setting: the congestion controller.
+    pub type Setup = fn(&mut tcp::Socket<'static>);
 
-            dev!($net);
+    dev!(smoltcp);
 
-            fn iface(device: &mut Dev, last: u8) -> Interface {
-                let config = Config::fixed(HardwareAddress::Ip);
-                let mut iface = Interface::new(config, device, Instant::from_millis(0));
-                iface.update_ip_addrs(|addrs| {
-                    addrs
-                        .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-                        .unwrap();
-                });
-                iface
+    fn iface(device: &mut Dev, last: u8) -> Interface {
+        let config = Config::fixed(HardwareAddress::Ip);
+        let mut iface = Interface::new(config, device, Instant::from_millis(0));
+        iface.update_ip_addrs(|addrs| {
+            addrs
+                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+                .unwrap();
+        });
+        iface
+    }
+
+    fn socket(setup: Setup) -> tcp::Socket<'static> {
+        let mut s = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; BUFFER]),
+            tcp::SocketBuffer::new(vec![0; BUFFER]),
+        );
+        setup(&mut s);
+        s
+    }
+
+    /// Transfers `bytes` octets on each of the scenario's flows.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the whole transfer loop reads best in one piece"
+    )]
+    #[allow(
+        clippy::many_single_char_names,
+        reason = "a and b are the two ends, the same letters in every bench"
+    )]
+    pub fn run(
+        scenario: &Scenario,
+        bytes: usize,
+        setup: Setup,
+        counter: Option<&Counter>,
+    ) -> Outcome {
+        let shared = ports();
+        let mut link = Link::new(scenario);
+        let mut da = dev(shared.clone(), 0);
+        let mut db = dev(shared.clone(), 1);
+        let mut a = iface(&mut da, 1);
+        let mut b = iface(&mut db, 2);
+        let mut sa = SocketSet::new(Vec::with_capacity(scenario.flows));
+        let mut sb = SocketSet::new(Vec::with_capacity(scenario.flows));
+        let n = scenario.flows;
+        let mut clients: Vec<SocketHandle> = Vec::with_capacity(n);
+        let mut servers: Vec<SocketHandle> = Vec::with_capacity(n);
+        let data: Vec<Vec<u8>> = (0..n).map(|f| pattern(f, bytes)).collect();
+        let mut got: Vec<Vec<u8>> = (0..n).map(|_| vec![0; bytes]).collect();
+        let mut sent = vec![0usize; n];
+        let mut read = vec![0usize; n];
+        let mut done: Vec<Option<u64>> = vec![None; n];
+        let mut at_first_done = vec![0u64; n];
+        if let Some(c) = counter {
+            c.reset();
+        }
+        for f in 0..n {
+            let port = SERVER_PORT + f as u16;
+            let mut server = socket(setup);
+            server.listen(port).unwrap();
+            servers.push(sb.add(server));
+            let mut client = socket(setup);
+            client
+                .connect(
+                    a.context(),
+                    (IpAddress::v4(10, 0, 0, 2), port),
+                    CLIENT_PORT + f as u16,
+                )
+                .unwrap();
+            clients.push(sa.add(client));
+        }
+        let mut now: u64 = 0;
+        let mut nudges = 0u64;
+        loop {
+            let t = Instant::from_micros((now / 1000) as i64);
+            let mut progress = link.deliver(&shared, now);
+            let mut fresh = [(0usize, 0usize); 2];
+            start(counter);
+            a.poll(t, &mut da, &mut sa);
+            b.poll(t, &mut db, &mut sb);
+            for f in 0..n {
+                let c = sa.get_mut::<tcp::Socket<'_>>(clients[f]);
+                if sent[f] < bytes && c.can_send() {
+                    let k = c.send_slice(&data[f][sent[f]..]).unwrap();
+                    sent[f] += k;
+                    progress |= k > 0;
+                }
+                let s = sb.get_mut::<tcp::Socket<'_>>(servers[f]);
+                let from = read[f];
+                while read[f] < bytes && s.can_recv() {
+                    read[f] += s.recv_slice(&mut got[f][read[f]..]).unwrap();
+                }
+                fresh[f] = (from, read[f]);
             }
-
-            fn socket(setup: Setup) -> tcp::Socket<'static> {
-                let mut s = tcp::Socket::new(
-                    tcp::SocketBuffer::new(vec![0; BUFFER]),
-                    tcp::SocketBuffer::new(vec![0; BUFFER]),
-                );
-                setup(&mut s);
-                s
+            let wake_a = a.poll_at(t, &sa);
+            let wake_b = b.poll_at(t, &sb);
+            stop(counter);
+            progress |= link.take_outboxes(&shared, now);
+            for f in 0..n {
+                let (from, to) = fresh[f];
+                if from == to {
+                    continue;
+                }
+                progress = true;
+                if got[f][from..to] != data[f][from..to] {
+                    let at = (from..to).find(|&i| got[f][i] != data[f][i]).unwrap();
+                    panic!("flow {f}: octet {at} differs from what was sent");
+                }
+                if to == bytes && done[f].is_none() {
+                    if done.iter().all(Option::is_none) {
+                        for g in 0..n {
+                            at_first_done[g] = read[g] as u64;
+                        }
+                    }
+                    done[f] = Some(now);
+                }
             }
-
-            /// Transfers `bytes` octets on each of the scenario's flows.
-            #[allow(
-                clippy::too_many_lines,
-                reason = "the whole transfer loop reads best in one piece"
-            )]
-            pub fn run(
-                scenario: &Scenario,
-                bytes: usize,
-                setup: Setup,
-                counter: Option<&Counter>,
-            ) -> Outcome {
-                let shared = ports();
-                let mut link = Link::new(scenario);
-                let mut da = dev(shared.clone(), 0);
-                let mut db = dev(shared.clone(), 1);
-                let mut a = iface(&mut da, 1);
-                let mut b = iface(&mut db, 2);
-                let mut sa = SocketSet::new(Vec::with_capacity(scenario.flows));
-                let mut sb = SocketSet::new(Vec::with_capacity(scenario.flows));
-                let n = scenario.flows;
-                let mut clients: Vec<SocketHandle> = Vec::with_capacity(n);
-                let mut servers: Vec<SocketHandle> = Vec::with_capacity(n);
-                let data: Vec<Vec<u8>> = (0..n).map(|f| pattern(f, bytes)).collect();
-                let mut got: Vec<Vec<u8>> = (0..n).map(|_| vec![0; bytes]).collect();
-                let mut sent = vec![0usize; n];
-                let mut read = vec![0usize; n];
-                let mut done: Vec<Option<u64>> = vec![None; n];
-                let mut at_first_done = vec![0u64; n];
-                if let Some(c) = counter {
-                    c.reset();
+            if done.iter().all(Option::is_some) || now > SIM_LIMIT_NS {
+                break;
+            }
+            let mut next = link.next_arrival().unwrap_or(u64::MAX);
+            for wake in [wake_a, wake_b].into_iter().flatten() {
+                let at = wake.total_micros().max(0) as u64 * 1000;
+                next = next.min(at);
+            }
+            assert!(
+                next != u64::MAX,
+                "{}: nothing left to happen at {now} ns",
+                scenario.name
+            );
+            if next <= now {
+                if !progress {
+                    nudges += 1;
+                    now += 1000;
                 }
-                for f in 0..n {
-                    let port = SERVER_PORT + f as u16;
-                    let mut server = socket(setup);
-                    server.listen(port).unwrap();
-                    servers.push(sb.add(server));
-                    let mut client = socket(setup);
-                    client
-                        .connect(
-                            a.context(),
-                            (IpAddress::v4(10, 0, 0, 2), port),
-                            CLIENT_PORT + f as u16,
-                        )
-                        .unwrap();
-                    clients.push(sa.add(client));
-                }
-                let mut now: u64 = 0;
-                let mut nudges = 0u64;
-                loop {
-                    let t = Instant::from_micros((now / 1000) as i64);
-                    let mut progress = link.deliver(&shared, now);
-                    let mut fresh = [(0usize, 0usize); 2];
-                    start(counter);
-                    a.poll(t, &mut da, &mut sa);
-                    b.poll(t, &mut db, &mut sb);
-                    for f in 0..n {
-                        let c = sa.get_mut::<tcp::Socket<'_>>(clients[f]);
-                        if sent[f] < bytes && c.can_send() {
-                            let k = c.send_slice(&data[f][sent[f]..]).unwrap();
-                            sent[f] += k;
-                            progress |= k > 0;
-                        }
-                        let s = sb.get_mut::<tcp::Socket<'_>>(servers[f]);
-                        let from = read[f];
-                        while read[f] < bytes && s.can_recv() {
-                            read[f] += s.recv_slice(&mut got[f][read[f]..]).unwrap();
-                        }
-                        fresh[f] = (from, read[f]);
-                    }
-                    let wake_a = a.poll_at(t, &sa);
-                    let wake_b = b.poll_at(t, &sb);
-                    stop(counter);
-                    progress |= link.take_outboxes(&shared, now);
-                    for f in 0..n {
-                        let (from, to) = fresh[f];
-                        if from == to {
-                            continue;
-                        }
-                        progress = true;
-                        if got[f][from..to] != data[f][from..to] {
-                            let at = (from..to).find(|&i| got[f][i] != data[f][i]).unwrap();
-                            panic!("flow {f}: octet {at} differs from what was sent");
-                        }
-                        if to == bytes && done[f].is_none() {
-                            if done.iter().all(Option::is_none) {
-                                for g in 0..n {
-                                    at_first_done[g] = read[g] as u64;
-                                }
-                            }
-                            done[f] = Some(now);
-                        }
-                    }
-                    if done.iter().all(Option::is_some) || now > SIM_LIMIT_NS {
-                        break;
-                    }
-                    let mut next = link.next_arrival().unwrap_or(u64::MAX);
-                    for wake in [wake_a, wake_b].into_iter().flatten() {
-                        let at = wake.total_micros().max(0) as u64 * 1000;
-                        next = next.min(at);
-                    }
-                    if next == u64::MAX {
-                        panic!("{}: nothing left to happen at {now} ns", scenario.name);
-                    }
-                    if next <= now {
-                        if !progress {
-                            nudges += 1;
-                            now += 1000;
-                        }
-                    } else {
-                        now = next;
-                    }
-                }
-                let counts = counter.map(Counter::read);
-                if done.iter().all(Option::is_none) {
-                    for g in 0..n {
-                        at_first_done[g] = read[g] as u64;
-                    }
-                }
-                Outcome {
-                    flows: (0..n)
-                        .map(|f| FlowOutcome {
-                            delivered: read[f] as u64,
-                            done_ns: done[f],
-                            at_first_done: at_first_done[f],
-                        })
-                        .collect(),
-                    end_ns: now,
-                    link,
-                    counts,
-                    nudges,
-                }
+            } else {
+                now = next;
             }
         }
-    };
+        let counts = counter.map(Counter::read);
+        if done.iter().all(Option::is_none) {
+            for g in 0..n {
+                at_first_done[g] = read[g] as u64;
+            }
+        }
+        Outcome {
+            flows: (0..n)
+                .map(|f| FlowOutcome {
+                    delivered: read[f] as u64,
+                    done_ns: done[f],
+                    at_first_done: at_first_done[f],
+                })
+                .collect(),
+            end_ns: now,
+            link,
+            counts,
+            nudges,
+        }
+    }
 }
 
-program!(smol, smoltcp);
-program!(ours, fictionet_net);
+mod ours {
+    use super::{
+        BUFFER, CLIENT_PORT, FlowOutcome, Link, MTU, Outcome, SERVER_PORT, SIM_LIMIT_NS, Scenario,
+        Shared, pattern, ports, start, stop,
+    };
+    use fictionet_bench_support::Counter;
+
+    use super::support::{Fixed, limits, sockets, tune};
+    use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+    use fictionet_net::iface::{Config, Interface, TcpHandle};
+    use fictionet_net::socket::tcp;
+    use fictionet_net::time::Instant;
+    use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+    /// The row's one setting: the congestion controller.
+    pub type Setup = fn(&mut tcp::TcpOptions);
+
+    dev!(fictionet_net);
+
+    fn iface(device: &mut Dev, last: u8) -> Interface {
+        let config = Config::fixed(HardwareAddress::Ip);
+        let mut iface = Interface::new(config, device, Instant::from_millis(0));
+        iface.update_ip_addrs(|addrs| {
+            addrs
+                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+                .unwrap();
+        });
+        iface
+    }
+
+    /// Transfers `bytes` octets on each of the scenario's flows.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the whole transfer loop reads best in one piece"
+    )]
+    #[allow(
+        clippy::many_single_char_names,
+        reason = "a and b are the two ends, the same letters in every bench"
+    )]
+    pub fn run(
+        scenario: &Scenario,
+        bytes: usize,
+        setup: Setup,
+        counter: Option<&Counter>,
+    ) -> Outcome {
+        let shared = ports();
+        let mut link = Link::new(scenario);
+        let mut da = dev(shared.clone(), 0);
+        let mut db = dev(shared.clone(), 1);
+        let mut a = iface(&mut da, 1);
+        let mut b = iface(&mut db, 2);
+        let n = scenario.flows;
+        // TCP only: no UDP socket, and the least UDP queue the limits take.
+        let mut sa = sockets(&limits(1, n, BUFFER, 0, 1, MIN_RECEIVE_BUFFER), &a);
+        let mut sb = sockets(&limits(2, n, BUFFER, 0, 1, MIN_RECEIVE_BUFFER), &b);
+        let mut clients: Vec<TcpHandle> = Vec::with_capacity(n);
+        let mut servers: Vec<TcpHandle> = Vec::with_capacity(n);
+        let data: Vec<Vec<u8>> = (0..n).map(|f| pattern(f, bytes)).collect();
+        let mut got: Vec<Vec<u8>> = (0..n).map(|_| vec![0; bytes]).collect();
+        let mut sent = vec![0usize; n];
+        let mut read = vec![0usize; n];
+        let mut done: Vec<Option<u64>> = vec![None; n];
+        let mut at_first_done = vec![0u64; n];
+        if let Some(c) = counter {
+            c.reset();
+        }
+        for f in 0..n {
+            let port = SERVER_PORT + f as u16;
+            let server = sb.add_tcp().unwrap();
+            tune(sb.tcp_mut(), server, setup);
+            sb.tcp_mut().listen(server, port.into()).unwrap();
+            servers.push(server);
+            let client = sa.add_tcp().unwrap();
+            tune(sa.tcp_mut(), client, setup);
+            let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port);
+            sa.tcp_mut()
+                .connect(
+                    client,
+                    a.context(),
+                    remote.into(),
+                    (CLIENT_PORT + f as u16).into(),
+                )
+                .unwrap();
+            clients.push(client);
+        }
+        let mut now: u64 = 0;
+        let mut nudges = 0u64;
+        loop {
+            let t = Instant::from_micros((now / 1000) as i64);
+            let mut progress = link.deliver(&shared, now);
+            let mut fresh = [(0usize, 0usize); 2];
+            start(counter);
+            a.poll(t, &mut da, &mut sa);
+            b.poll(t, &mut db, &mut sb);
+            for f in 0..n {
+                let c = sa.tcp_mut();
+                if sent[f] < bytes && c.status(clients[f]).unwrap().can_send {
+                    let k = c.send_slice(clients[f], &data[f][sent[f]..]).unwrap();
+                    sent[f] += k;
+                    progress |= k > 0;
+                }
+                let s = sb.tcp_mut();
+                let from = read[f];
+                while read[f] < bytes
+                    && let Ok(k @ 1..) = s.recv_slice(servers[f], &mut got[f][read[f]..])
+                {
+                    read[f] += k;
+                }
+                fresh[f] = (from, read[f]);
+            }
+            let wake_a = a.poll_at(t, &sa);
+            let wake_b = b.poll_at(t, &sb);
+            stop(counter);
+            progress |= link.take_outboxes(&shared, now);
+            for f in 0..n {
+                let (from, to) = fresh[f];
+                if from == to {
+                    continue;
+                }
+                progress = true;
+                if got[f][from..to] != data[f][from..to] {
+                    let at = (from..to).find(|&i| got[f][i] != data[f][i]).unwrap();
+                    panic!("flow {f}: octet {at} differs from what was sent");
+                }
+                if to == bytes && done[f].is_none() {
+                    if done.iter().all(Option::is_none) {
+                        for g in 0..n {
+                            at_first_done[g] = read[g] as u64;
+                        }
+                    }
+                    done[f] = Some(now);
+                }
+            }
+            if done.iter().all(Option::is_some) || now > SIM_LIMIT_NS {
+                break;
+            }
+            let mut next = link.next_arrival().unwrap_or(u64::MAX);
+            for wake in [wake_a, wake_b].into_iter().flatten() {
+                let at = wake.total_micros().max(0) as u64 * 1000;
+                next = next.min(at);
+            }
+            assert!(
+                next != u64::MAX,
+                "{}: nothing left to happen at {now} ns",
+                scenario.name
+            );
+            if next <= now {
+                if !progress {
+                    nudges += 1;
+                    now += 1000;
+                }
+            } else {
+                now = next;
+            }
+        }
+        let counts = counter.map(Counter::read);
+        if done.iter().all(Option::is_none) {
+            for g in 0..n {
+                at_first_done[g] = read[g] as u64;
+            }
+        }
+        Outcome {
+            flows: (0..n)
+                .map(|f| FlowOutcome {
+                    delivered: read[f] as u64,
+                    done_ns: done[f],
+                    at_first_done: at_first_done[f],
+                })
+                .collect(),
+            end_ns: now,
+            link,
+            counts,
+            nudges,
+        }
+    }
+}
 
 fn smol_none(s: &mut smoltcp::socket::tcp::Socket<'static>) {
     s.set_congestion_control(smoltcp::socket::tcp::CongestionControl::None);
@@ -1070,12 +1247,12 @@ fn smol_cubic(s: &mut smoltcp::socket::tcp::Socket<'static>) {
     s.set_congestion_control(smoltcp::socket::tcp::CongestionControl::Cubic);
 }
 
-const fn ours_reno(s: &mut fictionet_net::socket::tcp::Socket<'static>) {
-    s.set_congestion_control(fictionet_net::socket::tcp::Algorithm::Reno);
+const fn ours_reno(o: &mut fictionet_net::socket::tcp::TcpOptions) {
+    o.congestion_control = fictionet_net::socket::tcp::Algorithm::Reno;
 }
 
-const fn ours_cubic(s: &mut fictionet_net::socket::tcp::Socket<'static>) {
-    s.set_congestion_control(fictionet_net::socket::tcp::Algorithm::Cubic);
+const fn ours_cubic(o: &mut fictionet_net::socket::tcp::TcpOptions) {
+    o.congestion_control = fictionet_net::socket::tcp::Algorithm::Cubic;
 }
 
 /// A stack and its congestion controller.

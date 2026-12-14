@@ -4,303 +4,553 @@
 mod pipe;
 mod support;
 
-macro_rules! program {
-    ($name:ident, $net:ident) => {
-        mod $name {
+mod smol {
 
-            use super::support::Fixed;
-            use $net::iface::{Config, Interface, SocketHandle, SocketSet};
-            use $net::socket::{tcp, udp};
-            use $net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+    use super::support::Fixed;
+    use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
+    use smoltcp::socket::{tcp, udp};
+    use smoltcp::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
-            super::pipe::pipe!($net, 1024);
+    super::pipe::pipe!(smoltcp, 1024);
 
-            fn iface(device: &mut Pipe, last: u8) -> Interface {
-                let hardware = match device.medium {
-                    Medium::Ethernet => {
-                        HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]))
-                    }
-                    _ => HardwareAddress::Ip,
-                };
-                let config = Config::fixed(hardware);
-                let mut iface = Interface::new(config, device, Instant::from_millis(0));
-                iface.update_ip_addrs(|addrs| {
-                    addrs
-                        .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-                        .unwrap();
-                });
-                iface
+    fn iface(device: &mut Pipe, last: u8) -> Interface {
+        let hardware = match device.medium {
+            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
+            _ => HardwareAddress::Ip,
+        };
+        let config = Config::fixed(hardware);
+        let mut iface = Interface::new(config, device, Instant::from_millis(0));
+        iface.update_ip_addrs(|addrs| {
+            addrs
+                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+                .unwrap();
+        });
+        iface
+    }
+
+    /// The two interfaces, their sockets, and the clock.
+    pub struct World {
+        a: Interface,
+        b: Interface,
+        da: Pipe,
+        db: Pipe,
+        sa: SocketSet<'static>,
+        sb: SocketSet<'static>,
+        clients: Vec<SocketHandle>,
+        servers: Vec<SocketHandle>,
+        udp: Option<(SocketHandle, SocketHandle)>,
+        now: i64,
+        next: usize,
+        data: Vec<u8>,
+        sink: Vec<u8>,
+    }
+
+    impl World {
+        /// `n` TCP connections, open, and a UDP socket on each side,
+        /// on a link of `medium`.
+        pub fn new(n: usize, medium: Medium) -> Self {
+            let (mut da, mut db) = pipes(medium);
+            let a = iface(&mut da, 1);
+            let b = iface(&mut db, 2);
+            let mut sa = SocketSet::new(Vec::with_capacity(n + 1));
+            let mut sb = SocketSet::new(Vec::with_capacity(n + 1));
+            let mut world_servers = Vec::new();
+            for _ in 0..n {
+                let mut s = tcp::Socket::new(
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                );
+                s.set_ack_delay(None);
+                s.listen(80).unwrap();
+                world_servers.push(sb.add(s));
             }
-
-            /// The two interfaces, their sockets, and the clock.
-            pub struct World {
-                a: Interface,
-                b: Interface,
-                da: Pipe,
-                db: Pipe,
-                sa: SocketSet<'static>,
-                sb: SocketSet<'static>,
-                clients: Vec<SocketHandle>,
-                servers: Vec<SocketHandle>,
-                udp: Option<(SocketHandle, SocketHandle)>,
-                now: i64,
-                next: usize,
-                data: Vec<u8>,
-                sink: Vec<u8>,
+            let mut world = World {
+                a,
+                b,
+                da,
+                db,
+                sa: SocketSet::new(vec![]),
+                sb: SocketSet::new(vec![]),
+                clients: Vec::new(),
+                servers: world_servers,
+                udp: None,
+                now: 0,
+                next: 0,
+                data: vec![7; 1460],
+                sink: vec![0; 65535],
+            };
+            for i in 0..n {
+                let mut s = tcp::Socket::new(
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                );
+                s.set_ack_delay(None);
+                s.connect(
+                    world.a.context(),
+                    (IpAddress::v4(10, 0, 0, 2), 80),
+                    10000 + i as u16,
+                )
+                .unwrap();
+                world.clients.push(sa.add(s));
             }
+            let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+            let mut ua = udp::Socket::new(
+                udp::PacketBuffer::new(meta(), vec![0; 8192]),
+                udp::PacketBuffer::new(meta(), vec![0; 8192]),
+            );
+            ua.bind(5000).unwrap();
+            let mut ub = udp::Socket::new(
+                udp::PacketBuffer::new(meta(), vec![0; 8192]),
+                udp::PacketBuffer::new(meta(), vec![0; 8192]),
+            );
+            ub.bind(5001).unwrap();
+            world.udp = Some((sa.add(ua), sb.add(ub)));
+            world.sa = sa;
+            world.sb = sb;
+            for _ in 0..4 {
+                world.settle();
+            }
+            for c in &world.clients {
+                assert!(world.sa.get::<tcp::Socket<'_>>(*c).may_send(), "connected");
+            }
+            world
+        }
 
-            impl World {
-                /// `n` TCP connections, open, and a UDP socket on each side,
-                /// on a link of `medium`.
-                pub fn new(n: usize, medium: Medium) -> Self {
-                    let (mut da, mut db) = pipes(medium);
-                    let a = iface(&mut da, 1);
-                    let b = iface(&mut db, 2);
-                    let mut sa = SocketSet::new(Vec::with_capacity(n + 1));
-                    let mut sb = SocketSet::new(Vec::with_capacity(n + 1));
-                    let mut world_servers = Vec::new();
-                    for _ in 0..n {
-                        let mut s = tcp::Socket::new(
-                            tcp::SocketBuffer::new(vec![0; 65535]),
-                            tcp::SocketBuffer::new(vec![0; 65535]),
-                        );
-                        s.set_ack_delay(None);
-                        s.listen(80).unwrap();
-                        world_servers.push(sb.add(s));
-                    }
-                    let mut world = World {
-                        a,
-                        b,
-                        da,
-                        db,
-                        sa: SocketSet::new(vec![]),
-                        sb: SocketSet::new(vec![]),
-                        clients: Vec::new(),
-                        servers: world_servers,
-                        udp: None,
-                        now: 0,
-                        next: 0,
-                        data: vec![7; 1460],
-                        sink: vec![0; 65535],
-                    };
-                    for i in 0..n {
-                        let mut s = tcp::Socket::new(
-                            tcp::SocketBuffer::new(vec![0; 65535]),
-                            tcp::SocketBuffer::new(vec![0; 65535]),
-                        );
-                        s.set_ack_delay(None);
-                        s.connect(
-                            world.a.context(),
-                            (IpAddress::v4(10, 0, 0, 2), 80),
-                            10000 + i as u16,
-                        )
-                        .unwrap();
-                        world.clients.push(sa.add(s));
-                    }
-                    let meta = || vec![udp::PacketMetadata::EMPTY; 8];
-                    let mut ua = udp::Socket::new(
-                        udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                        udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                    );
-                    ua.bind(5000).unwrap();
-                    let mut ub = udp::Socket::new(
-                        udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                        udp::PacketBuffer::new(meta(), vec![0; 8192]),
-                    );
-                    ub.bind(5001).unwrap();
-                    world.udp = Some((sa.add(ua), sb.add(ub)));
-                    world.sa = sa;
-                    world.sb = sb;
-                    for _ in 0..4 {
-                        world.settle();
-                    }
-                    for c in &world.clients {
-                        assert!(world.sa.get::<tcp::Socket<'_>>(*c).may_send(), "connected");
-                    }
-                    world
-                }
-
-                /// Polls both sides until the link is empty; reads what the
-                /// server sockets received. Gives the octets read.
-                fn settle(&mut self) -> usize {
-                    let now = Instant::from_millis(self.now);
-                    let mut read = 0;
-                    loop {
-                        self.a.poll(now, &mut self.da, &mut self.sa);
-                        self.b.poll(now, &mut self.db, &mut self.sb);
-                        for s in &self.servers {
-                            let socket = self.sb.get_mut::<tcp::Socket<'_>>(*s);
-                            while socket.can_recv() {
-                                read += socket.recv_slice(&mut self.sink).unwrap();
-                            }
-                        }
-                        if self.da.rx.borrow().queue.is_empty()
-                            && self.db.rx.borrow().queue.is_empty()
-                        {
-                            return read;
-                        }
+        /// Polls both sides until the link is empty; reads what the
+        /// server sockets received. Gives the octets read.
+        fn settle(&mut self) -> usize {
+            let now = Instant::from_millis(self.now);
+            let mut read = 0;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                for s in &self.servers {
+                    let socket = self.sb.get_mut::<tcp::Socket<'_>>(*s);
+                    while socket.can_recv() {
+                        read += socket.recv_slice(&mut self.sink).unwrap();
                     }
                 }
-
-                /// One write of `len` octets on the next connection, carried
-                /// to the end.
-                pub fn segment(&mut self, len: usize) -> usize {
-                    let c = self.clients[self.next];
-                    self.next = (self.next + 1) % self.clients.len();
-                    self.now += 1;
-                    let socket = self.sa.get_mut::<tcp::Socket<'_>>(c);
-                    assert_eq!(socket.send_slice(&self.data[..len]).unwrap(), len);
-                    let r = self.settle();
-                    if r != len && std::env::var("TRACE").is_ok() {
-                        eprintln!(
-                            "{} client {:?}",
-                            self.now,
-                            self.sa.get::<tcp::Socket<'_>>(c)
-                        );
-                        eprintln!(
-                            "server {:?}",
-                            self.sb.get::<tcp::Socket<'_>>(self.servers[0])
-                        );
-                    }
-                    r
-                }
-
-
-                /// `segment`, with `mark(phase)` called after each phase.
-                pub fn segment_phases(&mut self, len: usize, mark: &mut dyn FnMut(usize)) -> usize {
-                    let c = self.clients[self.next];
-                    self.next = (self.next + 1) % self.clients.len();
-                    self.now += 1;
-                    let socket = self.sa.get_mut::<tcp::Socket<'_>>(c);
-                    assert_eq!(socket.send_slice(&self.data[..len]).unwrap(), len);
-                    mark(0);
-                    let now = Instant::from_millis(self.now);
-                    let mut read = 0;
-                    let mut round = 0;
-                    loop {
-                        self.a.poll(now, &mut self.da, &mut self.sa);
-                        mark(1 + 3 * round);
-                        self.b.poll(now, &mut self.db, &mut self.sb);
-                        mark(2 + 3 * round);
-                        for s in &self.servers {
-                            let socket = self.sb.get_mut::<tcp::Socket<'_>>(*s);
-                            while socket.can_recv() {
-                                read += socket.recv_slice(&mut self.sink).unwrap();
-                            }
-                        }
-                        mark(3 + 3 * round);
-                        round += 1;
-                        if self.da.rx.borrow().queue.is_empty()
-                            && self.db.rx.borrow().queue.is_empty()
-                        {
-                            return read;
-                        }
-                    }
-                }
-
-                /// `segment`, printing each packet put on the link.
-                pub fn segment_trace(&mut self, len: usize) {
-                    let c = self.clients[self.next];
-                    self.next = (self.next + 1) % self.clients.len();
-                    self.now += 1;
-                    let socket = self.sa.get_mut::<tcp::Socket<'_>>(c);
-                    assert_eq!(socket.send_slice(&self.data[..len]).unwrap(), len);
-                    let now = Instant::from_millis(self.now);
-                    let show = |who: &str, link: &Shared| {
-                        for p in link.borrow().queue.iter() {
-                            let ihl = ((p[0] & 15) as usize) * 4;
-                            let off = ((p[ihl + 12] >> 4) as usize) * 4;
-                            println!("  {who}: {} octets on the wire, TCP header {} (options {}), payload {}, flags {:#04x}, window {}", p.len(), off, off - 20, p.len() - ihl - off, p[ihl + 13], u16::from_be_bytes([p[ihl+14], p[ihl+15]]));
-                        }
-                    };
-                    let mut round = 1;
-                    loop {
-                        self.a.poll(now, &mut self.da, &mut self.sa);
-                        println!(" round {round} after a.poll"); show("a -> b", &self.db.rx);
-                        self.b.poll(now, &mut self.db, &mut self.sb);
-                        println!(" round {round} after b.poll"); show("b -> a", &self.da.rx);
-                        let mut read = 0;
-                        for s in &self.servers {
-                            let socket = self.sb.get_mut::<tcp::Socket<'_>>(*s);
-                            while socket.can_recv() {
-                                read += socket.recv_slice(&mut self.sink).unwrap();
-                            }
-                        }
-                        println!(" round {round} server read {read}");
-                        round += 1;
-                        if self.da.rx.borrow().queue.is_empty()
-                            && self.db.rx.borrow().queue.is_empty()
-                        {
-                            return;
-                        }
-                    }
-                }
-
-                /// One idle poll of each side: nothing to do.
-                pub fn idle(&mut self, mark: &mut dyn FnMut(usize)) {
-                    let now = Instant::from_millis(self.now);
-                    self.a.poll(now, &mut self.da, &mut self.sa);
-                    mark(0);
-                    self.b.poll(now, &mut self.db, &mut self.sb);
-                    mark(1);
-                }
-
-                pub fn datagram_phases(&mut self, mark: &mut dyn FnMut(usize)) -> usize {
-                    let (ua, ub) = self.udp.unwrap();
-                    self.now += 1;
-                    let to = (IpAddress::v4(10, 0, 0, 2), 5001);
-                    self.sa
-                        .get_mut::<udp::Socket<'_>>(ua)
-                        .send_slice(&self.data[..64], to)
-                        .unwrap();
-                    mark(0);
-                    let now = Instant::from_millis(self.now);
-                    let mut round = 0;
-                    loop {
-                        self.a.poll(now, &mut self.da, &mut self.sa);
-                        mark(1 + 3 * round);
-                        self.b.poll(now, &mut self.db, &mut self.sb);
-                        mark(2 + 3 * round);
-                        round += 1;
-                        if self.da.rx.borrow().queue.is_empty()
-                            && self.db.rx.borrow().queue.is_empty()
-                        {
-                            break;
-                        }
-                    }
-                    let (n, _) = self
-                        .sb
-                        .get_mut::<udp::Socket<'_>>(ub)
-                        .recv_slice(&mut self.sink)
-                        .unwrap();
-                    mark(15);
-                    n
-                }
-
-                /// One 64-octet datagram from client to server, read.
-                pub fn datagram(&mut self) -> usize {
-                    let (ua, ub) = self.udp.unwrap();
-                    self.now += 1;
-                    let to = (IpAddress::v4(10, 0, 0, 2), 5001);
-                    self.sa
-                        .get_mut::<udp::Socket<'_>>(ua)
-                        .send_slice(&self.data[..64], to)
-                        .unwrap();
-                    self.settle();
-                    let (n, _) = self
-                        .sb
-                        .get_mut::<udp::Socket<'_>>(ub)
-                        .recv_slice(&mut self.sink)
-                        .unwrap();
-                    n
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return read;
                 }
             }
         }
-    };
+
+        /// One write of `len` octets on the next connection, carried
+        /// to the end.
+        pub fn segment(&mut self, len: usize) -> usize {
+            let c = self.clients[self.next];
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let socket = self.sa.get_mut::<tcp::Socket<'_>>(c);
+            assert_eq!(socket.send_slice(&self.data[..len]).unwrap(), len);
+            let r = self.settle();
+            if r != len && std::env::var("TRACE").is_ok() {
+                eprintln!(
+                    "{} client {:?}",
+                    self.now,
+                    self.sa.get::<tcp::Socket<'_>>(c)
+                );
+                eprintln!(
+                    "server {:?}",
+                    self.sb.get::<tcp::Socket<'_>>(self.servers[0])
+                );
+            }
+            r
+        }
+
+        /// `segment`, with `mark(phase)` called after each phase.
+        pub fn segment_phases(&mut self, len: usize, mark: &mut dyn FnMut(usize)) -> usize {
+            let c = self.clients[self.next];
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let socket = self.sa.get_mut::<tcp::Socket<'_>>(c);
+            assert_eq!(socket.send_slice(&self.data[..len]).unwrap(), len);
+            mark(0);
+            let now = Instant::from_millis(self.now);
+            let mut read = 0;
+            let mut round = 0;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                mark(1 + 3 * round);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                mark(2 + 3 * round);
+                for s in &self.servers {
+                    let socket = self.sb.get_mut::<tcp::Socket<'_>>(*s);
+                    while socket.can_recv() {
+                        read += socket.recv_slice(&mut self.sink).unwrap();
+                    }
+                }
+                mark(3 + 3 * round);
+                round += 1;
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return read;
+                }
+            }
+        }
+
+        /// `segment`, printing each packet put on the link.
+        pub fn segment_trace(&mut self, len: usize) {
+            let c = self.clients[self.next];
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let socket = self.sa.get_mut::<tcp::Socket<'_>>(c);
+            assert_eq!(socket.send_slice(&self.data[..len]).unwrap(), len);
+            let now = Instant::from_millis(self.now);
+            let show = |who: &str, link: &Shared| {
+                for p in link.borrow().queue.iter() {
+                    let ihl = ((p[0] & 15) as usize) * 4;
+                    let off = ((p[ihl + 12] >> 4) as usize) * 4;
+                    println!(
+                        "  {who}: {} octets on the wire, TCP header {} (options {}), payload {}, flags {:#04x}, window {}",
+                        p.len(),
+                        off,
+                        off - 20,
+                        p.len() - ihl - off,
+                        p[ihl + 13],
+                        u16::from_be_bytes([p[ihl + 14], p[ihl + 15]])
+                    );
+                }
+            };
+            let mut round = 1;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                println!(" round {round} after a.poll");
+                show("a -> b", &self.db.rx);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                println!(" round {round} after b.poll");
+                show("b -> a", &self.da.rx);
+                let mut read = 0;
+                for s in &self.servers {
+                    let socket = self.sb.get_mut::<tcp::Socket<'_>>(*s);
+                    while socket.can_recv() {
+                        read += socket.recv_slice(&mut self.sink).unwrap();
+                    }
+                }
+                println!(" round {round} server read {read}");
+                round += 1;
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return;
+                }
+            }
+        }
+
+        /// One idle poll of each side: nothing to do.
+        pub fn idle(&mut self, mark: &mut dyn FnMut(usize)) {
+            let now = Instant::from_millis(self.now);
+            self.a.poll(now, &mut self.da, &mut self.sa);
+            mark(0);
+            self.b.poll(now, &mut self.db, &mut self.sb);
+            mark(1);
+        }
+
+        pub fn datagram_phases(&mut self, mark: &mut dyn FnMut(usize)) -> usize {
+            let (ua, ub) = self.udp.unwrap();
+            self.now += 1;
+            let to = (IpAddress::v4(10, 0, 0, 2), 5001);
+            self.sa
+                .get_mut::<udp::Socket<'_>>(ua)
+                .send_slice(&self.data[..64], to)
+                .unwrap();
+            mark(0);
+            let now = Instant::from_millis(self.now);
+            let mut round = 0;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                mark(1 + 3 * round);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                mark(2 + 3 * round);
+                round += 1;
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    break;
+                }
+            }
+            let (n, _) = self
+                .sb
+                .get_mut::<udp::Socket<'_>>(ub)
+                .recv_slice(&mut self.sink)
+                .unwrap();
+            mark(15);
+            n
+        }
+
+        /// One 64-octet datagram from client to server, read.
+        pub fn datagram(&mut self) -> usize {
+            let (ua, ub) = self.udp.unwrap();
+            self.now += 1;
+            let to = (IpAddress::v4(10, 0, 0, 2), 5001);
+            self.sa
+                .get_mut::<udp::Socket<'_>>(ua)
+                .send_slice(&self.data[..64], to)
+                .unwrap();
+            self.settle();
+            let (n, _) = self
+                .sb
+                .get_mut::<udp::Socket<'_>>(ub)
+                .recv_slice(&mut self.sink)
+                .unwrap();
+            n
+        }
+    }
 }
 
-program!(smol, smoltcp);
-program!(ours, fictionet_net);
+mod ours {
+
+    use super::support::{Fixed, limits, sockets, tune};
+    use fictionet_net::iface::{Config, Interface, OwnedSocketSet, TcpHandle, UdpHandle};
+    use fictionet_net::socket::udp::UdpTo;
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+    super::pipe::pipe!(fictionet_net, 1024);
+
+    fn iface(device: &mut Pipe, last: u8) -> Interface {
+        let hardware = match device.medium {
+            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
+            _ => HardwareAddress::Ip,
+        };
+        let config = Config::fixed(hardware);
+        let mut iface = Interface::new(config, device, Instant::from_millis(0));
+        iface.update_ip_addrs(|addrs| {
+            addrs
+                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+                .unwrap();
+        });
+        iface
+    }
+
+    /// The two interfaces, their sockets, and the clock.
+    pub struct World {
+        a: Interface,
+        b: Interface,
+        da: Pipe,
+        db: Pipe,
+        sa: OwnedSocketSet,
+        sb: OwnedSocketSet,
+        clients: Vec<TcpHandle>,
+        servers: Vec<TcpHandle>,
+        udp: (UdpHandle, UdpHandle),
+        now: i64,
+        next: usize,
+        data: Vec<u8>,
+        sink: Vec<u8>,
+    }
+
+    impl World {
+        /// `n` TCP connections, open, and a UDP socket on each side,
+        /// on a link of `medium`.
+        pub fn new(n: usize, medium: Medium) -> Self {
+            let (mut da, mut db) = pipes(medium);
+            let mut a = iface(&mut da, 1);
+            let b = iface(&mut db, 2);
+            let mut sa = sockets(&limits(1, n, 65535, 1, 8, 8192), &a);
+            let mut sb = sockets(&limits(2, n, 65535, 1, 8, 8192), &b);
+            let mut servers = Vec::new();
+            for _ in 0..n {
+                let s = sb.add_tcp().unwrap();
+                tune(sb.tcp_mut(), s, |o| o.ack_delay = None);
+                sb.tcp_mut().listen(s, 80.into()).unwrap();
+                servers.push(s);
+            }
+            let mut clients = Vec::new();
+            for i in 0..n {
+                let s = sa.add_tcp().unwrap();
+                tune(sa.tcp_mut(), s, |o| o.ack_delay = None);
+                let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+                sa.tcp_mut()
+                    .connect(s, a.context(), remote.into(), (10000 + i as u16).into())
+                    .unwrap();
+                clients.push(s);
+            }
+            let ua = sa.add_udp().unwrap();
+            sa.udp_mut().bind(ua, 5000.into()).unwrap();
+            let ub = sb.add_udp().unwrap();
+            sb.udp_mut().bind(ub, 5001.into()).unwrap();
+            let mut world = World {
+                a,
+                b,
+                da,
+                db,
+                sa,
+                sb,
+                clients,
+                servers,
+                udp: (ua, ub),
+                now: 0,
+                next: 0,
+                data: vec![7; 1460],
+                sink: vec![0; 65535],
+            };
+            for _ in 0..4 {
+                world.settle();
+            }
+            for c in &world.clients {
+                assert!(world.sa.tcp().status(*c).unwrap().may_send, "connected");
+            }
+            world
+        }
+
+        /// Polls both sides until the link is empty; reads what the
+        /// server sockets received. Gives the octets read.
+        fn settle(&mut self) -> usize {
+            let now = Instant::from_millis(self.now);
+            let mut read = 0;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                let tcp = self.sb.tcp_mut();
+                for s in &self.servers {
+                    while let Ok(n @ 1..) = tcp.recv_slice(*s, &mut self.sink) {
+                        read += n;
+                    }
+                }
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return read;
+                }
+            }
+        }
+
+        /// One write of `len` octets on the next connection, carried
+        /// to the end.
+        pub fn segment(&mut self, len: usize) -> usize {
+            let c = self.clients[self.next];
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let tcp = self.sa.tcp_mut();
+            assert_eq!(tcp.send_slice(c, &self.data[..len]).unwrap(), len);
+            let r = self.settle();
+            if r != len && std::env::var("TRACE").is_ok() {
+                eprintln!("{} client {:?}", self.now, self.sa.tcp().status(c));
+                eprintln!("server {:?}", self.sb.tcp().status(self.servers[0]));
+            }
+            r
+        }
+
+        /// `segment`, with `mark(phase)` called after each phase.
+        pub fn segment_phases(&mut self, len: usize, mark: &mut dyn FnMut(usize)) -> usize {
+            let c = self.clients[self.next];
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let tcp = self.sa.tcp_mut();
+            assert_eq!(tcp.send_slice(c, &self.data[..len]).unwrap(), len);
+            mark(0);
+            let now = Instant::from_millis(self.now);
+            let mut read = 0;
+            let mut round = 0;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                mark(1 + 3 * round);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                mark(2 + 3 * round);
+                let tcp = self.sb.tcp_mut();
+                for s in &self.servers {
+                    while let Ok(n @ 1..) = tcp.recv_slice(*s, &mut self.sink) {
+                        read += n;
+                    }
+                }
+                mark(3 + 3 * round);
+                round += 1;
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return read;
+                }
+            }
+        }
+
+        /// `segment`, printing each packet put on the link.
+        pub fn segment_trace(&mut self, len: usize) {
+            let c = self.clients[self.next];
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let tcp = self.sa.tcp_mut();
+            assert_eq!(tcp.send_slice(c, &self.data[..len]).unwrap(), len);
+            let now = Instant::from_millis(self.now);
+            let show = |who: &str, link: &Shared| {
+                for p in link.borrow().queue.iter() {
+                    let ihl = ((p[0] & 15) as usize) * 4;
+                    let off = ((p[ihl + 12] >> 4) as usize) * 4;
+                    println!(
+                        "  {who}: {} octets on the wire, TCP header {} (options {}), payload {}, flags {:#04x}, window {}",
+                        p.len(),
+                        off,
+                        off - 20,
+                        p.len() - ihl - off,
+                        p[ihl + 13],
+                        u16::from_be_bytes([p[ihl + 14], p[ihl + 15]])
+                    );
+                }
+            };
+            let mut round = 1;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                println!(" round {round} after a.poll");
+                show("a -> b", &self.db.rx);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                println!(" round {round} after b.poll");
+                show("b -> a", &self.da.rx);
+                let mut read = 0;
+                let tcp = self.sb.tcp_mut();
+                for s in &self.servers {
+                    while let Ok(n @ 1..) = tcp.recv_slice(*s, &mut self.sink) {
+                        read += n;
+                    }
+                }
+                println!(" round {round} server read {read}");
+                round += 1;
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return;
+                }
+            }
+        }
+
+        /// One idle poll of each side: nothing to do.
+        pub fn idle(&mut self, mark: &mut dyn FnMut(usize)) {
+            let now = Instant::from_millis(self.now);
+            self.a.poll(now, &mut self.da, &mut self.sa);
+            mark(0);
+            self.b.poll(now, &mut self.db, &mut self.sb);
+            mark(1);
+        }
+
+        pub fn datagram_phases(&mut self, mark: &mut dyn FnMut(usize)) -> usize {
+            let (ua, ub) = self.udp;
+            self.now += 1;
+            let to = UdpTo::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001));
+            self.sa
+                .udp_mut()
+                .send_slice(ua, &self.data[..64], &to)
+                .unwrap();
+            mark(0);
+            let now = Instant::from_millis(self.now);
+            let mut round = 0;
+            loop {
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                mark(1 + 3 * round);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                mark(2 + 3 * round);
+                round += 1;
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    break;
+                }
+            }
+            let (n, _) = self.sb.udp_mut().recv_slice(ub, &mut self.sink).unwrap();
+            mark(15);
+            n
+        }
+
+        /// One 64-octet datagram from client to server, read.
+        pub fn datagram(&mut self) -> usize {
+            let (ua, ub) = self.udp;
+            self.now += 1;
+            let to = UdpTo::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001));
+            self.sa
+                .udp_mut()
+                .send_slice(ua, &self.data[..64], &to)
+                .unwrap();
+            self.settle();
+            let (n, _) = self.sb.udp_mut().recv_slice(ub, &mut self.sink).unwrap();
+            n
+        }
+    }
+}
 
 use fictionet_bench_support::Counter;
 

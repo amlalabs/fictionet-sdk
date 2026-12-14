@@ -11,7 +11,11 @@
 #[cfg(doctest)]
 mod compose;
 
+pub mod device;
 pub mod facade;
+pub mod iface;
+pub mod sockets;
+pub mod time;
 mod tx;
 mod upper;
 
@@ -1256,12 +1260,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 }
 
-/// The transports of a stack tested alone: none takes a record, and what
-/// the layers owe them waits.
-#[cfg(test)]
+/// The transports of a stack with no socket set: none takes a record, and
+/// what the layers owe them waits.
 pub(crate) struct NoTransports;
 
-#[cfg(test)]
 impl Upper for NoTransports {
     fn arrive<'a>(&mut self, _now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>> {
         Some(fictionet_core::layer::PairRefusal::Neither(above))

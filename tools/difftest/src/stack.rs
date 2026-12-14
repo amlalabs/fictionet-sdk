@@ -1,9 +1,8 @@
 //! The stacks driven in-process.
 //!
 //! One shape for every stack the harness drives in-process: Fictionet's
-//! (`fictionet-net`) and smoltcp's, each behind the same smoltcp 0.14
-//! interface. [`crate::ours`] and [`crate::smol`] compile the same source
-//! (`host.rs`) against each.
+//! (`fictionet-net`, [`crate::ours`]), smoltcp's ([`crate::smol`]) and the
+//! C and Go stacks the features add.
 
 use std::cell::Cell;
 use std::net::{IpAddr, SocketAddr};

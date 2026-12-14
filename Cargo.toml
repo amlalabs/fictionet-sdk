@@ -41,7 +41,7 @@ unsafe_code = "deny"
 missing_docs = "deny"
 unused_qualifications = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)", "cfg(kani)"] }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)"] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

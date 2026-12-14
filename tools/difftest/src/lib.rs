@@ -1,6 +1,5 @@
 //! Differential tests of Fictionet's link, IP, TCP and UDP layers (through
-//! `fictionet-net`, the smoltcp-shaped interface) and its DHCP and DNS
-//! clients.
+//! `fictionet-net`) and its DHCP and DNS clients.
 //!
 //! Each scenario runs the stack under test against a peer over an emulated
 //! link that can lose, duplicate, delay and reorder frames:
@@ -54,26 +53,6 @@ pub mod wire;
 pub mod ours {
     use fictionet_net as net;
 
-    /// What `SocketSet::get` gives for a TCP socket: a view of the set's
-    /// host.
-    type TcpRef<'s> = tcp::View<'s, 'static>;
-    /// What `SocketSet::get_mut` gives for a TCP socket: the set's member.
-    type TcpMut = tcp::Member<'static>;
-
-    /// Sets the socket's congestion controller (RFC 5681 Reno, RFC 9438 CUBIC).
-    fn set_congestion(socket: &mut TcpMut, congestion: crate::stack::Congestion) {
-        socket.set_congestion_control(match congestion {
-            crate::stack::Congestion::Reno => tcp::Algorithm::Reno,
-            crate::stack::Congestion::Cubic => tcp::Algorithm::Cubic,
-        });
-    }
-
-    /// Octets queued in SYN-RECEIVED that went with a connection returned
-    /// to LISTEN.
-    fn abandoned(socket: &mut TcpMut) -> u64 {
-        socket.take_abandoned()
-    }
-
     /// This branch's stack takes one source per consumer of randomness:
     /// each is seeded from `seed` and its place.
     fn config_of(hardware: HardwareAddress, seed: u64) -> Config {
@@ -107,6 +86,7 @@ pub mod ours {
     const NAME: &str = "fictionet";
     include!("device_ours.rs");
     include!("host.rs");
+    include!("host_ours.rs");
     include!("fictionet_services.rs");
 }
 
@@ -146,5 +126,6 @@ pub mod smol {
     const NAME: &str = "smoltcp";
     include!("device_smol.rs");
     include!("host.rs");
+    include!("host_smol.rs");
     include!("smol_services.rs");
 }

@@ -1,0 +1,505 @@
+//! The poll's egress: the link's and IP's own frames, then the
+//! transports', each straight into the storage the device lends.
+
+use super::{InterfaceOf, PollResult, Went, poll_result_of};
+use crate::device::Device;
+use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
+use crate::time::Instant;
+use crate::{EthPlan, IpPlan, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
+
+/// The `len` octets the device lends for a frame, or `None` when it lends
+/// none or fewer: a frame not sent.
+#[inline]
+fn lent<D: Device + ?Sized>(device: &mut D, timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+    match device.transmit(timestamp, len) {
+        Some(buf) if buf.len() >= len => Some(buf),
+        _ => None,
+    }
+}
+
+impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
+    /// The link's own output, else IP's own (`Stack::prepare_lower`), sent.
+    #[inline]
+    pub(crate) fn lower_step<D: Device + ?Sized>(
+        stack: &mut Stack<R, MB>,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> Went {
+        let Some(step) = stack.prepare_lower() else {
+            return Went::Nothing;
+        };
+        Self::lower_send(stack, timestamp, device, &step)
+    }
+
+    /// Sends the link's or IP's own frame `step`.
+    #[cold]
+    #[inline(never)]
+    fn lower_send<D: Device + ?Sized>(
+        stack: &mut Stack<R, MB>,
+        timestamp: Instant,
+        device: &mut D,
+        step: &LowerStep,
+    ) -> Went {
+        let Some(buf) = lent(device, timestamp, step.frame_len()) else {
+            return Went::Full;
+        };
+        stack.emit_lower(step, buf);
+        device.send();
+        Went::Sent
+    }
+
+    /// Sends TCP's segment `plan` on a bare-IP medium; `false` when the
+    /// device takes no frame.
+    #[inline(never)]
+    fn send_tcp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
+        stack: &mut Stack<R, MB>,
+        sockets: &mut SocketSet<TM, UM>,
+        plan: &IpPlan,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
+        let Some(buf) = lent(device, timestamp, plan.total) else {
+            return false;
+        };
+        stack.emit_tcp_ip(&mut sockets.tcp.host, plan, buf);
+        device.send();
+        true
+    }
+
+    /// Sends TCP's segment `plan` on Ethernet; `false` when the device
+    /// takes no frame.
+    #[inline(never)]
+    fn send_tcp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
+        stack: &mut Stack<R, MB>,
+        sockets: &mut SocketSet<TM, UM>,
+        plan: &EthPlan,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
+        let Some(buf) = lent(device, timestamp, plan.frame_len) else {
+            return false;
+        };
+        stack.emit_tcp_eth(&mut sockets.tcp.host, plan, buf);
+        device.send();
+        true
+    }
+
+    /// Sends UDP's datagram `plan` on a bare-IP medium; `false` when the
+    /// device takes no frame.
+    #[inline(never)]
+    fn send_udp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
+        stack: &mut Stack<R, MB>,
+        sockets: &mut SocketSet<TM, UM>,
+        plan: &IpPlan,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
+        let Some(buf) = lent(device, timestamp, plan.total) else {
+            return false;
+        };
+        stack.emit_udp_ip(&mut sockets.udp.udp, plan, buf);
+        device.send();
+        true
+    }
+
+    /// Sends UDP's datagram `plan` on Ethernet; `false` when the device
+    /// takes no frame.
+    #[inline(never)]
+    fn send_udp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
+        stack: &mut Stack<R, MB>,
+        sockets: &mut SocketSet<TM, UM>,
+        plan: &EthPlan,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
+        let Some(buf) = lent(device, timestamp, plan.frame_len) else {
+            return false;
+        };
+        stack.emit_udp_eth(&mut sockets.udp.udp, plan, buf);
+        device.send();
+        true
+    }
+
+    /// One TCP segment prepared and sent.
+    #[inline]
+    fn tcp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+    ) -> Went {
+        if IS_IP {
+            match self.stack.prepare_tcp_ip(&mut sockets.tcp.host) {
+                TcpIpStep::None => Went::Nothing,
+                TcpIpStep::Retry => Went::Retry,
+                TcpIpStep::Emit(plan) => {
+                    if Self::send_tcp_ip(&mut self.stack, sockets, &plan, timestamp, device) {
+                        Went::Sent
+                    } else {
+                        Went::Full
+                    }
+                }
+            }
+        } else {
+            match self.stack.prepare_tcp_eth(&mut sockets.tcp.host) {
+                TcpEthStep::None => Went::Nothing,
+                TcpEthStep::Retry => Went::Retry,
+                TcpEthStep::Emit(plan) => {
+                    if Self::send_tcp_eth(&mut self.stack, sockets, &plan, timestamp, device) {
+                        Went::Sent
+                    } else {
+                        Went::Full
+                    }
+                }
+            }
+        }
+    }
+
+    /// TCP's turn: its segments until it has none (`Nothing`, which a
+    /// single idle row tells without another prepare), one passes its turn
+    /// (`Retry`), the device takes no frame, or UDP may have output, whose
+    /// turn follows TCP's (`Sent`). A segment sent sets `changed`.
+    #[inline]
+    pub(crate) fn tcp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+        udp_may: bool,
+        changed: &mut bool,
+    ) -> Went {
+        let mut sent = false;
+        let went = loop {
+            match self.tcp_step::<D, TM, UM, IS_IP>(timestamp, device, sockets) {
+                Went::Sent => {}
+                other => break other,
+            }
+            sent = true;
+            let wake = sockets.tcp.host.single_row_idle_wake();
+            if wake != 0 {
+                sockets.tcp.due_at = wake;
+                if wake > sockets.tcp.now {
+                    break Went::Nothing;
+                }
+            }
+            if udp_may {
+                break Went::Sent;
+            }
+        };
+        *changed |= sent;
+        sockets
+            .tcp
+            .egress_done(sent | !matches!(went, Went::Nothing));
+        went
+    }
+
+    /// One UDP datagram prepared and sent.
+    #[inline]
+    fn udp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+    ) -> Went {
+        if IS_IP {
+            match self.stack.prepare_udp_ip(&mut sockets.udp.udp) {
+                UdpIpStep::None => Went::Nothing,
+                UdpIpStep::Retry => Went::Retry,
+                UdpIpStep::Emit(plan) => {
+                    if Self::send_udp_ip(&mut self.stack, sockets, &plan, timestamp, device) {
+                        Went::Sent
+                    } else {
+                        Went::Full
+                    }
+                }
+            }
+        } else {
+            match self.stack.prepare_udp_eth(&mut sockets.udp.udp) {
+                UdpEthStep::None => Went::Nothing,
+                UdpEthStep::Retry => Went::Retry,
+                UdpEthStep::Emit(plan) => {
+                    if Self::send_udp_eth(&mut self.stack, sockets, &plan, timestamp, device) {
+                        Went::Sent
+                    } else {
+                        Went::Full
+                    }
+                }
+            }
+        }
+    }
+
+    /// UDP's turn: its datagrams until it has none (`Nothing`, which a
+    /// single row with an empty queue tells without another prepare), one
+    /// passes its turn (`Retry`), the device takes no frame, or TCP's
+    /// egress is due, whose turn follows UDP's (`Sent`). A datagram sent
+    /// sets `changed`.
+    #[inline]
+    pub(crate) fn udp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+        tcp_due: bool,
+        changed: &mut bool,
+    ) -> Went {
+        let mut sent = false;
+        let went = loop {
+            match self.udp_step::<D, TM, UM, IS_IP>(timestamp, device, sockets) {
+                Went::Sent => {}
+                other => break other,
+            }
+            sent = true;
+            if sockets.udp.single_row_empty() {
+                break Went::Nothing;
+            }
+            if tcp_due {
+                break Went::Sent;
+            }
+        };
+        *changed |= sent;
+        went
+    }
+
+    /// The link's and IP's own output until they have none; `false` when
+    /// the device took no frame.
+    #[inline]
+    pub(crate) fn lower_drain<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        changed: &mut bool,
+    ) -> bool {
+        loop {
+            match Self::lower_step(&mut self.stack, timestamp, device) {
+                Went::Sent => *changed = true,
+                Went::Full => return false,
+                Went::Nothing | Went::Retry => return true,
+            }
+        }
+    }
+
+    /// The egress of one poll, in the order core's
+    /// `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames: the
+    /// link's and IP's own output first, then the transport whose turn it
+    /// is (`Stack::tcp_first`), the other when it has none. A unit the
+    /// layers below cannot send yet, or ever (`Retry`), passes the turn.
+    /// A transport is asked only when it may have output: TCP when its
+    /// egress is due, UDP when a socket has a datagram queued and no send
+    /// error waits for its pull.
+    #[inline]
+    pub(crate) fn egress_loop<
+        D: Device + ?Sized,
+        TM: TcpMemory,
+        UM: UdpMemory,
+        const IS_IP: bool,
+    >(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+        already_changed: bool,
+        udp_tx_empty: bool,
+    ) -> bool {
+        // Ingress and maintenance are complete. Egress cannot enqueue a UDP
+        // datagram or make a quiet TCP layer due at this timestamp.
+        let queues = if udp_tx_empty {
+            Queues::UdpEmpty
+        } else if !sockets.tcp.egress_due(self.stack.last_now()) {
+            Queues::TcpIdle
+        } else {
+            Queues::Both
+        };
+        let (changed, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP>(
+            timestamp,
+            device,
+            sockets,
+            already_changed,
+            queues,
+        );
+        if resume {
+            self.resume_egress::<D, TM, UM, IS_IP>(timestamp, device, sockets, queues);
+        }
+        changed
+    }
+
+    /// Which transport may have output this poll: whether the first turn
+    /// goes to TCP or to UDP, and the other's.
+    #[inline]
+    fn turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+        (tcp_due, udp_may): (bool, bool),
+        changed: &mut bool,
+    ) -> Went {
+        if self.stack.tcp_first() {
+            let first = if tcp_due {
+                self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, udp_may, changed)
+            } else {
+                Went::Nothing
+            };
+            match first {
+                Went::Nothing if udp_may => {
+                    self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, false, changed)
+                }
+                went => went,
+            }
+        } else {
+            let first = if udp_may {
+                self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, tcp_due, changed)
+            } else {
+                Went::Nothing
+            };
+            match first {
+                Went::Nothing if tcp_due => {
+                    self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, false, changed)
+                }
+                went => went,
+            }
+        }
+    }
+
+    /// Whether anything changed, and whether a retry needs egress resumed
+    /// after the lower layers had no frame to send.
+    #[inline]
+    fn egress_until_blocked<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+        already_changed: bool,
+        queues: Queues,
+    ) -> (bool, bool) {
+        let mut changed = already_changed;
+        if !self.lower_drain(timestamp, device, &mut changed) {
+            return (changed, false);
+        }
+        loop {
+            let now = self.stack.last_now();
+            sockets.tcp.now = now;
+            let tcp_due = !matches!(queues, Queues::TcpIdle) && sockets.tcp.egress_due(now);
+            let udp_may = !matches!(queues, Queues::UdpEmpty)
+                && sockets.udp.udp.send_error.is_none()
+                && sockets.udp.waiting();
+            if !tcp_due && !udp_may {
+                break;
+            }
+            let went = self.turn::<D, TM, UM, IS_IP>(
+                timestamp,
+                device,
+                sockets,
+                (tcp_due, udp_may),
+                &mut changed,
+            );
+            match went {
+                Went::Sent => changed = true,
+                Went::Retry => {
+                    changed = true;
+                    match Self::lower_step(&mut self.stack, timestamp, device) {
+                        Went::Sent => {
+                            if !self.lower_drain(timestamp, device, &mut changed) {
+                                break;
+                            }
+                            if self.stack.tcp_first() {
+                                sockets.udp.pull_all(self.stack.last_now());
+                            }
+                        }
+                        Went::Nothing | Went::Retry => return (true, true),
+                        Went::Full => break,
+                    }
+                }
+                Went::Nothing | Went::Full => break,
+            }
+        }
+        (changed, false)
+    }
+
+    /// A refused transport unit passed its turn without a lower frame:
+    /// check the next UDP head when the one refused was UDP's.
+    #[cold]
+    #[inline(never)]
+    fn resume_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+        queues: Queues,
+    ) {
+        loop {
+            if self.stack.tcp_first() {
+                sockets.udp.pull_all(self.stack.last_now());
+            }
+            let (_, resume) = self
+                .egress_until_blocked::<D, TM, UM, IS_IP>(timestamp, device, sockets, true, queues);
+            if !resume {
+                break;
+            }
+        }
+    }
+
+    /// Sends frames after the clock and configuration are ready.
+    #[inline]
+    fn ready_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+    ) -> PollResult {
+        if ACQUIRING {
+            let _ = self.prepare_sockets_bootstrap(sockets);
+        }
+        let changed = if self.stack.is_ip_medium() {
+            self.egress_loop::<D, TM, UM, true>(timestamp, device, sockets, false, false)
+        } else {
+            self.egress_loop::<D, TM, UM, false>(timestamp, device, sockets, false, false)
+        } | sockets.finish_egress_poll();
+        poll_result_of(changed)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn acquisition_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+    ) -> PollResult {
+        let _ = self.prepare_sockets_bootstrap(sockets);
+        let _ = self.pull_phase(sockets, false);
+        self.ready_egress::<D, TM, UM, true>(timestamp, device, sockets)
+    }
+
+    /// Pulls what the layers owe up and sends the frames the interface and
+    /// `sockets` owe, receiving none.
+    pub fn poll_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<TM, UM>,
+    ) -> PollResult {
+        let eff_ts = self.advance_time(timestamp);
+        if self.changed {
+            self.routes_due();
+        }
+        if sockets.config_gen != self.stack.config_gen() {
+            if sockets.has_ipv4_bootstrap() {
+                return self.acquisition_egress(eff_ts, device, sockets);
+            }
+            self.sync_sockets_slow(sockets);
+        }
+        let _ = self.pull_phase(sockets, false);
+        self.ready_egress::<D, TM, UM, false>(eff_ts, device, sockets)
+    }
+}
+
+/// What the poll knows of the transports' output before its egress.
+#[derive(Clone, Copy)]
+enum Queues {
+    /// Every UDP send queue is empty: only TCP may send.
+    UdpEmpty,
+    /// TCP's egress is not due: only UDP may send.
+    TcpIdle,
+    /// Either may.
+    Both,
+}

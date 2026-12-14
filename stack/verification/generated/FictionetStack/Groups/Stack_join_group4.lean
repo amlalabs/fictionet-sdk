@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerIp.Groups.multicast_IGMP_PACKET_LEN
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

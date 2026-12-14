@@ -1,4 +1,4 @@
-// The device of `host.rs` for smoltcp's `phy`: tokens. Included in `smol`.
+// The device of `host_smol.rs` for smoltcp's `phy`: tokens. Included in `smol`.
 
 use std::collections::VecDeque;
 

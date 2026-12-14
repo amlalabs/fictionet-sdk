@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Upper
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

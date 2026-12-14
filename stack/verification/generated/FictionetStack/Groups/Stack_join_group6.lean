@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerIp.Groups.mld_ALL_NODES
 public import FictionetLayerIp.Groups.mld_V2_REPORT_TYPE
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -976,6 +976,7 @@ dependencies = [
  "fictionet-engine-dns",
  "fictionet-layer-ip",
  "fictionet-layer-tcp",
+ "fictionet-layer-udp",
  "fictionet-net",
  "fictionet-proto-dhcp",
  "fictionet-proto-dns",
@@ -1229,6 +1230,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-layer-tcp",
+ "fictionet-layer-udp",
  "fictionet-net",
  "smoltcp",
 ]
