@@ -227,19 +227,25 @@ theorem ResolutionCallRel.failed {X M P R AD : Type}
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
       ResolutionCallRel mem c facts n next
         (l ++ ResolutionEvent.notice (.failed token.val) :: es) (h ++ [.failed token.val]) after tagged' ∧
-      (es = [] ∨ es = [.refill]) := by
+      (es = [] ∨ es = [.refill]) ∧
+      (next.send_error = none → ∀ packet ∈ after.pending, packet.resolution.isFailed = false) := by
   obtain ⟨marked, afterMark, tags, run, mark⟩ := related.mark_failure rows now token
   cases slot : marked.send_error with
   | some reason =>
     have scanned : Udp.queue_failed_v6 mem marked = ok marked := by
       simp [Udp.queue_failed_v6, slot, core.option.Option.is_some]
-    exact ⟨marked, afterMark, tags, [], run.trans scanned, mark, Or.inl rfl⟩
+    refine ⟨marked, afterMark, tags, [], run.trans scanned, mark, Or.inl rfl, ?_⟩
+    intro empty
+    rw [slot] at empty
+    cases empty
   | none =>
     have empty : afterMark.udp.errors = [] := by rw [mark.sim.errs, slot]
     obtain ⟨next, scan⟩ := queue_failed_resolution_returns mem rows mark.sim
     obtain ⟨es, after, remaining, result, events⟩ := mark.refill rows empty scan
-    refine ⟨next, after, remaining, es, run.trans scan, ?_, events⟩
-    simpa only [List.append_assoc, List.singleton_append] using result
+    refine ⟨next, after, remaining, es, run.trans scan, ?_, events, ?_⟩
+    · simpa only [List.append_assoc, List.singleton_append] using result
+    · intro emptySlot
+      exact result.no_debt mem ((queue_failed_resolution_readback mem marked next n mark.sim.count scan).2 emptySlot)
 
 #print axioms ResolutionCallRel.mark_failure
 #print axioms ResolutionCallRel.refill

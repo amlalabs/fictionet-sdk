@@ -136,7 +136,8 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
       ResolutionCallRel mem c facts n next
         (l ++ ResolutionEvent.ordinary (.deliverError (ipSendRefusalOf reason)) :: es)
         (h ++ [.up (.record report)]) after tagged' ∧
-      (es = [] ∨ es = [.refill]) := by
+      (es = [] ∨ es = [.refill]) ∧
+      (next.send_error = none → ∀ packet ∈ after.pending, packet.resolution.isFailed = false) := by
   intro report
   let cleared : Udp X M P R AD := { s with send_error := none }
   let mid : RunWithResolution :=
@@ -167,10 +168,12 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
         rw [handlePort_append])
   obtain ⟨next, scanned⟩ := queue_failed_resolution_returns mem rows history.sim
   obtain ⟨es, after, tagged', result, events⟩ := history.refill rows rfl scanned
-  refine ⟨next, es, after, tagged', ?_, ?_, events⟩
+  refine ⟨next, es, after, tagged', ?_, ?_, events, ?_⟩
   · change Udp.queue_failed_v6 mem { s with send_error := none } = ok next at scanned
     rw [pull_ip_refusal_effect mem s now pending ipReport, scanned, Std.bind_ok]
   · simpa only [List.append_assoc, List.singleton_append, ev] using result
+  · intro emptySlot
+    exact result.no_debt mem ((queue_failed_resolution_readback mem cleared next n history.sim.count scanned).2 emptySlot)
 
 #print axioms pull_refill_kept
 #print axioms pull_refill_history

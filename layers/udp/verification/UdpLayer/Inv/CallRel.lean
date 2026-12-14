@@ -193,6 +193,47 @@ theorem sim_sending_perm {X M P R AD : Type}
     absent, count.trans perm⟩
 
 #print axioms CallRel.clear_report
+/-- When no native socket can report a failed head, no annotated packet is
+waiting to report a failure. Non-head packets are always ready. -/
+theorem ResolutionCallRel.no_debt {c facts n s l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (clean : ∀ i sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+      sock.tx.len ≠ 0#usize → sock.wait_v6 ≠ .Failed) :
+    ∀ packet ∈ q.pending, packet.resolution.isFailed = false := by
+  intro packet present
+  rw [← related.queueMap, List.mem_map] at present
+  obtain ⟨⟨i, entry⟩, member, rfl⟩ := present
+  obtain ⟨inside, sock, read⟩ := related.tagPresent (i, entry) member
+  have queued : entry ∈ pendingAtRow i tagged := by
+    apply List.mem_filterMap.mpr
+    exact ⟨(i, entry), member, by simp⟩
+  have fifo := related.fifo i sock inside read
+  cases queue : pendingAtRow i tagged with
+  | nil => simp [queue] at queued
+  | cons head rest =>
+    rw [queue, List.mem_cons] at queued
+    rcases queued with rfl | later
+    · rw [queue, List.map_cons] at fifo
+      obtain ⟨_, _, _, tx⟩ := fifo.tx
+      have nonempty : sock.tx.len ≠ 0#usize := by
+        have length := tx.view.len.trans tx.sends.length_eq
+        intro empty
+        simp [empty] at length
+      obtain ⟨observed, first, status⟩ := related.heads i sock inside read nonempty
+      change (pendingAtRow i tagged).head? = some observed at first
+      rw [queue] at first
+      obtain rfl := Option.some.inj first
+      have notFailed := clean i sock inside read nonempty
+      generalize sock.wait_v6 = marker at status notFailed
+      generalize entry.resolution = resolution at status ⊢
+      cases status with
+      | ready | waiting _ => rfl
+      | failed _ => exact (notFailed rfl).elim
+    · have ready := related.tailsReady i entry (by rw [queue]; exact later)
+      rw [ready]
+      rfl
+
 #print axioms ResolutionCallRel.initial
 #print axioms ResolutionCallRel.row_witness
 end UdpLayerTop

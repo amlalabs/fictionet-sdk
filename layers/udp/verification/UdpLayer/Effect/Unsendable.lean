@@ -202,7 +202,11 @@ private abbrev queueLoop (s : Udp X M P R AD) (count at_ : Usize) :=
 private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
     ∀ (remaining : Nat) (at_ : Usize) (s' : Udp X M P R AD),
       count.val - at_.val = remaining →
-      queueLoop mem s count at_ = ok (queueFields s') → QueueFailedResolution mem s count s' := by
+      queueLoop mem s count at_ = ok (queueFields s') →
+      QueueFailedResolution mem s count s' ∧
+      (s'.send_error = none → ∀ i sock, at_.val ≤ i.val → i.val < count.val →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) →
+        sock.tx.len ≠ 0#usize → sock.wait_v6 ≠ .Failed) := by
   intro remaining
   induction remaining with
   | zero =>
@@ -215,7 +219,7 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
     cases s'
     simp only [queueFields, Prod.mk.injEq] at same
     obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
-    exact .unchanged
+    exact ⟨.unchanged, fun _ i _ lower upper _ _ => False.elim (by omega)⟩
   | succ remaining ih =>
     intro at_ s' left run
     have inside : at_ < count := by scalar_tac
@@ -226,25 +230,67 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
       rw [call, Result.ok.injEq] at added
       subst j
       scalar_tac
+    have nextValue : ∀ j, at_ + 1#usize = ok j → j.val = at_.val + 1 := by
+      intro j added
+      obtain ⟨index, call, value⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      obtain rfl := Library.ok_inj (added.symm.trans call)
+      exact value
+    have extend : ∀ j, at_ + 1#usize = ok j →
+        QueueFailedResolution mem s count s' →
+        (s'.send_error = none → ∀ i sock, j.val ≤ i.val → i.val < count.val →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) →
+          sock.tx.len ≠ 0#usize → sock.wait_v6 ≠ .Failed) →
+        (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock) →
+          sock.tx.len ≠ 0#usize → sock.wait_v6 ≠ .Failed) →
+        (s'.send_error = none → ∀ i sock, at_.val ≤ i.val → i.val < count.val →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) →
+          sock.tx.len ≠ 0#usize → sock.wait_v6 ≠ .Failed) := by
+      intro j added effect rest checked empty i sock lower upper read nonempty
+      cases effect with
+      | unchanged =>
+        by_cases first : i = at_
+        · subst i
+          exact checked sock read nonempty
+        · have bigger : j.val ≤ i.val := by
+            have distinct : i.val ≠ at_.val := fun eq => first (UScalar.eq_of_val_eq eq)
+            rw [nextValue j added]
+            omega
+          exact rest empty i sock bigger upper read nonempty
+      | queued _ _ _ _ _ => cases empty
     unfold queueLoop at run
     rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_left inside] at run
     obtain ⟨row, read, run⟩ := Library.bind_ok_inv run
     cases row with
     | none =>
       obtain ⟨j, added, tail⟩ := Library.bind_ok_inv run
-      exact ih j s' (next j added) tail
+      obtain ⟨effect, rest⟩ := ih j s' (next j added) tail
+      refine ⟨effect, extend j added effect rest ?_⟩
+      intro sock actual _
+      rw [read] at actual
+      cases Library.ok_inj actual
     | some sock =>
       cases failed : sock.wait_v6 with
       | None | Resolving _ =>
         simp only [failed, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at run
         obtain ⟨j, added, tail⟩ := Library.bind_ok_inv run
-        exact ih j s' (next j added) tail
+        obtain ⟨effect, rest⟩ := ih j s' (next j added) tail
+        refine ⟨effect, extend j added effect rest ?_⟩
+        intro actualSock actual _
+        obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans actual))
+        rw [failed]
+        intro impossible
+        cases impossible
       | Failed =>
         simp only [failed, Std.bind_ok, ↓reduceIte] at run
         by_cases empty : sock.tx.len = 0#usize
         · simp only [empty, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
           obtain ⟨j, added, tail⟩ := Library.bind_ok_inv run
-          exact ih j s' (next j added) tail
+          obtain ⟨effect, rest⟩ := ih j s' (next j added) tail
+          refine ⟨effect, extend j added effect rest ?_⟩
+          intro actualSock actual nonempty
+          obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans actual))
+          exact (nonempty empty).elim
         · have found : (sock.tx.len != 0#usize) = true := bne_iff_ne.mpr empty
           simp only [found, ↓reduceIte] at run
           obtain ⟨popped, drop, run⟩ := Library.bind_ok_inv run
@@ -255,24 +301,41 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
           cases s'
           simp only [queueFields, Prod.mk.injEq] at same
           obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
-          exact .queued inside read failed empty drop
+          exact ⟨.queued inside read failed empty drop, fun impossible => by cases impossible⟩
 
-theorem queue_failed_resolution_effect (s s' : Udp X M P R AD) (count : Usize)
+theorem queue_failed_resolution_readback (s s' : Udp X M P R AD) (count : Usize)
     (size : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
     (run : Udp.queue_failed_v6 mem s = ok s') :
-    QueueFailedResolution mem s count s' := by
+    QueueFailedResolution mem s count s' ∧
+      (s'.send_error = none → ∀ i sock, i.val < count.val →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) →
+        sock.tx.len ≠ 0#usize → sock.wait_v6 ≠ .Failed) := by
   unfold Udp.queue_failed_v6 at run
   dsimp only at run
   split at run
-  · obtain rfl := Library.ok_inj run
-    exact .unchanged
+  · rename_i occupied
+    obtain rfl := Library.ok_inj run
+    refine ⟨.unchanged, ?_⟩
+    intro empty
+    simp [empty, core.option.Option.is_some] at occupied
   · rw [size, Std.bind_ok] at run
     obtain ⟨values, loop, result⟩ := Library.bind_ok_inv run
     obtain ⟨rows, turn, chosen, source4, source6, addresses, size4, size6, error, handle,
       key, binds, deferred, bootstrap, tooBig⟩ := values
     simp only [Std.uncurry_apply_pair] at result
-    obtain rfl := Library.ok_inj result
-    exact queueLoop_effect mem s count _ _ _ rfl loop
+    have assembled := Library.ok_inj result
+    have readback : queueLoop mem s count 0#usize = ok (queueFields s') := by
+      rw [← assembled]
+      exact loop
+    obtain ⟨effect, suffix⟩ := queueLoop_effect mem s count count.val 0#usize s' (by simp) readback
+    exact ⟨effect, fun empty i sock inside read nonempty =>
+      suffix empty i sock (by simp) inside read nonempty⟩
+
+theorem queue_failed_resolution_effect (s s' : Udp X M P R AD) (count : Usize)
+    (size : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
+    (run : Udp.queue_failed_v6 mem s = ok s') :
+    QueueFailedResolution mem s count s' :=
+  (queue_failed_resolution_readback mem s s' count size run).1
 
 /-- A pull returns the old IP refusal and refills the slot from the failed sockets. -/
 theorem pull_ip_refusal_effect (s : Udp X M P R AD) (now : U64)

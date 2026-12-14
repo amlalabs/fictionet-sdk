@@ -21,7 +21,7 @@ theorem udp_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
       ∃ l q tagged, ResolutionCallRel mem c facts n next l (h ++ [.failed token.val]) q tagged := by
   obtain ⟨_, _, _, related⟩ := related
-  obtain ⟨next, q, tagged, _, run, after, _⟩ := related.failed rows now token
+  obtain ⟨next, q, tagged, _, run, after, _, _⟩ := related.failed rows now token
   exact ⟨next, run, _, q, tagged, after⟩
 
 theorem udp_resolution_waiting {c : Cfg} {facts : Facts} {n : Usize}
