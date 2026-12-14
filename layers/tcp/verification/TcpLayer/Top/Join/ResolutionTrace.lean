@@ -47,8 +47,32 @@ theorem WaitersAccounted.of_pull {before after : Tcp M Bf Rn Rw Ow} {waits : Nat
   obtain ⟨prior, old, _, rfl⟩ := frame i row present
   exact accounted i prior old marked
 
-/-- Releasing a lower deferral changes the scheduling fields and
-leaves the resolution marker associated with the same record. -/
+theorem WaitersAccounted.of_step_clock
+    {before after : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat} {asked now : U64}
+    (accounted : WaitersAccounted (mem := mem) before waits)
+    (run : Tcp.step_clock mem before asked = ok (now, after)) :
+    WaitersAccounted (mem := mem) after waits := by
+  rw [TcpLayerStepClock.step_clock_ite] at run
+  split at run <;> obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run) <;>
+    exact accounted.of_same_rows rfl
+
+/-- Clearing deferrals changes scheduling fields and keeps each waiter. -/
+theorem WaitersAccounted.of_clear_deferred
+    {laws : TcpStorageLaws mem} {before after : Tcp M Bf Rn Rw Ow}
+    {waits : Nat → Option Nat} {count : Usize}
+    (accounted : WaitersAccounted (mem := mem) before waits)
+    (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
+    (run : Tcp.clear_deferred mem before = ok after) :
+    WaitersAccounted (mem := mem) after waits := by
+  obtain ⟨_, cleared, _, slots⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows before
+    (fun _ => ⟨count, countRead⟩)
+  obtain rfl := Library.ok_inj (cleared.symm.trans run)
+  intro i row present marked
+  obtain ⟨prior, old, rfl⟩ := (slots i row).mp present
+  obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq _ prior
+  rw [shaped] at marked ⊢
+  exact accounted i prior old marked
+
 theorem WaitersAccounted.of_unblocked
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
@@ -56,20 +80,12 @@ theorem WaitersAccounted.of_unblocked
     {waits : Nat → Option Nat}
     (accounted : WaitersAccounted (mem := mem) before waits)
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu before log h)
-    (run : (tcpTakes mem).LayerInst.unblocked before = ok after) :
-    WaitersAccounted (mem := mem) after waits := by
+    (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : WaitersAccounted (mem := mem) after waits := by
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at run
   split at run
   · obtain ⟨_, _, rows, _, _⟩ := related.witness
-    obtain ⟨table, cleared, _, slots⟩ :=
-      TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows before (fun _ =>
-        let ⟨n, counted, _⟩ := rows.1.count_ok; ⟨n, counted⟩)
-    obtain rfl := Library.ok_inj (cleared.symm.trans run)
-    intro i row present marked
-    obtain ⟨prior, old, rfl⟩ := (slots i row).mp present
-    obtain ⟨owes, cold, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq _ prior
-    rw [shaped] at marked ⊢
-    exact accounted i prior old marked
+    obtain ⟨_, countRead, _⟩ := rows.1.count_ok
+    exact accounted.of_clear_deferred (laws := laws) countRead run
   · obtain rfl := Library.ok_inj run
     exact accounted
 

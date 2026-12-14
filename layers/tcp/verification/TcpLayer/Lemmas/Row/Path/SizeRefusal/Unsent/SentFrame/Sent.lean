@@ -99,6 +99,22 @@ theorem sent_ok_clear_wait {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
       ok { r with incarnation.wait_v6 := 0#u64 } :=
   ok_of_sim (sent_fields iR iM eR eM { waitToken := some 0#u64 } c built now) h
 
+/-- Committing a prepared segment preserves its existing waiter. The caller
+that counts a refused transmission as lost clears the marker separately. -/
+theorem sent_keeps_waiter {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c r : conn.Conn B E} {built : output.Built} {now : U64}
+    (run : output.Conn.sent iR iM eR eM c built now = ok r) :
+    r.incarnation.wait_v6 = c.incarnation.wait_v6 := by
+  have unchanged := ok_of_sim (sent_fields iR iM eR eM { waitToken := some c.incarnation.wait_v6 } c built now) run
+  change output.Conn.sent iR iM eR eM c built now =
+    ok { r with incarnation.wait_v6 := c.incarnation.wait_v6 } at unchanged
+  have same := Result.ok_injective (run.symm.trans unchanged)
+  have token := congrArg (fun row : conn.Conn B E => row.incarnation.wait_v6) same
+  exact token
+
+#print axioms sent_keeps_waiter
 #print axioms sent_ok_clear_wait
 
 end TcpLayerSentFrame
