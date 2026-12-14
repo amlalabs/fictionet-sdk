@@ -405,7 +405,8 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
   · intro g T
     exact JoinResolution.pairUpper (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
-      (fun _ _ => rfl) (fun now t _ i => top_failed now t i) (fun now t _ i => top_failed now t i)
+      (fun _ _ => rfl) (fun now t _ _ _ i => top_failed now t i)
+      (fun now t _ _ _ i => top_failed now t i)
   · intro g T
     exact JoinResolution.chainUpper (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
       (fun {l _} _ i => ⟨none, l, rfl, by simpa using i⟩)

@@ -825,7 +825,7 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
         obtain ⟨_, eu', -⟩ := hu.unblocked i₂
         simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, read, eu'] at ep
       | some t =>
-        obtain ⟨u₁, report, iu⟩ := res.failed t ht i₂
+        obtain ⟨u₁, report, iu⟩ := res.failed t j₁ read ht i₂
         obtain ⟨_, eu', -⟩ := hu.unblocked iu
         simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, read, report,
           eu'] at ep
