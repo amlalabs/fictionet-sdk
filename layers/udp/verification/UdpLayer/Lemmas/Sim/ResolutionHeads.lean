@@ -1,7 +1,7 @@
 import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Effect.ResolutionWaiting
 import UdpLayer.Effect.Unsendable
-import RfcFormUdp.ResolutionFailure
+import RfcFormUdp.ResolutionForm
 
 /-! # UDP resolution evidence on socket heads
 
@@ -121,6 +121,42 @@ theorem ResolutionHeads.record_failure
     obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
     obtain ⟨packet, head, status⟩ := tracked i original within access.row nonempty
     exact ⟨_, by dsimp only; rw [head]; rfl, status.record_failure token⟩
+
+/-- The first phase of the native failure callback realizes the RFC
+notification on the tracked socket heads. The report scan follows this
+step and can take an owed result when the slot is free. -/
+theorem ResolutionHeads.failed_step
+    {s : Udp X M P R AD} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (tracked : ResolutionHeads mem s.rows count heads)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
+    {before : Udp.Host.RunWithResolution} (agrees : before.agrees)
+    (occurrences : ∀ i packet, heads i = some packet → packet ∈ before.pending)
+    (facts : Udp.Host.Facts) (now token : U64) :
+    let pending := Udp.Host.recordResolutionFailure token.val before.pending
+    let after := { before with pending }
+    let markedHeads := fun i => (heads i).map fun packet =>
+      { packet with resolution := packet.resolution.recordFailure token.val }
+    ∃ marked,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+        Udp.queue_failed_v6 mem { s with rows := marked } ∧
+      ResolutionHeads mem marked count markedHeads ∧
+      (∀ i packet, markedHeads i = some packet → packet ∈ pending) ∧
+      Udp.Host.ResolutionEvent.step (Message := Msg) facts before (.notice (.failed token.val)) after := by
+  intro pending after markedHeads
+  obtain ⟨marked, read, _, run⟩ := failed_resolution_effect mem rows s now token count counted
+  refine ⟨marked, run, tracked.record_failure mem token rows.law read, ?_, ?_⟩
+  · intro i packet occurrence
+    dsimp only [markedHeads] at occurrence
+    cases original : heads i with
+    | none => simp [original] at occurrence
+    | some found =>
+      have markedPacket := Option.some.inj (by simpa only [original, Option.map_some] using occurrence)
+      rw [← markedPacket]
+      exact List.mem_map.mpr ⟨found, occurrences i found original, rfl⟩
+  · have step := Udp.Host.ResolutionStep.failed before.pending token.val
+    have markedAgrees : after.agrees := step.keeps_requests.trans agrees
+    exact ⟨agrees, markedAgrees, rfl, step⟩
 
 theorem HeadResolution.failed_token {status : Udp.Host.SendResolution}
     (relation : HeadResolution .Failed status) : ∃ token, status = .failed token := by
