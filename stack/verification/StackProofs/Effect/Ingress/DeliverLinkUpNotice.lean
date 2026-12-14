@@ -1,5 +1,6 @@
 import FictionetStack.Groups.deliver_link_up_notice
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Stack.DrainNotice
 import CallTime
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
@@ -131,24 +132,13 @@ theorem deliver_link_up_notice_unreachable
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
-    deliver_link_up_notice ip now (.Unreachable u) = ok (true, afterLowerProgress ip) := by
-  -- With no ICMP message owed, dropping those owed to the unresolved hop changes nothing.
-  have hloop : fictionet_layer_ip.icmp.Icmp.drop_to_loop
-      (StackEffect.stackMem R MB)
-      ip.host.icmp u.next_hop 0#usize 0#usize =
-      ok (ip.host.icmp.queue, ip.host.icmp.bytes, ip.host.icmp.count, ip.host.icmp.size,
-        ip.host.icmp.start, ip.host.icmp.len) := by
-    rw [fictionet_layer_ip.icmp.Icmp.drop_to_loop]
-    simp [hicmp]
-  have hu : fictionet_layer_ip.Ip.unreachable
-      (StackEffect.stackMem R MB)
-      ip u.next_hop = ok ip := by
-    unfold fictionet_layer_ip.Ip.unreachable fictionet_layer_ip.icmp.Icmp.drop_to
-    rw [hloop]
-    simp only [Std.bind_ok, Std.uncurry_apply_pair]
-  simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, Machines.call_time_eq,
-    hu, lower_progress_eq]
+    deliver_link_up_notice ip now (.Unreachable u) = ok (true, afterLowerProgress
+      { ip with failed_v6 := match (generalizing := false) u.next_hop with
+        | .V4 _ => ip.failed_v6
+        | .V6 _ => u.resolution }) := by
+  rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, Std.bind_ok,
+    lower_progress_eq, Std.bind_ok]
+  rfl
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- Delivering the actual unreachable notice filters just this next hop
@@ -175,7 +165,7 @@ theorem deliver_link_up_notice_unreachable_filter
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   dsimp only
-  obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop
+  obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop u.resolution
   refine ⟨afterLowerProgress ip', ?_, ?_, ?_, ?_⟩
   · simp [deliver_link_up_notice,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, Machines.call_time_eq,
