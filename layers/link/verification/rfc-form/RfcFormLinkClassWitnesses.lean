@@ -133,12 +133,13 @@ theorem nd_exhaustion_starts_cooldown :
       fun h => by simp [NdState.passesRouter, ndBeforeExhaustion, withEntry, State.initial] at h, rfl⟩
     all_goals simp [ndBeforeExhaustion, withEntry, State.initial, TimerAfter, Checks.x]
   · refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, yLl, rfl, by decide +kernel, ?_⟩)), rfl⟩
-    refine Or.inr (Or.inr ⟨by simp [cache], Or.inr ⟨cache, 6000, deadline, ?_⟩⟩)
+    refine Or.inr (Or.inr ⟨by simp [cache], Or.inr ⟨cache, Or.inl ⟨6000, deadline, ?_⟩⟩⟩)
     change 3000 < 6000
     decide
 
 private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : q.nd.assigned xLl = true)
     (enabled : q.nd.ipv6Disabled = false)
+    (room : q.nd.resolutionSerial ≠ 2 ^ 64 - 1)
     (notCooling : ¬ q.nd.CoolingDown yLl q.arp.clock) :
     ¬ SendRefusable c q yLl.toList 64 .localNetwork := by
   rintro (⟨impossible, _⟩ | ⟨_, length, _⟩ | ⟨_, _, disabled⟩ | ⟨_, hop, eq, _, noSend⟩)
@@ -153,7 +154,13 @@ private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : 
     · exact (by decide +kernel : yLl ≠ Link.Nd.unspecified) unspecified
     · exact (by decide +kernel : yLl ≠ Link.Nd.loopback) loopback
     · exact missing.1 ⟨xLl, source⟩
-    · exact notCooling failed.2
+    · exact failed.2.elim notCooling (fun exhausted => room exhausted.2)
+
+private theorem nd_cooldown_has_serial_room (missed : Bool) :
+    (ndAfterExhaustion missed).nd.resolutionSerial ≠ 2 ^ 64 - 1 := by
+  simp [ndAfterExhaustion, ndBeforeExhaustion, withEntry, NdState.afterNud, NdState.passedNud,
+    NdState.passesRouter, NdState.applyNud, nudStep, maxMulticastSolicit, Config.resolutionOwedUp,
+    Checks.x, State.initial, NdState.setEntry, NdState.act, pushOwedUp]
 
 /-- The deadline stops justifying refusal at expiry, and no new request is
 admitted while the deadline is live. -/
@@ -162,7 +169,7 @@ theorem nd_cooldown_expires (missed : Bool) :
     ¬ SendRefusable Checks.x ((ndAfterExhaustion missed).at 6000)
       yLl.toList 64 .localNetwork := by
   obtain ⟨-, deadline, -, assigned⟩ := nd_exhaustion_facts missed
-  refine ⟨?_, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
+  refine ⟨?_, nd_refusal_requires_cooldown Checks.x _ assigned rfl (nd_cooldown_has_serial_room missed) ?_⟩
   · intro q' step
     exact step.2.2.2.2.1 ⟨6000, deadline, by decide⟩
   · rintro ⟨expiry, date, later⟩
@@ -195,6 +202,8 @@ theorem nd_confirmation_clears_cooldown (missed : Bool) :
   refine ⟨q', ⟨by change 3000 ≤ 3001; decide, m, hm, Or.inl ⟨yLl, rfl, ?_⟩⟩, cleared, ?_⟩
   · simp [q', q, cache, Confirm.event, nudStep]
   · apply nd_refusal_requires_cooldown Checks.x q' assigned rfl
+    · simpa [q', NdState.setObservedEntry, NdState.setEntry, NdState.act] using
+        nd_cooldown_has_serial_room missed
     rintro ⟨expiry, date, -⟩
     rw [cleared] at date
     cases date
