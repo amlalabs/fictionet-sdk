@@ -10,13 +10,15 @@ hands the result up. -/
 
 set_option autoImplicit false
 
+open Aeneas.Std
+
 namespace Udp.Host
 
 /-- What the joined history records about a pending send. -/
 inductive SendResolution where
   | ready
-  | waiting (resolution : Nat)
-  | failed (resolution : Nat)
+  | waiting (resolution : U64)
+  | failed (resolution : U64)
 
 /-- The resolution belongs to this send occurrence. Equal send requests
 may occupy different positions and have different resolution histories. -/
@@ -28,13 +30,13 @@ structure PendingSend where
 def PendingSend.requestAndSource (packet : PendingSend) : SendRequest × Option Address :=
   (packet.request, packet.reportedSource)
 
-def SendResolution.recordFailure (notice : Nat) : SendResolution → SendResolution
+def SendResolution.recordFailure (notice : U64) : SendResolution → SendResolution
   | .waiting resolution => if resolution = notice then .failed resolution else .waiting resolution
   | other => other
 
 /-- Any failed packet either retained its earlier failure or was waiting
 on this specific notice. -/
-theorem SendResolution.recordFailure_eq_failed {state : SendResolution} {notice resolution : Nat} :
+theorem SendResolution.recordFailure_eq_failed {state : SendResolution} {notice resolution : U64} :
     state.recordFailure notice = .failed resolution ↔
       state = .failed resolution ∨ (state = .waiting resolution ∧ resolution = notice) := by
   cases state with
@@ -52,21 +54,70 @@ theorem SendResolution.recordFailure_eq_failed {state : SendResolution} {notice 
 
 /-- Every packet attached to this resolution now owes a report. Packets
 already marked retain the resolution for which their report is owed. -/
-def recordResolutionFailure (notice : Nat) (pending : List PendingSend) : List PendingSend :=
+def recordResolutionFailure (notice : U64) (pending : List PendingSend) : List PendingSend :=
   pending.map fun packet =>
     { packet with resolution := packet.resolution.recordFailure notice }
 
-theorem recordResolutionFailure_keeps_sends (notice : Nat) (pending : List PendingSend) :
+theorem recordResolutionFailure_keeps_sends (notice : U64) (pending : List PendingSend) :
     (recordResolutionFailure notice pending).map PendingSend.requestAndSource =
       pending.map PendingSend.requestAndSource := by
   simp [recordResolutionFailure, List.map_map, Function.comp_def, PendingSend.requestAndSource]
+
+/-- The occurrence chosen for a deferred send remains in the queue.
+Only its resolution changes. -/
+inductive WaitOnResolution (token : U64) :
+    List PendingSend → List PendingSend → Prop where
+  | wait (before after : List PendingSend) (packet : PendingSend) :
+      WaitOnResolution token (before ++ packet :: after)
+        (before ++ { packet with resolution := .waiting token } :: after)
+
+def SendResolution.isFailed : SendResolution → Bool
+  | .failed _ => true
+  | _ => false
+
+def SendResolution.waitsOn (token : U64) : SendResolution → Bool
+  | .waiting other => other == token
+  | _ => false
+
+/-- The abstract sends still eligible to reach IP. Failed heads may stay
+in their physical rows while they owe a report. -/
+def sendsStillPending (pending : List PendingSend) : List PendingSend :=
+  pending.filter fun packet => !packet.resolution.isFailed
+
+/-- The reports still owed outside the single translated SEND-result slot. -/
+def reportsStillOwed (pending : List PendingSend) : List PendingSend :=
+  pending.filter fun packet => packet.resolution.isFailed
+
+/-- A notice accounts for every matching packet once. Earlier failures
+stay owed, and all the newly owed reports leave the pending-send view. -/
+theorem recordResolutionFailure_counts (token : U64) (pending : List PendingSend) :
+    let next := recordResolutionFailure token pending
+    (reportsStillOwed next).length =
+      (reportsStillOwed pending).length +
+        (pending.filter fun packet => packet.resolution.waitsOn token).length ∧
+    (sendsStillPending next).length +
+        (pending.filter fun packet => packet.resolution.waitsOn token).length =
+      (sendsStillPending pending).length := by
+  induction pending with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons packet rest ih =>
+    rcases packet with ⟨req, source, state⟩
+    cases state with
+    | ready | failed _ =>
+      simp [recordResolutionFailure, reportsStillOwed, sendsStillPending, SendResolution.recordFailure,
+        SendResolution.isFailed, SendResolution.waitsOn] at ih ⊢
+      omega
+    | waiting other =>
+      by_cases same : other = token <;>
+        simp [recordResolutionFailure, reportsStillOwed, sendsStillPending, SendResolution.recordFailure,
+          SendResolution.isFailed, SendResolution.waitsOn, same] at ih ⊢ <;> omega
 
 /-- A refill takes one pending packet whose recorded resolution failed.
 It queues the result without producing an IP send or an upcall. The
 host count accounts for the SEND result owed to the application. -/
 inductive QueueResolutionError :
     Run → List PendingSend → Run → List PendingSend → Prop where
-  | queue (run : Run) (packet : PendingSend) (before after : List PendingSend) (resolution : Nat)
+  | queue (run : Run) (packet : PendingSend) (before after : List PendingSend) (resolution : U64)
       (failure : packet.resolution = .failed resolution)
       (room : run.errors = [])
       (pending : run.sending = (before ++ packet :: after).map PendingSend.requestAndSource) :
