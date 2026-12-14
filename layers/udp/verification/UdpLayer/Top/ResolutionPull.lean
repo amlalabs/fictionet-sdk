@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Inv.CallRel
+import UdpLayer.Top.ResolutionFailed
 import UdpLayer.Step.Pull
 import UdpLayer.Lemmas.Sim.ResolutionHeads
 import RfcFormUdp.ResolutionReading
@@ -33,16 +34,6 @@ theorem pull_refill_kept {facts : Facts}
       (l ++ [.ordinary (.deliverError reason), .refill]) :=
     ⟨after, by simpa only [List.append_assoc, List.singleton_append] using afterRun⟩
   exact extend_kept kept advanced rfl rfl (.cons read .nil) .nil
-
-private theorem sim_sending_perm {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {c : Cfg} {s : Udp X M P R AD}
-    {q : Udp.Host.Run} {up : List Up'} {n : Usize} {sending : _}
-    (sim : Sim mem c s q up n) (perm : q.sending.Perm sending) :
-    Sim mem c s { q with sending } up n := by
-  refine { sim with rows := ?_ }
-  obtain ⟨g, present, absent, count⟩ := sim.rows
-  exact ⟨g, fun i sock inside read => row_congr (present i sock inside read) rfl rfl,
-    absent, count.trans perm⟩
 
 open Udp.Host in
 /-- When the row reading identifies the removed occurrence, the native
@@ -129,7 +120,60 @@ theorem pull_refill_history {X M P R AD : Type}
       pop, pre, post, occurrence] using Rfc.Runs.snoc (Rfc.Runs.snoc related.run delivery) refill
   · exact pull_refill_kept related.run related.kept delivery refill read
 
+open Udp.Host in
+/-- Deliver the old result, then run the native scan on the cleared slot.
+Both outcomes preserve the resolution-aware UDP call relation. -/
+theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged} {reason : Nr}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (pending : s.send_error = some reason) (now : U64) :
+    let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
+    ∃ next es after tagged',
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        mem).pull s now = ok (.Up report, next) ∧
+      ResolutionCallRel mem c facts n next
+        (l ++ ResolutionEvent.ordinary (.deliverError (ipSendRefusalOf reason)) :: es)
+        (h ++ [.up (.record report)]) after tagged' ∧
+      (es = [] ∨ es = [.refill]) := by
+  intro report
+  let cleared : Udp X M P R AD := { s with send_error := none }
+  let mid : RunWithResolution :=
+    { q with udp := { q.udp with host := { q.udp.host with sent := q.udp.host.sent - 1 }, errors := [] } }
+  let ev : ResolutionEvent Msg := .ordinary (.deliverError (ipSendRefusalOf reason))
+  let delivered := h ++ [.up (.record report)]
+  obtain ⟨delivery, sim, ipReport⟩ := deliver_pending_ip_refusal_sim mem related.sim pending
+  have stepped : ResolutionEvent.step facts q ev mid :=
+    ⟨related.agrees, related.agrees, trivial, delivery, rfl⟩
+  have run := Rfc.Runs.snoc related.run stepped
+  have read : udpResolutionReading.up (.record report)
+      (.result (.sendError (.passedUp (ipSendRefusalOf reason)))) := by
+    cases reason <;> rfl
+  have kept := extend_kept related.kept (es := [ev]) (xs := [.up (.record report)])
+    ⟨mid, run⟩ rfl rfl (.cons read .nil) .nil
+  have history : ResolutionCallRel mem c facts n cleared (l ++ [ev]) delivered mid tagged := by
+    refine ⟨run, kept, ?_, related.agrees, related.queueMap, related.heads, ?_, related.tailsReady,
+      related.tagPresent⟩
+    · change Sim mem c cleared mid.udp (ups (h ++ [.up (.record report)])) n
+      rw [ups_append]
+      exact sim
+    · intro i socket inside slot
+      change Row _ _ c mid.udp (ups (h ++ [.up (.record report)])) i socket
+        ((pendingAtRow i tagged).map PendingSend.requestAndSource)
+      rw [ups_append]
+      exact row_congr (related.fifo i socket inside slot) rfl (by
+        change handlePort (ups h ++ [.record report]) i = handlePort (ups h) i
+        rw [handlePort_append])
+  obtain ⟨next, scanned⟩ := queue_failed_resolution_returns mem rows history.sim
+  obtain ⟨es, after, tagged', result, events⟩ := history.refill rows rfl scanned
+  refine ⟨next, es, after, tagged', ?_, ?_, events⟩
+  · change Udp.queue_failed_v6 mem { s with send_error := none } = ok next at scanned
+    rw [pull_ip_refusal_effect mem s now pending ipReport, scanned, Std.bind_ok]
+  · simpa only [List.append_assoc, List.singleton_append, ev] using result
+
 #print axioms pull_refill_kept
 #print axioms pull_refill_history
+#print axioms ResolutionCallRel.pull_pending_ip_refusal
 
 end UdpLayerTop

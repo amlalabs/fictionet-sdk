@@ -156,38 +156,40 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
         no_route := fun _ => Or.inl rfl, chosen_source := rfl
         mms_s := fun _ _ => by simp only [sendFactsOf, hostViewOf]; cases req.destination.isV4 <;> rfl }
 
+/-- Move the head of one row's queue in front of the concatenated queues. -/
+theorem perm_flatMap_head {α : Type} (g : Nat → List α) (n k : Nat)
+    (x : α) (rest : List α) (inside : k < n) (head : g k = x :: rest) :
+    ((List.range n).flatMap g).Perm
+      (x :: (List.range n).flatMap fun i => if i = k then rest else g i) := by
+  induction n with
+  | zero => omega
+  | succ m ih =>
+    rw [List.range_succ, List.flatMap_append, List.flatMap_append, List.flatMap_singleton,
+      List.flatMap_singleton]
+    by_cases e : k = m
+    · subst e
+      have hpre : (List.range k).flatMap (fun i => if i = k then rest else g i) =
+          (List.range k).flatMap g := by
+        apply List.flatMap_congr
+        intro i hi
+        rw [List.mem_range] at hi
+        simp [show i ≠ k by omega]
+      rw [hpre, head]
+      simp only [↓reduceIte]
+      exact List.perm_middle
+    · have hlt : k < m := by omega
+      have hne : m ≠ k := fun h => e h.symm
+      simp only [hne, ↓reduceIte]
+      exact ((ih hlt).append_right (g m)).trans (by simp only [List.cons_append]; exact .refl _)
+
 /-- Removing the head of row `k`'s list from `(List.range n).flatMap g`
 matches removing that element from any permutation `L`. -/
 theorem perm_flatMap_tail {α : Type} (g : Nat → List α) (n k : Nat) (x : α) (rest L : List α)
     (hk : k < n) (hgk : g k = x :: rest) (hperm : ((List.range n).flatMap g).Perm L) :
     ∃ pre post, L = pre ++ x :: post ∧
       ((List.range n).flatMap (fun i => if i = k then rest else g i)).Perm (pre ++ post) := by
-  have hstep : ∀ m, k < m →
-      ((List.range m).flatMap g).Perm
-        (x :: (List.range m).flatMap (fun i => if i = k then rest else g i)) := by
-    intro m hm
-    induction m with
-    | zero => omega
-    | succ m ih =>
-      rw [List.range_succ, List.flatMap_append, List.flatMap_append, List.flatMap_singleton,
-        List.flatMap_singleton]
-      by_cases e : k = m
-      · subst e
-        have hpre : (List.range k).flatMap (fun i => if i = k then rest else g i) =
-            (List.range k).flatMap g := by
-          apply List.flatMap_congr
-          intro i hi
-          rw [List.mem_range] at hi
-          simp [show i ≠ k by omega]
-        rw [hpre, hgk]
-        simp only [↓reduceIte]
-        exact List.perm_middle
-      · have hlt : k < m := by omega
-        have hne : m ≠ k := fun h => e h.symm
-        simp only [hne, ↓reduceIte]
-        exact ((ih hlt).append_right (g m)).trans (by simp only [List.cons_append]; exact .refl _)
   have h1 : L.Perm (x :: (List.range n).flatMap (fun i => if i = k then rest else g i)) :=
-    hperm.symm.trans (hstep n hk)
+    hperm.symm.trans (perm_flatMap_head g n k x rest hk hgk)
   obtain ⟨pre, post, hL⟩ := List.append_of_mem (h1.mem_iff.2 List.mem_cons_self)
   refine ⟨pre, post, hL, ?_⟩
   have h2 : (x :: (List.range n).flatMap (fun i => if i = k then rest else g i)).Perm
@@ -246,11 +248,23 @@ structure TxPopOut (c : Cfg) (pay : Slice U8) (m : Meta) (q : Udp.Host.Run) (s' 
   /-- The state after stands for the reading without it. -/
   sim : Sim mem c s' { q' with sending := o.pre ++ o.post } ups n
 
+/-- The FIFO witness of the ordinary UDP simulation. An annotated call
+history can supply this witness explicitly before a queue pop. -/
+abbrev RowsWithSends (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run)
+    (ups : List Up') (n : Usize) (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)) : Prop :=
+  (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+    Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q ups i sock (g i.val)) ∧
+  (∀ i, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none →
+    g i.val = [] ∧ handlePort ups i = nullPort) ∧
+  ((List.range n.val).flatMap g).Perm q.sending
+
 /-- Popping the oldest send from socket `at'` preserves `Sim` and removes its
 `(req, rep)` entry from `q.sending`. -/
-theorem sim_tx_pop
+theorem sim_tx_pop_from_rows
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n)
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (rowView : RowsWithSends mem c s q ups n g)
     {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8} {q' : Queue M P}
     (hatn : at'.val < n.val) (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock))
@@ -262,10 +276,16 @@ theorem sim_tx_pop
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
     (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
     (wait_v6' : WaitV6 := .None) :
-    ∃ o : TxPop, TxPopOut mem c pay m q
-      ({ s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
-      { q with host := { q.host with sent := sent' }, errors := errs' } ups n o := by
-  obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+    ∃ (o : TxPop) (remaining : List (Udp.Host.SendRequest × Option Udp.Host.Address)),
+      let next : Udp X M P R AD :=
+        { s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' })
+                 turn := turn', chosen := chosen', send_error := se', send_error_at := sea' }
+      let updated : Udp.Host.Run := { q with host := { q.host with sent := sent' }, errors := errs' }
+      g at'.val = (o.req, o.rep) :: remaining ∧
+      TxPopOut mem c pay m q next updated ups n o ∧
+      RowsWithSends mem c next { updated with sending := o.pre ++ o.post } ups n
+        (fun i => if i = at'.val then remaining else g i) := by
+  obtain ⟨hg, hgn, hperm⟩ := rowView
   have hr0 := hg at' sock hatn hrow
   obtain ⟨es0, met0, pay0, htq0⟩ := hr0.tx
   have hv0 := htq0.view
@@ -284,9 +304,32 @@ theorem sim_tx_pop
     have hwrit := hRows.law.write s.rows at' sock back hrm sock1
     have hcnt := hwrit.count
     have hrow' := hwrit.rows
-    refine ⟨{ req := req, rep := rep, pre := pre, post := post },
-      { send := hsend, split := hsplit, sim :=
-      ?_ }⟩
+    let next : Udp X M P R AD :=
+      { s with rows := back (some sock1), turn := turn', chosen := chosen', send_error := se'
+               send_error_at := sea' }
+    let updated : Udp.Host.Run :=
+      { q with host := { q.host with sent := sent' }, errors := errs', sending := pre ++ post }
+    have nextRows : RowsWithSends mem c next updated ups n (fun i => if i = at'.val then grest else g i) := by
+      refine ⟨fun i si hi hsi => ?_,
+        fun i hi hsi => ?_, hperm'⟩
+      · rw [hrow'] at hsi
+        by_cases e : i = at'
+        · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
+          simp only [↓reduceIte]
+          exact { handle := hr0.handle, rx := RxQueue.socket hr0.rx rfl rfl rfl rfl, tx := ⟨rest, met0, pay0, { view := hv', cap := hcap0, sends := hrest }⟩ }
+        · have hev : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
+          rw [ite_eq_right e] at hsi
+          simp only [hev, ↓reduceIte]
+          exact row_congr (hg i si hi hsi) rfl rfl
+      · rw [hrow'] at hsi
+        by_cases e : i = at'
+        · rw [ite_eq_left e] at hsi; simp at hsi
+        · have hev : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
+          rw [ite_eq_right e] at hsi
+          simp only [hev, ↓reduceIte]
+          exact hgn i hi hsi
+    refine ⟨{ req := req, rep := rep, pre := pre, post := post }, grest, rfl,
+      ⟨hsend, hsplit, ?_⟩, nextRows⟩
     refine sim_frame hs [.rows, .turn, .chosen, .sendError, .sendErrorAt] [.sent, .sending, .errors] (by sim_same) (by sim_kept) ?_
     sim_rest
     case config => exact { hs.config with send_error := hsea' }
@@ -309,7 +352,6 @@ theorem sim_tx_pop
         have hi := hb_i.lt
         have hsi := hb_i.row
         have hpi := hb_i.bound
-        dsimp only at hsi
         rw [hrow'] at hsi
         by_cases e : i = at'
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
@@ -332,27 +374,32 @@ theorem sim_tx_pop
     case errs => exact herrs'
     case sentBound => exact hbound'
     case rows =>
-      refine ⟨fun i => if i = at'.val then grest else g i, fun i si hi hsi => ?_,
-        fun i hi hsi => ?_, hperm'⟩
-      · dsimp only at hsi
-        rw [hrow'] at hsi
-        by_cases e : i = at'
-        · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-          simp only [↓reduceIte]
-          exact { handle := hr0.handle, rx := RxQueue.socket hr0.rx rfl rfl rfl rfl, tx := ⟨rest, met0, pay0, { view := hv', cap := hcap0, sends := hrest }⟩ }
-        · have hev : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
-          rw [ite_eq_right e] at hsi
-          simp only [hev, ↓reduceIte]
-          exact row_congr (hg i si hi hsi) rfl rfl
-      · dsimp only at hsi
-        rw [hrow'] at hsi
-        by_cases e : i = at'
-        · rw [ite_eq_left e] at hsi; simp at hsi
-        · have hev : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
-          rw [ite_eq_right e] at hsi
-          simp only [hev, ↓reduceIte]
-          exact hgn i hi hsi
+      exact ⟨fun i => if i = at'.val then grest else g i, nextRows⟩
     case boot => exact boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl
+
+/-- Popping the oldest send from socket `at'` preserves `Sim` and removes its
+`(req, rep)` entry from `q.sending`. -/
+theorem sim_tx_pop
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n)
+    {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
+    {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8} {q' : Queue M P}
+    (hatn : at'.val < n.val) (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock))
+    (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at' = ok (some sock, back))
+    (hv : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx (m :: rest) met pay)
+    (hv' : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q' rest met pay)
+    (turn' chosen' : Usize) (se' : Option Nr) (sea' : Usize)
+    (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
+    (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
+    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
+    (wait_v6' : WaitV6 := .None) :
+    ∃ o : TxPop, TxPopOut mem c pay m q
+      ({ s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
+      { q with host := { q.host with sent := sent' }, errors := errs' } ups n o := by
+  obtain ⟨g, rowView⟩ := hs.rows
+  obtain ⟨popped, _, _, read, _⟩ := sim_tx_pop_from_rows mem hRows hs (g := g) rowView
+    hatn hrow hrm hv hv' turn' chosen' se' sea' sent' errs' herrs' hbound' hsea' wait_v6'
+  exact ⟨popped, read⟩
 
 /-- A chain of factual `rfc/udp` steps from `q` to `q'`. -/
 inductive RunSteps (facts : Udp.Host.Facts) :

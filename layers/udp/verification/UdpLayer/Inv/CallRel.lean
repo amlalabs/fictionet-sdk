@@ -1,5 +1,6 @@
 import UdpLayer.Inv.Sim
 import UdpLayer.Lemmas.Sim.ResolutionHeads
+import UdpLayer.Lemmas.Sim.Prepare
 import RfcFormUdp.ResolutionReading
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim
@@ -106,6 +107,86 @@ theorem ResolutionCallRel.initial {c n s} {facts : Facts} (coherent : facts.Cohe
   · simp [pendingAtRow]
   · simp
 
+open Udp.Host in
+private def sendsAtIndex (tagged : List (Usize × PendingSend)) (i : Nat) :=
+  tagged.filterMap fun entry => if entry.1.val = i then some entry.2.requestAndSource else none
+
+open Udp.Host in
+private theorem sendsAtIndex_val (tagged : List (Usize × PendingSend)) (i : Usize) :
+    sendsAtIndex tagged i.val = (pendingAtRow i tagged).map PendingSend.requestAndSource := by
+  induction tagged with
+  | nil => rfl
+  | cons packet rest ih =>
+    by_cases selected : packet.1 = i
+    · simp only [sendsAtIndex, pendingAtRow, List.filterMap_cons, selected, ↓reduceIte, List.map_cons]
+      exact congrArg (List.cons packet.2.requestAndSource) ih
+    · have distinct : packet.1.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
+      simpa only [sendsAtIndex, pendingAtRow, List.filterMap_cons, selected, distinct, ↓reduceIte] using ih
+
+open Udp.Host in
+private theorem sendsAtIndex_perm (n : Nat) (tagged : List (Usize × PendingSend))
+    (inside : ∀ e ∈ tagged, e.1.val < n) :
+    ((List.range n).flatMap (sendsAtIndex tagged)).Perm
+      (tagged.map fun entry => entry.2.requestAndSource) := by
+  induction tagged with
+  | nil => simp [sendsAtIndex]
+  | cons entry rest ih =>
+    have row : entry.1.val < n := inside entry List.mem_cons_self
+    have first : sendsAtIndex (entry :: rest) entry.1.val =
+        entry.2.requestAndSource :: sendsAtIndex rest entry.1.val := by
+      simp [sendsAtIndex]
+    refine (perm_flatMap_head (sendsAtIndex (entry :: rest)) n entry.1.val _
+      (sendsAtIndex rest entry.1.val) row first).trans ?_
+    apply List.Perm.cons
+    have buckets : (fun i => if i = entry.1.val then sendsAtIndex rest entry.1.val
+        else sendsAtIndex (entry :: rest) i) = sendsAtIndex rest := by
+      funext i
+      by_cases same : i = entry.1.val
+      · simp [same]
+      · simp [same, Ne.symm same, sendsAtIndex]
+    rw [buckets]
+    exact ih (fun entry member => inside entry (List.mem_cons_of_mem _ member))
+
+/-- The native simulation can select its per-row send lists from the
+tagged RFC trace. A native pop can use this witness to select the same
+request even when other rows carry equivalent queue entries. -/
+theorem ResolutionCallRel.row_witness {c facts n s l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged) :
+    ∃ g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address),
+      (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.requestAndSource) ∧
+      RowsWithSends mem c s q.udp (ups h) n g := by
+  refine ⟨sendsAtIndex tagged, sendsAtIndex_val tagged, ?_, ?_, ?_⟩
+  · intro i sock inside read
+    rw [sendsAtIndex_val]
+    exact related.fifo i sock inside read
+  · intro i inside empty
+    obtain ⟨_, _, absent, _⟩ := related.sim.rows
+    refine ⟨?_, (absent i inside empty).2⟩
+    apply List.filterMap_eq_nil_iff.mpr
+    intro entry member
+    by_cases same : entry.1.val = i.val
+    · have row := UScalar.eq_of_val_eq same
+      obtain ⟨_, sock, read⟩ := related.tagPresent entry member
+      rw [row, empty] at read
+      cases Library.ok_inj read
+    · simp only [same, ↓reduceIte]
+  · have perm := sendsAtIndex_perm n.val tagged (fun entry member => (related.tagPresent entry member).1)
+    have agrees : q.pending.map Udp.Host.PendingSend.requestAndSource = q.udp.sending :=
+      related.agrees
+    rw [← agrees, ← related.queueMap, List.map_map]
+    exact perm
+
+theorem sim_sending_perm {X M P R AD : Type}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {up : List Up'} {n : Usize} {sending : _}
+    (sim : Sim mem c s q up n) (perm : q.sending.Perm sending) :
+    Sim mem c s { q with sending } up n := by
+  refine { sim with rows := ?_ }
+  obtain ⟨g, present, absent, count⟩ := sim.rows
+  exact ⟨g, fun i sock inside read => row_congr (present i sock inside read) rfl rfl,
+    absent, count.trans perm⟩
+
 #print axioms CallRel.clear_report
 #print axioms ResolutionCallRel.initial
+#print axioms ResolutionCallRel.row_witness
 end UdpLayerTop

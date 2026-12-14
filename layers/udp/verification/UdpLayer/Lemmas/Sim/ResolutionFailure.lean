@@ -265,31 +265,19 @@ theorem failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
   rw [effect]
   exact queue_failed_resolution_returns mem rows (mark_failed_rows_sim mem rows.law sim count read)
 
-/-- A pending IP report is returned before any refill. A refill is reflected in
-the updated send queue, and the pull reduces the pending-send and report rank. -/
-theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (now : U64)
+/-- Delivering the occupied report slot advances the RFC report counter and
+keeps the socket queues. This is the state from which a refill runs. -/
+theorem deliver_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     {reason : Nr}
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
     (pending : s.send_error = some reason) :
     let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
     let cleared : Udp.Host.Run :=
       { q with host := { q.host with sent := q.host.sent - 1 }, errors := [] }
     Udp.Host.RunStep (Message := Msg) q (.deliverError (ipSendRefusalOf reason)) cleared ∧
-    ∃ s' next,
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-        mem).pull s now = ok (.Up report, s') ∧
-      Sim mem c s' next (ups ++ [.record report]) n ∧
-      (next = cleared ∨ ∃ popped : TxPop,
-        cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
-        (∃ i sock, s'.send_error_at = i ∧ i.val < n.val ∧
-          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
-          sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize) ∧
-        next = { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
-                              sending := popped.pre ++ popped.post
-                              errors := [.addressUnreachable6] }) ∧
-      2 * next.sending.length + next.errors.length < 2 * q.sending.length + q.errors.length := by
+    Sim mem c { s with send_error := none } cleared (ups ++ [.record report]) n ∧
+    s.send_error_at ≠ UNFIT := by
   intro report cleared
   have errors : q.errors = [ipSendRefusalOf reason] := by rw [sim.errs, pending]
   have sent : 0 < q.host.sent := by
@@ -321,6 +309,36 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
       intro i outside
       rw [handlePort_append]
       exact sim.far i outside
+  exact ⟨delivered, after, ipReport⟩
+
+/-- A pending IP report is returned before any refill. A refill is reflected in
+the updated send queue, and the pull reduces the pending-send and report rank. -/
+theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (now : U64)
+    {reason : Nr}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n)
+    (pending : s.send_error = some reason) :
+    let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
+    let cleared : Udp.Host.Run :=
+      { q with host := { q.host with sent := q.host.sent - 1 }, errors := [] }
+    Udp.Host.RunStep (Message := Msg) q (.deliverError (ipSendRefusalOf reason)) cleared ∧
+    ∃ s' next,
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        mem).pull s now = ok (.Up report, s') ∧
+      Sim mem c s' next (ups ++ [.record report]) n ∧
+      (next = cleared ∨ ∃ popped : TxPop,
+        cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+        (∃ i sock, s'.send_error_at = i ∧ i.val < n.val ∧
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
+          sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize) ∧
+        next = { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
+                              sending := popped.pre ++ popped.post
+                              errors := [.addressUnreachable6] }) ∧
+      2 * next.sending.length + next.errors.length < 2 * q.sending.length + q.errors.length := by
+  intro report cleared
+  obtain ⟨delivered, after, ipReport⟩ := deliver_pending_ip_refusal_sim mem sim pending
+  have errors : q.errors = [ipSendRefusalOf reason] := by rw [sim.errs, pending]
   obtain ⟨s', refill⟩ := queue_failed_resolution_returns mem rows after
   have run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
       mem).pull s now = ok (.Up report, s') := by
