@@ -189,9 +189,16 @@ fn initramfs(config: &VmConfig, release: &str) -> io::Result<Vec<u8>> {
 fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
     let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
-    // KVM when the host has it; otherwise QEMU's software emulation (TCG),
-    // for build servers without hardware virtualization.
-    let (machine, cpu) = if Path::new("/dev/kvm").exists() {
+    // KVM when this user can open /dev/kvm; otherwise QEMU's software
+    // emulation (TCG), for build servers without hardware virtualization or
+    // where /dev/kvm is there but closed to this user (QEMU then fails with
+    // "Permission denied" instead of falling back).
+    let kvm = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/kvm")
+        .is_ok();
+    let (machine, cpu) = if kvm {
         ("q35,accel=kvm", "host")
     } else {
         ("q35,accel=tcg", "max")
