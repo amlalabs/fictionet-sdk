@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.Nd.Core.Apply6.Step12
+import LinkLayer.Lemmas.Nd.Core.Apply6.NoneBranch
 
 /-! # Neighbor Discovery `apply6` fresh-entry insertion branch -/
 

@@ -416,12 +416,9 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           rw [hc_val]
           have h1 := activeCount_set s1.nd.cache.val pl.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hpl8_nat)
           rw [hnb_el] at h1
-          have hno : (nd.NO_NEIGHBOUR6.address != 0#u128 && !nd.NO_NEIGHBOUR6.failed && match nd.NO_NEIGHBOUR6.entry.reach with
-              | .Incomplete | .Delay | .Probe => true | _ => false) = false := by simp [nd.NO_NEIGHBOUR6]
-          have hnb_inact : (nb_p.address != 0#u128 && !nb_p.failed && match nb_p.entry.reach with
-              | .Incomplete | .Delay | .Probe => true | _ => false) = false := by simp [hrc_st]
-          simp only [hno, hnb_inact, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h1
-          exact h1
+          simp only [nd.NO_NEIGHBOUR6, hrc_st, bne_self_eq_false, Bool.false_and, Bool.and_false,
+            Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h1
+          simpa [nd.NO_NEIGHBOUR6] using h1
         have hcol_cache_eq : ∀ a, q_col.nd.cache a =
             (c_arr.val.find? (fun x => x.address != 0#u128 && decide (ip6Of x.address = a))).bind (fun x => if x.failed then none else some (readEntry x.entry)) := by
           intro a; rw [hc_val]
