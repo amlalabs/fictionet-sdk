@@ -273,7 +273,7 @@ theorem arrive_listen_reset_full_of_guard_with
         · have noSyn : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu =
               ok false := by
             unfold Tcp.syn_would_owe_reset
-            simp only [TcpLayerArrive.has_syn, synBit, Bool.not_false, Bool.false_or, bind_ok,
+            simp only [TcpLayerArrive.has_syn, synBit, bind_ok,
               Bool.false_eq_true, ↓reduceIte]
           rw [noSyn] at guard
           cases ok_inj guard
