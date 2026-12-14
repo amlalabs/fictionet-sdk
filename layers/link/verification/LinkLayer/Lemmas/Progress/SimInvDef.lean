@@ -697,7 +697,8 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hs : s ∈ q.nd.owedNa)
     (hunspec : isUnspecified s.ip.src = false)
     (hc_none : q.nd.cache s.ip.src = none)
-    (hcool : ¬ q.nd.CoolingDown s.ip.src cur_t) :
+    (hcool : ¬ q.nd.CoolingDown s.ip.src cur_t)
+    (room : q.nd.resolutionSerial < 2 ^ 64 - 1) :
     ∃ q', SimStepResolvePost c dom rdom q cur_t s q' := by
   obtain ⟨-, -, hloop, hmcast, hdom_f, -, -, -⟩ := si.owedNa_inv s hs
   have ha_dom : s.ip.src ∈ dom := hdom_f hunspec
@@ -706,7 +707,7 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let q' : _root_.Link.Calls.State :=
     { q.at cur_t with nd := { (q.nd.setEntry cur_t a r.1 false).act a r.2 with missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.resolve cur_t a) q' :=
-    LinkStep.resolve_iff.mpr ⟨false, { clock_le := si.clock_le, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, uncached := hc_none, not_cooling := hcool, specified := hunspec, not_loopback := hloop, not_multicast := hmcast, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], next := rfl }⟩
+    LinkStep.resolve_iff.mpr ⟨false, { clock_le := si.clock_le, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, uncached := hc_none, not_cooling := hcool, resolution_room := room, specified := hunspec, not_loopback := hloop, not_multicast := hmcast, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], next := rfl }⟩
   have hnot_in_ns : ∀ act, (a, act) ∉ q.nd.owedNs := by
     intro act hmem
     obtain ⟨-, -, hcas⟩ := si.owedNs_inv a act hmem

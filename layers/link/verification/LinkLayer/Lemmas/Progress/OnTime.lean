@@ -402,7 +402,7 @@ theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
   obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
   obtain ⟨ext2, q_fin, sim_finish_post⟩ :=
-    sim_finish (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) (simRank dom { q with arp := { q.arp with owed := [] } } +
+    sim_finish inv.answerOnlyKnownNs_eq (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) (simRank dom { q with arp := { q.arp with owed := [] } } +
       simRouters rdom { q with arp := { q.arp with owed := [] } })
       { q with arp := { q.arp with owed := [] } } t (le_refl _) si
   have hown2 := sim_finish_post.own

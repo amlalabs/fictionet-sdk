@@ -316,7 +316,7 @@ theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
     · rfl
   have hch_f : decide ((q.nd.cache (ip6Of address)).map (·.reach) ≠ (some en).map (·.reach)) = false :=
     decide_eq_false hch
-  simp only [hch_f, Bool.or_false, Bool.false_eq_true, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
+  simp only [hch_f, Bool.or_false, Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
 
 /-- The state with its Destination Cache replaced. -/
 abbrev withDest (q : _root_.Link.Calls.State) (d : _root_.Link.Nd.Host.DestinationCache) :
