@@ -1,0 +1,108 @@
+import TcpLayer.Top.CallForm.TopRel
+import TcpLayer.Top.CallForm.PrepareClosed
+import TcpLayer.Effect.Tcp.ResolutionFailure
+
+/-! With all rows closed, an offered TCP reply is an owed reset. The
+resolution callback before deferral leaves the reset and its state alone. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls
+
+set_option autoImplicit false
+
+namespace TcpLayerTop
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+
+theorem prepared_reset_of_closed
+    (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    {s offered : Tcp M Bf Rn Rw Ow} {n : Usize} {cap : Nat} {queue : List TcpProtoSpec.HostCalls.QueuedReply}
+    {now : U64} {hd : fictionet_core.layer.Header Rd}
+    (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
+    (onlyOwed : s.deferred_mask = 0#u8 ∨ (s.deferred_mask = DEFERRED_OWED ∧ 0 < s.owed_len.val))
+    (queued : QueueMatch lw cap s queue)
+    (prepared : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      mem s now = ok (some hd, offered)) : offered.prepared = .Reset := by
+  cases queue with
+  | nil =>
+    have empty : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by simpa using queued.q_len)
+    have free : s.deferred_mask = 0#u8 := onlyOwed.resolve_right (fun ⟨_, positive⟩ => by
+      rw [empty] at positive
+      exact (Nat.lt_irrefl 0 positive))
+    obtain ⟨table, loop, _⟩ := choose_len_loop1_closed_or_empty rows n (TcpLayerStepClock.clockAt now) s closed
+    have noSend : Tcp.choose_len mem s now = ok (none, { s with rows := table, prepared := .Nothing }) := by
+      rw [TcpEffect.Tcp.choose_len_eq, TcpLayerStepClock.clock_at_eq, bind_ok]
+      have test : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false := by
+        rw [empty, free]
+        decide
+      simp only [test, Bool.false_eq_true, ↓reduceIte, closed.1, bind_ok]
+      exact loop
+    rw [TcpEffect.Tcp.layer_prepare_eq, noSend, bind_ok, uncurry_apply_pair] at prepared
+    cases (Library.ok_pair_inj prepared).1
+  | cons head tail =>
+    have positive : s.owed_len > 0#usize := by have length := queued.q_len; simp at length; scalar_tac
+    have start : s.owed_start.val < (lw.view s.owed).length := by
+      rw [queued.cap_eq]
+      exact queued.start_lt
+    obtain ⟨reply, read, _⟩ := TcpLayerScoreboard.ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start start)
+    let instant := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
+    by_cases held : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = instant ∧ instant.val < seq.FAR.val - 1
+    · obtain ⟨table, noSend, _⟩ := prepare_closed_held rows s n now closed positive held.1 held.2.1 held.2.2
+      rw [noSend] at prepared
+      cases (Library.ok_pair_inj prepared).1
+    have reset := queued.head_syn_mss (by scalar_tac) read
+    obtain ⟨table, mask, deadline, chosen, _, _⟩ :=
+      choose_len_closed_owed rows lw s n now reply closed positive read (onlyOwed.imp id And.left)
+        (fun mask clock => Nat.le_of_not_gt (fun before => held ⟨mask, clock, before⟩)) reset
+    rw [TcpEffect.Tcp.layer_prepare_eq, chosen, bind_ok, uncurry_apply_pair] at prepared
+    dsimp only at prepared
+    obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
+    obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
+    obtain ⟨_, _, returned⟩ := Library.bind_ok_inv prepared
+    rw [← (Library.ok_pair_inj returned).2]
+
+/-- An offered reset can be marked and deferred with its exact native
+state and with the waiting event recorded in the joined history. -/
+theorem closed_waiting
+    (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
+    {n : Usize} {cap : Nat} {initial : Tcp M Bf Rn Rw Ow}
+    {r : Rfc (TcpProtoSpec.HostCalls.CallsEv Msg) (TcpProtoSpec.HostCalls.CallsBelow Msg)
+      TcpProtoSpec.HostForm.Up TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down}
+    {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
+      TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
+      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
+    (readWaiting : ∀ token, rd.waiting token = none)
+    {start offered deferred : Tcp M Bf Rn Rw Ow} {now : U64} {hd : fictionet_core.layer.Header Rd}
+    {h₀ h} (token : U64)
+    (initialRel : ∃ l, topRel mem lw cap n initial r rd start l h₀)
+    (prepared : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      mem start now = ok (some hd, offered))
+    (defer : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem offered now =
+      ok deferred)
+    (deferredRel : ∃ l, topRel mem lw cap n initial r rd deferred l (h ++ [.deferred (callTime now)])) :
+    ∃ marked next,
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token =
+        ok marked ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem marked now =
+        ok next ∧
+      ∃ l, topRel mem lw cap n initial r rd next l (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+  obtain ⟨_, _, closed, _, onlyOwed, queued, _⟩ := initialRel
+  have reset := prepared_reset_of_closed rows lw closed onlyOwed queued prepared
+  obtain ⟨log, q, closed', reports, mask, queue, owed, pending, ordered, noConn, clock, kept⟩ := deferredRel
+  refine ⟨offered, deferred, ?_, defer, log, q, closed', reports, mask, queue, owed, pending, ordered,
+    noConn, clock, kept.allowed, ?_, ?_, ?_, ?_⟩
+  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    rw [reset]
+  · simpa [tookBelow_append, tookBelow, readWaiting] using kept.below
+  · simpa [tookAbove_append, tookAbove] using kept.above
+  · simpa using kept.up
+  · simpa using kept.down
+
+#print axioms prepared_reset_of_closed
+#print axioms closed_waiting
+
+end TcpLayerTop
