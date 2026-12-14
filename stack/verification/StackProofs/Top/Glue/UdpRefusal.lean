@@ -129,7 +129,7 @@ theorem prepare_udp_eth_link_refused_eq
         (ipMem R MB) s.ip why header.len = ok reported := by
     rw [← refusal]
     cases why with
-    | Arguments | NoRoute | LocalNetwork => rfl
+    | Arguments | NoRoute | LocalNetwork | AddressUnreachable6 => rfl
     | TooLarge limit =>
       obtain ⟨len32, lenCall, lenValue⟩ := IpLayerDatagramLength.length_val header.len
       have lenCast : len32 = UScalar.cast .U32 header.len := by
