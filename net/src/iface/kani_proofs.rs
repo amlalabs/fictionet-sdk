@@ -113,6 +113,8 @@ fn check_set_invariants(set: &SocketSet<'_>) {
 /// Any value of the ISN function `F()` (core's `isn_hash`, RFC 6528):
 /// the socket-set laws must hold whatever the keyed hash gives, so the
 /// harnesses below take a symbolic value in place of SipHash.
+// Reached only through `kani::stub`, which rustc does not count as a use.
+#[allow(dead_code)]
 fn any_isn_hash(
     _key: &[u8; 32],
     _local: &fictionet_core::Address,
@@ -124,6 +126,8 @@ fn any_isn_hash(
 }
 
 /// Any value of the timestamp offset hash (core's `ts_offset_hash`).
+// Reached only through `kani::stub`, which rustc does not count as a use.
+#[allow(dead_code)]
 fn any_ts_offset_hash(
     _key: &[u8; 32],
     _local: &fictionet_core::Address,
@@ -135,6 +139,8 @@ fn any_ts_offset_hash(
 }
 
 /// Any value of the ephemeral port hash (core's `port_hash`, RFC 6056).
+// Reached only through `kani::stub`, which rustc does not count as a use.
+#[allow(dead_code)]
 fn any_port_hash(
     _key: &[u8; 32],
     _local: &fictionet_core::Address,
@@ -173,7 +179,7 @@ fn small_tcp_socket<'a>(rx: &'a mut [u8], tx: &'a mut [u8]) -> tcp::Socket<'a> {
 fn verify_socket_set_order(first_udp: bool) {
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let mut set = SocketSet::new(&mut storage[..]);
-    set.tcp.key([0; 32]);
+    set.tcp.key([0; 32], None);
 
     let mut rx0 = [0u8; 4];
     let mut tx0 = [0u8; 4];
@@ -287,7 +293,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
         SocketStorage::EMPTY,
     ];
     let mut set = SocketSet::new(&mut storage[..]);
-    set.tcp.key([0; 32]);
+    set.tcp.key([0; 32], None);
 
     let mut rx0 = [0u8; 4];
     let mut tx0 = [0u8; 4];
@@ -324,7 +330,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
     // Simulate a pending UDP send_error referencing `rel0` and a non-zero turn.
     let pending_err: bool = kani::any();
     if pending_err {
-        set.udp.send_error = Some(SendRefusal::TooLarge);
+        set.udp.send_error = Some(SendRefusal::TooLarge(kani::any()));
         set.udp.send_error_at = rel0;
     }
 
@@ -354,7 +360,7 @@ fn kani_clock_conversions_and_config_gen_no_panic() {
     let raw_micros: i64 = kani::any();
     let ts = Instant::from_micros_const(raw_micros);
     let ms = instant_to_ms(ts);
-    let back = crate::time::Instant::from_micros_const(fictionet_stack::facade::ms_to_micros(ms));
+    let back = Instant::from_micros_const(fictionet_stack::facade::ms_to_micros(ms));
     if raw_micros < 0 {
         assert!(ms == 0);
         assert!(back.total_micros() == 0);
@@ -364,8 +370,7 @@ fn kani_clock_conversions_and_config_gen_no_panic() {
     }
 
     let any_ms: u64 = kani::any();
-    let sat =
-        crate::time::Instant::from_micros_const(fictionet_stack::facade::ms_to_micros(any_ms));
+    let sat = Instant::from_micros_const(fictionet_stack::facade::ms_to_micros(any_ms));
     assert!(sat.total_micros() >= 0);
 
     let v4: u32 = kani::any();
