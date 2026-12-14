@@ -50,11 +50,11 @@ theorem apply6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
   | kept settle rest =>
     have routerStep := routersKeepArp settle.routers
     cases rest with
-    | absent _ | full _ _ _ => exact routerStep
+    | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact routerStep
     | forget _ _ _ note _ _ =>
       have resetKeepsArp := note_ns_evicted_arp_unchanged note
       exact routerStep.trans resetKeepsArp
-    | evictRefused _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_arp_unchanged giveUp)
+    | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_arp_unchanged giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := finish_apply6_arp_unchanged place.finish
       rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
