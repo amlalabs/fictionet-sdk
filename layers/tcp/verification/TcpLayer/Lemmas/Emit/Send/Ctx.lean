@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PreparedRowPlan
 
 /-! # Row emit: the facts in hand when the segment goes out
 
@@ -108,8 +109,7 @@ structure EmitSendCtx
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
   hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h
-  hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-    (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
+  hprep : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row
   hsel : s'.prepared = .Row at_
   hreads : RowReads deviceMtu row inc
   hrecRow : RowRecovery row inc
@@ -151,8 +151,7 @@ theorem hft : HasFourTuple row.state := C.ready.live
 theorem hplan : PlanFlagFacts row s'.built.plan ∧
     HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row s'.built.plan := by
-  obtain ⟨s0, now0, hp0⟩ := C.hprep
-  exact prepare_row_plan_facts laws now0 hd at_ row hp0 C.hsel C.hslot
+  exact ⟨C.hprep.flags, C.hprep.held⟩
 
 theorem hff : PlanFlagFacts row s'.built.plan := C.hplan.1
 

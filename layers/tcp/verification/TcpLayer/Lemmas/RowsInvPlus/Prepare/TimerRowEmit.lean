@@ -145,7 +145,8 @@ theorem timer_row_emit_plus
       rel' hslot hpair_eq hout'_len hwr
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot'' hcnt_eq hother_eq hs''_clk
     hs''_ro hs''_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore hcs_nm hrm0
-    hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩ ⟨_, _, prep⟩ selected
+    hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩
+    (TcpLayerTopTimersRowEmitResidual.PreparedRowPlan.of_prepare now hd at_ row hRows prep selected hslot) selected
     (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
