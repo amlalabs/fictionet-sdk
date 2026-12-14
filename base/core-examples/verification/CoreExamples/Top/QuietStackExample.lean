@@ -3,6 +3,7 @@ module
 public import FictionetCoreExamples
 public import CoreExamples.Top.DiscardExample
 public import StackForm
+public import LayerJoin.JoinResolutionParts
 
 @[expose] public section
 
@@ -354,6 +355,21 @@ theorem new_parts {port : U16} {s₀ : QuietState}
     · contradiction
     · rfl
 
+/-- An upper layer keeps the trait default `failed_v6`, which does nothing;
+its relation within the calls at `T` holds with the failure it took recorded. -/
+theorem top_failed {g : List (Crossed quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit)}
+    {T : U64} {a : quiet_stack.Top}
+    {h : List (Crossed quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit)} (now t : U64)
+    (i : Within (Related quiet_stack.Top.taken) topRfc g T a h) :
+    ∃ a', topOf.LayerInst.failed_v6 a now t = ok a' ∧
+      Within (Related quiet_stack.Top.taken) topRfc g T a' (h ++ [.failed t.val]) := by
+  obtain ⟨l, ⟨rfl, al, cnt⟩, st⟩ := i
+  refine ⟨a, rfl, l ++ [.failed t.val], ⟨rfl, allowed_append al ?_, ?_⟩,
+    st.grow (at_all _ _) (onTime _ _ _ _)⟩
+  · intro i x hi
+    cases i <;> simp at hi
+  · simpa [belows_append] using cnt
+
 theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
     (start : quiet_stack.new DiscardExample.ports port = ok (some s₀))
     (backUp : layer.NoUnit → layer.NoUnit → Prop) :
@@ -366,7 +382,7 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
         (fun _ _ => True) backUp (fun _ _ => True) Rel := by
   obtain ⟨d, m, t₁, t₂⟩ := new_parts start
   refine stack_meets_rfc (valid₁ := fun _ => False) (valid₂ := fun _ => False)
-    ?_ ?_ ?_ ?_ (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
+    ?_ ?_ ?_ ?_ ?_ ?_ (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
     (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h) (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h) (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h)
     (fun x => ⟨x.protocol, rfl⟩) (by simp) (fun _ _ => rfl) (fun _ _ => rfl)
     (DiscardExample.rel_start d)
@@ -377,27 +393,22 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
       cases s
       simp [layer.Pair.Insts.Fictionet_coreLayerLearns.learned,
         quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
-    · intro l
-      rfl
   · intro g T
     apply JoinLessons.of_stutter
     · intro s
       cases s
       simp [layer.Chain.Insts.Fictionet_coreLayerLearns.learned,
         quiet_stack.Middle.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
-    · intro l
-      rfl
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
-      (fun _ _ => rfl)
-      (fun p _ => by
-        rcases p with ⟨first, firstNumber, second, secondNumber, turn, holder⟩
-        cases turn <;> simp [
-          layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
-          layer.Layer.waiting_for_v6.default, bind_ok])
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
-      (fun _ _ => rfl) (fun _ _ => rfl)
+  · intro g T
+    exact JoinResolution.pairUpper (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
+      (fun _ _ => rfl) (fun now t _ i => top_failed now t i) (fun now t _ i => top_failed now t i)
+  · intro g T
+    exact JoinResolution.chainUpper (fun {l _} i => ⟨none, l, rfl, by simpa using i⟩)
+      (fun {l _} _ i => ⟨none, l, rfl, by simpa using i⟩)
 
 /-- The translated stack meets the stack form from every state accepted by its constructor. -/
 theorem quiet_stack_meets_rfc (port : U16) (s₀ : QuietState)

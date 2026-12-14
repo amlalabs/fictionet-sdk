@@ -1,6 +1,7 @@
 module
 
 public import StackForm.Defs
+public import LayerJoin.ResolutionLift
 
 @[expose] public section
 
@@ -199,6 +200,14 @@ theorem stack_meets_rfc_below
           (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
+    (rsi : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+        (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)) (fun now => now = T))
+    (rso : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁)
+          (fun s h => Unlessoned ci ai (Within Rel₂ r₂ (middles g) T) s h ∧ FromBelow P h)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))) (fun now => now = T))
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     {ev₃ ev₄ : Option (Ab' → Prop)}
@@ -222,8 +231,8 @@ theorem stack_meets_rfc_below
   refine ⟨fun s g H => StackRel num l₁ l₂ u₁ u₂ tell₂ read₂ Rel₁ (recordedRel ci ai P Rel₂) Rel₃ Rel₄ g s H,
     ?_, ?_⟩
   · exact ⟨[], [], start₁, ⟨[], [], ⟨⟨[], start₂, rfl⟩, fromBelow_nil⟩, ⟨[], [], start₃, start₄, .nil⟩,
-      ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩, ⟨rfl, rfl, rfl, rfl⟩,
-      rfl, rfl, rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩
+      Linked.nil, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, Linked.nil,
+      rfl, rfl, rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   have lawful : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       Lawful (stackT num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁) (stackApi a₃ a₄) (b₁ + (b₂ + max b₃ b₄)) back
         (pairBackUp u₃ u₄)
@@ -259,11 +268,12 @@ theorem stack_meets_rfc_below
     have hp := pair_lawful (num := num) w₃ w₄ fwd₃ fwd₄ total
     have hap := pair_answers (num := num) w₃ w₄ (m₃.answersWithin _ T) (m₄.answersWithin _ T) total
     have pp := pair_padsNothing (num := num) pw₃ pw₄
-    have hi := chain_lawful (inner g T).fromBelow.toHeldLessons (ri g T) w₂ a₂ hp pp (by omega) hand₂'
-    have hai := chain_answers (inner g T).fromBelow w₂ a₂ hp hap hand₂'
-    exact ⟨chain_lawful (outer g T).toHeldLessons (ro g T) w₁ (m₁.answersWithin _ T) hi
+    have resi := ((rsi g T).unlessoned ci ai).fromBelow (P := P)
+    have hi := chain_lawful (inner g T).fromBelow.toHeldLessons (ri g T) resi w₂ a₂ hp pp (by omega) hand₂'
+    have hai := chain_answers (inner g T).fromBelow resi w₂ a₂ hp hap hand₂'
+    exact ⟨chain_lawful (outer g T).toHeldLessons (ro g T) (rso g T) w₁ (m₁.answersWithin _ T) hi
         (chain_padsNothing w₂ hp (by omega) pw₂ pp) hb hand₁',
-      chain_answers (outer g T) w₁ (m₁.answersWithin _ T) hi hai hand₁'⟩
+      chain_answers (outer g T) (rso g T) w₁ (m₁.answersWithin _ T) hi hai hand₁'⟩
   have same : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       StackWithin r₁ r₂ r₃ r₄
           (fun s g H => StackRel num l₁ l₂ u₁ u₂ tell₂ read₂ Rel₁ (recordedRel ci ai P Rel₂) Rel₃ Rel₄ g s H) g T =
@@ -557,6 +567,14 @@ theorem stack_on_time_below
           (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
+    (rsi : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+        (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)) (fun now => now = T))
+    (rso : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁)
+          (fun s h => Unlessoned ci ai (Within Rel₂ r₂ (middles g) T) s h ∧ FromBelow P h)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))) (fun now => now = T))
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     {ev₃ ev₄ : Option (Ab' → Prop)}
@@ -587,7 +605,7 @@ theorem stack_on_time_below
       deferreds h₄ ⊆ D ∧
       OnTimeAt r₁ g₁ T ∧ OnTimeAt r₂ g₂ T ∧ OnTimeAt r₃ g₃ T ∧ OnTimeAt r₄ g₄ T := by
   obtain ⟨Rel, st, hm⟩ := stack_meets_rfc_below (u₃ := u₃) (u₄ := u₄) (sz₀ := sz₀) (sz₁ := sz₁)
-    (sz₂ := sz₂) (sz₃ := sz₃) (sz₄ := sz₄) inner outer ri ro m₁ m₂ m₃ m₄ hand₁ hand₂ p₂ p₃ p₄ total hb fwd₃ fwd₄
+    (sz₂ := sz₂) (sz₃ := sz₃) (sz₄ := sz₄) inner outer ri ro rsi rso m₁ m₂ m₃ m₄ hand₁ hand₂ p₂ p₃ p₄ total hb fwd₃ fwd₄
     start₁ start₂ start₃ start₄
   obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := hm.on_time st fin₁ fin₂ fin₃ fin₄ run
   obtain ⟨h₁, h₂, h₃, h₄, -, Hp, j, jp, eb, ec, ed, ea, -, -, -, -, d₁, d₂, d₃, d₄⟩ := hm.joined rel
