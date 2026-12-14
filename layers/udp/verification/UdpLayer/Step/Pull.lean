@@ -28,21 +28,21 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- The application-visible event of a pull, with any subsequent transfer
 from a failed socket head into the SEND-result slot. -/
-inductive PullRun (rows : R) (n : Usize) (q : Udp.Host.Run) : List (Udp.Host.Ev Msg) → Udp.Host.Run → Prop
+inductive PullRun (rows : R) (n reportAt : Usize) (q : Udp.Host.Run) : List (Udp.Host.Ev Msg) → Udp.Host.Run → Prop
   /-- No event. -/
-  | none : PullRun rows n q [] q
+  | none : PullRun rows n reportAt q [] q
   /-- One run step. -/
   | one (e : Udp.Host.Ev Msg) (q' : Udp.Host.Run) (step : Udp.Host.RunStep (Message := Msg) q e q') :
-      PullRun rows n q [e] q'
+      PullRun rows n reportAt q [e] q'
   /-- Handing up an IP error frees the slot for an owed resolution result. -/
   | refill (reason : StackBoundary.SendRefusal) (cleared : Udp.Host.Run) (popped : TxPop)
       (delivered : Udp.Host.RunStep (Message := Msg) q (.deliverError reason) cleared)
       (room : cleared.errors = [])
-      (failed : ∃ i sock, i.val < n.val ∧
+      (failed : ∃ i sock, reportAt = i ∧ i.val < n.val ∧
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) ∧
         sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize)
       (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post) :
-      PullRun rows n q [.deliverError reason]
+      PullRun rows n reportAt q [.deliverError reason]
         { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
                        sending := popped.pre ++ popped.post
                        errors := [.addressUnreachable6] }
@@ -88,7 +88,7 @@ structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_c
   /-- Each event is factual under `facts`. -/
   factual : ∀ e ∈ es, e.Factual facts q
   /-- The visible event and any report refill. -/
-  steps : PullRun mem s.rows n q es q'
+  steps : PullRun mem s.rows n s'.send_error_at q es q'
   /-- The events take nothing from below. -/
   below : es.flatMap Udp.Host.Ev.below = []
   /-- The events take nothing from above. -/

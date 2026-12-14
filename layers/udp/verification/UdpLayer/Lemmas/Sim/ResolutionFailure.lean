@@ -235,7 +235,7 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
         { q with host := { q.host with sent := q.host.sent + 1 }
                  sending := popped.pre ++ popped.post
                  errors := [.addressUnreachable6] } ups n ∧
-      ∃ i sock, i.val < n.val ∧
+      ∃ i sock, s'.send_error_at = i ∧ i.val < n.val ∧
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
         (sock.wait_v6 = .Failed ∨ sock.wait_v6 = .Resolving hop) ∧ sock.tx.len ≠ 0#usize := by
   obtain ⟨after, read, count, effect⟩ := failed_resolution_effect mem rows s now hop n sim.count
@@ -243,7 +243,7 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
   rw [effect] at run
   rcases queue_failed_resolution_sim mem rows marked run with unchanged | popped
   · exact Or.inl (by rw [unchanged]; exact marked)
-  · obtain ⟨popped, sending, next, i, sock, within, slot, failed, nonempty⟩ := popped
+  · obtain ⟨popped, sending, next, i, sock, reportAt, within, slot, failed, nonempty⟩ := popped
     change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some sock) at slot
     obtain ⟨before, _, access⟩ := rows.law.agree s.rows i
     rw [read i within, access.row, Std.bind_ok] at slot
@@ -251,7 +251,7 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
     | none => cases Library.ok_inj slot
     | some old =>
       obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
-      exact Or.inr ⟨popped, sending, next, i, old, within, access.row,
+      exact Or.inr ⟨popped, sending, next, i, old, reportAt, within, access.row,
         markResolutionFailed_eq_failed.mp failed, nonempty⟩
 
 /-- The native resolution callback returns on the UDP simulation. -/
@@ -283,7 +283,7 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
       Sim mem c s' next (ups ++ [.record report]) n ∧
       (next = cleared ∨ ∃ popped : TxPop,
         cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
-        (∃ i sock, i.val < n.val ∧
+        (∃ i sock, s'.send_error_at = i ∧ i.val < n.val ∧
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
           sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize) ∧
         next = { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
