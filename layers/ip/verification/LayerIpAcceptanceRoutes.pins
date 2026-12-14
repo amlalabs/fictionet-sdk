@@ -1,0 +1,231 @@
+theorem IpLayerRoutes.any_ip_ours4_rfc
+statement 3148013478
+spec Ip.Spec.Routing FictionetSpec.Ip.AnyIpAccepts4 7096040996768937346
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4 17780787629400976380
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4 10568628836752831216
+spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask4 11345887049322990224
+spec Ip.Spec.Routing FictionetSpec.Ip.routeMatches4 3114229020976996938
+spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast4 11634842628257780669
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4.match_1 15262082033759078668
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.expiresAt 17115001745825380319
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.gateway 11805265945772282930
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.mk 10796334668072400006
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.netPrefix 10764016611380419428
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.prefixLen 2346291265815731227
+
+theorem IpLayerRoutes.any_ip_ours6_rfc
+statement 1366142027
+spec Ip.Spec.Routing FictionetSpec.Ip.AnyIpAccepts6 2150380768394305555
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute6 1638572242036084312
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6 16066304368656548788
+spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask6 566759873666655707
+spec Ip.Spec.Routing FictionetSpec.Ip.routeMatches6 7006087392968454340
+spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast6 3521644732393880613
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute6.match_1 358759746122314100
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.expiresAt 4313092717585413493
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.gateway 7302078639760403757
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.mk 9862654766590682050
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.netPrefix 16167486885478705991
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.prefixLen 14806802106214485479
+
+theorem IpLayerRoutes.lookup4_rfc
+statement 1981146608
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4 17780787629400976380
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4 10568628836752831216
+spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask4 11345887049322990224
+spec Ip.Spec.Routing FictionetSpec.Ip.routeMatches4 3114229020976996938
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4.match_1 15262082033759078668
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.expiresAt 17115001745825380319
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.gateway 11805265945772282930
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.mk 10796334668072400006
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.netPrefix 10764016611380419428
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.prefixLen 2346291265815731227
+
+theorem IpLayerRoutes.lookup6_rfc
+statement 1635963236
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute6 1638572242036084312
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6 16066304368656548788
+spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask6 566759873666655707
+spec Ip.Spec.Routing FictionetSpec.Ip.routeMatches6 7006087392968454340
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute6.match_1 358759746122314100
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.expiresAt 4313092717585413493
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.gateway 7302078639760403757
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.mk 9862654766590682050
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.netPrefix 16167486885478705991
+spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6.prefixLen 14806802106214485479
+
+theorem IpLayerRoutes.select_source4_rfc
+statement 4092238722
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate 12673543796639967162
+spec Ip.Spec.Routing FictionetSpec.Ip.SourceSelect4 1884509739278062895
+spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask4 11345887049322990224
+spec Ip.Spec.Routing FictionetSpec.Ip.ip4PrefixMatches 18223399854067335460
+spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast4 11634842628257780669
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate.address 6912699519782044096
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate.mk 2367254430026439292
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate.prefixLen 5324770467462831043
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4.match_1 15262082033759078668
+
+theorem IpLayerRoutes.select_source6_rfc
+statement 3598410202
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate 12449396579858550647
+spec Ip.Spec.Routing FictionetSpec.Ip.Rfc6724Prefer6 16183134236561660946
+spec Ip.Spec.Routing FictionetSpec.Ip.Rfc6724SourceSelect6 17554294004429611756
+spec Ip.Spec.Routing FictionetSpec.Ip.commonPrefixFrom6 14014652683030052402
+spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724CandidateValid6 2849021920297828798
+spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724CommonPrefixLen6 7207691744637674267
+spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724Scope6 16977937872279483748
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate.address 12343943217679289622
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate.deprecated 12424930053752336938
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate.mk 16550951303545013737
+spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate.prefixLen 9152235717519841483
+spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute6.match_1 358759746122314100
+spec Ip.Spec.Routing FictionetSpec.Ip.commonPrefixFrom6._f 4999467577924624589
+spec Ip.Spec.Routing FictionetSpec.Ip.commonPrefixFrom6.match_1 12913354153694122248
+
+theorem IpLayerSend.ipv4_send_current_path_rfc
+statement 372644957
+framework CallTime Machines.callNow 4152123699277249945
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.foldCarries 6305967951688485067
+spec WirePrelude Wire.internetChecksum 11295738508111644525
+spec WirePrelude Wire.onesSum 1502704709505938048
+spec WirePrelude Wire.words16 10815102886019134752
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ChecksumVerifies 14100515734932224173
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Atomic 8049651470026421148
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Datagram 16438055485774679781
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Encodes 113045177506153088
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error 5031654091064039892
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv4Fragmentation 1844740759718284826
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4HasError 10588967819077781608
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header 16365430790885194420
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option 14604230498979118628
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4OptionsError 11584669254000933576
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4SecurityLevel 11716901996590580922
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Valid 12650368284981578098
+spec Ip.Spec.WireSpec FictionetSpec.Ip.OptionFraming 14751767117386348531
+spec Ip.Spec.WireSpec FictionetSpec.Ip.RawOption 7383729072881578813
+spec Ip.Spec.WireSpec FictionetSpec.Ip.V4HeaderTrusted 3672117074103749789
+spec Ip.Spec.WireSpec FictionetSpec.Ip.addrList 4723228296482516019
+spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
+spec Ip.Spec.WireSpec FictionetSpec.Ip.be32 14913970381414860346
+spec Ip.Spec.WireSpec FictionetSpec.Ip.beNat 11545000485628618237
+spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
+spec Ip.Spec.WireSpec FictionetSpec.Ip.decodeIpv4Option 11996428063017921530
+spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options 10671222384920854596
+spec Ip.Spec.WireSpec FictionetSpec.Ip.interpretAll 5027623428343309749
+spec Ip.Spec.WireSpec FictionetSpec.Ip.interpretIpv4Option 2148510666394148240
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv4Meaning 17489317111705603041
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv4OptionCopied 15506106408530959999
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv4OptionErrors 11463970280854726343
+spec Ip.Spec.WireSpec FictionetSpec.Ip.natBytes 12803945949596345581
+spec Ip.Spec.WireSpec FictionetSpec.Ip.overwrite 7787566175185407790
+spec Ip.Spec.WireSpec FictionetSpec.Ip.slice 9068627772660598341
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.substantive 15599043976643501557
+spec Ip.Spec.WireSpec FictionetSpec.Ip.toWire 10098001641736711906
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Checksum 4670816143039491880
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4DF 5530098771981266586
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Dst 18369872672638416623
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4FragmentOffset 4447198176225567311
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4HeaderLen 16524489901045859908
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Identification 2083641178019971720
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Ihl 7064842201226211246
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4MF 16436832455478803197
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Protocol 4415072661405196242
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4ReservedFlag 11884455554032805614
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Src 9124299387139589624
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Tos 9962983398936983385
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4TotalLength 16054012273581379794
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Ttl 921135642949799786
+spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Version 5646866959497999997
+spec Ip.Spec.WireSpec FictionetSpec.Ip.withChecksum 9339329254075869450
+framework CallTime Machines.callNow._proof_1 6846995228103853030
+spec WirePrelude Wire.foldCarries._proof_1 3339395297273418586
+spec WirePrelude Wire.words16._f 10010099151649900550
+spec WirePrelude Wire.words16.match_1 7871691653917966926
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Datagram.header 5796544428093226732
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Datagram.mk 1716338849685014139
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Datagram.payload 18060576885651948159
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Encodes._sparseCasesOn_1 1791945609219363135
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Encodes.match_1 1058413889813102124
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.badChecksum 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.badIhl 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.badTotalLength 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.badVersion 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.casesOn 11707735657061455747
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.ctorIdx 9370731760268320036
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.fragmentMisaligned 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.nonzeroPadding 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.optionBadFlag 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.optionBadLength 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.optionBadPointer 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.optionDuplicate 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.optionNoLength 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.optionNoRoom 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.rec 6750232760011596134
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.reservedFlag 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.truncated 10421991806533767598
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Error.twoSourceRoutes 12873442173064444165
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4HasError._sparseCasesOn_1 9276690625364624999
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4HasError.match_1 183296754720808393
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.df 7772997667829429618
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.dst 10445380313110666804
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.fragmentOffset 16052640123824434929
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.identification 10887703653226265420
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.ihl 10475107146138945702
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.mf 9169914752851728607
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.mk 5924886463068794050
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.options 16608071571145828794
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.protocol 6914463201097252723
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.reservedFlag 8250100412079454694
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.src 3948813678450723262
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.tos 8106705623272155101
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.totalLength 14708824328765281060
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Header.ttl 12953777988149508764
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.casesOn 10627397206033820549
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.ctorIdx 16951874002116095918
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.endOfList 12945437924502489744
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.isSourceRoute 1553852693215455208
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.looseSourceRoute 17771613733381601294
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.noOperation 12945437924502489744
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.onceKind 1081509847496034666
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.other 11348608663829904130
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.rec 4001364182298564322
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.recordRoute 17771613733381601294
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.routerAlert 5059565706958914915
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.security 9327027088014011919
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.streamId 5059565706958914915
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.strictSourceRoute 17771613733381601294
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.timestamp 1793882416815014546
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.type 15369348493112352735
+spec Ip.Spec.WireSpec FictionetSpec.Ip.OptionFraming.error 4888264337228998726
+spec Ip.Spec.WireSpec FictionetSpec.Ip.OptionFraming.items 17288287686549865060
+spec Ip.Spec.WireSpec FictionetSpec.Ip.OptionFraming.mk 17398038280410088109
+spec Ip.Spec.WireSpec FictionetSpec.Ip.OptionFraming.padStart 12170549487573603930
+spec Ip.Spec.WireSpec FictionetSpec.Ip.OptionFraming.padding 15993735583955335806
+spec Ip.Spec.WireSpec FictionetSpec.Ip.RawOption.casesOn 15114808981190670891
+spec Ip.Spec.WireSpec FictionetSpec.Ip.RawOption.rec 11443637506476298822
+spec Ip.Spec.WireSpec FictionetSpec.Ip.RawOption.single 7616126208149035768
+spec Ip.Spec.WireSpec FictionetSpec.Ip.RawOption.tlv 4264575806537155056
+spec Ip.Spec.WireSpec FictionetSpec.Ip.decodeIpv4Option.match_1 3323589839626085888
+spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary 7502251156622238521
+spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_1 14825616039269046332
+spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_3 13552944835411726077
+spec Ip.Spec.WireSpec FictionetSpec.Ip.interpretAll._f 15110801371252926046
+spec Ip.Spec.WireSpec FictionetSpec.Ip.interpretAll.match_1 16160381978814873085
+spec Ip.Spec.WireSpec FictionetSpec.Ip.interpretIpv4Option.match_1 8962512365831230226
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv4Meaning.match_1 5449272423049564111
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.isSourceRoute._sparseCasesOn_1 4049014494956429749
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.isSourceRoute.match_1 16482898400643859746
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.onceKind._sparseCasesOn_1 809804428382994103
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option.onceKind.match_1 12570772134720415080
+spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary._proof_1 11015626927529640207
+spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary._proof_2 11767117654928711022
+spec Ip.Spec.WireSpec FictionetSpec.Ip.instReprIpv4Option.repr.match_1 4100995064635315887
+spec Ip.Spec.WireSpec FictionetSpec.Ip.instReprRawOption.repr.match_1 6168637850318400733
+
+theorem IpLayerTop.prepared_size_refusal_rfc
+statement 3160478675
+spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.RefusedPayloadLimit 13812383658379349233

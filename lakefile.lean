@@ -388,10 +388,21 @@ input_file layerIpAcceptancePins where
   path := "layers/ip/verification/LayerIpAcceptance.pins"
   text := true
 
+input_file layerIpAcceptanceRoutesPins where
+  path := "layers/ip/verification/LayerIpAcceptanceRoutes.pins"
+  text := true
+
+input_file layerIpAcceptanceReassemblyPins where
+  path := "layers/ip/verification/LayerIpAcceptanceReassembly.pins"
+  text := true
+
+-- One acceptance file per topic, each with its manifest beside it; the
+-- fixtures they share are in `LayerIpAcceptance/`.
 @[default_target] lean_lib layerIpAcceptance where
   srcDir := "layers/ip/verification"
-  roots := #[`LayerIpAcceptance]
-  needs := #[libraries, layerIpAcceptancePins]
+  roots := #[`LayerIpAcceptance, `LayerIpAcceptanceRoutes, `LayerIpAcceptanceReassembly]
+  needs := #[libraries, layerIpAcceptancePins, layerIpAcceptanceRoutesPins,
+    layerIpAcceptanceReassemblyPins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerIpRfcForm where
@@ -1492,7 +1503,8 @@ input_file stackAcceptancePins where
 
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
-  roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptance, `RestsOnFoundations]
+  roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptanceCore, `StackShape, `ShapeReport,
+    `RfcAcceptance, `RestsOnFoundations]
   -- A checker, not proofs: it gives each check a heartbeat budget of its own.
   leanOptions := #[⟨`weak.fragile.meta, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
