@@ -8,7 +8,11 @@ use crate::time::Instant;
 
 impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Drains the device's received frames; whether there was one.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn receive_frames<
         D: Device + ?Sized,
         TM: TcpMemory,

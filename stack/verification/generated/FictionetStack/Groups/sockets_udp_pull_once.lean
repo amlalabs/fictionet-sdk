@@ -68,7 +68,7 @@ def sockets.udp.UdpSockets.pull_heads_loop
     Std.U8 32#usize) × Std.U64 × Std.U64 ×
     (fictionet_layer_udp.BootstrapMode UM) × (Option
     fictionet_interface_datagrams.TooBig) × Clause0_Entries × Std.Usize ×
-    Std.Usize × Std.Usize × Std.U64)
+    Std.Usize × Std.Usize × Std.U64 × Bool)
   := do
   let (b, u) ←
     sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
@@ -84,7 +84,7 @@ def sockets.udp.UdpSockets.pull_heads_loop
         u.addresses, u.size4_max, u.size6_max, u.send_error, u.send_error_at,
         u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap,
         u.too_big, self.entries, self.count, self.queue_entries,
-        self.queue_bytes, self.epoch)
+        self.queue_bytes, self.epoch, self.place_given)
     else
       sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst
         { self with udp := u } now
@@ -105,7 +105,7 @@ def sockets.udp.UdpSockets.pull_heads
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
   let (i, t, i1, i2, i3, i4, t1, i5, i6, o, i7, a, i8, i9, bm, o1, t2, i10,
-    i11, i12, i13) ←
+    i11, i12, i13, b) ←
     sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst self now
   ok
     {
@@ -132,7 +132,8 @@ def sockets.udp.UdpSockets.pull_heads
       count := i10,
       queue_entries := i11,
       queue_bytes := i12,
-      epoch := i13
+      epoch := i13,
+      place_given := b
     }
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_single]: loop 0:

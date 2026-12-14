@@ -255,6 +255,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// `Unaddressable` for an unbound socket or an unspecified remote,
     /// `TooLarge` for a datagram the interface does not send whole,
     /// `WouldBlock` when the send queue has no room for it.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn send_slice(
         &mut self,
         h: UdpHandle,
@@ -318,6 +323,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 epoch,
             };
         }
+        self.place_given = true;
         let end = place + len;
         Ok(&mut row.tx.payload.as_mut()[place..end])
     }
@@ -369,6 +375,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// # Errors
     ///
     /// `WouldBlock` when none waits.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv(&mut self, h: UdpHandle) -> Result<(&[u8], UdpTo), UdpRecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpRecvError::InvalidHandle);
@@ -390,6 +401,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     ///
     /// `WouldBlock` when none waits; `Truncated` when it is longer than
     /// `out`: nothing is copied and the datagram is taken.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_slice(
         &mut self,
         h: UdpHandle,

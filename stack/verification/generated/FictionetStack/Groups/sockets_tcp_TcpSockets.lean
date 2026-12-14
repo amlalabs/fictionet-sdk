@@ -40,5 +40,6 @@ structure sockets.tcp.TcpSockets (TM : Type _) (Clause0_Entries : Type _)
   reported : Bool
   pending : Bool
   epoch : Std.U64
+  room_given : Bool
 
 end fictionet_stack

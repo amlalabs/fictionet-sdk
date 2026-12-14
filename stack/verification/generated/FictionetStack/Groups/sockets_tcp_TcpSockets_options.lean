@@ -7,7 +7,7 @@ public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_names
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
-public import FictionetStack.Groups.time_mul_u64
+public import FictionetStack.Groups.time_Duration_from_millis
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

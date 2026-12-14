@@ -178,8 +178,11 @@ pub struct UdpSockets<UM: UdpMemory> {
     pub(crate) count: usize,
     pub(crate) queue_entries: usize,
     pub(crate) queue_bytes: usize,
-    /// Polls ended, for the datagram `send_room` placed.
+    /// Polls that ended with a place given, for the datagram `send_room`
+    /// placed.
     pub(crate) epoch: u64,
+    /// `send_room` placed a datagram since the last poll ended.
+    pub(crate) place_given: bool,
 }
 
 impl<UM: UdpMemory> UdpSockets<UM> {
@@ -198,6 +201,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             queue_entries,
             queue_bytes,
             epoch: 0,
+            place_given: false,
         }
     }
 
@@ -250,6 +254,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// The row `h` names, when it names a live socket of this set.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn row_of(&self, h: UdpHandle) -> Result<usize, InvalidHandle> {
         let at = h.row as usize;
         match self.entries.as_ref().get(at) {
@@ -321,8 +330,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// Whether a row has a datagram queued to send.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn waiting(&self) -> bool {
+        if self.count == 0 {
+            return false;
+        }
         if self.rows() == 1 {
             return self.tx_len(0) > 0;
         }
@@ -344,7 +360,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// Whether row 0 of a one-row table has nothing queued.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn single_row_empty(&self) -> bool {
         (self.rows() == 1) && (self.tx_len(0) == 0)
     }

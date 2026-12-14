@@ -126,7 +126,13 @@ def sockets.udp_calls.UdpSockets.send_room
               let t2 :=
                 row_mut_back (some
                   { row with tx := { row.tx with payload := t1 } })
-              { self with udp := { self.udp with rows := t2 }, entries := t }
+              {
+                self
+                  with
+                  udp := { self.udp with rows := t2 },
+                  entries := t,
+                  place_given := true
+              }
           ok (core.result.Result.Ok s2, back)
     | core.result.Result.Err e =>
       let back := fun r2 => self

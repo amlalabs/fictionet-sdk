@@ -150,8 +150,20 @@ def sockets.upper.SocketSet.finish_egress_poll
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  let i ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
-  let i1 ← lift (core.num.U64.wrapping_add self.udp.epoch 1#u64)
+  let (i, b) ←
+    if self.tcp.room_given
+    then
+      do
+      let i1 ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
+      ok (i1, false)
+    else ok (self.tcp.epoch, self.tcp.room_given)
+  let (i1, b1) ←
+    if self.udp.place_given
+    then
+      do
+      let i2 ← lift (core.num.U64.wrapping_add self.udp.epoch 1#u64)
+      ok (i2, false)
+    else ok (self.udp.epoch, self.udp.place_given)
   if self.tcp.touched
   then
     if self.tcp.pending
@@ -161,10 +173,18 @@ def sockets.upper.SocketSet.finish_egress_poll
           {
             self.tcp
               with
-              touched := false, called := false, reported := false, epoch := i
+              touched := false,
+              called := false,
+              reported := false,
+              epoch := i,
+              room_given := b
           }
       ok (self.tcp.called || self.tcp.reported,
-        { self with tcp := ts, udp := { self.udp with epoch := i1 } })
+        {
+          self
+            with
+            tcp := ts, udp := { self.udp with epoch := i1, place_given := b1 }
+        })
     else
       ok (self.tcp.called || self.tcp.reported,
         {
@@ -177,17 +197,18 @@ def sockets.upper.SocketSet.finish_egress_poll
                   touched := false,
                   called := false,
                   reported := false,
-                  epoch := i
+                  epoch := i,
+                  room_given := b
               },
-            udp := { self.udp with epoch := i1 }
+            udp := { self.udp with epoch := i1, place_given := b1 }
         })
   else
     ok (false,
       {
         self
           with
-          tcp := { self.tcp with epoch := i },
-          udp := { self.udp with epoch := i1 }
+          tcp := { self.tcp with epoch := i, room_given := b },
+          udp := { self.udp with epoch := i1, place_given := b1 }
       })
 
 end fictionet_stack

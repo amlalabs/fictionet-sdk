@@ -282,6 +282,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// Forgets the room `send_room` gave the socket at `at`.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(super) fn drop_room(&mut self, at: usize) {
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.room = 0;

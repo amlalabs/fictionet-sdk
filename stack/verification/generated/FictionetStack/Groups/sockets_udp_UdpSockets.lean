@@ -34,6 +34,7 @@ structure sockets.udp.UdpSockets (UM : Type _) (Clause0_Entries : Type _)
   queue_entries : Std.Usize
   queue_bytes : Std.Usize
   epoch : Std.U64
+  place_given : Bool
 
 /-- [fictionet_stack::sockets::SocketSet]
     Source: 'stack/src/sockets/mod.rs'

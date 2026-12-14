@@ -91,7 +91,7 @@ def sockets.tcp_data.TcpSockets.send_room
                   let t := send_room_back (some (s2, s))
                   let s3 := get_mut_back none
                   let t1 := as_mut_back s3
-                  { self with host := t, entries := t1 }
+                  { self with host := t, entries := t1, room_given := true }
               ok (core.result.Result.Ok first, back)
             | some e =>
               let i := Slice.len first
@@ -106,7 +106,7 @@ def sockets.tcp_data.TcpSockets.send_room
                     get_mut_back (some
                       { e with room := i, room_epoch := self.epoch })
                   let t1 := as_mut_back s3
-                  { self with host := t, entries := t1 }
+                  { self with host := t, entries := t1, room_given := true }
               ok (core.result.Result.Ok first, back)
       else
         let back := fun r2 => self

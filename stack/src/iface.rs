@@ -220,7 +220,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Clamps time monotonically to `timestamp`.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) const fn advance_time(&mut self, timestamp: Instant) -> Instant {
         if timestamp.total_micros() == self.now.total_micros() {
             return timestamp;
@@ -249,7 +253,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Synchronizes the sockets and checks whether a binding acquires IPv4.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn prepare_sockets_bootstrap<TM: TcpMemory, UM: UdpMemory>(
         &self,
         socket_set: &mut SocketSet<TM, UM>,
@@ -264,7 +272,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// before a poll's frames (`Stack::poll_maintenance_now`); a change of
     /// IP's addresses it brought is copied to the sockets. Whether every UDP
     /// send queue was empty.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn pull_phase<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         socket_set: &mut SocketSet<TM, UM>,
@@ -390,7 +402,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Sends everything queued and collects transport changes.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn finish_frame_cycle<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,

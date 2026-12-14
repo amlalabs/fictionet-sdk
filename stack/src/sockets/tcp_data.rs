@@ -77,6 +77,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             e.room = first.len();
             e.room_epoch = epoch;
         }
+        self.room_given = true;
         Ok(first)
     }
 
@@ -165,6 +166,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// # Errors
     ///
     /// `InvalidState` when the connection takes no data.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn send_slice(&mut self, h: TcpHandle, data: &[u8]) -> Result<usize, SendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(SendError::InvalidHandle);
@@ -188,6 +194,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     ///
     /// `Finished` once the peer closed and every octet was read,
     /// `InvalidState` with no connection open to receive.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_slice(&mut self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
@@ -195,6 +206,31 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         if self.name_at(at).is_none() {
             return Err(RecvError::InvalidState);
         }
+        if !self.host.row_ready(at) {
+            // Open to receive with nothing ready (ESTABLISHED, FIN-WAIT-1 or
+            // FIN-WAIT-2, the peer's FIN not come): zero, as RECEIVE answers.
+            if self.host.row_may_recv(at) {
+                return Ok(0);
+            }
+            return self.recv_none(at, out);
+        }
+        self.read_into(at, out)
+    }
+
+    /// `recv_slice` with no octet ready: zero, or why none can be read.
+    #[cold]
+    #[inline(never)]
+    fn recv_none(&mut self, at: usize, out: &mut [u8]) -> Result<usize, RecvError> {
+        self.read_into(at, out)
+    }
+
+    /// RECEIVE into `out` on the row at `at`.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the read fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn read_into(&mut self, at: usize, out: &mut [u8]) -> Result<usize, RecvError> {
         match self.host.read_recv_at(at, out) {
             Ok((count, owes)) => {
                 if owes {

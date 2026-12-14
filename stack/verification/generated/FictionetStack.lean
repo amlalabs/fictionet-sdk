@@ -67,7 +67,6 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.iface_egress_Queues
 public import FictionetStack.Groups.tx_Stack_tcp_first
 public import FictionetStack.Groups.sockets_udp_pull_once
 public import FictionetStack.Groups.sockets_udp_UdpSockets_first_waiting_loop
@@ -104,7 +103,6 @@ public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.time_Instant_total_micros
 public import FictionetStack.Groups.time_Instant_from_micros
 public import FictionetStack.Groups.Stack_clamped_now
-public import FictionetStack.Groups.iface_egress_Queues_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.Stack_ip_refused
 public import FictionetStack.Groups.Stack_link_took
 public import FictionetStack.Groups.answer_ip_refusal
@@ -241,7 +239,7 @@ public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_EPHEMERAL_COUNT
 public import FictionetStack.Groups.sockets_tcp_Settings_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.time_Duration_total_millis
-public import FictionetStack.Groups.time_mul_u64
+public import FictionetStack.Groups.time_Duration_from_millis
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.sockets_tcp_hop_limit_setting
 public import FictionetStack.Groups.sockets_tcp_next_ephemeral
@@ -272,7 +270,7 @@ public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek_slice
 public import FictionetStack.Groups.sockets_udp_UdpTo
@@ -309,10 +307,12 @@ public import FictionetStack.Groups.time_Instant_Insts_CoreCmpPartialEqInstant_e
 public import FictionetStack.Groups.time_Instant_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetStack.Groups.time_Instant_Insts_CoreCmpOrd_cmp
 public import FictionetStack.Groups.time_Instant_ZERO
-public import FictionetStack.Groups.time_mul_i64
+public import FictionetStack.Groups.time_Instant_from_millis
+public import FictionetStack.Groups.time_Instant_from_secs
 public import FictionetStack.Groups.time_Instant_total_millis
 public import FictionetStack.Groups.time_Instant_impl_micros
 public import FictionetStack.Groups.time_Instant_secs
+public import FictionetStack.Groups.time_mul_u64
 public import FictionetStack.Groups.time_Instant_Insts_CoreDefaultDefault_default
 public import FictionetStack.Groups.time_Duration_ZERO
 public import FictionetStack.Groups.time_offset_of

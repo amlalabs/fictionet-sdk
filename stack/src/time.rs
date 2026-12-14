@@ -28,7 +28,7 @@ impl Instant {
     #[must_use]
     pub const fn from_millis(millis: i64) -> Self {
         Self {
-            micros: mul_i64(millis, 1000),
+            micros: millis * 1000,
         }
     }
 
@@ -37,7 +37,7 @@ impl Instant {
     #[must_use]
     pub const fn from_secs(secs: i64) -> Self {
         Self {
-            micros: mul_i64(secs, 1_000_000),
+            micros: secs * 1_000_000,
         }
     }
 
@@ -74,17 +74,6 @@ impl Instant {
     #[must_use]
     pub const fn total_micros(&self) -> i64 {
         self.micros
-    }
-}
-
-/// `a * b` for a positive `b`, held at the bounds.
-const fn mul_i64(a: i64, b: i64) -> i64 {
-    if a > i64::MAX / b {
-        i64::MAX
-    } else if a < i64::MIN / b {
-        i64::MIN
-    } else {
-        a * b
     }
 }
 
@@ -186,7 +175,7 @@ impl Duration {
     #[must_use]
     pub const fn from_millis(millis: u64) -> Self {
         Self {
-            micros: mul_u64(millis, 1000),
+            micros: millis * 1000,
         }
     }
 
@@ -195,7 +184,7 @@ impl Duration {
     #[must_use]
     pub const fn from_secs(secs: u64) -> Self {
         Self {
-            micros: mul_u64(secs, 1_000_000),
+            micros: secs * 1_000_000,
         }
     }
 

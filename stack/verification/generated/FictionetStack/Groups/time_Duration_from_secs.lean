@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
-public import FictionetStack.Groups.time_mul_u64
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,7 +23,7 @@ namespace fictionet_stack
     Source: 'stack/src/time.rs'
     Visibility: public -/
 def time.Duration.from_secs (secs : Std.U64) : Result time.Duration := do
-  let i ← time.mul_u64 secs 1000000#u64
+  let i ← secs * 1000000#u64
   ok { micros := i }
 
 end fictionet_stack

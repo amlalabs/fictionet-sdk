@@ -51,7 +51,8 @@ def sockets.tcp.TcpSockets.new
       called := false,
       reported := false,
       pending := false,
-      epoch := 0#u64
+      epoch := 0#u64,
+      room_given := false
     }
 
 end fictionet_stack

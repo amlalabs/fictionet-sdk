@@ -44,7 +44,8 @@ def sockets.udp.UdpSockets.new
       count := 0#usize,
       queue_entries,
       queue_bytes,
-      epoch := 0#u64
+      epoch := 0#u64,
+      place_given := false
     }
 
 end fictionet_stack

@@ -19,7 +19,11 @@ fn lent<D: Device + ?Sized>(device: &mut D, timestamp: Instant, len: usize) -> O
 
 impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// The link's own output, else IP's own (`Stack::prepare_lower`), sent.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn lower_step<D: Device + ?Sized>(
         stack: &mut Stack<R, MB>,
         timestamp: Instant,
@@ -121,7 +125,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// One TCP segment prepared and sent.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn tcp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -159,7 +167,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// single idle row tells without another prepare), one passes its turn
     /// (`Retry`), the device takes no frame, or UDP may have output, whose
     /// turn follows TCP's (`Sent`). A segment sent sets `changed`.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn tcp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -194,7 +206,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// One UDP datagram prepared and sent.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn udp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -233,7 +249,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// passes its turn (`Retry`), the device takes no frame, or TCP's
     /// egress is due, whose turn follows UDP's (`Sent`). A datagram sent
     /// sets `changed`.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn udp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -262,7 +282,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The link's and IP's own output until they have none; `false` when
     /// the device took no frame.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn lower_drain<D: Device + ?Sized>(
         &mut self,
         timestamp: Instant,
@@ -286,7 +310,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// A transport is asked only when it may have output: TCP when its
     /// egress is due, UDP when a socket has a datagram queued and no send
     /// error waits for its pull.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn egress_loop<
         D: Device + ?Sized,
         TM: TcpMemory,
@@ -302,29 +330,85 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) -> bool {
         // Ingress and maintenance are complete. Egress cannot enqueue a UDP
         // datagram or make a quiet TCP layer due at this timestamp.
-        let queues = if udp_tx_empty {
-            Queues::UdpEmpty
+        if udp_tx_empty {
+            self.egress_for_queues::<D, TM, UM, IS_IP, true, false>(
+                timestamp,
+                device,
+                socket_set,
+                already_changed,
+            )
         } else if !socket_set.tcp.egress_due(self.stack.last_now()) {
-            Queues::TcpIdle
+            self.egress_for_queues::<D, TM, UM, IS_IP, false, true>(
+                timestamp,
+                device,
+                socket_set,
+                already_changed,
+            )
         } else {
-            Queues::Both
-        };
-        let (changed, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP>(
+            self.egress_with_udp::<D, TM, UM, IS_IP>(timestamp, device, socket_set, already_changed)
+        }
+    }
+
+    /// Keeps arbitration between the two transports out of either
+    /// single-transport poll path.
+    #[inline(never)]
+    fn egress_with_udp<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        socket_set: &mut SocketSet<TM, UM>,
+        already_changed: bool,
+    ) -> bool {
+        self.egress_for_queues::<D, TM, UM, IS_IP, false, false>(
             timestamp,
             device,
             socket_set,
             already_changed,
-            queues,
+        )
+    }
+
+    /// The egress until the device or the transports stop, resumed after a
+    /// refused unit that left the lower layers nothing to send.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn egress_for_queues<
+        D: Device + ?Sized,
+        TM: TcpMemory,
+        UM: UdpMemory,
+        const IS_IP: bool,
+        const UDP_EMPTY: bool,
+        const TCP_IDLE: bool,
+    >(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        socket_set: &mut SocketSet<TM, UM>,
+        already_changed: bool,
+    ) -> bool {
+        let (changed, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
+            timestamp,
+            device,
+            socket_set,
+            already_changed,
         );
         if resume {
-            self.resume_egress::<D, TM, UM, IS_IP>(timestamp, device, socket_set, queues);
+            self.resume_egress::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
+                timestamp, device, socket_set,
+            );
         }
         changed
     }
 
     /// Which transport may have output this poll: whether the first turn
     /// goes to TCP or to UDP, and the other's.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -362,14 +446,24 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Whether anything changed, and whether a retry needs egress resumed
     /// after the lower layers had no frame to send.
-    #[inline]
-    fn egress_until_blocked<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn egress_until_blocked<
+        D: Device + ?Sized,
+        TM: TcpMemory,
+        UM: UdpMemory,
+        const IS_IP: bool,
+        const UDP_EMPTY: bool,
+        const TCP_IDLE: bool,
+    >(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
-        queues: Queues,
     ) -> (bool, bool) {
         let mut changed = already_changed;
         if !self.lower_drain(timestamp, device, &mut changed) {
@@ -378,10 +472,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         loop {
             let now = self.stack.last_now();
             socket_set.tcp.now = now;
-            let tcp_due = !matches!(queues, Queues::TcpIdle) && socket_set.tcp.egress_due(now);
-            let udp_may = !matches!(queues, Queues::UdpEmpty)
-                && socket_set.udp.udp.send_error.is_none()
-                && socket_set.udp.waiting();
+            let tcp_due = !TCP_IDLE && socket_set.tcp.egress_due(now);
+            let udp_may =
+                !UDP_EMPTY && socket_set.udp.udp.send_error.is_none() && socket_set.udp.waiting();
             if !tcp_due && !udp_may {
                 break;
             }
@@ -419,19 +512,25 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// check the next UDP head when the one refused was UDP's.
     #[cold]
     #[inline(never)]
-    fn resume_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+    fn resume_egress<
+        D: Device + ?Sized,
+        TM: TcpMemory,
+        UM: UdpMemory,
+        const IS_IP: bool,
+        const UDP_EMPTY: bool,
+        const TCP_IDLE: bool,
+    >(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
-        queues: Queues,
     ) {
         loop {
             if self.stack.tcp_first() {
                 socket_set.udp.pull_all(self.stack.last_now());
             }
-            let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP>(
-                timestamp, device, socket_set, true, queues,
+            let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
+                timestamp, device, socket_set, true,
             );
             if !resume {
                 break;
@@ -492,15 +591,4 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let _ = self.pull_phase(socket_set, false);
         self.ready_egress::<D, TM, UM, false>(eff_ts, device, socket_set)
     }
-}
-
-/// What the poll knows of the transports' output before its egress.
-#[derive(Clone, Copy)]
-enum Queues {
-    /// Every UDP send queue is empty: only TCP may send.
-    UdpEmpty,
-    /// TCP's egress is not due: only UDP may send.
-    TcpIdle,
-    /// Either may.
-    Both,
 }

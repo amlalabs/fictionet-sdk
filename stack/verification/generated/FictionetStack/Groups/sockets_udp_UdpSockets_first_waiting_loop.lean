@@ -74,13 +74,16 @@ def sockets.udp.UdpSockets.waiting
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses) :
   Result Bool
   := do
-  let i ← sockets.udp.UdpSockets.rows UdpMemoryInst self
-  if i = 1#usize
-  then
-    let i1 ← sockets.udp.UdpSockets.tx_len UdpMemoryInst self 0#usize
-    ok (i1 > 0#usize)
+  if self.count = 0#usize
+  then ok false
   else
-    let i1 ← sockets.udp.UdpSockets.first_waiting UdpMemoryInst self
-    ok (i1 != core.num.Usize.MAX)
+    let i ← sockets.udp.UdpSockets.rows UdpMemoryInst self
+    if i = 1#usize
+    then
+      let i1 ← sockets.udp.UdpSockets.tx_len UdpMemoryInst self 0#usize
+      ok (i1 > 0#usize)
+    else
+      let i1 ← sockets.udp.UdpSockets.first_waiting UdpMemoryInst self
+      ok (i1 != core.num.Usize.MAX)
 
 end fictionet_stack

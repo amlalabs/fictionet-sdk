@@ -41,7 +41,11 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// and refuses (RFC 1122 section 3.3.4.2). UDP's `pull` answers nothing
     /// while no send error waits and no socket has a datagram queued, so it
     /// is asked only then. Whether every UDP send queue stays empty.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn pull_transports(&mut self, now: u64, udp_tx_empty: bool) -> bool {
         if self.tcp.pull_reports(now) {
             self.tcp.reported = true;
@@ -81,10 +85,20 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// The end of a poll: whether a host call changed a connection since
     /// the last poll or a report came. The room and datagram places a
     /// user call gave before now are given up.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn finish_egress_poll(&mut self) -> bool {
-        self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
-        self.udp.epoch = self.udp.epoch.wrapping_add(1);
+        if self.tcp.room_given {
+            self.tcp.room_given = false;
+            self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
+        }
+        if self.udp.place_given {
+            self.udp.place_given = false;
+            self.udp.epoch = self.udp.epoch.wrapping_add(1);
+        }
         let mut changed = false;
         if self.tcp.touched {
             self.tcp.touched = false;
@@ -122,7 +136,11 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
 
     /// A UDP record: a datagram for a socket straight to its queue, the
     /// rest (an ICMP error, an acquisition's datagram) through `arrive`.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_udp<'a>(&mut self, now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>> {
         if let Up::Upward(Upward::Transport { d, .. }) = above
             && !matches!(d.specific, Specific::Acquiring)

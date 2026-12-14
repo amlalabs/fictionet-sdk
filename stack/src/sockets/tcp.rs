@@ -366,8 +366,10 @@ pub struct TcpSockets<TM: TcpMemory> {
     /// The layer may have work with no socket named: a reset owed for a
     /// segment, or a row a removed socket left.
     pub(crate) pending: bool,
-    /// Polls ended, for the room `send_room` gave.
+    /// Polls that ended with a room given, for the room `send_room` gave.
     pub(crate) epoch: u64,
+    /// `send_room` gave a room since the last poll ended.
+    pub(crate) room_given: bool,
 }
 
 impl<TM: TcpMemory> TcpSockets<TM> {
@@ -393,6 +395,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             reported: false,
             pending: false,
             epoch: 0,
+            room_given: false,
         }
     }
 
@@ -417,7 +420,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// The layer had an input.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) const fn mark_input(&mut self) {
         self.due_at = 0;
         self.input = true;
@@ -426,14 +433,22 @@ impl<TM: TcpMemory> TcpSockets<TM> {
 
     /// Whether the layer's egress is asked at `now`: it had an input since,
     /// or its quiet time is over.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) const fn egress_due(&self, now: u64) -> bool {
         now >= self.due_at
     }
 
     /// After the layer's egress: when it had no input and sent nothing,
     /// the layer is quiet until `Layer::wake` says it has work.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn egress_done(&mut self, sent: bool) {
         if !(sent | self.input) {
             self.due_at = self.quiet_wake();
@@ -458,7 +473,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// none): a soft ICMP error and the octets a connection abandoned are
     /// kept in the socket's entry, the others are read in the connection's
     /// state. True if there was one.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn pull_reports(&mut self, now: u64) -> bool {
         if !self.pull_one(now) {
             return false;
@@ -594,6 +613,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// The row `h` names, when it names a live socket of set `set`.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn row_of(&self, h: TcpHandle) -> Result<usize, InvalidHandle> {
         let at = h.row as usize;
         match self.entries.as_ref().get(at) {
@@ -622,6 +646,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// The connection the socket at `at` opened last, if its entry has one.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(super) fn name_at(&self, at: usize) -> Option<TcpName> {
         match self.entries.as_ref().get(at) {
             Some(e) => match e.opened {
