@@ -38,6 +38,22 @@ theorem tookBelow_resolution_waiting (token : Nat) :
 theorem tookBelow_resolution_failed (token : Nat) :
     tookBelow (withResolution rd) history [.failed token] = [.inr (.failed token)] := rfl
 
+/-- The resolution inputs of a read retain their order in the core
+history, including when other interface records occur between them. -/
+theorem tookBelow_resolution_inputs
+    (events : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)) :
+    (tookBelow (withResolution rd) history events).filterMap
+      (fun | .inl _ => none | .inr input => some input) =
+    events.filterMap (fun
+      | .waiting token => some (.waiting token)
+      | .failed token => some (.failed token)
+      | _ => none) := by
+  induction events generalizing history with
+  | nil => rfl
+  | cons event rest ih =>
+    simp only [tookBelow, List.filterMap_append, ih]
+    cases event <;> simp [withResolution]
+
 end Calls
 
 end Udp.Host
