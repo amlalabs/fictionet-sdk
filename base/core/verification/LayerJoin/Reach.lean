@@ -552,6 +552,94 @@ theorem stack_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_ev m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ total hb fwd₃ fwd₄ joini join insideRetry retries run start₁ start₂ start₃ start₄
 
+/-- `iface_reach_joined_ev` with the handoff fact stated over the network
+chain `Chain l₁ l₂`: every record the chain hands up, in every state the
+chain's invariant relates (both layers' relations and the join between
+them), has both transports' evidence. A fact that needs the lower layer
+(for instance, that a link of small MTU hands IP no IPv6 packet) is stated
+here. -/
+theorem iface_reach_joined_chain_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
+    {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA} {u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ N KB}
+    {api₁ : Api L Q A} {api₂ : Api L₂ Q₂ A₂} {a₃ : Api A₀ Q₃ X₃} {a₄ : Api B₀ Q₄ X₄}
+    {num : layer.Routed Ab'}
+    {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
+    {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
+    {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
+    {rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A₂ N) (Asked Rq₀ (layer.PairRefusal Ab' Rf') Q₂)
+      (Item Rq Ur)}
+    {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
+    {rd₃ : Reading B₃ U₃ W₃ D₃ (Took Ab' N) (Told Ab₁ X₃ N) (Asked Rq₁ Ur₁ Q₃) (Item Rq₀ Rf')}
+    {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
+    {rd₄ : Reading B₄ U₄ W₄ D₄ (Took Ab' N) (Told Ab₂ X₄ N) (Asked Rq₂ Ur₂ Q₄) (Item Rq₀ Rf')}
+    {b₁ b₂ b₃ b₄ : Nat} {back : Rf → Bl → Prop} {bk₁ : Ur → Ab → Prop} {bk₂ : Rf' → Ab' → Prop}
+    {u₃ : Ur₁ → Ab₁ → Prop} {u₄ : Ur₂ → Ab₂ → Prop}
+    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rq Ur Q₂ A₂ N) → Prop}
+    {Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃ N) → Prop}
+    {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
+    {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
+    {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
+    {al₁ al₂ al₃ al₄ : Bool}
+    (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    {ev₃ ev₄ : Option (Ab' → Prop)}
+    (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
+    (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)
+    (hand : HandsOff (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x))
+    (p₂ : PadsNothing l₂ (fun t => ∃ l h, Rel₂ t l h))
+    (p₃ : PadsNothing u₁ (fun t => ∃ l h, Rel₃ t l h))
+    (p₄ : PadsNothing u₂ (fun t => ∃ l h, Rel₄ t l h))
+    (nh₁ : ∀ t now b t', l₁.arrive t now b ≠ ok (.Held, t'))
+    (total : ∀ x, ∃ n, num.protocol x = ok n) (hb : b₁ + b₂ + max b₃ b₄ ≤ Usize.max)
+    (fwd₃ : ∀ t f, u₁.LayerInst.forward_refusal t f = ok f)
+    (fwd₄ : ∀ t f, u₂.LayerInst.forward_refusal t f = ok f)
+    {Lessoni : Type} {ti : layer.Told _ Lessoni} {rix : layer.Learns _ Lessoni} {vi : Lessoni → Prop}
+    (joini : JoinLessons l₁ l₂ ti rix
+      (fun s h => ∃ l, Rel₁ s l h)
+      (fun s h => ∃ l, Rel₂ s l h)
+      bk₁ (pairBack bk₂) (fun _ => True) vi)
+    {Lesson : Type} {t : layer.Told _ Lesson} {rx : layer.Learns _ Lesson} {v : Lesson → Prop}
+    (join : JoinLessons (chainT l₂ l₁ ti rix) (pairT num u₂ u₁) t rx
+      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
+      (pairBack bk₂) (pairBackUp u₃ u₄) (fun _ => True) v)
+    (insideRetry : joini.Operations) (retries : join.Operations)
+    {s₀ s}
+    (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
+      (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
+      (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s)
+    (start₁ : Rel₁ s₀.lower.lower [] []) (start₂ : Rel₂ s₀.lower.upper [] [])
+    (start₃ : Rel₃ s₀.upper.first [] []) (start₄ : Rel₄ s₀.upper.second [] []) :
+    ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
+      Rel₁ s.lower.lower g₁ h₁ ∧ Rel₂ s.lower.upper g₂ h₂ ∧ Rel₃ s.upper.first g₃ h₃ ∧
+      Rel₄ s.upper.second g₄ h₄ ∧
+      Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
+      JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
+        g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have hC := chain_lawful joini.toHeldLessons insideRetry m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
+    (fun _ _ _ _ _ => trivial)
+  have haC := chain_answers joini m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
+  have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
+  have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
+  have hc := chain_lawful join.toHeldLessons retries hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
+    hand
+  have ha := chain_answers join hC haC hP haP hand
+  obtain ⟨_, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩,
+      ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
+    hc.reach ha run (h := []) ⟨[], [], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl⟩, rfl, rfl,
+        rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl,
+        rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+  refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
+    ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁⟩,
+    ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, ⟨?_, ea.symm.trans lk.down⟩, mg⟩⟩
+  have nl : losts hC' = [] := by
+    rcases eh₁ with e | ⟨⟨t, n, b, t', e⟩, -⟩
+    · exact e
+    · exact absurd e (nh₁ t n b t')
+  rw [← eu, outs_of_losts _ nl, lk.up]
+
 /-- **The four-layer stack as the interface builds it.** The same four
 layers stacked as `Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape
 `net/src/iface.rs` builds: every state the calls bring it to (arrivals,
@@ -626,28 +714,9 @@ theorem iface_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       Rel₄ s.upper.second g₄ h₄ ∧
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
-        g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  have hC := chain_lawful joini.toHeldLessons insideRetry m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
-    (fun _ _ _ _ _ => trivial)
-  have haC := chain_answers joini m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
-  have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
-  have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have hc := chain_lawful join.toHeldLessons retries hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
-    (ChainInv.handsOff hand₂)
-  have ha := chain_answers join hC haC hP haP (ChainInv.handsOff hand₂)
-  obtain ⟨_, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩,
-      ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl⟩, rfl, rfl,
-        rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl,
-        rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
-  refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
-    ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁⟩,
-    ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, ⟨?_, ea.symm.trans lk.down⟩, mg⟩⟩
-  have nl : losts hC' = [] := by
-    rcases eh₁ with e | ⟨⟨t, n, b, t', e⟩, -⟩
-    · exact e
-    · exact absurd e (nh₁ t n b t')
-  rw [← eu, outs_of_losts _ nl, lk.up]
+        g₂ h₂ g₃ h₃ g₄ h₄ H :=
+  iface_reach_joined_chain_ev m₁ m₂ m₃ m₄ (ChainInv.handsOff hand₂) p₂ p₃ p₄ nh₁ total hb fwd₃ fwd₄
+    joini join insideRetry retries run start₁ start₂ start₃ start₄
 
 /-- **The four-layer stack as the interface builds it.** The same four
 layers stacked as `Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape
