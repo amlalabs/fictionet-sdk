@@ -47,9 +47,8 @@ def sockets.tcp_data.TcpSockets.send_room
   match r with
   | core.result.Result.Ok «at» =>
     let r1 ← sockets.tcp_calls.TcpSockets.send_name TcpMemoryInst self «at»
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
+    match r1 with
+    | core.result.Result.Ok «name» =>
       let b ←
         fictionet_layer_tcp.stream.Tcp.row_may_send
           TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
@@ -57,7 +56,8 @@ def sockets.tcp_data.TcpSockets.send_room
       then
         let (o, send_room_back) ←
           fictionet_layer_tcp.stream.Tcp.send_room
-            TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host val
+            TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host
+            «name»
         match o with
         | none =>
           let back :=
@@ -111,12 +111,9 @@ def sockets.tcp_data.TcpSockets.send_room
       else
         let back := fun r2 => self
         ok (core.result.Result.Err sockets.tcp.SendError.InvalidState, back)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let (r2, _) ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Slice Std.U8) (core.convert.FromSame sockets.tcp.SendError) residual
-      let back := fun r3 => self
-      ok (r2, back)
+    | core.result.Result.Err e =>
+      let back := fun r2 => self
+      ok (core.result.Result.Err e, back)
   | core.result.Result.Err _ =>
     let back := fun r1 => self
     ok (core.result.Result.Err sockets.tcp.SendError.InvalidHandle, back)

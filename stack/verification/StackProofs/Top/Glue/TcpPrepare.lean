@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.BareNetwork
 import LinkLayer.Effect.Header
 import FictionetStack.Groups.tx_Stack_defer_tcp_eth
+import FictionetStack.Groups.tx_transport_refusal
 
 /-! # Preparing a TCP send
 The pair takes TCP's offer directly on TCP's turn and after UDP's idle

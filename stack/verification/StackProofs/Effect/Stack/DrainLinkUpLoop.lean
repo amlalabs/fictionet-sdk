@@ -1,4 +1,7 @@
 import FictionetStack.Groups.Upper
+import FictionetStack.Groups.Stack_poll_maintenance
+import FictionetStack.Groups.deliver_link_up_notice
+import FictionetStack.Groups.rotl64
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Lemmas.StackMemory

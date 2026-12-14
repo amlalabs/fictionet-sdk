@@ -1,6 +1,9 @@
 import FictionetStack.Groups.Upper
 import StackProofs.Top.Glue.ReportDispatch
 import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_arrive
+import FictionetStack.Groups.Stack_poll_maintenance
+import FictionetStack.Groups.deliver_link_up_notice
+import FictionetStack.Groups.rotl64
 
 /-! # The empty report drain at the Stack and join boundary -/
 

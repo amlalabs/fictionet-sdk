@@ -6,6 +6,7 @@ import LinkLayer.Effect.NoNeighbour
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Lemmas.StationSend
 import FictionetStack.Groups.tx_EthPlan
+import FictionetStack.Groups.tx_EthPlan_Insts_CoreCloneClone_clone
 
 /-! # Emitting a prepared TCP packet on Ethernet -/
 

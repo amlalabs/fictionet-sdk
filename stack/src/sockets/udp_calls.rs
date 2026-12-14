@@ -296,7 +296,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = self.addresses_for(at, to, len)?;
+        let (local, remote, source) = match self.addresses_for(at, to, len) {
+            Ok(ends) => ends,
+            Err(e) => return Err(e),
+        };
         let epoch = self.epoch;
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);

@@ -59,7 +59,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let Ok(at) = self.row_of(h) else {
             return Err(SendError::InvalidHandle);
         };
-        let name = self.send_name(at)?;
+        let name = match self.send_name(at) {
+            Ok(name) => name,
+            Err(e) => return Err(e),
+        };
         if !self.host.row_may_send(at) {
             return Err(SendError::InvalidState);
         }

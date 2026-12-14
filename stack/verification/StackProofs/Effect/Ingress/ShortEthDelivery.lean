@@ -1,4 +1,5 @@
 import FictionetStack.Groups.Stack_ip_refused
+import FictionetStack.Groups.is_error
 import StackProofs.Effect.Ingress.IsCompleteShortEth
 
 /-! # Short Ethernet frames at the stack's Ethernet entrance

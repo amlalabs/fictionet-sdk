@@ -1,4 +1,5 @@
 import FictionetStack.Groups.IpArena
+import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
 import StackProofs.Lemmas.EffectSupport
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid

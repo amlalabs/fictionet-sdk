@@ -2,6 +2,7 @@ import StackProofs.Top.Driven.PrepareLower
 import LinkLayer.Effect.Header
 import StackProofs.Top.Glue.BareNetwork
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
+import FictionetStack.Groups.tx_UdpEthStep
 
 /-! # A lower refusal while preparing UDP on Ethernet -/
 

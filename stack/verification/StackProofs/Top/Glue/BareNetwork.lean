@@ -5,6 +5,8 @@ import FictionetStack.Groups.tx_transport_refusal
 import LinkLayer.Effect.Decide
 import IpLayer.Top.Rfc.PreparedRefusal
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
+import FictionetStack.Groups.tx_TcpIpStep
+import FictionetStack.Groups.tx_UdpEthStep
 
 /-! # The Link/IP chain adds no header on a bare IP device -/
 

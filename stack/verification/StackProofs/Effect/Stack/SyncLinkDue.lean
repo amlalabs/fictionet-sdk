@@ -1,4 +1,5 @@
 import FictionetStack.Groups.IpArena
+import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack

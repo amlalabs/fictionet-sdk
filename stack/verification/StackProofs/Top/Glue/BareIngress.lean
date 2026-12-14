@@ -1,4 +1,5 @@
 import FictionetStack.Groups.Stack_ip_refused
+import FictionetStack.Groups.is_error
 import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Arrive
 import LinkLayer.Lemmas.StationSend
