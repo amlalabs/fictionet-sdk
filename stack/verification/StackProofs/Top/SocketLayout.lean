@@ -14,7 +14,7 @@ open fictionet_stack
 
 set_option autoImplicit false
 
-namespace StackEffect.SocketLayout
+namespace StackTop.SocketLayout
 
 /-- What a checked sum answers: the sum, or `none` past `usize`. -/
 def SumIs (a b : Nat) : Option Usize → Prop
@@ -289,6 +289,6 @@ theorem socket_layout_spec (cfg : sockets.layout.SocketConfig) :
       · rw [hos5, hos4]
       · rw [hos6, hos4]
 
-end StackEffect.SocketLayout
+end StackTop.SocketLayout
 
-#print axioms StackEffect.SocketLayout.socket_layout_spec
+#print axioms StackTop.SocketLayout.socket_layout_spec
