@@ -80,7 +80,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
           exact resolve6_now_preserves_hasActiveOrTentative inv1 addr (hs1_now ▸ hres) hhat1
         · rw [ite_eq_right hdue, Std.bind_ok] at hres
           exact resolve6_now_preserves_hasActiveOrTentative inv addr hres hhat
-    rcases hpre with ⟨hstale, hac7, h1⟩ | ⟨hdest_none, h0, h1, hm, src, hsrc, hsrc_or_tent⟩
+    rcases hpre with ⟨hstale, hac7, h1⟩ | ⟨hdest_none, h0, h1, hm, admitted, src, hsrc, hsrc_or_tent⟩
     · left
       -- Case 1: `stale_would_fill_active s (.V6 a) = ok true ∧ activeCount s = 7 ∧ addr ≠ 1#u128`
       by_cases hhat0 : HasActiveOrTentative s
@@ -88,6 +88,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
       · exact resolve6_stale_fill_active inv addr s' es q' resolve6_post hres hnow' inv' a haddr_eq
           hguard hresolve_pres hstale hac7 h1 hhat0
     · -- `assigned_source s.nd = ok src` (`src ≠ 0#u128` or `has_tentative = true`), `destination s (.V6 a) = ok none`
+      refine admitted.elim ?_ (fun active => Or.inl (hresolve_pres active))
+      intro room
       by_cases hhat0 : HasActiveOrTentative s
       · exact Or.inl (hresolve_pres hhat0)
       ·
@@ -104,7 +106,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             simp only [hdis_f, Std.bind_ok, Bool.false_or, (is_multicast_spec addr).1, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             have hphase1 : ∃ s1 q1,
                 (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
-                s1.now = s.now ∧ StateInv c s1 q1 ∧
+                s1.now = s.now ∧ s1.resolution_serial = s.resolution_serial ∧ StateInv c s1 q1 ∧
                 (∃ o ∈ s1.nd.own.val.take s1.nd.own_len.val, o.state = .Assigned) ∧
                 (∀ nb ∈ s1.nd.cache.val, nb.address ≠ addr) ∧
                 (¬ HasActiveOrTentative s1 → activeCount s1.nd.cache.val = 0) ∧
@@ -253,7 +255,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 obtain ⟨_, -, htim_u⟩ := result_bind_eq_ok htim_u
                 rw [ok.injEq] at htim_u
                 subst htim_u
-                refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,
+                refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, timers_quiescent_full_post.serial_eq, inv1,
                   by change ∃ o ∈ n3.nd.own.val.take n3.nd.own_len.val, o.state = .Assigned; rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact hass_s0,
                   by change ∀ nb ∈ n3.nd.cache.val, nb.address ≠ addr; rw [hn3_cache]; exact habs2, ?_, ?_⟩
                 · intro hnh
@@ -317,7 +319,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have h1 := (habs_or_failed_s nb hnb heq).1
                   have h2 := hno_failed_s nb hnb (heq ▸ h0)
                   rw [h2] at h1; cases h1
-                refine ⟨s, q, by rw [ite_eq_right hdue], rfl, inv, hseed.2 hdue, habs_s, ?_, ?_⟩
+                refine ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, inv, hseed.2 hdue, habs_s, ?_, ?_⟩
                 · intro hnh
                   by_contra hpos
                   have hac_pos : 0 < activeCount s.nd.cache.val := by omega
@@ -366,13 +368,14 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                       simp only [hwn, hinc] at hdb; unfold activeAt at hdb; omega
                     · rw [hdl] at hdb; unfold cacheDeadline at hdb
                       simp only [hwn, hpr] at hdb; unfold activeAt at hdb; omega
-            obtain ⟨s1, q1, hs1_exec, hs1_now, inv1, hass1, habs1, hac1_zero, hq_s1⟩ := hphase1
+            obtain ⟨s1, q1, hs1_exec, hs1_now, serial1, inv1, hass1, habs1, hac1_zero, hq_s1⟩ := hphase1
             rw [hs1_exec, Std.bind_ok] at hres_u
             by_cases hhat1 : HasActiveOrTentative s1
             · exact Or.inl (resolve6_now_preserves_hasActiveOrTentative inv1 addr (hs1_now ▸ hres_u) hhat1)
             · have hres_u' : discovery.Link.resolve6_now Mem s1 s1.now addr = ok s' := hs1_now ▸ hres_u
+              have room1 : s1.resolution_serial ≠ core.num.U64.MAX := by rwa [serial1]
               unfold discovery.Link.resolve6_now at hres_u'
-              simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u'
+              simp only [(is_multicast_spec addr).1, Std.bind_ok, decide_eq_false room1, Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u'
               obtain ⟨pl, place_post⟩ := place_spec s1.nd addr
               have hpl := place_post.run
               have hpl_le := place_post.idx_le
@@ -539,6 +542,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   (fun _ _ _ => by simp [LinkEffect.no_actions_eq])
                   (fun _ _ _ => Or.inr ⟨⟨v, hv, hv_lt8⟩, by omega⟩)
                   false (fun _ row hmem heq _ => absurd heq (habs1 row hmem))
+                  (fun _ _ _ => Or.inl room1)
                 rw [happa, ok.injEq] at hres_u'; subst hres_u'
                 have hass1_ex : ∃ i < s1.nd.own_len.val, ∃ o, s1.nd.own.val[i]? = some o ∧ o.state = .Assigned := by
                   obtain ⟨o, ho_mem, ho_st⟩ := hass1

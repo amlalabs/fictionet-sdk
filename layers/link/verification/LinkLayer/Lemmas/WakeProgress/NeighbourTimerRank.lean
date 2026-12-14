@@ -191,7 +191,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some after1, nd.NO_ACTIONS) := by
         exact LinkEffect.nud_step_reachable_timeout hrc
       have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
-          { address := n.address, entry := after1, since := s.now, deadline := core.num.U64.MAX,
+          { address := n.address, resolution := 0#u64, entry := after1, since := s.now, deadline := core.num.U64.MAX,
             sent := 0#u8, failed := false, want_ns := .Nothing, ns_spaced_from := n.ns_spaced_from } = ok s' := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_t, Std.bind_ok] at hnt
@@ -209,7 +209,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           Bool.and_false, Bool.or_false] at hnt
         simp only [hrc, reduceCtorEq, decide_false, not_false_eq_true, decide_true, Bool.true_or,
           ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at hnt
-        exact hnt
+        simpa only [LinkEffect.resolution_for_eq, LinkEffect.rowResolution, LinkEffect.resolutionAfter,
+          Std.bind_ok, uncurry_apply_pair] using hnt
       obtain ⟨place', asrc, hasrc, hp_addr, hp_ent, hp_same, -, hup_eq, hQueue, hrtr_eq, hc_eq, hkn_le, hp_live⟩ :=
         hfin_same _ hs_fin rfl rfl
       have hp_eq := hp_same (Or.inl rfl)
@@ -285,7 +286,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (some after1, acts) := by
         exact LinkEffect.nud_step_delay_timeout hrc
       have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
-          { address := n.address, entry := after1, since := s.now, deadline := core.num.U64.MAX,
+          { address := n.address, resolution := 0#u64, entry := after1, since := s.now, deadline := core.num.U64.MAX,
             sent := 0#u8, failed := false, want_ns := .Unicast, ns_spaced_from := n.ns_spaced_from } = ok s' := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_t, Std.bind_ok] at hnt
@@ -303,7 +304,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           decide_true, Bool.and_false, Bool.or_false] at hnt
         simp only [hrc, reduceCtorEq, decide_false, not_false_eq_true, decide_true, Bool.true_or,
           ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at hnt
-        exact hnt
+        simpa only [LinkEffect.resolution_for_eq, LinkEffect.rowResolution, LinkEffect.resolutionAfter,
+          Std.bind_ok, uncurry_apply_pair] using hnt
       obtain ⟨place', asrc, hasrc, hp_addr, hp_ent, hp_same, hp_uns, hup_eq, hQueue, hrtr_eq, hc_eq, hkn_le, hp_live⟩ :=
         hfin_same _ hs_fin rfl rfl
       have hsum := list_sum_map_set cacheSlotWeight s.nd.cache.val place.val place' (by omega)
@@ -398,7 +400,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
                 (by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3))
         have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
-            { address := n.address, entry := n.entry, since := s.now, deadline := core.num.U64.MAX,
+            { address := n.address, resolution := LinkEffect.rowResolution s.resolution_serial n.entry.reach false n.resolution,
+              entry := n.entry, since := s.now, deadline := core.num.U64.MAX,
               sent := n.sent, failed := false, want_ns := sol_a, ns_spaced_from := n.ns_spaced_from } = ok s' := by
           unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
           rw [hrc, hel_t, Std.bind_ok] at hnt
@@ -417,7 +420,12 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               hne8, array_as_ref_eq, hidx, decide_false, Bool.false_and,
               same_reach_spec, hrc, hns, hsol_c, Bool.or_true, not_true_eq_false,
               not_false_eq_true, decide_true, Bool.and_false, Bool.or_false, Bool.and_self] at hnt
-            exact hnt
+            have entry : nd.Entry.mk n.entry.reach n.entry.link n.entry.router = n.entry := by
+              cases n.entry
+              rfl
+            rw [hrc] at entry
+            simpa only [LinkEffect.resolution_for_eq, LinkEffect.resolutionAfter, hrc,
+              Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, entry] using hnt
         obtain ⟨place', asrc, hasrc, hp_addr, hp_ent, hp_same, hp_uns, hup_eq, hQueue, hrtr_eq, hc_eq, hkn_le, hp_live⟩ :=
           hfin_same _ hs_fin rfl rfl
         have hsum := list_sum_map_set cacheSlotWeight s.nd.cache.val place.val place' (by omega)
@@ -681,7 +689,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
 structure TimersLoop1RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.upward_notices,
        s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)

@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Effect.Header
+import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
@@ -10,6 +11,7 @@ import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.Request
+import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.Nd.Wire.NextDue
@@ -33,6 +35,7 @@ This file: `link_header_spec`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
+open LinkLayerNdBridge (HasActiveOrTentative)
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
@@ -678,18 +681,15 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             rw [← hwr.1, hsd_eq]
           | some _ =>
             dsimp only at hwr
-            rw [call_time_eq, Std.bind_ok] at hwr
+            rw [call_time_eq] at hwr
             have hsd_med : s_d.medium = .Ethernet := by rw [hsd_eq]
             rw [hsd_med] at hwr
-            simp only [Std.bind_ok] at hwr
-            obtain ⟨s2, _, hbr, hwr⟩ := bind_pair_ok_elim hwr
-            obtain ⟨_, -, hbr⟩ := bind_ok_elim hbr
-            obtain ⟨s2', hw6, hbr⟩ := bind_ok_elim hbr
-            rw [ok.injEq, Prod.mk.injEq] at hbr
+            simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok] at hwr
+            obtain ⟨s2, hw6, hwr⟩ := bind_ok_elim hwr
             obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
             obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
-            rw [ok.injEq, Prod.mk.injEq] at hwr
-            rw [← hwr.1, ← hbr.1]
+            have result := Prod.mk.inj (Library.ok_inj hwr)
+            rw [← result.1]
             have h1 := wrapping6_rs_eq hw6
             have h2 : s_d.nd = s.nd := by rw [hsd_eq]
             simpa [rsFields, h2] using h1
@@ -758,9 +758,38 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           (Link.destination Mem s1 (.V6 a) = ok none ∧
             let addr := core.num.U128.from_be_bytes a
             addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
+            (s1.resolution_serial ≠ core.num.U64.MAX ∨ HasActiveOrTentative s1) ∧
             (∃ src, nd.Nd.assigned_source Mem s1.nd = ok src ∧
               (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) :=
-        hcond6.imp (fun h => ⟨h.1, h.2, haddr_ne1⟩) id
+        hcond6.imp (fun h => ⟨h.1, h.2, haddr_ne1⟩) (fun h => by
+          obtain ⟨dest, nonzero, nonloop, multicast, sources⟩ := h
+          refine ⟨dest, nonzero, nonloop, multicast, ?_, sources⟩
+          have header := ho
+          change LinkEffect.headerAnswer Mem s rq = ok .Later at header
+          cases (LinkEffect.header_effect Mem s rq _).mp header with
+          | v4 _ _ hop _ => rw [hhop] at hop; cases hop
+          | v6 _ _ _ hop send =>
+            rw [hhop] at hop
+            cases hop
+            cases send with
+            | stale _ resolved _ =>
+              change Link.destination Mem s (.V6 a) = ok none at dest
+              rw [dest] at resolved
+              cases Library.ok_inj resolved
+            | waiting _ _ _ room _ _ _ =>
+              rcases room with space | ⟨token, tokenRead⟩
+              · exact Or.inl space
+              · obtain ⟨answer, answerRead, row⟩ := LinkEffect.resolving_v6_read s rq
+                unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 at answerRead
+                rw [hhop] at answerRead
+                simp only [lift, Std.bind_ok, tokenRead] at answerRead
+                have answerEq : answer = some token := congrArg Prod.fst (Library.ok_inj answerRead).symm
+                obtain ⟨address, index, socket, hopRead, _, within, slot, socketAddr, live, incomplete, _, _⟩ :=
+                  row token answerEq
+                have addrEq : address = a := by rw [hhop] at hopRead; cases hopRead; rfl
+                subst address
+                exact Or.inr (Or.inr (Or.inl
+                  ⟨index.val, within, socket, slot, socketAddr ▸ nonzero, Or.inr ⟨live, Or.inl incomplete⟩⟩)))
       have hguard6 :
           (∃ s₀, linkLayer.prepare s₀ s1.now = ok (none, s1)) ∨
           (Link.stale_would_fill_active Mem s' (.V6 a) = ok true ∧ activeCount s'.nd.cache.val = 7) ∨

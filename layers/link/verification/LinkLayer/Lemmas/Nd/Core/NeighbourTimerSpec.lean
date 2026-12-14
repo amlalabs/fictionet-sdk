@@ -881,6 +881,7 @@ structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
       RsFieldsUnchangedOrCleared s s')
   inv : StateInv c s' q'
   deferred_eq : s'.deferred = s.deferred
+  serial_eq : s'.resolution_serial = s.resolution_serial
 
 /-- Full spec for `discovery.Link.timers` (when `s.due ≤ s.now`):
 runs DAD timers, neighbor timers (and `nsUnsendable`), router expirations, RS solicitation
@@ -996,6 +997,7 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       by dsimp only [s', s4_pre, sol3]; split_ifs
          · exact Or.inr rfl
          · exact Or.inl (by rw [hn3_eq, hs2_eq, hs1_eq])⟩⟩,
-    hinv', by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq]⟩
+    hinv', by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
+    by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq]⟩
 
 end LinkLayerNdCore

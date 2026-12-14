@@ -630,7 +630,7 @@ private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨p, -, ht⟩ := bind_ok_elim ht
-  rcases p with ⟨m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable,
+  rcases p with ⟨m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable, serial,
     nd, owed, ost, olen, up, ust, ulen, ucap, clock, due, arpDue, defr, last, prior⟩
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
@@ -638,7 +638,7 @@ private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
   obtain ⟨i34, hi34, ht⟩ := bind_ok_elim ht
   rw [ok.injEq] at ht
   let s4_pre : ArrayLink := { LinkLayerNdCore.linkOfFields
-    (m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable,
+    (m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable, serial,
       nd, owed, ost, olen, up, ust, ulen, ucap, clock, due, arpDue, defr, last, prior)
     with nd := { nd with solicit_at := i33 } }
   have hnd_eq : s4_pre.nd = s'.nd := by rw [← ht]

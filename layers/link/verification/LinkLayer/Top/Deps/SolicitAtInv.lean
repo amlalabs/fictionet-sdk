@@ -375,7 +375,7 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
   rcases res1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, _, now1, _, _, _⟩
   obtain ⟨n1, hl2, h⟩ := bind_ok_elim h
   have hn2 := Prod.mk.inj (hloop2 _ 0#usize n1 hl2)
-  rcases n1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n2, _, _, _, _, _, _, _, now2, _, _, _, _, _⟩
+  rcases n1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, n2, _, _, _, _, _, _, _, now2, _, _, _, _, _⟩
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨i33, hi33, h⟩ := bind_ok_elim h

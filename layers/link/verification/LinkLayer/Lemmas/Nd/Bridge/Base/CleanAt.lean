@@ -997,4 +997,30 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
   rw [hnd] at hb
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
 
+/-- A cache entry that is live-active at `s.now`: a live failure-cooldown row (`failed = true ∧ now < deadline`),
+or a non-failed `.Incomplete`, `.Delay`, or non-expired `.Probe` entry. -/
+def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
+  n.address ≠ 0#u128 ∧
+  ((n.failed = true ∧ s.now.val < n.deadline.val) ∨
+   (n.failed = false ∧
+    (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨
+      (n.entry.reach = .Probe ∧
+        (n.want_ns ≠ .Nothing ∨ n.sent.val < 3 ∨ s.now.val < n.since.val + s.nd.retrans_ms.val)))))
+
+/-- A tentative own address that will not finish cleanly to quiet state at `s.now`:
+either ordinary upward notices are enabled (`0 < s.upward_notices.val`, so promotion
+records an `AddressReport.Assigned`), or DAD has not completed at `s.now`. -/
+def IsLiveTentative (s : ArrayLink) (o : nd.Own) : Prop :=
+  o.state = .Tentative ∧
+  (0 < s.upward_notices.val ∨
+    o.dad.sent.val = 0 ∨ s.now.val < o.last.val + s.nd.retrans_ms.val)
+
+/-- State has pending upward delivery, a live-active neighbor cache entry,
+or a live-tentative own address — all of which guarantee `wake ≠ U64.max` and are preserved across
+`timers`, `prune_owed`, `resolve6_now`, and `prepare = none`. -/
+def HasActiveOrTentative (s : ArrayLink) : Prop :=
+  0 < s.owed_up_len.val ∨
+  (∃ j < 8, ∃ n, s.nd.cache.val[j]? = some n ∧ IsLiveActive s n) ∨
+  ∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ IsLiveTentative s o
+
 end LinkLayerNdBridge

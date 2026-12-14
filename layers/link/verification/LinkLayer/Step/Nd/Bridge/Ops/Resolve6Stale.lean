@@ -304,26 +304,6 @@ theorem resolve6_stale_fill_active {c : _root_.Link.Calls.Config} {s : ArrayLink
             rw [← hge, hnb_st1_live] at hrf
             rcases hnb_st1_r with hrc | hrc <;> simp [hrc] at hrf
       · -- `HasHole s'.nd.cache`: in `resolve6_now`, `pl < 8` eviction branch reaches `apply6` inserting `.Incomplete`!
-        unfold discovery.Link.resolve6_now at hrn1
-        simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn1
-        obtain ⟨pl, place_post⟩ := place_spec s1.nd addr
-        have hpl := place_post.run
-        have hpl_le := place_post.idx_le
-        have hpl_lt := place_post.found
-        have hpl_ge := place_post.no_dup
-        have hpl8 : pl < 8#usize := by
-          by_contra hge
-          have hpl_eq8 : pl.val = 8 := by have : ¬ (pl.val < 8) := hge; omega
-          exact hpl_ge h0 k_st (by omega) nb_st1 hs1_st hnb_st1_a
-        rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left hpl8] at hrn1
-        obtain ⟨en0, hen0, -⟩ := LinkStationSend.ok_of_spec
-          (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
-        obtain ⟨ac, hac_eq, hacv⟩ := active_count_spec s1.nd
-        have hac0 : ac.val = 0 := by rw [hacv.1, hac1_zero]
-        obtain ⟨ac1, hac1, hac1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := ac) (y := 1#usize) (usize_add1_bound (by omega)))
-        have hac1e : ac1.val = ac.val + 1 := by simpa using hac1v
-        have hlt8 : ac1 < 8#usize := by show ac1.val < (8#usize).val; have : (8#usize).val = 8 := rfl; omega
-        simp only [array_as_ref_eq, Std.bind_ok, hen0, hac_eq, hac1, cache_len_eq] at hrn1
         have hnot_eq : s' ≠ s1 := by
           intro heq; subst s'
           rcases hguard_s' with ⟨_, hac7'⟩ | hdest_none'
@@ -356,6 +336,30 @@ theorem resolve6_stale_fill_active {c : _root_.Link.Calls.Config} {s : ArrayLink
               rw [hs1_st, Option.some.injEq] at hge
               rw [← hge, hnb_st1_live] at hrf
               rcases hnb_st1_r with hrc | hrc <;> simp [hrc] at hrf
+        have serialRoom : s1.resolution_serial ≠ core.num.U64.MAX := by
+          intro exhausted
+          rw [LinkEffect.resolve6_now_exhausted (mem := Mem) s1 s1.now addr exhausted] at hrn1
+          exact hnot_eq (Library.ok_inj hrn1).symm
+        unfold discovery.Link.resolve6_now at hrn1
+        simp only [(is_multicast_spec addr).1, Std.bind_ok, decide_eq_false serialRoom, Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn1
+        obtain ⟨pl, place_post⟩ := place_spec s1.nd addr
+        have hpl := place_post.run
+        have hpl_le := place_post.idx_le
+        have hpl_lt := place_post.found
+        have hpl_ge := place_post.no_dup
+        have hpl8 : pl < 8#usize := by
+          by_contra hge
+          have hpl_eq8 : pl.val = 8 := by have : ¬ (pl.val < 8) := hge; omega
+          exact hpl_ge h0 k_st (by omega) nb_st1 hs1_st hnb_st1_a
+        rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left hpl8] at hrn1
+        obtain ⟨en0, hen0, -⟩ := LinkStationSend.ok_of_spec
+          (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
+        obtain ⟨ac, hac_eq, hacv⟩ := active_count_spec s1.nd
+        have hac0 : ac.val = 0 := by rw [hacv.1, hac1_zero]
+        obtain ⟨ac1, hac1, hac1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := ac) (y := 1#usize) (usize_add1_bound (by omega)))
+        have hac1e : ac1.val = ac.val + 1 := by simpa using hac1v
+        have hlt8 : ac1 < 8#usize := by show ac1.val < (8#usize).val; have : (8#usize).val = 8 := rfl; omega
+        simp only [array_as_ref_eq, Std.bind_ok, hen0, hac_eq, hac1, cache_len_eq] at hrn1
         obtain ⟨b1, -, hrn1⟩ := result_bind_eq_ok hrn1
         by_cases htrig : (((b1 && decide (s1.due = core.num.U64.MAX)) && decide (s1.owed_up_len = 0#usize)) && decide (ac1 < 8#usize)) = true
         · rw [ite_eq_left htrig] at hrn1
@@ -429,7 +433,7 @@ theorem resolve6_stale_fill_active {c : _root_.Link.Calls.Config} {s : ArrayLink
           change discovery.Link.apply6 Mem s_t s1.now addr
             (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
             { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No = ok s' at hrn1
-          obtain ⟨-, -, -, hres_a⟩ := apply6_some_inc_makes_inc h0 rfl (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hrn1
+          obtain ⟨-, -, -, hres_a⟩ := apply6_some_inc_makes_inc h0 rfl (by exact serialRoom) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hrn1
           rcases hres_a with ⟨_, _, hvac⟩ | ⟨j, hj8, nb, hnb, hnz, hnf, hinc⟩
           · exact absurd (hvac v_r hv') hv'_ne8
           · exact Or.inr (Or.inl ⟨j, hj8, nb, hnb, hnz, Or.inr ⟨hnf, Or.inl hinc⟩⟩)
