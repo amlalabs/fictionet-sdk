@@ -144,21 +144,25 @@ theorem revalidate_owed6_spec
 
 
 open IpLayerSend in
-/-- `Ip::unreachable hop`: the host owes what it owed, less the messages to `hop`; nothing else
-changes. -/
+/-- `Ip::unreachable hop` drops the owed messages to the failed hop. -/
 theorem unreachable_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hop : fictionet_core.addresses.Address) :
-    ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧
+    (hop : fictionet_core.addresses.Address) (resolution : U64) :
+    ∃ s', Ip.unreachable mem s hop resolution = ok s' ∧ s'.host.now = s.host.now ∧
       IpInv mem c e4 e6 g4 g6 s' { q with owed := q.owed.filter (Keep hop) } := by
   obtain ⟨i, hdropPost⟩ :=
     drop_to_spec mem hinv.memLaws s.host.icmp q.owed hop hinv.owed hinv.icmpCountHalf
   have hi := hdropPost.run; have hc := hdropPost.count_eq; have hsz := hdropPost.size_eq
   have hO := hdropPost.owes
-  refine ⟨{ s with host := { s.host with icmp := i } }, ?_, rfl, ?_⟩
-  · unfold Ip.unreachable; rw [hi, bind_ok]
+  let failure := match (generalizing := false) hop with
+    | .V4 _ => s.failed_v6
+    | .V6 _ => resolution
+  refine ⟨{ s with host := { s.host with icmp := i }, failed_v6 := failure }, ?_, rfl, ?_⟩
+  · unfold Ip.unreachable
+    rw [hi, bind_ok]
+    cases hop <;> simp [failure, bind_ok]
   · exact
       IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
           (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])

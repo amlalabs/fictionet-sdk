@@ -833,7 +833,9 @@ theorem unsent_chosen_row_spec
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some c, back) ∧
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok after ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (rowAtClock (effNow s now) { c with incarnation := { c.incarnation with wait_v6 := 0#u64 } })
+        s.built (effNow s now) = ok after ∧
       s''.clock = effNow s now ∧
       s''.rows = back (some (unsentAfterSent (planOccupies s.built.plan) after)) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧

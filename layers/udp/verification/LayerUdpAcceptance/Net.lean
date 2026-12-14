@@ -195,7 +195,7 @@ theorem udp_new_net_default :
       let rows1 ← (do
         let row1 ← Socket.close (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0
         let q ← Queue.clear (refS Meta) (mutS Meta) (refS U8) (mutS U8) row1.tx
-        ok (some { row1 with deferred := false, tx := q }))
+        ok (some { row1 with deferred := false, tx := q, wait_v6 := .None }))
       let at1 ← 0#usize + 1#usize
       Udp.new_loop memOne 1#usize rows1 at1) = ok (some sock0)
     rw [hcl, bind_ok, hclr, bind_ok, bind_ok, h01, bind_ok]

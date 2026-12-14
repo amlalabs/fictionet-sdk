@@ -440,9 +440,14 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// Drops the first datagram.
     #[inline]
     pub fn pop(&mut self) {
-        if self.len == 0 {
-            return;
+        if self.len != 0 {
+            self.pop_front();
         }
+    }
+
+    /// Drops the head of a queue known to be nonempty.
+    #[inline]
+    fn pop_front(&mut self) {
         self.len -= 1;
         if self.len == 0 {
             self.start = 0;
@@ -577,6 +582,16 @@ pub enum BootstrapRefusal {
     NotHere,
 }
 
+/// IPv6 neighbour resolution for the datagram at the head of a send queue.
+pub enum WaitV6 {
+    /// The datagram has no outstanding neighbour resolution.
+    None,
+    /// The datagram is waiting for this address resolution.
+    Resolving(u64),
+    /// Resolution failed and a SEND result is owed to the socket.
+    Failed,
+}
+
 /// One socket: the port it is bound to (zero for none), the local address
 /// it is bound to (`None` for every one), and its two queues.
 pub struct Socket<M, P> {
@@ -586,6 +601,8 @@ pub struct Socket<M, P> {
     /// (e.g. waiting for ARP/ND resolution) until time advances or
     /// `Layer::unblocked` fires.
     pub deferred: bool,
+    /// Resolution status of the first datagram queued to send.
+    pub wait_v6: WaitV6,
     /// The local address it takes datagrams for, or every one.
     pub address: Option<Address>,
     /// Whether a datagram this socket sends to an IPv4 destination from its
@@ -913,6 +930,7 @@ impl<M: Memory> Udp<M> {
             if let Some(row) = rows.row_mut(at) {
                 row.close();
                 row.tx.clear();
+                row.wait_v6 = WaitV6::None;
                 row.deferred = false;
             }
             at += 1;
@@ -1927,7 +1945,9 @@ impl<M: Memory> Udp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(m) = self.first(at)
+            if let Some(s) = self.rows.row(at)
+                && !matches!(s.wait_v6, WaitV6::Failed)
+                && let Some(m) = s.tx.front()
                 && !fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
             {
                 let limit = match m.remote {
@@ -2022,6 +2042,29 @@ impl<M: Memory> Udp<M> {
     fn refuse(&mut self, at: usize) {
         if let Some(s) = self.rows.row_mut(at) {
             s.tx.pop();
+            s.wait_v6 = WaitV6::None;
+        }
+    }
+
+    /// Queues one failed datagram's SEND result when the report slot is free.
+    #[cold]
+    fn queue_failed_v6(&mut self) {
+        if self.send_error.is_some() {
+            return;
+        }
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && matches!(s.wait_v6, WaitV6::Failed)
+                && s.tx.len != 0
+            {
+                self.refuse(at);
+                self.send_error = Some(SendRefusal::AddressUnreachable6);
+                self.send_error_at = at;
+                return;
+            }
+            at += 1;
         }
     }
 
@@ -2564,12 +2607,15 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
             self.send_error = None;
             if self.send_error_at == UNFIT {
                 self.drop_unfit();
+                self.queue_failed_v6();
                 return Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
                     UdpSendRefusal::DoesNotFit,
                 )));
             }
+            let at = self.send_error_at;
+            self.queue_failed_v6();
             return Pulled::Up(FromUdp::IpResult {
-                handle: Some(self.send_error_at),
+                handle: Some(at),
                 result: SendResult::Refused(why),
             });
         }
@@ -2701,14 +2747,29 @@ impl<M: Memory> Layer for Udp<M> {
         } else {
             resolved(m.local, source4, source6)
         };
-        if let Some(addresses) = udp_addresses(&local, &m.remote) {
+        let data = s.tx.front_data();
+        let addresses = match (local, m.remote) {
+            (Address::V4(source), Address::V4(destination)) => Some(datagram::Addresses::V4 {
+                source,
+                destination,
+            }),
+            (Address::V6(source), Address::V6(destination)) => {
+                s.wait_v6 = WaitV6::None;
+                Some(datagram::Addresses::V6 {
+                    source,
+                    destination,
+                })
+            }
+            _ => None,
+        };
+        if let Some(addresses) = addresses {
             let mut sum = datagram::begin(&addresses, port, m.port, length);
-            let _ = sum.copy(s.tx.front_data(), &mut out[HEADER..]);
+            let _ = sum.copy(data, &mut out[HEADER..]);
             datagram::seal(port, m.port, length as u16, Checksum::Computed, &sum, out);
         } else {
-            out[HEADER..].copy_from_slice(s.tx.front_data());
+            out[HEADER..].copy_from_slice(data);
         }
-        s.tx.pop();
+        s.tx.pop_front();
         self.turn = at + 1;
     }
 
@@ -2728,6 +2789,30 @@ impl<M: Memory> Layer for Udp<M> {
     #[inline(never)]
     fn deferred(&mut self, now: u64) {
         self.deferred_chosen(now);
+    }
+
+    #[cold]
+    fn waiting_for_v6(&mut self, hop: u64) {
+        if let Some(s) = self.rows.row_mut(self.chosen)
+            && s.tx.len != 0
+        {
+            s.wait_v6 = WaitV6::Resolving(hop);
+        }
+    }
+
+    #[cold]
+    fn failed_v6(&mut self, _now: u64, hop: u64) {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at)
+                && matches!(s.wait_v6, WaitV6::Resolving(waiting) if waiting == hop)
+            {
+                s.wait_v6 = WaitV6::Failed;
+            }
+            at += 1;
+        }
+        self.queue_failed_v6();
     }
 
     #[inline]

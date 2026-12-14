@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
+public import FictionetLayerTcp.Groups.icmp_Conn_report_icmp
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.transport_network

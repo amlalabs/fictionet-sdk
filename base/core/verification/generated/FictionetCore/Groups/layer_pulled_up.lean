@@ -86,8 +86,13 @@ def layer.pull_through
     layer.pulled_up TakesInst ToldInst TakesInst1 LearnsInst lower1 upper now
       record
   | layer.Pulled.Taken =>
-    let upper1 ← TakesInst1.LayerInst.unblocked upper
-    ok (layer.Pulled.Taken, lower1, upper1)
+    let (o, lower2) ← TakesInst.LayerInst.take_failed_v6 lower1
+    let upper1 ←
+      match o with
+      | none => ok upper
+      | some hop => TakesInst1.LayerInst.failed_v6 upper now hop
+    let upper2 ← TakesInst1.LayerInst.unblocked upper1
+    ok (layer.Pulled.Taken, lower2, upper2)
   | layer.Pulled.Nothing =>
     let (p1, upper1) ← TakesInst1.pull upper now
     ok (p1, lower1, upper1)

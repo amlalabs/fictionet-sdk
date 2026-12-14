@@ -90,6 +90,7 @@ structure conn.Incarnation where
   send : conn.Sending
   recv : conn.Receiving
   congestion : congestion.Congestion
+  wait_v6 : Std.U64
   rtt : fictionet_core.rtt.Tcp
   min_rtt_sample : Option Std.U64
   rtt_config : fictionet_core.rtt.TcpConfig

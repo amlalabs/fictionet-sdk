@@ -674,6 +674,7 @@ def readSendRefusal : fictionet_interface_datagrams.SendRefusal → StackBoundar
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 /-- `Address` to its wire octets. -/
 def readAddress : fictionet_core.addresses.Address → _root_.Link.Bytes
@@ -735,22 +736,22 @@ def readToIp : fictionet_interface_packets.ToIp (Slice U8) → _root_.Link.Calls
 def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Address r => .report (readAddressReport r)
   | .Parameters p => .parameters (readParameters p)
-  | .Unreachable h => .unreachable (bytes16 h)
+  | .Unreachable h _ => .unreachable (bytes16 h)
   | .Unreachable4 h => .unreachable (bytes4 h)
 
 /-- The native notice represented by one queued item. -/
 def queuedNotice : OwedUp → fictionet_interface_packets.ToIp (Slice U8)
   | .Address report => .Address report
   | .Parameters parameters => .Parameters parameters
-  | .Unreachable hop => .Unreachable
-      { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
+  | .Unreachable hop resolution => .Unreachable
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), resolution, packet := EMPTY_PACKET.to_slice }
   | .Unreachable4 hop => .Unreachable
-      { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
+      { next_hop := .V4 (core.num.U32.to_be_bytes hop), resolution := 0#u64, packet := EMPTY_PACKET.to_slice }
 
 theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readOwedUp item := by
   cases item with
   | Address _ | Parameters _ => rfl
-  | Unreachable hop =>
+  | Unreachable hop _ =>
     simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes16]
     rw [CodecMeaning.u128_to_be_bytes]
   | Unreachable4 hop =>

@@ -67,6 +67,9 @@ impl_def
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal.want
   want_retry := fictionet_core.layer.Layer.want_retry.default
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal
+  resolving_v6 := fictionet_core.layer.Layer.resolving_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    fictionet_interface_datagrams.SendRefusal
   prepare :=
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal.prepare
   emit :=
@@ -79,6 +82,18 @@ impl_def
     fictionet_interface_datagrams.SendRefusal
   deferred_for := fictionet_core.layer.Layer.deferred_for.default
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal
+  waiting_for_v6 := fictionet_core.layer.Layer.waiting_for_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    fictionet_interface_datagrams.SendRefusal
+  take_failed_v6 := fictionet_core.layer.Layer.take_failed_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    fictionet_interface_datagrams.SendRefusal
+  failed_v6 := fictionet_core.layer.Layer.failed_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    fictionet_interface_datagrams.SendRefusal
   lower_progress := fictionet_core.layer.Layer.lower_progress.default
     (fictionet_interface_datagrams.IpSend Std.U32 Unit)
     (fictionet_interface_datagrams.IpSend Std.U32 Unit)

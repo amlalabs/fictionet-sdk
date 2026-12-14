@@ -85,6 +85,7 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       send := conn.Sending.EMPTY,
       recv := conn.Receiving.EMPTY,
       congestion := c,
+      wait_v6 := 0#u64,
       rtt := t,
       min_rtt_sample := none,
       rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT,

@@ -391,10 +391,13 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
   · rw [ite_eq_right valid]
     exact ⟨h, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- With no ICMP message owed, dropping the messages owed to a hop leaves IP as it is. -/
+/-- With no ICMP message owed, a failure changes only the IPv6 handoff field. -/
 theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Address)
-    (hicmp : ip.host.icmp.len = 0#usize) :
-    Ip.unreachable (StackEffect.stackMem R MB) ip hop = ok ip := by
+    (resolution : U64) (hicmp : ip.host.icmp.len = 0#usize) :
+    Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution =
+      ok { ip with failed_v6 := match (generalizing := false) hop with
+        | .V4 _ => ip.failed_v6
+        | .V6 _ => resolution } := by
   have hloop : icmp.Icmp.drop_to_loop (StackEffect.stackMem R MB) ip.host.icmp hop 0#usize 0#usize =
       ok (ip.host.icmp.queue, ip.host.icmp.bytes, ip.host.icmp.count, ip.host.icmp.size,
         ip.host.icmp.start, ip.host.icmp.len) := by
@@ -402,15 +405,16 @@ theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Ad
     simp [hicmp]
   unfold Ip.unreachable icmp.Icmp.drop_to
   rw [hloop]
-  simp only [Std.bind_ok, Std.uncurry_apply_pair]
+  cases hop <;> simp [Std.bind_ok, Std.uncurry_apply_pair]
 
 /-- Dropping the messages owed to a hop keeps IP's IPv6 configuration. -/
 theorem unreachable_six (ip ip' : StackIp R MB) (hop : fictionet_core.addresses.Address)
-    (run : Ip.unreachable (StackEffect.stackMem R MB) ip hop = ok ip') :
+    (resolution : U64)
+    (run : Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution = ok ip') :
     ip'.host.six = ip.host.six := by
   unfold Ip.unreachable at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  rw [← Library.ok_inj run]
+  cases hop <;> simp only [Std.bind_ok, ↓reduceIte] at run <;> rw [← Library.ok_inj run]
 
 /-- IP's `arrive` of a link notice, as `deliver_link_up_notice` makes it. -/
 theorem deliver_address_eq (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
@@ -437,7 +441,7 @@ theorem deliver_parameters_eq (ip : StackIp R MB) (now : U64) (p : fictionet_int
 theorem deliver_unreachable_eq (ip : StackIp R MB) (now : U64)
     (u : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     deliver_link_up_notice ip now (.Unreachable u) = (do
-      let ip1 ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop
+      let ip1 ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop u.resolution
       let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (StackEffect.stackMem R MB) ip1
       ok (true, ip2)) := by
@@ -474,8 +478,12 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, (q0.trans q1).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
-    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip
+    let ip1 := { ip with failed_v6 := match u.next_hop with
+      | .V4 _ => ip.failed_v6
+      | .V6 _ => u.resolution }
+    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip1
     refine ⟨ip2, ?_, keepsQuiet_of_host host2 reasm2⟩
-    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, bind_ok, run2, bind_ok]
+    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, bind_ok]
+    rw [run2, bind_ok]
 
 end StackDifftest

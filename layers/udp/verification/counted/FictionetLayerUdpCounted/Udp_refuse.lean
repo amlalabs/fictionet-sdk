@@ -2,8 +2,8 @@
 module
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetInterfaceDatagramsCounted.length
-public import FictionetLayerUdpCounted.Queue_pop
-public import FictionetLayerUdpCounted.Udp_first
+public import FictionetLayerUdpCounted.Queue_front
+public import FictionetLayerUdpCounted.Queue_pop_front
 public import FictionetLayerUdpCounted.fits
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -38,7 +38,7 @@ def Udp.refuse
         memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
         memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
-    let t := row_mut_back (some { s with tx := q })
+    let t := row_mut_back (some { s with wait_v6 := WaitV6.None, tx := q })
     _root_.Counted.C.pure { self with rows := t }
 
 def Udp.drop_unfit_loop
@@ -61,66 +61,72 @@ def Udp.drop_unfit_loop
   then
     _root_.Counted.tick.{0}
     let o2 ←
-      Udp.first memoryMemoryInst
-        {
-          rows := t,
-          turn := i,
-          chosen := i1,
-          source4 := i2,
-          source6 := i3,
-          addresses := t1,
-          size4_max := limit,
-          size6_max := limit1,
-          send_error := o,
-          send_error_at := i4,
-          ephemeral_key := a,
-          ephemeral_binds := i5,
-          deferred_at := i6,
-          bootstrap := bm,
-          too_big := o1
-        } «at»
+      _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o2 with
     | none =>
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o i4 a
         i5 i6 bm o1 count at1
-    | some m =>
-      let b ← fits_family m.remote m.len limit limit1
+    | some s =>
+      let b ←
+        match s.wait_v6 with
+        | WaitV6.None => _root_.Counted.C.pure false
+        | WaitV6.Resolving _ => _root_.Counted.C.pure false
+        | WaitV6.Failed => _root_.Counted.C.pure true
       if b
       then
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o i4
           a i5 i6 bm o1 count at1
       else
-        let limit2 ←
-          match m.remote with
-          | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure limit
-          | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure limit1
-        let self ←
-          Udp.refuse memoryMemoryInst
-            {
-              rows := t,
-              turn := i,
-              chosen := i1,
-              source4 := i2,
-              source6 := i3,
-              addresses := t1,
-              size4_max := limit,
-              size6_max := limit1,
-              send_error := o,
-              send_error_at := i4,
-              ephemeral_key := a,
-              ephemeral_binds := i5,
-              deferred_at := i6,
-              bootstrap := bm,
-              too_big := o1
-            } «at»
-        let i7 ← fictionet_interface_datagrams.Counted.length limit2
-        _root_.Counted.C.pure (self.rows, self.turn, self.chosen, self.source4, self.source6,
-          self.addresses, self.size4_max, self.size6_max, some
-          (fictionet_interface_datagrams.SendRefusal.TooLarge i7), UNFIT,
-          self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
-          self.bootstrap, self.too_big)
+        let o3 ←
+          Queue.front memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+            memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+            memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
+            s.tx
+        match o3 with
+        | none =>
+          let at1 ← _root_.Counted.lift («at» + 1#usize)
+          Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o
+            i4 a i5 i6 bm o1 count at1
+        | some m =>
+          let b1 ← fits_family m.remote m.len limit limit1
+          if b1
+          then
+            let at1 ← _root_.Counted.lift («at» + 1#usize)
+            Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o
+              i4 a i5 i6 bm o1 count at1
+          else
+            let limit2 ←
+              match m.remote with
+              | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure limit
+              | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure limit1
+            let self ←
+              Udp.refuse memoryMemoryInst
+                {
+                  rows := t,
+                  turn := i,
+                  chosen := i1,
+                  source4 := i2,
+                  source6 := i3,
+                  addresses := t1,
+                  size4_max := limit,
+                  size6_max := limit1,
+                  send_error := o,
+                  send_error_at := i4,
+                  ephemeral_key := a,
+                  ephemeral_binds := i5,
+                  deferred_at := i6,
+                  bootstrap := bm,
+                  too_big := o1
+                } «at»
+            let i7 ← fictionet_interface_datagrams.Counted.length limit2
+            _root_.Counted.C.pure (self.rows, self.turn, self.chosen, self.source4, self.source6,
+              self.addresses, self.size4_max, self.size6_max, some
+              (fictionet_interface_datagrams.SendRefusal.TooLarge i7), 
+              UNFIT, self.ephemeral_key, self.ephemeral_binds,
+              self.deferred_at, self.bootstrap, self.too_big)
   else _root_.Counted.C.pure (t, i, i1, i2, i3, t1, limit, limit1, o, i4, a, i5, i6, bm, o1)
 partial_fixpoint
 
@@ -215,7 +221,7 @@ theorem Udp.drop_unfit_loop.up
   (bm : BootstrapMode M) (o1 : Option fictionet_interface_datagrams.TooBig)
   (count : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o i4 a i5 i6 bm o1 count «at») (Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o i4 a i5 i6 bm o1 count «at») := by
-  have := @fictionet_layer_udp.Counted.Udp.first.up
+  have := @fictionet_layer_udp.Counted.Queue.front.up
   have := @fictionet_layer_udp.Counted.fits_family.up
   have := @fictionet_layer_udp.Counted.Udp.refuse.up
   have := @fictionet_interface_datagrams.Counted.length.up
@@ -244,7 +250,7 @@ theorem Udp.drop_unfit_loop.down
   (bm : BootstrapMode M) (o1 : Option fictionet_interface_datagrams.TooBig)
   (count : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o i4 a i5 i6 bm o1 count «at») (Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 limit limit1 o i4 a i5 i6 bm o1 count «at») := by
-  have := @fictionet_layer_udp.Counted.Udp.first.down
+  have := @fictionet_layer_udp.Counted.Queue.front.down
   have := @fictionet_layer_udp.Counted.fits_family.down
   have := @fictionet_layer_udp.Counted.Udp.refuse.down
   have := @fictionet_interface_datagrams.Counted.length.down

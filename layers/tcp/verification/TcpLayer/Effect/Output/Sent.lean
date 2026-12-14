@@ -177,6 +177,7 @@ private def sentPack (c : conn.Conn B E) (tc : Bool) :=
    c.incarnation.agreed, c.incarnation.timers.retransmit, c.incarnation.timers.persist,
    c.incarnation.timers.time_wait, c.incarnation.timers.ack, c.incarnation.timers.idle,
    c.incarnation.timers.wake, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion,
+   c.incarnation.wait_v6,
    c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.rtt_config, c.incarnation.opened,
    c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
    c.incarnation.tw_at_far, c.incarnation.last_heard, c.incarnation.keep_alive_from,
@@ -201,6 +202,7 @@ private theorem conn_eta (c : conn.Conn B E) :
           time_wait := c.incarnation.timers.time_wait, ack := c.incarnation.timers.ack,
           idle := c.incarnation.timers.idle, wake := c.incarnation.timers.wake },
         send := c.incarnation.send, recv := c.incarnation.recv, congestion := c.incarnation.congestion,
+        wait_v6 := c.incarnation.wait_v6,
         rtt := c.incarnation.rtt, min_rtt_sample := c.incarnation.min_rtt_sample, rtt_config := c.incarnation.rtt_config,
         opened := c.incarnation.opened, isn := c.incarnation.isn, probes_unanswered := c.incarnation.probes_unanswered,
         probe_answered := c.incarnation.probe_answered, tw_at_far := c.incarnation.tw_at_far,
@@ -853,7 +855,7 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       match hend with | .plain _ hde | .syn_only _ _ hde _ _ | .with_fin _ _ hde _ _ _ _ _ => exact hde
     rw [hde, bind_ok]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (sent_repair_step_of_run eR eM hde hrep)).trans ?_
-    rw [bind_ok]; simp only [uncurry_apply_pair]
+    rw [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (isNoResend self.incarnation.resend))).trans ?_
     · cases self.incarnation.resend <;> rfl
     rw [bind_ok, with_stage0_flight_eq self f0]

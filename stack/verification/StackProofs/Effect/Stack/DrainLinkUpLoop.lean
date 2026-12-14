@@ -28,6 +28,10 @@ abbrev linkPull :=
   fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
+abbrev takeResolutionFailure :=
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
+    (stackMem R MB)
+
 theorem drain_link_up_loop_eq {U : Type} (UpperInst : Upper U)
     (l : DrainLink) (i : StackIp R MB) (upper : U) (now : Std.U64) (done1 : Bool) :
     Stack.drain_link_up_loop UpperInst l i upper now done1 = (do
@@ -39,8 +43,12 @@ theorem drain_link_up_loop_eq {U : Type} (UpperInst : Upper U)
     | fictionet_core.layer.Pulled.Up record =>
       let (taken, i1) ← deliver_link_up_notice i now record
       massert taken
-      let upper1 ← UpperInst.unblocked upper
-      Stack.drain_link_up_loop UpperInst l1 i1 upper1 now done1
+      let (failure, i2) ← takeResolutionFailure i1
+      let upper1 ← match failure with
+        | none => ok upper
+        | some resolution => UpperInst.failed_v6 upper now resolution
+      let upper2 ← UpperInst.unblocked upper1
+      Stack.drain_link_up_loop UpperInst l1 i2 upper2 now done1
     | fictionet_core.layer.Pulled.Taken =>
       let upper1 ← UpperInst.unblocked upper
       Stack.drain_link_up_loop UpperInst l1 i upper1 now done1
@@ -48,6 +56,40 @@ theorem drain_link_up_loop_eq {U : Type} (UpperInst : Upper U)
       Stack.drain_link_up_loop UpperInst l1 i upper now true
   ) := by
   exact Stack.drain_link_up_loop.eq_def UpperInst l i upper now done1
+
+/-- Once IP takes a notice, the drain reads its pending resolution failure,
+delivers it, then unblocks the resulting transport state. -/
+theorem drain_link_up_loop_after_notice {U : Type} (upperInst : Upper U)
+    (l l' : DrainLink) (ip ip' : StackIp R MB) (upper : U) (now : U64)
+    (record : fictionet_interface_packets.ToIp (Slice U8))
+    (pulled : linkPull l now = ok (.Up record, l'))
+    (accepted : deliver_link_up_notice ip now record = ok (true, ip')) :
+    Stack.drain_link_up_loop upperInst l ip upper now false = (do
+      let (failure, nextIp) ← takeResolutionFailure ip'
+      let informed ← match failure with
+        | none => ok upper
+        | some hop => upperInst.failed_v6 upper now hop
+      let ready ← upperInst.unblocked informed
+      Stack.drain_link_up_loop upperInst l' nextIp ready now false) := by
+  conv_lhs => rw [drain_link_up_loop_eq]
+  simp [pulled, accepted, massert]
+
+/-- A pull that hands a notice up, which IP takes, and the upper layer told
+of any resolution failure before unblocking, is one step of the drain. -/
+theorem drain_link_up_loop_step_up_notice {U : Type} (UpperInst : Upper U)
+    (l l1 : DrainLink) (ip ip1 ip2 : StackIp R MB) (upper reported upper1 : U)
+    (now : U64) (failure : Option U64) (rec : fictionet_interface_packets.ToIp (Slice U8))
+    (hpull : linkPull l now = ok (.Up rec, l1))
+    (receipt : deliver_link_up_notice ip now rec = ok (true, ip1))
+    (read : takeResolutionFailure ip1 = ok (failure, ip2))
+    (handed : (match (generalizing := false) failure with
+      | none => ok upper
+      | some resolution => UpperInst.failed_v6 upper now resolution) = ok reported)
+    (told : UpperInst.unblocked reported = ok upper1) :
+    Stack.drain_link_up_loop UpperInst l ip upper now false =
+      Stack.drain_link_up_loop UpperInst l1 ip2 upper1 now false := by
+  rw [drain_link_up_loop_after_notice UpperInst l l1 ip ip1 upper now rec hpull receipt]
+  simp [read, handed, told]
 
 /-- **A run of `drain_link_up`'s loop** at `now`, from the link `l`, IP `i`
 and the upper layer `u`, to what it answers: a pull that hands nothing up
@@ -61,12 +103,17 @@ inductive DrainRun {U : Type} (UpperInst : Upper U) (now : Std.U64) :
       (pull : linkPull l now = ok (.Nothing, l₁)) :
       DrainRun UpperInst now l i u (l₁, i, u)
   /-- The link handed a notice up, IP took it, and the upper layer was told. -/
-  | up {l l₁ : DrainLink} {i i₁ : (DrainIp R MB)} {u u₁ : U} {r : DrainLink × (DrainIp R MB) × U}
+  | up {l l₁ : DrainLink} {i i₁ i₂ : DrainIp R MB} {u u₁ u₂ : U}
+      {r : DrainLink × DrainIp R MB × U} {failure : Option U64}
       {x : fictionet_interface_packets.ToIp (Slice Std.U8)}
       (pull : linkPull l now = ok (.Up x, l₁))
       (done : deliver_link_up_notice i now x = ok (true, i₁))
-      (told : UpperInst.unblocked u = ok u₁)
-      (rest : DrainRun UpperInst now l₁ i₁ u₁ r) :
+      (read : takeResolutionFailure i₁ = ok (failure, i₂))
+      (handed : (match (generalizing := false) failure with
+        | none => ok u
+        | some resolution => UpperInst.failed_v6 u now resolution) = ok u₁)
+      (told : UpperInst.unblocked u₁ = ok u₂)
+      (rest : DrainRun UpperInst now l₁ i₂ u₂ r) :
       DrainRun UpperInst now l i u r
   /-- The link took a step with nothing to hand up, and the upper layer was told. -/
   | taken {l l₁ : DrainLink} {i : (DrainIp R MB)} {u u₁ : U} {r : DrainLink × (DrainIp R MB) × U}
@@ -116,8 +163,10 @@ theorem drain_link_up_loop_iff {U : Type} (UpperInst : Upper U)
           | false => simp [massert] at h
           | true =>
             obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-            obtain ⟨u1, hu1, h⟩ := Library.bind_ok_inv h
-            exact .up hpull hdone hu1 ((ih l1 i1 u1 false r h).2 rfl)
+            obtain ⟨⟨failure, i2⟩, read, h⟩ := Library.bind_ok_inv h
+            obtain ⟨u1, handed, h⟩ := Library.bind_ok_inv h
+            obtain ⟨u2, told, h⟩ := Library.bind_ok_inv h
+            exact .up hpull hdone read handed told ((ih l1 i2 u2 false r h).2 rfl)
         | Taken =>
           obtain ⟨u1, hu1, h⟩ := Library.bind_ok_inv h
           exact .taken hpull hu1 ((ih l1 i u1 false r h).2 rfl)
@@ -130,9 +179,9 @@ theorem drain_link_up_loop_iff {U : Type} (UpperInst : Upper U)
     | @stop l l₁ i u pull =>
       rw [drain_link_up_loop_eq]
       simp [pull, drain_link_up_loop_done]
-    | @up l l₁ i i₁ u u₁ r x pull done told rest ih =>
+    | @up l l₁ i i₁ i₂ u u₁ u₂ r failure x pull done read handed told rest ih =>
       rw [drain_link_up_loop_eq]
-      simpa [pull, done, told, massert] using ih
+      cases failure <;> simpa [pull, done, read, handed, told, massert] using ih
     | @taken l l₁ i u u₁ r pull told rest ih =>
       rw [drain_link_up_loop_eq]
       simpa [pull, told] using ih

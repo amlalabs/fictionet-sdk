@@ -15,6 +15,7 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrame
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unsent
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_resolving_v6
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -90,6 +91,9 @@ impl_def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M :
   want_retry :=
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
     memoryMemoryInst
+  resolving_v6 :=
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
+    memoryMemoryInst
   prepare :=
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     memoryMemoryInst
@@ -103,6 +107,15 @@ impl_def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M :
   deferred_for := fictionet_core.layer.Layer.deferred_for.default
     (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal
     memoryMemoryInst)
+  waiting_for_v6 := fictionet_core.layer.Layer.waiting_for_v6.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
+  take_failed_v6 := fictionet_core.layer.Layer.take_failed_v6.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
+  failed_v6 := fictionet_core.layer.Layer.failed_v6.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
   lower_progress := fictionet_core.layer.Layer.lower_progress.default
     (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal

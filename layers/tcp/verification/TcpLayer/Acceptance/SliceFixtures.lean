@@ -139,6 +139,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
       soft_error := none
+      wait_v6 := 0#u64
       retrans := defRetrans
       karn := defKarn
       challenge := defChallenge
@@ -211,6 +212,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
       soft_error := none
+      wait_v6 := 0#u64
       retrans := defRetrans
       karn := defKarn
       challenge := defChallenge

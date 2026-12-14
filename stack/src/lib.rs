@@ -900,6 +900,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 Pulled::Up(record) => {
                     let taken = deliver_link_up_notice(&mut self.ip, now, record);
                     debug_assert!(taken);
+                    if let Some(hop) = self.ip.take_failed_v6() {
+                        upper.failed_v6(now, hop);
+                    }
                     upper.unblocked();
                 }
                 Pulled::Taken => upper.unblocked(),
@@ -1005,6 +1008,9 @@ pub trait Upper {
     /// a record the link owed it: what the transports were told to wait for
     /// may go now (`Layer::unblocked`, as core's join tells its upper layer).
     fn unblocked(&mut self) {}
+
+    /// Delivers a failed IPv6 neighbour resolution to the waiting transports.
+    fn failed_v6(&mut self, _now: u64, _hop: u64) {}
 
     /// What a transport took of the ICMP error last handed to it: the path
     /// a Fragmentation Needed or Packet Too Big about a packet it sent
@@ -1226,15 +1232,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         if (frame.len() >= fictionet_layer_link::MIN_FRAME)
             && (frame.len() <= fictionet_layer_link::ENVELOPE)
             && (frame.len() <= self.link.receive_limit())
-            && ((frame[12] == 0x08)
-                & (frame[13] == 0x00)
+            && ((u16::from_be_bytes([frame[12], frame[13]]) == 0x0800)
                 & ((frame[0] & 1) == 0)
-                & (frame[0] == addr[0])
-                & (frame[1] == addr[1])
-                & (frame[2] == addr[2])
-                & (frame[3] == addr[3])
-                & (frame[4] == addr[4])
-                & (frame[5] == addr[5]))
+                & (u32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]])
+                    == u32::from_be_bytes([addr[0], addr[1], addr[2], addr[3]]))
+                & (u16::from_be_bytes([frame[4], frame[5]])
+                    == u16::from_be_bytes([addr[4], addr[5]])))
         {
             self.link.advance(now);
             let packet = fictionet_interface_packets::ToIp::Packet(

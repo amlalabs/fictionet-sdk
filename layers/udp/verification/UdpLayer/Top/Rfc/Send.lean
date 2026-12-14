@@ -433,8 +433,11 @@ theorem send_rfc_core
       obtain ⟨q', hq'⟩ := pop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
       obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
         rw [hch]; have := n.hBounds; scalar_tac))
+      let wait := match src, m.remote with
+        | .V6 _, .V6 _ => WaitV6.None
+        | _, _ => s.wait_v6
       have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit { mem with BOOTSTRAP := ok b } self1 now out =
-          ok ({ self1 with rows := back (some { s with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }, bcs.out2) := by
+          ok ({ self1 with rows := back (some { s with tx := q', wait_v6 := wait }), turn := t1, chosen := core.num.Usize.MAX }, bcs.out2) := by
         unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         rw [hch] at ht1' ⊢
@@ -451,12 +454,18 @@ theorem send_rfc_core
           unfold Udp.first_boots
           rw [hfirst, bind_ok]
           exact hbb
-        rcases hemitLocal with ⟨hbo, hres⟩ | ⟨hbo, hsrc⟩
-        · simp [lift, hfb false hbo, hrm, hfront, hi, hlenout, hent, hres, hx, hbegin, hd, hs2,
-            hcopy, hseal, hq', ht1']
-        · subst hsrc
-          simp [lift, hfb true hbo, hrm, hfront, hi, hlenout, hent, hx, hbegin, hd, hs2, hcopy,
-            hseal, hq', ht1']
+        obtain ⟨boot, firstBoots, localAddress⟩ : ∃ boot,
+            Udp.first_boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
+              { self1 with chosen := core.num.Usize.MAX } at' = ok boot ∧
+            (if boot then ok m.local else resolved m.local self1.source4 self1.source6) = ok src := by
+          rcases hemitLocal with ⟨normal, localAddress⟩ | ⟨bootstrap, localAddress⟩
+          · exact ⟨false, hfb false normal, localAddress⟩
+          · exact ⟨true, hfb true bootstrap, congrArg ok localAddress.symm⟩
+        cases remote : m.remote <;> cases localAddr : src <;>
+          simp only [remote, localAddr, udp_addresses, Result.ok.injEq, Option.some.injEq]
+            at hx <;> try contradiction
+        all_goals simp [lift, firstBoots, localAddress, hrm, hfront, hi, hlenout, hent, hx, hbegin,
+          hd, hs2, hcopy, hseal, UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hq', ht1', remote, localAddr, wait]
       exact ⟨_, bcs.out2, hemit, hout_lay, henc⟩
 
 /-- The values `send_rfc`'s datagram arm names: the row `row`, its socket

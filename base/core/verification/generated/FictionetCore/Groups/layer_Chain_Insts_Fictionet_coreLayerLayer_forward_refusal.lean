@@ -13,6 +13,8 @@ public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_de
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsent
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_emit
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_take_failed_v6
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_resolving_v6
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_header
 @[expose] public section
@@ -93,6 +95,8 @@ impl_def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
   want_retry := layer.Layer.want_retry.default
     (layer.Chain.Insts.Fictionet_coreLayerLayer TakesInst LayerInst TakesInst1
     ToldInst LearnsInst)
+  resolving_v6 := layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
+    TakesInst LayerInst TakesInst1 ToldInst LearnsInst
   prepare := layer.Chain.Insts.Fictionet_coreLayerLayer.prepare TakesInst
     LayerInst TakesInst1 ToldInst LearnsInst
   emit := layer.Chain.Insts.Fictionet_coreLayerLayer.emit TakesInst LayerInst
@@ -104,6 +108,12 @@ impl_def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
   deferred_for := layer.Layer.deferred_for.default
     (layer.Chain.Insts.Fictionet_coreLayerLayer TakesInst LayerInst TakesInst1
     ToldInst LearnsInst)
+  waiting_for_v6 := layer.Layer.waiting_for_v6.default Clause1_Request
+    Clause2_Clause0_Requested Clause2_Clause0_Unsendable
+  take_failed_v6 := layer.Chain.Insts.Fictionet_coreLayerLayer.take_failed_v6
+    TakesInst LayerInst TakesInst1 ToldInst LearnsInst
+  failed_v6 := layer.Layer.failed_v6.default Clause1_Request
+    Clause2_Clause0_Requested Clause2_Clause0_Unsendable
   lower_progress := layer.Layer.lower_progress.default Clause1_Request
     Clause2_Clause0_Requested Clause2_Clause0_Unsendable
   unblocked := layer.Chain.Insts.Fictionet_coreLayerLayer.unblocked TakesInst

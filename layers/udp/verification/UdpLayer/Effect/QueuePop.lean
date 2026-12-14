@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_udp
 
 namespace UdpQueue
 
-variable {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+variable {M P : Type _} (refM : core.convert.AsRef M (Slice Meta))
 
 /-- The runs of `pop`. -/
 inductive PopRun (q : Queue M P) : Queue M P → Prop
@@ -29,6 +29,13 @@ inductive PopRun (q : Queue M P) : Queue M P → Prop
       (wrap : wrap_slot start1 (Slice.len met) = ok start') :
       PopRun q { q with start := start', len := len' }
 
+/-- Reading the queue head establishes the guard for dropping it. -/
+theorem pop_front_eq_pop (mutM : core.convert.AsMut M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+    (q : Queue M P) (nonempty : q.len ≠ 0#usize) :
+    Queue.pop_front refM mutM refP mutP q = Queue.pop refM mutM refP mutP q := by
+  simp [Queue.pop, nonempty]
+
 /-- `pop`'s answers are its runs. -/
 theorem pop_effect (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
@@ -36,12 +43,13 @@ theorem pop_effect (mutM : core.convert.AsMut M (Slice Meta))
     Queue.pop refM mutM refP mutP q = ok q' ↔ PopRun refM q q' := by
   constructor
   · intro h
-    unfold Queue.pop at h
     by_cases h0 : q.len = 0#usize
-    · simp only [h0, ↓reduceIte, Result.ok.injEq] at h
+    · have empty : Queue.pop refM mutM refP mutP q = ok q := by simp [Queue.pop, h0]
+      rw [empty, Result.ok.injEq] at h
       subst h
       exact .empty h0
-    · simp only [h0, ↓reduceIte] at h
+    · rw [← pop_front_eq_pop refM mutM refP mutP q h0] at h
+      unfold Queue.pop_front at h
       obtain ⟨len', hsub, h⟩ := Library.bind_ok_inv h
       by_cases h1 : len' = 0#usize
       · simp only [h1, ↓reduceIte, Result.ok.injEq] at h
@@ -55,7 +63,7 @@ theorem pop_effect (mutM : core.convert.AsMut M (Slice Meta))
         subst h
         exact .next h0 hsub h1 hm hi1 hst
   · intro h
-    unfold Queue.pop
+    unfold Queue.pop Queue.pop_front
     rcases h with h0 | ⟨h0, hsub, h1⟩ | ⟨h0, hsub, h1, hm, hi1, hst⟩
     · simp [h0]
     · subst h1

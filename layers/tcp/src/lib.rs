@@ -2257,6 +2257,7 @@ impl<M: Memory> Tcp<M> {
             Prepared::Row(row) => {
                 let plan = self.built.plan;
                 if let Some(conn) = self.rows.row_mut(row) {
+                    conn.incarnation.wait_v6 = 0;
                     if now > conn.now {
                         conn.now = now;
                     }
@@ -3874,6 +3875,15 @@ impl<M: Memory> Layer for Tcp<M> {
             SendRefusal::Arguments | SendRefusal::NoRoute | SendRefusal::LocalNetwork => {
                 self.unsent_chosen(now);
             }
+            SendRefusal::AddressUnreachable6 => {
+                if let Prepared::Row(row) = self.prepared
+                    && let Some(conn) = self.rows.row_mut(row)
+                {
+                    conn.resolution_failed_v6();
+                    self.reports_owed |= conn.reports.pending;
+                }
+                self.unsent_chosen(now);
+            }
         }
     }
 
@@ -3881,6 +3891,30 @@ impl<M: Memory> Layer for Tcp<M> {
     #[inline(never)]
     fn deferred(&mut self, now: u64) {
         self.deferred_chosen(now);
+    }
+
+    #[cold]
+    fn waiting_for_v6(&mut self, hop: u64) {
+        if let Prepared::Row(row) = self.prepared
+            && let Some(conn) = self.rows.row_mut(row)
+        {
+            conn.incarnation.wait_v6 = hop;
+        }
+    }
+
+    #[cold]
+    fn failed_v6(&mut self, _now: u64, hop: u64) {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(conn) = self.rows.row_mut(at)
+                && conn.incarnation.wait_v6 == hop
+            {
+                conn.resolution_failed_v6();
+                self.reports_owed |= conn.reports.pending;
+            }
+            at += 1;
+        }
     }
 
     #[inline]

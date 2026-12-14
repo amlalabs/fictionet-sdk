@@ -27,6 +27,7 @@ inductive SendRefusal where
 | NoRoute : SendRefusal
 | TooLarge : Std.U32 → SendRefusal
 | LocalNetwork : SendRefusal
+| AddressUnreachable6 : SendRefusal
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendRefusal}::clone]:
     Source: 'interfaces/datagrams/src/lib.rs'
@@ -75,7 +76,9 @@ def SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
       | SendRefusal.TooLarge __arg1_0 =>
         lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
       | SendRefusal.LocalNetwork => ok true
+      | SendRefusal.AddressUnreachable6 => ok true
     | SendRefusal.LocalNetwork => ok true
+    | SendRefusal.AddressUnreachable6 => ok true
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendRefusal> for fictionet_interface_datagrams::SendRefusal}]

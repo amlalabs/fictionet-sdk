@@ -661,7 +661,7 @@ theorem ip_meets_rfc_aux
             | TooLarge limit =>
               obtain ⟨payloadLimit, effect, _⟩ := prepared_size_refusal_rfc mem s limit hd.len
               exact ⟨.TooLarge payloadLimit, effect, rfl⟩
-            | Arguments | NoRoute | LocalNetwork => exact ⟨_, rfl, rfl⟩
+            | Arguments | NoRoute | LocalNetwork | AddressUnreachable6 => exact ⟨_, rfl, rfl⟩
         obtain ⟨g, forward, sameReason⟩ := mapped
         refine ⟨g, forward, fun now => ?_⟩
         obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hunsent_spec (r.clock l now) f

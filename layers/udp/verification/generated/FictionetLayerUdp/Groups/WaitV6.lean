@@ -31,12 +31,22 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_udp
+/-- [fictionet_layer_udp::WaitV6]
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive WaitV6 where
+| None : WaitV6
+| Resolving : Std.U64 → WaitV6
+| Failed : WaitV6
+
 /-- [fictionet_layer_udp::Socket]
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 structure Socket (M : Type _) (P : Type _) where
   port : Std.U16
   deferred : Bool
+  wait_v6 : WaitV6
   address : Option fictionet_core.addresses.Address
   checked4 : SourceCheck
   checked6 : SourceCheck

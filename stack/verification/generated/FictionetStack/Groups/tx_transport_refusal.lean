@@ -37,5 +37,7 @@ def tx.transport_refusal
     ok (fictionet_interface_datagrams.SendRefusal.TooLarge i1)
   | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
     ok fictionet_interface_datagrams.SendRefusal.LocalNetwork
+  | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+    ok fictionet_interface_datagrams.SendRefusal.AddressUnreachable6
 
 end fictionet_stack

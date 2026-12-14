@@ -312,7 +312,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
 structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
+       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
        s'.nd.link_mtu, s'.nd.dad_transmits,
@@ -451,7 +451,7 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let bcasts := addresses.2.2
   let neighbours := bcasts.2.2.2
   let keep := neighbours.2.2.2
-  let owed := keep.2.2.2
+  let owed := keep.2.2.2.2
   let owedUp := owed.2.2.2
   let clocks := owedUp.2.2.2.2
   { medium := fields.1
@@ -468,7 +468,8 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     neighbour_hint := neighbours.2.2.1
     keep_ms := keep.1
     unreachable_ms := keep.2.1
-    nd := keep.2.2.1
+    resolution_serial := keep.2.2.1
+    nd := keep.2.2.2.1
     owed := owed.1
     owed_start := owed.2.1
     owed_len := owed.2.2.1

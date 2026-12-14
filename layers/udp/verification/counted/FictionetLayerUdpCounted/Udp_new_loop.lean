@@ -51,7 +51,8 @@ def Udp.new_loop
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
             row1.tx
-        _root_.Counted.C.pure (row_mut_back (some { row1 with deferred := false, tx := q }))
+        _root_.Counted.C.pure (row_mut_back (some
+          { row1 with deferred := false, wait_v6 := WaitV6.None, tx := q }))
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Udp.new_loop memoryMemoryInst count rows1 at1
   else _root_.Counted.C.pure rows

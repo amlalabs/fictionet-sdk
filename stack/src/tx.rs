@@ -509,6 +509,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[inline(never)]
     fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64, request: &Frame<u32>) {
         self.link.want(now, request);
+        if let Some(hop) = self.link.resolving_v6(request) {
+            tcp.waiting_for_v6(hop);
+        }
         self.sync_link_due();
         tcp.deferred(now);
         self.turn = Turn::Second;
@@ -692,6 +695,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         request: &Frame<u32>,
     ) {
         self.link.want(now, request);
+        if let Some(hop) = self.link.resolving_v6(request) {
+            udp.waiting_for_v6(hop);
+        }
         self.sync_link_due();
         udp.deferred(now);
         self.turn = Turn::First;

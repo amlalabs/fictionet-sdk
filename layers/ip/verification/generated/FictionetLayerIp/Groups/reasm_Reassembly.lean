@@ -56,5 +56,6 @@ structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   deferred_at : Std.U64
   retry : Option (fictionet_core.addresses.Address ×
     fictionet_core.layer.Retry)
+  failed_v6 : Std.U64
 
 end fictionet_layer_ip

@@ -44,7 +44,8 @@ theorem ip_new_eq
               route_limits := (need.routes4, need.routes6) }
             reasm
             deferred_at := core.num.U64.MAX
-            retry := none })
+            retry := none
+            failed_v6 := 0#u64 })
         else ok none
       else ok none) := by
   unfold Ip.new
@@ -85,7 +86,8 @@ inductive IpNewRun
         route_limits := (layout.routes4, layout.routes6) })
       (reasmEq : ip.reasm = reasmState)
       (deferredEq : ip.deferred_at = core.num.U64.MAX)
-      (retryEq : ip.retry = none) :
+      (retryEq : ip.retry = none)
+      (failedEq : ip.failed_v6 = 0#u64) :
       IpNewRun mem config limits arenas (some ip)
 
 theorem ip_new_to_run
@@ -118,7 +120,7 @@ theorem ip_new_to_run
     obtain ⟨hostState, hhost, h⟩ := CodecMeaning.bind_eq_ok h
     obtain ⟨reasmState, hreasm, h⟩ := CodecMeaning.bind_eq_ok h
     obtain rfl := Result.ok_injective h
-    exact .created hvalid hlay hfit howed hhost hreasm rfl rfl rfl rfl
+    exact .created hvalid hlay hfit howed hhost hreasm rfl rfl rfl rfl rfl
 
 theorem ip_new_of_run
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -134,12 +136,12 @@ theorem ip_new_of_run
     simp [hbad]
   | unfit hvalid hlay hfit =>
     simp [hvalid, hlay, hfit]
-  | @created layout owed hostState reasmState ip hvalid hlay hfit howed hhost hreasm hh hr hd hretry =>
+  | @created layout owed hostState reasmState ip hvalid hlay hfit howed hhost hreasm hh hr hd hretry hfailed =>
     simp only [hvalid, hlay, hfit, ↓reduceIte, howed, hhost, hreasm, Std.bind_ok,
       ok.injEq, Option.some.injEq]
     cases ip
-    dsimp only at hh hr hd hretry
-    subst hh hr hd hretry
+    dsimp only at hh hr hd hretry hfailed
+    subst hh hr hd hretry hfailed
     rfl
 
 /-- Characterization of `Ip::new` in terms of `IpNewRun`. -/

@@ -246,13 +246,13 @@ pub enum OwedUp {
     /// changed them.
     Parameters(LinkParameters),
     /// An IPv6 next hop whose address resolution failed.
-    Unreachable(u128),
+    Unreachable(u128, u64),
     /// An IPv4 next hop whose address resolution failed.
     Unreachable4(u32),
 }
 
 /// An empty owed-up place.
-pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
+pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0, 0);
 
 /// An empty byte slice for an unreachable next-hop report that carries no
 /// queued packet (waiting packets stay in IP).
@@ -296,6 +296,7 @@ pub struct Link<M: Memory> {
     /// How long a learned IPv4 address is kept, in milliseconds.
     pub keep_ms: u64,
     unreachable_ms: u64,
+    resolution_serial: u64,
     /// IPv6 Neighbor Discovery.
     pub nd: Nd<M>,
     /// The frames owed, `owed_len` from `owed_start` round.
@@ -483,6 +484,7 @@ impl<M: Memory> Link<M> {
             neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
+            resolution_serial: 0,
             nd: Nd::new(
                 nd,
                 dad,
@@ -1597,16 +1599,16 @@ impl<M: Memory> Link<M> {
     /// destination MAC `to`, updating IPv6 NUD state when needed.
     #[inline]
     pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
-        let now = call_time(now);
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let hop = request.next_hop;
-        if let Address::V6(a) = hop {
-            self.wrapping6(now, u128::from_be_bytes(a), out);
+        match request.next_hop {
+            Address::V4(_) => write_header(out, to, self.address, ether_type(&request.next_hop)),
+            Address::V6(a) => {
+                self.wrapping6(call_time(now), u128::from_be_bytes(a), out);
+                write_header(out, to, self.address, ether_type(&request.next_hop));
+            }
         }
-        let address = self.address;
-        write_header(out, to, address, ether_type(&hop));
     }
 
     /// Writes the ARP packet `arp` in its frame into `out` through
@@ -1723,12 +1725,14 @@ impl<M: Memory> Link<M> {
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
             OwedUp::Parameters(params) => ToIp::Parameters(params),
-            OwedUp::Unreachable(hop) => ToIp::Unreachable(AddressUnreachable {
+            OwedUp::Unreachable(hop, resolution) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V6(hop.to_be_bytes()),
+                resolution,
                 packet: &EMPTY_PACKET[..],
             }),
             OwedUp::Unreachable4(hop) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V4(hop.to_be_bytes()),
+                resolution: 0,
                 packet: &EMPTY_PACKET[..],
             }),
         };
@@ -2272,6 +2276,20 @@ impl<M: Memory> Layer for Link<M> {
         } else {
             Some(Retry::OnLowerProgress)
         }
+    }
+
+    fn resolving_v6(&mut self, request: &Frame<u32>) -> Option<u64> {
+        if let Address::V6(a) = request.next_hop {
+            let at = self.nd.place(u128::from_be_bytes(a));
+            if let Some(n) = self.nd.cache.as_ref().get(at)
+                && !n.failed
+                && matches!(n.entry.reach, nd::Reach::Incomplete)
+                && n.resolution != 0
+            {
+                return Some(n.resolution);
+            }
+        }
+        None
     }
 
     #[inline]

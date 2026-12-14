@@ -9,6 +9,8 @@ public import FictionetCore.Groups.layer_Either
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wrap
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_unblocked
+public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_failed_v6
+public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_waiting_for_v6
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_deferred
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_unsent
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_emit
@@ -112,6 +114,8 @@ impl_def
   want_retry := layer.Layer.want_retry.default
     (layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
     TakesInst LayerInst TakesInst1 RoutedInst)
+  resolving_v6 := layer.Layer.resolving_v6.default Clause2_Clause0_Requested
+    Clause2_Clause0_Unsendable
   prepare :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare
     TakesInst LayerInst TakesInst1 RoutedInst
@@ -127,6 +131,15 @@ impl_def
   deferred_for := layer.Layer.deferred_for.default
     (layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
     TakesInst LayerInst TakesInst1 RoutedInst)
+  waiting_for_v6 :=
+    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6
+    TakesInst LayerInst TakesInst1 RoutedInst
+  take_failed_v6 := layer.Layer.take_failed_v6.default (layer.Either
+    Clause2_Clause0_Request Clause1_Request) Clause2_Clause0_Requested
+    Clause2_Clause0_Unsendable
+  failed_v6 :=
+    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.failed_v6
+    TakesInst LayerInst TakesInst1 RoutedInst
   lower_progress := layer.Layer.lower_progress.default (layer.Either
     Clause2_Clause0_Request Clause1_Request) Clause2_Clause0_Requested
     Clause2_Clause0_Unsendable

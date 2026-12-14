@@ -26,6 +26,7 @@ public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
+public import FictionetLayerLink.Groups.discovery_Link_resolution_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -193,6 +194,10 @@ def discovery.Link.apply6
                   then ok nd.Solicit.Nothing
                   else ok before.want_ns
                 else ok want_ns
+              let (i1, self4) ←
+                discovery.Link.resolution_for memoryMemoryInst self3 
+                  en.reach (((«at» = i) || before.failed) || (¬ b3))
+                  before.resolution
               let b5 ←
                 match confirmed with
                 | discovery.Confirmed.No => ok false
@@ -209,42 +214,45 @@ def discovery.Link.apply6
                 | nd.Solicit.Nothing => ok true
                 | nd.Solicit.Multicast => ok false
                 | nd.Solicit.Unicast => ok false
-              let (i1, i2, i3) ←
+              let (self5, i2, i3, i4) ←
                 if ((((«at» = i) || before.failed) || (¬ b3)) || (b5 && b6))
                   || ((¬ (((«at» = i) || before.failed) || (¬ b3))) && (¬
                   b7))
                 then
                   do
-                  let i4 ←
+                  let i5 ←
                     if ((«at» = i) || before.failed) || (¬ b3)
                     then ok 0#u8
                     else ok before.sent
-                  let i5 ←
+                  let (l, i6) ←
                     match r with
-                    | nd.Reach.Incomplete => ok core.num.U64.MAX
+                    | nd.Reach.Incomplete => ok (self4, core.num.U64.MAX)
                     | nd.Reach.Reachable =>
                       do
-                      let i6 ←
+                      let i7 ←
                         lift (core.num.U64.saturating_add now
-                          self3.nd.reachable_ms)
-                      discovery.active_at i6
-                    | nd.Reach.Stale => ok core.num.U64.MAX
+                          self4.nd.reachable_ms)
+                      let i8 ← discovery.active_at i7
+                      ok (self4, i8)
+                    | nd.Reach.Stale => ok (self4, core.num.U64.MAX)
                     | nd.Reach.Delay =>
                       do
-                      let i6 ←
+                      let i7 ←
                         lift (core.num.U64.saturating_add now
                           nd.DELAY_FIRST_PROBE_TIME_MS)
-                      discovery.active_at i6
-                    | nd.Reach.Probe => ok core.num.U64.MAX
-                  ok (now, i5, i4)
-                else ok (before.since, before.deadline, before.sent)
-              discovery.Link.finish_apply6 memoryMemoryInst self3 now at1
+                      let i8 ← discovery.active_at i7
+                      ok (self4, i8)
+                    | nd.Reach.Probe => ok (self4, core.num.U64.MAX)
+                  ok (l, now, i6, i5)
+                else ok (self4, before.since, before.deadline, before.sent)
+              discovery.Link.finish_apply6 memoryMemoryInst self5 now at1
                 {
                   address,
+                  resolution := i1,
                   entry := en,
-                  since := i1,
-                  deadline := i2,
-                  sent := i3,
+                  since := i2,
+                  deadline := i3,
+                  sent := i4,
                   failed := false,
                   want_ns := want_ns1,
                   ns_spaced_from
@@ -268,6 +276,9 @@ def discovery.Link.apply6
                 then ok nd.Solicit.Nothing
                 else ok before.want_ns
               else ok want_ns
+            let (i1, self2) ←
+              discovery.Link.resolution_for memoryMemoryInst self1 en.reach
+                (((«at» = i) || before.failed) || (¬ b2)) before.resolution
             let b4 ←
               match confirmed with
               | discovery.Confirmed.No => ok false
@@ -284,42 +295,45 @@ def discovery.Link.apply6
               | nd.Solicit.Nothing => ok true
               | nd.Solicit.Multicast => ok false
               | nd.Solicit.Unicast => ok false
-            let (i1, i2, i3) ←
+            let (self3, i2, i3, i4) ←
               if ((((«at» = i) || before.failed) || (¬ b2)) || (b4 && b5))
                 || ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬
                 b6))
               then
                 do
-                let i4 ←
+                let i5 ←
                   if ((«at» = i) || before.failed) || (¬ b2)
                   then ok 0#u8
                   else ok before.sent
-                let i5 ←
+                let (l, i6) ←
                   match r with
-                  | nd.Reach.Incomplete => ok core.num.U64.MAX
+                  | nd.Reach.Incomplete => ok (self2, core.num.U64.MAX)
                   | nd.Reach.Reachable =>
                     do
-                    let i6 ←
+                    let i7 ←
                       lift (core.num.U64.saturating_add now
-                        self1.nd.reachable_ms)
-                    discovery.active_at i6
-                  | nd.Reach.Stale => ok core.num.U64.MAX
+                        self2.nd.reachable_ms)
+                    let i8 ← discovery.active_at i7
+                    ok (self2, i8)
+                  | nd.Reach.Stale => ok (self2, core.num.U64.MAX)
                   | nd.Reach.Delay =>
                     do
-                    let i6 ←
+                    let i7 ←
                       lift (core.num.U64.saturating_add now
                         nd.DELAY_FIRST_PROBE_TIME_MS)
-                    discovery.active_at i6
-                  | nd.Reach.Probe => ok core.num.U64.MAX
-                ok (now, i5, i4)
-              else ok (before.since, before.deadline, before.sent)
-            discovery.Link.finish_apply6 memoryMemoryInst self1 now at1
+                    let i8 ← discovery.active_at i7
+                    ok (self2, i8)
+                  | nd.Reach.Probe => ok (self2, core.num.U64.MAX)
+                ok (l, now, i6, i5)
+              else ok (self2, before.since, before.deadline, before.sent)
+            discovery.Link.finish_apply6 memoryMemoryInst self3 now at1
               {
                 address,
+                resolution := i1,
                 entry := en,
-                since := i1,
-                deadline := i2,
-                sent := i3,
+                since := i2,
+                deadline := i3,
+                sent := i4,
                 failed := false,
                 want_ns := want_ns1,
                 ns_spaced_from
@@ -355,6 +369,9 @@ def discovery.Link.apply6
                 then ok nd.Solicit.Nothing
                 else ok before.want_ns
               else ok want_ns
+            let (i1, self4) ←
+              discovery.Link.resolution_for memoryMemoryInst self3 en.reach
+                (((«at» = i) || before.failed) || (¬ b3)) before.resolution
             let b5 ←
               match confirmed with
               | discovery.Confirmed.No => ok false
@@ -371,42 +388,45 @@ def discovery.Link.apply6
               | nd.Solicit.Nothing => ok true
               | nd.Solicit.Multicast => ok false
               | nd.Solicit.Unicast => ok false
-            let (i1, i2, i3) ←
+            let (self5, i2, i3, i4) ←
               if ((((«at» = i) || before.failed) || (¬ b3)) || (b5 && b6))
                 || ((¬ (((«at» = i) || before.failed) || (¬ b3))) && (¬
                 b7))
               then
                 do
-                let i4 ←
+                let i5 ←
                   if ((«at» = i) || before.failed) || (¬ b3)
                   then ok 0#u8
                   else ok before.sent
-                let i5 ←
+                let (l, i6) ←
                   match r with
-                  | nd.Reach.Incomplete => ok core.num.U64.MAX
+                  | nd.Reach.Incomplete => ok (self4, core.num.U64.MAX)
                   | nd.Reach.Reachable =>
                     do
-                    let i6 ←
+                    let i7 ←
                       lift (core.num.U64.saturating_add now
-                        self3.nd.reachable_ms)
-                    discovery.active_at i6
-                  | nd.Reach.Stale => ok core.num.U64.MAX
+                        self4.nd.reachable_ms)
+                    let i8 ← discovery.active_at i7
+                    ok (self4, i8)
+                  | nd.Reach.Stale => ok (self4, core.num.U64.MAX)
                   | nd.Reach.Delay =>
                     do
-                    let i6 ←
+                    let i7 ←
                       lift (core.num.U64.saturating_add now
                         nd.DELAY_FIRST_PROBE_TIME_MS)
-                    discovery.active_at i6
-                  | nd.Reach.Probe => ok core.num.U64.MAX
-                ok (now, i5, i4)
-              else ok (before.since, before.deadline, before.sent)
-            discovery.Link.finish_apply6 memoryMemoryInst self3 now «at»
+                    let i8 ← discovery.active_at i7
+                    ok (self4, i8)
+                  | nd.Reach.Probe => ok (self4, core.num.U64.MAX)
+                ok (l, now, i6, i5)
+              else ok (self4, before.since, before.deadline, before.sent)
+            discovery.Link.finish_apply6 memoryMemoryInst self5 now «at»
               {
                 address,
+                resolution := i1,
                 entry := en,
-                since := i1,
-                deadline := i2,
-                sent := i3,
+                since := i2,
+                deadline := i3,
+                sent := i4,
                 failed := false,
                 want_ns := want_ns1,
                 ns_spaced_from
@@ -430,6 +450,9 @@ def discovery.Link.apply6
               then ok nd.Solicit.Nothing
               else ok before.want_ns
             else ok want_ns
+          let (i1, self2) ←
+            discovery.Link.resolution_for memoryMemoryInst self1 en.reach
+              (((«at» = i) || before.failed) || (¬ b2)) before.resolution
           let b4 ←
             match confirmed with
             | discovery.Confirmed.No => ok false
@@ -446,41 +469,44 @@ def discovery.Link.apply6
             | nd.Solicit.Nothing => ok true
             | nd.Solicit.Multicast => ok false
             | nd.Solicit.Unicast => ok false
-          let (i1, i2, i3) ←
+          let (self3, i2, i3, i4) ←
             if ((((«at» = i) || before.failed) || (¬ b2)) || (b4 && b5)) ||
               ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬ b6))
             then
               do
-              let i4 ←
+              let i5 ←
                 if ((«at» = i) || before.failed) || (¬ b2)
                 then ok 0#u8
                 else ok before.sent
-              let i5 ←
+              let (l, i6) ←
                 match r with
-                | nd.Reach.Incomplete => ok core.num.U64.MAX
+                | nd.Reach.Incomplete => ok (self2, core.num.U64.MAX)
                 | nd.Reach.Reachable =>
                   do
-                  let i6 ←
+                  let i7 ←
                     lift (core.num.U64.saturating_add now
-                      self1.nd.reachable_ms)
-                  discovery.active_at i6
-                | nd.Reach.Stale => ok core.num.U64.MAX
+                      self2.nd.reachable_ms)
+                  let i8 ← discovery.active_at i7
+                  ok (self2, i8)
+                | nd.Reach.Stale => ok (self2, core.num.U64.MAX)
                 | nd.Reach.Delay =>
                   do
-                  let i6 ←
+                  let i7 ←
                     lift (core.num.U64.saturating_add now
                       nd.DELAY_FIRST_PROBE_TIME_MS)
-                  discovery.active_at i6
-                | nd.Reach.Probe => ok core.num.U64.MAX
-              ok (now, i5, i4)
-            else ok (before.since, before.deadline, before.sent)
-          discovery.Link.finish_apply6 memoryMemoryInst self1 now «at»
+                  let i8 ← discovery.active_at i7
+                  ok (self2, i8)
+                | nd.Reach.Probe => ok (self2, core.num.U64.MAX)
+              ok (l, now, i6, i5)
+            else ok (self2, before.since, before.deadline, before.sent)
+          discovery.Link.finish_apply6 memoryMemoryInst self3 now «at»
             {
               address,
+              resolution := i1,
               entry := en,
-              since := i1,
-              deadline := i2,
-              sent := i3,
+              since := i2,
+              deadline := i3,
+              sent := i4,
               failed := false,
               want_ns := want_ns1,
               ns_spaced_from

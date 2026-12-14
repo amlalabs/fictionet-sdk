@@ -5,9 +5,8 @@ public import FictionetLayerUdpCounted.Queue_clear
 public import FictionetLayerUdpCounted.Queue_front
 public import FictionetLayerUdpCounted.Queue_front_data
 public import FictionetLayerUdpCounted.Queue_front_run
-public import FictionetLayerUdpCounted.Queue_pop
+public import FictionetLayerUdpCounted.Queue_pop_front
 public import FictionetLayerUdpCounted.Queue_put
-public import FictionetLayerUdpCounted.Socket
 public import FictionetLayerUdpCounted.Socket_close
 public import FictionetLayerUdpCounted.Socket_copied
 public import FictionetLayerUdpCounted.SourceCheck
@@ -48,10 +47,12 @@ public import FictionetLayerUdpCounted.Udp_permit_bootstrap_loop
 public import FictionetLayerUdpCounted.Udp_query
 public import FictionetLayerUdpCounted.Udp_queue_anywhere_loop
 public import FictionetLayerUdpCounted.Udp_queue_arrival
+public import FictionetLayerUdpCounted.Udp_queue_failed_v6_loop
 public import FictionetLayerUdpCounted.Udp_refuse
 public import FictionetLayerUdpCounted.Udp_sendable
 public import FictionetLayerUdpCounted.Udp_sender_loop
 public import FictionetLayerUdpCounted.Udp_wake_deferred_loop
+public import FictionetLayerUdpCounted.WaitV6
 public import FictionetLayerUdpCounted.acquiring
 public import FictionetLayerUdpCounted.any_group4_loop
 public import FictionetLayerUdpCounted.any_group6_loop

@@ -11,6 +11,7 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_take_failed_v6
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
@@ -63,6 +64,7 @@ structure Upper (Self : Type _) where
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))))) × Self)
   unblocked : Self → Result Self
+  failed_v6 : Self → Std.U64 → Std.U64 → Result Self
   too_big_taken : Self → Result ((Option
     fictionet_interface_datagrams.TooBig) × Self)
   pull : Self → Std.U64 → Result Self
@@ -114,8 +116,16 @@ def Stack.drain_link_up_loop
     | fictionet_core.layer.Pulled.Up record =>
       let (taken, i1) ← deliver_link_up_notice i now record
       massert taken
-      let upper1 ← UpperInst.unblocked upper
-      Stack.drain_link_up_loop UpperInst l1 i1 upper1 now done1
+      let (o, i2) ←
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+          R MB) i1
+      let upper1 ←
+        match o with
+        | none => ok upper
+        | some hop => UpperInst.failed_v6 upper now hop
+      let upper2 ← UpperInst.unblocked upper1
+      Stack.drain_link_up_loop UpperInst l1 i2 upper2 now done1
     | fictionet_core.layer.Pulled.Taken =>
       let upper1 ← UpperInst.unblocked upper
       Stack.drain_link_up_loop UpperInst l1 i upper1 now done1

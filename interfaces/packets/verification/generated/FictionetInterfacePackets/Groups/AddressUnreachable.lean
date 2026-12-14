@@ -24,6 +24,7 @@ namespace fictionet_interface_packets
     Visibility: public -/
 structure AddressUnreachable (B : Type _) where
   next_hop : fictionet_core.addresses.Address
+  resolution : Std.U64
   packet : B
 
 end fictionet_interface_packets

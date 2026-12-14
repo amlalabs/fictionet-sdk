@@ -52,7 +52,7 @@ theorem link_ip_lessons {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Q A Q' A' : Type}
     {backM backU okT} :
     JoinLessons linkTakes (ipTakes mem) linkTold (ipLearns mem) I₁ I₂ backM backU okT
       (fun _ => False) :=
-  JoinLessons.of_stutter (ipLearns_stutter mem)
+  JoinLessons.of_stutter (ipLearns_stutter mem) (fun _ => rfl)
 
 /-- Link's `want_retry` is its `want` then its `wake`: a `want` whose result
 has a wake has a retry, with the same link. -/

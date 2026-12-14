@@ -39,12 +39,21 @@ def Ip.unreachable
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) :
+  (hop : fictionet_core.addresses.Address) (resolution : Std.U64) :
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let i ← icmp.Icmp.drop_to memoryMemoryInst self.host.icmp hop
-  ok { self with host := { self.host with icmp := i } }
+  let b ←
+    match hop with
+    | fictionet_core.addresses.Address.V4 _ => ok false
+    | fictionet_core.addresses.Address.V6 _ => ok true
+  if b
+  then
+    ok
+      { self with host := { self.host with icmp := i }, failed_v6 := resolution
+      }
+  else ok { self with host := { self.host with icmp := i } }
 
 end fictionet_layer_ip

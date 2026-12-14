@@ -1,4 +1,6 @@
 import UdpLayer.Lemmas.Sim.Errored
+import UdpLayer.Effect.Unsendable
+import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
@@ -258,9 +260,10 @@ theorem sim_tx_pop
     (turn' chosen' : Usize) (se' : Option Nr) (sea' : Usize)
     (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT) :
+    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
+    (wait_v6' : WaitV6 := .None) :
     ∃ o : TxPop, TxPopOut mem c pay m q
-      ({ s with rows := back (some { sock with tx := q' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
+      ({ s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
       { q with host := { q.host with sent := sent' }, errors := errs' } ups n o := by
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hr0 := hg at' sock hatn hrow
@@ -277,7 +280,7 @@ theorem sim_tx_pop
     rcases p with ⟨req, rep⟩
     obtain ⟨pre, post, hsplit, hperm'⟩ :=
       perm_flatMap_tail g n.val at'.val (req, rep) grest q.sending hatn hgk hperm
-    set sock1 : Socket M P := { sock with tx := q' } with hsock1
+    set sock1 : Socket M P := { sock with tx := q', wait_v6 := wait_v6' } with hsock1
     have hwrit := hRows.law.write s.rows at' sock back hrm sock1
     have hcnt := hwrit.count
     have hrow' := hwrit.rows
@@ -490,5 +493,48 @@ theorem row_deferred_congr
     (hr : Row refM refP c q ups i s g) (d : Bool) :
     Row refM refP c q ups i { s with deferred := d } g :=
   ⟨hr.handle, RxQueue.socket hr.rx rfl rfl rfl rfl, hr.tx⟩
+
+/-- Refilling the report slot removes the failed socket's head send and owes one
+error to the application. -/
+theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n)
+    (run : Udp.queue_failed_v6 mem s = ok s') :
+    s' = s ∨ ∃ popped : TxPop,
+      q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+      Sim mem c s'
+        { q with host := { q.host with sent := q.host.sent + 1 }
+                 sending := popped.pre ++ popped.post
+                 errors := [.addressUnreachable6] } ups n ∧
+      ∃ i sock, i.val < n.val ∧
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
+        sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize := by
+  cases queue_failed_resolution_effect mem s s' n sim.count run with
+  | unchanged => exact Or.inl rfl
+  | @queued at_ sock popped within read failed nonempty drop =>
+    obtain ⟨queues, socket, _, _⟩ := sim.rows
+    obtain ⟨entries, met, pay, tx⟩ := (socket at_ sock within read).tx
+    cases entries with
+    | nil =>
+      have empty : sock.tx.len = 0#usize := by
+        apply UScalar.eq_of_val_eq
+        simpa using tx.view.len
+      exact False.elim (nonempty empty)
+    | cons head rest =>
+      obtain ⟨row, back, access⟩ := rows.law.agree s.rows at_
+      have rowEq := Library.ok_inj (access.row.symm.trans read)
+      subst row
+      obtain ⟨newQueue, pop, tail⟩ := pop_view
+        mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst tx.view
+      have refused := refuse_spec mem s at_ sock back access.row_mut newQueue pop
+      have poppedEq := Library.ok_inj (drop.symm.trans refused)
+      subst popped
+      obtain ⟨removed, result⟩ := sim_tx_pop mem rows sim within read access.row_mut tx.view tail
+        s.turn s.chosen (some .AddressUnreachable6) at_ (q.host.sent + 1)
+        [.addressUnreachable6] rfl (by simp) (Or.inr (ne_unfit within))
+      exact Or.inr ⟨removed, result.split, result.sim, at_, sock, within, read, failed, nonempty⟩
+
 
 end UdpLayerSim

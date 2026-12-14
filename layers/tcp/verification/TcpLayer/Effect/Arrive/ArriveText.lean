@@ -62,7 +62,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv.next c.incarnation.recv.edge
       c.incarnation.recv.irs c.incarnation.recv.urgent
       c.incarnation.recv.unacknowledged c.incarnation.recv.fin
-      c.incarnation.congestion c.incarnation.rtt c.incarnation.min_rtt_sample
+      c.incarnation.congestion c.incarnation.wait_v6 c.incarnation.rtt c.incarnation.min_rtt_sample
       c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
       c.incarnation.probes_unanswered c.incarnation.probe_answered c.incarnation.tw_at_far
       c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive

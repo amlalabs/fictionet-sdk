@@ -30,6 +30,7 @@ def nd.NO_NEIGHBOUR6 : nd.Neighbour6 :=
   let a := Array.repeat 6#usize 0#u8
   {
     address := 0#u128,
+    resolution := 0#u64,
     entry :=
       { reach := nd.Reach.Incomplete, link := a, router := nd.IsRouter.No },
     since := 0#u64,

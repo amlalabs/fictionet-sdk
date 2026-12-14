@@ -18,6 +18,7 @@ public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.upper_Transports
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_pull_loop0
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_too_big_taken
+public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_failed_v6
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_unblocked
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -108,6 +109,8 @@ def upper.Transports.Insts.Fictionet_stackUpper {TM : Type _} {UM : Type _}
   arrive := upper.Transports.Insts.Fictionet_stackUpper.arrive
     fictionet_layer_tcpmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst
   unblocked := upper.Transports.Insts.Fictionet_stackUpper.unblocked
+    fictionet_layer_tcpmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst
+  failed_v6 := upper.Transports.Insts.Fictionet_stackUpper.failed_v6
     fictionet_layer_tcpmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst
   too_big_taken := upper.Transports.Insts.Fictionet_stackUpper.too_big_taken
     fictionet_layer_tcpmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst

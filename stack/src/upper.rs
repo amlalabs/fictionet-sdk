@@ -59,6 +59,11 @@ impl<TM: TcpMemory, UM: UdpMemory> Upper for Transports<TM, UM> {
         Layer::unblocked(&mut self.udp);
     }
 
+    fn failed_v6(&mut self, now: u64, hop: u64) {
+        self.tcp.failed_v6(now, hop);
+        self.udp.failed_v6(now, hop);
+    }
+
     /// TCP's lesson, else UDP's, as core's `Pair` asks them.
     fn too_big_taken(&mut self) -> Option<TooBig> {
         match self.tcp.learned() {

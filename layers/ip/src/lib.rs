@@ -1812,6 +1812,7 @@ pub struct Ip<M: Memory> {
     /// at that clock. `u64::MAX` for none.
     pub deferred_at: u64,
     retry: Option<(Address, Retry)>,
+    failed_v6: u64,
 }
 
 impl<M: Memory> Ip<M> {
@@ -1860,6 +1861,7 @@ impl<M: Memory> Ip<M> {
             reasm: Reasm::new(reassembly, slots, &need),
             deferred_at: u64::MAX,
             retry: None,
+            failed_v6: 0,
         })
     }
 
@@ -2239,8 +2241,11 @@ impl<M: Memory> Ip<M> {
     /// behind them.
     #[cold]
     #[inline(never)]
-    fn unreachable(&mut self, hop: Address) {
+    fn unreachable(&mut self, hop: Address, resolution: u64) {
         self.host.icmp.drop_to(hop);
+        if matches!(hop, Address::V6(_)) {
+            self.failed_v6 = resolution;
+        }
     }
 
     /// Ends the reassembly in slot `at`, whose deadline has come by `now`:
@@ -2294,7 +2299,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
                 v6::arrive(self, now, cast6(multicast), bytes)
             }
             ToIp::Unreachable(u) => {
-                self.unreachable(u.next_hop);
+                self.unreachable(u.next_hop, u.resolution);
                 self.lower_progress();
                 Arrival::Done
             }
@@ -2552,6 +2557,16 @@ impl<M: Memory> Layer for Ip<M> {
     fn lower_progress(&mut self) {
         if matches!(self.retry, Some((_, Retry::OnLowerProgress))) {
             self.unblocked();
+        }
+    }
+
+    fn take_failed_v6(&mut self) -> Option<u64> {
+        let resolution = self.failed_v6;
+        self.failed_v6 = 0;
+        if resolution == 0 {
+            None
+        } else {
+            Some(resolution)
         }
     }
 

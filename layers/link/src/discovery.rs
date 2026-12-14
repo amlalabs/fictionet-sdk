@@ -508,6 +508,7 @@ impl<M: Memory> Link<M> {
         };
         let mut place = Neighbour6 {
             address,
+            resolution: self.resolution_for(en.reach, moved, before.resolution),
             entry: en,
             since: before.since,
             deadline: before.deadline,
@@ -530,6 +531,17 @@ impl<M: Memory> Link<M> {
             };
         }
         self.finish_apply6(now, at, place);
+    }
+
+    fn resolution_for(&mut self, reach: Reach, moved: bool, previous: u64) -> u64 {
+        if !matches!(reach, Reach::Incomplete) {
+            return 0;
+        }
+        if !moved {
+            return previous;
+        }
+        self.resolution_serial = self.resolution_serial.wrapping_add(1).max(1);
+        self.resolution_serial
     }
 
     /// What a new entry for `address`, made by a step that sends
@@ -556,17 +568,25 @@ impl<M: Memory> Link<M> {
             return true;
         }
         self.queue_up(
-            crate::OwedUp::Unreachable(evicted.address),
+            crate::OwedUp::Unreachable(evicted.address, evicted.resolution),
             self.up_capacity(),
         )
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
-        if !self.queue_up(crate::OwedUp::Unreachable(address), self.up_capacity()) {
+        let at = self.nd.place(address);
+        let resolution = if at < self.nd.cache_len() {
+            self.nd.cache.as_ref()[at].resolution
+        } else {
+            0
+        };
+        if !self.queue_up(
+            crate::OwedUp::Unreachable(address, resolution),
+            self.up_capacity(),
+        ) {
             return;
         }
         self.drop_owed_na_to(address);
-        let at = self.nd.place(address);
         if at < self.nd.cache_len() {
             let deadline = active_at(now.saturating_add(self.unreachable_ms));
             let failed = &mut self.nd.cache.as_mut()[at];

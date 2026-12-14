@@ -69,6 +69,7 @@ def linkSendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBound
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 /-- Translated `Address` read as `rfc/link` octets. -/
 def linkAddressOf : fictionet_core.addresses.Address → Link.Bytes

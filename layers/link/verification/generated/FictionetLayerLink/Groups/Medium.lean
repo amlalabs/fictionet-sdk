@@ -52,6 +52,7 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   neighbour_hint : NeighbourHint
   keep_ms : Std.U64
   unreachable_ms : Std.U64
+  resolution_serial : Std.U64
   nd : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp

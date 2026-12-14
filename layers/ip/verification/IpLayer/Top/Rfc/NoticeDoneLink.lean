@@ -81,18 +81,28 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     ∃ s', NoticeDone mem H c e4 e6 g4 g6 ct s l h now (.Unreachable u_)
         (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)) s'
         { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } ∧
-      s' = { s with host := { s.host with icmp := s'.host.icmp }, deferred_at := s'.deferred_at, retry := s'.retry } := by
+      s' = { s with
+        host := { s.host with icmp := s'.host.icmp }
+        deferred_at := s'.deferred_at
+        retry := s'.retry
+        failed_v6 := match u_.next_hop with
+          | .V4 _ => s.failed_v6
+          | .V6 _ => u_.resolution } := by
   have hrun := hrq.runsInit
   have hinv := hrq.inv
   obtain ⟨s1, hunr, hnow1, hinv1⟩ :=
-    IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop
+    IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop u_.resolution
   obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
-  have hs1 : s1 = { s with host := { s.host with icmp := s1.host.icmp } } := by
+  let failure := match u_.next_hop with | .V4 _ => s.failed_v6 | .V6 _ => u_.resolution
+  have hs1 : s1 = { s with host := { s.host with icmp := s1.host.icmp }, failed_v6 := failure } := by
     obtain ⟨i, post⟩ := IpLayerDropTo.drop_to_spec mem hinv.memLaws s.host.icmp q.owed u_.next_hop
       hinv.owed hinv.icmpCountHalf
-    have hu : Ip.unreachable mem s u_.next_hop = ok { s with host := { s.host with icmp := i } } := by
-      unfold Ip.unreachable; rw [post.run, bind_ok]
+    have hu : Ip.unreachable mem s u_.next_hop u_.resolution =
+        ok { s with host := { s.host with icmp := i }, failed_v6 := failure } := by
+      unfold Ip.unreachable
+      rw [post.run, bind_ok]
+      cases nextHop : u_.next_hop <;> simp [failure, nextHop, bind_ok]
     rw [hunr, ok.injEq] at hu
     rw [hu]
   have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
@@ -110,7 +120,7 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
     change (do
-      let s1 ← Ip.unreachable mem s u_.next_hop
+      let s1 ← Ip.unreachable mem s u_.next_hop u_.resolution
       let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
       ok (fictionet_core.layer.Arrival.Done, s2)) = _
     rw [hunr, bind_tc_ok, hlower, bind_tc_ok]

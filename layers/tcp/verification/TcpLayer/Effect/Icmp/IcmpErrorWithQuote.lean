@@ -243,10 +243,11 @@ private theorem ordinary_eq (self : conn.Conn B E)
   rw [reading, bind_ok]
   rcases ordinary with rfl | rfl
   · cases hstate : self.incarnation.state <;> cases henabled : self.settings.reports <;>
-      simp only [hstate, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+      simp only [hstate, icmp.Conn.report_icmp, henabled, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
         sent_unacknowledged_eq, position, isIn]
   · cases henabled : self.settings.reports <;>
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn]
+      simp only [icmp.Conn.report_icmp, henabled, bind_ok, Bool.false_eq_true, ↓reduceIte,
+        sent_unacknowledged_eq, position, isIn]
 
 /-- `icmp_error_with_quote`, stated once: a run answers `res` exactly when
 `IcmpErrorWithQuoteRun` says so. -/

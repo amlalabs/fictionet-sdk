@@ -20,7 +20,7 @@ namespace StackDifftest
 those to its next hop; any other keeps them all. -/
 def keepQueuedNotice (item : fictionet_layer_link.OwedUp) : StackBoundary.Frame → Bool :=
   match item with
-  | .Unreachable hop => IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
+  | .Unreachable hop _ => IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
   | .Unreachable4 hop => IpLayerDropTo.Keep (.V4 (core.num.U32.to_be_bytes hop))
   | _ => fun _ => true
 
@@ -38,7 +38,7 @@ has. An address report can assign or withdraw an address. -/
 def KeepsSix (router : U128) : fictionet_layer_link.OwedUp → Prop
   | .Parameters p => p.router = router
   | .Address _ => False
-  | .Unreachable _ => True
+  | .Unreachable _ _ => True
   | .Unreachable4 _ => True
 
 end StackDifftest

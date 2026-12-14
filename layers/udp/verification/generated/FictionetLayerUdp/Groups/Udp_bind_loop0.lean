@@ -10,7 +10,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.BootstrapOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetLayerUdp.Groups.same_family
-public import FictionetLayerUdp.Groups.Socket
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetLayerUdp.Groups.Socket_copied
 public import FictionetLayerUdp.Groups.memory_Memory

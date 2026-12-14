@@ -147,6 +147,7 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
     let row = Socket {
         port: 0,
         deferred: false,
+        wait_v6: fictionet_layer_udp::WaitV6::None,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
@@ -1815,10 +1816,24 @@ fn case_udp_refusal_pulls() {
     w.settle(2);
 }
 
+fn case_udp_resolution_failure() {
+    let mut w = quiet(LinkMedium::Ethernet, 1500, true);
+    w.now = 2000;
+    w.settle(5);
+    udp_send(&mut w, Address::v6(v6(9)), 100);
+    w.settle(5);
+    assert_eq!(w.a.glue_up.udp.rows[0].tx.len, 1);
+    for _ in 0..4 {
+        w.now += 1000;
+        w.settle(5);
+    }
+    assert_eq!(w.a.glue_up.udp.rows[0].tx.len, 0);
+}
+
 /// Each case alone; each must find the glue and the join the same.
 #[test]
 fn glue_against_the_join_single_cases() {
-    let cases: [(&str, fn()); 7] = [
+    let cases: [(&str, fn()); 8] = [
         ("icmp_too_big_for_udp", case_icmp_too_big_for_udp),
         ("pair_turn", case_pair_turn),
         ("unblocked_on_ip_done", case_unblocked_on_ip_done),
@@ -1826,6 +1841,7 @@ fn glue_against_the_join_single_cases() {
         ("tcp_arrival_mtu", case_tcp_arrival_mtu),
         ("ipv6_address_sync", case_ipv6_address_sync),
         ("udp_refusal_pulls", case_udp_refusal_pulls),
+        ("udp_resolution_failure", case_udp_resolution_failure),
     ];
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));

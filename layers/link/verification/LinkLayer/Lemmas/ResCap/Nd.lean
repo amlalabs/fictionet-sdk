@@ -11,6 +11,7 @@ import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.AdmitSolicited
+import LinkLayer.Effect.Discovery.Apply6
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations -/
 
@@ -20,6 +21,40 @@ open LinkLayerState LinkLayerArp LinkLayerNdWire LinkLayerNdCore
 set_option autoImplicit false
 
 namespace LinkLayerResCap
+
+set_option hygiene false in
+/-- Read the native stamp. It adds the resolution serial and otherwise keeps
+the input to the final cache write. -/
+local macro "read_finish_state" state:ident : tactic => `(tactic| (
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨serial, resolved⟩, allocation, h⟩ := result_bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  rw [LinkEffect.resolution_for_eq, Result.ok.injEq, Prod.mk.injEq] at allocation
+  obtain ⟨-, rfl⟩ := allocation
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨reach, isReachable⟩, -, h⟩ := result_bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  have state_eq : ∃ serial, stamped = { $state with resolution_serial := serial } := by
+    split at stamp
+    · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
+      obtain ⟨⟨next, deadline⟩, timer, stamp⟩ := result_bind_eq_ok stamp
+      have same := congrArg Prod.fst (Library.ok_inj stamp)
+      dsimp only at same
+      rw [← same]
+      cases reach <;> simp only [lift, Std.bind_ok] at timer
+      all_goals first
+        | exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm⟩
+        | obtain ⟨_, -, timer⟩ := result_bind_eq_ok timer
+          exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm⟩
+    · exact ⟨_, (congrArg Prod.fst (Library.ok_inj stamp)).symm⟩
+  obtain ⟨_, rfl⟩ := state_eq))
 
 /-- General capacity + `CacheNodup` preservation for `apply6` when `actions.queued ≠ .Unreachable`.
 - Either every new `.Incomplete` entry already has a pending cache row for `addr` (capacity preserved directly),
@@ -111,6 +146,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
         obtain ⟨ev, hev, h⟩ := result_bind_eq_ok h
         obtain ⟨hvlt, hread_v⟩ := slice_index_ok_bounds s1.nd.cache v ev hev
         have hfin_fresh : ∀ (s3 : ArrayLink) (p_in : nd.Neighbour6),
+            discovery.Link.finish_apply6 Mem s3 now v p_in = ok s' →
             s3.neighbours = s1.neighbours →
             s3.nd.cache = s1.nd.cache →
             s3.owed_len = s1.owed_len →
@@ -120,9 +156,8 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             p_in.address = addr →
             p_in.entry = en →
             p_in.failed = false →
-            discovery.Link.finish_apply6 Mem s3 now v p_in = ok s' →
             ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.owed_len.val ≤ s.owed_len.val := by
-          intro s3 p_in hs3_n hs3_c hs3_ow hs3_un hs3_up hp_a hp_e hp_f htail
+          intro s3 p_in htail hs3_n hs3_c hs3_ow hs3_un hs3_up hp_a hp_e hp_f
           obtain ⟨hs'n, hs'up, hs'ow, hv8lt, ⟨p', hc_val, hp'_a, hp'_e, hp'_f⟩, hs'unot⟩ := finish_apply6_cache_update htail
           rw [hp_a] at hp'_a; rw [hp_e] at hp'_e; rw [hp_f] at hp'_f
           have hc_val' : s'.nd.cache.val = s1.nd.cache.val.set v.val p' := by rw [hc_val, hs3_c]
@@ -213,29 +248,15 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
                 (if ev.address ≠ 0#u128 then match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0 else 0) := by
               rw [noteUpLen, acceptedNotice rfl, ite_eq_left hev_nz]
               rfl
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-            exact hfin_fresh s3 _ (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
-              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl rfl rfl h
+            read_finish_state s3
+            exact hfin_fresh _ _ h (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
+              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl rfl rfl
         · rw [ite_eq_right hcond] at h
           have hev_z : ev.address = 0#u128 := by
             simp only [hpl8, decide_true, Bool.true_and, bne_iff_ne, not_not] at hcond
             exact hcond
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-          exact hfin_fresh s1 _ rfl rfl rfl rfl (by simp [hev_z]) rfl rfl rfl h
+          read_finish_state s1
+          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl rfl rfl
     · rw [ite_eq_right hpl8] at h
       have hpl_lt8 : pl.val < 8 := by have : pl.val ≠ 8 := fun e => hpl8 (UScalar.eq_of_val_eq e); omega
       obtain ⟨haddr_nz, nb0, hread0, hnb0_a⟩ := hpl_lt hpl_lt8
@@ -246,14 +267,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       subst cur
       have hcond_f : ((pl = 8#usize) && (nb0.address != 0#u128)) = false := by simp [hpl8]
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
+      read_finish_state s1
       obtain ⟨hs'n, hs'up, hs'ow, _, ⟨p', hc_val, hp'_a, hp'_e, hp'_f⟩, hs'unot⟩ := finish_apply6_cache_update h
       have hnodup' : CacheNodup s' := cacheNodup_set_same_addr hr1.2.1 hread0 hc_val (hp'_a.trans hnb0_a.symm)
       have hcap' : ResolutionCapacity s' := by
@@ -376,7 +390,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       k.val ≤ x.nd.own_len.val → x.nd.own_len.val - k.val = m → ResCapInv x →
       discovery.Link.timers_loop0 Mem x now k = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
+         y.unreachable_ms, y.resolution_serial, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
          y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits,
          y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.router_next, y.nd.dests, y.nd.enabled,
          y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
@@ -413,7 +427,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       k.val ≤ 8 → 8 - k.val = m → ResCapInv x →
       discovery.Link.timers_loop1 Mem x now k = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       ResCapInv y := by
@@ -423,7 +437,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       rw [discovery.Link.timers_loop1.eq_1, cache_len_ok, Std.bind_ok,
         ite_eq_right (show ¬ (k < 8#usize) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
+      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
       exact resCapInv_frame hrx hnb.symm (congrArg nd.Nd.cache hnd.symm)
         (by rw [houl]) hun.symm
     | succ m ih =>
@@ -478,7 +492,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       rw [discovery.Link.timers_loop2.eq_1, routers_len_ok, Std.bind_ok,
         ite_eq_right (show ¬ (k < 2#usize) by scalar_tac), ok.injEq] at run
       simp only [LinkLayerNdBridge.timerLinkFields, Prod.mk.injEq] at run
-      rcases run with ⟨_, _, _, _, _, _, _, _, _, arp, _, _, _, _, ndEq, _, _, _, _, _, owed, upward, _, _, _, _⟩
+      rcases run with ⟨_, _, _, _, _, _, _, _, _, arp, _, _, _, _, _, ndEq, _, _, _, _, _, owed, upward, _, _, _, _⟩
       exact resCapInv_frame cap arp.symm (congrArg nd.Nd.cache ndEq.symm) (by rw [owed]) upward.symm
     | succ m ih =>
       intro x y k hk hm cap run
@@ -504,7 +518,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       exact ih next y r (by omega) (by omega) nextCap run
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9,
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, serial0, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9,
     i10, i11, nc, i12, told, rn, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22, dfr0, ldf0, pdf0⟩
   let nd0 : ArrayNd := {
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
@@ -515,31 +529,31 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
     broadcasts_capacity := bc0, broadcasts_len := bl0,
-    neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u, nd := nd0,
+    neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u, resolution_serial := serial0, nd := nd0,
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a3, owed_up_start := i18,
     owed_up_len := i19, upward_notices := unot0, now := i20, due := i21, arp_due := i22,
     deferred := dfr0, last_deferral := ldf0, prior_deferral := pdf0 }
   have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
-  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, serial1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a4, addresses := t6, addresses_len := i23, ipv4_broadcasts := a5,
     broadcasts_capacity := bc1, broadcasts_len := bl1,
-    neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, nd := n, owed := t8, owed_start := i25, owed_len := i26,
+    neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, resolution_serial := serial1, nd := n, owed := t8, owed_start := i25, owed_len := i26,
     owed_up := a6, owed_up_start := i27, owed_up_len := i28, upward_notices := unot1, now := i29, due := i30,
     arp_due := i31, deferred := dfr, last_deferral := ldf, prior_deferral := pdf }
   have hrs1 : ResCapInv s1 := hloop1 8 s0 s1 0#usize (by decide) rfl hrs0 hr1
   simp only [uncurry_apply_pair] at h
   obtain ⟨r2, hr2, h⟩ := result_bind_eq_ok h
   rcases r2 with ⟨med, recv, mtu, mac, addresses, addrLen, broadcasts, bcCap, bcLen,
-    neighbours, used, hint, keep, unreachable, nd1, owed, owedStart, owedLen,
+    neighbours, used, hint, keep, unreachable, serial2, nd1, owed, owedStart, owedLen,
     owedUp, upStart, upLen, upward, clock, due, arpDue, deferred, lastDef, priorDef⟩
   let s2 : ArrayLink := {
     medium := med, receive_limit := recv, device_mtu := mtu, address := mac,
     addresses := addresses, addresses_len := addrLen, ipv4_broadcasts := broadcasts,
     broadcasts_capacity := bcCap, broadcasts_len := bcLen, neighbours := neighbours,
-    neighbours_used := used, neighbour_hint := hint, keep_ms := keep, unreachable_ms := unreachable,
+    neighbours_used := used, neighbour_hint := hint, keep_ms := keep, unreachable_ms := unreachable, resolution_serial := serial2,
     nd := nd1, owed := owed, owed_start := owedStart, owed_len := owedLen,
     owed_up := owedUp, owed_up_start := upStart, owed_up_len := upLen, upward_notices := upward,
     now := clock, due := due, arp_due := arpDue, deferred := deferred, last_deferral := lastDef,

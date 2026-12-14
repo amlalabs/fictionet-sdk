@@ -419,6 +419,102 @@ fn is_ns_from_a_for(frame: &[u8], target: u128) -> bool {
 }
 
 #[test]
+fn exhausted_neighbour_resolution_reports_the_waiting_udp_datagram() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    let socket = |port| {
+        let buffer = || udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]);
+        let mut socket = udp::Socket::new(buffer(), buffer());
+        socket.bind(port).unwrap();
+        socket
+    };
+    let silent = B + 1;
+    let mut waiting = socket(5000);
+    waiting.send_slice(b"waiting", (v6(silent), 5002)).unwrap();
+    let waiting = w.sa.add(waiting);
+    let mut also_waiting = socket(5003);
+    also_waiting
+        .send_slice(b"also waiting", (v6(silent), 5002))
+        .unwrap();
+    let also_waiting = w.sa.add(also_waiting);
+    let mut unrelated = socket(5001);
+    unrelated.send_slice(b"reachable", (v6(B), 5002)).unwrap();
+    let unrelated = w.sa.add(unrelated);
+    let receiver = w.sb.add(socket(5002));
+    w.log.borrow_mut().clear();
+
+    w.settle();
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(waiting)
+            .take_icmp_error()
+            .is_none()
+    );
+    w.run(6000, 100);
+
+    assert_eq!(
+        w.log
+            .borrow()
+            .iter()
+            .filter(|f| is_ns_from_a_for(f, silent))
+            .count(),
+        3,
+        "the silent neighbour used all three solicitations"
+    );
+    let (data, _) = w.sb.get_mut::<udp::Socket<'_>>(receiver).recv().unwrap();
+    assert_eq!(data, b"reachable");
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(unrelated)
+            .take_icmp_error()
+            .is_none()
+    );
+    for handle in [waiting, also_waiting] {
+        let socket = w.sa.get_mut::<udp::Socket<'_>>(handle);
+        let error = socket
+            .take_icmp_error()
+            .expect("each waiting datagram gets an ICMPv6 error");
+        assert_eq!((error.kind, error.code), (1, 3));
+        assert!(socket.take_icmp_error().is_none());
+    }
+}
+
+#[test]
+fn exhausted_neighbour_resolution_reports_a_soft_tcp_error() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    let silent = B + 1;
+    let mut client = tcp_socket();
+    client
+        .connect(w.a.context(), (v6(silent), 80), 49152)
+        .unwrap();
+    let client = w.sa.add(client);
+    w.log.borrow_mut().clear();
+
+    w.settle();
+    assert!(
+        w.sa.get_mut::<tcp::Socket<'_>>(client)
+            .take_icmp_error()
+            .is_none()
+    );
+    w.run(6000, 100);
+
+    assert_eq!(
+        w.log
+            .borrow()
+            .iter()
+            .filter(|f| is_ns_from_a_for(f, silent))
+            .count(),
+        3,
+        "the silent neighbour used all three solicitations"
+    );
+    let client = w.sa.get_mut::<tcp::Socket<'_>>(client);
+    assert_eq!(client.state(), tcp::State::SynSent);
+    let error = client
+        .take_icmp_error()
+        .expect("TCP gets a soft ICMPv6 error");
+    assert_eq!((error.kind, error.code), (1, 3));
+}
+
+#[test]
 fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
     // 1. TCP deferred at t=0 during DAD: at t=1000 ms, drain_link completes DAD,
     //    sync6() -> sync_sockets_slow() -> link_resolved_cold() updates ip.host.v6
@@ -971,6 +1067,55 @@ fn router_advertisement_from(router: u128, mac: [u8; 6], seconds: u16) -> Vec<u8
     ra.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
     let all_nodes: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
     eth_icmpv6([0x33, 0x33, 0, 0, 0, 1], mac, router, all_nodes, ra)
+}
+
+#[test]
+fn exhausted_neighbour_resolution_reports_the_datagram_before_router_failover() {
+    let first = B + 1;
+    let second = B + 2;
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    for (router, last) in [(first, 3), (second, 4)] {
+        w.da.rx.borrow_mut().push_back(router_advertisement_from(
+            router,
+            [2, 0, 0, 0, 0, last],
+            1800,
+        ));
+    }
+    w.settle();
+    let buffer = || udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]);
+    let mut socket = udp::Socket::new(buffer(), buffer());
+    socket.bind(5000).unwrap();
+    let remote = v6(0x2001_0db8_0000_0000_0000_0000_0000_0001);
+    socket.send_slice(b"first offer", (remote, 9)).unwrap();
+    let socket = w.sa.add(socket);
+    w.log.borrow_mut().clear();
+
+    w.run(5100, 100);
+    assert_eq!(
+        w.log
+            .borrow()
+            .iter()
+            .filter(|f| is_ns_from_a_for(f, first))
+            .count(),
+        3,
+        "the first router used all three solicitations"
+    );
+    let error =
+        w.sa.get_mut::<udp::Socket<'_>>(socket)
+            .take_icmp_error()
+            .expect("the offer tied to the first router was refused");
+    assert_eq!((error.kind, error.code), (1, 3));
+    assert!(
+        !w.log.borrow().iter().any(|f| is_ns_from_a_for(f, second)),
+        "the failed offer was dropped before retrying through the next router"
+    );
+
+    w.sa.get_mut::<udp::Socket<'_>>(socket)
+        .send_slice(b"new offer", (remote, 9))
+        .unwrap();
+    w.settle();
+    assert!(w.log.borrow().iter().any(|f| is_ns_from_a_for(f, second)));
 }
 
 /// RFC 4861 section 6.3.6: with two routers advertised and neither known

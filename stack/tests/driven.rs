@@ -145,6 +145,7 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
     let row = Socket {
         port: 0,
         deferred: false,
+        wait_v6: fictionet_layer_udp::WaitV6::None,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
@@ -487,6 +488,9 @@ impl Layers {
                         Takes::arrive(&mut self.ip, now, record),
                         Arrival::Done
                     ));
+                    if let Some(hop) = Layer::take_failed_v6(&mut self.ip) {
+                        up.failed_v6(now, hop);
+                    }
                     up.unblocked();
                 }
                 Pulled::Taken => up.unblocked(),
@@ -709,6 +713,9 @@ impl Layers {
             }
             Sending::Later => {
                 Layer::want(&mut self.link, now, &iph.requested);
+                if let Some(hop) = Layer::resolving_v6(&mut self.link, &iph.requested) {
+                    Layer::waiting_for_v6(transport, hop);
+                }
                 Layer::deferred(transport, now);
                 Err(Step::Retry)
             }
