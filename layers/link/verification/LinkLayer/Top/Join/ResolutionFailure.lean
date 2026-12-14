@@ -1,6 +1,6 @@
 import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Lemmas.Nd.Core.DropOwed
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.MeetsRfc
 
 /-! # The token carried by a Link resolution-failure notice -/
 
@@ -45,6 +45,16 @@ namespace LinkLayerTop
 
 open Machines.Calls
 
+private theorem kept_resolving {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
+    {h : _} (kept : Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h)
+    (token : U64) :
+    Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l (h ++ [.resolving token.val]) := by
+  refine ⟨kept.allowed, ?_, ?_, ?_, ?_⟩
+  · simpa [tookBelow_append, tookBelow] using kept.below
+  · simpa [tookAbove_append, tookAbove] using kept.above
+  · simpa using kept.up
+  · simpa using kept.down
+
 /-- The link's resolution read keeps the RFC relation and records the
 answer from its live, incomplete neighbour entry. -/
 theorem TopRel.resolving_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -68,6 +78,35 @@ theorem TopRel.resolving_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · simpa using prior.up
     · simpa using prior.down
 
+/-- The resolution read preserves whichever relation the link constructor
+established, including bare IP and Ethernet below the IPv6 minimum MTU. -/
+theorem link_rel_resolving {Rel : _}
+    (shape : (∃ c, Rel = TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
+      (∃ c, Rel = LinkLayerBareIp.BareIpRel c))
+    {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : _}
+    (rel : Rel s l h) (request : fictionet_interface_packets.Frame U32) :
+    ∃ token,
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+        ok (token, s) ∧
+      Rel s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
+  rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
+  · exact rel.resolving_v6 request
+  · obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
+    refine ⟨token, run, ?_⟩
+    cases token with
+    | none => simpa using rel
+    | some t =>
+      obtain ⟨q, runs, kept, inv⟩ := rel
+      exact ⟨q, runs, kept_resolving kept t, inv⟩
+  · obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
+    refine ⟨token, run, ?_⟩
+    cases token with
+    | none => simpa using rel
+    | some t =>
+      obtain ⟨q, runs, kept, inv⟩ := rel
+      exact ⟨q, runs, kept_resolving kept t, inv⟩
+
+#print axioms link_rel_resolving
 #print axioms TopRel.resolving_v6
 
 end LinkLayerTop

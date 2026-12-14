@@ -18,7 +18,11 @@ IP retains the corresponding history events around its default callbacks. -/
 theorem link_ip_resolution
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (linkConfig : _root_.Link.Calls.Config) (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
+    {linkRel : _}
+    (linkShape : (∃ c, linkRel = LinkLayerTop.TopRel c) ∨
+      (∃ c, linkRel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
+      (∃ c, linkRel = LinkLayerBareIp.BareIpRel c))
+    (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
     (ipConfig : fictionet_layer_ip.Config) (addresses4 : List fictionet_layer_ip.Cidr4)
     (groups4 : List U32) (groups6 : List U128) (initial : FictionetSpec.Ip.Host.Whole.State → Prop)
     (okTime : U64 → Prop) :
@@ -27,7 +31,7 @@ theorem link_ip_resolution
         LinkLayerState.Mem)
       (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
-      (fun s h => ∃ l, LinkLayerTop.TopRel linkConfig s l h)
+      (fun s h => ∃ l, linkRel s l h)
       (fun s h => ∃ l, IpLayerTop.IpRelHosts mem hosts ipConfig addresses4 groups4 groups6 initial s l h)
       okTime where
   takeFailed := by
@@ -38,11 +42,12 @@ theorem link_ip_resolution
     exact ⟨s, rfl, l, related.record_failed token.val⟩
   resolving := by
     rintro s h request ⟨l, related⟩
-    obtain ⟨token, read, after⟩ := related.resolving_v6 request
+    obtain ⟨token, read, after⟩ := LinkLayerTop.link_rel_resolving linkShape related request
     exact ⟨token, s, read, l, after⟩
   waiting := by
-    rintro _ _ _ s next _ _ _ _ _ token _ _ deferred ⟨l, related⟩ _ _ _
-    exact ⟨s, next, rfl, deferred, l, related.record_waiting token.val⟩
+    intro _ _ _ s next _ _ _ _ _ token _ _ deferred kept _ _ _
+    obtain ⟨log, related⟩ := kept
+    exact ⟨s, next, rfl, deferred, log, related.record_waiting token.val⟩
 
 /-- At the outer join, taking a failed token from the Link-IP chain
 clears IP's slot and records the token in the chain's outward history. -/

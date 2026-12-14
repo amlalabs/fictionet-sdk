@@ -5,9 +5,8 @@ import IpLayer.Top.Join.Retries
 
 `ip_meets_rfc` with one more fact of the relation it gives: IP's retry calls
 in a join keep it (`ip_joinCalls`), over any lower layer whose `want_retry`
-makes `want`'s change. A join over IP needs both of one relation
-(`JoinLessons.Operations`), and `ip_meets_rfc` names its relation only
-inside an existential. -/
+makes `want`'s change. The relation also identifies the state and history
+used by the resolution callbacks. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
@@ -51,7 +50,13 @@ theorem ip_meets_rfc_join
     (groups4 : Slice U32) (groups6 : Slice U128)
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
-    ∃ Rel,
+    let hosts := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+      config.reassembly_timeout_ms config.loopback
+      (addrs4.val.map fun e => (e.address, e.«prefix»))
+      (addrs6.val.map fun e => (e.address, e.«prefix»))
+      groups4.val groups6.val
+    ∃ g4 g6 Rel,
+      Rel = IpRelHosts mem hosts config addrs4.val g4 g6 (fun _ => True) ∧
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
@@ -66,13 +71,7 @@ theorem ip_meets_rfc_join
            admits := fun _ _ => True } :
         Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
           RfcFormIpReading.IpAnswer)
-        (FictionetSpec.Ip.Host.Whole.whole
-          (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-            config.reassembly_timeout_ms config.loopback
-            (addrs4.val.map fun e => (e.address, e.«prefix»))
-            (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val)
-          RfcFormIpReading.ipHostChoices)
+        (FictionetSpec.Ip.Host.Whole.whole hosts RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
         RfcFormIpReading.ipBack
@@ -90,18 +89,16 @@ theorem ip_meets_rfc_join
           (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
             mem).LayerInst
           (fun u h => ∃ l, Rel u l h) := by
+  intro H
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hto_half := hb.timeout_half
-  let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-    config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
-  refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
+  refine ⟨g4', g6', _, rfl,
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩, ?_⟩
   exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half,
     fun want => ip_joinCalls mem H config addrs4.val g4' g6' (fun _ => True) want⟩
