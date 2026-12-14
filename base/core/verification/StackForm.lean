@@ -247,7 +247,8 @@ structure StackMeetsRfc {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ 
       List (Part E₁ E₂ E₃ E₄) → List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N) → Prop)
     (sz₀ : Rd → Nat → Prop := fun _ _ => True) (sz₁ : Rq → Nat → Prop := fun _ _ => True)
     (sz₂ : Rq₀ → Nat → Prop := fun _ _ => True) (sz₃ : Rq₁ → Nat → Prop := fun _ _ => True)
-    (sz₄ : Rq₂ → Nat → Prop := fun _ _ => True) : Prop where
+    (sz₄ : Rq₂ → Nat → Prop := fun _ _ => True) (ev₃ : Option (Ab' → Prop) := none)
+    (ev₄ : Option (Ab' → Prop) := none) : Prop where
   /-- Each layer meets its own RFC spec, and every related state has each
   layer related to its part of the log and to what crossed its own sides,
   the parts linked. -/
@@ -257,8 +258,8 @@ structure StackMeetsRfc {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ 
       (Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop),
     MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ ∧
     MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ ∧
-    MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ ∧
-    MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ ∧
+    MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ false ev₃ ∧
+    MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ false ev₄ ∧
     ∀ {s g H}, Rel s g H → StackRel num l₁ l₂ u₁ u₂ tell₂ read₂ Rel₁ Rel₂ Rel₃ Rel₄ g s H
   /-- Every call of the stack at `T` returns and keeps the relation, each
   part's events timed at the clock it reads at `T`, its log kept finishable
@@ -401,7 +402,7 @@ nothing behind their headers, every record from the middle layer has a
 number, the lengths add up inside a `usize`), and each layer related to the
 empty log with nothing crossed: the stack built of them, from the layers
 just built, meets `StackMeetsRfc`. -/
-theorem stack_meets_rfc
+theorem stack_meets_rfc_ev
     {valid₁ : Lesson₁ → Prop} {valid₂ : Lesson₂ → Prop}
     (inner : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       JoinLessons l₂ (pairT num u₂ u₁) tell₂ read₂ (Within Rel₂ r₂ (middles g) T)
@@ -415,8 +416,10 @@ theorem stack_meets_rfc
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
-    (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
+    {ev₃ ev₄ : Option (Ab' → Prop)}
+    (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ false ev₃)
+    (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ false ev₄)
+    (hand₂ : HandsOff (fun s h => ∃ l, Rel₂ s l h) (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x))
     (p₂ : PadsNothing l₂ (fun t => ∃ l h, Rel₂ t l h))
     (p₃ : PadsNothing u₁ (fun t => ∃ l h, Rel₃ t l h))
     (p₄ : PadsNothing u₂ (fun t => ∃ l h, Rel₄ t l h))
@@ -428,7 +431,7 @@ theorem stack_meets_rfc
     (start₃ : Rel₃ s₀.upper.upper.first [] []) (start₄ : Rel₄ s₀.upper.upper.second [] []) :
     ∃ Rel, Rel s₀ [] [] ∧
       StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back bk₁
-        bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ := by
+        bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ := by
   refine ⟨fun s g H => StackRel num l₁ l₂ u₁ u₂ tell₂ read₂ Rel₁ Rel₂ Rel₃ Rel₄ g s H, ?_, ?_⟩
   · exact ⟨[], [], start₁, ⟨[], [], start₂, ⟨[], [], start₃, start₄, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl,
       rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩, ⟨rfl, rfl⟩, rfl, rfl,
@@ -458,9 +461,9 @@ theorem stack_meets_rfc
     have hap := pair_answers (num := num) w₃ w₄ (m₃.answersWithin _ T) (m₄.answersWithin _ T) total
     have pp := pair_padsNothing (num := num) pw₃ pw₄
     have hi := chain_lawful (inner g T).toHeldLessons (ri g T) w₂ (m₂.answersWithin _ T) hp pp (by omega)
-      (fun _ _ _ _ _ => ⟨trivial, trivial⟩)
+      (fun s h x ⟨l, rel, _⟩ hx => hand₂ s h x ⟨l, rel⟩ hx)
     have hai := chain_answers (inner g T) w₂ (m₂.answersWithin _ T) hp hap
-      (fun _ _ _ _ _ => ⟨trivial, trivial⟩)
+      (fun s h x ⟨l, rel, _⟩ hx => hand₂ s h x ⟨l, rel⟩ hx)
     exact ⟨chain_lawful (outer g T).toHeldLessons (ro g T) w₁ (m₁.answersWithin _ T) hi (chain_padsNothing w₂ hp (by omega) pw₂ pp) hb
         (fun _ _ _ _ _ => trivial),
       chain_answers (outer g T) w₁ (m₁.answersWithin _ T) hi hai (fun _ _ _ _ _ => trivial)⟩
@@ -472,6 +475,39 @@ theorem stack_meets_rfc
   exact ⟨⟨Rel₁, Rel₂, Rel₃, Rel₄, m₁, m₂, m₃, m₄, fun h => h⟩,
     fun g T => by rw [same]; exact (lawful g T).1, fun g T => by rw [same]; exact (lawful g T).2⟩
 
+
+/-- The four layers give the stack's form (`stack_meets_rfc_ev` with transports that
+declare no arrival evidence). -/
+theorem stack_meets_rfc
+    {valid₁ : Lesson₁ → Prop} {valid₂ : Lesson₂ → Prop}
+    (inner : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinLessons l₂ (pairT num u₂ u₁) tell₂ read₂ (Within Rel₂ r₂ (middles g) T)
+        (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))
+        (pairBack bk₂) (pairBackUp u₃ u₄) (fun now => now = T) valid₂)
+    (outer : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinLessons l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) tell₁ read₁ (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
+        bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
+    (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
+    (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
+    (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
+    (p₂ : PadsNothing l₂ (fun t => ∃ l h, Rel₂ t l h))
+    (p₃ : PadsNothing u₁ (fun t => ∃ l h, Rel₃ t l h))
+    (p₄ : PadsNothing u₂ (fun t => ∃ l h, Rel₄ t l h))
+    (total : ∀ x, ∃ n, num.protocol x = ok n) (hb : b₁ + (b₂ + max b₃ b₄) ≤ Usize.max)
+    (fwd₃ : ∀ t f, u₁.LayerInst.forward_refusal t f = ok f)
+    (fwd₄ : ∀ t f, u₂.LayerInst.forward_refusal t f = ok f)
+    {s₀ : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
+    (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper.lower [] [])
+    (start₃ : Rel₃ s₀.upper.upper.first [] []) (start₄ : Rel₄ s₀.upper.upper.second [] []) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back bk₁
+        bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ :=
+  stack_meets_rfc_ev inner outer ri ro m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ total hb
+    fwd₃ fwd₄ start₁ start₂ start₃ start₄
 end Meets
 
 /-! ### What the form gives -/
@@ -499,6 +535,7 @@ variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ 
     List (Part E₁ E₂ E₃ E₄) → List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N) → Prop}
   {sz₀ : Rd → Nat → Prop} {sz₁ : Rq → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
   {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop}
+  {ev₃ ev₄ : Option (Ab' → Prop)}
 
 /-- One call of the stack at `T`, from a related state, brings it to a
 related state, what crossed the stack grown (its new deferrals the ones the
@@ -506,7 +543,7 @@ call made), each part's log grown by events timed at the clock it reads at
 `T`, finishable from it if it was. -/
 theorem StackMeetsRfc.call
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
+      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
     {s s' : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     {g : List (Part E₁ E₂ E₃ E₄)} {H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N)}
     {T : U64} (rel : Rel s g H)
@@ -521,7 +558,7 @@ theorem StackMeetsRfc.call
 /-- **Every state the stack's calls reach is related.** -/
 theorem StackMeetsRfc.reach
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
+      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
     {s₀ s : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     (start : Rel s₀ [] [])
     (run : Reach (stackT num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁) (stackApi a₃ a₄) (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s) :
@@ -544,7 +581,7 @@ what the pair handed up (`outs hI = ups Hp`): a record a join let go is
 layer above can hand a record up. -/
 theorem StackMeetsRfc.joined
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
+      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
     {s : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     {g : List (Part E₁ E₂ E₃ E₄)} {H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N)}
     (rel : Rel s g H) :
@@ -584,7 +621,7 @@ or before, and the part can still be finished from `T`. The deadlines are
 the ones the part's own RFC spec sets, deferrals in its log included. -/
 theorem StackMeetsRfc.on_time
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
+      bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
     {s₀ s : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     {T : Nat} (start : Rel s₀ [] [])
     (fin₁ : r₁.Recoverable [] 0) (fin₂ : r₂.Recoverable [] 0) (fin₃ : r₃.Recoverable [] 0)
