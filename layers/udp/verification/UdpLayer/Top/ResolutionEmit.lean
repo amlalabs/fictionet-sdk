@@ -121,7 +121,7 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
         rw [ups_append]
         exact List.append_nil _
       refine ⟨next, after, events, earlier ++ later, native.returns, ?_⟩
-      have finished := finish (l ++ events) _ up
+      have finished := finish (l ++ events) _ (fun i => by rw [up])
         (by simpa only [List.map_append, after, newSending] using run) kept
       simpa only [List.map_append, after, newSending] using finished
 
@@ -179,7 +179,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
     rw [ups_append]
     exact List.append_nil _
   refine ⟨next, encoded, after, [.ordinary sent], earlier ++ later, native.returns, proof.length, ?_⟩
-  have finished := finish (l ++ [.ordinary sent]) _ up (by simpa only [List.map_append, after] using run) kept
+  have finished := finish (l ++ [.ordinary sent]) _ (fun i => by rw [up]) (by simpa only [List.map_append, after] using run) kept
   simpa only [List.map_append, after] using finished
 
 #print axioms ResolutionCallRel.unsent

@@ -1,3 +1,5 @@
+import UdpLayer.Top.ResolutionConsumed
+import UdpLayer.Top.ResolutionPrepare
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Inv.CallRel
 import UdpLayer.Top.ResolutionFailed
@@ -175,6 +177,90 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
   · intro emptySlot
     exact result.no_debt mem ((queue_failed_resolution_readback mem cleared next n history.sim.count scanned).2 emptySlot)
 
+/-- A quiet pull can change sender selection and deferral flags. It leaves
+the RFC trace and every tagged send in place. -/
+theorem ResolutionCallRel.pull_nothing {X M P R AD : Type}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
+    {s next : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sendFacts : facts.sendFacts = sendFactsOf c) (now : U64)
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s now = ok (.Nothing, next)) :
+    ResolutionCallRel mem c facts n next l h q tagged := by
+  obtain ⟨p, after, native⟩ := pull_sim mem metaLaw rows related.sim now facts sendFacts
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (native.returns.symm.trans run))
+  obtain ⟨_, _, result⟩ := native.after
+  obtain ⟨_, rfl⟩ := result.nothingRun rfl
+  exact related.selected rows (by simpa only [List.append_nil] using result.sim) (result.nothing rfl)
+
+/-- When the report slot is empty, an upward SEND refusal removes the
+selected socket's actual head. -/
+theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
+    {s next : Udp X M P R AD} {l h q tagged} {x : Ab}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sendFacts : facts.sendFacts = sendFactsOf c) (now : U64)
+    (emptySlot : s.send_error = none)
+    (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s now = ok (.Up x, next)) :
+    ∃ events after tagged', ResolutionCallRel mem c facts n next (l ++ events) (h ++ [.up (.record x)]) after tagged' := by
+  obtain ⟨g, canonical, view⟩ := related.row_witness mem
+  obtain ⟨p, result, native⟩ := pull_sim_from_rows mem metaLaw rows related.sim now facts view sendFacts
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (native.returns.symm.trans run))
+  obtain ⟨es, udp, proof, dequeue⟩ := native.after
+  obtain ⟨selected, request, source, reason, selection, selectedSim, rfl, nextSim, consumed⟩ :=
+    dequeue emptySlot x rfl
+  let ev : Udp.Host.Ev Msg :=
+    .failSend (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source reason
+  have selectedRel := related.selected rows selectedSim selection
+  obtain ⟨earlier, packet, later, position, key, finish⟩ :=
+    selectedRel.consumed_send canonical consumed nextSim (fun _ _ _ _ _ => rfl)
+  let after : Udp.Host.RunWithResolution :=
+    { udp := { udp with sending := (earlier.map Prod.snd ++ later.map Prod.snd).map Udp.Host.PendingSend.requestAndSource }
+      pending := earlier.map Prod.snd ++ later.map Prod.snd }
+  have factual : ev.Factual facts q.udp := proof.factual ev List.mem_cons_self
+  have steps := proof.steps
+  change PullRun mem s.rows n _ q.udp [ev] udp at steps
+  dsimp only [ev] at steps
+  cases steps with
+  | one _ _ ordinary =>
+    have fields := Udp.Host.runStep_failSend_iff.mp ordinary
+    have actual : q.udp.sending =
+        (earlier.map Prod.snd).map Udp.Host.PendingSend.requestAndSource ++
+          (request, source) :: (later.map Prod.snd).map Udp.Host.PendingSend.requestAndSource := by
+      rw [← related.agrees, position, List.map_append, List.map_cons, key]
+    have reindexed : Udp.Host.RunStep q.udp ev after.udp := Udp.Host.runStep_failSend_iff.mpr
+      { fields with held := ⟨_, _, actual, List.map_append⟩ }
+    have step : Udp.Host.ResolutionEvent.step facts q (.ordinary ev) after :=
+      ⟨related.agrees, rfl, factual, reindexed, _, packet, _, position, key,
+        noDebt packet (by rw [position]; simp), rfl⟩
+    have advanced := Rfc.Runs.snoc related.run step
+    have kept := extend_kept related.kept ⟨after, advanced⟩ (xs := [.up (.record x)])
+      rfl rfl
+      (by
+        change List.Forall₂ Udp.Host.udpResolutionReading.up [.record x] (ev.up ++ [])
+        rw [List.append_nil]
+        have visible : List.Forall₂ upRel [.record x] ev.up := by
+          simpa only [List.flatMap_cons, List.flatMap_nil, List.append_nil] using proof.up
+        exact visible.imp (fun a u reads => (udpReading_up_iff a u).2 reads))
+      .nil
+    have handles : ∀ i, handlePort (ups (h ++ [.up (.record x)])) i = handlePort (ups h) i := by
+      intro i
+      rw [ups_append]
+      change handlePort (ups h ++ [.record x]) i = _
+      rw [handlePort_append]
+    refine ⟨[.ordinary ev], after, earlier ++ later, ?_⟩
+    have finished := finish (l ++ [.ordinary ev]) _ handles (by simpa only [after, List.map_append] using advanced) kept
+    simpa only [after, List.map_append] using finished
+
+#print axioms ResolutionCallRel.pull_unfit
+
+#print axioms ResolutionCallRel.pull_nothing
 #print axioms pull_refill_kept
 #print axioms pull_refill_history
 #print axioms ResolutionCallRel.pull_pending_ip_refusal

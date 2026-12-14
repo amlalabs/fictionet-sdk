@@ -106,19 +106,36 @@ structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_c
     2 * q'.sending.length + q'.errors.length < 2 * q.sending.length + q.errors.length
   /-- Nothing handed up: the rows and `deferred_at` are the selection's (`SelectKept`). -/
   nothing : p = .Nothing → SelectKept mem s s' n now
+  /-- A quiet pull has no RFC event. -/
+  nothingRun : p = .Nothing → es = [] ∧ q' = q
+
+/-- An upward result with no IP report pending consumes a prepared socket
+head during the source and size checks. -/
+def PullDequeue (c : Cfg) (s next : Udp X M P R AD) (q after : Udp.Host.Run) (history : List Up')
+    (now : U64) (n : Usize) (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address))
+    (events : List (Udp.Host.Ev Msg)) (p : fictionet_core.layer.Pulled Ab) : Prop :=
+  s.send_error = none → ∀ x, p = .Up x →
+    ∃ selected request source reason,
+      SelectKept mem s selected n now ∧ Sim mem c selected q history n ∧
+      events = [.failSend (sendFactsOf c q.host.ports q.host.bootstrap request) request source reason] ∧
+      Sim mem c next after history n ∧
+      ConsumedSend mem c selected next q after history n g request source (fun _ => .None)
 
 /-- `Takes.pull` hands up any queued IP SEND refusal under `rfc/udp`'s
 `deliverError` rule (RFC 1122 3.4, 4.1.4), or refuses up a queued send that no
 longer fits IP's `MMS_S` under `rfc/udp`'s `failSend` rule (RFC 1191 6.2; RFC
 8201 5.2), checking its socket's sources again (`unsendable`), preserving
 `Sim`. -/
-theorem pull_sim
+theorem pull_sim_from_rows
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (facts : Udp.Host.Facts)
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (rowView : RowsWithSends mem c s q ups n g)
     (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem).pull s now) (p, s')
-      (∃ es q', PullSteps mem facts q p c s now s' ups n es q') := by
+      (∃ es q', PullSteps mem facts q p c s now s' ups n es q' ∧
+        PullDequeue mem c s s' q q' ups now n g es p) := by
   cases hse : s.send_error with
   | some f =>
     obtain ⟨delivery, s', q', run, kept, refill, shorter⟩ :=
@@ -134,7 +151,9 @@ theorem pull_sim
         sim := kept
         not_taken := fun impossible => by cases impossible
         shrinks := fun _ _ => shorter
-        nothing := fun impossible => by cases impossible }⟩⟩
+        nothingRun := fun impossible => by cases impossible
+        nothing := fun impossible => by cases impossible },
+        (fun empty _ _ => by rw [hse] at empty; cases empty)⟩⟩
     rcases refill with rfl | ⟨popped, removed, failed, rfl⟩
     · exact .one _ _ delivery
     · exact .refill _ _ popped delivery rfl failed removed
@@ -158,13 +177,15 @@ theorem pull_sim
               sim := (by simpa using hsim1),
               not_taken := (fun h => by cases h),
               shrinks := (fun _ h => by cases h),
-              nothing := fun _ => hss.kept }⟩ }⟩
+              nothingRun := fun _ => ⟨rfl, rfl⟩
+              nothing := fun _ => hss.kept }, (fun _ _ impossible => by cases impossible)⟩ }⟩
       simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse, bind_ok]
       rw [hsel]; simp
     · obtain ⟨hatn, sock, hsock, hne⟩ := hm
-      obtain ⟨g, hg, hgn, hperm⟩ := hsim1.rows
+      have selectedView := hss.kept.send_queues mem hRows rowView
+      have ⟨hg, _, _⟩ := selectedView
       obtain ⟨es0, met, pay, htq⟩ := (hg at' sock hatn hsock).tx
       have hv := htq.view
       have hfa := htq.sends
@@ -204,8 +225,8 @@ theorem pull_sim
             obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
             have href := refuse_spec mem s1 at' sock back hrm q' hpop
             have hsim1' : Sim mem c s1 q ups n := hsim1
-            obtain ⟨tpop, htpop⟩ :=
-              sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
+            obtain ⟨tpop, remain, fifoHead, htpop, poppedRows⟩ :=
+              sim_tx_pop_from_rows mem hRows hsim1' selectedView hatn hsock hrm hv hv' s1.turn s1.chosen
                 s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
                 hsim1.config.send_error
             have hsendOf := htpop.send
@@ -247,14 +268,26 @@ theorem pull_sim
               show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q', wait_v6 := .None })) at' = _
               rw [hrows]; simp
             rw [hr2', Result.ok.injEq] at hr2; subst hr2
-            obtain ⟨sock'', hck, hsim3⟩ :=
-              sim_check_source mem hM hRows hsim2 hatn hr2' hrm2
+            obtain ⟨sock'', hck, hsim3, wait, checkedRows⟩ :=
+              sim_check_source_from_rows mem hM hRows hsim2
+                (g := fun i => if i = at'.val then remain else g i) poppedRows hatn hr2' hrm2
             have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s2.source4 s2.source6
                 s2.addresses = ok sock'' := by
               show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s1.source4 s1.source6
                 s2.addresses = ok sock''
               rw [hs4, hs6]; exact hck
             set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
+            have consumed : ConsumedSend mem c s1 { s2 with rows := back2 (some sock'') }
+                q q_next ups n g req rep (fun _ => .None) := by
+              refine ⟨at', sock, sock'', remain, pre, post, hatn, hsock, ?_, wait, fifoHead, hsplit,
+                rfl, checkedRows⟩
+              intro j
+              rw [(hRows.law.write s2.rows at' _ back2 hrm2 sock'').rows j]
+              by_cases selected : j = at'
+              · simp only [ite_eq_left selected]
+              · rw [ite_eq_right selected, hs2def,
+                  (hRows.law.write s1.rows at' sock back hrm _).rows j]
+                simp only [ite_eq_right selected]
             obtain ⟨fit, hfit, -⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
             cases fit
             · -- It no longer fits: `DoesNotFit`.
@@ -298,7 +331,9 @@ theorem pull_sim
                               sim := hsim_next,
                               not_taken := (fun h => by cases h),
                               shrinks := (fun _ _ => by simp [q_next, hsplit]),
-                              nothing := fun h => by cases h }⟩ }⟩
+                              nothingRun := fun h => by cases h
+                              nothing := fun h => by cases h },
+                      (fun _ _ _ => ⟨s1, req, rep, _, hss.kept, hsim1, rfl, hsim3, consumed⟩)⟩ }⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
                 Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
                 hse, bind_ok]
@@ -354,7 +389,9 @@ theorem pull_sim
                               sim := hsim_next,
                               not_taken := (fun h => by cases h),
                               shrinks := (fun _ _ => by simp [q_next, hsplit]),
-                              nothing := fun h => by cases h }⟩ }⟩
+                              nothingRun := fun h => by cases h
+                              nothing := fun h => by cases h },
+                      (fun _ _ _ => ⟨s1, req, rep, _, hss.kept, hsim1, rfl, hsim3, consumed⟩)⟩ }⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
                 Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
                 hse, bind_ok]
@@ -372,7 +409,8 @@ theorem pull_sim
                       sim := (by simpa using hsim1),
                       not_taken := (fun h => by cases h),
                       shrinks := (fun _ h => by cases h),
-                      nothing := fun _ => hss.kept }⟩ }⟩
+                      nothingRun := fun _ => ⟨rfl, rfl⟩
+                      nothing := fun _ => hss.kept }, (fun _ _ impossible => by cases impossible)⟩ }⟩
             simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
               Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
               hse, bind_ok]
@@ -414,8 +452,8 @@ theorem pull_sim
           obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
           have href := refuse_spec mem s1 at' sock back hrm q' hpop
           have hsim1' : Sim mem c s1 q ups n := hsim1
-          obtain ⟨tpop, htpop⟩ :=
-            sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
+          obtain ⟨tpop, remain, fifoHead, htpop, poppedRows⟩ :=
+            sim_tx_pop_from_rows mem hRows hsim1' selectedView hatn hsock hrm hv hv' s1.turn s1.chosen
               s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
               hsim1.config.send_error
           have hsendOf := htpop.send
@@ -460,8 +498,9 @@ theorem pull_sim
             show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q', wait_v6 := .None })) at' = _
             rw [hrows]; simp
           rw [hr2', Result.ok.injEq] at hr2; subst hr2
-          obtain ⟨sock'', hck, hsim3⟩ :=
-            sim_check_source mem hM hRows hsim2 hatn hr2' hrm2
+          obtain ⟨sock'', hck, hsim3, wait, checkedRows⟩ :=
+            sim_check_source_from_rows mem hM hRows hsim2
+                (g := fun i => if i = at'.val then remain else g i) poppedRows hatn hr2' hrm2
           have hheld : Udp.held_source mem s1 m = ok false :=
             held_source_false_of_unfit _ s1 m c.addrs hA1 hf0
           have haw : Udp.awaits_source mem s1 m = ok false :=
@@ -476,6 +515,17 @@ theorem pull_sim
             exact (unsendable_effect mem _ _ _ _ _).mpr
               (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld haw) (.dropped href) (.some hrm2 hck'))
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
+          have consumed : ConsumedSend mem c s1 { s2 with rows := back2 (some sock'') }
+              q q_next ups n g req rep (fun _ => .None) := by
+            refine ⟨at', sock, sock'', remain, pre, post, hatn, hsock, ?_, wait, fifoHead, hsplit,
+              rfl, checkedRows⟩
+            intro j
+            rw [(hRows.law.write s2.rows at' _ back2 hrm2 sock'').rows j]
+            by_cases selected : j = at'
+            · simp only [ite_eq_left selected]
+            · rw [ite_eq_right selected, hs2def,
+                (hRows.law.write s1.rows at' sock back hrm _).rows j]
+              simp only [ite_eq_right selected]
           have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
               (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
             sim_ups hsim3 (fun hd => by rw [handlePort_append])
@@ -491,7 +541,9 @@ theorem pull_sim
                           sim := hsim_next,
                           not_taken := (fun h => by cases h),
                           shrinks := (fun _ _ => by simp [q_next, hsplit]),
-                          nothing := fun h => by cases h }⟩ }⟩
+                          nothingRun := fun h => by cases h
+                          nothing := fun h => by cases h },
+                      (fun _ _ _ => ⟨s1, req, rep, _, hss.kept, hsim1, rfl, hsim3, consumed⟩)⟩ }⟩
           simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
             hse, bind_ok]
@@ -509,10 +561,24 @@ theorem pull_sim
                     sim := (by simpa using hsim1),
                     not_taken := (fun h => by cases h),
                     shrinks := (fun _ h => by cases h),
-                    nothing := fun _ => hss.kept }⟩ }⟩
+                    nothingRun := fun _ => ⟨rfl, rfl⟩
+                    nothing := fun _ => hss.kept }, (fun _ _ impossible => by cases impossible)⟩ }⟩
           simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
             hse, bind_ok]
           rw [hsel]; simp [hfirst, hus, hb]
+
+theorem pull_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (facts : Udp.Host.Facts)
+    (hsendFacts : facts.sendFacts = sendFactsOf c) :
+    ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        mem).pull s now) (p, s')
+      (∃ es q', PullSteps mem facts q p c s now s' ups n es q') := by
+  obtain ⟨g, view⟩ := hs.rows
+  obtain ⟨p, next, called⟩ :=
+    pull_sim_from_rows mem hM hRows hs now facts view hsendFacts
+  obtain ⟨events, after, steps, _⟩ := called.after
+  exact ⟨p, next, called.returns, events, after, steps⟩
 
 end UdpLayerSim

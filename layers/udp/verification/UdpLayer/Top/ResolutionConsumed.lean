@@ -31,7 +31,7 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
       let after : RunWithResolution :=
         { udp := { udp with sending := (tagged'.map Prod.snd).map PendingSend.requestAndSource }
           pending := tagged'.map Prod.snd }
-      ∀ l' h', ups h' = ups h →
+      ∀ l' h', (∀ i, handlePort (ups h') i = handlePort (ups h) i) →
         Rfc.Runs (fun state : RunWithResolution =>
           facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
           (ResolutionEvent.step facts) l' after →
@@ -82,21 +82,20 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
     rw [wait]
     apply reset i old inside row
     rw [first]; rfl
-  have nextSim : Sim mem c next after.udp (ups h') n := by
-    rw [up]
-    exact sim_sending_perm sim permutation
+  have nextSim : Sim mem c next after.udp (ups h') n :=
+    sim_ups (sim_sending_perm sim permutation) up
   refine related.remove_head split noEarlier read clean run kept nextSim rfl rfl ?_
   intro j sock within slot
   have row := rowView.1 j sock within slot
-  rw [up, pendingAtRow_drop_head split noEarlier]
+  rw [pendingAtRow_drop_head split noEarlier]
   by_cases selected : j = i
   · subst j
     rw [ite_eq_left rfl, actualHead]
     simpa only [↓reduceIte, List.drop_succ_cons, List.drop_zero, tail] using
-      row_congr (q' := after.udp) row rfl rfl
+      row_congr (q' := after.udp) row rfl (up i)
   · have distinct : j.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
     rw [ite_eq_right selected, ← canonical]
-    simpa only [ite_eq_right distinct] using row_congr (q' := after.udp) row rfl rfl
+    simpa only [ite_eq_right distinct] using row_congr (q' := after.udp) row rfl (up j)
 
 #print axioms ResolutionCallRel.consumed_send
 

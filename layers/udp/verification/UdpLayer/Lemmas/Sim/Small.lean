@@ -153,6 +153,10 @@ structure CheckSourceOut (c : Cfg) (s s' : Socket M P)
   deferred : s'.deferred = s.deferred
   /-- The bootstrap permission. -/
   bootstrap : s'.bootstrap = s.bootstrap
+  /-- The send queue length. -/
+  tx_len : s'.tx.len = s.tx.len
+  /-- The resolution marker. -/
+  wait_v6 : s'.wait_v6 = s.wait_v6
   /-- The send queue stands for the same sends. -/
   tx : ∃ es met pay, TxQueue refM refP c s'.tx g es met pay
 
@@ -181,6 +185,7 @@ theorem check_source_row
   subst h4 h6
   exact ⟨s', hck,
     { port := hp, address := ha, remote := hr, rx := hrx, deferred := hd, bootstrap := hb,
+      tx_len := hcso.tx_len, wait_v6 := hcso.wait_v6,
       tx := ⟨es', met', pay, { view := v', cap := ht.cap, sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
 
 

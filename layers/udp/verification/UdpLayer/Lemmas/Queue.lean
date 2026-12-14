@@ -834,6 +834,8 @@ structure CheckSourceOut (s : Socket M P) (es : List Meta) (pay : Slice U8) (s4 
   bootstrap : s'.bootstrap = s.bootstrap
   /-- The send queue's octets are the same store. -/
   tx_payload : s'.tx.payload = s.tx.payload
+  /-- The resolution marker is the same. -/
+  wait_v6 : s'.wait_v6 = s.wait_v6
   /-- Its start is the same. -/
   tx_start : s'.tx.start = s.tx.start
   /-- Its length is the same. -/
@@ -865,7 +867,7 @@ theorem check_source_view
         checked6 := UdpEffect.checkOf s4 s6 a (.V6 (Array.repeat 16#usize 0#u8))
         tx := q' }, es', met',
       { call := ?_, port := rfl, address := ha.symm, remote := rfl, rx := rfl, deferred := rfl,
-        bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+        bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
         tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
     unfold Socket.check_source
     simp [ha, hc4, hc6, hq]
@@ -873,13 +875,13 @@ theorem check_source_view
     rcases a' with o | o
     · refine ⟨{ s with checked4 := UdpEffect.checkOf s4 s6 a (.V4 o), checked6 := SourceCheck.Unchecked, tx := q' }, es', met',
         { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
-          bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+          bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
           tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
     · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := UdpEffect.checkOf s4 s6 a (.V6 o), tx := q' }, es', met',
         { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
-          bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+          bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
           tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]

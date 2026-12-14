@@ -429,15 +429,19 @@ inductive RunSteps (facts : Udp.Host.Facts) :
 
 /-- Checking the sources of one socket (`Socket::check_source`) keeps `Sim`:
 the socket stands for the same receive port and the same sends. -/
-theorem sim_check_source
+theorem sim_check_source_from_rows
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (rowView : RowsWithSends mem c s q ups n g)
     {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     (hatn : at'.val < n.val) (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock))
     (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at' = ok (some sock, back)) :
     ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock c.s4 c.s6 s.addresses = ok sock' ∧
-      Sim mem c ({ s with rows := back (some sock') } : Udp X M P R AD) q ups n := by
-  obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+      Sim mem c ({ s with rows := back (some sock') } : Udp X M P R AD) q ups n ∧
+      sock'.wait_v6 = sock.wait_v6 ∧
+      RowsWithSends mem c { s with rows := back (some sock') } q ups n g := by
+  obtain ⟨hg, hgn, hperm⟩ := rowView
   have hr0 := hg at' sock hatn hrow
   obtain ⟨sock', hck, hcs⟩ :=
     check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sock hr0.tx mem.AddressListInst s.addresses hs.config.addresses c.s4 c.s6 rfl rfl
@@ -462,7 +466,31 @@ theorem sim_check_source
     · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at h; subst h
       exact ⟨sock, hrow, hpo, hp⟩
     · rw [ite_eq_right e] at h; exact ⟨sk, h, rfl, rfl⟩
-  refine ⟨sock', hck, ?_⟩
+  have nextRows : RowsWithSends mem c { s with rows := back (some sock') } q ups n g := by
+    refine ⟨(fun j sj hj hsj => ?_), (fun j hj hsj => ?_), hperm⟩
+    · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j = ok (some sj) at hsj
+      rw [hrow'] at hsj
+      by_cases e : j = at'
+      · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
+        obtain ⟨es, met, pay, hrq⟩ := hr0.rx
+        have hv := hrq.view
+        have hcap := hrq.cap
+        have hdg := hrq.datagrams
+        have h0 := hrq.unbound
+        have hheld := hrq.held
+        have hent : heldOfEntry sock' pay.val = heldOfEntry sock pay.val := by
+          funext m; simp [heldOfEntry, hpo, hp]
+        refine { handle := by rw [hr0.handle, hp, hpo], rx := ⟨es, met, pay, { view := (by rw [hrx]; exact hv), cap := hcap, datagrams := hdg, unbound := (fun e => h0 (by rw [← hp]; exact e)), held := (fun e => ?_) }⟩, tx := htx }
+        rw [hent, hpo]
+        exact hheld (by rw [← hp]; exact e)
+      · rw [ite_eq_right e] at hsj
+        exact row_congr (hg j sj hj hsj) rfl rfl
+    · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j = ok none at hsj
+      rw [hrow'] at hsj
+      by_cases e : j = at'
+      · subst e; simp at hsj
+      · rw [ite_eq_right e] at hsj; exact hgn j hj hsj
+  refine ⟨sock', hck, ?_, hcs.wait_v6, nextRows⟩
   refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
   sim_rest
   case count => exact by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock')) = ok n; rw [hcnt, hs.count]
@@ -491,30 +519,21 @@ theorem sim_check_source
     obtain ⟨sj0, hsj0, hpoj, hpj'⟩ := conv j sj hsj
     rw [hpoi, hpoj]
     exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 (by rw [← hpi']; exact hpi) (by rw [← hpj']; exact hpj) hij
-  case' rows => refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
-  · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j = ok (some sj) at hsj
-    rw [hrow'] at hsj
-    by_cases e : j = at'
-    · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
-      obtain ⟨es, met, pay, hrq⟩ := hr0.rx
-      have hv := hrq.view
-      have hcap := hrq.cap
-      have hdg := hrq.datagrams
-      have h0 := hrq.unbound
-      have hheld := hrq.held
-      have hent : heldOfEntry sock' pay.val = heldOfEntry sock pay.val := by
-        funext m; simp [heldOfEntry, hpo, hp]
-      refine { handle := by rw [hr0.handle, hp, hpo], rx := ⟨es, met, pay, { view := (by rw [hrx]; exact hv), cap := hcap, datagrams := hdg, unbound := (fun e => h0 (by rw [← hp]; exact e)), held := (fun e => ?_) }⟩, tx := htx }
-      rw [hent, hpo]
-      exact hheld (by rw [← hp]; exact e)
-    · rw [ite_eq_right e] at hsj
-      exact row_congr (hg j sj hj hsj) rfl rfl
-  · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j = ok none at hsj
-    rw [hrow'] at hsj
-    by_cases e : j = at'
-    · subst e; simp at hsj
-    · rw [ite_eq_right e] at hsj; exact hgn j hj hsj
+  case rows => exact Exists.intro g nextRows
   case boot => exact boot_replace hs.boot rfl at' sock sock' hrow hrows hp hb ha hr
+
+theorem sim_check_source
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
+    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
+    {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
+    (hatn : at'.val < n.val) (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock))
+    (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at' = ok (some sock, back)) :
+    ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock c.s4 c.s6 s.addresses = ok sock' ∧
+      Sim mem c ({ s with rows := back (some sock') } : Udp X M P R AD) q ups n := by
+  obtain ⟨g, view⟩ := hs.rows
+  obtain ⟨checked, run, sim, _, _⟩ :=
+    sim_check_source_from_rows mem hM hRows hs (g := g) view hatn hrow hrm
+  exact ⟨checked, run, sim⟩
 
 /-- `awaits_source` answers `false` for a datagram that does not fit. -/
 theorem awaits_source_false

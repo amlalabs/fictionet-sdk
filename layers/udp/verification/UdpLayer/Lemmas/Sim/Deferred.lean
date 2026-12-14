@@ -325,6 +325,36 @@ def SelectKept (s s1 : Udp X M P R AD) (n : Usize) (now : U64) : Prop :=
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i =
           ok (some { sock with deferred := false })))
 
+theorem SelectKept.send_queues {s next : Udp X M P R AD} {n : Usize} {now : U64}
+    {c : Cfg} {q : Udp.Host.Run} {history : List Up'}
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (kept : SelectKept mem s next n now)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (view : RowsWithSends mem c s q history n g) :
+    RowsWithSends mem c next q history n g := by
+  obtain ⟨all, absent, permutation⟩ := view
+  rcases kept with ⟨read, _⟩ | ⟨_, _, _, rowsAfter⟩
+  · exact ⟨fun i sock inside slot => all i sock inside (by rw [← read]; exact slot),
+      fun i inside slot => absent i inside (by rw [← read]; exact slot), permutation⟩
+  · refine ⟨?_, ?_, permutation⟩
+    · intro i sock inside slot
+      obtain ⟨before, _, access⟩ := rows.law.agree s.rows i
+      obtain ⟨empty, present⟩ := rowsAfter i inside
+      cases before with
+      | none =>
+        rw [empty access.row] at slot
+        cases Library.ok_inj slot
+      | some old =>
+        obtain rfl := (Option.some.inj (Library.ok_inj ((present old access.row).symm.trans slot))).symm
+        exact row_deferred_congr (all i old inside access.row) false
+    · intro i inside slot
+      obtain ⟨before, _, access⟩ := rows.law.agree s.rows i
+      cases before with
+      | none => exact absent i inside access.row
+      | some old =>
+        rw [(rowsAfter i inside).2 old access.row] at slot
+        cases Library.ok_inj slot
+
 /-- What the shared sender selection gives from the state `s` at `now`: the
 state `s1` and row `r` it answers, `s1` standing for `q` with its pending error
 and turn kept, `deferred_at` cleared or `now` (cleared when `now` moved on), the
