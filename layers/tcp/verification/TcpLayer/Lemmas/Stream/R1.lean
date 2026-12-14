@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpProtoSpec.WireRoundTrip
 import TcpProtoSpec.Progress
 import FictionetLayerTcp

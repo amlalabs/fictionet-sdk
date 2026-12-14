@@ -1,5 +1,6 @@
 import RfcFormTcpCalls
 
+import RfcFormTcpCalls.Bridge
 /-! # Own extensions of a host log carry no received segment -/
 
 open Machines

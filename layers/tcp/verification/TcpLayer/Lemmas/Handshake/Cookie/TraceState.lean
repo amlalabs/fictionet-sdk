@@ -1,4 +1,5 @@
 import RfcFormTcp
+import RfcFormTcp.Theorems
 import TcpProtoSpec.Cookie
 import TcpProtoSpec.Handshake
 

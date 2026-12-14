@@ -4,6 +4,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.FlooredSendMss
 import RfcFormTcpCalls
 
+import RfcFormTcpCalls.Bridge
 /-! # A size refusal that leaves no room for a segment
 
 `limit_segment` with `Limit::Segment cap` takes `cap - 20` as the path MSS.

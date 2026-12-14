@@ -1,5 +1,6 @@
 import RfcFormTcpHost
 
+import RfcFormTcpHost.Facts4
 /-! # The cookie opens of a log, read at any cookie tag
 
 `CookieOpensOk tag log cs` says a rebuilt entry occurs only as the open of a

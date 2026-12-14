@@ -1,5 +1,6 @@
 import TcpProtoSpec.Endpoint
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import TcpProtoSpec.ResetProgress
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 

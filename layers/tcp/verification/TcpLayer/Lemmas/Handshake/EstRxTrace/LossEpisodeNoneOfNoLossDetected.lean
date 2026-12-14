@@ -1,5 +1,6 @@
 import TcpProtoSpec.SendStream
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 
 open TcpProtoSpec

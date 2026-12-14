@@ -1,5 +1,6 @@
 import RfcFormTcpCalls
 
+import RfcFormTcpCalls.Bridge
 /-! # `ProtoRel` and the protocol functions it preserves -/
 
 open Machines

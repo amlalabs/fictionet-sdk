@@ -1,4 +1,5 @@
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import LayerRfc
 import Pool
 import TcpLayer.Effect.Arrive.SegOf

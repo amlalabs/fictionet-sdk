@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import TcpProtoSpec.WireRoundTrip
 import TcpLayer.Lemmas.Queue.OwedOptions
 

@@ -1,5 +1,6 @@
 import RfcFormTcpHost
 
+import RfcFormTcpHost.Facts4
 open TcpProtoSpec
 
 set_option autoImplicit false

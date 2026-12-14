@@ -1,5 +1,6 @@
 import TcpProtoSpec.SendStream
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
 

@@ -1,5 +1,6 @@
 import TcpProtoSpec.SendStream
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.AckStay
 import TcpLayer.Lemmas.Handshake.EstRxTrace.LossEpisodeNoneOfNoLossDetected
 import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx

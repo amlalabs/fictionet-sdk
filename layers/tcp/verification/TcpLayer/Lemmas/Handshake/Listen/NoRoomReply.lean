@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Handshake.Listen.MssUsable
 import TcpLayer.Lemmas.Handshake.DeviceMms
 import TcpLayer.Effect.Tcp.NetworkOf
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpProtoSpec
 import TcpSegmentRfc
 

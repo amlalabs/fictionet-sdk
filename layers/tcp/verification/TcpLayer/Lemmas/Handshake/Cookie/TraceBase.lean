@@ -1,5 +1,6 @@
 import RfcFormTcp
 
+import RfcFormTcp.Theorems
 /-!
 # A cookie open: the record's log in LISTEN and the three entries after it
 

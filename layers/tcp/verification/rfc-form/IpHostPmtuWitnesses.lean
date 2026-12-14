@@ -1,5 +1,6 @@
 import RfcFormIpHost
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import Ip.Witnesses.HostPaths
 import Ip.Facts.Paths
 

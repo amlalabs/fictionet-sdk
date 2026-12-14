@@ -1,6 +1,7 @@
 import TcpProtoSpec.Progress
 import TcpProtoSpec.WireRoundTrip
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
 import TcpLayer.Lemmas.Handshake.Icmp.Trace.EndpointTraceUntimedAndNoPendingAppend2Icmp
 import TcpLayer.Lemmas.Handshake.Icmp.Trace.ValidTraceUntimedSnocClosedAbort

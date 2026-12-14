@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import RfcFormTcpHeldRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
