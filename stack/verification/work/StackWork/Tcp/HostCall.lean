@@ -1,11 +1,14 @@
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import StackWork.Tcp.HostCall.Bounded
+import TcpLayer.Lemmas.Handshake.Open.Returns
 
 /-! # The work of `host_call`
 
-Under `TcpTopInvPlus` a request of the host API returns (`tcp_meets_rfc_plus`,
-its `call` clause) and its counted run takes at most `hostCallBound`: `n`
-the rows' `count`, `O` the owed ring's places.
+Under `TcpTopInvPlus` a request of the host API returns and its counted run
+takes at most `hostCallBound`: `n` the rows' `count`, `O` the owed ring's
+places. A request the API admits returns by `tcp_meets_rfc_plus` (its `call`
+clause); the one it does not, an active OPEN of an IPv6 connection on a
+device that does not carry IPv6, returns by `host_open_active_returns`.
 
 The API makes a SEND in place: the caller's octets are first written into
 the row's send room (`stream.Tcp.send_room`), and `host_call` runs on the
@@ -35,8 +38,7 @@ def sendWrittenState
     back (some (TcpProtoSpec.HostCalls.writtenOver a data.val,
       TcpProtoSpec.HostCalls.writtenOver b (data.val.drop a.val.length)))
 
-/-- A request other than a SEND that the API admits (`tcpAdmits`) returns,
-within `hostCallBound`. -/
+/-- A request other than a SEND returns, within `hostCallBound`. -/
 theorem tcp_host_call_work
     (hBuf : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -49,15 +51,26 @@ theorem tcp_host_call_work
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-    (notSend : ∀ nm k u, call ≠ .SendWritten nm k u)
-    (admitted : tcpAdmits deviceMtu (call, Slice.new U8)) {n : Usize}
+    (notSend : ∀ nm k u, call ≠ .SendWritten nm k u) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.host_call mem s now call).run = ok (out, w) ∧
       w ≤ hostCallBound n.val ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed).length := by
-  obtain ⟨x, s', es, hcall, -⟩ :=
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
-      hRows hOwed config key).call now (call, Slice.new U8) admitted inv
   have hok : ∃ r, fictionet_layer_tcp.Tcp.host_call mem s now call = ok r := by
+    by_cases admitted : tcpAdmits deviceMtu (call, Slice.new U8)
+    swap
+    · -- An active OPEN on a device that does not carry it still returns.
+      cases call with
+      | OpenActive row la lp ra rp =>
+        rw [TcpEffect.Tcp.host_call_eq]
+        obtain ⟨eff, hclk, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
+        rw [hclk, bind_ok]
+        exact TcpLayerTopHandshakeOpenReturns.host_open_active_returns ⟨hBuf, hRuns, hRows, hOwed⟩
+          { s with clock := eff } eff row la lp ra rp s.device_mtu hn
+          inv.clock_inv.owed_cap_pos inv.clock_inv.owed_cap_ok inv.clock_inv.owed_start_lt
+      | _ => exact absurd trivial admitted
+    obtain ⟨x, s', es, hcall, -⟩ :=
+      (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
+        hRows hOwed config key).call now (call, Slice.new U8) admitted inv
     cases call with
     | SendWritten nm k u => exact absurd rfl (notSend nm k u)
     | ReceiveRead nm k =>
