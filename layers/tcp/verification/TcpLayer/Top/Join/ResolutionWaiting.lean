@@ -83,7 +83,7 @@ theorem timerRowWaiting_plus
   obtain ⟨priorLog, selectedLog⟩ := List.getLast?_eq_some_iff.mp last
   have path := rows.path slot last
   obtain ⟨nextRows, records, nextNotBefore, nextDue, nextClock, queue⟩ :=
-    TcpLayerSizeRefusal.sendFields_frame (t2 := out.rows) ⟨none, some token⟩ slot newRead
+    TcpLayerSizeRefusal.sendFields_frame (t2 := out.rows) none (some token) slot newRead
       counted (fun j different => by rw [rowRead, ite_eq_right different])
       selectedLog four { path with } reads rows.1 rows.2 notBefore due ready.clock_inv ready.host_queue
   have markedRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu marked after h :=

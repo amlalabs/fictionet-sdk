@@ -27,17 +27,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The host invariants after updating the send fields in the selected slot. -/
 theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}
-    {inc : Inc Msg} (fields : SendFields)
+    {inc : Inc Msg} (pathMss waitToken : Option U64)
     (slot : SlotSome mem s at_ r)
     (atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ =
-      ok (some (fields.row r)))
+      ok (some ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r)))
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
-    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (fields.row r) inc)
+    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r) inc)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
@@ -50,6 +50,7 @@ theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (I
       NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
       ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
   intro s2
+  let fields : SendFields := { pathMss, waitToken }
   have last : (cs (slotRecordId at_ r)).getLast? = some inc := by rw [selected]; simp
   obtain ⟨inc0, last0, match0, _⟩ := ((rows.slot_wf at_ r slot).connected four).matched
   obtain rfl : inc = inc0 := Option.some.inj (last.symm.trans last0)
@@ -172,7 +173,7 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
     RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
       NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
       ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L :=
-  sendFields_frame ⟨some pm, none⟩ slot atRow count other selected four pathCong hR
+  sendFields_frame (some pm) none slot atRow count other selected four pathCong hR
     rows records notBefore due clock queue
 
 end TcpLayerSizeRefusal

@@ -30,7 +30,7 @@ theorem RowMatchesInc.sendFields {l : List (CallsEv Msg)} {nm : Nat} {row : conn
 theorem RowMatchesInc.setPath {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) (pm : U64) :
     RowMatchesInc deviceMtu lwB lwE l nm (TcpLayerSentFrame.setPath pm row) inc :=
-  RowMatchesInc.sendFields h ⟨some pm, none⟩
+  RowMatchesInc.sendFields h { pathMss := some pm }
 
 theorem DeferredOriginRowInv.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) (fields : SendFields) :

@@ -33,14 +33,23 @@ namespace TcpLayerSentFrame
 structure SendFields where
   pathMss : Option U64 := none
   waitToken : Option U64 := none
+  softError : Option fictionet_interface_datagrams.IcmpMessage := none
+  reports : Option conn.Reports := none
+  markChanged : Bool := false
 
 @[reducible] def SendFields.cold (fields : SendFields) (cold : conn.SendCold) : conn.SendCold :=
   { cold with path_mss := fields.pathMss.getD cold.path_mss }
 
 @[reducible] def SendFields.incarnation (fields : SendFields) (row : conn.Incarnation) : conn.Incarnation :=
-  { row with send_cold := fields.cold row.send_cold, wait_v6 := fields.waitToken.getD row.wait_v6 }
+  { row with
+    send_cold := fields.cold row.send_cold
+    wait_v6 := fields.waitToken.getD row.wait_v6
+    soft_error := fields.softError.or row.soft_error }
 
 @[reducible] def SendFields.row {B E : Type} (fields : SendFields) (row : conn.Conn B E) : conn.Conn B E :=
-  { row with incarnation := fields.incarnation row.incarnation }
+  { row with
+    incarnation := fields.incarnation row.incarnation
+    reports := fields.reports.getD row.reports
+    changed := if fields.markChanged then true else row.changed }
 
 end TcpLayerSentFrame

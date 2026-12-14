@@ -25,28 +25,37 @@ set_option autoImplicit false
 namespace TcpLayerSentFrame
 
 /-- Map the cold send state in the tuple carried through retransmission. -/
-@[reducible] def mapSendFields {T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14 T15 T16 T17 T18
-    T19 T20 T21 T22 T23 T25 T26 T27 T28 T29 T30 T31 T32 T33 T34 T35 T36 T37 T38 T39 T40 T41
-    T42 T43 R : Type}
+@[reducible] def mapSendFields
+    {State AckOwed Idle Resend KeepAliveOwed TsRecent ColdMask HasRxAckWindow LastRxAckWindow
+      LastAckSent LastSend Ends TxBaseSum TxMaxLen Agreed Retransmit Persist TimeWait Ack IdleTimer
+      Wake Send Recv Congestion Rtt MinRtt RttConfig Opened Isn ProbesUnanswered ProbeAnswered
+      TwAtFar LastHeard KeepAliveFrom LastKeepAlive OutstandingSince KeepAliveAt UserTimeoutAt
+      Retrans Karn Challenge Ecn RecvCold Cc IsnChosenAt RecoveryExit Settings NextRttConfig
+      Orphaned Owes Now Bound ListenerPort Reset Generation Rest : Type}
     (fields : SendFields)
-    (p : T0 × T1 × T2 × T3 × T4 × T5 × T6 × T7 × T8 × T9 × T10 × T11 × T12 × T13 × T14 × T15 ×
-      T16 × T17 × T18 × T19 × T20 × T21 × T22 × T23 × U64 × T25 × T26 × T27 × T28 × T29 × T30 ×
-      T31 × T32 × T33 × T34 × T35 × T36 × T37 × T38 × T39 × T40 × T41 × T42 × T43 × conn.SendCold × R) :
-    T0 × T1 × T2 × T3 × T4 × T5 × T6 × T7 × T8 × T9 × T10 × T11 × T12 × T13 × T14 × T15 ×
-      T16 × T17 × T18 × T19 × T20 × T21 × T22 × T23 × U64 × T25 × T26 × T27 × T28 × T29 × T30 ×
-      T31 × T32 × T33 × T34 × T35 × T36 × T37 × T38 × T39 × T40 × T41 × T42 × T43 × conn.SendCold × R :=
-  let (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow, lastRxAckWindow,
-    lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist, timeWait, ack,
-    idleTimer, wake, send, recv, congestion, waitV6, rtt, minRtt, rttConfig, opened, isn,
-    probesUnanswered, probeAnswered, twAtFar, lastHeard, keepAliveFrom, lastKeepAlive,
+    (p : State × AckOwed × Idle × Resend × KeepAliveOwed × TsRecent × ColdMask × HasRxAckWindow ×
+      LastRxAckWindow × LastAckSent × LastSend × Ends × TxBaseSum × TxMaxLen × Agreed ×
+      Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U64 ×
+      Rtt × MinRtt × RttConfig × Opened × Isn × ProbesUnanswered × ProbeAnswered × TwAtFar ×
+      LastHeard × KeepAliveFrom × LastKeepAlive × OutstandingSince × KeepAliveAt × UserTimeoutAt ×
+      Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×
+      conn.SendCold × RecvCold × Cc × IsnChosenAt × RecoveryExit × Settings × NextRttConfig ×
+      Orphaned × Owes × Bool × Now × Bound × ListenerPort × Reset × Generation × conn.Reports × Rest) :=
+  let (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
+    lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist,
+    timeWait, ack, idleTimer, wake, send, recv, congestion, waitV6, rtt, minRtt, rttConfig, opened,
+    isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, keepAliveFrom, lastKeepAlive,
     outstandingSince, keepAliveAt, userTimeoutAt, softError, retrans, karn, challenge, ecn, cold,
-    rest) := p
+    recvCold, cc, isnChosenAt, recoveryExit, settings, nextRttConfig, orphaned, owes, changed,
+    now, bound, listenerPort, reset, generation, reports, rest) := p
   (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow, lastRxAckWindow,
     lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist, timeWait, ack,
-    idleTimer, wake, send, recv, congestion, fields.waitToken.getD waitV6, rtt, minRtt, rttConfig, opened, isn,
-    probesUnanswered, probeAnswered, twAtFar, lastHeard, keepAliveFrom, lastKeepAlive,
-    outstandingSince, keepAliveAt, userTimeoutAt, softError, retrans, karn, challenge, ecn, fields.cold cold,
-    rest)
+    idleTimer, wake, send, recv, congestion, fields.waitToken.getD waitV6, rtt, minRtt, rttConfig,
+    opened, isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, keepAliveFrom, lastKeepAlive,
+    outstandingSince, keepAliveAt, userTimeoutAt, fields.softError.or softError, retrans, karn,
+    challenge, ecn, fields.cold cold, recvCold, cc, isnChosenAt, recoveryExit, settings,
+    nextRttConfig, orphaned, owes, (if fields.markChanged then true else changed), now, bound,
+    listenerPort, reset, generation, fields.reports.getD reports, rest)
 
 macro_rules
   | `(tactic| send_bind $fields) => `(tactic|
@@ -67,7 +76,7 @@ theorem sent_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core
     (pm : U64) (c : conn.Conn B E) (built : output.Built) (now : U64) :
     output.Conn.sent iR iM eR eM (setPath pm c) built now =
       setPath pm <$> output.Conn.sent iR iM eR eM c built now :=
-  sent_fields iR iM eR eM ⟨some pm, none⟩ c built now
+  sent_fields iR iM eR eM { pathMss := some pm } c built now
 
 /-- A run of `Conn::sent` that answers `r` answers `r` with the path MSS set
 when run on the row with the path MSS set. -/
@@ -88,7 +97,7 @@ theorem sent_ok_clear_wait {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     (h : output.Conn.sent iR iM eR eM c built now = ok r) :
     output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u64 } built now =
       ok { r with incarnation.wait_v6 := 0#u64 } :=
-  ok_of_sim (sent_fields iR iM eR eM ⟨none, some 0#u64⟩ c built now) h
+  ok_of_sim (sent_fields iR iM eR eM { waitToken := some 0#u64 } c built now) h
 
 #print axioms sent_ok_clear_wait
 
