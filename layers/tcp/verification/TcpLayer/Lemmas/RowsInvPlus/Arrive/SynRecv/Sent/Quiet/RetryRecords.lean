@@ -29,6 +29,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvRetry
 
 open TcpLayerTopRowsInvPlusArriveSynRecv
@@ -90,7 +92,7 @@ theorem rowRecovery_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {
 
 /-- **`RowReads` across the passive SYN retry.** -/
 theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
-    {m : RecvMore} (eff : U64) (old : RowReads row inc)
+    {m : RecvMore} (eff : U64) (old : RowReads deviceMtu row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
@@ -100,7 +102,7 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
     (una : row.send.una = row.send.iss) (hsent : row.send.iss.val < row.send.max.val)
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
     (noFin : ourFinSeq inc.proto = none) :
-    RowReads (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
+    RowReads deviceMtu (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   rw [passiveSynRetryRow_eq]
   let c' : conn.Conn Bf Rn :=
@@ -220,7 +222,7 @@ theorem rowRecords_synRecv_retry
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
-    (eff : U64) (old : RowRecords lwE row inc)
+    (eff : U64) (old : RowRecords deviceMtu lwE row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
@@ -235,7 +237,7 @@ theorem rowRecords_synRecv_retry
     (noFin : ourFinSeq inc.proto = none)
     (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc')
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
+    RowRecords deviceMtu lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   obtain ⟨recovery, reads, path, sack⟩ := old
   have fresh := reads.syn_recv_fresh hsr

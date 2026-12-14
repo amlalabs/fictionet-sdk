@@ -20,6 +20,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseAbort
@@ -35,7 +37,7 @@ from the per-ms `bytesSent` bound in `RowMatchesInc.ts_sync`. -/
 theorem tsClockOk_of_ts_sync (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (p : List Event)
     (hstep : ∀ t, bytesSent p t - (if t = 0 then 0 else bytesSent p (t - 1)) < 2147483648) :
-    TsClockOk (tcpLocalConfigOf receiveBytes key).clock 0 (bytesSent p) mslMs := by
+    TsClockOk (tcpLocalConfigOf receiveBytes deviceMtu key).clock 0 (bytesSent p) mslMs := by
   have hstep_le : ∀ t1 t2, t1 ≤ t2 →
       bytesSent p t2 - bytesSent p t1 < (t2 - t1 + 1) * 2 ^ 31 := by
     intro t1 t2 hle
@@ -64,15 +66,41 @@ theorem tsClockOk_of_ts_sync (receiveBytes : Usize) (key : Std.Array U8 32#usize
     fun t1 t2 h => by dsimp only [tcpLocalConfigOf, id]; exact hstep_le t1 t2 h,
     fun t1 t2 _ hmsl => by dsimp only [tcpLocalConfigOf, id, mslMs] at hmsl ⊢; omega⟩
 
-/-- The path limit stays at least 32 when every path MTU event of the log
-leaves room for the fixed header and the timestamp option (`RowMatchesInc.path_room`). -/
+/-- A device MTU in the relation's range (`ClockInv.device_mtu_range`) carries
+32 octets for IPv4; for IPv6 it does from an MTU of 72 on. -/
+theorem tcpDeviceMms_ge_32_of_range (v : IpVersion)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
+    (v6 : v = .v6 → deviceMtu = 0#u32 ∨ 72 ≤ deviceMtu.val) :
+    32 ≤ tcpDeviceMms v deviceMtu.val := by
+  have zero : deviceMtu = 0#u32 → deviceMtu.val = 0 := fun h => by rw [h]; rfl
+  cases v
+  · simp only [tcpDeviceMms]
+    split
+    · omega
+    · rcases range with r | r
+      · exact absurd (zero r) ‹_›
+      · omega
+  · have w := v6 rfl
+    simp only [tcpDeviceMms]
+    split
+    · omega
+    · rcases w with r | r
+      · exact absurd (zero r) ‹_›
+      · omega
+
+/-- The path limit stays at least 32 when the device carries 32 octets (a
+device MTU of 0 or at least 52 for IPv4, 72 for IPv6) and every path MTU event
+of the log leaves room for the fixed header and the timestamp option
+(`RowMatchesInc.path_room`). -/
 theorem pathLimit_ge_32_of_room (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : Network) (p : List Event)
+    (hdev : 32 ≤ tcpDeviceMms net.version deviceMtu.val)
     (hroom : ∀ e ∈ p, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       fixedHeaderLen + 12 ≤ n) :
-    32 ≤ pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion net.version) p := by
-  have h0 : 32 ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit := by
-    have h := tcpLocalConfigOf_path_limits receiveBytes key
+    32 ≤ pathLimit ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version) p := by
+  have h0 : 32 ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit := by
+    have h := tcpLocalConfigOf_path_limits receiveBytes deviceMtu key
+    revert hdev
     cases net.version
     · have h1 := h.1; simp only [pathLimit, List.foldl_nil] at h1; omega
     · have h1 := h.2; simp only [pathLimit, List.foldl_nil] at h1; omega
@@ -82,7 +110,7 @@ theorem pathLimit_ge_32_of_room (receiveBytes : Usize) (key : Std.Array U8 32#us
       32 ≤ xs.foldl (fun limit e => match e with
         | .pathMtuReduced _ n => min limit n
         | .pathMtuConfirmed _ n =>
-          min ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit n
+          min ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit n
         | _ => limit) acc from hs p _ h0 hroom
   intro xs
   induction xs with

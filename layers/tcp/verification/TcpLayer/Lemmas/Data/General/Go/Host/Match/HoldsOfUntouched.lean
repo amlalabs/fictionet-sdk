@@ -32,6 +32,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
@@ -48,10 +50,10 @@ theorem received_settings_field
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hmatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hmatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hact : x.d.action = .process) (hno_syn : x.seg.header.flags.syn = false)
     (hsame : receiveSettings c' = receiveSettings c) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc [Entry.received x m])
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc [Entry.received x m])
       .settings_sync := by
   simp only [receiveSettings, Prod.mk.injEq] at hsame
   obtain ⟨hn, halg, hr2, hu, hk, hrep, htos, hhop, hopen⟩ := hsame
@@ -88,11 +90,11 @@ theorem holds_of_untouched {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (f : Fld)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' sfx)
     (ht : f.Touched changed kept = false) :
-    f.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx) :=
+    f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) :=
   f.row_frame (fun p hp => hrow p (Fld.untouched_row ht p hp))
     (f.log_frame hm hb (fun o ho => hlog o (Fld.untouched_log ht o ho)) (rowMatchesInc_field hm f))
 
@@ -149,7 +151,8 @@ theorem goSlice_fld_exhaust (f : Fld)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
     (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed) (h72 : f ≠ .probe_at_sync)
     (h73 : f ≠ .early_last_newest) (release : f ≠ .orphan_release) (h74 : f ≠ .ka_owed_rxs_due)
-    (h75 : f ≠ .passive_binding_sync) (h76 : f ≠ .release_orphaned) :
+    (h75 : f ≠ .passive_binding_sync) (h76 : f ≠ .release_orphaned)
+    (h77 : f ≠ .smss_le_send_mss) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)

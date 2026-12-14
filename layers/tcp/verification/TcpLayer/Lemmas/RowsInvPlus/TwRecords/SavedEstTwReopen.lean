@@ -58,6 +58,8 @@ open TcpLayerTopCloseArriveTwClassify
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusClose
 
 section PureLogHelpers
@@ -281,20 +283,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (old : RowReads row inc)
+    (old : RowReads deviceMtu row inc)
     (htw : row.state = .TimeWait)
-    (stay : TwStayRel row c' now1 inc x)
+    (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hnow_le : row.now.val ≤ now1.val)
     (hmay : TcpProtoSpec.ecnMayMark inc.proto = true →
       TcpProtoSpec.ecnMayMark (inc.proto ++ [.received x]) = true)
     (hchal : c'.challenge = row.challenge ∨
       (c'.challenge.window_ms.val ≤ c'.now.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), c'.challenge.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val))
     (huna_max : row.send.una = row.send.max)
     (notTimeout : row.congestion.recovery ≠ .Timeout) :
-    RowReads c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
+    RowReads deviceMtu c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))
   have hag : inc'.agreed = inc.agreed := rfl
   have hent : entries inc'.log = entries inc.log ++ [.received x m] := by
@@ -378,13 +380,13 @@ theorem lastRecords_tw_reset
     {lwE : PoolProofs.Lawful eR eM}
     {row c' : conn.Conn Bf Rn} {now1 : U64} (L : List (Inc Msg))
     (hreset : TwResetRel row c' now1) :
-    LastRecords lwE c' L :=
+    LastRecords deviceMtu lwE c' L :=
   LastRecords.of_not_four (by rw [hreset.state]; exact id)
 
 /-- `RecordsInv` preserved across exact-seq `<RST>` in `TIME-WAIT` (`TwResetRel`, `c'.state = .Closed`). -/
 theorem recordsInv_tw_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
-    (hold : RecordsInv laws s cs)
+    (hold : RecordsInv deviceMtu laws s cs)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -393,7 +395,7 @@ theorem recordsInv_tw_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hreset : TwResetRel row c' now1)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv laws s' cs' :=
+    RecordsInv deviceMtu laws s' cs' :=
   recordsInv_gone hold count other hslot at_row (by rw [hreset.state]; exact id) cs'_other
 
 end TwReset

@@ -53,11 +53,13 @@ open TcpLayerTopTimersTickRtoCond
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -212,7 +214,7 @@ def backoffKept : List Obs :=
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -221,17 +223,17 @@ variable {Bf Rn : Type}
 
 theorem listen_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
     (four : HasFourTuple r.state) (state : Part.state.Same r row) :
-    Fld.listen_sync.holds lwB lwE l' nm row inc' := by
+    Fld.listen_sync.holds deviceMtu lwB lwE l' nm row inc' := by
   have sameState : row.state = r.state := state
   intro listen
   rw [← sameState, listen] at four
   exact False.elim four
 
 theorem ack_timer_unacked_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (state : Part.state.Same r row) (unacked : Part.recvUnack.Same r row)
     (timer : row.timers.ack = seq.FAR ∨ row.timers.ack = r.timers.ack) :
-    Fld.ack_timer_unacked.holds lwB lwE l' nm row inc' := by
+    Fld.ack_timer_unacked.holds deviceMtu lwB lwE l' nm row inc' := by
   have sameState : row.state = r.state := state
   have sameUnacked : row.recv.unacknowledged = r.recv.unacknowledged := unacked
   simp only [Fld.holds, sameState, sameUnacked]
@@ -243,8 +245,8 @@ theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {in
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (advance : r.keep_alive_from.val ≤ row.keep_alive_from.val)
     (lastKeep : row.last_keep_alive = r.last_keep_alive)
-    (before : Fld.alive_sync.holds lwB lwE l' nm r inc') :
-    Fld.alive_sync.holds lwB lwE l' nm row inc' := by
+    (before : Fld.alive_sync.holds deviceMtu lwB lwE l' nm r inc') :
+    Fld.alive_sync.holds deviceMtu lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
   have probes : row.probes_unanswered = r.probes_unanswered := unchanged .probesUnanswered (by decide)
   have idle : row.idle = r.idle := unchanged .idle (by decide)
@@ -261,11 +263,11 @@ theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {in
     fun t observed => le_trans (lastKeepIn t observed) advance⟩
 
 theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (cause : row.ack_owed = true → r.ack_owed = true ∨ r.timers.ack ≠ seq.FAR)
-    (before : Fld.ack_allowance_sync.holds lwB lwE l' nm r inc') :
-    Fld.ack_allowance_sync.holds lwB lwE l' nm row inc' := by
+    (before : Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm r inc') :
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
   have unacked : row.recv.unacknowledged = r.recv.unacknowledged := unchanged .recvUnack (by decide)
   have buffer : row.recv_buffer = r.recv_buffer := unchanged .recvBuffer (by decide)
@@ -282,12 +284,12 @@ theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv M
   · exact Or.inl (le_trans (hrm.ack_timer_unacked four nonsyn finite) allowance)
 
 theorem ack_owed_read_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (cause : row.ack_owed = true → r.ack_owed = true ∨ r.timers.ack ≠ seq.FAR)
-    (allow : Fld.ack_allowance_sync.holds lwB lwE l' nm r inc')
-    (before : Fld.ack_owed_read.holds lwB lwE l' nm r inc') :
-    Fld.ack_owed_read.holds lwB lwE l' nm row inc' := by
+    (allow : Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm r inc')
+    (before : Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm r inc') :
+    Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
   simp only [Fld.holds, state] at allow before ⊢
   intro four nonsyn owed h0 hno
@@ -305,8 +307,8 @@ theorem owed_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc
     (keepOwed : r.ack_owed = true → row.ack_owed = true)
     (next : row.send.next = (if r.send.una = r.send.iss then r.send.iss else r.send.una))
     (outstanding : r.send.una.val < r.send.max.val)
-    (before : Fld.owed_sync.holds lwB lwE l' nm r inc') :
-    Fld.owed_sync.holds lwB lwE l' nm row inc' := by
+    (before : Fld.owed_sync.holds deviceMtu lwB lwE l' nm r inc') :
+    Fld.owed_sync.holds deviceMtu lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
   have recvNext : row.recv.next = r.recv.next := unchanged .recvNext (by decide)
   have recvEdge : row.recv.edge = r.recv.edge := unchanged .recvEdge (by decide)
@@ -328,7 +330,7 @@ earlier original send that still covers outstanding data. -/
 theorem karn_sync_backoff {row : conn.Conn Bf Rn}
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
     (active : row.karn.active = false) :
-    Fld.karn_sync.holds lwB lwE l nm row
+    Fld.karn_sync.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry]
   intro _
@@ -353,12 +355,12 @@ theorem karn_sync_backoff {row : conn.Conn Bf Rn}
 /-- A due timer moves forward, while the last transmission of SND.UNA
 remains the same across the expiry and report entries. -/
 theorem retrans_timer_ge_lastSend_backoff {row : conn.Conn Bf Rn} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (due : r.timers.retransmit.val ≤ now.val) (finite : r.timers.retransmit.val < seq.FAR.val)
     (deadline : row.timers.retransmit.val = min (now.val + row.rtt.rto.val) seq.FAR.val)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm row
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   have state : row.state = r.state := unchanged .state (by decide)
   have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
@@ -460,7 +462,7 @@ theorem report_stall_after_expiry (cfg : EndpointConfig) (a : Agreed) (tr : List
     exact reachesRest _ hit
 
 /-- FlightSize (RFC 5681 §2) of the protocol log is SND.MAX - SND.UNA of the row. -/
-theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+theorem flightSize_of_row (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826) :
     flightSize inc.agreed inc.proto = r.send.max.val - r.send.una.val := by
@@ -473,7 +475,7 @@ theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFou
 
 /-- The per-position relation supplies the repeated-timeout test whenever
 there is outstanding sequence space. -/
-theorem resent_by_timer_of_range (hrm : RowMatchesInc lwB lwE l nm r inc)
+theorem resent_by_timer_of_range (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
     (outstanding : r.send.una.val < r.send.max.val)
     (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
@@ -498,7 +500,7 @@ theorem resent_by_timer_of_range (hrm : RowMatchesInc lwB lwE l nm r inc)
 
 /-- A current lifted position remains outstanding in the canonical send
 state, including when the outstanding interval crosses wire zero. -/
-theorem outstanding_pos_of_row (hrm : RowMatchesInc lwB lwE l nm r inc)
+theorem outstanding_pos_of_row (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
     (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
     {pos : Nat} (start : r.send.una.val ≤ pos) (finish : pos < r.send.max.val) :
@@ -508,7 +510,7 @@ theorem outstanding_pos_of_row (hrm : RowMatchesInc lwB lwE l nm r inc)
 
 /-- The emitted sequence and length determine retransmission coverage
 on the lifted outstanding interval, including across a wire wrap. -/
-theorem retransmits_of_plan (hrm : RowMatchesInc lwB lwE l nm r inc)
+theorem retransmits_of_plan (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
     (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
     (x : Tx) (seqNo endSeq pos : Nat)
@@ -566,7 +568,7 @@ theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
 /-- **The CWR reduction after the expiry** keeps the protocol log valid. -/
 theorem rto_cwnd_valid {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hntw : r.state ≠ .TimeWait)
     (hvu : ValidTraceUntimed cfgOf secret net 0 inc.agreed inc.proto)
     (ht : ∀ ev ∈ inc.proto, ev.time ≤ now.val) :
@@ -588,7 +590,7 @@ end
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
@@ -600,7 +602,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 valid log. The ordinary flight bound therefore applies at that earlier prefix. -/
 theorem saved_flight_from_log {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm r inc)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (four : HasFourTuple r.state) (opened : established inc.agreed inc.proto = true)
@@ -732,7 +734,7 @@ def DeferredDeadlineDue {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
 
 theorem onTime_no_events (l : List (CallsEv Msg)) (t : Nat) :
-    Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [] t t := by
+    Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [] t t := by
   intro recoverable
   simpa only [List.append_nil] using recoverable
 

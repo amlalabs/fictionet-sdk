@@ -36,9 +36,11 @@ open TcpLayerPathRetry (RowRetry RowPathRetry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopOpenGoRetry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -64,7 +66,7 @@ theorem burst_unconfirmed {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
       intro same <;> cases same
 
 /-- **The path retry across a processed arrival on an open row.** -/
-theorem open_go_retry
+theorem open_go_retry {net : TcpProtoSpec.Network}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {rs0 : ReceiveState}
@@ -73,11 +75,11 @@ theorem open_go_retry
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {urg : Option Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c) (four : HasFourTuple c.state)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords (runsLaw laws) c inc)
-    (henv : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (henv : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hack : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -89,11 +91,11 @@ theorem open_go_retry
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hout : ProcOut mem laws config key cookieKey s' cs l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
+    (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
       (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg) :
     RowRetry (runsLaw laws) c (init ++ [inc]) → RowRetry (runsLaw laws) c' (init ++ [inc']) := by
   intro retry

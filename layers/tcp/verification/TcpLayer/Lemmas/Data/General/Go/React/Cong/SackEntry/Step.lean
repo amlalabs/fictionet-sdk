@@ -59,6 +59,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcReact TcpLayerTopDataRfcReactTrace
   TcpLayerTopDataRfcLossHost
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactCong
@@ -84,7 +86,7 @@ theorem sack_read_added (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ds : fictionet_proto_tcp.segment.Summary}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hnss : c.state ≠ .SynSent) (hntw : c.state ≠ .TimeWait)
     (hiss : (sndState inc.agreed inc.proto).iss.isSome = true)
     (hrep : TcpSegmentRfc.Rep ds x.seg.options)
@@ -183,8 +185,8 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hiu : c.send.iss.val < c.send.una.val)
     (hfw2 : c.state = .FinWait2 → c.send.una = c.send.max)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
@@ -203,12 +205,12 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     (hsackArg : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8)))
     (hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m]))
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log ++ [Entry.received x m]))
     (hrtoStrict : rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
       c.send.una.val ≤ c.congestion.recover.val)
     (hnewrenoNone : newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
       c.congestion.recover.val + 1 < c.send.una.val) :
-    ReactionStep rb key net inc.agreed inc.start.isReopened
+    ReactionStep deviceMtu rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
       (lossSuffix c c2 x.t reduced) := by
@@ -457,10 +459,10 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       refine ⟨hthreshold, ?_⟩
       have h := ecw
       exact Or.inr (by show c2.congestion.cwnd.val ≤ _; omega)
-    · have hcapEq : smssCap (tcpLocalConfigOf rb key) net inc.agreed
+    · have hcapEq : smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
           ((entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) ++
             [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)]) =
-          smssCap (tcpLocalConfigOf rb key) net inc.agreed rxLog := by
+          smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed rxLog := by
         rw [TcpLayerTopDataGeneralGo.smssCap_snoc_lossDetected, hsplit]
         cases optUrg with
         | none => simp [TcpLayerTopDataProcBurst.optEntry]

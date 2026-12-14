@@ -67,6 +67,8 @@ open TcpLayerTopDataProcBurst (optEntry optCwnd)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEceCutReaction
 
 /-! ## Row facts of a cut -/
@@ -99,7 +101,7 @@ theorem eceCut_ece {seg : Segment} (hseg : SegRel sg seg) (hcut : eceCut c sg) :
 
 /-- A cut comes on a connection that may mark (`RowReads.ecn_may_mark`). The row `c` the cut
 reads is the read row `row` up to the clock (same agreed ECN). -/
-theorem eceCut_mayMark (reads : TcpLayerTopRowReads.RowReads row inc)
+theorem eceCut_mayMark (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hns : row.state ≠ .SynSent)
     (hready : TcpLayerTopRowReads.EcnMayMarkReady row)
     (hag : c.agreed.ecn = row.agreed.ecn) (hcut : eceCut c sg) :
@@ -110,8 +112,8 @@ theorem eceCut_mayMark (reads : TcpLayerTopRowReads.RowReads row inc)
 connection that may mark, and the window not yet reduced (`cut_not_reduced`; `hsent` from
 `sentNew_le_of_una_iss` or `sentNew_le_of_trace`). -/
 theorem eceCut_facts {seg : Segment}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hns : row.state ≠ .SynSent)
     (hready : TcpLayerTopRowReads.EcnMayMarkReady row)
     (hag : c.agreed.ecn = row.agreed.ecn) (hs : c.send = row.send) (he : c.ecn = row.ecn)
@@ -126,7 +128,7 @@ theorem eceCut_facts {seg : Segment}
 /-- The open-log flags of a processed receive on a matched row: not ended, no RST close owed,
 no abort pending; `hlast` (not LAST-ACK after the receive with our FIN acknowledged) is the
 caller's. -/
-theorem canReduce_of_row {x : Rx} (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem canReduce_of_row {x : Rx} (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hact : x.d.action = .process)
     (hlast : lastAck inc.agreed (inc.proto ++ [Event.received x]) = true →
       ourFinAcked inc.agreed (inc.proto ++ [Event.received x]) = false) :
@@ -138,7 +140,7 @@ theorem canReduce_of_row {x : Rx} (hm : RowMatchesInc lwB lwE l nm row inc)
   · rw [TcpLayerTopHandshakePreEstRxTrace.awaitingRstClose_snoc_rx, hact]; rfl
 
 /-- LAST-ACK is not reached by a receive while our FIN is unsent (`fin_sent_iff`). -/
-theorem lastAck_of_fin_unsent {x : Rx} (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem lastAck_of_fin_unsent {x : Rx} (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state)
     (hfin : row.send.fin = .None ∨ row.send.fin = .Queued) :
     lastAck inc.agreed (inc.proto ++ [Event.received x]) = false := by
@@ -209,7 +211,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hsmss :
       let tr := trB ++ Entry.received x m ::
         optEntry optUrg (fun n => Entry.report x.t (.urgent n))
-      c.smss ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb key) net a tr)
+      c.smss ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb deviceMtu key) net a tr)
     (hopen : reduced = true →
       let tr := trB ++ Entry.received x m ::
         optEntry optUrg (fun n => Entry.report x.t (.urgent n))
@@ -219,7 +221,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       timeWait a (proj tr) = false)
     (hact : x.d.action = .process) (hece : x.seg.header.flags.ece = true)
     (hmay : ecnMayMark (proj trB) = true) (hred : reducedThisWindow a trB = false) :
-    ReactionStep rb key net a reopened
+    ReactionStep deviceMtu rb key net a reopened
       (trB ++ Entry.received x m :: optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
       (Entry.congestion x.t c :: optCwnd reduced x.t) := by
   have hnew : acksNew a (proj trB) x = false := by
@@ -305,7 +307,7 @@ theorem same_ack_quiet_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net 
     (hsmss :
       let tr := trB ++ Entry.received x m ::
         optEntry optUrg (fun n => Entry.report x.t (.urgent n))
-      c'.congestion.mss.val ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb key) net a tr)
+      c'.congestion.mss.val ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb deviceMtu key) net a tr)
     (hopen : reduced = true →
       let tr := trB ++ Entry.received x m ::
         optEntry optUrg (fun n => Entry.report x.t (.urgent n))
@@ -315,7 +317,7 @@ theorem same_ack_quiet_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net 
       timeWait a (proj tr) = false)
     (hact : x.d.action = .process) (hece : x.seg.header.flags.ece = true)
     (hmay : ecnMayMark (proj trB) = true) (hred : reducedThisWindow a trB = false) :
-    ReactionStep rb key net a reopened
+    ReactionStep deviceMtu rb key net a reopened
       (trB ++ Entry.received x m :: optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
       (quietReaction c c' x.t reduced) := by
   rw [quietReaction_of_ru_ne hru]

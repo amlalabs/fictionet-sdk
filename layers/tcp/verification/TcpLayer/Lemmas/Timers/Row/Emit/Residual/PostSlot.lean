@@ -65,15 +65,17 @@ open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_o
   rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PostSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -86,9 +88,9 @@ theorem post_slot_after_emit
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
-    (hNB : NotBeforeInv mem laws s' cs l)
-    (hDue : DueInv mem laws s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s' cs l)
+    (hDue : DueInv deviceMtu mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hslot'' : SlotSome mem s'' at_ row')
     (hclk : s''.clock = s'.clock)
@@ -109,8 +111,8 @@ theorem post_slot_after_emit
     (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
     (hff : PlanFlagFacts row s'.built.plan)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hno_rst : tx.seg.header.flags.rst = false)
@@ -138,9 +140,9 @@ theorem post_slot_after_emit
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
-    ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
-    ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
-    ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
+    ChangedRows mem laws config key cookieKey deviceMtu s'' cs' (l ++ evs) at_ row' inc2 ∧
+    ChangedNotBefore deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
+    ChangedDue deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
   ⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
       hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',

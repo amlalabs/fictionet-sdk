@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: RowMatchesInc after a deferred backoff -/
 
@@ -77,6 +78,8 @@ open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadli
   listen_sync_backoff ack_timer_unacked_backoff karn_sync_backoff)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
@@ -89,7 +92,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     {l : List (CallsEv Msg)} {nm : Nat} {p}
     {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg}
     {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hbounds : HasFourTuple row.state → RowBounds row)
     (hcongClean : HasFourTuple row.state → established inc.agreed inc.proto = true →
       dupAcks inc.agreed (entries inc.log) = 0 ∧
@@ -114,7 +117,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     (hrtoVal : rtt'.rto.val = min 60000 (2 * row.rtt.rto.val))
     (hssVal : rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)))
     (hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ (waitingBackoffEntries row now).map (closeEv nm p)) nm row1
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ (waitingBackoffEntries row now).map (closeEv nm p)) nm row1
       (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)) := by
   let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
   let rep : Bool := na && !row.retrans.r1_advised &&
@@ -124,7 +127,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
   have hentriesB : entriesB = rtoBackoffEntries now.val none false na rep := rfl
   let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
   have hkept : ∀ o ∈ waitingBackoffKept,
-      o.Kept nm l inc (l ++ entriesB.map (closeEv nm inc.pair)) (entriesB.map Ev.entry) := by
+      o.Kept deviceMtu nm l inc (l ++ entriesB.map (closeEv nm inc.pair)) (entriesB.map Ev.entry) := by
     rw [hentriesB]
     exact waiting_backoff_log_kept nm l inc now.val none false na rep (by
       have h := hno'
@@ -135,6 +138,9 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame waitingBackoffKept hkept ?_
   frame_rest
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft) hwf.agreed
+      (by simp only [hwf.congestion])
   case listen_sync => exact listen_sync_backoff hft hwf.state
   case syn_recv_listen_carried =>
     simp only [Fld.holds, hwf.state, hwf.opened, hwf.bound, hwf.ends,
@@ -340,7 +346,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     refine ⟨(fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega),
       (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega)⟩
   case stream_closed =>
-    show StreamClosed (network (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).pair)
+    show StreamClosed deviceMtu (network (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).pair)
       inc.agreed (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
     rw [appendOwn_entries, entries_map_entry, appendOwn_pair, hwb]
     -- nothing outstanding (SND.UNA = SND.MAX): the expiry is no `tim` / `cwndTim` trigger

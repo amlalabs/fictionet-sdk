@@ -40,6 +40,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcReact TcpLayerTopDataRfcReactTrace
   TcpLayerTopDataRfcLossHost
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactCong
@@ -60,8 +62,8 @@ heard: no text, no FIN, data in flight, and a window equal to the last one. -/
 theorem same_ack_dup_iff (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {sg : arrive.Seg}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hseg : SegRel sg x.seg) (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hsyn : x.seg.header.flags.syn = false)
@@ -137,8 +139,8 @@ theorem duplicate_entry_iff_log (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {sg : arrive.Seg} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (recovery : RowRecovery c inc) (synSent : c.send.iss.val < c.send.max.val)
     (segment : SegRel sg x.seg) (processed : x.d.action = .process)
     (ackFlag : x.seg.header.flags.ack = true) (notSyn : x.seg.header.flags.syn = false)

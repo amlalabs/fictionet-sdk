@@ -23,6 +23,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowSynUnacked
@@ -89,7 +91,7 @@ variable {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.
   {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
 
 /-- An owed handshake reply places the native retransmission cursor at ISS. -/
-theorem owed_synAck_cursor (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem owed_synAck_cursor (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state) (pending : .synAck ∈ owedReplies inc.agreed inc.proto) :
     row.send.next = row.send.iss := by
   obtain ⟨_, bad, _⟩ | ⟨bad, _⟩ | ⟨_, cursor⟩ := matched.owed_sync four .synAck pending
@@ -98,7 +100,7 @@ theorem owed_synAck_cursor (matched : RowMatchesInc lwB lwE l nm row inc)
   · exact cursor
 
 /-- A prior wire SYN,ACK with a pending retry is outstanding at ISS. -/
-theorem pending_retry_flight (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem pending_retry_flight (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state) (cursor : row.send.next = row.send.iss)
     (prior : (ourSyns inc.proto).any (·.isSynAck) = true)
     (lower : row.send.iss.val ≤ row.send.una.val) (middle : row.send.una.val ≤ row.send.next.val)
@@ -114,7 +116,7 @@ theorem pending_retry_flight (matched : RowMatchesInc lwB lwE l nm row inc)
 
 /-- A wire-confirmed retry with an outstanding SYN and a known peer still
 uses the handshake receive cursor, including after a local close request. -/
-theorem pending_retry_phase (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem pending_retry_phase (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state) (pending : .synAck ∈ owedReplies inc.agreed inc.proto)
     (prior : (ourSyns inc.proto).any (·.isSynAck) = true) (peer : (peerSyn inc.proto).isSome = true)
     (history : row.state ≠ .TimeWait → SynAckHeadLog inc.agreed inc.proto)

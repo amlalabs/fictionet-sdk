@@ -44,13 +44,15 @@ open TcpLayerAcceptable (sub0_spec ok_of_spec)
 open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedVariables false
 set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 
 namespace TcpLayerTopEmitSendHDataWindowFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
@@ -69,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- RFC 9293 section 3.8.6.2.1, RFC 7323 section 2.4: the emitted segment's data octets lie in
 the peer's window, or form a zero-window probe at SND.UNA. -/
 theorem dataWindow_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     DataWindowOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg := by
   show DataWindowOk inc.agreed inc.proto seg
   unfold DataWindowOk

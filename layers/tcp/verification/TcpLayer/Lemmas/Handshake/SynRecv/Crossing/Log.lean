@@ -58,9 +58,11 @@ open TcpLayerTopAgreedSameBase (Same)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvCrossingLog
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The host reads the crossing `<SYN,ACK>` into the record's last log, read
 from then on under `a'`. -/
@@ -68,15 +70,15 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network} {x : Rx} {m : RecvMore}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (hreo : inc.start ≠ .reopened) (hres : inc.start.isResumed = false)
     (hsame : Same inc.agreed a' inc.proto)
     (hts_eq : a'.tsOk = inc.agreed.tsOk)
     (hag : ∀ pe ∈ withPrefix inc.proto,
-      AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted (pe.1 ++ [pe.2]) a')
-    (hagNew : AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted
+      AgreedOk net.version (tcpLocalConfigOf rb deviceMtu key).rcvShiftWanted (pe.1 ++ [pe.2]) a')
+    (hagNew : AgreedOk net.version (tcpLocalConfigOf rb deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) a')
     (hend : ended inc.proto = false) (hawait : awaitingRstClose inc.proto = false)
     (hpab : pendingAbort inc.agreed inc.proto = false)
@@ -88,8 +90,8 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648)
-    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a' inc.proto x)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig a'
+    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig a'
       (entries inc.log) x)
     (htime_host : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
     (htime_tr : ∀ y ∈ entries inc.log, y.time ≤ x.t)
@@ -104,7 +106,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       m.localAddress = inc.pair.localSocket.address)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
-    HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) (tcpCookieTags cookieKey) := by
@@ -116,7 +118,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   -- The old log under `a'`.
   let swapped := TcpLayerTopHandshakeHostReadsSwap.swapCs cs nm init inc a'
   let old : Inc Msg := { inc with agreed := a' }
-  have hsw0 : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) swapped (tcpCookieTags cookieKey) :=
+  have hsw0 : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) swapped (tcpCookieTags cookieKey) :=
     TcpLayerTopHandshakeHostReadsSwapSame.hostReads_agreed_swap_same a' hR hcs hnm hend hreo hres hsame
       (fun net' netRead => by rw [hnet] at netRead; obtain rfl := Option.some.inj netRead; exact hag)
       (fun net' netRead => by
@@ -126,7 +128,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
         exact htr0.2.2.2.2.1.2.2.2.2.2.2.2.1)
   have hswcs : swapped nm = init ++ [old] := by
     simp [swapped, old, TcpLayerTopHandshakeHostReadsSwap.swapCs]
-  have htr' : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
+  have htr' : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a'
       (entries inc.log) inc.start.isReopened
       (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old)
       (old.own.any Ev.isRebuilt) := by
@@ -145,7 +147,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     exact hla
   have htw' : timeWait a' inc.proto = false := by
     rw [← TcpLayerTopAgreedSameEventCommon.timeWait_agreed inc.agreed a' hsame]; exact htw
-  have hev : EventOk net (tcpLocalConfigOf rb key) a' (inc.proto, .received x) := by
+  have hev : EventOk net (tcpLocalConfigOf rb deviceMtu key) a' (inc.proto, .received x) := by
     refine ⟨hagNew, hend, fun h0 => ?_, fun h0 => ?_, fun h1 h2 => ?_, fun h0 _ => ?_, hrecv⟩
     · have h0' : awaitingRstClose inc.proto = true := h0
       rw [hawait] at h0'; cases h0'
@@ -156,7 +158,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       rw [hla' h1'] at h2'; cases h2'
     · have h0' : timeWait a' inc.proto = true := h0
       rw [htw'] at h0'; cases h0'
-  have hvalid' : ValidTraceUntimed (tcpLocalConfigOf rb) key net 0 a' (inc.proto ++ [.received x]) :=
+  have hvalid' : ValidTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 a' (inc.proto ++ [.received x]) :=
     TcpLayerTopDataRfcRx.validTraceUntimed_snoc_received htr'.2.2.2.2.1 hports
       (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) htime_p hev
   have htr'' := TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess_open (m := m)
@@ -167,14 +169,14 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     htime_tr hvalid' hlocal hretRoute hnab hne
     (by rw [← TcpLayerTopAgreedSameBase.sndState_agreed_same inc.agreed a' _ hsame']; exact hflt)
   have before : (TcpLayerTopRecoverable.extendLast old (.entry (.received x m))).Ok
-      (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+      (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, ?_⟩
     · simp only [TcpLayerTopRecoverable.extendLast, old, List.mem_append, List.mem_singleton] at he0
       rcases he0 with he0 | rfl
       · exact hown0 e0 he0
       · trivial
-    · show EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
+    · show EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a'
         (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) inc.start.isReopened
         (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old)
         ((TcpLayerTopRecoverable.extendLast old (.entry (.received x m))).own.any Ev.isRebuilt)

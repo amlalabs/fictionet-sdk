@@ -51,6 +51,10 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowPeerFinSynAcked
 
 private theorem receiveState_snoc' (a : Agreed) (pre : List Event) (e : Event) :
@@ -269,7 +273,7 @@ theorem iss_lt_una_of_peerFin {Secret : Type} {cfgOf : Secret → LocalConfig} {
     {l : List (CallsEv Msg)} {nm : Nat}
     {c : conn.Conn B E} {inc : Inc Msg}
     (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hnss : c.state ≠ .SynSent) (hiss_max : c.send.iss.val < c.send.max.val)
     (hrfin : c.recv.fin = true)
     (hrow : c.state = .LastAck ∨ c.send.fin = conn.Fin.None ∨ c.send.fin = conn.Fin.Queued) :
@@ -344,7 +348,7 @@ theorem synRecv_recv_fin_false {Secret : Type} {cfgOf : Secret → LocalConfig} 
     {l : List (CallsEv Msg)} {nm : Nat}
     {c : conn.Conn B E} {inc : Inc Msg}
     (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynReceived)
     (hph : phase inc.agreed inc.proto = .synReceived) : c.recv.fin = false := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h

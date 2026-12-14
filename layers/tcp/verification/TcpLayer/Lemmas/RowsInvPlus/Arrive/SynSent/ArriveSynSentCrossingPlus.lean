@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -103,13 +104,15 @@ open TcpLayerArrive (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -121,9 +124,9 @@ as `TakenArriveOblPlus`, completely discharging host step, `RowRecovery`, `RowRe
 theorem arrive_synSent_crossing_taken_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -132,8 +135,11 @@ theorem arrive_synSent_crossing_taken_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentCrossingGuard mem row decoded) :
-    TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
-  refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
+    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
+  refine arrive_selected_of_general_step_unicast_taken_plus H target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp))
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
@@ -325,7 +331,7 @@ theorem arrive_synSent_crossing_taken_plus
   let a' : Agreed := crossingAgreed decoded.options.mss net'.version after
   have specSyn : spec.isSyn = true := specSynOn
   rw [stampsEq] at tsParts
-  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
+  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) a' :=
     crossing_agreedOk net'.version _ after (TcpLayerUser.connSynTimestampOffer row)
       decoded.options.mss decoded.options.window_scale decoded.options.timestamps noProc rfl specSyn
@@ -342,13 +348,13 @@ theorem arrive_synSent_crossing_taken_plus
         rw [stampsAfter]; exact (tsParts.2 (heardParts.2.2.2.1.trans ho)).1 (by rw [ht]; rfl))
       (fun ho t0 ht => by
         rw [stampsAfter]; exact ((tsParts.2 (heardParts.2.2.2.1.trans ho)).2 t0.value t0.echo (by rw [ht]; rfl)).1)
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       a' (entries inc.log) x := by simp [ChallengeArrivalOk, x, crossingRx]
   have admitted : (discardsSyn x.arrival || (x.seg.header.flags.syn && net'.localGroup)) = false := by
     have kept : discardsSyn x.arrival = false := noIgnore
     have unicastSyn : (x.seg.header.flags.syn && net'.localGroup) = false := localAdmitted
     rw [kept, unicastSyn]; rfl
-  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
+  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) a' inc.proto x :=
     TcpLayerTopHandshakeSynSentCrossingRecv.recvOk_crossingSyn net' _ a' inc.proto x noProc noPeer
       ((TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed a' inc.agreed noProc).trans phaseEq)
       rfl rfl rfl rfl rfl rfl rfl rfl specSynOn specRstOff specAckOff received admitted
@@ -396,8 +402,8 @@ theorem arrive_synSent_crossing_taken_plus
       have hsr := (rows.reopen_saved_sync at_ row inc
         ⟨slot, by rw [state]; exact conn.State.noConfusion, last, matched⟩ hftw).1
       rw [state] at hsr; cases hsr
-  have hrecStep : RowRecords (runsLaw laws) row inc →
-      RowRecords (runsLaw laws) after (crossingInc inc a' x m) := by
+  have hrecStep : RowRecords deviceMtu (runsLaw laws) row inc →
+      RowRecords deviceMtu (runsLaw laws) after (crossingInc inc a' x m) := by
     intro oldRec
     have hrecoverIss : row.congestion.recover = row.send.iss :=
       TcpLayerTopHandshakeSynSentEstPreLog.synSent_recover_iss
@@ -419,7 +425,7 @@ theorem arrive_synSent_crossing_taken_plus
     have hfin0 : ourFinSeq inc.proto = none :=
       TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none
         matched state sent maxBound una traceOld
-    have hR2 : RowReads after (crossingInc inc a' x m) :=
+    have hR2 : RowReads deviceMtu after (crossingInc inc a' x m) :=
       TcpLayerTopHandshakeSynSentCrossingCompose.selected_crossing_row_reads (a := a') (more := m)
         matched state sent oldRec.2.1 maxEq una hreopen_false noProc hfin0
         (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
@@ -443,9 +449,9 @@ theorem arrive_synSent_crossing_taken_plus
 theorem arrive_synSent_crossing_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -454,7 +460,7 @@ theorem arrive_synSent_crossing_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentCrossingGuard mem row decoded) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b :=
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b :=
   arriveOblPlus_of_takenArriveOblPlus
     (arrive_synSent_crossing_taken_plus H target state sent quiet controls)
 

@@ -64,9 +64,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingDueClose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The waiting-deferred-first-send conditions under which `output.Conn.tick`
 enters `output.Conn.retransmit_timeout` with `SND.UNA = SND.MAX`: either the
@@ -96,7 +98,7 @@ theorem lastAck_una_lt_max
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (slot : SlotSome mem s i row) (state : row.state = .LastAck) :
     row.send.una.val < row.send.max.val := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
@@ -122,7 +124,7 @@ theorem idle_close_control_guard
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (slot : SlotSome mem s i row)
     (idle : ((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff) :
@@ -157,13 +159,13 @@ theorem closing_due_controlOnly_of_log
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (guard : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+        RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
         (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
         (((userTimeoutNow (entries inc.log)).isSome = true ∨
           2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log))) ∧
@@ -179,7 +181,7 @@ theorem closing_due_controlOnly_of_log
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
@@ -264,7 +266,7 @@ theorem closing_due_controlOnly
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (guard : row.send.una.val < row.send.max.val ∨
       ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR))
@@ -279,7 +281,7 @@ theorem closing_due_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   refine closing_due_controlOnly_of_log rel state (fun _ _ rows0 inc0 _ matched0 => ?_)
     addr network data decode segment find selected noReset
@@ -350,7 +352,7 @@ theorem closing_tick_closes_iff
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (slot : SlotSome mem s i row)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (tick : Tcp.tick_row_for_take mem s i eff = ok (closed, after)) :

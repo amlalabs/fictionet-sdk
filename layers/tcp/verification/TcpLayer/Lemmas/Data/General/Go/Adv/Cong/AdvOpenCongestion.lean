@@ -46,6 +46,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvCong
@@ -313,7 +315,7 @@ increased by more than SMSS bytes per RTT"). From the row's
 `rowAvoidanceHistory`. -/
 theorem adv_ca_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
@@ -593,7 +595,7 @@ segment was outstanding before it, and `adv_avoid_old` bounds the sum. -/
 theorem adv_record_ca {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
@@ -672,7 +674,7 @@ largest SMSS recorded since (RFC 5681 section 4.3: congestion avoidance after
 the repair). From the row's `rowRepairHistory`. -/
 theorem adv_repair_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
@@ -715,7 +717,7 @@ theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
     (lcfg : LocalConfig) (net : Network)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)

@@ -40,6 +40,8 @@ open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoCond
@@ -148,7 +150,7 @@ variable {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- The SYN is acknowledged in the protocol log exactly when SND.UNA moved past ISS. -/
-theorem synAcked_false_iff (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+theorem synAcked_false_iff (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val) :
     (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss :=
   hrm.synAcked_false_iff hft hiss hlt
@@ -160,7 +162,7 @@ backoff. R2: when the stall of SND.UNA reached R2 the zero-window probe was answ
 `RowMatchesInc.ecn_sync` puts every unanswered reaction one RTO before the timer,
 which is reached. -/
 theorem rto_te_cond {net : Network} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hntw : r.state ≠ .TimeWait)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
@@ -261,7 +263,7 @@ theorem rto_te_cond {net : Network} {now : U64}
 
 /-- **The R1 report's condition**: R1 reached at SND.UNA with no probe answered. -/
 theorem rto_r1_cond {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hntw : r.state ≠ .TimeWait)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)

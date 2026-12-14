@@ -46,11 +46,13 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickFrameRe
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrameRe`): a SYN-RECEIVED row starts its record's next log
 
@@ -118,7 +120,7 @@ section
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -128,16 +130,16 @@ record ends and the selected row may carry a new record. -/
 theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hdueBefore : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdueBefore : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem { s with clock := s'.clock } s' at_ row')
     (hclock : s.clock.val ≤ s'.clock.val)
-    (hlatest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) = s'.clock.val)
+    (hlatest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) = s'.clock.val)
     (hfar : s'.clock.val < seq.FAR.val)
     (hro : s.reports_owed = true → s'.reports_owed = true)
     (hao : s.advice_owed = true → s'.advice_owed = true)
@@ -167,36 +169,36 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     (history : ReincarnationHistory (toHostLog l) (toHostLog es) cs cs'
       (slotRecordId at_ row))
     (hnew :
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∀ c ∈ cs' (slotRecordId at_ row),
           c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = ie ∨ c = cn) ∧
         IncFacts ie ∧ IncFacts cn ∧
-        SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
-        ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) ie ∧
+        SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        ClosedIncOk config key cookieKey deviceMtu (l ++ es) (slotRecordId at_ row) ie ∧
         (row'.state ≠ .Closed →
-          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
-        (row'.state = .Closed → ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) cn))
-    (hclosed : ∀ n c, ClosedIncOk config key cookieKey l n c →
+          RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
+        (row'.state = .Closed → ClosedIncOk config key cookieKey deviceMtu (l ++ es) (slotRecordId at_ row) cn))
+    (hclosed : ∀ n c, ClosedIncOk config key cookieKey deviceMtu l n c →
       n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
       Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) →
       Uniq.SynsWsConsistent c.proto →
       (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
-        t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
-      ClosedIncOk config key cookieKey (l ++ es) n c)
-    (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
-    (hpathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
-    (hkept : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
-      Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
+        t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      ClosedIncOk config key cookieKey deviceMtu (l ++ es) n c)
+    (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
+    (hpathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
+    (hkept : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
+      Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) next ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧
-      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
-      DueInv mem laws (s') cs' (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) next ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
+      DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   have hlive : row.state ≠ .Closed := by intro h0; simp [HasFourTuple, h0] at oldTuple
   have hdefer' : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
@@ -223,7 +225,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     intro j r hj _ heq
     exact hj (slotRecordId_eq_iff heq)
   have hall : ∀ j r, SlotSome mem s' j r →
-      SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed j r := by
+      SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed j r := by
     intro j r hs
     rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨hj, hs0⟩
     · exact hnw
@@ -256,8 +258,8 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
   have hended_pre : ∀ c ∈ (cs nm).dropLast, ended c.proto = true :=
     ended_of_dropLast none (cs nm) (hR.1 nm hnm_names).2.1
   -- Owners of logs.
-  have hnot_owned_old : ∀ n c, n ≠ nm → ¬ ActiveRowOwns mem laws s' (l ++ es) n c →
-      ¬ ActiveRowOwns mem laws s l n c := by
+  have hnot_owned_old : ∀ n c, n ≠ nm → ¬ ActiveRowOwns deviceMtu mem laws s' (l ++ es) n c →
+      ¬ ActiveRowOwns deviceMtu mem laws s l n c := by
     rintro n c hn hno ⟨j, r0, hs0, hst0, hidr, hm⟩
     have hj : j ≠ at_ := by
       rintro rfl
@@ -265,7 +267,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       exact hn hidr.symm
     exact hno ⟨j, r0, hnew_slot j r0 hs0 hj, hst0, hidr,
       rmi_append_conns hhost hxopen (fun _ => by rw [← hidr]; exact hother_slot j r0 hj hs0) hm⟩
-  have hnot_owned_ended : ∀ n c, ended c.proto = true → ¬ ActiveRowOwns mem laws s l n c := by
+  have hnot_owned_ended : ∀ n c, ended c.proto = true → ¬ ActiveRowOwns deviceMtu mem laws s l n c := by
     rintro n c hend ⟨j, r0, _, _, _, hm⟩
     rw [hm.not_ended] at hend; cases hend
   -- ClockInv.
@@ -273,7 +275,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
       (fun ev he t ht => Nat.le_trans (TcpLayerTopTimersReset.calls_time_le_clock hci ev he t ht) hclock)
       htime
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
     refine hci.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
@@ -420,20 +422,20 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     · exact hfe.2.2
     · exact hfn.2.2
   have postTime : ∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
-      t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) := by
+      t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
     rw [← hClk'.clock_eq]
     exact hClk'.host_time_le
   have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ es)) := by
     rw [toHostLog_append]
     exact TcpLayerTopFrameToListen.handOffsComplete_append_safe hRows.handOffs_complete history.ordinary
   have oldActive (j : Usize) (r : conn.Conn Bf Rn) (c : Inc Msg)
-      (active : ActiveRowInc mem laws s' cs' (l ++ es) j r c) (different : j ≠ at_) :
-      ActiveRowInc mem laws s cs l j r c := by
+      (active : ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r c) (different : j ≠ at_) :
+      ActiveRowInc deviceMtu mem laws s cs l j r c := by
     obtain ⟨slot, live, last, _⟩ := active
     have before := hold_slot j r slot different
     rw [hcs_ne _ (hother_slot j r different before)] at last
     exact ⟨before, live, last, TcpLayerTopDataGeneralProcHost.activeRowInc_old hRows before live last⟩
-  have recipient : ∀ j r c, ActiveRowInc mem laws s' cs' (l ++ es) j r c →
+  have recipient : ∀ j r c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r c →
       r.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId j r) c = true := by
     intro j r c active fromTw
     obtain ⟨slot, live, last, rowMatches⟩ := active
@@ -456,7 +458,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
           (TcpLayerTopRecoverable.stateOf_congr _ (history.current i n)))
         c (List.mem_of_getLast? last)]
       exact hRows.handoff_recipient j r c (oldActive j r c ⟨slot, live, last, rowMatches⟩ different) fromTw
-  have floor : HandoffIsnFloor mem laws s' cs' (l ++ es) := by
+  have floor : HandoffIsnFloor deviceMtu mem laws s' cs' (l ++ es) := by
     refine TcpLayerTopRecoverable.handoffIsnFloor_append hRows.handoff_isn_floor hRows.handOffs_complete
       (toHostLog_append l es) history.ordinary history.current ?_
     intro j r c active k bound chosen
@@ -468,7 +470,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     · have old := oldActive j r c ⟨slot, live, last, rowMatches⟩ different
       rw [hcs_ne _ (hother_slot j r different before)] at chosen
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
     hRows.keep (gen := hup.generation) (complete := complete) (recipient := recipient) (floor := floor)
       (fun j g hg => by
         rcases hnames _ hg with hg' | hg'
@@ -482,7 +484,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       slot_wf := fun j r hs => (hall j r hs).slot_wf
       closed_inc_ended := fun n hn c hc hno => by
         rcases hcs_cases n hn c hc with ⟨h1, h2, h3⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · have hold_no : ¬ ActiveRowOwns mem laws s l n c := by
+        · have hold_no : ¬ ActiveRowOwns deviceMtu mem laws s l n c := by
             by_cases hnn : n = nm
             · exact hnot_owned_ended n c (h3 hnn)
             · exact hnot_owned_old n c hnn hno
@@ -505,7 +507,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         rw [he1, he2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 hf10 hf20
       reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
-  have hnb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
+  have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
       persist_at_una := fun j r inc ha => (hall j r ha.1).persist_at_una inc ha.2
@@ -516,7 +518,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       idle_deadlines_exact := fun j r hs => (hall j r hs).idle_deadlines_exact
       rtt_min_floor := fun j r hs => (hall j r hs).rtt_min_floor
       timers_wake_eq := fun j r hs => (hall j r hs).timers_wake_eq }
-  have hdue' : DueInv mem laws s' cs' (l ++ es) :=
+  have hdue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j r inc ha => (hall j r ha.1).owed_conn_replies inc ha.2
       active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
       ack_deadline_armed := fun j r inc idx rx ha =>
@@ -530,7 +532,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next :=
+  have hKept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next :=
     hkept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd', hmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       hpathOk⟩
@@ -542,12 +544,12 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
 theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hdueBefore : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdueBefore : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ row')
     (hro : s.reports_owed = true → s'.reports_owed = true)
@@ -578,36 +580,36 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (history : ReincarnationHistory (toHostLog l) (toHostLog es) cs cs'
       (slotRecordId at_ row))
     (hnew :
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∀ c ∈ cs' (slotRecordId at_ row),
           c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = ie ∨ c = cn) ∧
         IncFacts ie ∧ IncFacts cn ∧
-        SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
-        ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) ie ∧
+        SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        ClosedIncOk config key cookieKey deviceMtu (l ++ es) (slotRecordId at_ row) ie ∧
         (row'.state ≠ .Closed →
-          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
-        (row'.state = .Closed → ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) cn))
-    (hclosed : ∀ n c, ClosedIncOk config key cookieKey l n c →
+          RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
+        (row'.state = .Closed → ClosedIncOk config key cookieKey deviceMtu (l ++ es) (slotRecordId at_ row) cn))
+    (hclosed : ∀ n c, ClosedIncOk config key cookieKey deviceMtu l n c →
       n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
       Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) →
       Uniq.SynsWsConsistent c.proto →
       (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
-        t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
-      ClosedIncOk config key cookieKey (l ++ es) n c)
-    (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
-    (hpathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
-    (hkept : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
-      Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
+        t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      ClosedIncOk config key cookieKey deviceMtu (l ++ es) n c)
+    (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
+    (hpathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
+    (hkept : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
+      Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) next ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧
-      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
-      DueInv mem laws (s') cs' (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) next ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
+      DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   have sameClock : s.clock.val = s'.clock.val := congrArg UScalar.val hup.clock.symm
   have arrivalUpdate : SlotUpdate mem { s with clock := s'.clock } s' at_ row' :=
@@ -625,7 +627,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
       other := hup.other
       at_row := hup.at_row }
   have latest := TcpLayerTopTimersTickShared.latest_append_const
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) hRel.clock_inv.clock_eq.symm htime
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) hRel.clock_inv.clock_eq.symm htime
   exact rel_of_slot_reincarnate_with_arrival_clock hRel hR hRows hnb hdueBefore hslot arrivalUpdate
     (Nat.le_of_eq sameClock) (latest.trans sameClock) (sameClock ▸ hRel.clock_inv.clock_lt_far) hro hao hgen hends hbound hreset oldTuple
     hst_new hdefer hhost hwire hwire_nrc hxopen
@@ -636,12 +638,12 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
 theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hdueBefore : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdueBefore : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ row')
     (hro : s.reports_owed = true → s'.reports_owed = true)
@@ -673,33 +675,33 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     (history : ReincarnationHistory (toHostLog l) (toHostLog es) cs cs'
       (slotRecordId at_ row))
     (hnew :
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∀ c ∈ cs' (slotRecordId at_ row),
           c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = ie ∨ c = cn) ∧
         IncFacts ie ∧ IncFacts cn ∧
-        SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
-        ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) ie ∧
+        SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        ClosedIncOk config key cookieKey deviceMtu (l ++ es) (slotRecordId at_ row) ie ∧
         (row'.state ≠ .Closed →
-          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
-        (row'.state = .Closed → ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) cn))
+          RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
+        (row'.state = .Closed → ClosedIncOk config key cookieKey deviceMtu (l ++ es) (slotRecordId at_ row) cn))
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧
-      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
-      DueInv mem laws (s') cs' (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
+      DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
     hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hdefer hhost hwire hwire_nrc hxopen
     hxtime htime howed hprs hpend history hnew ?_ ?_ ?_ ?_
   · intro n c closed _ _ _ _ _ _
-    have hlatest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ s.clock.val := by
+    have hlatest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ s.clock.val := by
       rw [hRel.clock_inv.clock_eq]
-    have hown : ∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+    have hown : ∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
       fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
     exact closedIncOk_append (recoverable_back_list es l hown htime hlatest) closed
   · apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1

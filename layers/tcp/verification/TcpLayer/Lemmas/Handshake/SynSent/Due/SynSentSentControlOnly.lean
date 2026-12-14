@@ -51,9 +51,11 @@ open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -100,7 +102,7 @@ theorem synSent_sent_controlOnly
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
@@ -115,7 +117,7 @@ theorem synSent_sent_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -230,14 +232,14 @@ theorem synSent_stay_not_due_of_timers {B E : Type} {current : conn.Conn B E} {e
 theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey s cs l) :
-    RowsInv mem laws config key cookieKey s0 cs l := by
+    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) :
+    RowsInv mem laws config key cookieKey deviceMtu s0 cs l := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
-  have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
+  have hown_iff : ∀ nm inc, ActiveRowOwns deviceMtu mem laws s0 l nm inc ↔ ActiveRowOwns deviceMtu mem laws s l nm inc := by
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   exact
     TcpLayerTopFrameRows.rowsInv_same_slots (gen := hgen) hrows hcnt (fun i r hs => (hslot_iff i r).mp hs)
@@ -247,12 +249,12 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv mem laws s cs l) :
-    NotBeforeInv mem laws s0 cs l := by
+    (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv deviceMtu mem laws s cs l) :
+    NotBeforeInv deviceMtu mem laws s0 cs l := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
   exact
     { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
@@ -269,12 +271,12 @@ theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv mem laws s cs l) :
-    DueInv mem laws s0 cs l := by
+    (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv deviceMtu mem laws s cs l) :
+    DueInv deviceMtu mem laws s0 cs l := by
   obtain ⟨_, _, _, _, _, _, _, hrep, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
   exact
     { owed_conn_replies := fun i r inc ha => by

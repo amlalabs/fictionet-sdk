@@ -47,6 +47,8 @@ open TcpLayerSackInv (boardOf)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAdvRow
 
 /-! # The processed row of an advancing ACK (`TcpLayerTopDataGeneralGoAdvRow`)
@@ -500,8 +502,8 @@ theorem ts_sync_react {Bf Rn : Type}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hes : ∀ e ∈ es, ReactEntry e)
-    (h : Fld.ts_sync.holds lwB lwE l nm row (procInc inc [.received x m])) :
-    Fld.ts_sync.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
+    (h : Fld.ts_sync.holds deviceMtu lwB lwE l nm row (procInc inc [.received x m])) :
+    Fld.ts_sync.holds deviceMtu lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
   have hws := cwndOnly_proj hes
   have hp1 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
     rw [proto_procInc]; simp [proj]
@@ -593,12 +595,12 @@ theorem ack_allowance_sync_react {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {ws : List Event}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hnss : c.state ≠ .SynSent) (hws : CwndOnly ws)
     (hproto : inc'.proto = inc.proto ++ [.received x] ++ ws) (hagreed : inc'.agreed = inc.agreed)
     (hact : x.d.action = .process)
     (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1) :
-    Fld.ack_allowance_sync.holds lwB lwE l' nm' c' inc' := by
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
   dsimp only [Fld.holds]
   intro _ _
   obtain ⟨old1, old2, -⟩ := hm.ack_allowance_sync hft hnss
@@ -639,7 +641,7 @@ FIN-WAIT-1 does the ESTABLISHED processing and the ACK synchronizes our side). T
 not established, so the processed row's send-sequence, RTT, retransmission and urgent fields
 come from the SYN-RECEIVED facts (`go_snd_sync_syn`, `establishing_ack_rto_sync`), which this
 module cannot import; `goStep_adv_procRowOk` takes them from its caller. -/
-structure IssAdvRow {B E : Type}
+structure IssAdvRow (deviceMtu : Aeneas.Std.U32) {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -647,10 +649,10 @@ structure IssAdvRow {B E : Type}
     Prop where
   est_after : established inc.agreed (inc.proto ++ [.received x]) = true
   rto_range : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000
-  snd : Fld.snd_sync.holds lwB lwE l' nm' c' inc'
-  rto : Fld.rto_sync.holds lwB lwE l' nm' c' inc'
-  retrans_timer : Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc'
-  last_send : Fld.last_send_rto.holds lwB lwE l' nm' c' inc'
+  snd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' inc'
+  rto : Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c' inc'
+  retrans_timer : Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c' inc'
+  last_send : Fld.last_send_rto.holds deviceMtu lwB lwE l' nm' c' inc'
   contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
     (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate
 

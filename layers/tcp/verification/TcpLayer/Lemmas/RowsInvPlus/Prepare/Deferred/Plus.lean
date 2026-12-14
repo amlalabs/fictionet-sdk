@@ -93,22 +93,24 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section RowDeferredPlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **100% Unconditional** `Layer.deferred` on `Prepared.Row at_` over `TcpTopInvPlus`. -/
 theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (selected : s.prepared = Prepared.Row at_)
     (hslot : SlotSome mem s at_ row)
     (hlive : row.state ≠ .Closed)
@@ -119,9 +121,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       row.send.max ≠ row.send.iss)
     (planFlags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s.built.plan)
     (planSpan : TcpLayerSegmentFin.PlanTextSpan row s.built.plan) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es) h ∧
       r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
@@ -231,12 +233,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     rw [hnm_marked, lastInc] at last_m
     obtain rfl := Option.some.inj last_m
     rw [hnm_marked] at hm_mid
-    have hm_after : RowMatchesInc (bufLaw laws) (runsLaw laws) (mid ++ [event]) nm marked inc2 := by
+    have hm_after : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (mid ++ [event]) nm marked inc2 := by
       rw [sameEvent]
       exact rmi_snoc_lowerDeferred tick.val y syn hm_mid hmarked_four
         (hmarked_send ▸ issUna) (hmarked_send ▸ unaMax) pending
     have ⟨_, _, _, hat_marked⟩ := written
-    have hStep : TcpLayerTopFrameHost.SlotStep mem laws s'' s'' cs cs' mid [event] tick.val
+    have hStep : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s'' s'' cs cs' mid [event] tick.val
         at_ marked marked pre inc inc2 :=
       { slot := written
         at_row := hat_marked
@@ -268,9 +270,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         clk_le := Nat.le_refl _
         reports_owed := id }
     have hAfterLog_eq : mid ++ [event] = l ++ [callback, event] := by simp [mid]
-    have hR_mid_ev : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have hR_mid_ev : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (mid ++ [event])) cs' (tcpCookieTags cookieKey) := by rwa [hAfterLog_eq]
-    have hKept_mid_ev : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (mid ++ [event]) h := by
+    have hKept_mid_ev : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (mid ++ [event]) h := by
       rwa [hAfterLog_eq]
     have hnd_after : NonDecreasing (mid ++ [event]) :=
       TcpLayerTopTimersReset.nonDecreasing_append_singleton (t := tick.val) hRel_mid.clock_inv.non_decreasing
@@ -279,7 +281,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           rw [← hs''_clk]
           exact TcpLayerTopTimersReset.calls_time_le_clock hRel_mid.clock_inv e he ta hta)
         (by rw [sameEvent]; rfl)
-    have hClk_after : ClockInv mem laws config.receive_bytes key cookieKey s'' (mid ++ [event]) :=
+    have hClk_after : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (mid ++ [event]) :=
       { hRel_mid.clock_inv with
         non_decreasing := hnd_after
         clock_eq := by
@@ -321,7 +323,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rw [TcpLayerTopFrame.appendOwn_entries]
       exact proj_snoc_lowerDeferred _ _ _ _
     have hmarked_id : ({ marked with now := marked.now, owes := marked.owes } : conn.Conn Bf Rn) = marked := rfl
-    have hCR : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s'' cs' (mid ++ [event])
+    have hCR : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s'' cs' (mid ++ [event])
         at_ marked inc2 := by
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostRows.changedRows_now_owes (n' := marked.now) (ow := marked.owes)
@@ -330,7 +332,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (by rw [hproto']; exact hRows_mid.all_syns_ws _ hm_mid.in_names inc (List.mem_of_getLast? lastInc))
     have hCP : TcpLayerTopFrameHost.ChangedPairs mem s'' at_ marked :=
       TcpLayerTopFrameHost.changedPairs_of_same hStep hRows_mid rfl rfl
-    have hRows_after : RowsInv mem laws config key cookieKey s'' cs' (mid ++ [event]) :=
+    have hRows_after : RowsInv mem laws config key cookieKey deviceMtu s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostRows.rowsInv_after hStep hR_mid hRows_mid hR_mid_ev hClk_after hCR hCP
         (hmarked_state ▸ hlive) (fun _ => rfl) (by
           intro n x t present
@@ -339,20 +341,20 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           obtain ⟨_, rfl⟩ := HostEv.conn.inj present
           intro equal
           dsimp [entry] at equal; cases equal)
-    have hCNB : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws s'' cs' (mid ++ [event])
+    have hCNB : TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws s'' cs' (mid ++ [event])
         at_ marked inc2 := by
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostDue.changedNotBefore_now (n' := marked.now) (ow := marked.owes)
           hStep hnb_mid (Nat.le_refl _) (fun _ => by rw [hproto']; rfl)
-    have hnb_after : NotBeforeInv mem laws s'' cs' (mid ++ [event]) :=
+    have hnb_after : NotBeforeInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.notBefore_after hStep hRows_mid hnb_mid hCNB
-    have hCDue : TcpLayerTopFrameHostDue.ChangedDue mem laws s'' cs' (mid ++ [event])
+    have hCDue : TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws s'' cs' (mid ++ [event])
         at_ marked inc2 := by
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostDue.changedDue_now_owes (n' := marked.now) (ow := marked.owes)
           hStep hdue_mid id (by rw [hproto']; rfl) (by rw [hproto']; rfl)
           (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩)
-    have hdue_after : DueInv mem laws s'' cs' (mid ++ [event]) :=
+    have hdue_after : DueInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.due_after hStep hRows_mid hdue_mid hCDue
     have hNoWire_after : NoWireClose (toHostLog (mid ++ [event])) := by
       rw [toHostLog_append]
@@ -562,7 +564,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         m_res
         (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [m_sc]; simp)
         (congrArg (·.repair) m_cong)
-    have hRd_after : RowReads marked inc2 := by
+    have hRd_after : RowReads deviceMtu marked inc2 := by
       refine TcpLayerTopRowReads.RowReads.frame hRec0.2.1
         ([.retransState, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
         (by
@@ -617,7 +619,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       case rto_armed =>
         exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
           (by show marked.send.una = marked.send.max; rw [hmarked_send]; exact unaMax)
-    have hPath_after : RowPathCong marked inc2 :=
+    have hPath_after : RowPathCong deviceMtu marked inc2 :=
       hRec0.2.2.1.of_same (fun f t => ⟨hmarked_state ▸ f, fun htw => t (hmarked_state.trans htw)⟩)
         (by rw [hmarked_ends]) (by rw [m_sc]) (by rw [m_cong]) (by rw [m_ag]) (fun _ => by rw [hproto'])
         (sm := by rw [m_ag]) (ss := fun h => hmarked_state.symm.trans h)
@@ -650,7 +652,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun e he _ _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
         (congrArg (·.una) m_send) (Nat.le_of_eq (by rw [m_send])) (by rw [m_sack]) hfo
     have ⟨_, _, _, hat_s''⟩ := written
-    have hRec_after : RecordsInv laws s'' cs' := by
+    have hRec_after : RecordsInv deviceMtu laws s'' cs' := by
       refine recordsInv_step hRec hcnt'' hother''
         (fun n hn => by dsimp only [cs']; unfold TcpLayerTopTimersTickReads.csAppend; exact ite_eq_right hn)
         hslot hat_s'' ?_
@@ -706,7 +708,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       · subst hj; subst hr'; subst hc
         exact Or.inl ⟨rfl, rfl, ⟨[], by simp [hproto'], fun _ h0 => by cases h0⟩, rfl⟩
       · exact Or.inr ⟨hne_j, TcpLayerTopFrameHost.other_id_ne j r' hne_j, hprev⟩
-    have hPlus_after : TcpTopInvPlus mem laws config key cookieKey s'' (l ++ [callback, event]) h := by
+    have hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ [callback, event]) h := by
       rw [← hAfterLog_eq]
       exact ⟨hKept_mid_ev, hClk_after, hQ_after,
         ⟨cs', hR_mid_ev, ⟨hRows_after, hRec_after⟩, hnb_after, hdue_after⟩,
@@ -720,7 +722,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     simp only [Bool.false_eq_true, ↓reduceIte] at harm_spec
     obtain rfl := (ok_inj harm_spec).symm
     obtain ⟨_, _, _, hat_s''⟩ := written
-    have hRec'' : RecordsInv laws s'' cs := by
+    have hRec'' : RecordsInv deviceMtu laws s'' cs := by
       refine recordsInv_step hRec hcnt'' hother'' (fun _ _ => rfl) hslot hat_s'' ?_
       intro hold_lr
       exact hold_lr.of_kept (fun _ _ hr0 =>
@@ -746,14 +748,14 @@ theorem timerRowDeferred_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h) :
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es ++ es') h ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   intro m r

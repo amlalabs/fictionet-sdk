@@ -32,6 +32,8 @@ open TcpLayerTopHandshakeIcmpSpecs (FlightAtWireCut)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerPathRetry
 
 /-- Whether a position is outstanding does not read the agreed parameters. -/
@@ -69,7 +71,7 @@ theorem fin_unsent_of_ourFinSeq_none {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (none : ourFinSeq inc.proto = none) :
     ∀ at' : U64, row.incarnation.send.fin ≠ conn.Fin.Sent at' := by
   intro at' sent

@@ -34,6 +34,8 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
@@ -142,11 +144,11 @@ theorem deferred_mask_bits_or_rows_local (m : U8)
 
 theorem rowMatches_first_arm_local
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (empty : row.send.una = row.send.max)
     (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64)
     (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { row with incarnation := { row.incarnation with
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
         retry_since := now
         probe_since := probe
@@ -173,8 +175,8 @@ theorem rowMatches_first_arm_local
 
 theorem rmi_deferRow_local
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm (deferRow c) inc :=
+    (old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm (deferRow c) inc :=
   TcpLayerTopFrame.rowMatchesInc_row_frame
     (fun f p _ => by cases p <;> simp [TcpLayerTopFrame.Part.Same, deferRow, TcpLayerUser.connSynTimestampOffer])
     old

@@ -93,6 +93,8 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
@@ -183,13 +185,13 @@ theorem retrans_timer_ge_lastSend_of_timer_eq {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hu : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
     (htimer : c'.timers.retransmit = c.timers.retransmit)
     (hno : synRtoReinit tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) = false) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc' := by
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c' inc' := by
   dsimp only [Fld.holds]
   intro _ running outstanding t0 r0 last
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
@@ -208,7 +210,7 @@ theorem same_ack_retrans_sync_of_no_flight {B E : Type}
     {l' : List (CallsEv Msg)} {nm' : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg}
     (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
     (hno_flight : ¬ (c.send.una.val < c.send.max.val)) :
-    Fld.retrans_sync.holds lwB lwE l' nm' c' inc' := by
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
   dsimp only [Fld.holds]
   intro _ hlt
   rw [huna, hmax] at hlt
@@ -331,7 +333,7 @@ theorem adv_record_ca_cubic {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hcw : cubicOn (entries inc.log) = true ∨ nw.cwnd.val ≤ c.congestion.cwnd.val)
     (hre : nw.round_end = c.congestion.round_end ∨ nw.round_end = c.send.max)
@@ -416,7 +418,7 @@ theorem adv_cubic_record {B E : Type}
     (lcfg : LocalConfig) (net : Network)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
@@ -632,7 +634,7 @@ theorem zeroWindowRegime_of_row_snd_sync {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
     {inc : Inc Msg}
-    (hsnd : Fld.snd_sync.holds lwB lwE l nm c inc)
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hnot_tw : c.state ≠ .TimeWait)
     (hiu : c.send.iss.val < c.send.una.val)
     (hum : c.send.una.val ≤ c.send.max.val) :
@@ -659,12 +661,12 @@ end DischargedSubObligations
 own, is a `KeptJoinCase`: it reaches the retained FIN (proved in
 `TcpLayerTopDataArriveOtherGoKeptGeom.estJoinGeomCase_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def EstJoinGeomCase : Prop :=
+def EstJoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {rs0 : ReceiveState}
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64},
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc →
-    OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc →
+    OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .Established → rxVerd c arv.segment = .accept → c.recv.fin = false →
     ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
@@ -674,12 +676,12 @@ def EstJoinGeomCase : Prop :=
 no FIN of its own is a `KeptJoinFw1IssSlice`: it reaches the retained FIN (proved in
 `TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def Fw1IssJoinGeomCase : Prop :=
+def Fw1IssJoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {rs0 : ReceiveState}
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64},
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc →
-    OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc →
+    OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .FinWait1 → c.send.una = c.send.iss →
     rxVerd c arv.segment = .accept → c.recv.fin = false →
@@ -690,12 +692,12 @@ def Fw1IssJoinGeomCase : Prop :=
 is a `KeptJoinFw2Slice`: it reaches the retained FIN (proved in
 `TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def Fw2JoinGeomCase : Prop :=
+def Fw2JoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {rs0 : ReceiveState}
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64},
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc →
-    OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc →
+    OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .FinWait2 → rxVerd c arv.segment = .accept →
     ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
@@ -705,12 +707,12 @@ def Fw2JoinGeomCase : Prop :=
 FIN of its own is a `KeptJoinFw1QuietSlice`: it reaches the retained FIN (proved in
 `TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def Fw1JoinGeomCase : Prop :=
+def Fw1JoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {rs0 : ReceiveState}
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64},
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc →
-    OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc →
+    OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .FinWait1 → c.send.iss.val < c.send.una.val →
     rxVerd c arv.segment = .accept → c.recv.fin = false →

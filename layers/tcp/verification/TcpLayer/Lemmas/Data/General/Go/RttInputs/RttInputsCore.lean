@@ -42,6 +42,8 @@ open TcpLayerTopDataProcBurst (ReceiveRttWitness)
 open TcpLayerAcceptable (lifted)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoRttInputs
@@ -181,7 +183,7 @@ went no later than the row's clock (`karn_sync`, the log's times). -/
 theorem settle_of_rttOf {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {stamps : Option (U32 × U32)} {ack : U64} {tv : U32} {optRtt : Option Nat}
-    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hmatch0 : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
     (hstamps : c'.agreed.stamps = c.agreed.stamps)
     (huna : c.send.una.val < c'.send.una.val → c'.send.una = ack)
@@ -223,7 +225,7 @@ theorem advancing_post_una
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {sg : arrive.Seg} {ack : U64}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (cyc : seq.CYCLE.val ≤ c.send.iss.val) (issUna : c.send.iss.val ≤ c.send.una.val)
     (unaMax : c.send.una.val ≤ c.send.max.val) (lim : c.send.max.val < seq.LIMIT.val)
     (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -294,7 +296,7 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       tsOkNow a p = true ∧
       acksNew a p (openRx c c.now.val bytes arv .process ceHon queued samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf rb deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2 := by
   intro sample hs
   cases hst : c.agreed.stamps with
@@ -308,7 +310,7 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       · simp only [tsSample, hst, hstamps, age, ↓reduceIte, Option.some.injEq] at hs
         subst hs
         have negotiated : tsOkNow a p = true := by rw [tsNow]; simp [rxTsOn, hst]
-        have rttm := TcpLayerTopDataGeneralGoHost.rttm_ok_open_native_timestamp rb key net
+        have rttm := TcpLayerTopDataGeneralGoHost.rttm_ok_open_native_timestamp (deviceMtu := deviceMtu) rb key net
           (p := p) (bytes := bytes) (ce := ceHon) (queued := queued)
           decode hstamps hst negotiated noSyn noRst isAck (offset (Or.inl hst)) tsval (acks _ rfl rfl)
         obtain ⟨-, -, -, -, -, q, hq, htsv, hsample⟩ := rttm
@@ -326,7 +328,7 @@ theorem karn_rtt_witness
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
     {sample : fictionet_core.rtt.TcpSample}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (issUna : c.send.iss.val ≤ c.send.una.val)
     (flight : c.send.max.val - c.send.una.val < 2147483648)
     (ackMax : ack.val ≤ c.send.max.val)
@@ -392,7 +394,7 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {arv : Arrival} {sg : arrive.Seg} {ack : U64} {tv : U32}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (cyc : seq.CYCLE.val ≤ c.send.iss.val) (issUna : c.send.iss.val ≤ c.send.una.val)
     (unaMax : c.send.una.val ≤ c.send.max.val) (lim : c.send.max.val < seq.LIMIT.val)
     (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -411,7 +413,7 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       acksNew inc.agreed inc.proto
         (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf rb deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) ∧
     (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) r,
       rttOf c sg.stamps ack tv = some r →
@@ -467,7 +469,7 @@ theorem karn_sample_of_covered
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (hadv : c.send.una.val < ack.val) (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
     c.agreed.stamps = .Off → c.karn.active = true → c.karn.seq.val ≤ ack.val →
       ∃ r, rttOf c stamps ack tv = some r := by
@@ -511,7 +513,7 @@ theorem once_rtt_karn
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt : Option Nat} {ack : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
     (four : HasFourTuple c.state) (off : c.agreed.stamps = .Off)
     (hts : tsOkNow inc.agreed (proj (entries inc.log) ++ [Event.received x]) = false)
     (hU : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat c.send.una.val)
@@ -637,7 +639,7 @@ theorem once_rtt_open
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt : Option Nat} {ack : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
     (four : HasFourTuple c.state)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
     (tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received x]) = tsOkNow inc.agreed inc.proto)

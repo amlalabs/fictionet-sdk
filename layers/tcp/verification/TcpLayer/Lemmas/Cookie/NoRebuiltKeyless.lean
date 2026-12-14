@@ -12,6 +12,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookie
 
 /-- `own_rebuilt_false` at a relation's key, with no key installed. -/

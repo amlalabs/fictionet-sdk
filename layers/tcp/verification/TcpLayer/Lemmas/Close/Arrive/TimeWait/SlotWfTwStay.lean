@@ -48,11 +48,13 @@ open TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le lt_length_of_getElem?_snoc_ne)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # A `TIME-WAIT` row that stays in `TIME-WAIT`: slot well-formedness
 
@@ -349,16 +351,16 @@ theorem slotWf_tw_stay
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64} {x : Rx} {m : RecvMore}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)
     (hnow_le : row.now.val ≤ now1.val)
-    (hstay : TwStayRel row c' now1 inc x)
+    (hstay : TwStayRel deviceMtu row c' now1 inc x)
     (hlast' : (cs' (slotRecordId i c')).getLast? =
       some (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))))
-    (hrmi' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
+    (hrmi' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)))) :
-    SlotWf laws config cs' l' i c' := by
+    SlotWf laws config deviceMtu cs' l' i c' := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hact.1
   have h1 := hwf0.recv_ring
@@ -471,8 +473,8 @@ theorem timeWait_controlOnly
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {segment : TcpProtoSpec.Segment}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (active : ActiveRowInc mem laws s cs l i row inc)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (last : cs (slotRecordId i row) = pre ++ [inc])
     (state : row.state = .TimeWait)
     (addr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -484,7 +486,7 @@ theorem timeWait_controlOnly
     (localPort : inc.pair.localSocket.port = segment.header.dstPort)
     (remotePort : inc.pair.remoteSocket.port = segment.header.srcPort)
     (noReset : segment.header.flags.rst = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨input, read, dataRead, _⟩ := below_transport_eq h proto dg addr network data
   have header : parseHeader input.bytes = segment.header := by

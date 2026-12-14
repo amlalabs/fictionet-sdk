@@ -94,9 +94,11 @@ open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -113,15 +115,15 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg
       at_ row eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -130,7 +132,7 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -150,7 +152,7 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
       step = .Go)
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg) :
     seg.header.flags.syn = false ∧
-    TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config (cs (slotRecordId at_ row)).getLast?
+    TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf deviceMtu laws config (cs (slotRecordId at_ row)).getLast?
       l (slotRecordId at_ row) ({ row with now := eff } : conn.Conn Bf Rn) ∧
     4294967296 ≤ row.recv.next.val ∧
     row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
@@ -177,7 +179,7 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
     | false => rfl
     | true =>
       exact (TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process
-        (tcpLocalConfigOf config.receive_bytes key) rfl inc.agreed inc.proto _
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key) rfl inc.agreed inc.proto _
         env.phase env.time_wait (hact false [] none) hs hflags.1 rfl).elim
   obtain ⟨ack, _, _, _, _, _, _, hlift, hadvA, hle, hlowA, _⟩ := id hstep
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -234,7 +236,7 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
 
 section GoParts
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
@@ -400,8 +402,8 @@ theorem synRecv_go_rowPathCong_any
     (hnf : c.congestion.recovery ≠ .Fast) (hprev : c.send_cold.prev_loss_end = 0#u64)
     (hui : c.send.una = c.send.iss) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e)
-    (old : TcpLayerTopRowPath.RowPathCong c inc) :
-    TcpLayerTopRowPath.RowPathCong c' (procInc inc (.received x m :: es)) := by
+    (old : TcpLayerTopRowPath.RowPathCong deviceMtu c inc) :
+    TcpLayerTopRowPath.RowPathCong deviceMtu c' (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hntw : c.state ≠ .TimeWait := by rw [hst]; intro h; cases h
@@ -434,8 +436,8 @@ theorem synRecv_go_rowPathCong_any
 
 /-- `RowPathCong` reads the log only through its protocol events. -/
 theorem rowPathCong_of_proto {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hp : inc'.proto = inc.proto) (h : TcpLayerTopRowPath.RowPathCong row inc) :
-    TcpLayerTopRowPath.RowPathCong row inc' :=
+    (hp : inc'.proto = inc.proto) (h : TcpLayerTopRowPath.RowPathCong deviceMtu row inc) :
+    TcpLayerTopRowPath.RowPathCong deviceMtu row inc' :=
   h.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => by rw [hp])
 
 end GoParts
@@ -458,15 +460,15 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg
       at_ row eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -475,7 +477,7 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -496,7 +498,7 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     {s' : Tcp M Bf Rn Rw Ow} {t : Nat} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {inc' : Inc Msg} {urg : Option Nat}
-    (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row c' init inc
+    (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row c' init inc
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .process ceHon q samp) segIn.ip rest inc' urg)
     (hag : inc'.agreed = inc.agreed) :
@@ -589,15 +591,15 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg
       at_ row eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -606,7 +608,7 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -627,9 +629,9 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     {s' : Tcp M Bf Rn Rw Ow} {t : Nat} {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
     {inc' : Inc Msg} {urg : Option Nat}
-    (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row c' init inc x m
+    (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row c' init inc x m
       rest inc' urg) :
-    TcpLayerTopRowPath.RowPathCong c' inc' := by
+    TcpLayerTopRowPath.RowPathCong deviceMtu c' inc' := by
   obtain ⟨hsyn, timedSlot, hlo, hwnd, hruns, hroomR, hnotB, hgv, hrfin, hnoKept, hbytes,
     ⟨c2a, hgoA⟩, -, -⟩ :=
     synRecvGo_ctx F hRel hR hRowsPlus hslot hsr hcs_nm hm env hgen hverd hflags hact hstep hseg

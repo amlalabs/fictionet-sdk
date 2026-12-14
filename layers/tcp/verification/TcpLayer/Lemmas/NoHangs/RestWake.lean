@@ -15,15 +15,17 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem rest_wake_after {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {w : U64}
     (early : now.val < U64.max / 2)
-    (p : ∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h)
+    (p : ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (rest : Rest (tcpTakes mem) now s s') (ew : (tcpTakes mem).LayerInst.wake s' = ok w) :
     w.val = U64.max ∨ now.val < w.val := by
   obtain ⟨l, h, rel⟩ := p

@@ -82,6 +82,8 @@ open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
@@ -99,8 +101,8 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hseg : SegRel sg x.seg)
@@ -266,8 +268,8 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hseg : SegRel sg x.seg) (hsyn : x.seg.header.flags.syn = false)
@@ -295,7 +297,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hfiniss : TcpLayerTopRowReads.FinPastIss c)
     (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val)
     (hcv : cv.cwnd = c2.congestion.cwnd.val) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++
         TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) t))) := by
@@ -382,7 +384,7 @@ theorem peerFin_entry_marker_max
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -437,8 +439,8 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat} {lost : UInt32}
     {cv : CongestionVars} {pre : Option CongestionVars}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hseg : SegRel sg x.seg) (hsyn : x.seg.header.flags.syn = false)
@@ -466,7 +468,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
     (hfiniss : TcpLayerTopRowReads.FinPastIss c)
     (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: ((TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++ TcpLayerTopDataProcBurst.optEntry pre (Entry.congestion t)) ++
         (Entry.lossDetected t lost :: Entry.congestion t cv ::
           TcpLayerTopDataProcBurst.optCwnd (pinEntryRed c c2 sg) t)))) := by

@@ -75,6 +75,8 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieRecords
 
 /-- Every entry of the opened log is a listener entry, one of the three, or
@@ -94,7 +96,7 @@ theorem openInc_mem {inc : Inc Msg} {p : Pair Address} {a : Agreed} {r : Rx} {rm
 
 variable {M Bf Rn Rw Ow : Type}
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
@@ -106,9 +108,9 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- **The final row's loss-recovery record** with Karn's clause given (see the
 module comment). -/
 theorem seated_final_rowRecovery_of_karn
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -117,10 +119,10 @@ theorem seated_final_rowRecovery_of_karn
       bytes sack sackLen ce = ok (reply, c'))
     {ym : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e)
     {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
-    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s' l' at' c'
+    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s' l' at' c'
       (openInc inc p a r rm s sm y ym es))
     {l2 : List (CallsEv Msg)} {nm2 : Nat}
-    (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
+    (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)
       l2 nm2 c' (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
         (.received y ym :: es)))
     (karn : KarnUnsampled c' (openInc inc p a r rm s sm y ym es)) :

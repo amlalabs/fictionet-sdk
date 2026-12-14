@@ -58,18 +58,20 @@ open TcpLayerTopFrame
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `SynRecvProcArmTakenPlus` from `SynRecvGoStep` (same proof as
 `TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go`, returning
 `TakenArriveObl` directly). -/
 theorem synRecvProcArmTakenPlus_of_go
-    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey)) :
-    (SynRecvProcArmTakenPlus cookieKey) := by
+    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu)) :
+    (SynRecvProcArmTakenPlus cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr

@@ -23,15 +23,15 @@ open TcpLayerTopInv TcpLayerTopRowPath
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 /-- The opening MMS_S less the TCP header, as the congestion clause bounds the SMSS. -/
 theorem opening_room {Bf Rn : Type} (row : conn.Conn Bf Rn) (rb : Usize) (key : Std.Array U8 32#usize) :
-    (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) =
-      cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
+    openingMss deviceMtu row = cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
   rw [cfgPath_nil]
-  unfold rowIpVersion fixedHeaderLen
-  cases row.ends.network <;> rfl
+  rfl
 
 theorem options_read {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     (match row.agreed.stamps with | .On => 12 | .Off => 0) = rowOptions row := by
@@ -47,26 +47,49 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) :
     row.agreed.send_mss.val + rowOptions row ≤
-      cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
+      cfgPath deviceMtu rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
   have hsync := hp.path_sync four rb key
   have hopen : row.agreed.send_mss.val + rowOptions row ≤
-      cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
+      cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
     by_cases synced : row.state = .SynSent
     · have h := hp.syn_sent_open synced
       rw [← opening_room row rb key]
-      unfold openingMss at h
       exact h
+    -- past SYN-SENT the send MSS with its options is within the device MSS
+    -- (`agreed_sync`), the opening MMS_S less the TCP header (`deviceMss_val_mms`)
     obtain ⟨hsm, -⟩ := rmi.agreed_sync four synced
     rw [cfgPath_nil]
-    unfold rowOptions rowIpVersion fixedHeaderLen
-    cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
-      simp only [hn, hs] at hsm ⊢ <;> omega
-  have hlimFar : cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
-    rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
+    have dm := deviceMss_val_mms row deviceMtu
+    have floor := hp.path_floor four
+    unfold rowOptions fixedHeaderLen
+    cases hs : row.agreed.stamps <;> simp only [hs] at hsm ⊢
+    · omega
+    · -- with Timestamps on the device MSS holds the 12 option octets: the device MMS
+      -- is at least 32 at every device MTU in the range (`ClockInv.device_mtu_range`)
+      have mtuNat : deviceMtu.val = 0 ∨ 68 ≤ deviceMtu.val := by
+        rcases range with zero | ⟨low, _⟩
+        · left; rw [zero]; rfl
+        · exact Or.inr low
+      have big : 32 ≤ tcpDeviceMms (rowIpVersion row) deviceMtu.val := by
+        cases hv : rowIpVersion row
+        · simp only [tcpDeviceMms]; split <;> omega
+        · by_cases small : deviceMtu.val ≠ 0 ∧ deviceMtu.val < 72
+          · -- the send MSS and the 12 option octets fit the device MSS (`device_mss_sync`)
+            have dms := rmi.device_mss_sync four
+            simp only [hs] at dms
+            rw [hv] at dm
+            omega
+          · simp only [tcpDeviceMms]; split <;> omega
+      omega
+  have hlimFar : cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
+    rw [cfgPath_nil]; unfold fixedHeaderLen
+    have := tcpDeviceMms_le (rowIpVersion row) deviceMtu.val
+    omega
   by_cases far : row.send_cold.path_mss = seq.FAR
   · rw [far, seq.FAR_val] at hsync
     omega
@@ -80,13 +103,14 @@ theorem lowers_of_send_lowered {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) (cap : Nat)
     (atLeast : 48 ≤ cap - 20)
     (lowered : cap - 20 - rowOptions row < row.agreed.send_mss.val) :
-    fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto := by
-  have bound := send_mss_options_le_path rmi hp four rb key
+    fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
+  have bound := send_mss_options_le_path rmi hp four range rb key
   unfold fixedHeaderLen minSendMss at *
   constructor <;> omega
 
@@ -102,20 +126,28 @@ theorem path_sync_arith (pm raw lim L : Nat) (hsync : min pm lim = L - 20) (hraw
 the TCP header, the path MSS read against the opening limit is the log's
 path limit cut by `cap` when `cap` lowers it, and that limit otherwise. -/
 theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hp : RowPathCong row inc) (four : HasFourTuple row.state)
+    (hp : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) {rawMss mss : U64} {c : congestion.Congestion}
     (cap : Nat) (atLeast : 48 ≤ cap - 20) (rawVal : rawMss.val = cap - 20) :
     min (TcpEffect.pathWritten row rawMss mss c).send_cold.path_mss.val
-        (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
-      (if cap < cfgPath rb key (rowIpVersion row) inc.proto then cap
-        else cfgPath rb key (rowIpVersion row) inc.proto) - fixedHeaderLen := by
+        (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) =
+      (if cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto then cap
+        else cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) - fixedHeaderLen := by
   have hsync := hp.path_sync four rb key
-  have hL : fixedHeaderLen ≤ cfgPath rb key (rowIpVersion row) inc.proto := by
+  have hL : fixedHeaderLen ≤ cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
     have hfl := hp.path_floor four
-    have h0 : 28 ≤ cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
-      rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
-    have hmin : 28 ≤ min row.send_cold.path_mss.val
-        (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) := Nat.le_min.mpr ⟨by omega, h0⟩
+    -- the opening limit is at least 28 octets (IPv6 at device MTU 68) in the device
+    -- MTU range (`ClockInv.device_mtu_range`), so the TCP header fits it
+    have h0 : 8 ≤ cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
+      have mtuNat : deviceMtu.val = 0 ∨ 68 ≤ deviceMtu.val := by
+        rcases range with zero | ⟨low, _⟩
+        · left; rw [zero]; rfl
+        · exact Or.inr low
+      rw [cfgPath_nil]; unfold fixedHeaderLen
+      cases rowIpVersion row <;> simp only [tcpDeviceMms] <;> split <;> omega
+    have hmin : 8 ≤ min row.send_cold.path_mss.val
+        (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) := Nat.le_min.mpr ⟨by omega, h0⟩
     rw [hsync] at hmin
     omega
   have written : (TcpEffect.pathWritten row rawMss mss c).send_cold.path_mss.val =
@@ -131,7 +163,7 @@ theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
   rw [written, rawVal]
   unfold fixedHeaderLen at hsync hL ⊢
   have := path_sync_arith row.send_cold.path_mss.val (cap - 20)
-    (cfgPath rb key (rowIpVersion row) [] - 20) (cfgPath rb key (rowIpVersion row) inc.proto)
+    (cfgPath deviceMtu rb key (rowIpVersion row) [] - 20) (cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
     hsync atLeast hL
   rw [this]
   have e : cap - 20 + 20 = cap := by omega

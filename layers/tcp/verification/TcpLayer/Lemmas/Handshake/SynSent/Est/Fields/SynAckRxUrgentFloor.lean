@@ -51,6 +51,8 @@ open TcpLayerTopHandshakeSynSentEstKept (synAckInc synAckInc_proto synAckInc_agr
 open TcpLayerTopHandshakeSynSentEstLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstFields
@@ -140,7 +142,7 @@ theorem sndState_synAckInc {c : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {
 theorem synAck_retrans_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (heq : row.send.una = row.send.max) :
-    Fld.retrans_sync.holds lwB lwE l' nm row inc' := by
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _ hlt
   rw [heq] at hlt
@@ -151,7 +153,7 @@ theorem synAck_retrans_timer_ge_lastSend {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (heq : row.send.una = row.send.max) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm row inc' := by
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _ _ hlt
   rw [heq] at hlt
@@ -174,7 +176,7 @@ theorem synAckAgreed_receive_mss (a : conn.Agreed) (e : conn.Ecn) (f : U8) :
 theorem synAck_recv_early_bytes {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (h0 : row.early.len = 0#usize) :
-    Fld.recv_early_bytes.holds lwB lwE l' nm row inc' := by
+    Fld.recv_early_bytes.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _ _ r hr
   rw [h0] at hr
@@ -184,7 +186,7 @@ theorem synAck_recv_early_bytes {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
 theorem synAck_early_above_next {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (h0 : row.early.len = 0#usize) :
-    Fld.early_above_next.holds lwB lwE l' nm row inc' := by
+    Fld.early_above_next.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _ r hr
   rw [h0] at hr
@@ -241,7 +243,7 @@ theorem ackAllowance_snoc_rx (a : Agreed) (p : List Event) (x : Rx) :
 theorem synAck_ack_owed_read {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat} :
-    Fld.ack_owed_read.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _ _ _ h0
   have := ackAllowance_snoc_received_pos a' inc.proto x
@@ -251,7 +253,7 @@ theorem synAck_ack_owed_read {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
 theorem synAck_ack_timer_unacked {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hackt : row.timers.ack = seq.FAR) :
-    Fld.ack_timer_unacked.holds lwB lwE l' nm row inc' := by
+    Fld.ack_timer_unacked.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _ _ hne
   exact absurd hackt hne
@@ -281,7 +283,7 @@ theorem synAck_rx_urgent_floor {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (hnp : NoProc inc.proto) (hurg : x.seg.header.flags.urg = false)
     (hup : row.recv.irs.val + 1 ≤ row.recv.urgent.val) :
-    Fld.rx_urgent_floor.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.rx_urgent_floor.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, rcvUpOffset_synAck_none hnp hurg]
   intro _ _ _
   exact ⟨hup, fun _ v hv => by cases hv⟩
@@ -290,7 +292,7 @@ theorem synAck_rx_urgent_floor {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
 theorem synAck_kept_fin_backed {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hkf : keptPeerFin row = none) :
-    Fld.kept_fin_backed.holds lwB lwE l' nm row inc' := by
+    Fld.kept_fin_backed.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _ h
   rw [hkf] at h
@@ -300,7 +302,7 @@ theorem synAck_kept_fin_backed {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
 theorem synAck_early_fin_below_edge {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hfar : row.recv_cold.early_fin = seq.FAR) :
-    Fld.early_fin_below_edge.holds lwB lwE l' nm row inc' :=
+    Fld.early_fin_below_edge.holds deviceMtu lwB lwE l' nm row inc' :=
   fun _ _ => Or.inl hfar
 
 end

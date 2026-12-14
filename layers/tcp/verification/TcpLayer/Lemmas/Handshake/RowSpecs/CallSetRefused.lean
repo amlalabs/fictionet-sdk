@@ -55,11 +55,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeRowSpecs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
@@ -71,16 +73,16 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
-    (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l) :
-    RowsInv mem laws config key cookieKey s0 cs l ∧ NotBeforeInv mem laws s0 cs l ∧
-      DueInv mem laws s0 cs l := by
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l) :
+    RowsInv mem laws config key cookieKey deviceMtu s0 cs l ∧ NotBeforeInv deviceMtu mem laws s0 cs l ∧
+      DueInv deviceMtu mem laws s0 cs l := by
   obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
-  have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
+  have hown_iff : ∀ nm inc, ActiveRowOwns deviceMtu mem laws s0 l nm inc ↔ ActiveRowOwns deviceMtu mem laws s l nm inc := by
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   refine ⟨?_, ?_, ?_⟩
   · exact
@@ -120,8 +122,8 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
-    TcpTopRel mem laws config key cookieKey s0 l h := by
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    TcpTopRel mem laws config key cookieKey deviceMtu s0 l h := by
   have heq0 := heq
   obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
@@ -188,11 +190,11 @@ theorem tcpTopRel_of_rowsEquiv_with {mem : memory.Memory M Bf Rn Rw Ow}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l) :
-    TcpTopRel mem laws config key cookieKey s0 l h ∧ RowsInv mem laws config key cookieKey s0 cs l ∧
-      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l) :
+    TcpTopRel mem laws config key cookieKey deviceMtu s0 l h ∧ RowsInv mem laws config key cookieKey deviceMtu s0 cs l ∧
+      NotBeforeInv deviceMtu mem laws s0 cs l ∧ DueInv deviceMtu mem laws s0 cs l :=
   ⟨tcpTopRel_of_rowsEquiv heq hRel, witness_of_rowsEquiv heq hrows hnb hdue⟩
 
 /-! ## Arrival of a path probe notice -/
@@ -203,14 +205,14 @@ theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
-      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey s cs) s l h now (.ProbeDue p pn) := by
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey deviceMtu s cs) s l h now (.ProbeDue p pn) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   have harr : (tcpTakes mem).arrive s now (.ProbeDue p pn) = ok (.Done, { s with clock := eff }) := by
     simp only [tcpTakes,
@@ -228,8 +230,8 @@ theorem arrive_probe_due {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
-    ArriveObl mem laws config key cookieKey s l h now (.ProbeDue p pn) := by
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.ProbeDue p pn) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
     (arrive_probe_due_with now p pn hRel hreads hrows hnb hdue)
@@ -241,13 +243,13 @@ theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :
-    CallObl mem laws config key cookieKey s l h now (c, data) := by
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    CallObl mem laws config key cookieKey deviceMtu s l h now (c, data) := by
+  let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
   let ev : CallsEv Msg := .hostRefused t ask err
   have hup_ev : List.Forall₂ tcpReading.up
@@ -271,11 +273,11 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (href : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
         (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed)) :
-    CallObl mem laws config key cookieKey s l h now (.Status nm, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
@@ -316,11 +318,11 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (href : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
         (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed)) :
-    CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s1.rows nm.row

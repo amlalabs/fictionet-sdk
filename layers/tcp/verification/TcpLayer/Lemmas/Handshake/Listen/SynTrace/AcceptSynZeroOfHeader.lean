@@ -38,6 +38,7 @@ import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFinNone
 import TcpLayer.Effect.Flight.Clear
+import TcpLayer.Lemmas.Handshake.Listen.ListenWithMtuAccept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -182,15 +183,15 @@ theorem start_sending_listen_readback {B E : Type}
       rw [congestion.Cubic.INITIAL_eq], rfl⟩
 
 /-- `accept_syn` does not modify `next_rtt_config`. -/
-theorem accept_syn_next_rtt_config {B E : Type}
+theorem accept_syn_with_mtu_next_rtt_config {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}
-    {now : U64}
-    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    {now : U64} {mtu : U32}
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack seg ends now mtu = ok c') :
     c'.next_rtt_config = c.next_rtt_config := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   have hinit : initial.next_rtt_config = c.next_rtt_config := by
@@ -237,6 +238,16 @@ theorem accept_syn_next_rtt_config {B E : Type}
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
   exact hagree.trans hinit
 
+theorem accept_syn_next_rtt_config {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}
+    {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.next_rtt_config = c.next_rtt_config :=
+  accept_syn_with_mtu_next_rtt_config (mtu := 0#u32) bR bM eR eM run
+
 /-- The native accepted row has zero send MSS when its incoming MSS, taken at
 least `MIN_SEND_MSS` (`flooredMss`), cannot cover the header and the
 listener's negotiated Timestamp options: never, since 48 covers them. -/
@@ -253,27 +264,30 @@ theorem accept_syn_zero_of_header {B E : Type}
   exfalso
   unfold flooredMss minSendMss synHdrSize at small
   split at small <;> omega
-/-- A rejected MSS on an ordinary passive SYN returns the provisional
-connection to the listener and uses the segment's native reset reply. -/
+/-- A zero send MSS on an ordinary passive SYN at the device MTU `mtu` returns
+the provisional connection to the listener and uses the segment's native reset
+reply (RFC 9293 section 3.7.1). -/
 theorem listen_zero_mss_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row accepted : conn.Conn B E) (key : Array U8 32#usize)
     (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
-    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (offset : U32) (reply : arrive.Reply)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) (offset : U32)
+    (reply : arrive.Reply)
     (rst : (seg.flags &&& arrive.RST) = 0#u8)
     (ack : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : (seg.flags &&& arrive.SYN) != 0#u8)
     (fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (timestampOffset : ts_offset key ends = ok offset)
-    (acceptedRun : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok accepted)
+    (acceptedRun : user.Conn.accept_syn_with_mtu bR bM eR eM row mss ws sack seg ends now mtu =
+      ok accepted)
     (state : accepted.incarnation.state = .SynReceived)
     (passive : accepted.incarnation.opened = .Passive)
     (zero : accepted.agreed.send_mss = 0#u64)
     (emptySend : accepted.send_buffer.len = 0#usize)
     (replyRun : arrive.reset_for seg = ok reply) :
     ∃ final : conn.Conn B E,
-      listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) ∧
+      listen_with_mtu bR bM eR eM row key mss ws sack seg ends now mtu = ok (reply, final) ∧
       final.incarnation.state = .Listen ∧ final.settings = accepted.settings ∧
       final.now = accepted.now ∧ final.generation = accepted.generation ∧
       final.bound = accepted.bound ∧ final.reports = accepted.reports ∧
@@ -296,7 +310,7 @@ theorem listen_zero_mss_readback {B E : Type}
   let final : conn.Conn B E := { listener with incarnation.cold_mask := mask, changed := true }
   have runReset : arrive.Conn.reset bR bM eR eM stamped = ok final := by
     have noFin : accepted.incarnation.send.fin = .None :=
-      TcpLayerTopHandshakeConnOps.accept_syn_send_fin_none acceptedRun
+      TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_send_fin_none acceptedRun
     have back : arrive.Conn.returns_to_listen bR bM eR eM stamped = ok true := by
       rw [TcpLayerReturnsToListen.returns_to_listen_eq,
         (TcpLayerReturnsToListen.returnsToListen_iff stamped).mpr ⟨stampedPassive, noFin⟩]
@@ -317,9 +331,10 @@ theorem listen_zero_mss_readback {B E : Type}
       simpa only [kept] using run
     exact (TcpLayerReset.reset_effect bR bM eR eM stamped final).mpr
       (.listen stampedState back backToListen refreshed)
-  have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
-    rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 _ timestampOffset rst ack syn fin,
-      acceptedRun, bind_ok]
+  have native : listen_with_mtu bR bM eR eM row key mss ws sack seg ends now mtu =
+      ok (reply, final) := by
+    rw [TcpLayerListenMtu.listen_with_mtu_syn_spec bR bM eR eM row key mss ws sack seg ends now mtu
+      offset timestampOffset rst ack syn fin, acceptedRun, bind_ok]
     simp only [zero, ↓reduceIte]
     change (do let updated ← arrive.Conn.reset bR bM eR eM stamped
                let response ← arrive.reset_for seg

@@ -56,6 +56,8 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersRowEmitResidual
 
 /-- A flag byte without bits 0 and 1 has neither SYN nor FIN. -/
@@ -131,7 +133,7 @@ theorem rcvShiftNow_eq_row {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {v : IpVersion} {r : Nat}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hnss : row.state ≠ .SynSent)
     (hAg : AgreedOk v r inc.proto inc.agreed) (hhs : handshakeSeen inc.proto = true)
     (hoff : row.agreed.scaling = .Off → row.agreed.receive_shift.val = 0) :
@@ -183,7 +185,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {b : output.Built} {len : Usize} {out out' : Slice U8} {seg : Segment}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (ready : PreparedRowReady bR bM eR eM row b len)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
     (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
@@ -345,7 +347,7 @@ theorem hwu_of_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {b : output.Built} {len : Usize} {out out' : Slice U8} {seg : Segment}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (ready : PreparedRowReady bR bM eR eM row b len)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
     (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))

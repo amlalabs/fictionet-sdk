@@ -18,11 +18,13 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 /-- **The seated cookie step**, at any cookie key. -/
-theorem cookieSeatStep {cookieKey : Option TcpCookieKey} :
-    TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
+theorem cookieSeatStep {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} :
+    TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu :=
   cookieSeatStep_of_valid TcpLayerCookieValid.seatValidHyp
 
 #print axioms cookieSeatStep

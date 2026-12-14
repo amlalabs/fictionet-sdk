@@ -48,15 +48,17 @@ open TcpLayerTopTimersQuiet (prepare_none_quiet)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersFinished
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Main
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -68,22 +70,22 @@ theorem prepare_none_finished_of_rel
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
+    (hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (hpull : (tcpTakes mem).pull s' now = ok (.Nothing, s''))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_max : w.val = U64.max)
-    (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es))) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Finished (l ++ es) := by
+    (hrec : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es))) :
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ es) := by
   obtain ⟨cs', hR', hRows', hNB', hDue'⟩ := hRel'.witness
   have hw_far : w = seq.FAR :=
     UScalar.eq_of_val_eq (hw_max.trans u64_max_eq_far)
   have hno_def := TcpLayerTopTimersWakeStep.wake_far_no_deferred mem hRows' hRel'.host_queue
     (hw_far ▸ hwake)
   obtain ⟨howed0, hslots⟩ := wake_far_facts mem now w hRel hprep hRows' hNB' hDue' hwake hw_max hno_def
-  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es) s'.clock.val := by
+  have hrec_clk : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ es) s'.clock.val := by
     rw [hRel'.clock_inv.clock_eq]; exact hrec
   obtain ⟨hack_all, hfin_closed, _⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hRel'.clock_inv hR' hRows' (Nat.le_refl _) hrec_clk
@@ -121,13 +123,13 @@ theorem prepare_none_finished_of_rel
   refine ⟨⟨cs', hR', hack_all, fun nm hnm => incLive_of_forall fun inc hinc => ?_⟩,
     hoved_empty, hpend_empty, hRel'.clock_inv.non_decreasing,
       hRel'.kept.allowed.2.2.2.2.1, hRel'.kept.allowed.2.2.2.2.2⟩
-  by_cases hact_owns : ActiveRowOwns mem laws s' (l ++ es) nm inc
+  by_cases hact_owns : ActiveRowOwns deviceMtu mem laws s' (l ++ es) nm inc
   · -- Active row owns `inc`: discharge all 11 conjuncts of `IncFinishedCalls`!
     obtain ⟨i, row, hslot, hlive, hnm_eq, hmatch⟩ := hact_owns
     subst hnm_eq
     have hlast : (cs' (slotRecordId i row)).getLast? = some inc :=
       getLast?_of_not_ended (hR'.1 (slotRecordId i row) hnm).2.1 hinc hmatch.not_ended
-    have hact : ActiveRowInc mem laws s' cs' (l ++ es) i row inc := ⟨hslot, hlive, hlast, hmatch⟩
+    have hact : ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) i row inc := ⟨hslot, hlive, hlast, hmatch⟩
     have hret_far := (hslots i row hslot).retransmit
     have hack_far := (hslots i row hslot).ack
     have htw_far := (hslots i row hslot).time_wait
@@ -371,13 +373,13 @@ finished continuations from the actual post-prepare relation. -/
 theorem prepare_none_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
-    (kept : TcpTopRel mem laws config key cookieKey after (l ++ es) h)
-    (timed : let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (kept : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) h)
+    (timed : let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       OnTime r l es (r.clock l now) (r.clock l now)) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ((∃ next, m.pull after now = ok (.Nothing, next)) →
         (∀ w : U64, m.LayerInst.wake after = ok w → r.clock l now < w.val →
@@ -386,7 +388,7 @@ theorem prepare_none_continuations
           r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) := by
   refine ⟨TcpLayerTopTimersQuiet.prepare_none_onTime now rel run kept timed, ?_⟩
   rintro ⟨next, pull⟩
-  exact ⟨fun _ _ _ => TcpLayerTopTimersQuiet.prepare_none_not_due (cookieKey := cookieKey) l es now,
+  exact ⟨fun _ _ _ => TcpLayerTopTimersQuiet.prepare_none_not_due (cookieKey := cookieKey) (deviceMtu := deviceMtu) l es now,
     fun w wake far recovers => prepare_none_finished_of_rel mem now w rel run kept pull wake far recovers⟩
 
 #print axioms prepare_none_continuations

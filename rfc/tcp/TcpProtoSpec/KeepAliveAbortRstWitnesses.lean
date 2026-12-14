@@ -142,7 +142,7 @@ private def kaWithUserTimeoutTr : List (Entry Unit) :=
   estPrefix ++ [.user 3 (.setKeepAlive true 10000), .user 4 (.setUserTimeout (some 60000)),
     .sent kaProbe1 sMore, .sent kaProbe2 sMore] ++ kaAbortTail 12002
 
-private theorem abort_only_timer_keepAlive (tr : List (Entry Unit)) (i t : Nat)
+private theorem abort_only_timer_keepAlive {lcfg : TcpProtoSpec.LocalConfig} (tr : List (Entry Unit)) (i t : Nat)
     (hi : tr[i]? = some (.wire (.closed t .abort)))
     (hno : ∀ j < i, ∀ e, tr[j]? = some e →
       (∃ x m, e = .sent x m) ∨ (∃ x m, e = .received x m) ∨
@@ -152,9 +152,9 @@ private theorem abort_only_timer_keepAlive (tr : List (Entry Unit)) (i t : Nat)
       (∃ t', e = .icmp t' softIcmp) ∨
       (∃ t' r, e = .report t' r))
     (h6 : ∀ j < i, ∀ x m, tr[j]? = some (.received x m) →
-      synSentNoRoomAbort agreed (proj (tr.take j)) x = false)
+      synSentNoRoomAbort net lcfg agreed (proj (tr.take j)) x = false)
     (h3 : ∀ j < i, ∀ t' e, tr[j]? = some (.icmp t' e) → e.hard = false)
-    (kcfg : Option EndpointConfig) (hab : AbortCloseOk net agreed tr kcfg) :
+    (kcfg : Option EndpointConfig) (hab : AbortCloseOk net lcfg agreed tr kcfg) :
     ∃ cfg, kcfg = some cfg ∧
       ∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.keepAliveExpired te) ∧
         let q := tr.take j
@@ -190,7 +190,7 @@ timeout in force, at least one RTO elapsed since the second probe, and an active
 `<SEQ=SND.NXT><CTL=RST>` in the same response, `AbortCloseOk` allows closing
 with `.abort`. -/
 theorem keep_alive_probe_limit_abort_pos :
-    AbortCloseOk net agreed kaTwoProbesTr (some ecfg) := by
+    AbortCloseOk net exWireConfig agreed kaTwoProbesTr (some ecfg) := by
   intro i t hi
   have hlen : i < 10 := by
     simpa [kaTwoProbesTr, estPrefix, kaAbortTail] using (List.getElem?_eq_some_iff.mp hi).1
@@ -220,7 +220,7 @@ theorem keep_alive_probe_limit_abort_pos :
 when `keepAliveAbortCfg = some ecfg`. -/
 theorem keep_alive_probe_limit_timer_managed_and_abort_ok :
     TimerManagedOk ecfg.rto agreed kaTwoProbesTr ∧
-    AbortCloseOk net agreed kaTwoProbesTr (some ecfg) := by
+    AbortCloseOk net exWireConfig agreed kaTwoProbesTr (some ecfg) := by
   refine ⟨⟨?_, ?_⟩, keep_alive_probe_limit_abort_pos⟩
   · intro i t hi
     have hlen : i < 10 := by
@@ -242,7 +242,7 @@ reported and later an independent `.keepAliveExpired` timer triggers the active
 theorem soft_icmp_then_keep_alive_abort_ok :
     IcmpOk ecfg agreed kaSoftIcmpThenAbortTr ∧
     TimerManagedOk ecfg.rto agreed kaSoftIcmpThenAbortTr ∧
-    AbortCloseOk net agreed kaSoftIcmpThenAbortTr (some ecfg) := by
+    AbortCloseOk net exWireConfig agreed kaSoftIcmpThenAbortTr (some ecfg) := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
   · intro i t c hi
     have hlen : i < 12 := by
@@ -317,7 +317,7 @@ theorem soft_icmp_then_keep_alive_abort_ok :
 profile is disabled, even the valid keep-alive probe-limit abort is rejected by
 `AbortCloseOk`. -/
 theorem keep_alive_probe_limit_canonical_neg :
-    ¬ AbortCloseOk net agreed kaTwoProbesTr := by
+    ¬ AbortCloseOk net exWireConfig agreed kaTwoProbesTr := by
   intro hab
   obtain ⟨_, hnone, -⟩ := abort_only_timer_keepAlive kaTwoProbesTr 8 12002 rfl
     (by
@@ -342,7 +342,7 @@ with the native profile enabled, sending an active `<RST>` and closing directly 
 soft ICMP report without `.keepAliveExpired` fails BOTH `IcmpOk` and `AbortCloseOk`. -/
 theorem spurious_reset_after_icmp_neg :
     ¬ IcmpOk ecfg agreed kaSpuriousAfterIcmpTr ∧
-    ¬ AbortCloseOk net agreed kaSpuriousAfterIcmpTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaSpuriousAfterIcmpTr (some ecfg) := by
   refine ⟨?_, ?_⟩
   · intro ⟨_, hicmp⟩
     have h8 := (hicmp 6 11500 softIcmp rfl (by decide)).2 (by decide) 8 (by decide)
@@ -379,7 +379,7 @@ theorem spurious_reset_after_icmp_neg :
 /-- **Negative (fabricated early timer deadline):** `.keepAliveExpired 11500` before
 `lastKeepAliveTime + RTO` (`11002 + 1000 = 12002`) is rejected by `AbortCloseOk`. -/
 theorem fabricated_early_timer_deadline_neg :
-    ¬ AbortCloseOk net agreed kaEarlyDeadlineTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaEarlyDeadlineTr (some ecfg) := by
   intro hab
   obtain ⟨cfg', hcfg', j, te, hres, hjt, _, _, _, _, hdl, _⟩ :=
     abort_only_timer_keepAlive kaEarlyDeadlineTr 8 11500 rfl
@@ -412,7 +412,7 @@ theorem fabricated_early_timer_deadline_neg :
 /-- **Negative (wrong `<RST>` sequence number in response):** a `.keepAliveExpired`
 followed by a `<RST>` whose `SEG.SEQ ≠ SND.NXT` is rejected by `AbortCloseOk`. -/
 theorem bad_rst_seq_keep_alive_neg :
-    ¬ AbortCloseOk net agreed kaBadSeqRstTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaBadSeqRstTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, _, _, _, k, x, m, hjk, hki, _, hkx, _, _, _, _, hseq⟩ :=
     abort_only_timer_keepAlive kaBadSeqRstTr 8 12002 rfl
@@ -444,7 +444,7 @@ theorem bad_rst_seq_keep_alive_neg :
 /-- **Negative (single unanswered probe, MUST-29):** even with the profile enabled,
 one unanswered probe (`keepAlivesUnanswered = 1 < 2`) is rejected by `AbortCloseOk`. -/
 theorem keep_alive_one_probe_neg :
-    ¬ AbortCloseOk net agreed kaOneProbeTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaOneProbeTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, _, hcnt, _⟩ :=
     abort_only_timer_keepAlive kaOneProbeTr 7 11002 rfl
@@ -472,7 +472,7 @@ theorem keep_alive_one_probe_neg :
 `keepAlivesUnanswered` back to `0`, `AbortCloseOk` rejects the abort even with
 the profile enabled. -/
 theorem keep_alive_answered_probe_neg :
-    ¬ AbortCloseOk net agreed kaAnsweredProbeTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaAnsweredProbeTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, _, hcnt, _⟩ :=
     abort_only_timer_keepAlive kaAnsweredProbeTr 9 12002 rfl
@@ -499,7 +499,7 @@ theorem keep_alive_answered_probe_neg :
 force (`userTimeoutNow = some 60000 ≠ none`), keep-alive probe-limit abort with
 active `<RST>` is suppressed and rejected by `AbortCloseOk`. -/
 theorem keep_alive_user_timeout_precedence_neg :
-    ¬ AbortCloseOk net agreed kaWithUserTimeoutTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaWithUserTimeoutTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, hut, _⟩ :=
     abort_only_timer_keepAlive kaWithUserTimeoutTr 9 12002 rfl

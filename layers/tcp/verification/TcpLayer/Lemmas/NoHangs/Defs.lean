@@ -63,9 +63,20 @@ noncomputable def bufLen (b : Bf) : Nat :=
 buffer: three times its largest flight `cap + 2`, and 87. -/
 def rowTicks (cap : Nat) : Nat := 3 * cap + 93
 
-/-- A row's share of `tcpTicks`: `rowTicks` of its send buffer's capacity. -/
+/-- The send MSS a row can lose to size refusals at one time. A size refusal
+that lowers a row's send MSS drops the prepared segment, and the row owes it
+again (`Tcp::too_large_chosen`, lib.rs); such refusals one octet at a time make
+a silent move for each octet the send MSS falls (`no_hangs.rs`,
+`size_refusals_one_octet_at_a_time`). A size refusal acts only on a prepared,
+connected row, and there the send MSS and the Timestamps option fit the device
+MSS (`RowMatchesInc.device_mss_sync`), at most 65495 octets for a device MTU
+in the relation's range (`deviceMss_le_of_range`). -/
+def sendMssBudget : Nat := 65495
+
+/-- A row's share of `tcpTicks`: `rowTicks` of its send buffer's capacity, and
+the send MSS it can lose (`sendMssBudget`). -/
 noncomputable def capTicks (r : conn.Conn Bf Rn) : Nat :=
-  rowTicks (bufLen mem r.send_buffer.storage)
+  rowTicks (bufLen mem r.send_buffer.storage) + sendMssBudget
 
 /-- The rows' share of `tcpTicks`. -/
 noncomputable def rowsTicks (s : Tcp M Bf Rn Rw Ow) : Nat :=

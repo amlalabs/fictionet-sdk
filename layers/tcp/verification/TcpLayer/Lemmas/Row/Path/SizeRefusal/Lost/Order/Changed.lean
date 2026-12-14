@@ -26,6 +26,8 @@ open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {cookieKey : Option TcpCookieKey}
@@ -37,8 +39,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- An active row against `l'` is one against `l` with the same host log. -/
 theorem ActiveRowInc.of_hostLog {i : Usize} {r : conn.Conn Bf Rn} {c : Inc Msg}
-    (same : toHostLog l = toHostLog l') (h : ActiveRowInc mem laws s cs l' i r c) :
-    ActiveRowInc mem laws s cs l i r c :=
+    (same : toHostLog l = toHostLog l') (h : ActiveRowInc deviceMtu mem laws s cs l' i r c) :
+    ActiveRowInc deviceMtu mem laws s cs l i r c :=
   ⟨h.1, h.2.1, h.2.2.1, RowMatchesInc.of_hostLog h.2.2.2 same⟩
 
 /-- `RowSlotWfWith` for a weaker `matched`. -/
@@ -51,12 +53,12 @@ theorem RowSlotWfWith.mono {m m' : Prop} (h : RowSlotWfWith laws config m row) (
 /-- The changed slot's `RowsInv` clauses against `l'`, from `RowsInv` against `l`
 with the same host log, for a slot whose record the row owns. -/
 theorem changedRows_of_log {init : List (Inc Msg)}
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (same : toHostLog l = toHostLog l')
     (slot : SlotSome mem s at_ row)
     (cs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (owns : ActiveRowOwns mem laws s l' (slotRecordId at_ row) inc) :
-    ChangedRows mem laws config key cookieKey s cs l' at_ row inc := by
+    (owns : ActiveRowOwns deviceMtu mem laws s l' (slotRecordId at_ row) inc) :
+    ChangedRows mem laws config key cookieKey deviceMtu s cs l' at_ row inc := by
   have ⟨_, _, _, _, _, matched'⟩ := owns
   have named : slotRecordId at_ row ∈ names (toHostLog l) := by
     rw [same]; exact matched'.in_names
@@ -75,10 +77,10 @@ theorem changedRows_of_log {init : List (Inc Msg)}
 /-- The changed slot's `NotBeforeInv` clauses against `l'`, from `NotBeforeInv`
 against `l` with the same host log. -/
 theorem changedNotBefore_of_log
-    (nb : NotBeforeInv mem laws s cs l)
+    (nb : NotBeforeInv deviceMtu mem laws s cs l)
     (same : toHostLog l = toHostLog l')
     (slot : SlotSome mem s at_ row) :
-    ChangedNotBefore mem laws s cs l' at_ row inc where
+    ChangedNotBefore deviceMtu mem laws s cs l' at_ row inc where
   rto_floor := fun active => nb.rto_floor at_ row inc (ActiveRowInc.of_hostLog same active)
   persist_floor := fun active => nb.persist_floor at_ row inc (ActiveRowInc.of_hostLog same active)
   persist_at_una := fun active => nb.persist_at_una at_ row inc (ActiveRowInc.of_hostLog same active)
@@ -93,11 +95,11 @@ theorem changedNotBefore_of_log
 /-- The changed slot's `DueInv` clauses against `l'`, from `DueInv` against `l`
 with the same host log, when every `deferred` call of `l` is one of `l'`. -/
 theorem changedDue_of_log
-    (due : DueInv mem laws s cs l)
+    (due : DueInv deviceMtu mem laws s cs l)
     (same : toHostLog l = toHostLog l')
     (deferred : ∀ time n, CallsEv.deferred time n ∈ l → CallsEv.deferred time n ∈ l')
     (slot : SlotSome mem s at_ row) :
-    ChangedDue mem laws s cs l' at_ row inc where
+    ChangedDue deviceMtu mem laws s cs l' at_ row inc where
   owed_conn_replies := fun active =>
     due.owed_conn_replies at_ row inc (ActiveRowInc.of_hostLog same active)
   active_open_syn_due := fun active =>

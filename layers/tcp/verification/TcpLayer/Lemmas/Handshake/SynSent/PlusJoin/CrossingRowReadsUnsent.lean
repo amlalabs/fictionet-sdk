@@ -79,9 +79,11 @@ open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -92,9 +94,9 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {v : U64}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hst : row.state = .SynSent) (hmax0 : row.send.max = row.send.iss)
     (hnoSyns : ourSyns inc.proto = [])
     (hclock : row.now.val ≤ clock.val)
@@ -112,17 +114,17 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       row.agreed.receive_shift = ok (.None, after))
     (hprobesOn : row.idle = conn.Idle.On → after.probes_unanswered = 0#u8)
     (hhold : after.ecn.timer_hold = false)
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hfreshSeat : row.reopen.from_tw = false →
       FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ s'.clock.val) :
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s'
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+  have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro hc; cases hc), (by rw [hcs]; simp), hm⟩
   have o_rwf := (hRows.slot_wf at_ row hslot).recv_ring
   have o_swf := (hRows.slot_wf at_ row hslot).send_ring
@@ -190,7 +192,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     show after.settings.user_timeout_ms = _; rw [n_settings]
   have hid : slotRecordId at_ after = slotRecordId at_ row := by
     unfold slotRecordId; rw [hA_gen]
-  have hmatchA : RowMatchesInc (bufLaw laws) (runsLaw laws)
+  have hmatchA : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ after) after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -456,7 +458,7 @@ theorem crossing_row_reads_unsent {B E : Type}
     {seg : arrive.Seg} {bytes : Slice U8} {clock v : U64} {shift : U8}
     (state : row.state = .SynSent) (maxIss : row.send.max = row.send.iss)
     (unaIss : row.send.una = row.send.iss)
-    (old : TcpLayerTopRowReads.RowReads row inc)
+    (old : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (seated : row.isn = .Seated)
     (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
     (noSyns : ourSyns inc.proto = [])
@@ -473,7 +475,7 @@ theorem crossing_row_reads_unsent {B E : Type}
     (positive : v ≠ 0#u64) (shiftBound : shift.val ≤ 14)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
       seg bytes shift = ok (.None, after)) :
-    TcpLayerTopRowReads.RowReads after
+    TcpLayerTopRowReads.RowReads deviceMtu after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more) := by
   have fresh := old.syn_sent state
   have four : HasFourTuple row.state := by rw [state]; trivial

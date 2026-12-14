@@ -50,6 +50,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
@@ -130,8 +132,8 @@ theorem go_slice_rto_range {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -199,7 +201,7 @@ theorem advancing_ack_rto_sync_without_sample {B E : Type}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
     {valid : (RttProofs.config c.rtt_config).Valid}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (beforeEstablished : established inc.agreed inc.proto = true)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
@@ -209,7 +211,7 @@ theorem advancing_ack_rto_sync_without_sample {B E : Type}
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
     let logged := procInc inc (.received x m :: es)
-    Fld.holds lwB lwE l' nm' row logged .rto_sync ∧
+    Fld.holds deviceMtu lwB lwE l' nm' row logged .rto_sync ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto logged.agreed (entries logged.log)).estimate := by
   have native := observation tv tsval
@@ -230,8 +232,8 @@ theorem go_slice_advancing_karn_received {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -254,7 +256,7 @@ theorem go_slice_advancing_karn_received {B E : Type}
     {x : Rx} {m : RecvMore} {l' : List (CallsEv Msg)} {es : List (Entry Msg)}
     (inactive : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = false)
     (reaction : ∀ e ∈ es, ReactEntry e) :
-    Fld.karn_sync.holds lwB lwE l' nm c' (procInc inc (.received x m :: es)) := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm c' (procInc inc (.received x m :: es)) := by
   obtain ⟨frame, _, _, _, _, marker, stamps, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
@@ -292,8 +294,8 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -370,8 +372,8 @@ theorem advancing_ack_send_fields {B E : Type}
     {inc : Inc Msg} {rs : ReceiveState} {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
@@ -384,8 +386,8 @@ theorem advancing_ack_send_fields {B E : Type}
       (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
       (at'.val < c.send.una.val → c.send_buffer.len.val = 0)) :
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.holds lwB lwE l' nm' row inc' .written_eq ∧
-      Fld.holds lwB lwE l' nm' row inc' .send_buf_bytes := by
+    Fld.holds deviceMtu lwB lwE l' nm' row inc' .written_eq ∧
+      Fld.holds deviceMtu lwB lwE l' nm' row inc' .send_buf_bytes := by
   obtain ⟨inFlight, _, iss, una, maxSeq, fin, length, bytes, _⟩ :=
     advancing_ack_send_readback lwB lwE env established run lifted advancing frame
   have length' : row.send_buffer.len.val =
@@ -431,10 +433,10 @@ theorem advancing_ack_sent_before {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)
     -- SND.UNA after the arrival (`snd_sync` of the processed row)
     (observed : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
@@ -447,7 +449,7 @@ theorem advancing_ack_sent_before {B E : Type}
       (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     -- at SND.UNA = ISS no text is queued (`syn_unacked_no_text`)
     (synText : c.send.una.val = c.send.iss.val → c.send_buffer.len.val = 0) :
-    Fld.holds lwB lwE l' nm' row (procInc inc [Entry.received x m]) .sent_before := by
+    Fld.holds deviceMtu lwB lwE l' nm' row (procInc inc [Entry.received x m]) .sent_before := by
   have four : HasFourTuple c.state := established.hasFourTuple
   obtain ⟨inFlight, _, iss, una, maxSeq, _, length, _⟩ :=
     advancing_ack_send_readback lwB lwE env established run lifted advancing frame

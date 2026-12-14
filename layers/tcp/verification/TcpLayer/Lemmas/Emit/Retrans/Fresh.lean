@@ -46,9 +46,11 @@ open TcpLayerTopEmitSendCtx
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitRetransFresh
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The position a segment starts at is occupied when the segment has length. -/
 theorem occupies_own_start {sg : TcpProtoSpec.Segment} {s : Nat}
@@ -80,7 +82,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The segment's length is the plan's sequence extent. -/
 theorem segLen_end
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     seg.segLen + s'.built.plan.seq.val = end1.val := by
   have e := C.hcur.end_val
   rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
@@ -93,7 +95,7 @@ theorem segLen_end
 /-- **The segment that puts data outstanding from nothing outstanding** starts at SND.UNA, has
 sequence space, and is a stream send. -/
 theorem stream_occupies
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     s'.built.plan.seq.val = row.send.una.val ∧ 0 < seg.segLen ∧
       streamSend inc.agreed inc.proto seg = true ∧

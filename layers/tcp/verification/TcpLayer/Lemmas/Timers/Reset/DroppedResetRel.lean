@@ -31,11 +31,13 @@ open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersReset
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Dropped
 
@@ -46,27 +48,27 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 owed reply is dropped and logged as `droppedReply` at the clock. -/
 theorem dropped_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hp : s.prepared = Prepared.Reset)
     (hpos : 0 < s.owed_len.val)
     (hceil : seq.FAR.val - 1 ≤ (effNow s now).val) :
     ∃ s'', (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopRel mem laws config key cookieKey s'' (l ++ [.droppedReply (effNow s now).val]) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      TcpTopRel mem laws config key cookieKey deviceMtu s'' (l ++ [.droppedReply (effNow s now).val]) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         [.droppedReply (effNow s now).val] ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l
         [.droppedReply (effNow s now).val]
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
       s''.rows = s.rows ∧ s''.generation = s.generation ∧ s''.clock = effNow s now ∧
       toHostLog (l ++ [.droppedReply (effNow s now).val]) = toHostLog l ∧
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable
           (l ++ [.droppedReply (effNow s now).val])
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest
             (l ++ [.droppedReply (effNow s now).val])) →
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)) := by
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)) := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   let s1 := stepped s now
@@ -119,18 +121,18 @@ theorem dropped_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   have hsame : toHostLog (l ++ [ev]) = toHostLog l := by simp [toHostLog_append, toHostLog, ev]
-  have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading
+  have hKept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (l ++ [ev]) h :=
     kept_append_same_host_silent hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
       ⟨{ ost with replies := rest }, by
         unfold owedState at host_eq ⊢; rw [owedFrom_append, host_eq]; simp [owedFrom, hstep]⟩
       ⟨prs, by unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl⟩
       hnd
-  have hback : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) := by
-    have hle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
+  have hback : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) := by
+    have hle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
         (effNow s now).val := by rw [← hci.clock_eq]; exact hclk_le
     cases entry with
     | reply arr seg bs =>

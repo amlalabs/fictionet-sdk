@@ -79,15 +79,17 @@ open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoProcFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## `kept_fin_backed` -/
 
 section Kept
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGo (goStep_slice_recv)
 open TcpLayerSackInv (boardOf RunsInv)
@@ -108,10 +110,10 @@ theorem adv_kept_fin_backed {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -139,10 +141,10 @@ theorem adv_kept_fin_backed {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
-    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.kept_fin_backed.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
       hrst hsyn hack hgo hrun hest.takesText hest.kept
@@ -170,10 +172,10 @@ theorem adv_early_fin_below_edge {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -201,10 +203,10 @@ theorem adv_early_fin_below_edge {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
-    Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.early_fin_below_edge.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
       hrst hsyn hack hgo hrun hest.takesText hest.kept
@@ -243,7 +245,7 @@ end Kept
 
 section Owed
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerSackInv (RunsInv)
 
@@ -263,8 +265,8 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -289,7 +291,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hact : x.d.action = .process) (hxv : x.d.verdict = rxVerd c x.seg)
     (hxn : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.owed_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.owed_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hm.phase_eq]; unfold rowPhase; rcases hest.1 with he | he <;> rw [he]

@@ -51,6 +51,8 @@ open TcpLayerTopDataProcText (ArriveTextOpenPost)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoMatch
 
 section Keep
@@ -95,6 +97,9 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- No negative-advice reply is raised or cleared by the ACK. -/
   negative_advice_owed : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   repair : c'.congestion.repair = c.congestion.repair
+  /-- The SMSS is kept: neither the ACK stage nor the receive tail writes it
+  (`accept_ack_sync_mss_kept`). -/
+  mss : c'.congestion.mss = c.congestion.mss
   /-- The probe mark is kept (`accept_ack` and the receive tail do not touch it). -/
   probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
   /-- The recorded persist probe is kept (`arrive_ack_with_go_probe_at`; the receive tail does
@@ -142,7 +147,7 @@ theorem synRecv_go_established {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hsynx : x.seg.header.flags.syn = false)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd' : Fld.snd_sync.holds lwB lwE l nm c' (procInc inc (Entry.received x m :: es))) :
+    (hsnd' : Fld.snd_sync.holds deviceMtu lwB lwE l nm c' (procInc inc (Entry.received x m :: es))) :
     established inc.agreed (inc.proto ++ [.received x]) = true := by
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial
   have hiu : c.send.iss.val = c.send.una.val := (congrArg UScalar.val hui).symm
@@ -170,7 +175,7 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (h : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
+    Fld.no_pending_obl.holds deviceMtu lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds]
   rw [procInc_entries]
   exact (by exact_flag h)
@@ -179,51 +184,53 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
 
 /-- The fields of `RowMatchesInc` of the processed SYN-RECEIVED row that
 `synRecv_go_log_fields` proves. -/
-structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+structure SynRecvGoLogFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  in_names : Fld.in_names.holds lwB lwE l nm row inc
-  pair_eq : Fld.pair_eq.holds lwB lwE l nm row inc
-  receive_mss_ok : Fld.receive_mss_ok.holds lwB lwE l nm row inc
-  sent_le_now : Fld.sent_le_now.holds lwB lwE l nm row inc
-  fin_sent_iff : Fld.fin_sent_iff.holds lwB lwE l nm row inc
-  no_abort_call : Fld.no_abort_call.holds lwB lwE l nm row inc
-  fin_called_iff : Fld.fin_called_iff.holds lwB lwE l nm row inc
-  settings_sync : Fld.settings_sync.holds lwB lwE l nm row inc
-  path_room : Fld.path_room.holds lwB lwE l nm row inc
-  our_syns_ws : Fld.our_syns_ws.holds lwB lwE l nm row inc
-  syn_unacked_syn_acks : Fld.syn_unacked_syn_acks.holds lwB lwE l nm row inc
-  not_ended : Fld.not_ended.holds lwB lwE l nm row inc
-  not_awaiting_rst : Fld.not_awaiting_rst.holds lwB lwE l nm row inc
-  not_pending_abort : Fld.not_pending_abort.holds lwB lwE l nm row inc
-  no_owed_rst : Fld.no_owed_rst.holds lwB lwE l nm row inc
-  listening_eq : Fld.listening_eq.holds lwB lwE l nm row inc
-  phase_eq : Fld.phase_eq.holds lwB lwE l nm row inc
-  live_sync : Fld.live_sync.holds lwB lwE l nm row inc
-  state_sync : Fld.state_sync.holds lwB lwE l nm row inc
-  agreed_scaling_sync : Fld.agreed_scaling_sync.holds lwB lwE l nm row inc
-  agreed_sack_sync : Fld.agreed_sack_sync.holds lwB lwE l nm row inc
-  repair_sack_sync : Fld.repair_sack_sync.holds lwB lwE l nm row inc
-  agreed_sync : Fld.agreed_sync.holds lwB lwE l nm row inc
-  rx_ack_window_sync : Fld.rx_ack_window_sync.holds lwB lwE l nm row inc
-  fin_in_closing : Fld.fin_in_closing.holds lwB lwE l nm row inc
-  listen_sync : Fld.listen_sync.holds lwB lwE l nm row inc
-  syn_sent_syns : Fld.syn_sent_syns.holds lwB lwE l nm row inc
-  syn_recv_passive : Fld.syn_recv_passive.holds lwB lwE l nm row inc
-  syn_recv_reopened : Fld.syn_recv_reopened.holds lwB lwE l nm row inc
-  syn_recv_not_resumed : Fld.syn_recv_not_resumed.holds lwB lwE l nm row inc
-  syn_recv_listen_carried : Fld.syn_recv_listen_carried.holds lwB lwE l nm row inc
-  unsent_syn_no_syns : Fld.unsent_syn_no_syns.holds lwB lwE l nm row inc
-  syn_unacked_no_text : Fld.syn_unacked_no_text.holds lwB lwE l nm row inc
-  syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds lwB lwE l nm row inc
-  syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds lwB lwE l nm row inc
-  ecn_setup_syn_ack : Fld.ecn_setup_syn_ack.holds lwB lwE l nm row inc
-  syn_probe_unanswered : Fld.syn_probe_unanswered.holds lwB lwE l nm row inc
-  tw_una_max : Fld.tw_una_max.holds lwB lwE l nm row inc
-  tw_retransmit_clear : Fld.tw_retransmit_clear.holds lwB lwE l nm row inc
-  crossing_offers : Fld.crossing_offers.holds lwB lwE l nm row inc
-  syn_ack_ts_stamps : Fld.syn_ack_ts_stamps.holds lwB lwE l nm row inc
-  syn_sent_edge : Fld.syn_sent_edge.holds lwB lwE l nm row inc
-  syn_ack_ts_offer : Fld.syn_ack_ts_offer.holds lwB lwE l nm row inc
+  in_names : Fld.in_names.holds deviceMtu lwB lwE l nm row inc
+  pair_eq : Fld.pair_eq.holds deviceMtu lwB lwE l nm row inc
+  receive_mss_ok : Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row inc
+  device_mss_sync : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row inc
+  v6_device : Fld.v6_device.holds deviceMtu lwB lwE l nm row inc
+  sent_le_now : Fld.sent_le_now.holds deviceMtu lwB lwE l nm row inc
+  fin_sent_iff : Fld.fin_sent_iff.holds deviceMtu lwB lwE l nm row inc
+  no_abort_call : Fld.no_abort_call.holds deviceMtu lwB lwE l nm row inc
+  fin_called_iff : Fld.fin_called_iff.holds deviceMtu lwB lwE l nm row inc
+  settings_sync : Fld.settings_sync.holds deviceMtu lwB lwE l nm row inc
+  path_room : Fld.path_room.holds deviceMtu lwB lwE l nm row inc
+  our_syns_ws : Fld.our_syns_ws.holds deviceMtu lwB lwE l nm row inc
+  syn_unacked_syn_acks : Fld.syn_unacked_syn_acks.holds deviceMtu lwB lwE l nm row inc
+  not_ended : Fld.not_ended.holds deviceMtu lwB lwE l nm row inc
+  not_awaiting_rst : Fld.not_awaiting_rst.holds deviceMtu lwB lwE l nm row inc
+  not_pending_abort : Fld.not_pending_abort.holds deviceMtu lwB lwE l nm row inc
+  no_owed_rst : Fld.no_owed_rst.holds deviceMtu lwB lwE l nm row inc
+  listening_eq : Fld.listening_eq.holds deviceMtu lwB lwE l nm row inc
+  phase_eq : Fld.phase_eq.holds deviceMtu lwB lwE l nm row inc
+  live_sync : Fld.live_sync.holds deviceMtu lwB lwE l nm row inc
+  state_sync : Fld.state_sync.holds deviceMtu lwB lwE l nm row inc
+  agreed_scaling_sync : Fld.agreed_scaling_sync.holds deviceMtu lwB lwE l nm row inc
+  agreed_sack_sync : Fld.agreed_sack_sync.holds deviceMtu lwB lwE l nm row inc
+  repair_sack_sync : Fld.repair_sack_sync.holds deviceMtu lwB lwE l nm row inc
+  agreed_sync : Fld.agreed_sync.holds deviceMtu lwB lwE l nm row inc
+  rx_ack_window_sync : Fld.rx_ack_window_sync.holds deviceMtu lwB lwE l nm row inc
+  fin_in_closing : Fld.fin_in_closing.holds deviceMtu lwB lwE l nm row inc
+  listen_sync : Fld.listen_sync.holds deviceMtu lwB lwE l nm row inc
+  syn_sent_syns : Fld.syn_sent_syns.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_passive : Fld.syn_recv_passive.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_reopened : Fld.syn_recv_reopened.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_not_resumed : Fld.syn_recv_not_resumed.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_listen_carried : Fld.syn_recv_listen_carried.holds deviceMtu lwB lwE l nm row inc
+  unsent_syn_no_syns : Fld.unsent_syn_no_syns.holds deviceMtu lwB lwE l nm row inc
+  syn_unacked_no_text : Fld.syn_unacked_no_text.holds deviceMtu lwB lwE l nm row inc
+  syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds deviceMtu lwB lwE l nm row inc
+  syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE l nm row inc
+  ecn_setup_syn_ack : Fld.ecn_setup_syn_ack.holds deviceMtu lwB lwE l nm row inc
+  syn_probe_unanswered : Fld.syn_probe_unanswered.holds deviceMtu lwB lwE l nm row inc
+  tw_una_max : Fld.tw_una_max.holds deviceMtu lwB lwE l nm row inc
+  tw_retransmit_clear : Fld.tw_retransmit_clear.holds deviceMtu lwB lwE l nm row inc
+  crossing_offers : Fld.crossing_offers.holds deviceMtu lwB lwE l nm row inc
+  syn_ack_ts_stamps : Fld.syn_ack_ts_stamps.holds deviceMtu lwB lwE l nm row inc
+  syn_sent_edge : Fld.syn_sent_edge.holds deviceMtu lwB lwE l nm row inc
+  syn_ack_ts_offer : Fld.syn_ack_ts_offer.holds deviceMtu lwB lwE l nm row inc
 
 /-- **`settings_reads` of the processed SYN-RECEIVED row**: the row keeps its
 settings (`SynRecvGoKeep.settings`) and the arrival and its reactions make no
@@ -232,9 +239,9 @@ theorem synRecv_go_settings_reads {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {b : Bool} (k : SynRecvGoKeep c c' sg b) (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
+    {b : Bool} (k : SynRecvGoKeep c c' sg b) (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.settings_reads.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hset : ∀ e ∈ es, e.setting = false := by
     intro e he
     rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
@@ -338,7 +345,7 @@ theorem synRecv_go_retrans_sync {bR : core.convert.AsRef B (Slice U8)} {bM : cor
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg} {sg : arrive.Seg}
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1) :
-    Fld.retrans_sync.holds lwB lwE l nm c' inc' :=
+    Fld.retrans_sync.holds deviceMtu lwB lwE l nm c' inc' :=
   TcpLayerTopHandshakeSynSentEstFields.synAck_retrans_sync (synRecv_go_una_max k hui hsynmax).1
 
 /-- **`retrans_timer_ge_lastSend` of the processed SYN-RECEIVED row**: nothing is
@@ -350,7 +357,7 @@ theorem synRecv_go_retrans_timer_ge_lastSend
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg} {sg : arrive.Seg}
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm c' inc' :=
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l nm c' inc' :=
   TcpLayerTopHandshakeSynSentEstFields.synAck_retrans_timer_ge_lastSend
     (synRecv_go_una_max k hui hsynmax).1
 
@@ -363,8 +370,8 @@ theorem synRecv_go_last_send_rto {bR : core.convert.AsRef B (Slice U8)} {bM : co
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg} {sg : arrive.Seg}
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
-    (hsnd' : Fld.snd_sync.holds lwB lwE l nm c' inc') :
-    Fld.last_send_rto.holds lwB lwE l nm c' inc' := by
+    (hsnd' : Fld.snd_sync.holds deviceMtu lwB lwE l nm c' inc') :
+    Fld.last_send_rto.holds deviceMtu lwB lwE l nm c' inc' := by
   obtain ⟨heq, hu1, -⟩ := synRecv_go_una_max k hui hsynmax
   have hki := congrArg UScalar.val k.iss
   dsimp only [Fld.holds]
@@ -390,7 +397,7 @@ theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.c
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     (hkarn0 : c.karn.active = true → c.karn.seq.val ≤ c.send.max.val)
     (hkarn : c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) :
-    Fld.karn_sync.holds lwB lwE l' nm' c' inc' := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
   obtain ⟨heq, hu1, hmax1⟩ := synRecv_go_una_max k hui hsynmax
   have hoff : c'.karn.active = false := by
     cases h : c'.karn.active
@@ -425,14 +432,14 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hes : ∀ e ∈ es, ReactEntry e)
     (hlen : c'.send_buffer.len.val = c.send_buffer.len.val)
-    (hsnd' : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
-    Fld.sent_before.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    (hsnd' : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
+    Fld.sent_before.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   obtain ⟨heq, hu1, hmax1⟩ := synRecv_go_una_max k hui hsynmax
   have hki := congrArg UScalar.val k.iss
   have hkm := congrArg UScalar.val k.max
@@ -495,13 +502,13 @@ variable {Bf Rn : Type}
 still named: the owed replies, the RTO (`TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync`
 proves it for a reaction whose first entry is the run's own RTT sample), and the
 congestion and ECN fields. -/
-structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+structure SynRecvGoOpenFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
-  rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
-  cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
-  cubic_sync : Fld.cubic_sync.holds lwB lwE l nm row inc
-  ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
+  owed_sync : Fld.owed_sync.holds deviceMtu lwB lwE l nm row inc
+  rto_sync : Fld.rto_sync.holds deviceMtu lwB lwE l nm row inc
+  cong_sync : Fld.cong_sync.holds deviceMtu lwB lwE l nm row inc
+  cubic_sync : Fld.cubic_sync.holds deviceMtu lwB lwE l nm row inc
+  ecn_sync : Fld.ecn_sync.holds deviceMtu lwB lwE l nm row inc
   /-- the RTO estimate of the processed row (`ProcOut.rto_est`) -/
   rto_est : TcpLayerTopRowRecovery.RtoEst row inc
 

@@ -22,6 +22,8 @@ open TcpLayerTopHandshakeIcmpSpecs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 theorem size_row_records {Bf Rn : Type}
@@ -29,7 +31,7 @@ theorem size_row_records {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row w : conn.Conn Bf Rn} {inc : Inc Msg}
     {t cap : Nat} {current : Option CongestionVars}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
-    (old : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (old : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc)
     (rowShape : w = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -38,7 +40,7 @@ theorem size_row_records {Bf Rn : Type}
         cwnd := congestionWindow, mss := congestionMss },
       flight := row.flight })
     (mssEq : row.agreed.send_mss = row.congestion.mss → sendMss = congestionMss)
-    (pathAfter : TcpLayerTopRowPath.RowPathCong w (sizeNext inc t cap none))
+    (pathAfter : TcpLayerTopRowPath.RowPathCong deviceMtu w (sizeNext inc t cap none))
     (cutWindow : row.state = .SynReceived ∨ row.send.una = row.send.iss →
       PathMtuWindow row congestionMss congestionWindow)
     (cutMssLe : congestionMss.val ≤ row.congestion.mss.val)
@@ -50,7 +52,7 @@ theorem size_row_records {Bf Rn : Type}
       row.congestion.cwnd.val ≤ row.congestion.mss.val → congestionWindow.val ≤ congestionMss.val)
     (hpre : row.send.max = row.send.iss → row.send.una = row.send.iss)
     (synced : current.isSome = true → row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE w (sizeNext inc t cap current) := by
+    TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE w (sizeNext inc t cap current) := by
   let refused := TcpLayerTopRecoverable.extendLast inc (.entry (.sizeRefusal t cap))
   have refusedLog : entries refused.log = entries inc.log ++ [.sizeRefusal t cap] := by
     change entries (inc.carried ++ (inc.own ++ [.entry (.sizeRefusal t cap)])) = _
@@ -58,9 +60,9 @@ theorem size_row_records {Bf Rn : Type}
     rfl
   have refusedRebuilt : refused.own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
     simp [refused, TcpLayerTopRecoverable.extendLast, List.any_append, Ev.isRebuilt]
-  have before : TcpLayerTopRowsInvPlus.RowRecords lwE row refused :=
+  have before : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row refused :=
     rowRecords_of_size_input t cap old rfl refusedLog refusedRebuilt.symm
-  have cut : TcpLayerTopRowsInvPlus.RowRecords lwE w (sizeNext inc t cap none) :=
+  have cut : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE w (sizeNext inc t cap none) :=
     rowRecords_of_size_cut (t := t) (n := cap) before rowShape mssEq rfl
       (by rw [sizeNext_entries, refusedLog]; simp [sizeSuffix, sizeTagEntries, sizeCongestionTail])
       pathAfter cutWindow cutMssLe cutCwndLe cutPos cutFloor
@@ -79,7 +81,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem size_orphan_step {l : List (CallsEv Msg)} {nm : Nat} {row w : conn.Conn Bf Rn}
     {inc : Inc Msg} {t cap : Nat} {current : Option CongestionVars}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (timer : w.timers.time_wait = row.timers.time_wait) (marker : w.tw_at_far = row.tw_at_far)
     (orphaned : w.orphaned = row.orphaned) (state : w.state = row.state) :
     OrphanDeadlineStep row w inc (sizeNext inc t cap current) := by

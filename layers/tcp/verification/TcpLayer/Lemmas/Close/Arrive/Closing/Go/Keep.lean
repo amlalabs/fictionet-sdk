@@ -86,6 +86,8 @@ open TcpLayerTopDataGeneralOpenBranch
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoStep
 
 open TcpLayerArrive (ok_inj)
@@ -331,12 +333,12 @@ whose processing is right (`ActionOk` for `.process`) has the zero-window
 allowance (RFC 9293 §3.10.7.4, first check: "If the RCV.WND is zero, no
 segments will be acceptable, but special allowance should be made to accept
 valid ACKs, URGs, and RSTs"). -/
-theorem zeroWindow_of_actionOk (rb : Usize) (key : Std.Array U8 32#usize)
+theorem zeroWindow_of_actionOk {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     {c : conn.Conn B E} {a : Agreed} {p : List Event}
     (hph : phase a p = .synchronized ∨ phase a p = .synReceived) (htw : timeWait a p = false)
     (t : Nat) (bts : Bytes) (arv : Arrival)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process ceHon q samp))
     (hv : rxVerd c arv.segment = .outsideWindow)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) :

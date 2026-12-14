@@ -72,11 +72,13 @@ open TcpLayerTopInv
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersBurstSent (SentCursor PlanNew PlanKind InitialWindowExhausted)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamCwndBnd
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The offset of octet `i` of a segment from `s` past SND.UNA = `u`. -/
 theorem off_toNat {u s i : Nat} (hle : u ≤ s) (hlt : s + i - u < 2 ^ 32) :
@@ -158,14 +160,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Apply the native initial-window gate to a prepared emit of fresh text. -/
 theorem row_initial_count {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (cursor : SentCursor row built.plan row' end1)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc)
     (noRst : x.seg.header.flags.rst = false)
     (wire : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
@@ -336,7 +338,7 @@ window's segment count). The octets outstanding within the send queue are held b
 (`held`, from `RowMatchesInc.sent_before`). -/
 theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tol : Nat}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -344,7 +346,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     (hspan : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (hcur : SentCursor row built.plan row' end1)
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hvu : ValidTraceUntimed cfgOf secret net tol inc.agreed inc.proto)
     (hdw : DataWindowOk inc.agreed inc.proto x.seg)
     (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)

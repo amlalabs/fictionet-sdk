@@ -51,11 +51,13 @@ open TcpLayerTopDataGeneralGoReads (reactTag)
 open TcpLayerCookieShape TcpLayerCookieHost
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieHost2
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -83,10 +85,10 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {a : Agreed} {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {optUrg : Option Nat} {cv : CongestionVars} {rest : List (CallsEv Msg)}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (keyed : tcpCookieTags cookieKey = some tag)
     -- The row in LISTEN that takes the <ACK>, and the pair the lookup named.
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
@@ -100,17 +102,17 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (fits : y.seg.header.dstPort = p.localSocket.port ∧ y.seg.header.srcPort = p.remoteSocket.port)
     (before : ∀ e ∈ entries inc.log, e.time ≤ y.t)
     -- The <ACK> confirms a cookie, at the call's clock; the rebuilt segments are the ones it determines.
-    (hxt : y.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : y.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 a
+    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
       [.received r, .sent sx, .received y])
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr row.bound = some address →
       net.localAddress = address)
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
-    (opens : ListenOk false r.arrival .opens)
+    (opens : ListenOpens r.arrival)
     -- The rebuilt <SYN> arrives as the <ACK> did, with its RecvMore.
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
@@ -124,7 +126,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (ackThrottle : y.d.hostThrottled = false ∧ y.d.throttled = false)
     -- The <ACK>'s reactions: the urgent report, if any, and the first congestion record.
     (urgent : UrgentOk a (entries inc.log ++ [.received r rm, .sent sx sm]) y optUrg)
-    (record : CongestionRecordOk (tcpLocalConfigOf config.receive_bytes key) net a
+    (record : CongestionRecordOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net a
       (entries inc.log ++ [.received r rm, .sent sx sm] ++ Entry.received y ym ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report y.t (.urgent n))) cv)
     (hrest_host : toHostLog rest =
@@ -134,7 +136,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment p.remoteSocket.address p.localSocket.address (y.input ym)))
     -- The host the take leaves (part (c)) and its slot `at_`.
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s2
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     (hq' : HostQueueInv mem laws s2 (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     (hs2_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
@@ -144,16 +146,16 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hr'_gen : row'.generation = row.generation)
     (hr'_ft : HasFourTuple row'.state) :
-    let R := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let R := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := R.clock l now
     let nm := slotRecordId at_ row
     let evs := openEvs nm p r rm sx sm y ym ++ rest
     let cs' := seatedLogs cs (toHostLog l) nm (init ++ [openInc inc p a r rm sx sm y ym (cookieEs y.t optUrg cv)])
     Kept R tcpReading (l ++ evs) (h ++ [.below b]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
       (tcpCookieTags cookieKey) ∧
     R.At t evs ∧
-    (RowsInv mem laws config key cookieKey s2 cs' (l ++ evs) → OnTime R l evs t t) := by
+    (RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ evs) → OnTime R l evs t t) := by
   intro R t nm evs cs'
   set inc' := openInc inc p a r rm sx sm y ym (cookieEs y.t optUrg cv) with hinc'
   have hxt' : y.t = t := hxt
@@ -162,7 +164,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
   have hostTimes : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ y.t := fun e he te hte =>
     (hRel.clock_inv.host_time_le e he te hte).trans (hxt' ▸ hclk_le_t)
   -- `HostReads`
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) := by
     have := hostReads_cookie_seat hreads hrows keyed hostTimes hslot hlis hcs hclean htakes hnet_of
       hp awaiting pairNet fits before confirms synSeg synAckSeg synAt synAckAt valid localBound
@@ -177,8 +179,8 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       (fun e he => (TcpLayerCookieInv.time_open synAt synAckAt hrest e he).trans (by rw [hxt']))
       (by simp [evs, openEvs])
   -- `Kept`
-  have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) hrest
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) hrest
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ evs) (tcpCookieTags cookieKey) := by
     refine unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 ?_
     intro event member time error equal
@@ -188,7 +190,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     · cases equal
     · cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
-  have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ evs) (tcpCookieTags cookieKey) := by
     refine pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_
     intro event member
@@ -248,7 +250,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨hkept', hR', hAt, ?_⟩
   -- `OnTime`
   intro hrows' hrec_t
-  have hrm_old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
+  have hrm_old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
     obtain ⟨-, inc0, hlast0, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     rw [hcs, List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_singleton,
       Option.some.injEq] at hlast0
@@ -348,7 +350,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       subst hlast1
       rw [hrid] at hrm1
       exact hna ⟨at_, row', hslot2_at, (by intro hc0; rw [hc0] at hr'_ft; exact hr'_ft), hrid, hrm1⟩
-    · have hna_old : ¬ ActiveRowOwns mem laws s l n c := by
+    · have hna_old : ¬ ActiveRowOwns deviceMtu mem laws s l n c := by
         rintro ⟨j, rj, hsj, hne_cl, hid, hrmj⟩
         rcases hslot_to_s2 j rj hsj with ⟨hja, hrjeq⟩ | ⟨hja, hs2j⟩
         · have hn_eq : n = nm := by rw [← hid, hja, hrjeq]
@@ -398,7 +400,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       have hnm_l : slotRecordId j rj ∈ names (toHostLog l) := (hnames' _).mp hrmj.in_names
       rw [hcs'_other _ hnm_ne hnm_l] at hlastj
       have hwf_old := hrows.slot_wf j rj hs_old
-      have hrm_old_j : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j rj) rj incj := by
+      have hrm_old_j : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId j rj) rj incj := by
         cases hstj : rj.state with
         | Closed => exact absurd hstj hne_cl
         | Listen =>

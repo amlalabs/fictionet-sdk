@@ -26,13 +26,15 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopHandshakeHostLog
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeStatusSet
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 theorem ackDeferredBelow_append_left {M : Type} {l es : List (CallsEv M)} {nm : Nat} {rx : Rx}
@@ -56,10 +58,10 @@ theorem finishedAckOkCalls_append_left {M : Type} {l es : List (CallsEv M)} {nm 
 
 theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
-    (ht : ev.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
-      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
-  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
+    (ht : ev.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
+      (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)
   have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with

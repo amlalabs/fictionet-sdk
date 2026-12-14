@@ -35,6 +35,8 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveLastAckLog TcpLayerTopCloseArriveLastAckBurst
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
@@ -93,7 +95,7 @@ theorem take_general_lastAck_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, closed))
-    (hclose : LastAckCloseRel laws config i row closed row.now) :
+    (hclose : LastAckCloseRel laws config deviceMtu i row closed row.now) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now

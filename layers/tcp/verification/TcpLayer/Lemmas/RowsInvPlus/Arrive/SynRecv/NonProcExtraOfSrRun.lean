@@ -56,6 +56,8 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecv
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
@@ -75,7 +77,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
     {t : Nat} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {act : RxAction} {ceHon throttled : Bool} (m : RecvMore)
-    (env : SynRecvEnv lwB lwE c a (proj tr) rs)
+    (env : SynRecvEnv deviceMtu lwB lwE c a (proj tr) rs)
     (sendRing : RingWf lwB c.send_buffer)
     (hflightWf : PlanningFlightWf lwE c) (board : TcpLayerSackInv.SackBoardInv lwE c)
     (cong : CongestionWf c.congestion c.cc.cubic)
@@ -85,19 +87,19 @@ theorem nonProcExtra_of_sr_run {M : Type}
     (hwin0 : c.incarnation.challenge.window_ms.val ≤ c.now.val)
     (hcnt0 : ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
       c.incarnation.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 k0) a tr
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 deviceMtu k0) a tr
           c.incarnation.challenge.window_ms.val)
     (hgen : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (.None, c'))
     (hact : act = .dropSilent ∨ act = .replyAck)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hrecv : act = .dropSilent → RecvOk net (tcpLocalConfigOf rb key) a (proj tr)
+    (hrecv : act = .dropSilent → RecvOk net (tcpLocalConfigOf rb deviceMtu key) a (proj tr)
       (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
     (hstate' : c'.state = c.state)
     (hwithheld : throttled = true → act = .dropSilent ∧ ceHon = false ∧
       ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
         challenged.incarnation.ack_owed = false) :
-    NonProcExtra c c' a tr
+    NonProcExtra deviceMtu c c' a tr
       (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) m := by
   let x := openRxWithThrottle c t bts arv act ceHon rs.queued none throttled
   have hst := env.state
@@ -146,7 +148,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
       have hn : x.d.rcvNxt = rxRcvNxt c := rfl
       have ht0 : x.d.throttled = false := hthrF
       have ha0 : x.d.action = .dropSilent := rfl
-      change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
+      change SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a (proj tr) x x.d.action at haok
       have outside : rxRcvWnd c ≤ (x.seg.header.seq - rxRcvNxt c).toNat := by
         simpa [SyncedActionOk, hrs, hn, hneq, heff_w, tcpLocalConfigOf, ChallengeOk, ht0, ha0] using haok
       have inside := hrw.2
@@ -269,7 +271,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                 TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run iR iM eR eM c sg hst hop hI
               have hrec : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true →
                   ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
-                    challengeAnswered (tcpLocalConfigOf rb0 k0) a (proj tr) x = true := by
+                    challengeAnswered (tcpLocalConfigOf rb0 deviceMtu k0) a (proj tr) x = true := by
                 intro hav rb0 k0
                 have hact_eq : act = .replyAck := by
                   have hthrF : throttled = false := by
@@ -290,7 +292,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                       hv1 hv2 (.inr hin')
                     have ht0 : x.d.throttled = false := hthrF
                     have ha0 : x.d.action = .dropSilent := rfl
-                    change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
+                    change SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a (proj tr) x x.d.action at haok
                     simp [SyncedActionOk, hrst, hx, stays, tcpLocalConfigOf, ChallengeOk, ht0, ha0] at haok
                   · rfl
                 exact challengeAnswered_sr_syn rb0 k0 env.phase stays hact_eq hv1 hv2 hrs hss

@@ -77,9 +77,11 @@ open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -123,7 +125,7 @@ private theorem runPre_of_slotInv
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize} {row : conn.Conn Bf Rn}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     TcpLayerTopTimersTickReturnRun.RunPre row := by
   have hfr := hinv.slot_wf.connected
@@ -146,7 +148,7 @@ private theorem synSent_idle_not_due_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
-    (nb' : NotBeforeInv mem laws s' cs' l')
+    (nb' : NotBeforeInv deviceMtu mem laws s' cs' l')
     (slot' : SlotSome mem s' slot row1)
     (hss1 : row1.state = .SynSent)
     (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
@@ -183,29 +185,29 @@ theorem synSent_arrival_due_tick
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (hRel : TcpTopRel mem laws config key cookieKey s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s0 cs l)
-    (hNB : NotBeforeInv mem laws s0 cs l)
-    (hDue : DueInv mem laws s0 cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s0 cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s0 cs l)
+    (hDue : DueInv deviceMtu mem laws s0 cs l)
     (hclk : s0.clock = eff)
     (hslot : SlotSome mem s0 slot row)
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row eff) :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputs deviceMtu laws config key cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
       SlotSome mem after slot current ∧
-      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey after cs' (l ++ events) ∧
-      NotBeforeInv mem laws after cs' (l ++ events) ∧
-      DueInv mem laws after cs' (l ++ events) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
+      RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ events) ∧
+      NotBeforeInv deviceMtu mem laws after cs' (l ++ events) ∧
+      DueInv deviceMtu mem laws after cs' (l ++ events) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
       SynSentDueTickOutcome row eff closed current := by
   subst hclk
   have hdue : TcpLayerTopTimersTickEarly.TickDue row s0.clock := Or.inl ⟨hwake.1, hwake.2⟩

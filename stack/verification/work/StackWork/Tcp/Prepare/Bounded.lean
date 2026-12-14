@@ -16,17 +16,19 @@ open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp TcpLayerTopInv TcpLaye
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem prepareBound_eq (n R E F S : Nat) :
     fictionet_layer_tcp.Counted.prepareWorkOf n R E F S = prepareBound n R E F S := by
   rfl
 
 theorem tcp_prepare_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h : _}
-    (inv : TcpTopInvPlus mem laws config key cookieKey s l h) (now : Std.U64) {n : Usize}
+    (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (now : Std.U64) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {R E F S : Nat}
     (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R)

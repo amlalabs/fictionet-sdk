@@ -159,16 +159,16 @@ theorem seated_row_with_mtu
     · show a1.incarnation.agreed.receive_shift.val = 0
       exact rshift scOff
 
-/-- `seated_row_with_mtu` at device MTU 0 (`open_cookie_listener`, standalone MSS). -/
+/-- `seated_row_with_mtu`, under the name the cookie path uses. -/
 theorem seated_row
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
     {listener accepted seatedRow : conn.Conn B E} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16}
+    {now free sent : U64} {peerMss : U16} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu bR bM eR eM listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now 0#u32 = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss bR bM eR eM
       (cookieAnnounced accepted (cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)

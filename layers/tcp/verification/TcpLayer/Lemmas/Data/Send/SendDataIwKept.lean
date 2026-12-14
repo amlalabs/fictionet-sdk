@@ -33,6 +33,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataUser
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataSend
@@ -326,9 +328,9 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {last : Inc Msg} {net : Network}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm row last)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm row last)
     (hft : HasFourTuple row.state)
     (hfin : row.send.fin = .None ∨ row.send.fin = .Queued)
     (hiss_le : row.send.iss.val ≤ row.send.una.val)
@@ -428,9 +430,9 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {last : Inc Msg} {net : Network}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
-    (hm : RowMatchesInc lwB lwE l nm row last)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row last)
     (hft : HasFourTuple row.state) {at' : U64} (hfin : row.send.fin = .Sent at')
     (hsa : row.send.iss.val < row.send.una.val)
     (hunacked : row.send.una.val ≤ at'.val)

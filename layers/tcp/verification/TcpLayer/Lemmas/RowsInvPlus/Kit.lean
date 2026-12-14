@@ -70,6 +70,8 @@ open TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusSteps
 
 section
@@ -159,7 +161,7 @@ theorem tsState_snoc_quiet_entry (a : Agreed) (tr : List (Entry Msg)) (e : Entry
 theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {es : List (Entry Msg)} (h : RowRecords lwE row inc)
+    {es : List (Entry Msg)} (h : RowRecords deviceMtu lwE row inc)
     (state : row'.state = row.state) (send : row'.send = row.send)
     (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
     (sendCold : SendColdKept row row') (agreedRow : row'.agreed = row.agreed)
@@ -229,7 +231,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
-    RowRecords lwE row' inc' := by
+    RowRecords deviceMtu lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
     change txs (proj (entries inc'.log)) = txs (proj (entries inc.log))
@@ -363,7 +365,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {es : List (Entry Msg)} (h : RowRecords lwE row inc)
+    {es : List (Entry Msg)} (h : RowRecords deviceMtu lwE row inc)
     (state : row'.state = row.state) (send : row'.send = row.send)
     (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
     (sendCold : SendColdKept row row') (agreedRow : row'.agreed = row.agreed)
@@ -428,7 +430,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
     (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
       by intro _ flag; exact flag) :
-    RowRecords lwE row' inc' :=
+    RowRecords deviceMtu lwE row' inc' :=
   rowRecords_of_append_finAckOwed (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq)
     (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq)
     (limitedEq := limitedEq)
@@ -497,7 +499,7 @@ theorem orphanDeadlineStep_dataUser {B E : Type}
 theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {e : Entry Msg} (h : RowRecords lwE row inc) (he : TcpLayerTopDataRfc.IsDataUserEntry e)
+    {e : Entry Msg} (h : RowRecords deviceMtu lwE row inc) (he : TcpLayerTopDataRfc.IsDataUserEntry e)
     (state : row'.state = row.state) (send : row'.send = row.send)
     (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
     (sendCold : SendColdKept row row') (agreedRow : row'.agreed = row.agreed)
@@ -547,7 +549,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
       by intro _ flag; exact flag)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords lwE row' inc' := by
+    RowRecords deviceMtu lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [log]
@@ -642,12 +644,12 @@ theorem local_setting_shape {B E : Type}
 theorem rowRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg} (x : U64)
-    (hx : row.now.val ≤ x.val) (h : RowRecords lwE row inc)
+    (hx : row.now.val ≤ x.val) (h : RowRecords deviceMtu lwE row inc)
     (interval : U64 := row.settings.keep_alive_intvl_ms)
     (probes : U8 := row.settings.keep_alive_probes)
     (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
     (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
-    RowRecords lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) inc :=
+    RowRecords deviceMtu lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
@@ -657,19 +659,19 @@ theorem rowRecords_of_bump {Bf Rn : Type}
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} (x : U64)
-    (hx : row.now.val ≤ x.val) (h : LastRecords lwE row L)
+    (hx : row.now.val ≤ x.val) (h : LastRecords deviceMtu lwE row L)
     (interval : U64 := row.settings.keep_alive_intvl_ms)
     (probes : U8 := row.settings.keep_alive_probes)
     (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
     (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
-    LastRecords lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) L :=
+    LastRecords deviceMtu lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) L :=
   h.of_kept (fun _ _ r => rowRecords_of_bump x hx r interval probes idle wake keepAlive userTimeout)
 
 /-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
 every row of the new host is a row of the old one with a later clock, under the same logs. -/
 theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    (hold : RecordsInv laws s cs) (hs : TcpLayerTopCloseFrame.Step mem s s') :
-    RecordsInv laws s' cs := by
+    (hold : RecordsInv deviceMtu laws s cs) (hs : TcpLayerTopCloseFrame.Step mem s s') :
+    RecordsInv deviceMtu laws s' cs := by
   intro i r' slot
   obtain ⟨r, slot0, hb⟩ := TcpLayerTopCloseFrame.slot_back hs slot
   obtain ⟨x, rfl, hx, -⟩ := TcpLayerTopCloseFrame.bumped_cases hb

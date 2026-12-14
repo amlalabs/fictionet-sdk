@@ -51,6 +51,8 @@ open TcpLayerTopDataGeneralGoProcAlive
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAdvTailFields
 
 section Adv
@@ -72,8 +74,8 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -93,8 +95,8 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hes : ∀ e ∈ es, ReactEntry e) :
     c'.state = c2.state ∧
-    Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
-    Fld.tw_retransmit_clear.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
+    Fld.settings_reads.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
+    Fld.tw_retransmit_clear.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
     c'.settings.algorithm = c.settings.algorithm := by
   obtain ⟨-, -, -, -, -, -, hst', -, -, -, -, -, -, -, -, -, -, -, -, hmove, hframe, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg

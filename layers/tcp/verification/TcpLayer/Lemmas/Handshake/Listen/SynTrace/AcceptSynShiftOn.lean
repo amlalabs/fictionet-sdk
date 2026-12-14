@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.DeviceMms
 import TcpSegment
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -31,6 +32,8 @@ open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeListenSynTrace
@@ -191,14 +194,14 @@ theorem listen_proto_take_nil {M : Type} (inc : Inc M) (empty : inc.proto = [])
   rw [entries_append_ev, proj_append_entry, parts.1, proj_entries_take_nil parts.2]
   rfl
 
-theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
+theorem evOk_congr_listen {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive)
     (hkept : kept cs1 pre = kept cs2 pre)
     {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
-    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
+    EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   have hf : recordAt cs1 pre = recordAt cs2 pre := funext hrec
   have hheld : held cs1 pre = held cs2 pre := by unfold held; rw [hf]
   have hholds : Holds cs1 pre = Holds cs2 pre := by
@@ -359,17 +362,16 @@ theorem validTraceUntimed_listen_syn
     (hloc_grp : net.localGroup = false)
     (hmss : SendMss net.version rx.seg a.sendMss)
     (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal) :
-    ValidTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 a [.received rx] := by
-  have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
-  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ∧
-      ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
-      LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
+    ValidTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [.received rx] := by
+  have hmax : (tcpLocalConfigOf receiveBytes deviceMtu key).mmsR ≤ maxSegmentLen net := by
+    exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).2.1
+  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ∧
+      ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
+    exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).2.2
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx y hy; simp only [List.filterMap_cons, List.filterMap_nil, List.mem_singleton] at hx hy
     rw [hx, hy]
-  · simp [tcpLocalConfigOf, fixedHeaderLen]
+  · exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).1
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
   · intro _ h; simp [txs, Event.tx?] at h
@@ -412,7 +414,7 @@ theorem validTraceUntimed_listen_syn
         unfold ActionOk
         have hph : phase a [] = .start := rfl
         have hts : tsOkNow a [] = false := by simp [tsOkNow, handshakeSeen, peerSyn, rxs]
-        have hre_t : rstEchoAccepted (tcpLocalConfigOf receiveBytes key) a [] rx = true := by
+        have hre_t : rstEchoAccepted (tcpLocalConfigOf receiveBytes deviceMtu key) a [] rx = true := by
           simp [rstEchoAccepted, hph, hts, ourSyns, txs]
         rw [hre_t]
         simp [hph, hrst, hack, hsyn, hact, Segment.isInitialSyn]
@@ -509,16 +511,16 @@ theorem agree_shift_on {B E : Type}
 
 /-- An accepted SYN turns scaling on only with the peer's Window Scale option, and then the
 send shift is that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/
-theorem accept_syn_shift_on {B E : Type}
+theorem accept_syn_with_mtu_shift_on {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (_lw : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
-    (now : U64) (_listen : c.state = .Listen)
-    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    (now : U64) (mtu : U32) (_listen : c.state = .Listen)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack seg ends now mtu = ok c') :
     c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨capacity, _, run⟩ := bind_ok_inv run
@@ -551,5 +553,16 @@ theorem accept_syn_shift_on {B E : Type}
     dsimp only [negotiated]; split <;> rfl
   rw [hsc, hss]
   exact hon
+
+theorem accept_syn_shift_on {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (_lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (_listen : c.state = .Listen)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 :=
+  accept_syn_with_mtu_shift_on (mtu := 0#u32) bR bM eR eM _lw c c' mss ws sack seg ends now _listen run
 
 end TcpLayerTopHandshakeListenSynTrace

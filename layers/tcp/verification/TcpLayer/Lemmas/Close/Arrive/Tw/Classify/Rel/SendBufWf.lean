@@ -34,6 +34,8 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
@@ -46,7 +48,7 @@ namespace TcpLayerTopCloseArriveTwClassify
 native `owe_challenge_ack` write (`owe_challenge_ack_window_spec`) on a row with the row's
 challenge record and settings at the arrival clock, whose admitted challenge ACK the receive
 records (RFC 5961 section 7). -/
-def TwChallengeWrite {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
+def TwChallengeWrite (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (x : Rx) : Prop :=
   c'.challenge = row.challenge ∨
   ∃ c0 : conn.Conn Bf Rn, c0.challenge = row.challenge ∧ c0.settings = row.settings ∧
@@ -56,11 +58,11 @@ def TwChallengeWrite {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) (inc
       (if TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c0 = true then 1 else 0) ∧
     (TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c0 = true →
       ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-        challengeAnswered (tcpLocalConfigOf rb k) inc.agreed inc.proto x = true)
+        challengeAnswered (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto x = true)
 
 /-- Unified post-state summary for all non-reset `TIME-WAIT` arrivals
 (`x.d.action ∈ { .dropSilent, .replyAck, .process }`). -/
-structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
+structure TwStayRel (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
     (inc : Inc Msg) (x : Rx) : Prop where
   state : c'.state = conn.State.TimeWait
   now : c'.now = now1
@@ -179,13 +181,13 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   /-- No TIME-WAIT arrival writes the pending resend. -/
   resend : c'.incarnation.resend = row.incarnation.resend
   /-- The challenge-ACK record (`TwChallengeWrite`). -/
-  challenge_write : TwChallengeWrite row c' now1 inc x
+  challenge_write : TwChallengeWrite deviceMtu row c' now1 inc x
   next_rtt_config : c'.next_rtt_config = row.next_rtt_config
   orphaned : c'.orphaned = row.orphaned
   listener_port : c'.listener_port = row.listener_port := by first | rfl | assumption
   /-- The shared invalid/challenge ACK pacing timestamp stays synchronized with the log. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
     | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
   /-- The flight table is kept. -/
@@ -195,27 +197,27 @@ namespace TwStayRel
 
 variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
 
-theorem send_buf_len (h : TwStayRel row c' now1 inc x) : c'.send_buffer.len = row.send_buffer.len := by
+theorem send_buf_len (h : TwStayRel deviceMtu row c' now1 inc x) : c'.send_buffer.len = row.send_buffer.len := by
   rw [h.send_buf]
 
-theorem send_buf_storage (h : TwStayRel row c' now1 inc x) :
+theorem send_buf_storage (h : TwStayRel deviceMtu row c' now1 inc x) :
     c'.send_buffer.storage = row.send_buffer.storage := by
   rw [h.send_buf]
 
 theorem send_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat) :
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x) (k : Nat) :
     ringByteAt lw c'.send_buffer k = ringByteAt lw row.send_buffer k := by
   rw [h.send_buf]
 
 theorem send_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x)
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x)
     (wf : RingWf lw row.send_buffer) : RingWf lw c'.send_buffer := by
   rw [h.send_buf]; exact wf
 
-theorem recv_buf_len (h : TwStayRel row c' now1 inc x) : c'.recv_buffer.len = row.recv_buffer.len := by
+theorem recv_buf_len (h : TwStayRel deviceMtu row c' now1 inc x) : c'.recv_buffer.len = row.recv_buffer.len := by
   rw [h.recv_buffer]
 
-theorem recv_buf_storage (h : TwStayRel row c' now1 inc x) :
+theorem recv_buf_storage (h : TwStayRel deviceMtu row c' now1 inc x) :
     c'.recv_buffer.storage = row.recv_buffer.storage := by
   rw [h.recv_buffer]
 
@@ -258,7 +260,7 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
 
 /-- `TwStayRel` before the honored-CE case (identical to `TwStayRel` except `ecn_ece_imp`
 is weakened to `x.d.ceHonored = false → ...`, completed by `TwStayPre.to_rel`). -/
-structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
+structure TwStayPre (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
     (inc : Inc Msg) (x : Rx) : Prop where
   state : c2.state = conn.State.TimeWait
   now : c2.now = now1
@@ -371,13 +373,13 @@ structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
   last_send : c2.incarnation.last_send = row.incarnation.last_send
   isn : c2.incarnation.isn = row.incarnation.isn
   resend : c2.incarnation.resend = row.incarnation.resend
-  challenge_write : TwChallengeWrite row c2 now1 inc x
+  challenge_write : TwChallengeWrite deviceMtu row c2 now1 inc x
   next_rtt_config : c2.next_rtt_config = row.next_rtt_config
   orphaned : c2.orphaned = row.orphaned
   listener_port : c2.listener_port = row.listener_port := by
     first | rfl | assumption
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
     | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t
   /-- The flight table is kept. -/

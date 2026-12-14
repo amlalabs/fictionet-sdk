@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,6 +46,8 @@ open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd maxWnd_noProc ofNat_succ o
   demandedReply_process_ne_rst ackAllowance_snoc_rx)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingFields
@@ -59,9 +62,9 @@ variable {Bf Rn : Type}
 
 /-! ## Fields -/
 
-theorem crossing_no_owed_rst (hm : RowMatchesInc lwB lwE l nm row inc) (hnp : NoProc inc.proto)
+theorem crossing_no_owed_rst (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) :
-    Fld.no_owed_rst.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.no_owed_rst.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h0 := rowMatchesInc_field hm .no_owed_rst
   simp only [Fld.holds] at h0 ⊢
   intro o ho
@@ -77,11 +80,11 @@ theorem crossing_no_owed_rst (hm : RowMatchesInc lwB lwE l nm row inc) (hnp : No
 
 /-- `rx_ack_window_sync`: the `<SYN>` carries no ACK, and the row keeps the
 last window it took. -/
-theorem crossing_rx_ack_window_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_rx_ack_window_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hackf : x.seg.header.flags.ack = false)
     (hhas : row'.has_rx_ack_window = row.has_rx_ack_window)
     (hlast : row'.last_rx_ack_window = row.last_rx_ack_window) :
-    Fld.rx_ack_window_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.rx_ack_window_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h := rowMatchesInc_field hm .rx_ack_window_sync
   simp only [Fld.holds] at h ⊢
   intro _
@@ -93,11 +96,11 @@ theorem crossing_rx_ack_window_sync (hm : RowMatchesInc lwB lwE l nm row inc)
 
 /-- `written_eq`: the received `<SYN>` writes and sends nothing; SND.UNA,
 ISS, SND.MAX and the send buffer are the SYN-SENT row's. -/
-theorem crossing_written_eq (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_written_eq (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max) (hbuf : row'.send_buffer = row.send_buffer) :
-    Fld.written_eq.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.written_eq.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h := rowMatchesInc_field hm .written_eq
   have hts : textStart row' = textStart row := by
     unfold textStart
@@ -111,11 +114,11 @@ theorem crossing_written_eq (hm : RowMatchesInc lwB lwE l nm row inc)
   exact h (by rw [hst]; trivial)
 
 /-- `send_buf_bytes`: the send stream and the row's send side are unchanged. -/
-theorem crossing_send_buf_bytes (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_send_buf_bytes (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hfinr : row'.send.fin = row.send.fin) (hbuf : row'.send_buffer = row.send_buffer) :
-    Fld.send_buf_bytes.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.send_buf_bytes.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h := rowMatchesInc_field hm .send_buf_bytes
   have hts : textStart row' = textStart row := by
     unfold textStart
@@ -128,12 +131,12 @@ theorem crossing_send_buf_bytes (hm : RowMatchesInc lwB lwE l nm row inc)
 
 /-- `retrans_timer_ge_lastSend`: the received `<SYN>` sends nothing, and the
 retransmission timer, SND.UNA and SND.MAX are the SYN-SENT row's. -/
-theorem crossing_retrans_timer_ge_lastSend (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_retrans_timer_ge_lastSend (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (hrt : row'.timers.retransmit = row.timers.retransmit)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
     (hnest : established a' (inc.proto ++ [.received x]) = false) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h := rowMatchesInc_field hm .retrans_timer_ge_lastSend
   simp only [Fld.holds] at h ⊢
   intro _
@@ -150,11 +153,11 @@ theorem crossing_retrans_timer_ge_lastSend (hm : RowMatchesInc lwB lwE l nm row 
 
 /-- `rto_sync`: before establishment a received segment leaves the RTO, and
 the row keeps its RTT state. -/
-theorem crossing_rto_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_rto_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (hnest : established a' (inc.proto ++ [.received x]) = false)
     (hrtt : row'.rtt = row.rtt) :
-    Fld.rto_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h := rowMatchesInc_field hm .rto_sync
   simp only [Fld.holds] at h ⊢
   intro _
@@ -166,11 +169,11 @@ theorem crossing_rto_sync (hm : RowMatchesInc lwB lwE l nm row inc)
   exact h (by rw [hst]; trivial)
 
 /-- `live_sync`: the connection stays live, now in SYN-RECEIVED. -/
-theorem crossing_live_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_live_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hsent : row.send.iss.val < row.send.max.val)
     (hst' : row'.state = .SynReceived) (hact : x.d.action = .process)
     (hph' : phase a' (inc.proto ++ [.received x]) = .synReceived) :
-    Fld.live_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.live_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have h := rowMatchesInc_field hm .live_sync
   have hph := rowMatchesInc_field hm .phase_eq
@@ -206,13 +209,13 @@ theorem crossing_agreed_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hinit : x.seg.isInitialSyn = true)
     (hsm : row'.agreed.send_mss.val ≤
-      min a'.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
     (htsok : a'.tsOk = (match row'.agreed.stamps with | .On => true | .Off => false))
     (hpaws : a'.pawsEnabled = true) :
-    Fld.agreed_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.agreed_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _
   refine ⟨hsm, hr, hsd, htsok, hpaws, fun hest _ => ?_⟩
@@ -226,7 +229,7 @@ native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
 crossing `<SYN>`'s TSopt (`hstamps`, for `crossing_offers`). -/
 theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
     (huna0 : row.send.una = row.send.iss) (hmax : row.send.max.val = row.send.iss.val + 1)
     (hnotSent : ∀ at', row.send.fin ≠ conn.Fin.Sent at')
@@ -265,7 +268,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hhas : row'.has_rx_ack_window = row.has_rx_ack_window)
     (hlast : row'.last_rx_ack_window = row.last_rx_ack_window)
     (hrt : row'.timers.retransmit = row.timers.retransmit) (hrtt : row'.rtt = row.rtt)
-    (hmss : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32)
+    (hmss : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu)
     (hopen : row'.opened = conn.Opened.Active) (htw : row'.reopen.from_tw = false)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
@@ -275,23 +278,25 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true)
     (hrepair : row'.congestion.repair = .Sack → row'.agreed.sack = .On)
     (hsm : row'.agreed.send_mss.val ≤
-      min a'.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
+    (hsendPos : row'.agreed.send_mss ≠ 0#u64)
+    (hcmss : row'.congestion.mss = row'.agreed.send_mss)
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
     (htsok : a'.tsOk = (match row'.agreed.stamps with | .On => true | .Off => false))
     (hpaws : a'.pawsEnabled = true)
-    (hTs : Fld.ts_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
-    (hEcn : Fld.ecn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
-    (hAlive : Fld.alive_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
-    (hKarn : Fld.karn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
-    (hRetrans : Fld.retrans_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
+    (hTs : Fld.ts_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m))
+    (hEcn : Fld.ecn_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m))
+    (hAlive : Fld.alive_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m))
+    (hKarn : Fld.karn_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m))
+    (hRetrans : Fld.retrans_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m))
     (hstamps : row'.agreed.stamps = .On →
       TcpLayerUser.connSynTimestampOffer row = true ∧ (!x.seg.tsValues.isEmpty) = true)
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
     (hprobeAt : row'.retrans.probe_at = row.retrans.probe_at) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
-      f.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+      f.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hsent : row.send.iss.val < row.send.max.val := by omega
   have hs : SynSentSnd row inc :=
     TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match hm hst hsent (by omega) huna0
@@ -317,7 +322,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -347,6 +352,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact hEcn
   · exact crossing_owed_sync hnp hact hph0 howed0 hackf hnext
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_receive_mss_ok hmss
+  · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_device_mss_sync hsm hsendPos
+  · exact TcpLayerTopFrame.smss_le_send_mss_of_eq hcmss
   · exact crossing_syn_ack_peer_sync hnp hsyn hact (by rw [hrnext, ofNat_succ, hirs])
   · exact crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive
@@ -389,7 +396,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
     exact ourSyns_ne_of_sent hm (by rw [hst]; trivial) (by omega)
   · exact crossing_unacked_rx_le hnp hrcv hst'
-  · show StreamClosed _ _ _
+  · show StreamClosed deviceMtu _ _ _
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
     exact StreamClosed.noCong_snoc hnoCong
       (fun h => by unfold twLive at h; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and] at h; cases h)

@@ -47,6 +47,8 @@ open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd ofNat_succ)
 open TcpLayerTopHandshakeSynSentCrossingFields (crossingInc_agreed sndState_crossingInc)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingSync
@@ -63,7 +65,7 @@ variable {Bf Rn : Type}
 is on once our ECN-setup SYN met an ECN-setup SYN; no ECE is owed (the `<SYN>`
 carries no honored CE, and none was owed in SYN-SENT); CWR and the "reduced
 this window" test are the SYN-SENT log's; no ECE hold runs. -/
-theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynSent)
+theorem crossing_ecn_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynSent)
     (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hsyn : x.seg.isSyn = true) (hinit : x.seg.isInitialSyn = true)
@@ -76,7 +78,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     (hecnS : row.ecn.enabled = .On → x.seg.isEcnSetupSyn = true → row'.agreed.ecn = .On)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
     (hfin : row'.send.fin = row.send.fin) (hiss : row'.send.iss = row.send.iss) :
-    Fld.ecn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hp : proj (entries inc.log) = inc.proto := rfl

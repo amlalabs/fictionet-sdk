@@ -31,6 +31,8 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
@@ -78,7 +80,7 @@ theorem choose_rows_cold_loop_work_le
       have hwf_at : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) →
           BurstRowWf lwE s.clock row := fun row hr =>
         (huv at_ row hat' (by unfold cycDist; simp; omega) hr).burst
-      obtain ⟨_, _, hclk2, hcnt2, hoth2, _⟩ :=
+      obtain ⟨_, _, _, hclk2, hcnt2, hoth2, _⟩ :=
         offer_burst_le mem laws s s2 at_ count now o0 hcnt hat' hwf_at hoff
       have hw2 := offer_work_le mem laws s s2 at_ count now o0 hcnt hat' hwf_at hoff
       have hfr2 := TcpLayerColdWalk.offer_frame mem s at_ _ _ _ hoff
@@ -199,7 +201,7 @@ theorem choose_len_loop0_work_le
     have hwf_at : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) →
         BurstRowWf lwE s.clock row := fun row hr =>
       huv at_ row ha (by unfold cycDist; simp; omega) hr
-    obtain ⟨_, _, hclk2, hcnt2, hoth2, _⟩ :=
+    obtain ⟨_, _, _, hclk2, hcnt2, hoth2, _⟩ :=
       offer_burst_le mem laws s s2 at_ count now o0 hcnt ha hwf_at hoff
     have hw2 := offer_work_le mem laws s s2 at_ count now o0 hcnt ha hwf_at hoff
     cases o0 with
@@ -407,14 +409,14 @@ theorem choose_len_work_le
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact WorkLe.prepared mem _ (WorkLe.refl mem s)
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **`prepare` keeps `WorkLe`.** -/
 theorem prepare_work_le {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁)) :
     WorkLe mem s₁ s := by
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep

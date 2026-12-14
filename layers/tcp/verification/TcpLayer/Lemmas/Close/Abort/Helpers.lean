@@ -65,6 +65,8 @@ open TcpLayerTopHandshakeReclaim
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseAbort
@@ -123,7 +125,7 @@ theorem abortMayRst_of_abortSends {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm r inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (hab : TcpLayerTopCloseSpec.AbortSends r.state) :
     abortMayRst inc.agreed inc.proto = true := by
   have hph := hm.phase_eq
@@ -138,7 +140,7 @@ theorem abortMayRst_false_of_not_abortSends {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm r inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (hne : r.state ≠ conn.State.Closed)
     (hnab : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
     abortMayRst inc.agreed inc.proto = false := by
@@ -161,7 +163,7 @@ theorem not_lastAck_of_abortSends {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm r inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (hab : TcpLayerTopCloseSpec.AbortSends r.state) :
     lastAck inc.agreed inc.proto = false ∧ timeWait inc.agreed inc.proto = false := by
   have hft := hasFourTuple_of_abortSends hab
@@ -212,7 +214,7 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm r inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr_inc : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened offer handed cookie)

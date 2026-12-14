@@ -734,32 +734,56 @@ def synHdrSize (tsUsed : Bool) : Nat :=
   20 + (if tsUsed then 12 else 0)
 
 /-- The effective send MSS of the connection the SYN `s` would set up is zero
-whatever MMS_S IP gives: the MSS option of `s`, taken at least `minSendMss`
-(`flooredMss`), leaves no octet past TCPhdrsize, with the Timestamps option
-counted only when Timestamps will be used (`tsUsed`;
-`effSndMss_zero_of_noSendRoom`). A SYN without an MSS option sets the default
-SendMSS (536 or 1220, MUST-15), which always leaves room, and so does every
-MSS option with the floor (`noSendRoom_false`). -/
-def noSendRoom (tsUsed : Bool) (s : Segment) : Bool :=
-  s.mssValues.any fun m => decide (flooredMss m + 20 ≤ synHdrSize tsUsed)
+(RFC 9293 §3.7.1: Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize -
+IPoptionsize): the MSS option of `s`, taken at least `minSendMss`
+(`flooredMss`), leaves no octet past TCPhdrsize, or MMS_S (`mmsS`, what IP
+lets the connection send) leaves none. The Timestamps option counts in
+TCPhdrsize only when Timestamps will be used (`tsUsed`). A SYN without an MSS
+option sets the default SendMSS (536 or 1220, MUST-15), which always leaves
+room, and so does every MSS option with the floor; so only MMS_S can leave no
+room (`noSendRoom_false`, `effSndMss_zero_of_noSendRoom`). -/
+def noSendRoom (mmsS : Nat) (tsUsed : Bool) (s : Segment) : Bool :=
+  s.mssValues.any (fun m => decide (flooredMss m + 20 ≤ synHdrSize tsUsed)) ||
+    decide (mmsS ≤ synHdrSize tsUsed)
 
-/-- No SYN leaves no room: an MSS option counts at least `minSendMss`, more
-than the twelve octets of the Timestamps option. -/
-theorem noSendRoom_false (tsUsed : Bool) (s : Segment) : noSendRoom tsUsed s = false := by
-  rw [noSendRoom, List.any_eq_false]
+/-- No MSS option leaves no room: an MSS option counts at least
+`minSendMss`, more than the twelve octets of the Timestamps option. -/
+theorem noSendRoom_mss_false (tsUsed : Bool) (s : Segment) :
+    (s.mssValues.any fun m => decide (flooredMss m + 20 ≤ synHdrSize tsUsed)) = false := by
+  rw [List.any_eq_false]
   intro m _ hle
   have floor : 48 ≤ flooredMss m := Nat.le_max_right _ _
   have tooSmall := of_decide_eq_true hle
   cases tsUsed <;> simp only [synHdrSize, Bool.false_eq_true, ↓reduceIte] at tooSmall <;> omega
 
+/-- A SYN leaves room whenever MMS_S exceeds TCPhdrsize. -/
+theorem noSendRoom_false (mmsS : Nat) (tsUsed : Bool) (s : Segment)
+    (room : synHdrSize tsUsed < mmsS) : noSendRoom mmsS tsUsed s = false := by
+  rw [noSendRoom, noSendRoom_mss_false, Bool.false_or]
+  exact decide_eq_false (Nat.not_le.mpr room)
+
+/-- A SYN leaves no room exactly when MMS_S is at most TCPhdrsize. -/
+theorem noSendRoom_iff (mmsS : Nat) (tsUsed : Bool) (s : Segment) :
+    noSendRoom mmsS tsUsed s = true ↔ mmsS ≤ synHdrSize tsUsed := by
+  rw [noSendRoom, noSendRoom_mss_false, Bool.false_or, decide_eq_true_iff]
+
 /-- A SYN that leaves room with the Timestamps option counted leaves room
 whether or not Timestamps are used. -/
-theorem noSendRoom_false_of_true (tsUsed : Bool) (s : Segment) (_h : noSendRoom true s = false) :
-    noSendRoom tsUsed s = false := noSendRoom_false tsUsed s
+theorem noSendRoom_false_of_true (mmsS : Nat) (tsUsed : Bool) (s : Segment)
+    (h : noSendRoom mmsS true s = false) : noSendRoom mmsS tsUsed s = false := by
+  have room : ¬ mmsS ≤ synHdrSize true := fun le => by
+    rw [(noSendRoom_iff mmsS true s).mpr le] at h; cases h
+  apply noSendRoom_false
+  cases tsUsed <;> simp only [synHdrSize, Bool.false_eq_true, ↓reduceIte] at room ⊢ <;> omega
 
-theorem effSndMss_zero_of_noSendRoom (tsUsed : Bool) (s : Segment) (h : noSendRoom tsUsed s = true) :
-    ∃ m ∈ s.mssValues, ∀ mmsS, effSndMss (flooredMss m) mmsS (synHdrSize tsUsed) 0 = 0 :=
-  Bool.noConfusion ((noSendRoom_false tsUsed s).symm.trans h)
+/-- A SYN that leaves no room leaves an effective send MSS of zero whatever
+SendMSS it sets. -/
+theorem effSndMss_zero_of_noSendRoom (mmsS : Nat) (tsUsed : Bool) (s : Segment)
+    (h : noSendRoom mmsS tsUsed s = true) (sendMss : Nat) :
+    effSndMss sendMss mmsS (synHdrSize tsUsed) 0 = 0 := by
+  have le := (noSendRoom_iff mmsS tsUsed s).mp h
+  unfold effSndMss
+  omega
 
 /- RFC 9293 §3.7.1, verbatim:
 
@@ -1955,6 +1979,18 @@ deriving DecidableEq, Repr
            RST checking in the first step.
 -/
 
+/-- A SYN that LISTEN takes into a new connection (§3.10.7.2, the outcome
+`opens` of `ListenOk`): not silenced by the address rules, no RST, no ACK, a
+SYN, and not a SYN,FIN the listener drops (`dropSynFin`). -/
+def ListenOpens (e : Arrival) (dropSynFin : Bool := false) : Prop :=
+  discardsSyn e = false ∧ discardsBroadcast e = false ∧
+    e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
+    e.segment.header.flags.syn = true ∧
+    (dropSynFin = false ∨ e.segment.header.flags.fin = false)
+
+instance (e : Arrival) (dropSynFin : Bool) : Decidable (ListenOpens e dropSynFin) := by
+  unfold ListenOpens; infer_instance
+
 /-- LISTEN (§3.10.7.2): "An incoming RST should be ignored"; "An acceptable
 reset segment should be formed for any arriving ACK-bearing segment",
 `<SEQ=SEG.ACK><CTL=RST>`; a SYN opens a connection; anything else is dropped
@@ -1964,16 +2000,17 @@ segment addressed to a broadcast or multicast address (`discardsBroadcast`;
 RFC 1122 §4.2.5 "Silently discard seg to bcast/mcast addr", MUST): it gets
 no reset. One named exception
 (not an RFC 9293 rule): a SYN whose effective send MSS would be zero
-(`noSendRoom`, §3.7.1) may be answered with the reset of `RstFormOk`
-(`<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`) instead of opening a
-connection that could never send. The Timestamps option counts in
+(`noSendRoom`, §3.7.1, with MMS_S `mmsS`, what IP lets a connection on the
+segment's IP version send at OPEN) may be answered with the reset of
+`RstFormOk` (`<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`) instead of opening
+a connection that could never send. The Timestamps option counts in
 TCPhdrsize only when Timestamps would be used: the listener's SYN,ACK would
 carry the option (`tsForNew`, a setting of the listener) and the SYN
 carries it. When `dropSynFin` is enabled (the Linux listener profile, default
 `false`), a segment carrying both SYN and FIN that reaches the SYN check
 (after the earlier RST and ACK checks) is silently ignored and excluded from
 both opening and the zero-effective-MSS reset path. -/
-def ListenOk (tsForNew : Bool) (e : Arrival) (out : ListenOutcome)
+def ListenOk (mmsS : Nat) (tsForNew : Bool) (e : Arrival) (out : ListenOutcome)
     (dropSynFin : Bool := false) : Prop :=
   match out with
   | .ignore =>
@@ -1987,13 +2024,9 @@ def ListenOk (tsForNew : Bool) (e : Arrival) (out : ListenOutcome)
       (e.segment.header.flags.ack = true ∨
         (e.segment.header.flags.syn = true ∧
           (dropSynFin = false ∨ e.segment.header.flags.fin = false) ∧
-          noSendRoom (tsUsedWith tsForNew e.segment) e.segment = true)) ∧
+          noSendRoom mmsS (tsUsedWith tsForNew e.segment) e.segment = true)) ∧
       RstFormOk e.segment r
-  | .opens =>
-      discardsSyn e = false ∧ discardsBroadcast e = false ∧
-      e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
-        e.segment.header.flags.syn = true ∧
-        (dropSynFin = false ∨ e.segment.header.flags.fin = false)
+  | .opens => ListenOpens e dropSynFin
 
 /-- A reply a received segment owes, sent as the next segment. -/
 inductive Reply where
@@ -2903,6 +2936,11 @@ def LocalConfig.pathVersion (cfg : LocalConfig) (version : IpVersion) : LocalCon
     match cfg.initialIpv6PathLimit with
     | none => cfg
     | some limit => { cfg with initialPathLimit := limit }
+
+/-- MMS_S at OPEN for IP version `version`: what IP supplies a new
+connection on it (RFC 9293 §3.7.1, RFC 1122 §3.3.3). -/
+def LocalConfig.mmsSAtOpen (cfg : LocalConfig) (version : IpVersion) : Nat :=
+  (cfg.pathVersion version).initialPathLimit
 
 @[simp] theorem LocalConfig.pathVersion_v4 (cfg : LocalConfig) :
     cfg.pathVersion .v4 = cfg := rfl
@@ -6062,8 +6100,9 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     else
       act = base
 
-def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+def ActionOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let s := x.seg
+  let mmsS := pathLimit (cfg.pathVersion net.version) p
   let f := s.header.flags
   let st := sndState a p
   if phase a p != .start && f.rst && !rstEchoAccepted cfg a p x then x.d.action = .dropSilent
@@ -6075,11 +6114,11 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
       else if f.rst = true then x.d.action = .dropSilent
       else if f.syn = true then
         -- As in SYN-SENT below (`noSendRoom`, RFC 9293 §3.7.1): an initial
-        -- <SYN> whose MSS option leaves an effective send MSS of zero (with
+        -- <SYN> leaving an effective send MSS of zero at MMS_S now (with
         -- Timestamps counted when locally offered at `x` and carried on `s`)
         -- may be answered with a reset instead of being processed.
         x.d.action = .process ∨
-          (noSendRoom (tsUsedWith x.d.timestampOffer s) s = true ∧ x.d.action = .replyRst)
+          (noSendRoom mmsS (tsUsedWith x.d.timestampOffer s) s = true ∧ x.d.action = .replyRst)
       else x.d.action = .dropSilent
     | .synSent =>
       let ak := s.header.ack
@@ -6091,13 +6130,14 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
         x.d.action = (if f.ack then RxAction.reset else RxAction.dropSilent)
       else if f.syn = true then
         -- The named exception of `noSendRoom` (RFC 9293 §3.7.1): a SYN or
-        -- SYN,ACK leaving an effective send MSS of zero (Timestamps counted
+        -- SYN,ACK leaving an effective send MSS of zero at MMS_S now (the
+        -- path limit of the connection's IP version; Timestamps counted
         -- when both this side's SYN and `s` carry them) may be answered with
         -- a reset instead of being processed. For a SYN,ACK (its ACK is
         -- acceptable here) the abort in response is an `AbortCloseOk` cause;
         -- a <SYN> answered so leaves the connection in SYN-SENT.
         x.d.action = .process ∨
-          (noSendRoom (tsUsedWith (ourTsOffered p) s) s = true ∧ x.d.action = .replyRst)
+          (noSendRoom mmsS (tsUsedWith (ourTsOffered p) s) s = true ∧ x.d.action = .replyRst)
       else x.d.action = .dropSilent
     | .synReceived | .synchronized =>
       let oowPaceable : Bool :=
@@ -6127,6 +6167,20 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧
            (s.header.seq = x.d.rcvNxt ∨ (f.ack = true ∧ s.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk cfg a p x x.d.action))
+
+/-- `ActionOk` reads the network only for its IP version (MMS_S, `pathLimit`). -/
+theorem actionOk_iff_of_version {n₁ n₂ : Network} (h : n₁.version = n₂.version)
+    (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
+    ActionOk n₁ cfg a p x ↔ ActionOk n₂ cfg a p x := by
+  unfold ActionOk; rw [h]
+
+/-- A segment `ActionOk` rejects on both IP versions it rejects on every network. -/
+theorem not_actionOk_of_versions {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
+    (h4 : ¬ ActionOk (.ipv4 0 0) cfg a p x) (h6 : ¬ ActionOk (.ipv6 0 0) cfg a p x) (net : Network) :
+    ¬ ActionOk net cfg a p x := by
+  cases net
+  · exact fun h => h4 ((actionOk_iff_of_version rfl cfg a p x).mp h)
+  · exact fun h => h6 ((actionOk_iff_of_version rfl cfg a p x).mp h)
 
 /- RFC 9293 §3.10.7.2, verbatim:
 
@@ -6785,7 +6839,7 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   RttmOk net cfg a p x ∧
   (if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
     x.d.action = .dropSilent
-   else ActionOk cfg a p x) ∧
+   else ActionOk net cfg a p x) ∧
   (x.d.ceHonored = true → x.ce = true ∧ sy = true ∧ x.seg.header.flags.rst = false) ∧
   (sy = false → x.d.inWindow = x.seg.isSyn) ∧
   (sy = true →
@@ -6798,7 +6852,7 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
 
 theorem RecvOk.action {net cfg a p x} (recv : RecvOk net cfg a p x) :
     if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
-      x.d.action = .dropSilent else ActionOk cfg a p x := by
+      x.d.action = .dropSilent else ActionOk net cfg a p x := by
   repeat first | exact recv.1 | replace recv := recv.2
 
 theorem RecvOk.rcvNxt {net cfg a p x} (recv : RecvOk net cfg a p x) (sync : synced a p = true) :
@@ -8662,7 +8716,7 @@ example :
     retained announced window `(100, 20)`), so a nonexact RST at 115 gets a
     challenge ACK even if `d.rcvWnd` is declared 10, while a nonexact RST at
     125 (outside `[100, 120)`) is silently dropped. -/
-example (cfg : LocalConfig) :
+example {net : TcpProtoSpec.Network} (cfg : LocalConfig) :
     let synAck := exSegment 1000 100 18
     let prior := [.received (exRx (exSegment 99 0 2) 0),
       .sent (exTx { synAck with header := { synAck.header with window := 20 } })]
@@ -8672,12 +8726,12 @@ example (cfg : LocalConfig) :
       d := { (exRx (exSegment 115 0 4) 100).d with action := .replyAck } }
     let rstOut := { (exRx (exSegment 125 0 4) 100) with
       d := { (exRx (exSegment 125 0 4) 100).d with action := .dropSilent } }
-    ActionOk cfg exAgreed prior syn ∧
-      ActionOk { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior rstIn ∧
-      ¬ActionOk { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior
+    ActionOk net cfg exAgreed prior syn ∧
+      ActionOk net { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior rstIn ∧
+      ¬ActionOk net { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior
         { rstIn with d := { rstIn.d with action := .dropSilent } } ∧
-      ActionOk { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior rstOut ∧
-      ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .process } } := by
+      ActionOk net { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior rstOut ∧
+      ¬ActionOk net cfg exAgreed prior { syn with d := { syn.d with action := .process } } := by
   cbv
   decide
 
@@ -8686,15 +8740,15 @@ example (cfg : LocalConfig) :
     it, is acceptable and reaches the fourth check, which for a passive OPEN
     has no sequence condition ("return this connection to the LISTEN
     state"): the connection returns to LISTEN, and dropping it is wrong. -/
-example (cfg : LocalConfig) :
+example {net : TcpProtoSpec.Network} (cfg : LocalConfig) :
     let prior := [.received (exRx (exSegment 99 0 2) 0),
       .sent (exTx (exSegment 1000 100 18))]
     let syn := { (exRx (exSegment 99 0 2 [7]) 100) with
       d := { (exRx (exSegment 99 0 2 [7]) 100).d with action := .toListen } }
     InWindowOk { rcvNxt := 100, rcvWnd := 10, sentAcks := sentAcks exAgreed prior } syn.seg true ∧
       synInWindow exAgreed prior syn = false ∧
-      ActionOk cfg exAgreed prior syn ∧
-      ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .dropSilent } } := by
+      ActionOk net cfg exAgreed prior syn ∧
+      ¬ActionOk net cfg exAgreed prior { syn with d := { syn.d with action := .dropSilent } } := by
   refine ⟨?_, by decide +kernel, ?_, ?_⟩
   · constructor
     · intro _

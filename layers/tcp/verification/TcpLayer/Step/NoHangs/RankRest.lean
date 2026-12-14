@@ -25,15 +25,17 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem rank_rest_le {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {w : U64}
     (early : now.val < U64.max / 2)
-    (p : ∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h)
+    (p : ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (ew : (tcpTakes mem).LayerInst.wake s = ok w) (le : w.val ≤ now.val)
     (rest : Rest (tcpTakes mem) now s s') : nhRank mem s' ≤ nhRank mem s := by
   obtain ⟨l, h, rel⟩ := p
@@ -63,7 +65,7 @@ theorem rank_rest_le {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {w : U64}
 
 theorem rank_rest_lt {now : U64} {s s₁ s' : Tcp M Bf Rn Rw Ow} {n : Nat} {w w' : U64}
     (early : now.val < U64.max / 2)
-    (p : ∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h)
+    (p : ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (ew : (tcpTakes mem).LayerInst.wake s = ok w) (le : w.val ≤ now.val)
     (run : Quiet (tcpTakes mem) now s n s₁) (rest : Rest (tcpTakes mem) now s₁ s')
     (ew' : (tcpTakes mem).LayerInst.wake s' = ok w') (_lt : now.val < w'.val) :

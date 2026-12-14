@@ -46,6 +46,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrame
 
 /-- A field of `RowMatchesInc`. -/
@@ -90,6 +92,12 @@ inductive Fld where
   | ecn_sync
   | owed_sync
   | receive_mss_ok
+  /-- The send MSS and the Timestamps room within the device MSS. -/
+  | device_mss_sync
+  /-- An IPv6 connection's device carries IPv6 (RFC 8200 section 5). -/
+  | v6_device
+  /-- A live row's SMSS is at most its send MSS. -/
+  | smss_le_send_mss
   | path_room
   | syn_unacked_no_text
   | syn_ack_peer_sync
@@ -150,7 +158,7 @@ variable {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
 /-- The statement of field `f` of `RowMatchesInc lwB lwE l nm row inc`. -/
-def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) (inc : Inc Msg) : Fld → Prop
   | .in_names => nm ∈ names (toHostLog l)
@@ -302,7 +310,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       (v ≤ delivered → row.recv_cold.urgent_signaled = false))
   | .agreed_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     row.agreed.send_mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
         (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
     inc.agreed.sndShift = row.agreed.send_shift.val ∧
@@ -359,7 +367,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       c.smss = row.congestion.mss.val) ∧
     row.agreed.send_mss.val ≤ row.congestion.mss.val ∧
     row.congestion.mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
         (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (row.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks inc.agreed (entries inc.log) ≥ 3) ∧
     (row.congestion.duplicate_acks.val < 3 →
@@ -434,7 +442,12 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         row.send.iss.val < row.send.una.val) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
   | .receive_mss_ok => HasFourTuple row.state →
-      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32
+      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu
+  | .device_mss_sync => HasFourTuple row.state →
+    row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val
+  | .v6_device => HasFourTuple row.state → TcpEffect.V6Device row.ends.network deviceMtu
+  | .smss_le_send_mss => HasFourTuple row.state → row.congestion.mss.val ≤ row.agreed.send_mss.val
   | .path_room => ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
@@ -622,7 +635,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         (match row.agreed.stamps with | .On => true | .Off => false) =
           (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty)
   | .unacked_rx_le => UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
-  | .stream_closed => StreamClosed (network inc.pair) inc.agreed (entries inc.log)
+  | .stream_closed => StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log)
   | .early_last_newest => EarlyLastNewest lwE row inc
   | .orphan_release => HasFourTuple row.state → row.state ≠ .TimeWait →
     row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log)
@@ -634,7 +647,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         r.t + row.keep_alive_ms.val ≤ row.now.val
   | .invalid_ack_sync => HasFourTuple row.state →
     ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
   | .passive_binding_sync =>
@@ -646,7 +659,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) :
-    RowMatchesInc lwB lwE l nm row inc ↔ ∀ f : Fld, f.holds lwB lwE l nm row inc := by
+    RowMatchesInc deviceMtu lwB lwE l nm row inc ↔ ∀ f : Fld, f.holds deviceMtu lwB lwE l nm row inc := by
   constructor
   · intro h f
     cases f
@@ -659,7 +672,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.cubic_sync, h.ecn_sync, h.owed_sync,
-      h.receive_mss_ok, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
+      h.receive_mss_ok, h.device_mss_sync, h.v6_device, h.smss_le_send_mss, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync, h.ack_owed_read,
       h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩),
       h.tw_retransmit_clear, h.settings_reads, h.retrans_sync,
@@ -684,7 +697,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.snd_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,
       h Fld.settings_sync, h Fld.cong_sync, h Fld.cubic_sync, h Fld.ecn_sync, h Fld.owed_sync,
-      h Fld.receive_mss_ok, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
+      h Fld.receive_mss_ok, h Fld.device_mss_sync, h Fld.v6_device, h Fld.smss_le_send_mss, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync, h Fld.ack_owed_read,
       h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2),
       h Fld.tw_retransmit_clear, h Fld.settings_reads,
@@ -701,13 +714,13 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
 /-- Field `f` of a match. -/
 theorem rowMatchesInc_field {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowMatchesInc lwB lwE l nm row inc) (f : Fld) : f.holds lwB lwE l nm row inc :=
+    (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) (f : Fld) : f.holds deviceMtu lwB lwE l nm row inc :=
   (rowMatchesInc_iff lwB lwE l nm row inc).mp h f
 
 /-- A match from its fields. -/
 theorem rowMatchesInc_ofFields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ∀ f : Fld, f.holds lwB lwE l nm row inc) : RowMatchesInc lwB lwE l nm row inc :=
+    (h : ∀ f : Fld, f.holds deviceMtu lwB lwE l nm row inc) : RowMatchesInc deviceMtu lwB lwE l nm row inc :=
   (rowMatchesInc_iff lwB lwE l nm row inc).mpr h
 
 

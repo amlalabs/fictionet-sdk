@@ -81,13 +81,15 @@ open TcpLayerTopCloseArriveClosingGoClasses
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoInputs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Classes
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -100,11 +102,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -190,8 +192,8 @@ ISS, the SACK entries, the ECN-Echo cut, fast recovery on an ACK of nothing new 
 CUBIC congestion-avoidance growth): `ProcOut` from `out_holds` by `procOut_of_out`. -/
 theorem closeWait_procOut_all (H : CTX) (hsack : SackArg c decoded sack sack_len) :
     ∃ ceHon q samp rest inc' urg,
-      TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
+      TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
   obtain ⟨_, _, _, hout⟩ := out_holds H hsack
   exact procOut_of_out H hout
@@ -201,13 +203,13 @@ end Classes
 /-! ## `CloseGoInputs` -/
 
 /-- **`CloseGoInputs`** by ACK class (`out_holds`). -/
-theorem closeGoInputs_holds : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey) := by
+theorem closeGoInputs_holds : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
     hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
     hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsack ack tv hlift htv
-  have H : Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg bytes
+  have H : Ctx mem laws config key cookieKey deviceMtu s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg bytes
       netR decoded sack sack_len ce ack tv :=
     ⟨hrel, hR, hRowsP.1, hNB, hDue, hslot, Or.inr hst, hcs_nm, hmatch0,
       (hRowsP.2 at_ c hslot).last inc (by rw [hcs_nm]; simp), env, hnow, hrecv, hdec, hsg, hbts,

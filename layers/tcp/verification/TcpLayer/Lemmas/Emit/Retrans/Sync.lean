@@ -77,9 +77,11 @@ open TcpLayerTopEmitSendCtx
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitRetransSync
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -93,14 +95,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The emitted transmission is stamped with the row's clock. -/
 theorem emit_time
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).t = row.now.val := by
   show s'.clock.val = row.now.val
   rw [C.hnow]
 
 /-- With data outstanding the row's SYN has gone: ISS < SND.MAX. -/
 theorem iss_lt_max
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     row.send.una.val < row.send.max.val → row.send.iss.val < row.send.max.val := by
   intro h
   have h1 := C.ready.iss_una
@@ -113,7 +115,7 @@ send: it writes `una_since` only under `prev_max == SND.UNA` (`output.rs`, the `
 Donor: `TcpLayerTopRowEmitRecords.sent_stall_cases` walks the same branch for `retry_since`
 (`tup_stall_cases`, `after_tuple_stall` carry `una_since` through the tail). -/
 theorem una_since_kept
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt0 : row.send.una.val < row.send.max.val) :
     row'.retrans.una_since = row.retrans.una_since := by
   have hne : row.incarnation.send.max ≠ row.incarnation.send.una := by
@@ -129,7 +131,7 @@ theorem una_since_kept
 gives "kept or `now`"; the `hos` pair in `TcpLayerTopTimersBurstSentCursorSteps` has the exact
 split on SND.UNA < SND.MAX. -/
 theorem outstanding_since_kept
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt0 : row.send.una.val < row.send.max.val) :
     row.idle = conn.Idle.On → row'.outstanding_since = row.outstanding_since := by
   intro hon
@@ -148,7 +150,7 @@ clock at `now` when it was off (`sent_zwp`), and nothing else moves it. The nati
 `probe_cond_iff`, and `now` is not `FAR` because the host clock is below it
 (`EmitSendCtx.hclock_far`). -/
 theorem probe_since_step
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (_hlt0 : row.send.una.val < row.send.max.val) (hw0 : row.send.window = 0#u64) :
     ((zeroWindowRegime inc.agreed inc.proto && !(emitTx s' row inc hd out' seg).seg.header.flags.syn &&
         streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg &&
@@ -180,7 +182,7 @@ theorem probe_since_step
 `RowMatchesInc.snd_sync` (SND.UNA, SND.NXT of the log before), `sndState_snoc_sent` and
 `TcpLayerTopTimersRowEmitActive.sndState_una_snoc_sent_of_not_first_syn`. -/
 theorem outstanding_after
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt0 : row.send.una.val < row.send.max.val) :
     outstanding (sndState inc.agreed (inc.proto ++ [.sent (emitTx s' row inc hd out' seg)]))
       (UInt32.ofNat row.send.una.val) = true := by
@@ -192,9 +194,9 @@ theorem outstanding_after
 /-- **`retrans_sync` after the emit, data outstanding before it.** `Conn::sent` keeps the R1
 mark here (`sent_advised_cases`). -/
 theorem running
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (l' : List (CallsEv Msg)) (hlt0 : row.send.una.val < row.send.max.val) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))])
       .retrans_sync := by
   dsimp only [Fld.holds]
@@ -225,7 +227,7 @@ without a deferred first handoff. Donor: `TcpLayerTopRowEmitRecords.sent_stall_c
 this for `FirstHandoff::None` with the timer stopped or held; the deferred case walks the same
 branch (`tup_stall_cases`). -/
 theorem sent_una_since_fresh
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row'.retrans.una_since = row.now := by
   have heq : row.incarnation.send.max = row.incarnation.send.una := UScalar.eq_of_val_eq hmu
@@ -242,7 +244,7 @@ theorem sent_una_since_fresh
 writes it for an occupying segment under `SND.MAX == SND.UNA`. Donor: the `hos` pair in
 `TcpLayerTopTimersBurstSentCursorSteps`. -/
 theorem sent_outstanding_since_fresh
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row.idle = conn.Idle.On → row'.outstanding_since = row.now := by
   intro hon
@@ -269,7 +271,7 @@ occupies SND.UNA. Donor: the third bullet of the `retrans_timer_ge_lastSend` cas
 `TcpLayerTopTimersRowEmitResidual.rowMatchesInc_after_emit_of_minimal` proves exactly this
 (`hfresh_occ`) from `sent_retransmit_timer`, `HeldBelow` and `snd_sync`. -/
 theorem fresh_stream_occupies
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg = true ∧
       occupies (emitTx s' row inc hd out' seg).seg (UInt32.ofNat row.send.una.val) = true := by
@@ -280,7 +282,7 @@ theorem fresh_stream_occupies
 occupies SND.UNA yet (`RowMatchesInc.snd_sync`: SND.NXT of the log is SND.MAX), and the ACK that
 emptied the flight cleared it. -/
 theorem stalled_none_of_idle
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) :
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = none := by
   obtain ⟨net0, -, -, het0⟩ :=
@@ -303,7 +305,7 @@ theorem stalled_none_of_idle
 
 /-- **Clause 1, fresh stall**: the stall clock starts at this send. -/
 theorem fresh_stalled
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     stalledSince
         (Inc.appendOwn inc [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))]).agreed
@@ -329,7 +331,7 @@ theorem fresh_stalled
 
 /-- **Clause 2, fresh stall**: with the idle state on both clocks start at this send. -/
 theorem fresh_idle
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row'.idle = conn.Idle.On → row'.outstanding_since = row'.retrans.una_since := by
   intro hid
@@ -344,7 +346,7 @@ carries the clock `arm_deferred_first` started (`deferredRtoOrigin`). The off cl
 `RowRecovery`'s deferred-origin clause `idle_probe_far`
 (`TcpLayerTopEmitRetransFreshProbe.fresh_probe_of_idle_far`). -/
 theorem fresh_probe
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) :
     row'.send.window = 0#u64 →
       rtoProbeSince
@@ -364,7 +366,7 @@ outstanding), so the clause is vacuous. Under `FirstHandoff::Deferred` the mark 
 `TcpLayerTopRowRecovery.R1Advised` of `C.hrecRow`, carried across the send by
 `TcpLayerTopRowRecovery.sameR1Stall_snoc_sent`. -/
 theorem fresh_r1
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row'.retrans.r1_advised = true →
       reportsOn tcpEndpointConfig (entries (Inc.appendOwn inc
@@ -397,9 +399,9 @@ theorem fresh_r1
 
 /-- **`retrans_sync` after the emit, nothing outstanding before it.** -/
 theorem fresh
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (l' : List (CallsEv Msg)) (hmu : row.send.max.val = row.send.una.val) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))])
       .retrans_sync := by
   dsimp only [Fld.holds]
@@ -411,8 +413,8 @@ theorem fresh
 
 /-- **`RowMatchesInc.retrans_sync` for the row after a row emit**, as the assembly states it. -/
 theorem retrans_sync_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
-    Fld.holds (bufLaw laws) (runsLaw laws)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val
         (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair) emitAuxNil)
       (slotRecordId at_ row) row'

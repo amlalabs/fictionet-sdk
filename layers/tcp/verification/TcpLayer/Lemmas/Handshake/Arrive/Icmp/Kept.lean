@@ -42,6 +42,8 @@ open TcpLayerTopFrame (Obs)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeArriveIcmp
 
 /-- The groups of log observers an ICMP error entry keeps. -/
@@ -56,7 +58,7 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
     (err : IcmpError Msg)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.icmp t err]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    ∀ o ∈ icmpKept, o.Kept nm l inc
+    ∀ o ∈ icmpKept, o.Kept deviceMtu nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t err)⟩)])
       [Ev.entry (.icmp t err)] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.icmp t err)]).log =

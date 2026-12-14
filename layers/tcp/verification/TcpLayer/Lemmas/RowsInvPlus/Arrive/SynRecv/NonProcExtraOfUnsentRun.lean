@@ -95,15 +95,17 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 section NonProcAndRstRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -115,15 +117,15 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     {netR : Network} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
     {tsval : UInt32}
     (eff : U64) (ow : Bool)
-    (old : RowRecords (runsLaw laws) row inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (old : RowRecords deviceMtu (runsLaw laws) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hnc : crossingSynAck inc.proto x = false) :
     let tx := replyRstTx netR x.seg t stamp hold (tsval := tsval)
-    RowRecords (runsLaw laws) { row with now := eff, owes := ow } (rstInc inc x m tx more) := by
+    RowRecords deviceMtu (runsLaw laws) { row with now := eff, owes := ow } (rstInc inc x m tx more) := by
   intro tx
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -137,7 +139,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
   have hph0 : phase inc.agreed inc.proto = .synReceived := by
     rw [hm.phase_eq]; unfold rowPhase; rw [hsr]
   have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph0
-  have hrec1 : RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc1 := by
+  have hrec1 : RowRecords deviceMtu (runsLaw laws) { row with now := eff, owes := ow } inc1 := by
     have heq_row : ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) =
         owing { row with now := eff } row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
           row.incarnation.recv_cold.invalid_ack_at := rfl
@@ -334,7 +336,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           simpa using owed)
     case iw_count => exact TcpLayerTopRowIwCount.IwCount.of_not_est hest2
     case lt_credit => exact TcpLayerTopRowIwCount.LtCredit.of_not_est hest2
-  have hreads2 : RowReads { row with now := eff, owes := ow } inc2 := by
+  have hreads2 : RowReads deviceMtu { row with now := eff, owes := ow } inc2 := by
     refine TcpLayerTopRowReads.RowReads.frame hrec1.2.1 ([])
       (by parts_same)
       []
@@ -447,7 +449,7 @@ end NonProcAndRstRecords
 
 section NonProcNativeExtra
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -461,25 +463,25 @@ theorem nonProcExtra_of_unsent_run {M : Type}
     {t : Nat} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {act : RxAction} {throttled : Bool} (m : RecvMore)
-    (env : UnsentEnv c a (proj tr) rs)
+    (env : UnsentEnv deviceMtu c a (proj tr) rs)
     (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
     (hwin0 : c.incarnation.challenge.window_ms.val ≤ c.now.val)
     (hcnt0 : ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
       c.incarnation.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 k0) a tr
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 deviceMtu k0) a tr
           c.incarnation.challenge.window_ms.val)
     (hgen : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (.None, c'))
     (hact : act = .dropSilent ∨ act = .replyAck)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a (proj tr)
+    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a (proj tr)
       (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled))
     (hrow : NonProcRow c c')
     (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || false))
     (hthrottle : throttled = true → act = .dropSilent ∧
       ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
         challenged.incarnation.ack_owed = false) :
-    NonProcExtra c c' a tr
+    NonProcExtra deviceMtu c c' a tr
       (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled) m := by
   let x := openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled
   obtain ⟨hB, hB2, hW⟩ := env.recv_bounds
@@ -551,7 +553,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
                 ((x.seg.header.seq - rxRcvNxt c).toNat : Int) := hw
             have ht0 : x.d.throttled = false := hthrF
             have ha0 : x.d.action = .dropSilent := rfl
-            change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
+            change SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a (proj tr) x x.d.action at haok
             have outside : rxRcvWnd c ≤ (x.seg.header.seq - rxRcvNxt c).toNat := by
               simpa [SyncedActionOk, hrst, hn, hneq, heff_w, tcpLocalConfigOf, ChallengeOk, ht0, ha0]
                 using haok
@@ -613,7 +615,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
             have haok := syncedAction_of_admitted hrecv hdisc env.phase env.time_wait hv1 hv2 (.inr hin')
             have ht0 : x.d.throttled = false := hthrF
             have ha0 : x.d.action = .dropSilent := rfl
-            change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
+            change SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a (proj tr) x x.d.action at haok
             simp [SyncedActionOk, hrst, hx, stays, tcpLocalConfigOf, ChallengeOk, ht0, ha0] at haok
           · rfl
         exact challengeAnswered_sr_syn rb0 k0 env.phase stays hact_eq hv1 hv2 hrs hss
@@ -637,7 +639,7 @@ end NonProcNativeExtra
 
 section HostStepPlusHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -648,22 +650,22 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 preserves `TcpTopInvPlus`, `At`, and `OnTime`. -/
 def TakenArriveOblPlus
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   ∃ (s' : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg)),
     (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ events) (h ++ .below b :: answer .Done) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ events) (h ++ .below b :: answer .Done) ∧
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events ∧
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
 
 theorem TakenArriveOblPlus.toArriveOblPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    (htaken : TakenArriveOblPlus mem laws config key cookieKey s l h now b) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+    (htaken : TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨s', events, harr, hPlus, hAt, hOT⟩ := htaken
   exact ⟨.Done, s', harr, trivial, Or.inl ⟨events, hPlus, hAt, hOT, nofun, nofun⟩⟩
 

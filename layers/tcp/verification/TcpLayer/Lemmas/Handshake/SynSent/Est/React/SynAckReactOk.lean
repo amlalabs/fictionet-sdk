@@ -41,15 +41,17 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentEstReact
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts)
 
 section RttOn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -73,7 +75,7 @@ theorem synAck_rtt_on
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (noProc : NoProc inc.proto)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
@@ -210,7 +212,7 @@ theorem synAck_rtt
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
@@ -271,7 +273,7 @@ end RttOn
 
 section BareRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -286,7 +288,7 @@ last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 from `RowPathCong`). -/
 theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
-    SynAckBareReact mem laws config key cookieKey (fun r inc => RowRecords (runsLaw laws) r inc) := by
+    SynAckBareReact deviceMtu mem laws config key cookieKey (fun r inc => RowRecords deviceMtu (runsLaw laws) r inc) := by
   intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
@@ -323,8 +325,8 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
 
 /-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
-theorem synAckReactOk : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) :=
-  synAck_bare_react (cookieKey := cookieKey)
+theorem synAckReactOk : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey deviceMtu) :=
+  synAck_bare_react (cookieKey := cookieKey) (deviceMtu := deviceMtu)
 
 end BareRecords
 

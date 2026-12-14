@@ -41,6 +41,8 @@ open TcpLayerTopTimersRowEmit
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
@@ -51,7 +53,7 @@ section ValidTraceAndReopen
 `RowMatchesInc.ts_sync`. -/
 theorem tsClockOk_of_ts_sync (rb : Usize) (key : Std.Array U8 32#usize) (p : List Event)
     (hstep : ∀ t, bytesSent p t - (if t = 0 then 0 else bytesSent p (t - 1)) < 2 ^ 31) :
-    TsClockOk (tcpLocalConfigOf rb key).clock 0 (bytesSent p) mslMs :=
+    TsClockOk (tcpLocalConfigOf rb deviceMtu key).clock 0 (bytesSent p) mslMs :=
   TcpLayerTopTimersSendRfc.tsClockOk_of_bytesSent_step p hstep
 
 /-- **`AgreedOk` preservation on a non-crossing `SYN-ACK`** (`crossingSyns = false`, `tx.seg.isSynAck = true`). -/
@@ -211,7 +213,7 @@ theorem our_syns_ws_after_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hsyn_match : crossingSyns (inc.proto ++ [.sent tx]) = false → tx.seg.isSyn = true →
       ∀ s ∈ ourSyns inc.proto, s.wsValues.isEmpty = tx.seg.wsValues.isEmpty) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
@@ -252,7 +254,7 @@ theorem keepAliveForm_false_of_pos_text {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {pl : output.Plan} {tx : Tx}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hseq : tx.seg.header.seq = UInt32.ofNat pl.seq.val)
     (htext_ge_ts : textStart row ≤ pl.seq.val)
     (htext_le_max : pl.seq.val ≤ row.send.max.val)
@@ -287,7 +289,7 @@ theorem tsClockOk_after_emit (rb : Usize) (key : Std.Array U8 32#usize)
     (p : List Event) (tx : Tx)
     (hstep : ∀ t, bytesSent (p ++ [.sent tx]) t -
       (if t = 0 then 0 else bytesSent (p ++ [.sent tx]) (t - 1)) < 2147483648) :
-    TsClockOk (tcpLocalConfigOf rb key).clock 0 (bytesSent (p ++ [.sent tx])) mslMs :=
+    TsClockOk (tcpLocalConfigOf rb deviceMtu key).clock 0 (bytesSent (p ++ [.sent tx])) mslMs :=
   tsClockOk_of_ts_sync rb key (p ++ [.sent tx]) (fun t => by have := hstep t; omega)
 
 end SeqStreamAndTsActiveFields
@@ -463,7 +465,7 @@ theorem isProbe_iff_zero_window_of_synAcked {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hft : HasFourTuple row.state) (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state) (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hissMax : row.send.iss.val < row.send.max.val)
     (hissUna : row.send.iss.val < row.send.una.val) (hntw : row.state ≠ .TimeWait)
     (s : Segment) (text : s.data ≠ []) :

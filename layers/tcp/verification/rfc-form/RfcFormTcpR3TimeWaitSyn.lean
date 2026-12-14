@@ -282,7 +282,7 @@ theorem tw_stale_syn_host_pos :
     firstMatchingListener cs pre p1 = some 0 ∧
     tsForNewAt cs pre 0 = false ∧
     TimestampOfferOkWith (hostStaleOffer log cs 1 inc) TcpAuditR3Witnesses.agreedTs (entries inc.log) false ∧
-    ActionOk R1R2TimeWaitWitnesses.cfg6191 TcpAuditR3Witnesses.agreedTs
+    ActionOk TcpProtoSpec.exNet R1R2TimeWaitWitnesses.cfg6191 TcpAuditR3Witnesses.agreedTs
       (proj R1R2TimeWaitWitnesses.tsTwOfferTr) (withOffer syn false) ∧
     ¬ TimestampOfferOk TcpAuditR3Witnesses.agreedTs (entries inc.log) false := by
   intro syn inc log cs pre
@@ -340,7 +340,7 @@ theorem tw_stale_syn_host_neg_false_when_listener_on (b : Bool) :
     let log := twHostLog (some true) none false b syn
     let cs := twHostCs (some true) none false b syn
     ¬ (TimestampOfferOkWith (hostStaleOffer log cs 1 inc) TcpAuditR3Witnesses.agreedTs (entries inc.log) false ∧
-      ActionOk R1R2TimeWaitWitnesses.cfg6191 TcpAuditR3Witnesses.agreedTs
+      ActionOk TcpProtoSpec.exNet R1R2TimeWaitWitnesses.cfg6191 TcpAuditR3Witnesses.agreedTs
         (proj (R1R2TimeWaitWitnesses.tsTwOfferTr.set 0 (.user 0 (.setTimestampOffer false))))
         (withOffer syn b)) := by
   intro syn inc log cs
@@ -449,19 +449,19 @@ theorem tw_noSendRoom_non_handoff_branch :
     let incDrop := twDropInc false true synDrop
     let logDrop := twHostLog (some true) none false true synDrop
     let csDrop := twHostCs (some true) none false true synDrop
-    noSendRoom true synAck.seg = false ∧
-    noSendRoom false synAck.seg = false ∧
+    noSendRoom (cfg5961.mmsSAtOpen .v4) true synAck.seg = false ∧
+    noSendRoom (cfg5961.mmsSAtOpen .v4) false synAck.seg = false ∧
     TimestampOfferOkWith (hostStaleOffer logAck csAck 1 incAck) TcpAuditR3Witnesses.agreedTs (entries incAck.log) false ∧
-    ActionOk cfg5961 TcpAuditR3Witnesses.agreedTs
+    ActionOk TcpProtoSpec.exNet cfg5961 TcpAuditR3Witnesses.agreedTs
       (proj R1R2TimeWaitWitnesses.tsTwTr)
       (withOffer synAck false) ∧
     TimestampOfferOkWith (hostStaleOffer logDrop csDrop 1 incDrop) TcpAuditR3Witnesses.agreedTs (entries incDrop.log) false ∧
-    ActionOk cfg5961 TcpAuditR3Witnesses.agreedTs
+    ActionOk TcpProtoSpec.exNet cfg5961 TcpAuditR3Witnesses.agreedTs
       (proj R1R2TimeWaitWitnesses.tsTwTr)
       { withOffer synDrop true with d := { (withOffer synDrop true).d with throttled := true } } := by
   intro cfg5961 synAck synDrop incAck logAck csAck incDrop logDrop csDrop
-  have hns_t : noSendRoom true synAck.seg = false := by decide +kernel
-  have hns_f : noSendRoom false synAck.seg = false := by decide +kernel
+  have hns_t : noSendRoom (cfg5961.mmsSAtOpen .v4) true synAck.seg = false := by decide +kernel
+  have hns_f : noSendRoom (cfg5961.mmsSAtOpen .v4) false synAck.seg = false := by decide +kernel
   have hpre_names : (names (logDrop.take 10)).eraseDups = [0, 1] := by
     simp [logDrop, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, names]
     decide +kernel

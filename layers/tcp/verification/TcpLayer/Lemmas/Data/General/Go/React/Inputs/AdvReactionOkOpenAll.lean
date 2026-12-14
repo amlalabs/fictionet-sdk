@@ -43,11 +43,13 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactInputs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil)
@@ -56,7 +58,7 @@ open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs AdvReactionRest adv_reactio
 
 section Cap
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The receive reactions for the Go inputs (`TcpLayerTopDataGeneralGoReactInputs`)
 
@@ -201,14 +203,14 @@ theorem hcap_open {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {xOf : List UInt32 → Rx} (m : RecvMore) (optRtt : Option Nat)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hp : TcpLayerTopRowPath.RowPathCong c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hp : TcpLayerTopRowPath.RowPathCong deviceMtu c inc)
     (hroutes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (hft : HasFourTuple c.state) (hlive : c.state ≠ .TimeWait) (hss : c.state ≠ .SynSent)
     (hestL : established inc.agreed inc.proto = true) (hnet : network inc.pair = some net)
     (hsyn : ∀ q, (xOf q).seg.header.flags.syn = false)
     (hroute : ∀ q, (xOf q).arrival.returnRoute = none) :
     ∀ q (optUrg : Option Nat), c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf rb key) net inc.agreed
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
         (entries inc.log ++ Entry.received (xOf q) m :: headEs (xOf q).t optRtt optUrg) := by
   intro q optUrg
   rw [show entries inc.log ++ Entry.received (xOf q) m :: headEs (xOf q).t optRtt optUrg =
@@ -228,10 +230,10 @@ theorem routes_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc) :
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc) :
     returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none := by
   exact TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hR hmatch0.in_names inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
@@ -242,7 +244,7 @@ end Cap
 
 section Repair
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGoAdvCong
 open TcpLayerTopDataGeneralGoSameAckCong (get_at_arrival get_after_arrival index_split)
@@ -412,7 +414,7 @@ log's, and `repair_old_open` bounds the sum from the row's
 theorem record_repair_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true) (hnotw : c.state ≠ .TimeWait)
     (hcub : cubicOn (entries inc.log) = false)
     (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
@@ -502,7 +504,7 @@ repair (its second conjunct) is `record_repair_open`. -/
 theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true) (hnotw : c.state ≠ .TimeWait)
     (hcub : cubicOn (entries inc.log) = false)
     (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
@@ -532,7 +534,7 @@ end Repair
 
 section Reactions
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The receive reactions -/
 
@@ -543,7 +545,7 @@ theorem no_further_reactions (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (a : Agreed) (reopened : Bool) (tr : List (Entry Msg)) (t : Nat) :
     (∀ e ∈ ([] : List (Entry Msg)), Reaction e ∧ e.time = t) ∧
     (∀ e ∈ ([] : List (Entry Msg)), e.isRtt = false) ∧
-    ReactionStep rb key net a reopened tr [] :=
+    ReactionStep deviceMtu rb key net a reopened tr [] :=
   ⟨fun _ he => (nomatch he), fun _ he => (nomatch he), reactionStep_nil rb key net a reopened tr⟩
 
 #print axioms no_further_reactions
@@ -723,7 +725,7 @@ theorem adv_reaction_ok_open_all {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
     (lcfg : LocalConfig) (net : Network)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {xOf : List UInt32 → Rx} {m : RecvMore} {optRtt : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : ∀ q, acksNew inc.agreed inc.proto (xOf q) = true)

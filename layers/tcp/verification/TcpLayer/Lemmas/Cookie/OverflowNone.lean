@@ -11,7 +11,8 @@ when it does on a host with the same rows, cookie key and last cookie time
 (`overflow_none_congr`): every outcome that answers nothing reads only those,
 and the call's arguments. The no-row step takes "the clocked host's
 `cookie_overflow` answers nothing" as its premise in this form
-(`OverflowNone`); a host with no cookie key meets it (`overflowNone_of_noKey`).
+(`OverflowNone`, at the MTU the call passes: the device MTU); a host with no
+cookie key meets it (`overflowNone_of_noKey`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -52,30 +53,30 @@ key and last cookie time of `s` with its clock stepped to `eff`) gets no
 answer from `cookie_overflow`. -/
 def OverflowNone (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (bytes : Slice U8) : Prop :=
+    (bytes : Slice U8) (mtu : U32) : Prop :=
   ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
     Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
     TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s0 { s with clock := eff } →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
-    cookie.Tcp.cookie_overflow mem s0 network decoded sg eff 0#u32 = ok (none, s0)
+    cookie.Tcp.cookie_overflow mem s0 network decoded sg eff mtu = ok (none, s0)
 
 /-- A host with no cookie key gets no answer from `cookie_overflow`. -/
 theorem overflowNone_of_noKey {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     (noKey : s.cookies = none) (now : U64) (network : fictionet_proto_tcp.segment.Network)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
-    OverflowNone mem s now network decoded bytes := by
+    (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) (mtu : U32) :
+    OverflowNone mem s now network decoded bytes mtu := by
   intro eff s0 sg _ heq _
   exact TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans noKey)
 
 /-- One clocked host's answer of nothing is every clocked host's. -/
 theorem overflowNone_of_one {mem : memory.Memory M Bf Rn Rw Ow} {s s0 : Tcp M Bf Rn Rw Ow} {now eff : U64}
     {network : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {bytes : Slice U8} {sg : arrive.Seg}
+    {bytes : Slice U8} {sg : arrive.Seg} {mtu : U32}
     (clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff }))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s0 { s with clock := eff })
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (h : cookie.Tcp.cookie_overflow mem s0 network decoded sg eff 0#u32 = ok (none, s0)) :
-    OverflowNone mem s now network decoded bytes := by
+    (h : cookie.Tcp.cookie_overflow mem s0 network decoded sg eff mtu = ok (none, s0)) :
+    OverflowNone mem s now network decoded bytes mtu := by
   intro eff' s0' sg' clock' heq' seg'
   have e1 := Prod.mk.inj (Library.ok_inj (clock.symm.trans clock'))
   obtain rfl := e1.1
@@ -91,21 +92,21 @@ with the arena written back unchanged. -/
 def OverflowUntaken (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpLayerTopInv.TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (bytes : Slice U8) : Prop :=
+    (bytes : Slice U8) (mtu : U32) : Prop :=
   ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
     Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
     TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s0 { s with clock := eff } →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
-    cookie.Tcp.cookie_overflow mem s0 network decoded sg eff 0#u32 = ok (none, s0) ∨
-    ∃ s2, cookie.Tcp.cookie_overflow mem s0 network decoded sg eff 0#u32 = ok (some .Untaken, s2) ∧
+    cookie.Tcp.cookie_overflow mem s0 network decoded sg eff mtu = ok (none, s0) ∨
+    ∃ s2, cookie.Tcp.cookie_overflow mem s0 network decoded sg eff mtu = ok (some .Untaken, s2) ∧
       (TcpLayerTopInv.owedLaw laws).view s2.owed = (TcpLayerTopInv.owedLaw laws).view s0.owed ∧
       s2 = { s0 with owed := s2.owed }
 
 theorem overflowUntaken_of_none {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpLayerTopInv.TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {network : fictionet_proto_tcp.segment.Network}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {bytes : Slice U8}
-    (h : OverflowNone mem s now network decoded bytes) :
-    OverflowUntaken mem laws s now network decoded bytes :=
+    {decoded : fictionet_proto_tcp.segment.Decoded} {bytes : Slice U8} {mtu : U32}
+    (h : OverflowNone mem s now network decoded bytes mtu) :
+    OverflowUntaken mem laws s now network decoded bytes mtu :=
   fun eff s0 sg c e g => .inl (h eff s0 sg c e g)
 
 end TcpLayerCookieCongr

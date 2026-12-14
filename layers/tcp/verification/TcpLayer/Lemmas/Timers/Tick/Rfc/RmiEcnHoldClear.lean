@@ -31,6 +31,8 @@ open TcpLayerTopInv
 open TcpLayerTopFrame
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRfc
@@ -57,8 +59,8 @@ theorem rmi_owes_true {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with owes := true } inc := by
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm { row with owes := true } inc := by
   refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
   cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
 
@@ -69,9 +71,9 @@ theorem rmi_now_bump {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now' : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hle : row.now.val ≤ now'.val) :
-    RowMatchesInc lwB lwE l nm { row with now := now' } inc := by
+    RowMatchesInc deviceMtu lwB lwE l nm { row with now := now' } inc := by
   refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
   cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, hle]
 
@@ -83,11 +85,11 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hack_mono : row.ack_owed = true → ack_owed' = true)
     (hack_imp : ack_owed' = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR)
     (hack_t : ack_t' = seq.FAR ∨ ack_t' = row.timers.ack) :
-    RowMatchesInc lwB lwE l nm
+    RowMatchesInc deviceMtu lwB lwE l nm
       { row with
         incarnation.ack_owed := ack_owed',
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
@@ -134,7 +136,7 @@ theorem rmi_idle_false {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hnow_eq : row.now.val = now.val)
     (hka_le : HasFourTuple row.state → row.keep_alive_from.val ≤ row.now.val)
     (hoff_far : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR)
@@ -149,12 +151,12 @@ theorem rmi_idle_false {Bf Rn : Type}
           incarnation.timers := { r1.timers with idle := idle_t, wake := wake_t },
           incarnation.keep_alive_at := ka,
           incarnation.user_timeout_at := ut }) :
-    RowMatchesInc lwB lwE l nm row1 inc := by
+    RowMatchesInc deviceMtu lwB lwE l nm row1 inc := by
   rcases hshape with rfl | ⟨r1, ka, ut, idle_t, wake_t, hr1, rfl⟩
   · exact hrm
   have owedStep : row.keep_alive_at.val ≤ now.val → row.keep_alive_at.val < seq.FAR.val →
       TcpEffect.KeepAliveEligible row.incarnation.state →
-      RowMatchesInc lwB lwE l nm { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } inc := by
+      RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } inc := by
     intro hle hlt eligible
     have notTimeWait : row.state ≠ .TimeWait := fun timeWait => by
       have tw : row.incarnation.state = .TimeWait := timeWait
@@ -180,7 +182,7 @@ theorem rmi_idle_false {Bf Rn : Type}
       show r.t + row.keep_alive_ms.val ≤ row.now.val
       have hnv : now.val = row.now.val := hnow_eq.symm
       omega
-  have kept : RowMatchesInc lwB lwE l nm r1 inc := by
+  have kept : RowMatchesInc deviceMtu lwB lwE l nm r1 inc := by
     rcases hr1 with rfl | ⟨hle, hlt, run⟩
     · exact hrm
     match run with
@@ -231,9 +233,9 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {mask : U8}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hhold_f : row.ecn.timer_hold = false) :
-    RowMatchesInc lwB lwE l nm
+    RowMatchesInc deviceMtu lwB lwE l nm
       { row with
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := seq.FAR },

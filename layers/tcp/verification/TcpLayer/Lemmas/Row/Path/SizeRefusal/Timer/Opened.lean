@@ -17,6 +17,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {Bf Rn : Type}
@@ -27,7 +29,7 @@ variable {Bf Rn : Type}
 /-- A row with a four-tuple whose log is in `Phase.start` has an active OPEN
 as its latest OPEN call. -/
 theorem activeOpen_of_start {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} (matched : RowMatchesInc lwB lwE l nm row inc)
+    {inc : Inc Msg} (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state) (hph : phase inc.agreed inc.proto = .start) :
     activeOpen inc.log = true := by
   have hst_ss : row.state = .SynSent := by
@@ -73,9 +75,9 @@ OPEN event. -/
 theorem opened_of_matched {rb : Usize} {key : Std.Array U8 32#usize}
     {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (last : (cs nm).getLast? = some inc)
-    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state) :
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state) :
     inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true := by
   by_cases busy : inc.proto = []
   · have hph : phase inc.agreed inc.proto = .start := by rw [busy]; rfl

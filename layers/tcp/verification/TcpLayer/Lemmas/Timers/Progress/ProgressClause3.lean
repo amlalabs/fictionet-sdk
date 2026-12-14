@@ -49,15 +49,17 @@ open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section WalkFacts
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -118,8 +120,8 @@ theorem offer_tail_held_timers_spec
         (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst)
         {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
-        RowMatchesInc lwB lwE l nm row inc →
-        RowMatchesInc lwB lwE l nm
+        RowMatchesInc deviceMtu lwB lwE l nm row inc →
+        RowMatchesInc deviceMtu lwB lwE l nm
           { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) := by
   obtain ⟨persist, wake, holding, settled, floor, armed, timestamp⟩ :=
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -641,14 +643,14 @@ end WalkFacts
 
 section Clauses
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Clause 3 of `progress_step`: `Layer.prepare` returning `none` never increases `rank`. -/
 theorem progress_clause3 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (now : U64) (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     rank s' ≤ rank s := by
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness

@@ -56,11 +56,13 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerArrive (ok_inj)
 
 /-! # TcpLayerTopDataGeneralGoHost: the slot's sequence bounds, owed replies and slot_wf on the slice -/
@@ -136,9 +138,9 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -353,10 +355,10 @@ theorem go_slice_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -409,10 +411,10 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -440,7 +442,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state ∧ c'.agreed = c.agreed ∧
@@ -572,10 +574,10 @@ theorem slot_keeps_no_fin {mem : memory.Memory M Bf Rn Rw Ow}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -618,10 +620,10 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -649,14 +651,14 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (inc' : Inc Msg) :
     c'.recv.fin = false ∧
     (∀ r ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len,
       c'.recv.next.val < r.1) ∧
     c'.settings = c.settings ∧
-    (RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
+    (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
@@ -676,7 +678,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
         (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       (c'.state = .Listen →
         c'.timers.wake = seq.FAR ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
+        RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
         c'.generation.val > 0) ∧
       (HasFourTuple c'.state →
         seq.CYCLE.val ≤ c'.send.iss.val ∧
@@ -704,7 +706,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
           (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) ∧
         c'.recv.edge.val - c'.recv.next.val ≤
           ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
+        RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
           c'.generation.val > 0)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot

@@ -61,6 +61,8 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
@@ -125,7 +127,7 @@ theorem fin_unsent_of_seat {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {cfg : LocalConfig}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe) :
@@ -184,7 +186,7 @@ theorem earliestOutstanding_none_of_unsent {lwB : PoolProofs.Lawful mem.coreconv
     {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (unsent : row.send.max = row.send.iss) :
     earliestOutstanding inc.agreed inc.proto = none := by
   obtain ⟨hnil, _⟩ := hrm.unsent_syn_no_syns four (congrArg UScalar.val unsent)
@@ -193,7 +195,7 @@ theorem earliestOutstanding_none_of_unsent {lwB : PoolProofs.Lawful mem.coreconv
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
     {eff start chosenAt : U64}
-    (hr0 : RowRecords (runsLaw laws) row inc)
+    (hr0 : RowRecords deviceMtu (runsLaw laws) row inc)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
     (hUnaIss : row.send.una = row.send.iss)
@@ -216,7 +218,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         else row.incarnation.send_cold })
     (hFin : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at')
     (hFlight : earliestOutstanding inc.agreed inc.proto = none) :
-    RowRecords (runsLaw laws) seatedNow inc := by
+    RowRecords deviceMtu (runsLaw laws) seatedNow inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := hr0
   have four0 : HasFourTuple row.state := by
     rcases hState with hs | hs <;> rw [hs] <;> trivial

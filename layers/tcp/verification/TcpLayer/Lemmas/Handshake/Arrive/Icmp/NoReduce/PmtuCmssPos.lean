@@ -47,6 +47,8 @@ open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopRecoverable
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpNoReduce
@@ -124,7 +126,7 @@ theorem pmtu_cmss_pos {Bf Rn : Type}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
-    (path : RowPathCong row inc) (four : HasFourTuple row.state)
+    (path : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
     (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
     reduced.congestion.mss.val < row.congestion.mss.val → 0 < reduced.congestion.mss.val := by

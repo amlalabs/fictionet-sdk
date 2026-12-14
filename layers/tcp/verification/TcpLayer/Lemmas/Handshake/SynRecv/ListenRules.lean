@@ -39,11 +39,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSpecs (MatchesPeerListen)
 
@@ -117,7 +119,7 @@ end TcpLayerTopHandshakeArriveDispatch
 
 namespace TcpLayerTopHandshakeSynRecvListenRules
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A listening entry of `stateOf` is the binding it was given. -/
 theorem stateOf_listening_some {M : Type} (cs : List (Inc M)) (k : Nat)
@@ -168,8 +170,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {nm : Nat} {aw : Lookup.Awaits AddressesRoutes.Address}
     (h : aw ∈ (recordAt cs (toHostLog l) nm).listening) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ row.state = .Listen ∧
@@ -191,8 +193,8 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {source destination : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {i : Usize}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey host cs log)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
     (netRead : network_of source destination = ok (some net))
     (find : Tcp.find_for_with true mem host net sp dp = ok (some i)) :
     let pair : Lookup.Pair AddressesRoutes.Address :=

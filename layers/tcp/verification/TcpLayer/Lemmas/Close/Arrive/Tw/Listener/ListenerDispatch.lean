@@ -42,11 +42,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwListener
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 3 (close): the listener found after the TIME-WAIT timeout takes the segment
 
@@ -70,8 +72,8 @@ theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {index : Usize} {row : conn.Conn Bf Rn}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (selected : SlotSome mem s index row) (listens : row.state = .Listen)
     (networkEq : network_of src dst = ok (some net))
     (takes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port) :
@@ -157,14 +159,14 @@ theorem finish_after_listener {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s final : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, final))
-    (related : TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
-    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+    (related : TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
+    (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   refine ⟨.Done, final, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩
   · simpa only [← List.append_assoc] using related
   · rw [← clockBefore]
@@ -182,10 +184,10 @@ theorem finish_after_listener {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Every row's Timestamp offer setting is the latest one in its log (the
 `settings_reads` row clause). -/
-def OfferTimestampsRead {mem : memory.Memory M Bf Rn Rw Ow}
+def OfferTimestampsRead (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) : Prop :=
   ∀ (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc →
     row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened
 
 end TcpLayerTopCloseArriveTwListener

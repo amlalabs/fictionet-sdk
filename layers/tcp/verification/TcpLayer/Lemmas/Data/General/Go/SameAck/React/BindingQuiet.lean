@@ -17,6 +17,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoSameAckReact
 
 open TcpLayerTopFrame
@@ -52,10 +54,10 @@ theorem nonOpen_urgent_react (nm t : Nat) (u : Option Nat) (rs : List (Entry Msg
 /-- `passive_binding_sync` past a quiet reaction whose calls open nothing. -/
 theorem passive_binding_sync_quiet {l rest : List (CallsEv Msg)} {nm nm' : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {es : List (Entry Msg)}
-    (h : Fld.passive_binding_sync.holds lwB lwE l nm' row inc)
+    (h : Fld.passive_binding_sync.holds deviceMtu lwB lwE l nm' row inc)
     (hes : ∀ e ∈ es, QuietEntry e)
     (hrest : ∀ h0 ∈ toHostLog rest, NonOpenOf nm h0) :
-    Fld.passive_binding_sync.holds lwB lwE (l ++ rest) nm' row
+    Fld.passive_binding_sync.holds deviceMtu lwB lwE (l ++ rest) nm' row
       (Inc.appendOwn inc (es.map Ev.entry)) :=
   passive_binding_sync_kept h
     (by rw [appendOwn_entries, TcpLayerTopDataGeneralGoLog.entries_map_entry])

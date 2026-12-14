@@ -48,17 +48,19 @@ open TcpLayerTopHandshakeSynSentEstText (TextShape note_urgent_early_fin)
 open TcpLayerTopCloseArriveSpec (keepAliveVal userTimeoutVal)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The two named inputs -/
 
 /-- `SynAckTextProcRowOk`: the record without an urgent report, the reactions
 after the arrival. -/
-theorem synAckTextProcRowOk : (TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk cookieKey) := by
+theorem synAckTextProcRowOk : (TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp staleOffer handedOff cookie htr hmatch'
@@ -73,7 +75,7 @@ theorem synAckTextProcRowOk : (TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTe
 
 /-- `SynAckUrgProcRowOk`: the record with the urgent report `urg` the run
 queued, the reactions then the report after the arrival. -/
-theorem synAckUrgProcRowOk : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk cookieKey) := by
+theorem synAckUrgProcRowOk : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
@@ -91,9 +93,9 @@ theorem synAckUrgProcRowOk : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgPro
 leaf of the `<SYN,ACK>` with URG, text or FIN
 (`TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves`), with
 the window of our SYN (`synWindowOk`) and the two `ProcRowOk` inputs above. -/
-theorem synAckTextTakenOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
-    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
-    (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
+theorem synAckTextTakenOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey deviceMtu))
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey deviceMtu)) :
+    (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey deviceMtu) :=
   TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react
     TcpLayerTopHandshakeSynSentEstTextArrive.synWindowOk synAckTextProcRowOk synAckUrgProcRowOk
 

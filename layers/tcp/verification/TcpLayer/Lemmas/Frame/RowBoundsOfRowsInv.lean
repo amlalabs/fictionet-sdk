@@ -32,11 +32,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -44,7 +46,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem rowBounds_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) : HasFourTuple row.state → RowBounds row := by
   intro hft
   have h2 := ((hrows.slot_wf i row hs).connected hft).iss_le_una
@@ -55,7 +57,7 @@ theorem rowBounds_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -66,9 +68,9 @@ group of log observers it reads. -/
 theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hf : f.swapFrames = true) (hstart : inc'.start = inc.start) (hpair : inc'.pair = inc.pair)
-    (hk : ∀ o ∈ f.logReads, o.KeptTo nm l inc l' inc')
-    (h : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l' nm row inc' := by
+    (hk : ∀ o ∈ f.logReads, o.KeptTo deviceMtu nm l inc l' inc')
+    (h : f.holds deviceMtu lwB lwE l nm row inc) :
+    f.holds deviceMtu lwB lwE l' nm row inc' := by
   cases f
   case in_names => exact (hk .names (by decide)) nm h
   case not_ended =>
@@ -197,10 +199,10 @@ log observers it reads. -/
 theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
-    (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
-    (h : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hk : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx)
+    (h : f.holds deviceMtu lwB lwE l nm row inc) :
+    f.holds deviceMtu lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
   cases hs : f.swapFrames
   case true =>
     exact f.log_frame_to (l := l) (inc := inc) (inc' := Inc.appendOwn inc sfx) hs rfl rfl
@@ -288,11 +290,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopFrame
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -303,17 +305,17 @@ match that reads neither; the step proves the touched fields. -/
 theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' sfx)
     (hrest : ∀ f : Fld, f.Touched changed kept = true →
-      f.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
-    RowMatchesInc lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+      f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases ht : f.Touched changed kept with
   | true => exact hrest f ht
   | false =>
-    have hlog' : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx :=
+    have hlog' : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx :=
       fun o ho => hlog o (Fld.untouched_log ht o ho)
     have hrow' : RowAgree f.rowReads row row' :=
       fun p hp => hrow p (Fld.untouched_row ht p hp)
@@ -326,12 +328,12 @@ theorem rowMatchesInc_frame_extendLast {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {e : Ev Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' [e])
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' [e])
     (hrest : ∀ f : Fld, f.Touched changed kept = true →
-      f.holds lwB lwE l' nm row' (Inc.appendOwn inc [e])) :
-    RowMatchesInc lwB lwE l' nm row' { inc with own := inc.own ++ [e] } :=
+      f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [e])) :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' { inc with own := inc.own ++ [e] } :=
   rowMatchesInc_frame hm hb changed hrow kept hlog hrest
 
 /-- `ack_owed_read` across a step that keeps the row's state and owed ACK, the ACK credit
@@ -339,11 +341,11 @@ and the owed replies, and appends no ACK-bearing segment sent without SYN or RST
 theorem ackOwedRead_of_kept {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (hst : row'.state = row.state) (hao : row'.ack_owed = row.ack_owed)
-    (hka : Obs.ackAllowance.Kept nm l inc l' sfx) (hko : Obs.owed.Kept nm l inc l' sfx)
+    (hka : Obs.ackAllowance.Kept deviceMtu nm l inc l' sfx) (hko : Obs.owed.Kept deviceMtu nm l inc l' sfx)
     (hes : ∀ e ∈ entries sfx, AckSend e = false) :
-    Fld.ack_owed_read.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+    Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
   refine Fld.ack_owed_read.row_frame (row := row) (fun p hp => ?_)
     (Fld.ack_owed_read.log_frame hm hb (fun o ho => ?_) (rowMatchesInc_field hm _))
   · simp only [Fld.rowReads, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -400,11 +402,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -414,20 +416,20 @@ outside `changed` but the state, and proves the fields `Fld.TouchedFin` leaves. 
 theorem rowMatchesInc_frame_fin {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p ≠ .state → p.Same row row')
     (hmove : FinAckMove row.state row'.state = true)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' sfx)
     (hrest : ∀ f : Fld, f.TouchedFin changed kept = true →
-      f.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
-    RowMatchesInc lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+      f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases ht : f.TouchedFin changed kept with
   | true => exact hrest f ht
   | false =>
     simp only [Fld.TouchedFin, Bool.or_eq_false_iff] at ht
     obtain ⟨hu, hs⟩ := ht
-    have hlog' : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx :=
+    have hlog' : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx :=
       fun o ho => hlog o (Fld.untouched_log hu o ho)
     have h1 := f.log_frame hm hb hlog' (rowMatchesInc_field hm f)
     cases hst : f.rowReads.contains .state
@@ -448,14 +450,14 @@ theorem Fld.step_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful 
     (f : Fld)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
-    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept f nm l l' inc inc')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo deviceMtu nm l inc l' inc')
+    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept deviceMtu f nm l l' inc inc')
     (acked : Bool)
     (hack : acked = true →
       row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
     (hN : f.Needs changed kept keptF acked row.state row'.state = false)
-    (hf : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l' nm row' inc' := by
+    (hf : f.holds deviceMtu lwB lwE l nm row inc) :
+    f.holds deviceMtu lwB lwE l' nm row' inc' := by
     cases hoff : f.offIn row'.state
     case true => exact f.off_holds hoff
     cases hoa : (acked && f.offAcked)
@@ -466,7 +468,7 @@ theorem Fld.step_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful 
       simp only [Fld.Needs, hoff, hoa, Bool.not_false, Bool.true_and, Bool.not_eq_false',
         Bool.and_eq_true] at hN
       exact hN
-    have h1 : f.holds lwB lwE l' nm row inc' := by
+    have h1 : f.holds deviceMtu lwB lwE l' nm row inc' := by
       have hl := hk.1
       simp only [Fld.logKept, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
         decide_eq_true_eq] at hl
@@ -491,17 +493,17 @@ theorem Fld.step_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful 
 `RowMatchesInc` when it proves the fields `Fld.Needs` leaves. -/
 theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
-    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept f nm l l' inc inc')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo deviceMtu nm l inc l' inc')
+    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept deviceMtu f nm l l' inc inc')
     (acked : Bool)
     (hack : acked = true →
       row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
     (hrest : ∀ f : Fld, f.Needs changed kept keptF acked row.state row'.state = true →
-      f.holds lwB lwE l' nm row' inc') :
-    RowMatchesInc lwB lwE l' nm row' inc' := by
+      f.holds deviceMtu lwB lwE l' nm row' inc') :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' inc' := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases hN : f.Needs changed kept keptF acked row.state row'.state with
   | true => exact hrest f hN
@@ -513,18 +515,18 @@ theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
 (`RowMatchesIncButKarn`), with the new row's `karn_sync` given (`hkarn`). -/
 theorem rowMatchesInc_step_butKarn {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesIncButKarn lwB lwE l nm row inc)
-    (hkarn : Fld.karn_sync.holds lwB lwE l' nm row' inc')
+    (hm : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc)
+    (hkarn : Fld.karn_sync.holds deviceMtu lwB lwE l' nm row' inc')
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
-    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept f nm l l' inc inc')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo deviceMtu nm l inc l' inc')
+    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept deviceMtu f nm l l' inc inc')
     (acked : Bool)
     (hack : acked = true →
       row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
     (hrest : ∀ f : Fld, f.Needs changed kept keptF acked row.state row'.state = true →
-      f.holds lwB lwE l' nm row' inc') :
-    RowMatchesInc lwB lwE l' nm row' inc' := by
+      f.holds deviceMtu lwB lwE l' nm row' inc') :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' inc' := by
   refine rowMatchesInc_ofFields fun f => ?_
   by_cases hk : f = .karn_sync
   · subst hk; exact hkarn

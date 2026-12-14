@@ -35,6 +35,8 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeRowSpecs TcpLayerTop
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieListenSplit
 
 variable {M Bf Rn Rw Ow : Type}
@@ -43,7 +45,7 @@ variable {M Bf Rn Rw Ow : Type}
 non-SYN segment decoded from `dg`, the LISTEN row `row` that `find_for` names
 at `at_`, and the answer of the take. -/
 structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -51,7 +53,7 @@ structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn) : Prop where
-  rel : TcpTopRel mem laws config key cookieKey s l h
+  rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
   net_of : network_of srcA dstA = ok (some net)
   dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
   syns_eq : syns_of dg = ok syns
@@ -91,28 +93,27 @@ structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
   below_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
     .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn)
   take_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-    (if ce then Tcp.take_with_ce mem s net bytes syns true now
-     else Tcp.take mem s net bytes syns now) = ok (r, s') →
+    Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')
 
 /-- The front of the take on the LISTEN row: the clock step to `eff`, the take
 as `take_general` on `s0` (rows-equivalent to the clocked host), the segment
 `sg` the row reads, and the row's tick, which leaves it open in `s2`. The
 confirm hook runs on `s2` next. -/
-structure ListenRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+structure ListenRun (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : Aeneas.Std.U32) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded) (at_ : Usize)
     (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg) : Prop where
   clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff })
   equiv : TcpRowsEquiv mem s0 { s with clock := eff }
-  take : (if ce then Tcp.take_with_ce mem s net bytes syns true now
-    else Tcp.take mem s net bytes syns now) = Tcp.take_general mem s0 net bytes syns ce eff
+  take : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (r, final) →
+    Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, final)
   seg : arrive.seg_of decoded (Slice.len bytes) = ok sg
   tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2)
 
 /-- **Every other step**: a non-SYN segment to a LISTEN row whose confirm hook
 leaves the host as it was meets the step's obligation. -/
-def ListenQuietStep (cookieKey : Option TcpCookieKey) : Prop :=
+def ListenQuietStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -122,10 +123,11 @@ def ListenQuietStep (cookieKey : Option TcpCookieKey) : Prop :=
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg},
-    ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
+    ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row →
-    ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg →
+    ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg →
+    fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg syns eff deviceMtu = ok s2 →
     fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg syns eff 0#u32 = ok s2 →
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 end TcpLayerCookieListenSplit

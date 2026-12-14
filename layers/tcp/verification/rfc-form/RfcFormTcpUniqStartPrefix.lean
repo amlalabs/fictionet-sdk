@@ -377,8 +377,8 @@ theorem nextStart_eq_fresh_iff {Message : Type} (c : Conn Message)
 
 /-- An arrival a connection reopens on is an initial SYN without RST, and it
 arrives in TIME-WAIT. -/
-theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
-    (h : ActionOk cfg a p x) (hr : x.d.action = .reopen) :
+theorem actionOk_reopen_isInitialSyn {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+    (h : ActionOk net cfg a p x) (hr : x.d.action = .reopen) :
     x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false ∧ timeWait a p = true ∧
       (phase a p = .synReceived ∨ phase a p = .synchronized) := by
   have hnc : ∀ (act : RxAction), ChallengeOk cfg x.d.throttled act → act ≠ .reopen := by

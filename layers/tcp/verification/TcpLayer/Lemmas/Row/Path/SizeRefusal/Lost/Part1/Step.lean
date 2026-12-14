@@ -48,6 +48,8 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -62,10 +64,10 @@ theorem lost_part1
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (limit : U32) (row : conn.Conn Bf Rn) (hslot : SlotSome mem s' at_ row)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (backCount : ∀ x, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some x)) =
@@ -73,10 +75,10 @@ theorem lost_part1
     (backRow : ∀ x j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some x)) j =
       if j = at_ then ok (some x) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
-    (hRowsP : RowsInvPlus mem laws config key cookieKey s' cs (l ++ es))
-    (hNB : NotBeforeInv mem laws s' cs (l ++ es)) (hDue : DueInv mem laws s' cs (l ++ es))
+    (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs (l ++ es))
+    (hNB : NotBeforeInv deviceMtu mem laws s' cs (l ++ es)) (hDue : DueInv deviceMtu mem laws s' cs (l ++ es))
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (pm : U64)
@@ -85,13 +87,13 @@ theorem lost_part1
     (sendFits : row.agreed.send_mss.val + rowOptions row ≤ limit.val - 20)
     (lowers : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       fixedHeaderLen + minSendMss ≤ limit.val ∧
-        limit.val < cfgPath rb key (rowIpVersion row) inc.proto)
+        limit.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
     (tx : Tx) (more : SendMore)
     (downOk : List.Forall₂ tcpReading.down
       (downs ([.down (.request hd.requested), .unsent (.TooLarge limit)] : List LayerEv))
       ([CallsEv.pathLimited (slotRecordId at_ row) inc.pair s'.clock.val limit.val tx more false].flatMap
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).down)) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down)) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let nm := slotRecordId at_ row
     let t := s'.clock.val
     let row1 := TcpLayerSentFrame.setPath pm row
@@ -99,7 +101,7 @@ theorem lost_part1
     let es1 := sizeCalls nm inc.pair t limit.val tx more none
     let next := sizeNext inc t limit.val none
     let cs1 := Function.update cs nm (init ++ [next])
-    TcpTopInvPlus mem laws config key cookieKey s1 (l ++ es ++ es1)
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s1 (l ++ es ++ es1)
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
       LostPart1Out mem laws config key cookieKey s' s1 cs cs1 (l ++ es) es1 t limit.val at_ row
         row1 init inc next ∧
@@ -136,12 +138,12 @@ theorem lost_part1
       rw [inTimeWait] at read
       cases state : row.state <;> simp [state] at read
       rfl
-    have active : ActiveRowInc mem laws s' cs (l ++ es) at_ row inc :=
+    have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
       ⟨hslot, (by rw [timeWaitRow]; exact fun closed => by cases closed), hlast_inc, hrm0⟩
     exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).lt_anchor
       timeWaitRow (hNB.time_wait_exact at_ row inc active timeWaitRow)
   -- the native write: the path MSS alone
-  have pathCong : RowPathCong row inc := hRowsP.path hslot hlast_inc
+  have pathCong : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast_inc
   have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
     unfold rowOptions
     cases row.agreed.stamps <;> rfl
@@ -168,7 +170,7 @@ theorem lost_part1
   obtain ⟨hR', nextPending, noCongestion, nextRoom⟩ :=
     size_record_step_bare config.receive_bytes key hR named hcs_nm hrm0 pathCong hft
       hRows.handOffs_complete t logTime timeWaitLive limit.val (lowers config.receive_bytes key)
-  have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog ((l ++ es) ++ es1)) cs1 (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, sizeCalls_hostLog]
     exact hR'
@@ -177,7 +179,7 @@ theorem lost_part1
       ok (some row1) := by
     change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = _
     rw [backRow]; simp
-  have step : TcpLayerTopFrameHost.SlotStep mem laws s' s1 cs cs1 (l ++ es) es1 t at_ row row1
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s' s1 cs cs1 (l ++ es) es1 t at_ row row1
       init inc next :=
     { slot := hslot
       at_row := hr1_at
@@ -204,7 +206,7 @@ theorem lost_part1
         · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
       reports_owed := id }
-  have selfStep : TcpLayerTopFrameHost.SlotStep mem laws s' s' cs cs1 (l ++ es) es1 t at_ row row
+  have selfStep : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s' s' cs cs1 (l ++ es) es1 t at_ row row
       init inc next :=
     { step with
       at_row := hr_at
@@ -212,15 +214,16 @@ theorem lost_part1
       other := fun _ _ => rfl
       reports_owed := id }
   have rowBounds := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot hft
-  have matchRow : RowMatchesInc (bufLaw laws) (runsLaw laws) ((l ++ es) ++ es1) nm row next :=
+  have matchRow : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) ((l ++ es) ++ es1) nm row next :=
     size_row_matches_of_cong (pathMss := row.send_cold.path_mss) (sendMss := row.agreed.send_mss)
       (congestionMss := row.congestion.mss) (congestionWindow := row.congestion.cwnd)
-      (owes := row.owes) selfStep hft rowBounds rfl (Nat.le_refl _) nextPending nextRoom
+      (owes := row.owes) selfStep hft rowBounds rfl (Nat.le_refl _) (hrm0.smss_le_send_mss hft)
+      nextPending nextRoom
       (bare_cong_sync (bufLaw laws) (runsLaw laws) hrm0)
       (bare_cubic_sync (bufLaw laws) (runsLaw laws) hrm0)
       (bare_stream_closed (bufLaw laws) (runsLaw laws) hrm0 hft routes pm pmVal sendFits'
         congFits' (fun rb key' => (lowers rb key').2) noCongestion)
-  have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) ((l ++ es) ++ es1) nm row1 next :=
+  have postMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) ((l ++ es) ++ es1) nm row1 next :=
     TcpLayerSizeRefusal.RowMatchesInc.setPath matchRow pm
   have rowChecks := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_row_checks step hRows rowShape
     hft selectedLive (sizeNext_syns inc t limit.val none) hf_i.congestion_wf
@@ -233,7 +236,7 @@ theorem lost_part1
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
   have hlat' : r.latest ((l ++ es) ++ es1) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk : ClockInv mem laws config.receive_bytes key cookieKey s1 ((l ++ es) ++ es1) := by
+  have hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s1 ((l ++ es) ++ es1) := by
     refine hci.frame [.log, .rows] ?_ ?_
     · clock_same
       exact step.count
@@ -273,25 +276,25 @@ theorem lost_part1
     obtain ⟨tag, tagged, same⟩ := List.mem_map.mp member
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
     rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
-  have hRows1 : RowsInv mem laws config key cookieKey s1 cs1 ((l ++ es) ++ es1) :=
+  have hRows1 : RowsInv mem laws config key cookieKey deviceMtu s1 cs1 ((l ++ es) ++ es1) :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR'' hClk rowChecks changedPairs
       selectedLive (fun _ => rfl) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
-  have hNB1 : NotBeforeInv mem laws s1 cs1 ((l ++ es) ++ es1) :=
+  have hNB1 : NotBeforeInv deviceMtu mem laws s1 cs1 ((l ++ es) ++ es1) :=
     TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
       by_cases timeWaitRow : row.state = .TimeWait
       · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
           (sizeNext_proto inc t limit.val none) rowShape
       · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
           timeWaitRow rowShape)
-  have hDue1 : DueInv mem laws s1 cs1 ((l ++ es) ++ es1) :=
+  have hDue1 : DueInv deviceMtu mem laws s1 cs1 ((l ++ es) ++ es1) :=
     TcpLayerTopFrameHostDue.due_after step hRows hDue
       (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot
         rowShape id (sizeNext_replies inc t limit.val none)
         (sizeNext_snd inc t limit.val none)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
           (sizeNext_proto inc t limit.val none) rfl))
-  have pathAfter : RowPathCong row1 (sizeNext inc t limit.val none) := by
+  have pathAfter : RowPathCong deviceMtu row1 (sizeNext inc t limit.val none) := by
     refine pathCong.of_cut (limit.val - 20)
       (by have capLt : limit.val < 2 ^ 32 := limit.hBounds; omega)
       (TcpLayerTopRowPath.RowPathCong.same_state rfl) rfl rfl pmVal ?_ ?_ ?_ ?_
@@ -333,7 +336,7 @@ theorem lost_part1
     RowRetry.after_size_kept old rfl rfl rfl rfl rfl id rfl
       (sizeNext_entries_snoc inc t limit.val none)
       (fun e member => by simp [sizeCongestionTail] at member)
-  have hRec1 : RecordsInv laws s1 cs1 :=
+  have hRec1 : RecordsInv deviceMtu laws s1 cs1 :=
     recordsInv_after step hRowsP.2 newRecords orphanStep retryStep
   -- the host queue
   have hslot1 : SlotSome mem s1 at_ row1 := TcpLayerTopFrameHost.slot_at step
@@ -347,9 +350,9 @@ theorem lost_part1
     rw [← hpair_eq]
     unfold endsToPair pairVersion rowIpVersion
     cases row.ends.network <;> rfl
-  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      lowersPath (tcpLocalConfigOf config.receive_bytes key) cs₀ (toHostLog (l ++ es)) nm
+      lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) nm
         inc.pair limit.val = true := by
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
@@ -385,7 +388,7 @@ theorem lost_part1
   have hostLogRead : toHostLog ((l ++ es) ++ es1) = toHostLog (l ++ es) ++
       (sizeReductionHostTags inc.pair t limit.val none).map (HostEv.conn nm) := by
     rw [toHostLog_append, sizeCalls_hostLog]
-  have hPlus : TcpTopInvPlus mem laws config key cookieKey s1 ((l ++ es) ++ es1)
+  have hPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s1 ((l ++ es) ++ es1)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨hKept, hClk, hQ, ⟨cs1, hR'', ⟨hRows1, hRec1⟩, hNB1, hDue1⟩,
       by rw [hostLogRead]; exact rel'.no_wire_close.append lifecycle.1,

@@ -31,7 +31,7 @@ theorem Tcp.host_call_eq
       | fictionet_interface_streams.tcp.TcpHostCall.OpenActive row local_address
         local_port remote_address remote_port =>
         Tcp.host_open_active memoryMemoryInst self1 now1 row (local_address, local_port)
-          (remote_address, remote_port) 0#u32
+          (remote_address, remote_port) self.device_mtu
       | fictionet_interface_streams.tcp.TcpHostCall.OpenPassive row local_port
         bound =>
         Tcp.host_open_passive memoryMemoryInst self1 row local_port bound

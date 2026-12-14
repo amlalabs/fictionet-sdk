@@ -39,30 +39,32 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The row at slot `i` is live and matches the last incarnation `inc` of its record. -/
-def ActiveAt {mem : memory.Memory M Bf Rn Rw Ow}
+def ActiveAt (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (i : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state ≠ .Closed ∧
   (cs (slotRecordId i row)).getLast? = some inc ∧
-  RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc
+  RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc
 
 theorem activeRowInc_iff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} :
-    ActiveRowInc mem laws s cs l i row inc ↔ SlotSome mem s i row ∧ ActiveAt laws cs l i row inc :=
+    ActiveRowInc deviceMtu mem laws s cs l i row inc ↔ SlotSome mem s i row ∧ ActiveAt deviceMtu laws cs l i row inc :=
   Iff.rfl
 
 
 /-- Every clause of the invariant about slot `i` holding `row`. -/
 structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (clk : U64) (ro ao : Bool)
     (i : Usize) (row : conn.Conn Bf Rn)
     : Prop extends RowClauses laws config key row where
@@ -72,21 +74,21 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
   reports_owed_sound : ro = false → row.reports.pending = false
   advice_owed_sound : ao = false → row.retrans.negative_advice_owed = false
   slot_wf :
-    RowSlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
-  reopen_saved_sync : ∀ inc, ActiveAt laws cs l i row inc →
+    RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
+  reopen_saved_sync : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.reopen.from_tw = true →
     row.state = .SynReceived ∧ row.opened = conn.Opened.Passive ∧ ReopenSeatIss row
-  rto_floor : ∀ inc, ActiveAt laws cs l i row inc →
+  rto_floor : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val
-  persist_floor : ∀ inc, ActiveAt laws cs l i row inc →
+  persist_floor : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
-  persist_at_una : ∀ inc, ActiveAt laws cs l i row inc →
+  persist_at_una : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     PersistWake clk row
-  time_wait_exact : ∀ inc, ActiveAt laws cs l i row inc →
+  time_wait_exact : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -128,15 +130,15 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
           (min row.timers.time_wait.val
             (min row.timers.persist.val row.timers.idle.val)))
 
-  owed_conn_replies : ∀ inc, ActiveAt laws cs l i row inc →
+  owed_conn_replies : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
     RowReadyOrDeferred row ∨ SynAckHeld row inc clk
-  active_open_syn_due : ∀ inc, ActiveAt laws cs l i row inc →
+  active_open_syn_due : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.state = .SynSent → row.send.next = row.send.iss →
     RowReadyOrDeferred row ∨
     (row.send.una.val < row.send.max.val ∧
       (row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val))
-  ack_deadline_armed : ∀ inc idx rx, ActiveAt laws cs l i row inc →
+  ack_deadline_armed : ∀ inc idx rx, ActiveAt deviceMtu laws cs l i row inc →
     inc.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
     (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
@@ -146,16 +148,16 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
      (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
        (AckDeferredBelow l (slotRecordId i row) rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ clk.val)) ∨
      (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
-  unacked_rto_armed : ∀ inc t0, ActiveAt laws cs l i row inc →
+  unacked_rto_armed : ∀ inc t0, ActiveAt deviceMtu laws cs l i row inc →
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row clk)
-  unacked_retransmit_armed : ∀ inc, ActiveAt laws cs l i row inc →
+  unacked_retransmit_armed : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row clk ∨
       row.state = .Listen
-  zwp_armed : ∀ inc b, ActiveAt laws cs l i row inc →
+  zwp_armed : ∀ inc b, ActiveAt deviceMtu laws cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
@@ -165,18 +167,18 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row clk)
-  fin_queued_progress : ∀ inc, ActiveAt laws cs l i row inc →
+  fin_queued_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
     QueuedOutputTimer row clk
-  fin_queued_ready : ∀ inc, ActiveAt laws cs l i row inc →
+  fin_queued_ready : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
     RowReadyOrDeferred row
-  unsent_progress : ∀ inc, ActiveAt laws cs l i row inc →
+  unsent_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
     0 < row.send_buffer.len.val →
@@ -185,7 +187,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     QueuedOutputTimer row clk
   pending_reset_tracked :
     row.reset ≠ conn.Reset.None → row.owes = true
-  pending_report_pullable : ∀ inc, ActiveAt laws cs l i row inc →
+  pending_report_pullable : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) →
     row.reports.pending = true ∧ ro = true
@@ -193,7 +195,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -201,7 +203,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Settling includes the shared closing deadline. -/
 theorem SlotInv.wake_le_time_wait {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotInv laws config key cookieKey cs l clk ro ao i row) :
+    (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) :
     row.timers.wake.val ≤ row.timers.time_wait.val := by
   rw [slot.timers_wake_eq]
   exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
@@ -209,20 +211,20 @@ theorem SlotInv.wake_le_time_wait {cs : Nat → List (Inc Msg)} {l : List (Calls
 /-- The connected-row facts of a four-tuple slot. -/
 theorem SlotInv.connected {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotInv laws config key cookieKey cs l clk ro ao i row) (four : HasFourTuple row.state) :
-    ConnectedRowWf laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
+    (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (four : HasFourTuple row.state) :
+    ConnectedRowWf deviceMtu laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   slot.slot_wf.connected four
 
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
-    (hci : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hci : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hq : HostQueueInv mem laws s l)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hs : SlotSome mem s i row) :
-    SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed i row where
+    SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row where
   row_now_le := hci.row_now_le i row hs
   row_ecn_hold_clock := hci.row_ecn_hold_clock i row hs
   row_fresh_isn := hci.row_fresh_isn i row hs

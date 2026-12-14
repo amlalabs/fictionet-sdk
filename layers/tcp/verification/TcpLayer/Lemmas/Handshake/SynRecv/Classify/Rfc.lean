@@ -49,6 +49,8 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxAction TcpLayerTopDataGeneralRxRecv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClassifyRfc
@@ -75,53 +77,53 @@ theorem synced_of_sr (a : Agreed) (p : List Event) (hph : phase a p = .synReceiv
 
 /-! ## `ActionOk` in SYN-RECEIVED -/
 
-theorem actionOk_sr_iff (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_sr_iff {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false) :
-    ActionOk (tcpLocalConfigOf rb key) a p x ↔
-      (if x.d.verdict = .rejectSendAck then x.d.action = oowReplyActionOf rb key a p x
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x ↔
+      (if x.d.verdict = .rejectSendAck then x.d.action = oowReplyActionOf deviceMtu rb key a p x
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
-       else if x.seg.header.flags.rst = true ∧ (tcpLocalConfigOf rb key).rfc5961Rst = true then SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action
-       else if x.d.inWindow = true then SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action
+       else if x.seg.header.flags.rst = true ∧ (tcpLocalConfigOf rb deviceMtu key).rfc5961Rst = true then SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action
+       else if x.d.inWindow = true then SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action
        else if x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧ x.seg.header.seq = x.d.rcvNxt ∧
            (x.seg.header.flags.rst = true ∨ x.seg.header.flags.urg = true) then
-         SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action
+         SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action
        else
-         x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else oowReplyActionOf rb key a p x) ∨
-         (x.seg.header.flags.syn = true ∧ x.seg.header.flags.rst = false ∧ (tcpLocalConfigOf rb key).rfc5961Syn = true ∧
-           relistens a p = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled x.d.action) ∨
+         x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else oowReplyActionOf deviceMtu rb key a p x) ∨
+         (x.seg.header.flags.syn = true ∧ x.seg.header.flags.rst = false ∧ (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true ∧
+           relistens a p = false ∧ ChallengeOk (tcpLocalConfigOf rb deviceMtu key) x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
-           SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
+           SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action)) := by
   exact actionOk_sync_iff rb key a p x (Or.inr hph) htw
 
-theorem actionOk_sr_reject (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_sr_reject {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
-    (hv : x.d.verdict = .rejectSendAck) (hact : x.d.action = oowReplyActionOf rb key a p x) :
-    ActionOk (tcpLocalConfigOf rb key) a p x := by
+    (hv : x.d.verdict = .rejectSendAck) (hact : x.d.action = oowReplyActionOf deviceMtu rb key a p x) :
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sr_iff rb key a p x hph htw]
   simp only [hv, ↓reduceIte, hact]
 
-theorem actionOk_sr_missing (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_sr_missing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
     (hv : x.d.verdict = .dropMissingTs) (hact : x.d.action = .dropSilent) :
-    ActionOk (tcpLocalConfigOf rb key) a p x := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sr_iff rb key a p x hph htw]
   simp only [hv, reduceCtorEq, ↓reduceIte, hact]
 
 /-- Not acceptable, not an <RST>, and no zero-window allowance: an ACK is owed
 unless paced. -/
-theorem actionOk_sr_outside (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_sr_outside {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
     (hrst : x.seg.header.flags.rst = false) (hin : x.d.inWindow = false)
     (hzw : ¬ (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
       x.seg.header.seq = x.d.rcvNxt ∧ x.seg.header.flags.urg = true))
-    (hact : x.d.action = oowReplyActionOf rb key a p x) :
-    ActionOk (tcpLocalConfigOf rb key) a p x := by
+    (hact : x.d.action = oowReplyActionOf deviceMtu rb key a p x) :
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sr_iff rb key a p x hph htw]
   simp only [hv1, hv2, hrst, hin, ↓reduceIte, Bool.false_eq_true, false_and, false_or]
   simp only [hzw, ↓reduceIte]
@@ -129,7 +131,7 @@ theorem actionOk_sr_outside (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-- An <RST>, an acceptable segment, or one let through by the zero-window
 allowance: `SyncedActionOk` decides. -/
-theorem actionOk_sr_synced (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_sr_synced {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
@@ -137,10 +139,10 @@ theorem actionOk_sr_synced (rb : Usize) (key : Std.Array U8 32#usize)
       (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
         (x.seg.header.seq = x.d.rcvNxt ∨
           (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1))))
-    (hs : SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action) :
-    ActionOk (tcpLocalConfigOf rb key) a p x := by
+    (hs : SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action) :
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sr_iff rb key a p x hph htw]
-  have h5961 : (tcpLocalConfigOf rb key).rfc5961Rst = true := rfl
+  have h5961 : (tcpLocalConfigOf rb deviceMtu key).rfc5961Rst = true := rfl
   simp only [hv1, hv2, ↓reduceIte, h5961, and_true]
   by_cases hr : x.seg.header.flags.rst = true
   · simp only [hr, ↓reduceIte]; exact hs
@@ -167,7 +169,7 @@ theorem sr_rst_at (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hrst : x.seg.header.flags.rst = true) (hseq : x.seg.header.seq = x.d.rcvNxt)
     (hact : act = if relistens a p then RxAction.toListen else RxAction.reset) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, ↓reduceIte, hseq, ne_eq, not_true_eq_false, and_false]
   exact hact
@@ -179,10 +181,10 @@ theorem sr_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hrel : relistens a p = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
-    (hact : ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled act) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+    (hact : ChallengeOk (tcpLocalConfigOf rb deviceMtu key) x.d.throttled act) :
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
-  have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
+  have h5961 : (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true := rfl
   simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hrel, h5961, true_and, and_self]
   exact hact
 
@@ -193,7 +195,7 @@ theorem sr_syn_listen (rb : Usize) (key : Std.Array U8 32#usize)
     (hrel : relistens a p = true)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
     (hact : act = .toListen) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hrel, Bool.true_eq_false, false_and,
     and_false, true_and, and_self, true_or]
@@ -205,7 +207,7 @@ theorem sr_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hrst : x.seg.header.flags.rst = false)
     (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = false) (hact : act = .dropSilent) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
   simpa only [hrst, hsyn, hack, Bool.false_eq_true, ↓reduceIte, false_and] using hact
 
@@ -217,15 +219,15 @@ theorem sr_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
     (hact : act = ackAction true true (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack)
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack)
     (hne : act ≠ .replyAck := by decide) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
     sr_beq]
-  have hbase : ackAction (tcpLocalConfigOf rb key).rfc5961Ack true
+  have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack true
       (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack = act :=
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = act :=
     hact.symm
   have hnb : (act == .replyAck) = false := by
     cases act <;> first | exact (hne rfl).elim | rfl
@@ -241,17 +243,17 @@ theorem sr_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
     (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
     (hbad : ackAction true true (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack = .replyAck)
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = .replyAck)
     (hact : act = if x.seg.data.isEmpty && !x.seg.header.flags.fin &&
-        invalidAckPaced (tcpLocalConfigOf rb key) a p x.t
+        invalidAckPaced (tcpLocalConfigOf rb deviceMtu key) a p x.t
       then .dropSilent else .replyAck) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
     sr_beq]
-  have hbase : ackAction (tcpLocalConfigOf rb key).rfc5961Ack true
+  have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack true
       (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack =
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
       .replyAck := hbad
   simp only [hbase, beq_self_eq_true, hsyns, Bool.not_false, Bool.true_and, Bool.and_true]
   split <;> simp_all
@@ -368,13 +370,13 @@ theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hrq : ReceiveQueueOk a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
-    (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
+    (hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
       arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) := by
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) := by
   set x := openRxWithThrottle c t bts arv act ceHon q samp throttled with hx
   unfold RecvOk
   simp only [hsy, hhs, Bool.false_eq_true, ↓reduceIte, true_implies, false_implies]

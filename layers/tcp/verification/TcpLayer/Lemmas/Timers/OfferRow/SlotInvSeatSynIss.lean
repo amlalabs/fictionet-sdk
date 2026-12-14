@@ -40,11 +40,13 @@ open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -54,8 +56,8 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start eff : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hOwes : row.owes = true)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -87,15 +89,15 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
         else row.incarnation.send_cold })
     (hFresh : row.reopen.from_tw = false → FreshIssSelected key seated) :
-    SlotInv laws config key cookieKey cs l eff ro ao i seated := by
+    SlotInv laws config key cookieKey deviceMtu cs l eff ro ao i seated := by
   have four : HasFourTuple row.state := by
     rcases hState with hs | hs <;> rw [hs] <;> trivial
   have hUnaIss : row.send.una = row.send.iss := (h.syn_una_iss_sync four).1 hState
   have hNow : row.now.val ≤ eff.val := h.row_now_le.trans hClk
-  have hback : ∀ inc, ActiveAt laws cs l i seated inc → ActiveAt laws cs l i row inc := fun inc ha =>
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i seated inc → ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha (by rw [hEq]) (by rw [hEq])
-  have hframe : ∀ inc, ActiveAt laws cs l i row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i seated) seated inc := by
+  have hframe : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i seated) seated inc := by
     intro inc ha
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? ha.2.1
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
@@ -221,7 +223,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨b1, _, _, _, _, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
       a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, _, a28, a29,
       inc, last, matched, generation⟩ := bounds ft
-    have hact : ActiveAt laws cs l i row inc :=
+    have hact : ActiveAt deviceMtu laws cs l i row inc :=
       ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
@@ -291,8 +293,8 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {wake : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (four : HasFourTuple row.state)
     (unaLtMax : row.send.una.val < row.send.max.val)
@@ -302,8 +304,8 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val))))
     (whenNotReached : ¬ (row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val) →
       wake = row.timers.wake)
-    (rmiKeep : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
+    (rmiKeep : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { row with
           owes := false,
           incarnation.resend := .No,
@@ -326,7 +328,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       ourFinSeq inc.proto = none)
     (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk) :
     let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
-    SlotInv laws config key cookieKey cs l clk ro ao i
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
       { row with
         owes := false,
         incarnation.resend := .No,
@@ -344,7 +346,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         wake := wake } }
   have notClosed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
   have notListen := TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four
-  have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc := fun inc ha =>
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i after inc → ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have persistKept : after.timers.persist ≠ seq.FAR → after.timers.persist = row.timers.persist := by
     intro finite
@@ -359,7 +361,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     by_cases hit : reached
     · simpa [hit] using whenReached hit
     · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
-  have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc) :
+  have retransmitProgress {inc : Inc Msg} (live : ActiveAt deviceMtu laws cs l i row inc) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock after clk := by
     cases hhold : row.ecn.timer_hold
@@ -422,7 +424,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
           | cons reply rest =>
             have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
             obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
-              net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto events noPeer reply inReplies
+              net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto events noPeer reply inReplies
             exact live.2.2.no_owed_rst reset inReplies
         · -- The denied SYN,ACK with no ACK owed: the row holds the retry (`SynAckHeld`).
           right

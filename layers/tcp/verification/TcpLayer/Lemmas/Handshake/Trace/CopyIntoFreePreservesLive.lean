@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.DeviceMms
 import CodecMeaning
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -35,6 +36,8 @@ open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeArriveBase
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeTrace
@@ -135,17 +138,16 @@ theorem open_active_refusal_none_facts {B E : Type} (c : conn.Conn B E) (ends : 
 
 theorem validTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) :
-    ValidTrace (tcpLocalConfigOf receiveBytes) key net 0 a [] := by
+    ValidTrace (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [] := by
   unfold ValidTrace
-  have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
-  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ∧
-      ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
-      LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
+  have hmax : (tcpLocalConfigOf receiveBytes deviceMtu key).mmsR ≤ maxSegmentLen net := by
+    exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).2.1
+  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ∧
+      ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
+    exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).2.2
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx; simp at hx
-  · simp [tcpLocalConfigOf, fixedHeaderLen]
+  · exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).1
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
   · intro _ h; simp [txs] at h
@@ -157,8 +159,8 @@ theorem validTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
 
 theorem validFinishedTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) :
-    ValidFinishedTrace (tcpLocalConfigOf receiveBytes) key net 0 a [] := by
-  refine ⟨validTrace_nil receiveBytes key net a, rfl, rfl, ?_, ?_⟩
+    ValidFinishedTrace (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [] := by
+  refine ⟨validTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a, rfl, rfl, ?_, ?_⟩
   · intro i r hi; simp at hi
   · intro h; simp [lastAck, timeWait, ourFinSeq, peerFinSeq, receiveState, withPrefix, withPrefixAux, rxs, txs] at h
 
@@ -182,12 +184,12 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) (t : Nat) (la : Option AddressesRoutes.Address)
     (hla : ∀ l, la = some l → net.localAddress = l) :
-    EndpointFinished (tcpLocalConfigOf receiveBytes) key net 0 tcpEndpointConfig a
+    EndpointFinished (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig a
       ([Entry.user t (.openPassive la)] : List (Entry M)) false := by
   have hproj : proj ([Entry.user t (.openPassive la)] : List (Entry M)) = [] := rfl
-  have hvt := validTrace_nil receiveBytes key net a
-  have hvft := validFinishedTrace_nil receiveBytes key net a
-  have htr : EndpointTrace (tcpLocalConfigOf receiveBytes) key net 0 tcpEndpointConfig a
+  have hvt := validTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a
+  have hvft := validFinishedTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a
+  have htr : EndpointTrace (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig a
       ([Entry.user t (.openPassive la)] : List (Entry M)) false := by
     refine ⟨?_, ?_, tcpEndpointConfig_valid, rfl, by rw [hproj]; exact hvt,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
@@ -299,7 +301,7 @@ theorem endpointTraceUntimed_openPassive_singleton {M : Type}
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) (t : Nat) (la : Option AddressesRoutes.Address)
     (hla : ∀ l, la = some l → net.localAddress = l) :
-    EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 tcpEndpointConfig a
+    EndpointTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig a
       ([Entry.user t (.openPassive la)] : List (Entry M)) false :=
   ((endpointTrace_iff_untimed_and_ackDeadlines _ _ _ _ _ _ _ _).mp
     (endpointFinished_openPassive_singleton receiveBytes key net a t la hla).1).1
@@ -311,11 +313,11 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) (t : Nat) (la : AddressesRoutes.Address)
     (hla : net.localAddress = la) (hvalid : net.remoteInvalid = false) :
-    EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 tcpEndpointConfig a
+    EndpointTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig a
       ([Entry.user t (.openActive (some la) false none)] : List (Entry M)) false := by
   have hproj : proj ([Entry.user t (.openActive (some la) false none)] : List (Entry M)) = [] := rfl
   have hvt := ((validTrace_iff_untimed_and_ackDeadlines _ _ _ _ _ _).mp
-    (validTrace_nil receiveBytes key net a)).1
+    (validTrace_nil (deviceMtu := deviceMtu) receiveBytes key net a)).1
   refine ⟨?_, ?_, tcpEndpointConfig_valid, rfl, by rw [hproj]; exact hvt,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

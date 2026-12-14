@@ -37,6 +37,8 @@ open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentEstStep
 
 /-- The parts a bare SYN,ACK changes (`SynAckRowFacts` and the receive side
@@ -70,7 +72,7 @@ theorem synAckNeeds_bare :
       [.no_owed_rst, .no_pending_obl, .phase_eq, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync, .snd_sync,
         .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .ts_sync, .cong_sync,
-        .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .alive_sync, .ack_allowance_sync,
+        .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .alive_sync, .ack_allowance_sync,
         .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
@@ -93,15 +95,15 @@ parts the steps keep, the record's start and pair, the kept log reads, the
 acknowledged SYN, and the fields `synAckNeeds` lists. -/
 theorem synAck_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
     (hst' : row'.state = .Established ∨ row'.state = .CloseWait)
     (hrow : ∀ p, p ∉ synAckTextChanged → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (hkept : ∀ f ∈ synAckKept, FieldKept f nm l l' inc inc')
+    (hkept : ∀ f ∈ synAckKept, FieldKept deviceMtu f nm l l' inc inc')
     (hack : row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
-    (hrest : ∀ f ∈ synAckNeeds synAckChanged .Established, f.holds lwB lwE l' nm row' inc') :
-    RowMatchesInc lwB lwE l' nm row' inc' := by
+    (hrest : ∀ f ∈ synAckNeeds synAckChanged .Established, f.holds deviceMtu lwB lwE l' nm row' inc') :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' inc' := by
   refine rowMatchesInc_step hm synAckTextChanged hrow hsame [] (fun _ h => absurd h List.not_mem_nil)
     synAckKept hkept true (fun _ => hack) ?_
   intro f hf

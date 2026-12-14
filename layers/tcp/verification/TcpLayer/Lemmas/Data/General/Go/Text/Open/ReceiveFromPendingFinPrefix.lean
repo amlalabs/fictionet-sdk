@@ -47,6 +47,8 @@ open TcpLayerTopCloseArriveTextSpec (TextHostFrame)
 open TcpLayerSackInv (boardOf RunsInv)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoTextOpen
@@ -102,7 +104,7 @@ theorem sync_of_takesText {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l} {nm : Nat}
-    {c : conn.Conn B E} {inc} (hm : RowMatchesInc lwB lwE l nm c inc)
+    {c : conn.Conn B E} {inc} (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) :
     (established inc.agreed inc.proto ||
       ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true := by
@@ -146,7 +148,7 @@ theorem phase_after_of_takesText {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l} {nm : Nat}
-    {c : conn.Conn B E} {inc} (hm : RowMatchesInc lwB lwE l nm c inc)
+    {c : conn.Conn B E} {inc} (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (peer : (peerSyn inc.proto).isSome = true) (x : Rx) :
     phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=

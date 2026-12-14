@@ -77,6 +77,7 @@ import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,13 +92,15 @@ open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoRest
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section FinRows
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -114,7 +117,7 @@ SND.NXT, then, set SND.UNA <- SEG.ACK. Any segments on the retransmission queue
 that are thereby entirely acknowledged are removed."). -/
 theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at')
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -237,8 +240,8 @@ theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -251,7 +254,7 @@ theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
-    Fld.ack_timer_unacked.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.ack_timer_unacked.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
@@ -341,7 +344,7 @@ end FinRows
 
 section SentBefore
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -432,10 +435,10 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -455,8 +458,8 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
       (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
       (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
-    Fld.sent_before.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
+    Fld.sent_before.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   obtain ⟨ack, hak, hiss', hmax', huna', hlen', _⟩ := close_go_send_after lwB lwE env hst hrfin hseg
     hrst hsyn hack hverd hgo hrun
@@ -519,7 +522,7 @@ end SentBefore
 
 section Assemble
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -548,10 +551,10 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hsyn_una : c.send.una = c.send.iss →
       c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
@@ -582,14 +585,14 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hawaits : awaitsAt nm (toHostLog (l ++ r)) = awaitsAt nm (toHostLog l))
-    (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
-    (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (named : CloseGoOpenFields deviceMtu lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (cubic : Fld.cubic_sync.holds deviceMtu lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
     (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
       (Entry.received x m :: es) 0 (Entry.received x m))
     (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e) :
-    RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
+    RowMatchesInc deviceMtu lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
@@ -599,7 +602,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized htr.2.2.2.2.1 hm.not_ended env.phase)
   obtain ⟨rf1, rf2, rf3, rf4, rf5⟩ := close_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
     lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hes hnxt hq hle
-  have hsnd : Fld.snd_sync.holds lwB lwE (l ++ r) nm c'
+  have hsnd : Fld.snd_sync.holds deviceMtu lwB lwE (l ++ r) nm c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hsa : c.send.iss.val < c.send.una.val
     · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
@@ -653,7 +656,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, e_cia, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle, k.orphaned,
           Nat.le_refl, and_self]
-  have hlog : ∀ o ∈ closeGoKept, o.Kept nm l inc (l ++ r)
+  have hlog : ∀ o ∈ closeGoKept, o.Kept deviceMtu nm l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
     simp only [closeGoKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
@@ -673,9 +676,9 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
           rfl
     · intro rb' k'
-      change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+      change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
           (procInc inc (Entry.received x m :: es)).proto =
-        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto
       rw [hproto]
       exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact
         (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
@@ -791,6 +794,10 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case ecn_sync => exact named.ecn_sync
   case owed_sync => exact named.owed_sync
   case receive_mss_ok => exact lf.receive_mss_ok
+  case device_mss_sync => exact lf.device_mss_sync
+  case v6_device => exact lf.v6_device
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft) k.agreed k.mss
   case path_room => exact lf.path_room
   case syn_unacked_no_text => exact lf.syn_unacked_no_text
   case early_fin_below_edge => exact lf.early_fin_below_edge
@@ -850,7 +857,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl)
   case stream_closed =>
-    show StreamClosed (network inc.pair) inc.agreed
+    show StreamClosed deviceMtu (network inc.pair) inc.agreed
       (entries (procInc inc (Entry.received x m :: es)).log)
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
     have hntw : c.state ≠ .TimeWait := by
@@ -861,7 +868,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hes named.alive_sync
   case invalid_ack_sync =>
     intro _ rb k
-    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed
         (procInc inc (Entry.received x m :: es)).proto with
       | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
@@ -878,7 +885,7 @@ end Assemble
 
 section ProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
@@ -920,13 +927,13 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
@@ -961,20 +968,20 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
         c'.state = .Listen)
     -- named inputs
-    (hreads : TcpLayerTopRowReads.RowReads c inc)
+    (hreads : TcpLayerTopRowReads.RowReads deviceMtu c inc)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l))
-    (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+    (named : CloseGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
-    (cubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+    (cubic : Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
       (Entry.received x m :: es) 0 (Entry.received x m))
     (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e) :
-    ProcRowOk mem laws config key cookieKey s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -1055,7 +1062,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_un, g_nm, g_mw, g_rv, g_rb, g_tx, g_cw, g_sb⟩ :=
     close_go_slot_rows hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   -- the ACK deadlines
-  have hactive : ActiveRowInc mem laws s cs l at_ c inc := ⟨hslot, hncl, hlast, hmatch0⟩
+  have hactive : ActiveRowInc deviceMtu mem laws s cs l at_ c inc := ⟨hslot, hncl, hlast, hmatch0⟩
   have hold : AckArmed c inc.agreed inc.proto l (slotRecordId at_ c) s.clock.val :=
     fun idx rx h1 h2 h3 => hDue.ack_deadline_armed at_ c inc idx rx hactive h1 h2 h3
   have harm := close_go_ack_armed_owed (x := x) (l' := l) (clock' := s'.clock.val)

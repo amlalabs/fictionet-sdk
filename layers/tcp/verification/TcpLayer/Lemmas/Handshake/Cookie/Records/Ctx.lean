@@ -38,6 +38,8 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieRecords
 
 variable {M Bf Rn Rw Ow : Type}
@@ -67,7 +69,7 @@ structure SeatedGo {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
@@ -78,9 +80,9 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- **The seated row and its <ACK>** (see the module comment). -/
 theorem seated_go
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -100,7 +102,7 @@ theorem seated_go
       -, hgo, hackMax⟩ :=
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
       bits op.ackSeg sack sackLen
-  refine ⟨c2, ⟨st0, wf, recv, run.seatedFacts op, hverd, hgv, hrst, hsyn, hack,
+  refine ⟨c2, ⟨st0, wf, recv, run.seatedFacts, hverd, hgv, hrst, hsyn, hack,
     ⟨ack, hlift, hadv, hmax, hackMax⟩, hgo, ?_, rfl⟩⟩
   exact TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st0 wf recv.hlo recv.hwnd recv.hruns
     recv.hroom recv.hnot op.ackSeg hrst hsyn hack (fun _ => recv.hfin0) hgv recv.hrfin
@@ -147,7 +149,7 @@ theorem _root_.TcpLayerCookieSeatedPremises.Opening.listenClean {mem : memory.Me
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
     {peerMss : U16} {net : Network} {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address}
     {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     ∀ e ∈ entries inc.log, TcpLayerCookieTrace.ListenEntry e := fun e he =>
   TcpLayerCookieTrace.listenEntry_of_listenEntryOk (op.clean.2.2.1 e he)
 

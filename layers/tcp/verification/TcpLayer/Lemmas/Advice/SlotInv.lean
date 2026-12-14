@@ -23,9 +23,11 @@ open TcpLayerTopTimersTickSlot
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopAdviceEntry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -42,23 +44,23 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
     {pair : Lookup.Pair AddressesRoutes.Address}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (notListen : row.state ≠ .Listen)
     (hcs : cs (slotRecordId i row) = init ++ [inc])
     (hcs' : cs' (slotRecordId i row) =
       init ++ [{ inc with own := inc.own ++ [.entry (.negativeAdvice t)] }])
-    (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [.negativeAdvice (slotRecordId i row) pair t]) (slotRecordId i row) (advised row)
       { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }) :
-    SlotInv laws config key cookieKey cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) clk ro true i
+    SlotInv laws config key cookieKey deviceMtu cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) clk ro true i
       (advised row) := by
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }
   have hproto : inc'.proto = inc.proto := proto_snoc_advice inc t
   have hid : slotRecordId i (advised row) = slotRecordId i row := rfl
   have last : (cs' (slotRecordId i (advised row))).getLast? = some inc' := by
     rw [hid, hcs']; simp [inc']
-  have back : ∀ c, ActiveAt laws cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) i
-      (advised row) c → c = inc' ∧ ActiveAt laws cs l i row inc := by
+  have back : ∀ c, ActiveAt deviceMtu laws cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) i
+      (advised row) c → c = inc' ∧ ActiveAt deviceMtu laws cs l i row inc := by
     intro c ⟨hst, hlast, _⟩
     rw [last] at hlast
     have oldLast : (cs (slotRecordId i row)).getLast? = some inc := by rw [hcs]; simp

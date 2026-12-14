@@ -89,6 +89,8 @@ open TcpLayerSackInv (boardOf RunsInv SliceRunsOk)
 open TcpLayerTopRowSackMerge (seqOff seqOff_eq seqOff_rebase)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvSackStep
@@ -220,8 +222,8 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ds : fictionet_proto_tcp.segment.Summary} {ack : U64} {step : arrive.Step}
     {hs : List (Entry Msg)} {pc : CongestionVars}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hiu : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
@@ -437,8 +439,8 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ds : fictionet_proto_tcp.segment.Summary} {ack : U64} {step : arrive.Step}
     {t : Nat} {optRtt optUrg : Option Nat} {reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hiu : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
@@ -455,8 +457,8 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hc'una : c'.send.una = ack) (hc'cong : c'.congestion = c2.congestion)
     (htime : ∀ y ∈ entries inc.log, y.time ≤ t) (hxt : x.t ≤ t)
     (hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
-    ReactionStep rb key net inc.agreed inc.start.isReopened
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
+    ReactionStep deviceMtu rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs t optRtt optUrg
         (c2.recovery_exit.map fun r => (⟨r.cwnd.val, r.ssthresh.val, r.mss.val⟩ : CongestionVars))
         false)

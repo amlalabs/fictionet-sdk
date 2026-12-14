@@ -119,15 +119,17 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section UnifiedBranches
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -136,7 +138,7 @@ and consume any due ACK or persist deadline. -/
 theorem synRecv_deferred_retry_waiting_fields
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row) (clock : now = clk)
+    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (clock : now = clk)
     (state : row.state = .SynReceived)
     (retry : TickDeferredDue row now ∨
       (TickHeldDeferred row now ∧ DeferredDeadlineDue row now))
@@ -228,10 +230,10 @@ theorem deferred_r2_abort_branch
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
@@ -260,8 +262,8 @@ theorem deferred_r2_abort_branch
       TcpLayerReturnsToListen.returnsToListen row = true))
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
+    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now ∧
     DeferredR2Installed mem s' at_ row now closed := by
   have armed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
@@ -327,7 +329,7 @@ theorem deferred_r2_abort_branch
     closeEvs_frame (nm := slotRecordId at_ row) (p := endsToPair row.ends) hE
   have hlive : row.state ≠ .Closed := ne_closed_of_ft hft
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -358,7 +360,7 @@ theorem deferred_r2_abort_branch
     ⟨fun _ => List.ne_nil_of_mem ((hrpr .aborted).2 (Or.inl rfl)), fun _ => by rw [hrowF]⟩
   have hstClosed : row1.state = .Closed := by rw [hrowF]
   have hslot1 : ∀ (cs1 : Nat → List (Inc Msg)) (l1 : List (CallsEv Msg)),
-      SlotInv laws config key cookieKey cs1 l1 s.clock (row1.reports.pending || s.reports_owed)
+      SlotInv laws config key cookieKey deviceMtu cs1 l1 s.clock (row1.reports.pending || s.reports_owed)
         (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := fun cs1 l1 =>
     slotInv_closed (row0 := row) (row1 := row1) hS hft hstClosed hclk
       (fun h0 => (Bool.or_eq_false_iff.1 h0).1) (fun h0 => (Bool.or_eq_false_iff.1 h0).1)
@@ -399,11 +401,11 @@ theorem deferred_r2_abort_branch
         (proj_closeEntries now.val true fresh true .timeout .aborted) (by decide)))
     (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
-      ClockInv mem laws config.receive_bytes key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
+      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) (l ++ es) →
-      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs1 (l ++ es) →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val)
+      RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs1 (l ++ es) →
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao (by rw [hrowF]; exact rr.generation)
     (by rw [hrowF]; exact rr.ends) (by rw [hrowF]; exact rr.bound)
     (Or.inl (by rw [hrowF]; exact rr.reset)) hlive (Or.inr hstClosed)
@@ -437,7 +439,7 @@ theorem deferred_r2_abort_branch
             timerCloseEntries now.val .r2Timeout := by
         dsimp only [entriesC]
         rw [TcpLayerTopTimersTickCloseR2.closeEntries_r2, List.append_assoc]
-      have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
+      have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
           (proj (entries inc.log ++ (Entry.negativeAdvice now.val ::
             (if fresh then [Entry.report now.val .excessiveRetransmission] else [])) ++
             timerCloseEntries now.val .r2Timeout)) := by
@@ -478,18 +480,18 @@ theorem deferred_r2_abort_branch
         ⟨pre, inc, hcs, by simp [TcpLayerTopTimersTickReads.csAppend]; rfl, rfl, rfl, rfl, rfl⟩, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
         fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_⟩
       · intro hclk' hq' hrows'
-        have hact0 : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
+        have hact0 : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
         have hnames : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l) := by
           intro n hn
           rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append, List.mem_append] at hn
           rcases hn with hn | hn
           · exact hn
           · rw [TcpLayerTopTimersTickFrameLog.names_conns hn]; exact hnm
-        have hback : ∀ j r' c, ActiveRowInc mem laws
+        have hback : ∀ j r' c, ActiveRowInc deviceMtu mem laws
             (raiseFlags row1 { s with rows := back (some row1) })
             (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) pre inc (entriesC.map Ev.entry))
             (l ++ es) j r' c →
-            j ≠ at_ ∧ slotRecordId j r' ≠ slotRecordId at_ row ∧ ActiveRowInc mem laws s cs l j r' c := by
+            j ≠ at_ ∧ slotRecordId j r' ≠ slotRecordId at_ row ∧ ActiveRowInc deviceMtu mem laws s cs l j r' c := by
           intro j r' c ha
           rcases (slot_cases hup hslot j r').1 ha.1 with ⟨rfl, rfl⟩ | ⟨hj, hs⟩
           · exact False.elim (ha.2.1 hstClosed)
@@ -511,11 +513,11 @@ theorem deferred_r2_abort_branch
           (by rw [TcpLayerTopTimersTickReads.proto_extendMany,
             TcpLayerTopTimersTickCloseInc.entries_map_entry])).2)
   obtain ⟨hRelPost, cs', hR', hRows', hnb', hdue', hother, hfit⟩ := framed
-  have hatNow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es :=
+  have hatNow : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es :=
     TcpLayerTopTimersTickShared.at_of_time_list _ htime
-  have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+  have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
-  have htimed : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val :=
+  have htimed : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val :=
     hfit hRelPost.clock_inv hRelPost.host_queue hRows'
   have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

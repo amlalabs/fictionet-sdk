@@ -33,16 +33,18 @@ open TcpLayerTopDataGeneralGo
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralPredictedStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralPredictedFall TcpLayerTopDataGeneralPredicted
   TcpLayerTopDataGeneralPredictedGeneral
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -81,7 +83,7 @@ theorem arrive_open_general_of_env
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.Seg) (bytes : Slice U8)
-    (henv : OpenEnv lwB lwE c a p rs)
+    (henv : OpenEnv deviceMtu lwB lwE c a p rs)
     (hsyn : c.state = .Established → c.send.una ≠ c.send.iss) (htxt : seg.text.val ≤ 65535)
     (h : arrive.Conn.arrive_open iR iM eR eM c seg bytes = ok (r, x)) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
@@ -117,7 +119,7 @@ theorem syn_acked_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c) :
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c) :
     c.state = .Established → c.send.una ≠ c.send.iss := by
   intro hst e
   have hft : HasFourTuple c.state := by rw [hst]; trivial

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Host
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Log
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Step.AckDeadlinesSnocRst
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
@@ -40,6 +41,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,11 +52,13 @@ open TcpLayerTopFrameHost TcpLayerTopHandshakeConnRstHost
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeConnRstStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -69,15 +73,15 @@ theorem connRst_step_rel_rstTx_of_tcb
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
     {item : Owed} {tsval : UInt32}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynSent ∨ row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (tcb : phase inc.agreed inc.proto ≠ .start ∨ listens inc.log = false ∧ activeOpen inc.log = true)
     (hnet : network inc.pair = some net)
     -- The arrival:
@@ -86,13 +90,13 @@ theorem connRst_step_rel_rstTx_of_tcb
       x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
-      tsval = (tcpLocalConfigOf config.receive_bytes key).tsValue net x.seg.header.dstPort
-        x.seg.header.srcPort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∨
+      tsval = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net x.seg.header.dstPort
+        x.seg.header.srcPort ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∨
         (tsval = 0 ∧ tsOkNow inc.agreed inc.proto = false))
     (htsClock : stamp.isSome = true → tsval ≠ 0 →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0 (bytesSent inc.proto) mslMs)
+      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0 (bytesSent inc.proto) mslMs)
     (hnc : crossingSynAck inc.proto x = false)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -100,9 +104,9 @@ theorem connRst_step_rel_rstTx_of_tcb
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
     -- The reset:
     (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
       y ∈ q.queued ∧ q.fin ≠ some y)
@@ -126,7 +130,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
       ((owedLaw laws).view s.owed).length]? = some item)
     (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval)) more))
+      (rstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval)) more))
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -139,22 +143,22 @@ theorem connRst_step_rel_rstTx_of_tcb
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
-        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval))
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval))
         more])
       (slotRecordId at_ row) { row with now := n' }
-      (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         stamp hold (tsval := tsval)) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t tx ev
@@ -164,10 +168,10 @@ theorem connRst_step_rel_rstTx_of_tcb
   have hft : HasFourTuple row.state := by rcases hst with h0 | h0 <;> rw [h0] <;> trivial
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val := hclk.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
+    have hlat : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l = s.clock.val := hclk.clock_eq.symm
+    change max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hxt' : x.t = t := hxt
   have hle_l : r.latest l ≤ t := latest_le_clock l now
@@ -204,13 +208,18 @@ theorem connRst_step_rel_rstTx_of_tcb
     hR hmatch0.in_names hcs_nm hnet htime_L hxt' hmatch0.not_ended hmatch0.not_awaiting_rst
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl tcb hflt
     hmatch0.path_room
-    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
+    (by
+      have h32 := TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range net.version
+        hrel.clock_inv.device_mtu_range
+        (fun hv => (hmatch0.v6_version hft hnet hv).imp id (fun _ => by omega))
+      cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen] at h32 ⊢ <;>
+        omega) rfl
     hchallenge hrecv hact htsStart hstamp htsval htsClock hnc hfits hretRoute hdispatch hhold hmore_loc hipf
     hRows.handOffs_complete
   set inc2 := rstInc inc x m tx more with hinc2_def
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, toHostLog_connRst]; exact hR'0
   -- The record's log after the step, read against the log before it.
@@ -232,10 +241,10 @@ theorem connRst_step_rel_rstTx_of_tcb
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
   have hlive : row.state ≠ .Closed := by
     rcases hst with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
-  have hmatch'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm
+  have hmatch'' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm
       { row with now := n', owes := ow } inc2 :=
     rowMatchesInc_owes ow hmatch'
-  have H : SlotStep mem laws s s' cs cs' l [ev] x.t at_ row { row with now := n', owes := ow }
+  have H : SlotStep deviceMtu mem laws s s' cs cs' l [ev] x.t at_ row { row with now := n', owes := ow }
       init inc inc2 :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, host_generation := hs'_gen, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
@@ -252,7 +261,7 @@ theorem connRst_step_rel_rstTx_of_tcb
       (fun e0 he0 te hte => time_le_clock_of_mem (receiveBytes := config.receive_bytes) (key := key)
         now he0 hte)
       (fun te hte => by simp only [hev_time, Option.some.injEq] at hte; exact hte.symm)
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
+  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclk.frame [.log, .clock, .owed, .owedLen, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
@@ -369,7 +378,7 @@ theorem connRst_step_rel_rstTx_of_tcb
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
         (by rw [hproto2']; simp) hne))
   -- `Allowed` and `Kept`.
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro e member ti prot equal
@@ -425,7 +434,7 @@ theorem connRst_step_rel_rstTx_of_tcb
           · rw [hcs_nm]; exact List.mem_append_left _ hp
           · exact absurd ⟨at_, { row with now := n', owes := ow }, slot_at H, hlive, rfl, hmatch''⟩ hno
         · rw [H.cs'_other nm0 heq] at hinc0; exact hinc0
-      have hno_l : ¬ ActiveRowOwns mem laws s l nm0 inc0 := by
+      have hno_l : ¬ ActiveRowOwns deviceMtu mem laws s l nm0 inc0 := by
         rintro ⟨i, r0, _, _, _, hm0⟩
         have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
         rw [hm0.not_ended] at hend_t; cases hend_t
@@ -450,28 +459,28 @@ theorem connRst_step_rel_rstTx
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
     {item : Owed} {tsval : UInt32}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynSent ∨ row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hnet : network inc.pair = some net)
     -- The arrival:
     (hact : x.d.action = .replyRst)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
-      tsval = (tcpLocalConfigOf config.receive_bytes key).tsValue net x.seg.header.dstPort
-        x.seg.header.srcPort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∨
+      tsval = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net x.seg.header.dstPort
+        x.seg.header.srcPort ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∨
         (tsval = 0 ∧ tsOkNow inc.agreed inc.proto = false))
     (htsClock : stamp.isSome = true → tsval ≠ 0 →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0 (bytesSent inc.proto) mslMs)
+      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0 (bytesSent inc.proto) mslMs)
     (hnc : crossingSynAck inc.proto x = false)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -479,9 +488,9 @@ theorem connRst_step_rel_rstTx
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
     -- The reset:
     (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
       y ∈ q.queued ∧ q.fin ≠ some y)
@@ -505,7 +514,7 @@ theorem connRst_step_rel_rstTx
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
       ((owedLaw laws).view s.owed).length]? = some item)
     (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval)) more))
+      (rstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval)) more))
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -518,22 +527,22 @@ theorem connRst_step_rel_rstTx
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
-        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval))
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold (tsval := tsval))
         more])
       (slotRecordId at_ row) { row with now := n' }
-      (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         stamp hold (tsval := tsval)) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
   connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
@@ -556,15 +565,15 @@ theorem connRst_step_rel_of_tcb
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
     {item : Owed}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynSent ∨ row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (tcb : phase inc.agreed inc.proto ≠ .start ∨ listens inc.log = false ∧ activeOpen inc.log = true)
     (hnet : network inc.pair = some net)
     -- The arrival:
@@ -572,7 +581,7 @@ theorem connRst_step_rel_of_tcb
     (hack : x.seg.header.flags.ack = true)
     (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
     (hnc : crossingSynAck inc.proto x = false)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -580,9 +589,9 @@ theorem connRst_step_rel_of_tcb
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
     -- The reset:
     (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
       y ∈ q.queued ∧ q.fin ≠ some y)
@@ -606,7 +615,7 @@ theorem connRst_step_rel_of_tcb
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
       ((owedLaw laws).view s.owed).length]? = some item)
     (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold) more))
+      (replyRstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold) more))
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -619,26 +628,26 @@ theorem connRst_step_rel_of_tcb
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
-        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold)
         more])
       (slotRecordId at_ row) { row with now := n' }
-      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold hack] at hitem hmatch'
+    ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold hack] at hitem hmatch'
   have step := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (hs'_gen := hs'_gen) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact
     (fun _ hs => by simp [Segment.isInitialSyn, hack] at hs)
     (fun h => by rw [hack] at h; cases h)
@@ -655,15 +664,15 @@ theorem connRst_step_rel
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
     {item : Owed}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynSent ∨ row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hnet : network inc.pair = some net)
     -- The arrival:
@@ -671,7 +680,7 @@ theorem connRst_step_rel
     (hack : x.seg.header.flags.ack = true)
     (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
     (hnc : crossingSynAck inc.proto x = false)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -679,9 +688,9 @@ theorem connRst_step_rel
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
     -- The reset:
     (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
       y ∈ q.queued ∧ q.fin ≠ some y)
@@ -705,7 +714,7 @@ theorem connRst_step_rel
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
       ((owedLaw laws).view s.owed).length]? = some item)
     (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold) more))
+      (replyRstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold) more))
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -718,22 +727,22 @@ theorem connRst_step_rel
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
-        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold)
         more])
       (slotRecordId at_ row) { row with now := n' }
-      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
   connRst_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)

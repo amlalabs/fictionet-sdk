@@ -18,6 +18,8 @@ open TcpLayerTopRowPath
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
@@ -30,11 +32,11 @@ theorem pathLimit_congr {c d : LocalConfig} (same : c.initialPathLimit = d.initi
 
 /-- The path limit does not read the receive buffer or the key. -/
 theorem cfgPath_indep (rb rb' : Usize) (key key' : Std.Array U8 32#usize) (v : IpVersion)
-    (p : List Event) : cfgPath rb key v p = cfgPath rb' key' v p := by
+    (p : List Event) : cfgPath deviceMtu rb key v p = cfgPath deviceMtu rb' key' v p := by
   unfold cfgPath
   apply pathLimit_congr
-  have first := tcpLocalConfigOf_path_limits rb key
-  have second := tcpLocalConfigOf_path_limits rb' key'
+  have first := tcpLocalConfigOf_path_limits rb deviceMtu key
+  have second := tcpLocalConfigOf_path_limits rb' deviceMtu key'
   cases v
   · exact first.1.trans second.1.symm
   · exact first.2.trans second.2.symm
@@ -44,16 +46,16 @@ the reading the row matches. -/
 theorem lowersPath_last (rb : Usize) (key : Std.Array U8 32#usize)
     {L : List (HostEv Msg)} {cs cs₀ : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig L cs cookies)
-    (hR₀ : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig L cs₀ cookies)
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs cookies)
+    (hR₀ : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs₀ cookies)
     (named : nm ∈ names L) (selected : cs nm = init ++ [inc])
     (clean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (openFirst : Uniq.OpenFirst (subLog nm L))
     (live : ended inc.proto = false)
     (started : inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true) (limit : Nat) :
-    lowersPath (tcpLocalConfigOf rb key) cs₀ L nm inc.pair limit =
+    lowersPath (tcpLocalConfigOf rb deviceMtu key) cs₀ L nm inc.pair limit =
       decide (fixedHeaderLen + minSendMss ≤ limit ∧
-        limit < cfgPath rb key (pairVersion inc.pair) inc.proto) := by
+        limit < cfgPath deviceMtu rb key (pairVersion inc.pair) inc.proto) := by
   have last : (cs nm).getLast? = some inc := by rw [selected]; simp
   have passiveFirst : Uniq.PassiveFirst (subLog nm L) := Uniq.passiveFirst_of_hostRules hR.2 nm
   rw [← lowersPath_hostReads_eq_any hR hR₀ named clean listenClean openFirst passiveFirst last live

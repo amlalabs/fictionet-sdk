@@ -37,6 +37,8 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
@@ -46,18 +48,18 @@ namespace TwStayRel
 variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
 
 theorem recv_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat) :
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x) (k : Nat) :
     ringByteAt lw c'.recv_buffer k = ringByteAt lw row.recv_buffer k := by
   rw [h.recv_buffer]
 
 theorem recv_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x)
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x)
     (wf : RingWf lw row.recv_buffer) : RingWf lw c'.recv_buffer := by
   rw [h.recv_buffer]; exact wf
 
 /-- A row without ECN keeps its ECN-Echo flag: the CWR clear and the CE set are both gated
 on `agreed.ecn = On`. -/
-theorem ece_off (h : TwStayRel row c' now1 inc x) (off : row.agreed.ecn = conn.Ecn.Off) :
+theorem ece_off (h : TwStayRel deviceMtu row c' now1 inc x) (off : row.agreed.ecn = conn.Ecn.Off) :
     c'.ecn.ece_owed = row.ecn.ece_owed := by
   rcases h.ecn_ece with ⟨honored, _⟩ | ⟨_, _, _, on, _⟩ | ⟨_, _, same⟩
   · rw [h.ce_on honored] at off; cases off
@@ -71,10 +73,10 @@ stay summary follows from `TwStayPre` once an honored CE mark is known to have s
 `ece_owed`. -/
 theorem TwStayPre.to_rel {Bf Rn : Type}
     {row c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
-    (hp : TwStayPre row c2 now1 inc x)
+    (hp : TwStayPre deviceMtu row c2 now1 inc x)
     (hce : x.d.ceHonored = true → c2.ecn.ece_owed = true)
     (hon : x.d.ceHonored = true → row.agreed.ecn = conn.Ecn.On) :
-    TwStayRel row c2 now1 inc x :=
+    TwStayRel deviceMtu row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
     orphaned := hp.orphaned, listener_port := hp.listener_port, flight := hp.flight,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
@@ -110,7 +112,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     invalid_ack_sync := hp.invalid_ack_sync,
     next_rtt_config := hp.next_rtt_config }
 
-def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 32#usize)
+def TwBranchResult (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 32#usize)
     (row c1 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -120,23 +122,23 @@ def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 3
     x.bytes = tcpOcts bytes.val ∧
     x.arrival = dgArrival dg net segSpec ∧
     (x.seg.isSyn = false ∨ x.d.action ≠ .process) ∧
-    RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes key)
+    RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto x ∧
     AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
-      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) inc.agreed ∧
     (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ x.d.queued = rs.queued ∧ rs.finDone = true) ∧
     (x.d.timestampOffer = twOffer row segSpec offers x.d.action ∧ x.d.hostThrottled = false ∧
       (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c1 = false)) ∧
     (((x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .process) ∧
-      TwStayRel row c' now1 inc x) ∨
+      TwStayRel deviceMtu row c' now1 inc x) ∨
      (x.d.action = .reset ∧ TwResetRel row c' now1))
 
 variable {M Bf Rn Rw Ow : Type}
 
 variable {offers : Bool}
 
-structure TwBranchEnv
+structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
     (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config) (key : Std.Array U8 32#usize)
     (row c1 c2 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -160,7 +162,7 @@ structure TwBranchEnv
   htw_proto : timeWait inc.agreed inc.proto = true
   hnow1_lt_far : now1.val < seq.FAR.val
   hinv_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
     | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
   hpf_eq : peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1)
@@ -168,7 +170,7 @@ structure TwBranchEnv
   hsnd_una : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val
   hsnd_nxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val
   hsnd_mw : (sndState inc.agreed inc.proto).maxWnd = row.send.max_window.val
-  hreach : ackReach (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto =
+  hreach : ackReach (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto =
     row.send.una.val - TcpEffect.ackLow row
   huna_nxt_p : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt
   hsnd_sh_eq : sndShiftNow inc.agreed inc.proto = inc.agreed.sndShift
@@ -204,7 +206,7 @@ structure TwBranchEnv
   hrs : receiveState inc.agreed inc.proto = some rs
   hrs_fd : rs.finDone = true
   hAg0 : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
-    (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted inc.proto inc.agreed
+    (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted inc.proto inc.agreed
   hecn_ece0 : eceOn inc.proto = true → row.ecn.ece_owed = true
   hce_f : c' = c2
   hseg_isSyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false → segSpec.isSyn = false
@@ -244,12 +246,12 @@ structure TwBranchEnv
   hmk_recvOk : ∀ act,
     (segSpec.isSyn = false ∨ act ≠ .process) →
     (act = .process → segSpec.header.flags.rst = false) →
-    ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
-    RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes key)
+    RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)
   hrst_echo_acc : ∀ act,
-    rstEchoAccepted (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    rstEchoAccepted (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) = true
   hmw_non_proc : ∀ act, act ≠ .process →
     (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)])).maxWnd =
@@ -262,12 +264,12 @@ structure TwBranchEnv
     (act = .dropSilent ∨ act = .replyAck ∨ act = .process) →
     (segSpec.isSyn = false ∨ act ≠ .process) →
     (act = .process → segSpec.header.flags.rst = false) →
-    ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
-    TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
+    TwStayPre deviceMtu row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
     (act = .process → (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = true →
       c2.ecn.ece_owed = true) →
-    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec offers
+    TwBranchResult deviceMtu config key row c1 c' now1 inc dg net bytes segSpec offers
   hmk_stay : ∀ (act : RxAction) (_ : TwCoreEq c1 c2)
     (_ : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)])).maxWnd)
     (_ : c2.send.max_window.val ≤ 1073725440)
@@ -296,13 +298,13 @@ structure TwBranchEnv
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
     (_ : act ≠ .process) (_ : act = .replyAck → c2.ack_owed = true)
-    (_ : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
+    (_ : TwChallengeWrite deviceMtu row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
     (_ : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed
           (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) with
       | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t),
-    TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)
+    TwStayPre deviceMtu row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)
   hts_unchanged : ∀ act, act ≠ .process →
     row.agreed.stamps = conn.Stamps.On →
     ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →

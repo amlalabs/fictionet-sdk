@@ -22,7 +22,8 @@ refusal but a size refusal is taken as a lost segment (`unsent_chosen`,
   (`size_refusal_send_lowered_step`, logged `pathLimited … false`);
 * a limit that keeps the send MSS writes the path MSS alone and the refusal is
   taken as a lost segment: logged as a plain `unsentSeg` when the limit lowers
-  no path limit of the log, and as `pathLimited … true` when it does. -/
+  no path limit of the log, and as `pathLimited … true` when it does
+  (`lost_unsent_step`, `sizeCallsLost`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,6 +38,8 @@ open TcpLayerScoreboard (ok_inj ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopAssemblyDischarges
 
 variable {cookieKey : Option TcpCookieKey}
@@ -46,7 +49,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
 theorem timer_row_unsent_plus_of_minimal :
-    TimerRowUnsentPlus mem laws config key cookieKey := by
+    TimerRowUnsentPlus mem laws config key cookieKey deviceMtu := by
   intro s s' l es h now hd at_
   dsimp only
   intro H prep selected H' f
@@ -114,25 +117,25 @@ theorem timer_row_unsent_plus_of_minimal :
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) →
       (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem { s' with rows := t_ref } now →
       (∀ (r : conn.Conn Bf Rn) (inc2 : Inc Msg),
-        RowPathCong r inc2 → HasFourTuple r.state →
+        RowPathCong deviceMtu r inc2 → HasFourTuple r.state →
         r.ends = row.ends → r.agreed = row.agreed → r.congestion.mss = row.congestion.mss →
         r.send_cold.path_mss = row.send_cold.path_mss →
         (∀ (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion),
-          cfgPath rb key v inc2.proto = cfgPath rb key v inc.proto) →
-        RowPathCong (TcpLayerSentFrame.setPath pm r) inc2) →
+          cfgPath deviceMtu rb key v inc2.proto = cfgPath deviceMtu rb key v inc.proto) →
+        RowPathCong deviceMtu (TcpLayerSentFrame.setPath pm r) inc2) →
       (∀ (cs₀ : Nat → List (Inc Msg)) (tx : Tx) (more : SendMore),
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-        sizeRefusalOk (tcpLocalConfigOf config.receive_bytes key) cs₀ (toHostLog (l ++ es))
+        sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
           (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))) →
       ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es ++ es')
+        TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
           (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) es' ∧
-        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) es'
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) es' ∧
+        OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
     intro pm t_ref tCount tRow heq pathSet sized
     obtain ⟨back, hmut, backCount, backRow⟩ := table pm t_ref tCount tRow
     obtain ⟨after, hsent, _, es', hPlus, hAt, hOn⟩ :=
@@ -154,7 +157,7 @@ theorem timer_row_unsent_plus_of_minimal :
       exact TcpLayerSizeRefusal.size_refusal_send_lowered_step now hd at_ H prep selected H'
         limit row w hslot hrun lowered
     -- the limit keeps the send MSS: it writes the path MSS alone
-    have pathCong0 : RowPathCong row inc := hRowsP.path hslot hlast
+    have pathCong0 : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast
     have atLeast : 48 ≤ limit.val - 20 := by omega
     have optsVal : (TcpLayerSizeRefusal.segmentOptions row).val = rowOptions row := by
       rw [TcpLayerSizeRefusal.segmentOptions_val]
@@ -194,12 +197,12 @@ theorem timer_row_unsent_plus_of_minimal :
       simp only [hmut₀, bind_ok, uncurry_apply_pair, keptRun, lowered, ↓reduceIte]
     -- whether the limit lowers the log's path limit, under every reading
     have named := hrm0.in_names
-    have lowersRead : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes) key 0
+    have lowersRead : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
         tcpEndpointConfig (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-        lowersPath (tcpLocalConfigOf config.receive_bytes key) cs₀ (toHostLog (l ++ es))
+        lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
           (slotRecordId at_ row) inc.pair limit.val =
           decide (fixedHeaderLen + minSendMss ≤ limit.val ∧
-            limit.val < cfgPath config.receive_bytes key (pairVersion inc.pair) inc.proto) :=
+            limit.val < cfgPath deviceMtu config.receive_bytes key (pairVersion inc.pair) inc.proto) :=
       fun cs₀ hr₀ => TcpLayerSizeRefusal.lowersPath_last config.receive_bytes key hR hr₀ named
         hcs_nm (hRows.reopen_no_syn_data _ named) (hRows.listen_start_clean _ named)
         (H'.open_first _) hrm0.not_ended
@@ -208,12 +211,12 @@ theorem timer_row_unsent_plus_of_minimal :
       rw [← hrm0.pair_eq four]
       unfold endsToPair pairVersion rowIpVersion
       cases row.ends.network <;> rfl
-    by_cases lowersLimit : limit.val < cfgPath config.receive_bytes key (rowIpVersion row) inc.proto
+    by_cases lowersLimit : limit.val < cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto
     · -- the limit lowers the path limit: logged `pathLimited … true`
       obtain ⟨back, hmut, backCount, backRow⟩ := table pm _ tCount tRow
       have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
           fixedHeaderLen + minSendMss ≤ limit.val ∧
-            limit.val < cfgPath rb key' (rowIpVersion row) inc.proto := by
+            limit.val < cfgPath deviceMtu rb key' (rowIpVersion row) inc.proto := by
         intro rb key'
         rw [TcpLayerSizeRefusal.cfgPath_indep rb config.receive_bytes key' key]
         refine ⟨?_, lowersLimit⟩
@@ -239,7 +242,7 @@ theorem timer_row_unsent_plus_of_minimal :
               omega)
             hpath hfour hends hagreed hpm hpl)
         (fun cs₀ tx more hr₀ => by
-          show lowersPath (tcpLocalConfigOf config.receive_bytes key) cs₀ (toHostLog (l ++ es))
+          show lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
             (slotRecordId at_ row) inc.pair limit.val = false
           rw [lowersRead cs₀ hr₀, versionRead]
           exact decide_eq_false (fun lowers => lowersLimit lowers.2))

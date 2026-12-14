@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -75,9 +76,11 @@ open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -93,12 +96,12 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     -- `synRecv_front`'s premises.
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -133,9 +136,9 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hsent : row.send.iss.val < row.send.max.val)
     (_sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hawaited : row.incarnation.send_cold.crossing = .Awaited)
-    (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey))
-    (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey)) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey deviceMtu))
+    (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey deviceMtu)) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -165,8 +168,11 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now proto dg haddr
-      hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
+    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+      (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
+        ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns, hign,
+          hfind, hslot, rfl⟩ (by rw [hsr]; nofun) (by rw [hsr]; nofun) (by rw [hsr]; nofun) hwake)
+      haddr hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   -- The record's last log.
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
@@ -291,12 +297,12 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
 theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
-      (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
+      (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey))
-    (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey))
+    (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey deviceMtu))
+    (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey deviceMtu))
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -314,7 +320,7 @@ theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     (cond : row.send.iss.val < row.send.max.val ∧
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing = .Awaited) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, awaited⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=

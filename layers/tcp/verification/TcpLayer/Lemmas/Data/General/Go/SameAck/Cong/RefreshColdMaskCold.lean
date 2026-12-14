@@ -43,6 +43,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckCong
@@ -387,7 +389,7 @@ theorem rowCubicSync_quiet_ack
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {reduced : Bool} (u : Option Nat)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (four : HasFourTuple c.state) (notTimeWait : c.state ≠ .TimeWait)
     (noAdvance : acksNew inc.agreed inc.proto x = false)
     (establishedAfter :
@@ -557,14 +559,14 @@ theorem third_dup_log_facts
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hnew : acksNew inc.agreed inc.proto x = false)
     (hisdup : isDuplicateAck inc.agreed inc.proto x = true)
     (hguard : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una) :
     rtoRecoveryPoint inc.agreed (entries inc.log) = none ∧
       3 = dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) := by
-  have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
+  have hold : Fld.cong_sync.holds deviceMtu lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
   obtain ⟨-, -, -, -, o5, -, -, -, o9, -, -, -⟩ := hold hft hestL
   obtain ⟨-, g2, g3⟩ := hguard

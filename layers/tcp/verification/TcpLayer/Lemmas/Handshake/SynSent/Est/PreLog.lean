@@ -61,6 +61,8 @@ open TcpLayerTopHandshakeSynSentAgreedBase (NoProc peerSyn_none_of_noProc)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentEstPreLog
 
 private theorem prefixesAux_mem_of_getElem? {α : Type} :
@@ -203,7 +205,7 @@ theorem synSent_ourFinSeq_none {Bf Rn : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff cookie) :
@@ -428,7 +430,7 @@ theorem synSent_recover_iss {Bf Rn : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (recovery : TcpLayerTopRowRecovery.RowRecovery c inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (recovery : TcpLayerTopRowRecovery.RowRecovery c inc)
     (state : c.state = .SynSent) (sent : c.send.iss.val < c.send.max.val)
     (maxOne : c.send.max.val ≤ c.send.iss.val + 1) (una : c.send.una = c.send.iss)
     (quiet : NoProc inc.proto)

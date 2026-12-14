@@ -91,13 +91,15 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PerSlice
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -110,8 +112,8 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64} {ceHon : Bool}
     {q : List UInt32}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -119,7 +121,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val) :
     let x := openRx c c.now.val bts arv .process ceHon q none
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
       x m none none none false (inc.own.any Ev.isRebuilt) := by
   intro x
   have hss0 := hmatch0.snd_sync hft hiss_max
@@ -180,8 +182,8 @@ theorem peerFin_nonAdv_advReactionOk_urg {l : List (CallsEv Msg)} {nm : Nat}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64} {ceHon : Bool}
     {q : List UInt32}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -189,9 +191,9 @@ theorem peerFin_nonAdv_advReactionOk_urg {l : List (CallsEv Msg)} {nm : Nat}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
     (u : Option Nat) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q none) m none u none false (inc.own.any Ev.isRebuilt) := by
-  have h0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+  have h0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
       (entries inc.log) (openRx c c.now.val bts arv .process ceHon q none) m none none none false (inc.own.any Ev.isRebuilt) :=
     peerFin_nonAdv_advReactionOk hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
   obtain ⟨h1, h2, h3, -, -, h6, h7⟩ := h0
@@ -209,7 +211,7 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
     {arv : Arrival} {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sackLen : U8} {ack : U64}
     (hst : IsOpenDataState c.state)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -316,10 +318,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {es : List (Entry Msg)} {ceHon : Bool}
-    (_hRows : RowsInv mem laws config key cookieKey s cs l) (_hslot : SlotSome mem s at_ c)
+    (_hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (_hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -336,10 +338,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
     (old : TcpLayerTopRowRecovery.RtoEst c inc) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     TcpLayerTopRowRecovery.RtoEst c' inc' := by
   intro x inc'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
@@ -452,7 +454,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
       change (sndState inc.agreed inc'.proto).synAcked = true at h1
       rw [hsynI, hsynF] at h1
       cases h1
-    have h0 := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto
+    have h0 := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto (deviceMtu := deviceMtu)
       (lwB := bufLaw laws) (lwE := runsLaw laws) (l' := l') (nm' := nm')
       (optRtt := none) (es2 := es) (x := x) (m := m) (t := x.t) (row := c') hestL hestAfter hes
       hnortt (hmatch0.last_send_rto hft hestL)
@@ -553,10 +555,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {es : List (Entry Msg)} {ceHon : Bool}
-    (_hRows : RowsInv mem laws config key cookieKey s cs l) (_hslot : SlotSome mem s at_ c)
+    (_hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (_hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -572,10 +574,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (old : TcpLayerTopRowRecovery.RtoEst c inc) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     TcpLayerTopRowRecovery.RtoEst c' inc' := by
   intro x inc'
   exact peerFin_nonAdv_rto_last_karn_urgent_gen _hRows _hslot hst hmatch0 env hseg hack hfin hgo htk hlift
@@ -586,8 +588,8 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
 theorem peerFin_nonAdv_una_kept {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc) (hft : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc) (hft : HasFourTuple c.state)
     (hiss_max : c.send.iss.val < c.send.max.val)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -15,17 +15,19 @@ open TcpLayerTopInv TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerFlow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- `TcpTopInvPlus` moves to the host with another flow table. -/
-theorem tcpTopInvPlus_with_flows (rel : TcpTopInvPlus mem laws config key cookieKey s l h) (f : FlowTable) :
-    TcpTopInvPlus mem laws config key cookieKey { s with flows := f } l h := by
+theorem tcpTopInvPlus_with_flows (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (f : FlowTable) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with flows := f } l h := by
   exact ({ rel with
     clock_inv := rel.clock_inv.with_flows f
     host_queue := rel.host_queue.with_flows f

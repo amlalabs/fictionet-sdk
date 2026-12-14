@@ -71,6 +71,8 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -91,8 +93,8 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
-    (hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed inc.proto)
     (hports0 : ∀ y ∈ inc.proto.filterMap (fun e => match e with
         | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -102,17 +104,17 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
     (ht : ∀ ev ∈ inc.proto, ev.time ≤ tx.t)
     (hts : inc.agreed.tsOk = true → (txs (inc.proto ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
+      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0
         (bytesSent (inc.proto ++ [.sent tx])) mslMs)
     (hack_allow : bareAck inc.agreed inc.proto tx.seg = true →
       windowUpdate inc.agreed inc.proto tx.seg = false →
       0 < (ackAllowance inc.agreed inc.proto).1)
     (hag' : AgreedOk (rowNet row.ends.network).version
-      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.sent tx]) inc.agreed)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.sent tx]) inc.agreed)
     (hntw : timeWait inc.agreed inc.proto = true → tx.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
-    (hsend : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    (hsend : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto tx) :
-    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
+    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (rowNet row.ends.network) 0
       inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) := by
   rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
   have hnla : ¬ (lastAck inc.agreed inc.proto = true ∧ ourFinAcked inc.agreed inc.proto = true) := by
@@ -121,7 +123,7 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
     rw [hla] at h1; rw [hofa] at h2
     cases hs : row.state <;> simp [hs] at h1 h2
   exact TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent
-    (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
+    (tcpLocalConfigOf config.receive_bytes deviceMtu) key (rowNet row.ends.network) 0
     inc.agreed inc.proto tx hvu0 hports0
     (fun _ h => by cases h) ht hts
     (fun _ => ⟨isnClockOk_tcp config.receive_bytes key,
@@ -145,7 +147,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {pl : output.Plan} {tx : Tx} {reopened : Bool}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hfinOk : TcpLayerSegmentFin.FinOk row pl)
     (hseq_le_max : pl.seq.val ≤ row.incarnation.send.max.val)
     (hbuf_lt : pl.flags.val.testBit 0 = true → row.send_buffer.len.val < 2147483648)
@@ -199,7 +201,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
                 lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
           else tx.loc.sndUp = none)
     (hisn : reopened = false →
-      IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+      IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
         inc.agreed (proj (entries inc.log)) tx)
     (htim_resend :
     ∀ i t, i < (entries inc.log).length → (entries inc.log)[i]? = some (.timerExpired t) →
@@ -247,7 +249,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     (retryThreshold : RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) tx)
     (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
       tcpEndpointConfig.rto inc.agreed (entries inc.log) tx
-      (tcpLocalConfigOf config.receive_bytes key).delayedPathMtuRetry)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key).delayedPathMtuRetry)
     (hr1_ok : streamSend inc.agreed inc.proto tx.seg = true →
       R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]))
     (htimes : EntryTimesOk (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]))
@@ -268,11 +270,11 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
             | _ => false).length) < iwSegs) ∧
         ∀ i < tx.seg.data.length, CwndOctetOk inc.agreed (entries inc.log) tx.seg c i)
     (htw_data : row.state = .TimeWait → tx.seg.data = []) :
-    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) reopened := by
   -- the seven closures the log holds (`RowMatchesInc.stream_closed`), read at the send; the two
   -- ECN-Echo ones outside TIME-WAIT, where the send carries no text
-  have hsc : StreamClosed (some (rowNet row.ends.network)) inc.agreed (entries inc.log) := by
+  have hsc : StreamClosed deviceMtu (some (rowNet row.ends.network)) inc.agreed (entries inc.log) := by
     rw [← hnet]; exact hrm0.stream_closed
   have htw_of : ¬ row.state = .TimeWait → twLive inc.agreed (proj (entries inc.log)) = false := by
     intro hne
@@ -361,7 +363,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
           emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
             hseq hdlen hsyn_bit hfin_bit (hfin_cursor hfin) hfin hrst }
   · have hns : streamSend inc.agreed inc.proto tx.seg = false := Bool.eq_false_iff.mpr hs
-    exact emit_sentObl_nonStream (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    exact emit_sentObl_nonStream (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
       hns hno_rst hR1 hLR hopen_loc hno_wild hipf hlocAddr hka hwu hurg
 

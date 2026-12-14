@@ -17,6 +17,8 @@ open TcpLayerSentFrame (setPath)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {Bf Rn : Type}
@@ -25,8 +27,8 @@ variable {Bf Rn : Type}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
 theorem RowMatchesInc.setPath {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} (h : RowMatchesInc lwB lwE l nm row inc) (pm : U64) :
-    RowMatchesInc lwB lwE l nm (setPath pm row) inc := by
+    {inc : Inc Msg} (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) (pm : U64) :
+    RowMatchesInc deviceMtu lwB lwE l nm (setPath pm row) inc := by
   cases h; constructor <;> assumption
 
 theorem DeferredOriginRowInv.setPath {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -73,8 +75,8 @@ theorem SynSentFresh.setPath {row : conn.Conn Bf Rn} {inc : Inc Msg}
   cases h; constructor <;> assumption
 
 theorem RowReads.setPath {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : TcpLayerTopRowReads.RowReads row inc) (pm : U64) :
-    TcpLayerTopRowReads.RowReads (setPath pm row) inc := by
+    (h : TcpLayerTopRowReads.RowReads deviceMtu row inc) (pm : U64) :
+    TcpLayerTopRowReads.RowReads deviceMtu (setPath pm row) inc := by
   cases h; constructor <;>
     first
     | assumption

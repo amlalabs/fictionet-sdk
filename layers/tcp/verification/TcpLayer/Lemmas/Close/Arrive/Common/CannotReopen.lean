@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
@@ -34,6 +35,8 @@ open TcpLayerTopCloseSpec
 open TcpLayerTopCloseArriveUntaken
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCommon
@@ -698,6 +701,27 @@ theorem timeWaitFarGuard_false {B E : Type} {row : conn.Conn B E} {now : U64}
   exact notDue.2
 
 
+/-- A TIME-WAIT row's arrival at the device MTU `mtu` is its open-row receive: the
+row is not LISTEN, so the MTU is not read. -/
+theorem arrive_row_with_mtu_time_wait_reduce (row live : conn.Conn B E)
+    (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
+    (ce twOffers : Bool) (now : U64) (mtu : U32)
+    (time : row.now = now) (state : live.incarnation.state = .TimeWait)
+    (notDue : isTimeWaitDue live now = false)
+    (tick : (if decide (row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now.val)
+      then output.Conn.tick iR iM eR eM { row with now := now } now
+      else ok { row with now := now }) = ok live) :
+    arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce twOffers now mtu =
+      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers := by
+  simp only [TcpEffect.arrive_row_with_mtu_eq]
+  have clock : (if now > row.now then ok now else ok row.now) = ok now := by
+    rw [time]; simp
+  rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
+  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte]
+
+/-- `arrive_row_with_mtu_time_wait_reduce` at MTU 0. -/
 theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
@@ -709,12 +733,9 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
       else ok { row with now := now }) = ok live) :
     arrive_row_with iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now =
-      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers := by
-  simp only [TcpEffect.arrive_row_with_eq]
-  have clock : (if now > row.now then ok now else ok row.now) = ok now := by
-    rw [time]; simp
-  rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
-  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte]
+      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers :=
+  arrive_row_with_mtu_time_wait_reduce iR iM eR eM row live key decoded seg bytes net ce twOffers now
+    0#u32 time state notDue tick
 
 end liveTw
 /-- An eligible donor has no protocol reply left in its queue. -/
@@ -723,7 +744,7 @@ theorem timeWaitScope_no_owed {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (tw : row.state = .TimeWait)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (tw : row.state = .TimeWait)
     (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true)
     (sent : row.send.iss.val < row.send.next.val) :
     owedReplies inc.agreed inc.proto = [] := by
@@ -746,7 +767,7 @@ theorem timeWaitScope_ack_history
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (dueInv : DueInv mem laws s cs l) (active : ActiveRowInc mem laws s cs l i row inc)
+    (dueInv : DueInv deviceMtu mem laws s cs l) (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true) :
     ∀ idx rx, inc.proto[idx]? = some (.received rx) →
     needsAck inc.agreed (inc.proto.take idx) rx = true →

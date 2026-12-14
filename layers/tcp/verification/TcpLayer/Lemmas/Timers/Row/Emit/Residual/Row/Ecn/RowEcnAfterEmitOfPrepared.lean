@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PreparedRowPlan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,35 +70,36 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section TouchedFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
 theorem row_ecn_after_emit_of_prepared
    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    {out out' : Slice U8} {tx : Tx} {more : SendMore} {end1 now : U64}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
+    {out out' : Slice U8} {tx : Tx} {more : SendMore} {end1 : U64}
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
+    (prep : PreparedRowPlan mem s' hd row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
     (span : TcpLayerSegmentFin.PlanTextSpan row s'.built.plan)
     (finOk : TcpLayerSegmentFin.FinOk row s'.built.plan)
     (flags : PlanFlagFacts row s'.built.plan)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (write : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out'))
@@ -112,14 +114,14 @@ theorem row_ecn_after_emit_of_prepared
     (textEq : tx.seg.data.length = s'.built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (finBit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
-    (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto tx)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (bufBound : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
@@ -132,7 +134,7 @@ theorem row_ecn_after_emit_of_prepared
     (finResent : ∀ at0, row.incarnation.send.fin = conn.Fin.Sent at0 →
       s'.built.plan.flags.val.testBit 0 = true →
       s'.built.plan.seq.val + s'.built.plan.text.val = at0.val) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   have four : HasFourTuple row.state := ready.live
   obtain ⟨_, _, _, ackBit⟩ := emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -212,7 +214,7 @@ theorem row_ecn_after_emit_of_prepared
       exact Or.inr (dataEnd_covers_text_after_emit cursor post (fun at' fin => beforeFin at' fin (by omega)))
   have monotone := eceDataEnd_mono_after_emit cursor post flags finOk ready.iss_next
     (rows.send_max_le_buf at_ row slot four) (fun bit => finCursor (finBit.trans bit))
-  obtain ⟨tos, tosRun, tosEq⟩ := prepare_row_tx_tos now hd at_ row rows prep selected slot
+  obtain ⟨tos, tosRun, tosEq⟩ := prep.tos
   have actualEct : tx.ect = ((tos.val % 4 == 2) || (tos.val % 4 == 1)) := by
     rw [wireEct, tosEq]
   -- once our FIN is sent a segment ends at or before SND.MAX, or is the SYN
@@ -272,7 +274,7 @@ theorem row_ecn_after_emit_of_prepared
     flags.syn_at_iss afterFin newCount
   obtain ⟨_, _, _, _, timer, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge sent
   exact TcpLayerTopTimersRowEmitActive.ecn_sync_after_emit four matched core cursor
-    (fun ect => prepare_row_tx_ect now hd at_ row rows prep selected slot (wireEct ▸ ect))
+    (fun ect => prep.tx_ect (wireEct ▸ ect))
     (TcpLayerTopTimersRowEmitActive.ect_clears_cwr _ _ _ _ tosRun actualEct synBit newCount probeZero)
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)

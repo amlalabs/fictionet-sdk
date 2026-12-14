@@ -22,6 +22,8 @@ open TcpLayerPathRetry
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentCrossingRetry
 
 open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries)
@@ -46,7 +48,7 @@ theorem crossing_retry {B E : Type}
       seg bytes shift = ok (.None, after))
     (wf : FlightSlotWf lwE row.flight row.send.iss row.send.una row.send.max row.send_buffer.len)
     (una : row.send.una = row.send.iss) (unsynced : row.send.max.val ≤ row.send.iss.val + 1)
-    (matched : RowMatchesInc lwB lwE l nm row inc) (finNone : ourFinSeq inc.proto = none)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (finNone : ourFinSeq inc.proto = none)
     (rxNoAck : x.seg.header.flags.ack = false) :
     RowRetry lwE row (init ++ [inc]) → RowRetry lwE after (init ++ [crossingInc inc a' x m]) := by
   have four : HasFourTuple row.state := by rw [state]; trivial

@@ -65,6 +65,8 @@ open TcpLayerTopHandshakeSynRecvCrossingRowFields (Took finalRow RowFacts)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
 
 variable {Bf Rn : Type}
@@ -284,10 +286,10 @@ theorem pathSack_crossing
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
     {eff : U64} {k : Took}
-    (path : TcpLayerTopRowPath.RowPathCong row inc) (sack : TcpLayerTopRowSack.RowSackCong lwE row inc)
+    (path : TcpLayerTopRowPath.RowPathCong deviceMtu row inc) (sack : TcpLayerTopRowSack.RowSackCong lwE row inc)
     (hS : Same inc.agreed a' inc.proto) (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k)
     (notFast : row.congestion.recovery ≠ .Fast) :
-    TcpLayerTopRowPath.RowPathCong (finalRow row eff k) (crossingInc inc a' x m) ∧
+    TcpLayerTopRowPath.RowPathCong deviceMtu (finalRow row eff k) (crossingInc inc a' x m) ∧
       TcpLayerTopRowSack.RowSackCong lwE (finalRow row eff k) (crossingInc inc a' x m) := by
   refine ⟨path.of_mss (csend := fun four live => by
       change k.cmss = k.sm

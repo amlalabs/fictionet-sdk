@@ -32,6 +32,8 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 variable {M Bf Rn Rw Ow : Type}
@@ -67,7 +69,7 @@ structure SeatAck (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
 /-- What the composed step knows of the seat, the record and the <ACK>'s
 arrival on the seated row `cookieSynAckSent seatedRow sent`. -/
 structure SeatCtx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s0 : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (at_ : Usize) (row : conn.Conn Bf Rn) (eff : U64) (sg : arrive.Seg) (ends : conn.Ends)
     (peerMss : U16) (accepted : conn.Conn Bf Rn) (free : U64) (seatedRow : conn.Conn Bf Rn)
@@ -75,9 +77,9 @@ structure SeatCtx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
     (p : Pair Address) (a : Agreed) (r : Rx) (rm : RecvMore) (s : Tx) (sm : SendMore) (y : Rx)
     (bytes : Slice U8) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
     (ce : Bool) (reply : arrive.Reply) (c' : conn.Conn Bf Rn) : Prop where
-  run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+  run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
     (TcpEffect.cookieAckOwed accepted free) seatedRow sent
-  op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y
+  op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y
   named : slotRecordId at_ row = nm
   localPort : ends.local_port = row.ends.local_port
   ack : SeatAck mem laws (TcpEffect.cookieSynAckSent seatedRow sent) c' sg bytes sack sackLen ce

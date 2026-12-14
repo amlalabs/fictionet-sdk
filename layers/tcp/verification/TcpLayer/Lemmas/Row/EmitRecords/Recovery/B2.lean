@@ -89,15 +89,17 @@ open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_
   sent_tail_shape sent_cold_fields)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -108,7 +110,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- **`RowRecovery.una_since_far` across the emit.** -/
-theorem emit_una_since_far (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_una_since_far (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     UnaSinceFar row' := by
   intro _ hcase hfar
@@ -302,7 +304,7 @@ SND.NXT = ISS (`PlanFlagFacts.synSent_next_iss`). A log that now has two initial
 before: our SYN was out (`OurSynIss`) and SND.NXT was back at the ISS, which only the SYN-SENT
 retransmission timeout does, in timeout recovery (`SynSentFresh.rewound_timeout`); the send keeps
 the recovery state (`SentCursor.recovery`). -/
-theorem emit_syn_resent_timeout (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_syn_resent_timeout (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     row'.state = .SynSent →
       1 < ((ourSyns (Inc.appendOwn inc [.entry (.sent tx more)]).proto).filter
@@ -336,7 +338,7 @@ theorem emit_syn_resent_timeout (C : EmitRecCtx mem laws config key cookieKey s'
         split <;> simp only [List.filter_cons, List.filter_nil] <;> (try split) <;> simp
       omega
     have one : 1 ≤ ((ourSyns inc.proto).filter (·.isInitialSyn)).length := by omega
-    have reads : RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+    have reads : RowReads deviceMtu row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
     have fresh := reads.syn_sent st0
     exact fresh.rewound_timeout (iss_lt_max_of_ourSyn fresh.our_syn one)
       (C.hplan.1.synSent_next_iss st0)
@@ -356,7 +358,7 @@ theorem syn_and_ne_iff (f : U8) : (f &&& arrive.SYN) ≠ 0#u8 ↔ f.val.testBit 
   simp [bne_iff_ne]
 
 /-- The changed row's flight is within the slot bound after the emit (`post_slot`). -/
-private theorem emit_resent_span (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+private theorem emit_resent_span (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hf' : HasFourTuple row'.state) :
     row'.incarnation.send.max.val - row'.incarnation.send.una.val ≤ 1073741826 := by
   have hrm' := C.hrm'
@@ -372,7 +374,7 @@ private theorem emit_resent_span (C : EmitRecCtx mem laws config key cookieKey s
 its positions resent by the timer exactly as the native `timer_resent_end` moves
 (`timer_resent_range_sent`: before our SYN is acknowledged every timeout
 resend counts); a send that occupies nothing keeps both. -/
-theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     ResentSync row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro hf'
@@ -523,7 +525,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs
               fun e => hui (UScalar.eq_of_val_eq e)
             (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
           rw [TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync
-            (lwB := bufLaw laws) (lwE := runsLaw laws) (l := l) (nm := slotRecordId at_ row)
+            (deviceMtu := deviceMtu) (lwB := bufLaw laws) (lwE := runsLaw laws) (l := l) (nm := slotRecordId at_ row)
             C.hrm0.snd_sync C.hfour ntw hlt (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)]
           apply Bool.eq_iff_iff.mpr
           simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
@@ -547,7 +549,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs
           s'.built.plan.seq.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val := by
         intro on _ below _
         have t : row.incarnation.congestion.recovery = .Timeout := inTiff.mp on
-        have hrr : TcpLayerTopRowReads.RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+        have hrr : TcpLayerTopRowReads.RowReads deviceMtu row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
         obtain ⟨noRes, cur⟩ := hrr.timer_resend_cursor C.hfour t
         rcases C.ready.plan_start noRes occ' with ⟨atNext, -⟩ | retry
         · have nv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [atNext]

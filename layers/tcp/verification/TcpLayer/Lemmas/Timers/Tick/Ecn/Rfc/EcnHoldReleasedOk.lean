@@ -36,6 +36,8 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond endpointTraceUntimed_an
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickEcnRfc
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRfc`): the expiry an ECN timer-hold release logs
@@ -109,7 +111,7 @@ variable {Bf Rn : Type}
 /-- Nothing is outstanding in the protocol log of a row with `send.una = send.max`. -/
 theorem earliestOutstanding_none {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max) :
     earliestOutstanding inc.agreed inc.proto = none := by
   have huv : row.send.una.val = row.send.max.val := congrArg UScalar.val huna
@@ -135,7 +137,7 @@ def EcnPacingDeadline {M : Type} (p : RtoProfile) (a : Agreed) (tr : List (Entry
 pacing interval. An empty wire flight cannot trigger the user timeout. -/
 theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hret : row.timers.retransmit.val ≤ now.val ∧
@@ -159,7 +161,7 @@ theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Co
 #print axioms ecn_release_deadlines
 theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {net : Network} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noR2 : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) = some y →
@@ -182,7 +184,7 @@ and `RowMatchesInc.ecn_sync` puts every unanswered reaction to ECE at least one 
 before the timer. -/
 theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {net : Network} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
@@ -198,7 +200,7 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
 theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
@@ -226,7 +228,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
 /-- **The record's last log with the expiry is correct for its pair.** -/
 theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)

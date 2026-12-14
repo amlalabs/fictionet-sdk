@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
@@ -71,11 +72,13 @@ open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadli
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 open TcpLayerTopCloseArriveClosingDueClose (ClosingTickCloses ClosingDeferredDue)
 
 namespace TcpLayerTopCloseArriveOpenDueClose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -89,12 +92,12 @@ theorem finish_open_after_closing_tick
     {now : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → (Machines.Calls.OwesPrepare (tcpTakes mem) s now ∨ Machines.Calls.HeldBack (tcpTakes mem) s now))
-    (_offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
     (four : HasFourTuple row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    (startRel : TcpTopRel mem laws config key cookieKey { s with rows := rows } l h)
+    (startRel : TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows } l h)
     (observed : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -106,7 +109,7 @@ theorem finish_open_after_closing_tick
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now deviceMtu =
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =
@@ -117,10 +120,10 @@ theorem finish_open_after_closing_tick
     (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i)
     (currentSlot : SlotSome mem after i current)
     (closed : current.state = .Closed)
-    (kept : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
-    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+    (kept : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
     (controlOf : ∀ proto dg src dst decoded seg,
@@ -132,9 +135,9 @@ theorem finish_open_after_closing_tick
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, _, _, ceRead⟩ := observed
@@ -161,7 +164,7 @@ theorem finish_open_after_closing_tick
   subst input
   have broadcastFree := unicast _ _ _ _ _ rfl addresses network
   have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
-  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
+  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
   have sameLen : after.owed_len = s.owed_len := by
     rw [frame.owed_len]
@@ -175,105 +178,61 @@ theorem finish_open_after_closing_tick
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+  have atTime' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events := by
     rw [← clockBefore]
     exact atTime
-  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have onTime' : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← clockBefore]
     exact onTime
   rcases lookup with ⟨index, listener, _, slot, listening, found⟩ |
       ⟨unmatched, restart, receiveReset⟩
   · -- Second lookup found a matching listener at another slot.
-    by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-        (seg.flags &&& arrive.ACK) = 0#u8 ∧
-        ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
-    · exact TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now (effNow start now)
+    have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
+        ok (some listener) := by
+      obtain ⟨_, _, _, read⟩ := slot
+      exact read
+    -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
+    -- host as it was.
+    rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
+        (sg := seg) (syns := sy) (eff := effNow start now) readRow with quiet | seated
+    rotate_left
+    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick addresses network data syns
+        decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
+        (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
+        clockAfter kept clockBefore atTime onTime publicRun seated
+    exact TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (deviceMtu := deviceMtu) now
+      (effNow start now) sy ce step decode segment keepSeg findStepped tick found slot listening
+      kept.clock_inv.owed_len_le
+      (fun ignore => TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now (effNow start now)
         proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped
-        tick found slot listening ignore clockAfter clockBefore kept atTime onTime publicRun
-    · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by
-        by_contra set
-        exact ignore (.inl set)
-      have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
-          ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
-        by_contra none
-        simp only [not_or, not_and, not_not] at none
-        by_cases synSet : (seg.flags &&& arrive.SYN) = 0#u8
-        · exact ignore (.inr ⟨noRst, none.1, .inl synSet⟩)
-        · exact ignore (.inr ⟨noRst, none.1, .inr (none.2 synSet)⟩)
-      have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
-          ok (some listener) := by
-        obtain ⟨_, _, _, read⟩ := slot
-        exact read
-      have wouldReset : Tcp.row_would_owe_reset mem after index seg =
-          ok ((seg.flags &&& arrive.ACK) != 0#u8) :=
-        TcpLayerRowWouldOweReset.listen_eq mem readRow listening noRst
-      have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index listener seg
-        decoded.options.mss readRow listening
-      let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
-      by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
-          (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
-      · obtain ⟨ends, readEnds, _, _, _⟩ :=
-          TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port
-            decoded.fields.destination_port
-        obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
-        rw [readRow] at readAgain
-        obtain rfl := Result.ok_injective readAgain
-        -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
-        -- host as it was.
-        rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded)
-            (sg := seg) (syns := sy) (eff := effNow start now) readRow with quiet | seated
-        rotate_left
-        · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick addresses network data syns
-            decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
-            (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
-            clockAfter kept clockBefore atTime onTime publicRun seated
-        have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
-          step decode segment keepSeg (.moved findStepped tick found) quiet stamps mutate (fun tw => by cases listening.symm.trans tw) readEnds
-          ((seg.flags &&& arrive.ACK) != 0#u8) open_
-          (fun _ => wouldReset) (fun _ => opening)).1 offered
-        have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
-          segment (fullBefore offered.1) (by simp [noRst])
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel
-          (fullBefore offered.1) prepare control (publicRun _ _ take) kept atTime' onTime'
-      · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :
-            after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := kept.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-            intro same
-            apply offered
-            refine ⟨UScalar.eq_of_val_eq ?_, owes⟩
-            rw [Slice.len_val]
-            exact same
-          omega
-        by_cases ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8
-        · exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
-            addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
-            slot listening noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
-            clockAfter clockBefore kept atTime onTime publicRun
-        · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-          have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
-            rcases flagged with ack | syn
-            · exact absurd ack ackSet
-            · exact syn
-          exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
-            addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
-            slot listening noRst noAck synSet noFin (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_always listener decoded) clockAfter clockBefore kept atTime onTime publicRun
+        tick found slot listening ignore clockAfter clockBefore kept atTime onTime publicRun)
+      (fun noRst full take => TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel
+        (fullBefore full) prepare
+        (controlOf proto dg src dst decoded seg inputEq addresses network data decode segment
+          (fullBefore full) (by simp [noRst]))
+        (publicRun _ _ take) kept atTime' onTime')
+      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now
+        (effNow start now) proto dg addresses network data syns decode segment keepSeg broadcastFree
+        step findStepped tick found slot listening noRst ackSet room clockAfter clockBefore kept atTime
+        onTime publicRun)
+      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept now
+        (effNow start now) proto dg addresses network data syns decode segment keepSeg broadcastFree
+        step findStepped tick found slot listening noRst noAck synSet noFin usable clockAfter clockBefore
+        kept atTime onTime publicRun)
+      (fun noRst noAck synSet noFin rejected room => TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss
+        offerRead now (effNow start now) proto dg addresses network data syns decode segment keepSeg
+        broadcastFree step findStepped tick found slot listening noRst noAck synSet noFin rejected room
+        clockAfter clockBefore kept atTime onTime publicRun)
+      quiet
   · -- Second lookup found no matching row after the closing tick.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
-          ok (r, next)) :
-          (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
-        apply publicRun r next
-        rw [restart ce (.inl resetFlag)]
-        exact run
+    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce
+          (effNow start now) deviceMtu = ok (r, next)) :
+          (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+        publicRun r next ((restart ce (.inl resetFlag)).trans run)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
         addresses network data decode syns ceRead keep broadcastFree unmatched
         clockAfter clockBefore kept atTime onTime resume fun full => ?_
@@ -337,12 +296,12 @@ theorem arrive_open_tick_closed
     {now : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → (Machines.Calls.OwesPrepare (tcpTakes mem) s now ∨ Machines.Calls.HeldBack (tcpTakes mem) s now))
-    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
     (openRow : IsOpenDataState row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    (startRel : TcpTopRel mem laws config key cookieKey { s with rows := rows } l h)
+    (startRel : TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows } l h)
     (observed : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -354,7 +313,7 @@ theorem arrive_open_tick_closed
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now deviceMtu =
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =
@@ -365,10 +324,10 @@ theorem arrive_open_tick_closed
     (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i)
     (currentSlot : SlotSome mem after i current)
     (closed : current.state = .Closed)
-    (kept : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
-    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+    (kept : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
@@ -380,9 +339,9 @@ theorem arrive_open_tick_closed
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have four : HasFourTuple row.state := open_four openRow
   have ⟨_, _, _, _, selectedDecode, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed

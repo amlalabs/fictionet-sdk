@@ -56,6 +56,8 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
@@ -285,7 +287,7 @@ theorem emit_finAfter_obl {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {pl : output.Plan} {tx : Tx}
     (hft : HasFourTuple row.state)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hfinOk : TcpLayerSegmentFin.FinOk row pl)
     (hseq_le_max : pl.seq.val ≤ row.incarnation.send.max.val)
     (hbuf_lt : row.send_buffer.len.val < 2147483648)
@@ -370,9 +372,9 @@ theorem emit_obs_kept_base (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (tx : Tx) (more : SendMore) :
     let evs := emitCallsEvs nm inc.pair t tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
-    ∀ o ∈ emitBaseKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
+    ∀ o ∈ emitBaseKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro evs sfx o ho
-  have hquiet := hostQuiet_kept (inc := inc) (sfx := sfx) (l := l)
+  have hquiet := hostQuiet_kept (deviceMtu := deviceMtu) (inc := inc) (sfx := sfx) (l := l)
     (emitCallsEvs_nonOpenOf nm inc.pair t tx more)
   have hproto : (Inc.appendOwn inc sfx).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]
@@ -410,19 +412,19 @@ theorem recordsInv_after_emit
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {tx : Tx} {more : SendMore}
-    (H : SlotStep mem laws s' s'' cs cs' l evs tq at_ row row' init inc
+    (H : SlotStep deviceMtu mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hold : RecordsInv laws s' cs)
+    (hold : RecordsInv deviceMtu laws s' cs)
     (hcore : SentCorePreserved row row')
     (hmax : row.send.max.val ≤ row'.send.max.val)
     (hpm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (hcm : row'.congestion.mss = row.congestion.mss)
     (hrec_new : RowRecovery row inc →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hrd_new : RowReads row inc →
-      RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hrd_new : RowReads deviceMtu row inc →
+      RowReads deviceMtu row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hfirst : row'.resend = .First →
       row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
       row'.congestion.recovery = row.congestion.recovery ∧
@@ -431,7 +433,7 @@ theorem recordsInv_after_emit
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]])) :
-    RecordsInv laws s'' cs' := by
+    RecordsInv deviceMtu laws s'' cs' := by
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
   obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold at_ row H.slot).last inc hlast

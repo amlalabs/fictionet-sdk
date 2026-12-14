@@ -32,6 +32,8 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Part RowAgree)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowReads
@@ -91,7 +93,7 @@ section
 variable {Bf Rn : Type}
 
 /-- Each field's statement, word for word as in `RowReads`. -/
-def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
+def Clause.holds (deviceMtu : Aeneas.Std.U32) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .ka_off_probes =>
     HasFourTuple row.state → row.keep_alive_ms = seq.FAR → row.probes_unanswered = 0#u8
   | .tw_probes_zero => row.state = .TimeWait → row.probes_unanswered = 0#u8
@@ -104,7 +106,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .challenge_sync =>
     HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
           (entries inc.log) row.challenge.window_ms.val
   | .syn_sent => row.state = .SynSent → SynSentFresh row inc
   | .probe_sync =>
@@ -153,7 +155,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
 
 /-- `RowReads` holds exactly when every clause holds. -/
 theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
-    RowReads row inc ↔ ∀ c : Clause, c.holds row inc := by
+    RowReads deviceMtu row inc ↔ ∀ c : Clause, c.holds deviceMtu row inc := by
   constructor
   · intro h c
     cases c
@@ -180,13 +182,13 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h .timer_resend_cursor, h .cwnd_floor, h .first_syn_ack, h .closing_tw_early⟩
 
 /-- A clause of the row reads. -/
-theorem RowReads.clause {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowReads row inc)
-    (c : Clause) : c.holds row inc :=
+theorem RowReads.clause {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowReads deviceMtu row inc)
+    (c : Clause) : c.holds deviceMtu row inc :=
   (rowReads_iff row inc).mp h c
 
 /-- The row reads from their clauses. -/
 theorem RowReads.ofClauses {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ∀ c : Clause, c.holds row inc) : RowReads row inc :=
+    (h : ∀ c : Clause, c.holds deviceMtu row inc) : RowReads deviceMtu row inc :=
   (rowReads_iff row inc).mpr h
 
 end
@@ -345,7 +347,7 @@ def Clause.offIn : Clause → conn.State → Bool
 
 /-- A clause that says nothing in the row's state holds. -/
 theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : c.offIn row.state = true) : c.holds row inc := by
+    (h : c.offIn row.state = true) : c.holds deviceMtu row inc := by
   cases c <;> cases hs : row.state <;> rw [hs] at h <;> simp [Clause.offIn] at h <;>
     simp [Clause.holds, CrossingTaken, CrossingAwaited, UnsentWnd, UnsentCrossing, AwaitedSyns,
       ReopenedSettled, FinAckOwed, AwaitedFresh, SynRecvMaxLe, AwaitedOpen, AwaitedQuiet,
@@ -375,7 +377,7 @@ theorem Clause.untouched {c : Clause} {changed : List Part} {changedX : List XPa
 /-- A row without a four-tuple (CLOSED or LISTEN) has every row read: every clause is guarded
 by a four-tuple state. -/
 theorem RowReads.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ¬ HasFourTuple row.state) : RowReads row inc :=
+    (h : ¬ HasFourTuple row.state) : RowReads deviceMtu row inc :=
   RowReads.ofClauses fun c => c.off_holds (by
     cases hs : row.state <;> rw [hs] at h <;> simp [HasFourTuple] at h <;> cases c <;> rfl)
 
@@ -384,7 +386,7 @@ clauses not vacuous in every state of `sts`: for a step that makes a new row or
 moves the row to another state, when the old row's reads carry nothing. -/
 theorem RowReads.of_states {Bf Rn : Type} {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (sts : List conn.State) (hst : row'.state ∈ sts)
-    (h : ∀ c : Clause, sts.all c.offIn = false → c.holds row' inc') : RowReads row' inc' := by
+    (h : ∀ c : Clause, sts.all c.offIn = false → c.holds deviceMtu row' inc') : RowReads deviceMtu row' inc' := by
   refine RowReads.ofClauses fun c => ?_
   cases hoff : sts.all c.offIn with
   | true => exact c.off_holds (List.all_eq_true.mp hoff _ hst)

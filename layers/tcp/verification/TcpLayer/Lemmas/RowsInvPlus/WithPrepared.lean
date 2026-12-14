@@ -13,15 +13,17 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem TcpTopInvPlus.with_prepared {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey s l h) (p : Prepared) :
-    TcpTopInvPlus mem laws config key cookieKey { s with prepared := p } l h := by
+    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (p : Prepared) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with prepared := p } l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact
     { kept := H.kept

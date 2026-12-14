@@ -49,11 +49,13 @@ open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc)
 open TcpLayerTopHandshakeSynSentEstFacts (agreeWs)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The per-slot clauses -/
 
@@ -73,10 +75,10 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {v : U64}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hst : row.state = .SynSent) (hsent : row.send.iss.val < row.send.max.val)
     (hclock : row.now.val ≤ clock.val) (hclk : s.clock.val ≤ s'.clock.val)
     -- the native crossing branch on the row at the arrival's clock
@@ -94,16 +96,16 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       row.agreed.receive_shift = ok (.None, after))
     -- the new row's match
     (hholdRow : row.ecn.timer_hold = false) (hhold : after.ecn.timer_hold = false)
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after (crossingInc inc a' x m)) :
-    ProcRowOk mem laws config key cookieKey s'
+    ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (crossingInc inc a' x m) := by
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+  have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
   have o_rwf := (hRows.slot_wf at_ row hslot).recv_ring
   have o_swf := (hRows.slot_wf at_ row hslot).send_ring
@@ -174,7 +176,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     show after.settings.user_timeout_ms = _; rw [n_settings]
   have hid : slotRecordId at_ after = slotRecordId at_ row := by
     unfold slotRecordId; rw [hA_gen]
-  have hmatchA : RowMatchesInc (bufLaw laws) (runsLaw laws)
+  have hmatchA : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ after) after (crossingInc inc a' x m) := by
     rw [hid]; exact hmatch'

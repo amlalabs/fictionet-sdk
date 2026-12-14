@@ -43,9 +43,11 @@ open TcpLayerTopTimersTickNow
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickFrameRe
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
 `listen_start_clean`, `all_syns_ws`). -/
@@ -66,7 +68,7 @@ end TcpLayerTopTimersTickFrameRe
 
 namespace TcpLayerTopTimersTickLogParts
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
@@ -76,10 +78,10 @@ theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usi
     (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (resends : RetransmittedOnExpiry inc.agreed (entries inc.log))
     (opened : ActiveOpenSentOk net inc.agreed (entries inc.log))
-    (timed : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
+    (timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧ FinishedAckOkCalls l nm inc.agreed inc.proto) :
-    ClosedIncOk config key cookieKey l nm inc :=
+    ClosedIncOk config key cookieKey deviceMtu l nm inc :=
   ⟨endedNow, ⟨net, route, replies, aborts, fun _ => endedNow, done,
     fun _ => Or.inr endedNow, fun _ => endedNow, resends, opened⟩, timed⟩
 
@@ -114,7 +116,7 @@ theorem names_subset_append (L M : List (HostEv Msg)) {n : Nat} (h : n ∈ names
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -130,8 +132,8 @@ theorem rmi_append_conns
     (hhost : toHostLog es = xs.map (HostEv.conn nm))
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hlisten : row.state = .Listen → n ≠ nm)
-    (hm : RowMatchesInc lwB lwE l n row inc) :
-    RowMatchesInc lwB lwE (l ++ es) n row inc := by
+    (hm : RowMatchesInc deviceMtu lwB lwE l n row inc) :
+    RowMatchesInc deviceMtu lwB lwE (l ++ es) n row inc := by
   have hL : toHostLog (l ++ es) = toHostLog l ++ xs.map (HostEv.conn nm) := by
     rw [toHostLog_append, hhost]
   have haw : awaitsAt n (toHostLog (l ++ es)) = awaitsAt n (toHostLog l) := by
@@ -153,15 +155,15 @@ theorem rmi_append_conns
 keep recoverability as it was before them. -/
 theorem recoverable_back_list {receiveBytes : Usize} {key' : Std.Array U8 32#usize} {t : Nat} :
     ∀ (es l : List (CallsEv Msg)),
-      (∀ e ∈ es, (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).Own e) →
+      (∀ e ∈ es, (tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).Own e) →
       (∀ e ∈ es, e.time = some t) →
-      (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest l ≤ t →
-      (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).Recoverable (l ++ es)
-        ((tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest (l ++ es)) →
-      (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest l)
+      (tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).latest l ≤ t →
+      (tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+        ((tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).latest l)
   | [], l, _, _, _, h => by simpa using h
   | e :: rest, l, hown, htime, hle, h => by
-    have hle' : (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest (l ++ [e]) ≤ t := by
+    have hle' : (tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).latest (l ++ [e]) ≤ t := by
       rw [TcpLayerTopTimersReset.latest_append,
         TcpLayerTopTimersReset.latest_singleton _ _ t (htime e List.mem_cons_self)]
       omega
@@ -173,11 +175,11 @@ theorem recoverable_back_list {receiveBytes : Usize} {key' : Std.Array U8 32#usi
       (htime e List.mem_cons_self) hle h1
 
 theorem closedIncOk_append {l es : List (CallsEv Msg)} {n : Nat} {inc : Inc Msg}
-    (hback : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
-    (h : ClosedIncOk config key cookieKey l n inc) : ClosedIncOk config key cookieKey (l ++ es) n inc := by
+    (hback : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
+    (h : ClosedIncOk config key cookieKey deviceMtu l n inc) : ClosedIncOk config key cookieKey deviceMtu (l ++ es) n inc := by
   obtain ⟨h1, h2, h3⟩ := h
   exact ⟨h1, h2, fun hrec => by
     obtain ⟨ha, hf⟩ := h3 (hback hrec)
@@ -192,14 +194,14 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hne : slotRecordId j r ≠ nm)
     (hcs : cs' (slotRecordId j r) = cs (slotRecordId j r))
-    (h : SlotInv laws config key cookieKey cs l clk ro ao j r)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao j r)
     (hclk : clk.val ≤ clk'.val) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
-    SlotInv laws config key cookieKey cs' (l ++ es) clk' ro' ao' j r := by
+    SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) clk' ro' ao' j r := by
   have h0 := TcpLayerTopTimersTickFrame.slotInv_host_mono h hclk hro hao
-  have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r) r inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId j r) r inc :=
+  have hrmi : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId j r) r inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId j r) r inc :=
     fun inc hm => rmi_append_conns hhost hxopen (fun _ => hne) hm
-  have hback : ∀ inc, ActiveAt laws cs' (l ++ es) j r inc → ActiveAt laws cs l j r inc := by
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs' (l ++ es) j r inc → ActiveAt deviceMtu laws cs l j r inc := by
     intro inc ⟨hst, hlast, _⟩
     rw [hcs] at hlast
     exact ⟨hst, hlast, rmi_last_of_slot h hst hlast⟩
@@ -249,9 +251,9 @@ theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (Cal
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hne : slotRecordId j r ≠ nm)
     (hcs : cs' (slotRecordId j r) = cs (slotRecordId j r))
-    (h : SlotInv laws config key cookieKey cs l clk ro ao j r)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao j r)
     (hclk : clk' = clk) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
-    SlotInv laws config key cookieKey cs' (l ++ es) clk' ro' ao' j r := by
+    SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) clk' ro' ao' j r := by
   exact slotInv_append_other_mono hhost hxopen hne hcs h
     (Nat.le_of_eq (congrArg UScalar.val hclk.symm)) hro hao
 

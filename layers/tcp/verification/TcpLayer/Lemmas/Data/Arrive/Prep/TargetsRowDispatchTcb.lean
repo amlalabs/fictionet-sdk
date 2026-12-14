@@ -36,11 +36,13 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopRecoverable
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArrivePrep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerAcceptable (ok_of_spec)
@@ -116,8 +118,8 @@ theorem active_open_tcb_mem_held
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (hopen : IsOpenDataState row.state) :
     inc.pair ∈ (held cs (toHostLog l)).tcbs := by
   obtain ⟨_, _, last, rowMatch⟩ := hact
@@ -144,8 +146,8 @@ theorem targetsRow_dispatch_tcb
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (hopen : IsOpenDataState row.state)
     (arr : TcpProtoSpec.Arrival)
     (hnd : TcpProtoSpec.Lookup.discardsIngress arr = false) :

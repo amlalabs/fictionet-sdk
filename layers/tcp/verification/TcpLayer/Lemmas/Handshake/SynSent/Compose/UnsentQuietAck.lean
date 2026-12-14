@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -66,9 +67,11 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentCompose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -86,7 +89,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (owe : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -101,16 +104,16 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (noRst : ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false)
     (ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
-      (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey s cs) s l h
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey deviceMtu s cs) s l h
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
@@ -118,8 +121,11 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram
-      syns ceRead ?_ unicast
+    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+      (TcpLayerArriveSynMtu.ceRoute_of_hostQuiet rel
+        ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode, syns,
+          admitted, find, selected, rfl⟩ (by rw [state]; nofun) (by rw [state]; nofun) (by rw [state]; nofun) quiet)
+      addresses network datagram syns ceRead ?_ unicast
     cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -166,8 +172,8 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
   have notBefore := hnb
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    have time : eff.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -233,7 +239,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
   have control := synSent_unsent_ack_controlOnly (proto := proto) rel selected state unsent
     addresses network datagram decode segRead find (by rw [flags]; exact noRst)
     (by rw [flags]; exact ackSet)
-  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ := step_noop_event_with
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ impossible => by simp [event] at impossible)
@@ -259,7 +265,7 @@ theorem synSent_unsent_quiet_ack_arriveObl
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (owe : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -274,11 +280,11 @@ theorem synSent_unsent_quiet_ack_arriveObl
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (noRst : ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false)
     (ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
     (synSent_unsent_quiet_ack_arriveObl_with rel owe full addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet

@@ -56,15 +56,17 @@ open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_
   sent_tail_shape sent_cold_fields)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -75,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- A row emit that leaves nothing outstanding sent no text, SYN or FIN, at SND.UNA = SND.MAX. -/
-theorem emit_quiet (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_quiet (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : row'.send.una = row'.send.max) :
     row.send.una = row.send.max ∧ s'.built.plan.text = 0#u64 ∧
       (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ end1 = s'.built.plan.seq ∧
@@ -112,7 +114,7 @@ theorem emit_quiet (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_
   · by_contra hf; exact nocc (Or.inr hf)
 
 /-- A row emit leaves a CLOSED, LISTEN, TIME-WAIT or FIN-WAIT-2 row in its state. -/
-private theorem emit_state_back (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+private theorem emit_state_back (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait ∨
       row'.state = .FinWait2) :
     row.state = row'.state := by
@@ -131,7 +133,7 @@ outstanding, `prev_max == send.una`) or under the ECN hold, so the stall and its
 go on, as the log has them (`stalledSince_sent_keep`; `retransmissionTimeouts_snoc_other`).
 Native run: `layers/tcp/tests/suite/retransmission_deadline.rs` `a_late_clock_resend_keeps_the_timeout_count`. -/
 
-theorem emit_handoff_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_handoff_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     HasFourTuple row'.state → row'.send.una = row'.send.max →
       (row'.retrans.first_handoff = .Deferred →
@@ -179,7 +181,7 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' c
     (by intro r n hh; cases hh), erp, hp]
   simpa using hc
 
-theorem emit_deferred_origin (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_deferred_origin (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     HasFourTuple row'.state → DeferredOriginRowInv row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _

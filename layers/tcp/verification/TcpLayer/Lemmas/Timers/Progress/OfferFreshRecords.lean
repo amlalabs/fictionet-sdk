@@ -56,15 +56,17 @@ open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section WalkFacts
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -74,18 +76,18 @@ theorem slotInv_planned_nothing
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
-    (emptyTimeWait : ∀ inc, ActiveAt laws cs l i row inc → row.state = .TimeWait →
+    (emptyTimeWait : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → row.state = .TimeWait →
       row.send_buffer.len = 0#usize) :
-    SlotInv laws config key cookieKey cs l clk ro ao i { row with owes := false } := by
-  have hback : ∀ inc, ActiveAt laws cs l i { row with owes := false } inc →
-      ActiveAt laws cs l i row inc := fun inc ha =>
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i { row with owes := false } := by
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i { row with owes := false } inc →
+      ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have ackQuiet := plan_nothing_no_ack mem row nothing
   have synQuiet := plan_nothing_not_initial_syn mem row nothing
@@ -103,7 +105,7 @@ theorem slotInv_planned_nothing
     exact UScalar.eq_of_val_eq (Nat.le_antisymm upper lower)
   have deferredReady : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) := Or.inr
-  have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
+  have retransmitProgress {inc : Inc Msg} (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (outstanding : row.send.una.val < row.send.max.val) :
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
         row.timers.retransmit ≠ seq.FAR ∨
@@ -115,7 +117,7 @@ theorem slotInv_planned_nothing
           (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
         exact Or.inr (Or.inr (Or.inr ⟨held, h.row_ecn_hold_clock four notTimeWait held far⟩))
       · exact Or.inr (Or.inl far)
-  have persistProgress (inc : Inc Msg) (live : ActiveAt laws cs l i row inc)
+  have persistProgress (inc : Inc Msg) (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
       (buffered : 0 < row.send_buffer.len.val) :
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
@@ -262,10 +264,10 @@ theorem offer_tail_planned_nothing_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (relation : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (now : U64) (relation : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (clock : effNow s now = s.clock)
@@ -279,13 +281,13 @@ theorem offer_tail_planned_nothing_records
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     let after := { s with rows := back (some { row with owes := false }) }
     offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) ∧
-    TcpTopRel mem laws config key cookieKey after l h ∧
-    RowsInv mem laws config key cookieKey after cs l ∧
-    NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [] ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l []
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+    TcpTopRel mem laws config key cookieKey deviceMtu after l h ∧
+    RowsInv mem laws config key cookieKey deviceMtu after cs l ∧
+    NotBeforeInv deviceMtu mem laws after cs l ∧ DueInv deviceMtu mem laws after cs l ∧
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [] ∧
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l []
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
   dsimp only
   have update := offer_slot_update mem (laws := laws) (row := { row with owes := false }) mutable
   obtain ⟨relation', rows', notBefore', due'⟩ :=
@@ -313,7 +315,7 @@ theorem offer_fresh_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (relation : TcpTopRel mem laws config key cookieKey s l h)
+    (now : U64) (relation : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
@@ -331,13 +333,13 @@ theorem offer_fresh_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } plan = ok (some built))
     (length : output.Built.length built = ok len) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
     let after : Tcp M Bf Rn Rw Ow := { s with
       rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
-    TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
     SlotSome mem after i nextRow ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r es nextRow after
@@ -388,7 +390,7 @@ end WalkFacts
 
 section Clauses
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -397,11 +399,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `prepare s' w`), given the post-`none` quietness characterization of `s'`. -/
 theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_ne : w.val ≠ U64.max)
-    (hclk_lt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
+    (hclk_lt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row → ∃ p, planOf mem row = ok p)
     (hquiet : ∀ (j : Usize) (row : conn.Conn Bf Rn) (p : output.Planned),
@@ -414,7 +416,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s'.owed = ok sl ∧
             sl.length ≤ s'.owed_len.val)) ∧
       max s.clock.val (callTime now) < row.timers.wake.val) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by

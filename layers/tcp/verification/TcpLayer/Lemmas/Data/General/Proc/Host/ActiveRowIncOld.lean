@@ -27,12 +27,14 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataGeneralGo
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The fields set and preserved when the row reports urgent data. -/
 structure UrgentSet (before after : conn.Reports) (n : Nat) : Prop where
@@ -60,7 +62,7 @@ end TcpLayerTopDataGeneralGo
 
 namespace TcpLayerTopDataGeneralProcHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -108,11 +110,11 @@ theorem activeRowInc_old
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
     (hgl : (cs (slotRecordId i r0)).getLast? = some inc0) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 := by
   have hwf := hRows.slot_wf i r0 hs
   cases hst : r0.state with
   | Closed => exact absurd hst hne

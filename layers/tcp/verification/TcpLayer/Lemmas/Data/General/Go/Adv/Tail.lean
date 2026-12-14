@@ -85,6 +85,8 @@ open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAdvTail
 
 /-- Settings and row identity preserved by an established receive. -/
@@ -98,6 +100,7 @@ structure OpenTailSettingsFrame {B E : Type} (c row : conn.Conn B E) : Prop wher
   timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
   user_settings : receiveSettings row = receiveSettings c
   repair : row.congestion.repair = c.congestion.repair
+  mss : row.congestion.mss = c.congestion.mss
   invalid_ack_at : row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
 
 private structure OpenTailSettingsBase {B E : Type} (c row : conn.Conn B E) : Prop where
@@ -110,6 +113,7 @@ private structure OpenTailSettingsBase {B E : Type} (c row : conn.Conn B E) : Pr
   timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
   user_settings : receiveSettings row = receiveSettings c
   repair : row.congestion.repair = c.congestion.repair
+  mss : row.congestion.mss = c.congestion.mss
 
 /-- The receive tail after `arrive_ack_with` answered `Go` with `c2`.
 The retained FIN case takes in-order text whose cap stops before the
@@ -122,8 +126,8 @@ theorem go_tail_keep {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -187,7 +191,7 @@ theorem go_tail_keep {B E : Type}
   obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
     hc4a hc4b hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
-    ⟨synRetry, -⟩, timestampOffset, stageRing, stageRuns, stageFin, repairMode⟩ := hkeep
+    ⟨synRetry, -⟩, timestampOffset, stageRing, stageRuns, stageFin, repairMode, mssMode⟩ := hkeep
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -309,7 +313,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     · -- a FIN the run leaves untaken on a row keeping one (`go_text_stage_kept_fin_untaken`)
@@ -320,7 +324,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     rcases hgeometry with hnoKept | ⟨kept, position, textPosition, lifted, textLifted,
@@ -343,7 +347,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     · have stops : CappedTextBeforeFinRun iR iM eR eM lwB lwE c5 sg textPosition := by
@@ -363,7 +367,7 @@ theorem go_tail_keep {B E : Type}
       rw [timers.shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl, rfl⟩,
-        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
+        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩,
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
@@ -376,7 +380,7 @@ theorem go_tail_keep {B E : Type}
           incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩,
         rfl, rfl, Or.inr rfl⟩
     · -- A retained FIN and text off RCV.NXT: the frame of `arrive_text_open_bytes_marker`.
       obtain ⟨-, -, off⟩ := fourth
@@ -398,7 +402,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
@@ -450,7 +454,7 @@ theorem go_tail_keep {B E : Type}
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
       rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset,
-      rowSettings.user_settings, rowSettings.repair, hia6⟩, fun hoff => ?_,
+      rowSettings.user_settings, rowSettings.repair, rowSettings.mss, hia6⟩, fun hoff => ?_,
     (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
@@ -495,15 +499,15 @@ theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}
     {inc inc' : Inc Msg} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {es : List (Entry Msg)}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (four : HasFourTuple c.state)
     (run : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (tail : ackView final = ackView c2) (log : entries inc'.log = entries inc.log ++ es) :
     final.orphaned = c.orphaned ∧
-      TcpLayerTopFrame.Fld.orphan_release.holds (bufLaw laws) (runsLaw laws) l' nm' final inc' := by
+      TcpLayerTopFrame.Fld.orphan_release.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' final inc' := by
   obtain ⟨ownerAck, settingsAck, finAck⟩ := TcpLayerTopOpenGoRowRecords.ack_go_release_frame env run
   simp only [ackView, Prod.mk.injEq] at tail
   obtain ⟨_, send, _, _, _, _, _, _, _, _, _, _, _, _, _, ownerTail, settingTail⟩ := tail

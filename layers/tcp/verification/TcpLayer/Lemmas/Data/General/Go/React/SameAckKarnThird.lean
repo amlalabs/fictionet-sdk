@@ -50,6 +50,8 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReact
@@ -174,7 +176,7 @@ theorem same_ack_decision (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs0 : ReceiveState}
     {seg : arrive.Seg} {s : Segment}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs0) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c seg)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs0) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c seg)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hseg : SegRel seg s) (hnoadv : lt32 (UInt32.ofNat c.send.una.val) s.header.ack = false) :
     ∃ (ack : U64) (before : conn.Conn B E),
@@ -210,8 +212,8 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c seg) (hiu : c.send.iss.val < c.send.una.val)
     (hrfin : c.recv.fin = false)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
@@ -233,8 +235,8 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
       c.send.una.val ≤ c.congestion.recover.val + 1)
     (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
     (hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
-    ReactionStep rb key net inc.agreed inc.start.isReopened
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
+    ReactionStep deviceMtu rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
       (lossSuffix c c2 x.t reduced) := by
@@ -331,8 +333,8 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -359,7 +361,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hsame : c'.send.una = c.send.una ∧ c'.send.max = c.send.max)
     (hstamps : c'.agreed.stamps = c.agreed.stamps)
     {rs : List (Entry Msg)} (hrs : ∀ e ∈ rs, Reaction e) :
-    Fld.karn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
       (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++
         rs))) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
@@ -386,7 +388,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hka : c'.karn.active = c.karn.active := by rw [hk', hactive hnot, hbk]
   have hks : c'.karn.seq = c.karn.seq := by rw [hk', hseq, hbk]
   have hkt : c'.karn.sent_at = c.karn.sent_at := by rw [hk', hsent, hbk]
-  have before_holds : Fld.karn_sync.holds lwB lwE l nm c' inc := by
+  have before_holds : Fld.karn_sync.holds deviceMtu lwB lwE l nm c' inc := by
     dsimp only [Fld.holds]
     intro _
     obtain ⟨activeBefore, inactiveBefore⟩ := hm.karn_sync hft
@@ -405,7 +407,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
       rw [he]
       exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-  have kept : FieldKept .karn_sync nm l l' inc (procInc inc [.received x m]) :=
+  have kept : FieldKept deviceMtu .karn_sync nm l l' inc (procInc inc [.received x m]) :=
     rxQuiet_karn (nm := nm) (l := l) (l' := l') (inc := inc) (x := x) (m := m)
   have received := kept B E iR iM eR eM lwB lwE c' before_holds
   have result := karn_reaction_append_any lwB lwE hreact received
@@ -420,8 +422,8 @@ theorem same_ack_karn_active_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -477,8 +479,8 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {optUrg : Option Nat} (reduced : Bool)
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -500,7 +502,7 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hiu : c.send.iss.val < c.send.una.val)
     (hempty : sg.text = 0#usize) (hflight : c.send.una.val < c.send.max.val)
     (hguard : DuplicateFirstGuard c sg.window) :
-    Fld.karn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
       (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++
         lossSuffix c c2 x.t reduced))) := by
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
@@ -511,7 +513,7 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     same_ack_decision lwB lwE env hest hkf1 hgo hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   rw [same.mp hak] at hout
   have hdup := same_ack_duplicate_test hseg hfin0 hbu hbm hbi hiu hempty hflight
-  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (l := l') (nm := nm') (inc := inc)
+  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (deviceMtu := deviceMtu) (l := l') (nm := nm') (inc := inc)
     (x := x) (m := m) (urgent := optUrg) (reduced := reduced) lwB lwE hdup (hiff.mpr hguard) hout hk'
   simp only [hbu] at h
   simpa only [lossSuffix, List.cons_append, List.append_assoc] using h

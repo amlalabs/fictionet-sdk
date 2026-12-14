@@ -26,15 +26,17 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section ProbeClock
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M : Type}
 
@@ -130,7 +132,7 @@ theorem RowMatchesInc.ourSyns_ts_of_offer {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hsr : row.state = .SynReceived) (hcr : row.send_cold.crossing ≠ .Settled)
     (initial : (TcpProtoSpec.ourSyns inc.proto).any (·.isInitialSyn) = true)
     (hoff : TcpLayerUser.connSynTimestampOffer row = true) :
@@ -165,7 +167,7 @@ theorem RowMatchesInc.ecn_window_old {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state) :
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state) :
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
@@ -243,7 +245,7 @@ end TcpLayerTopInv
 
 namespace TcpLayerTopInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Under the hold, the retransmission timer that ends it is armed or the
 clock is near its limit. -/
@@ -296,7 +298,7 @@ def HostWakeEq (mem : memory.Memory M Bf Rn Rw Ow)
 theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
     ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       row.send.una.val ≤ at'.val →
@@ -310,7 +312,7 @@ theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem synSent_early_empty_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent) :
     row.early.len = 0#usize :=
   ((hrows.pre_sync_clean i row hslot).2.2 hst).2.2.2.2

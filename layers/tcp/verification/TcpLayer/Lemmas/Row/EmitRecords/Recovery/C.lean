@@ -60,11 +60,13 @@ open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_p
 open TcpLayerTopRowRecovery (RowRecovery RtoEst LastSendLe lastTextSendAt KarnUnsampled)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Spec: a `.sent` entry -/
 
@@ -102,7 +104,7 @@ theorem rtoRecoveryPoint_none_of_ourSyns_nil (a : Agreed) (tr : List (Entry Msg)
 
 section EmitC
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -117,7 +119,7 @@ private theorem emit_entries (inc : Inc Msg) (tx : Tx) (more : SendMore) :
       entries inc.log ++ [.sent tx more] := by
   rw [appendOwn_entries]; rfl
 
-theorem emit_rto_est_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_rto_est_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     RtoEst row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
   TcpLayerTopRowRecovery.rtoEst_of_same h.rto_est_sync (fun _ => C.hfour) C.hcore.rtt_eq
@@ -126,7 +128,7 @@ theorem emit_rto_est_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' c
       exact congrArg RtoState.estimate
         (TcpLayerTopTimersRowEmitResidual.rtoAfter_snoc_sent _ inc.agreed _ tx more))
 
-theorem emit_rto_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_rto_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
       ∀ rp, rtoRecoveryPoint (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
@@ -157,7 +159,7 @@ theorem emit_rto_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l 
   exact TcpLayerTopRowRecovery.rto_sync_sent (es := []) h (fun _ => C.hfour) C.hcur.una hmax hrec
     pre rfl (emit_entries inc tx more) (fun e he => by cases he)
 
-theorem emit_last_send_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_last_send_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     LastSendLe row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _ t0 ht
@@ -197,7 +199,7 @@ Timestamps off either retransmits below SND.MAX (the native marker clears; the s
 once-sent sample: `TcpLayerTopRowRecoveryKarnOnce.not_sentOnce_of_outstanding`), or sends new
 data from SND.MAX (the marker starts on it when idle, else is kept, and the send occupies only
 new positions); any other send keeps the marker. -/
-theorem emit_karn_unsampled (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_karn_unsampled (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     KarnUnsampled row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   obtain ⟨e1, he1, hk⟩ := sent_karn_result _ _ _ _ s'.clock row row' s'.built C.hsent

@@ -30,9 +30,11 @@ open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvRetry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -48,19 +50,19 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hsent : row.send.iss.val < row.send.max.val)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -76,13 +78,13 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {rs : ReceiveState}
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
       (TcpEffect.rowSynOffer row sg) = ok (TcpEffect.passiveSynRetryReply { row with now := eff },
         TcpEffect.passiveSynRetryRow { row with now := eff }))
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
     (retry : passiveSynRetry inc.agreed inc.proto (openRx { row with now := eff } eff.val segIn.bytes
@@ -91,7 +93,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .replyAck false rs.queued none) = false) :
-    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
     .replyAck false rs.queued none
   let nm := slotRecordId at_ row
@@ -132,7 +134,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       unfold TcpEffect.passiveSynRetryReply
       exact ite_eq_left reached
     rw [advise] at hopen
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
     let inc2 : Inc Msg := { inc' with own := inc'.own ++ [.entry (.negativeAdvice t)] }
     obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_r1_step F hRel hR hRowsPlus.1 hNB
@@ -148,7 +150,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hRowsPlus.2 (F.back_count _) (F.back_other _)
       (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
       (fun old => by
-        change LastRecords (runsLaw laws) row' (cs' nm)
+        change LastRecords deviceMtu (runsLaw laws) row' (cs' nm)
         rw [hcs' nm, ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc2) (fun hold =>
@@ -171,7 +173,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN
         retry unpaced hnc reached
     -- Below R1 the counted timeouts of SND.UNA are below three (`retrans_origin_sync`).
-    have below3 : ∀ hold : RowRecords (runsLaw laws) row inc,
+    have below3 : ∀ hold : RowRecords deviceMtu (runsLaw laws) row inc,
         retransmissionTimeouts inc'.agreed (entries inc'.log) (r1Pos row') < 3 := by
       intro hold
       have flight : row.send.una.val < row.send.max.val := by rw [env.una_iss]; exact hsent
@@ -197,7 +199,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hRowsPlus.2 (F.back_count _) (F.back_other _)
       (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
       (fun old => by
-        change LastRecords (runsLaw laws) row' (cs' nm)
+        change LastRecords deviceMtu (runsLaw laws) row' (cs' nm)
         rw [hcs' nm, ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>

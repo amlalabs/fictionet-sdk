@@ -61,6 +61,8 @@ open TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le lt_length_of_getElem?_snoc_ne)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
@@ -71,7 +73,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
     {x : Rx} {m : RecvMore} {rs : ReceiveState}
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)
     (huna_max : row.send.una = row.send.max)
     (hiss_lt : row.send.iss.val < row.send.max.val)
@@ -86,7 +88,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hfinAt : rs.fin = some (rs.next - 1))
     (hps_some : (peerSyn inc.proto).isSome = true)
     (hbounds : TcpLayerTopFrame.RowBounds row)
-    (hstay : TwStayRel row c' now1 inc x)
+    (hstay : TwStayRel deviceMtu row c' now1 inc x)
     (hopen : TwStayOpen row c' inc x)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
@@ -95,7 +97,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hawaits : awaitsAt (slotRecordId i row) (toHostLog l') =
       awaitsAt (slotRecordId i row) (toHostLog l)) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)) with hinc'_def
   have hag' : inc'.agreed = inc.agreed := rfl
@@ -158,26 +160,26 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       exact ⟨_, TcpLayerTopFrame.appendOwn_entries _ _⟩) ?_
   frame_rest
   case in_names =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .in_names
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .in_names
     exact hnm_in'
   case not_ended =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .not_ended
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .not_ended
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hproto']; exact ended_snoc_tw_stay hrmi.not_ended hact_stay
   case not_awaiting_rst =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .not_awaiting_rst
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .not_awaiting_rst
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hproto']; exact awaitingRstClose_snoc_tw hne_rc
   case not_pending_abort =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .not_pending_abort
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .not_pending_abort
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hag', hproto']; exact pendingAbort_snoc_tw inc.agreed inc.proto x
   case no_abort_call =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_abort_call
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .no_abort_call
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hent', hstr'.2.2.2.2]; exact hrmi.no_abort_call
   case no_owed_rst =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_owed_rst
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .no_owed_rst
     exact fun o hmem => by
         rw [hag', hproto', owedReplies_snoc_tw hph_sync] at hmem
         rcases hact_stay with ha | ha | ha
@@ -190,80 +192,80 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
             exact hrmi.no_owed_rst o hmem
           · exact hrmi.no_owed_rst o hmem
   case no_pending_obl =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_pending_obl
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .no_pending_obl
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hag', hent']; exact (by exact_flag hno')
   case sent_le_now =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_le_now
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .sent_le_now
     exact fun t ht => by
         rw [hproto', TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx,
           TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]
         rw [hstay.now] at ht ⊢
         rw [hrmi.sent_le_now t (by omega), hrmi.sent_le_now now1.val hnow_le]
   case phase_eq =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .phase_eq
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .phase_eq
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hag', hproto', hst_tw.2.2.2.2.2]; unfold rowPhase; rw [hstay.state]
   case listening_eq =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .listening_eq
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .listening_eq
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hent', listening_snoc_received_false _ x m hps_some, hstay.state]
   case listen_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .listen_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .listen_sync
     exact fun h => by rw [hstay.state] at h; cases h
   case syn_sent_syns =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_sent_syns
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_sent_syns
     exact fun h => by rw [hstay.state] at h; cases h
   case syn_recv_passive =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_passive
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_recv_passive
     exact fun h => by rw [hstay.state] at h; cases h
   case syn_recv_reopen_log =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_reopen_log
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_recv_reopen_log
     exact fun h => by rw [hstay.state] at h; cases h
   case syn_recv_listen_carried =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_listen_carried
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_recv_listen_carried
     exact fun h => by rw [hstay.state] at h; cases h
   case agreed_scaling_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .agreed_scaling_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .agreed_scaling_sync
     exact fun _ _ => by
         rw [hstay.agreed, hproto', (peerSyns_snoc_tw_settled hnsyn hsettled).1]
         exact hrmi.agreed_scaling_sync h4t hnsr
   case agreed_sack_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .agreed_sack_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .agreed_sack_sync
     exact fun _ _ h => absurd hstay.state h
   case live_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .live_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .live_sync
     exact fun _ =>
         ⟨by rw [hag', hent']; exact connectionLive_snoc_received inc.agreed (entries inc.log)
               inc.start.isReopened x m (hrmi.live_sync h4t).1 hact_stay
               (hst_tw.2.2.2.2.2.trans hph_sync.symm),
          fun h => by rw [hstay.state] at h; cases h⟩
   case state_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .state_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .state_sync
     exact fun _ => by
         rw [hag', hproto', hstay.state]
         exact ⟨hst_tw.1, hst_tw.2.1, hst_tw.2.2.1, hst_tw.2.2.2.1⟩
   case fin_called_iff =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .fin_called_iff
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .fin_called_iff
     exact fun _ => by
         rw [hstay.send_fin, hent', hstr'.2.2.2.1]; exact hrmi.fin_called_iff h4t
   case fin_sent_iff =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .fin_sent_iff
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .fin_sent_iff
     exact fun _ => by
         rw [hstay.send_fin, hproto', ourFinSeq_snoc_received]; exact hrmi.fin_sent_iff h4t
   case snd_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .snd_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .snd_sync
     exact fun _ _ => by
         rw [hag', hproto', hstay.send_iss, hstay.send_una, hstay.send_max]
         exact ⟨by rw [hsnd'.1]; exact hsnd_iss, by rw [hsnd'.2.1]; exact hsnd_una,
           by rw [hsnd'.2.2.1]; exact hsnd_nxt, by rw [hsnd'.2.2.2.1]; exact hsnd_sa,
           hstay.send_max_window_eq.symm, fun h => absurd hstay.state h, fun h => absurd hstay.state h⟩
   case unsent_syn_no_syns =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .unsent_syn_no_syns
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .unsent_syn_no_syns
     exact fun _ heq => by
         rw [hstay.send_max, hstay.send_iss] at heq; omega
   case rcv_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .rcv_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rcv_sync
     exact fun _ _ => by
         rw [hag', hproto', hstay.recv, hstay.early, sentAcks_snoc_received]
         simp only [hps_some, ↓reduceIte]
@@ -302,7 +304,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           · simp only [hpos, ↓reduceIte] at hrw
             cases hrw
   case rx_ack_window_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .rx_ack_window_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rx_ack_window_sync
     exact fun _ => by
         rw [hrxs, List.filter_append]
         rcases hstay.rx_ack with ⟨hp, hk, hh, hl⟩ | ⟨hnp, hh, hl⟩
@@ -314,10 +316,10 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
             simp [hnp]
           rw [hf, List.append_nil, hh, hl]; exact hrmi.rx_ack_window_sync h4t
   case rx_urgent_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .rx_urgent_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rx_urgent_sync
     exact fun _ _ hf => by rw [hstay.recv, hrfin] at hf; cases hf
   case agreed_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .agreed_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .agreed_sync
     exact fun _ _ => by
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hrmi.agreed_sync h4t hnsr
         rw [hag', hstay.agreed, hstay.ends]
@@ -327,13 +329,13 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         rw [hproto']
         exact crossingOptionsSettled_snoc_tw hnsyn hsettled (a6 hest hcr)
   case our_syns_ws =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .our_syns_ws
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .our_syns_ws
     exact fun hnc => by
         rw [hproto', ourSyns_snoc_received_tw]
         rw [hproto', crossingSyns_snoc_tw hnsyn] at hnc
         exact hrmi.our_syns_ws hnc
   case ts_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ts_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ts_sync
     exact fun _ hst => by
         have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [← hstay.agreed]; exact hst
         obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hrmi.ts_sync h4t hst0
@@ -351,7 +353,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         · rw [hstay.last_ack_sent, hstay.recv]; exact q5
         · rw [hstay.recv, hstay.last_ack_sent]; exact q6
   case settings_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .settings_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .settings_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     rw [hent', hset'.1, hset'.2.1, hset'.2.2.1, hset'.2.2.2.1, hset'.2.2.2.2.1,
       hset'.2.2.2.2.2.1, hset'.2.2.2.2.2.2.1, hset'.2.2.2.2.2.2.2.1, hset'.2.2.2.2.2.2.2.2,
@@ -359,7 +361,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       hstay.opened, hstay.settings]
     exact hrmi.settings_sync
   case cong_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .cong_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .cong_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     intro _ hest
     have hest0 : established inc.agreed inc.proto = true := by
@@ -406,10 +408,10 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       rw [huna_max] at low
       exact (Nat.not_lt.mpr low high).elim
   case cubic_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .cubic_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .cubic_sync
     exact fun _ notTimeWait => (notTimeWait hstay.state).elim
   case ecn_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ecn_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ecn_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     intro _
     obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, he10⟩ := hrmi.ecn_sync h4t
@@ -445,7 +447,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         · exact hnc ⟨hcp.2, hcp.1, he⟩
       · simp only [hcp, Bool.false_eq_true, ↓reduceIte]; exact hold
   case owed_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .owed_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .owed_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     intro _ r hr
     rw [hag', hproto', owedReplies_snoc_tw hph_sync] at hr
@@ -485,7 +487,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           exact Or.inl (hnew (hstay.ack_owed_outside ha hv'))
       · exact hold hr
   case path_room =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .path_room
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .path_room
     exact fun e he t n hpm => by
         rw [hproto'] at he
         rcases List.mem_append.mp he with h | h
@@ -493,18 +495,18 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         · simp only [List.mem_singleton] at h; subst h
           rcases hpm with h | h <;> cases h
   case syn_unacked_no_text =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_unacked_no_text
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_unacked_no_text
     exact fun _ _ h => by rw [hstay.state] at h; cases h
   case syn_ack_peer_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_peer_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_ack_peer_sync
     exact fun _ h => by rw [hstay.state] at h; cases h
   case ecn_setup_syn_ack =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ecn_setup_syn_ack
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ecn_setup_syn_ack
     exact fun _ _ h => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
   case urgent_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .urgent_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .urgent_sync
     exact fun _ => by
         have h0 := hrmi.urgent_sync h4t
         rw [hent', TcpLayerTopDataArriveRfcCore.urgentEndOffset_snoc_rx, hag', hproto',
@@ -512,7 +514,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           hstay.send_iss]
         exact h0
   case alive_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .alive_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .alive_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     intro _
     obtain ⟨al1, al2, _⟩ := hrmi.alive_sync h4t
@@ -545,7 +547,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       · rw [hpr, hlh, hkf, hstay.idle]
         exact ⟨al1, al2, fun active => (active hstay.state).elim, fun active => (active hstay.state).elim⟩
   case ack_allowance_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ack_allowance_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ack_allowance_sync
     exact fun _ _ => by
         obtain ⟨k1, k2, k3⟩ := hrmi.ack_allowance_sync h4t hnsr
         rw [hag', hproto', ackAllowance_snoc_received, hstay.recv]
@@ -555,55 +557,55 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         · next h => rw [k2 h]; simp
         · omega
   case ack_owed_read =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ack_owed_read
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ack_owed_read
     exact fun _ _ _ h0 _ => by
         rw [hag', hproto'] at h0
         have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
         omega
   case ack_timer_unacked =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ack_timer_unacked
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ack_timer_unacked
     exact fun _ _ hne => by
         rw [hstay.recv]
         rcases hstay.ack_eq_or_owed with h | ⟨h, -, -⟩
         · rw [h] at hne; exact hrmi.ack_timer_unacked h4t hnsr hne
         · exact absurd h hne
   case syn_probe_unanswered =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_probe_unanswered
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_probe_unanswered
     exact fun _ h => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
   case tw_una_max =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .tw_una_max
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .tw_una_max
     exact fun _ => ⟨by rw [hstay.send_una, hstay.send_max]; exact huna_max,
       hstay.idle_far.2.2.2.elim id (fun kept => kept.trans (hrmi.tw_probe_clear htw))⟩
   case tw_retransmit_clear =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .tw_retransmit_clear
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .tw_retransmit_clear
     exact fun _ => hstay.retx_eq_or_far.elim
         (fun kept => kept.trans (hrmi.tw_retransmit_clear htw)) id
   case settings_reads =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .settings_reads
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .settings_reads
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     rw [hent']
     exact settingsReads_of_append (by simp [Entry.setting]) (hstay.settings) hrmi.settings_reads
   case retrans_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .retrans_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .retrans_sync
     exact fun _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
   case probe_at_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .probe_at_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .probe_at_sync
     exact fun _ hne => absurd hstay.state hne
   case rto_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .rto_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rto_sync
     exact fun _ => by
         rw [hag', hent', rtoAfter_snoc_tw _ (by rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received _ x m]; exact hst_tw.2.2.2.2.1),
           hstay.rtt]
         exact hrmi.rto_sync h4t
   case retrans_timer_ge_lastSend =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .retrans_timer_ge_lastSend
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .retrans_timer_ge_lastSend
     exact fun _ _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
   case last_send_rto =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .last_send_rto
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .last_send_rto
     exact fun _ _ y _ _ hout _ => by
         rw [hag', hproto'] at hout
         unfold outstanding inRange32 at hout
@@ -612,14 +614,14 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         cases distance : SerialArithmetic.distance SerialArithmetic.tcpBits
             (sndState inc.agreed inc.proto).nxt.toNat y.toNat <;> simp [distance] at hout
   case karn_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .karn_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .karn_sync
     exact fun _ => by
         have hk0 := hrmi.karn_sync h4t
         rw [hstay.karn, hstay.send_una, hstay.send_max]
         refine ⟨fun ha => by have h1 := (hk0.1 ha).1; have h2 := (hk0.1 ha).2.1; rw [huna_max] at h1; omega,
           fun _ _ _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega⟩
   case sent_before =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_before
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .sent_before
     exact fun _ y h1 h2 => by
         rw [htext_eq] at h1 h2
         rw [hstay.send_buf_len, hstay.send_una] at h2
@@ -627,12 +629,12 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           sentBefore_snoc_tw (UInt32.ofNat y) (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i]
         exact hrmi.sent_before h4t y h1 h2
   case written_eq =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .written_eq
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .written_eq
     exact fun _ => by
         rw [hag', hent', hstr'.2.2.1, sentNew_snoc_received, htext_eq, hstay.send_buf_len, hstay.send_max]
         exact hrmi.written_eq h4t
   case send_buf_bytes =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .send_buf_bytes
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .send_buf_bytes
     exact fun _ => by
         rw [hent', hstr'.1, htext_eq, hstay.send_fin, hstay.send_una, hstay.send_iss, hstay.send_buf_len]
         obtain ⟨hlen0, hbytes0⟩ := hrmi.send_buf_bytes h4t
@@ -640,7 +642,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         rw [hstay.send_buf_byte (bufLaw laws) k]
         exact hbytes0 k hk
   case recv_buf_bytes =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .recv_buf_bytes
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .recv_buf_bytes
     exact fun _ _ => by
         have hrb0 := hrmi.recv_buf_bytes h4t hnsr
         rw [hag', hent', hproto', hstr'.2.1, hstay.recv, hstay.recv_buf_len, hstay.recv_cold_urg, hstay.recv_cold_cons,
@@ -652,7 +654,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         unfold peerOctets at hp0 ⊢
         rw [recvOctets_snoc_tw_stream hrs hdone hq]; exact hp0
   case recv_early_bytes =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .recv_early_bytes
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .recv_early_bytes
     exact fun _ _ r hr p hp1 hp2 => by
         have hre0 := hrmi.recv_early_bytes h4t hnsr
         rw [hstay.early] at hr
@@ -667,15 +669,15 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         rw [hag', hproto']
         exact ⟨by rw [recvOctets_snoc_tw_held_lookup hrs hdone hq hmem_q]; exact hlk, acceptedBytes_snoc_sub hab⟩
   case kept_fin_backed =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .kept_fin_backed
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .kept_fin_backed
     exact fun _ active => by
         have done : c'.recv.fin = true := by rw [hstay.recv, hrfin]
         simp [keptPeerFin, done] at active
   case rx_urgent_floor =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .rx_urgent_floor
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rx_urgent_floor
     exact fun _ _ hf => by rw [hstay.recv, hrfin] at hf; cases hf
   case crossing_offers =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .crossing_offers
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .crossing_offers
     exact fun _ _ hcr hset => by
         rw [hproto', crossingSyns_snoc_tw hnsyn] at hcr
         rw [hproto'] at hset
@@ -683,26 +685,26 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         rw [hset] at settled
         cases settled
   case syn_recv_crossing_offer =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_recv_crossing_offer
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_recv_crossing_offer
     exact fun h _ => by rw [hstay.state] at h; cases h
   case early_fin_below_edge =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .early_fin_below_edge
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .early_fin_below_edge
     exact fun _ hf => by rw [hstay.recv, hrfin] at hf; cases hf
   case syn_unacked_syn_acks =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_unacked_syn_acks
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_unacked_syn_acks
     exact fun _ h _ _ _ _ => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
   case syn_ack_ts_stamps =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_ts_stamps
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_ack_ts_stamps
     exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hrmi.syn_ack_ts_stamps h4t (by rw [hstay.state]; intro h; cases h) (by rw [hstay.agreed]) (by rw [hproto', ourSyns_snoc_received_tw])
   case syn_ack_ts_offer =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_ts_offer
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .syn_ack_ts_offer
     exact fun _ h _ _ _ _ => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
   case unacked_rx_le =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .unacked_rx_le
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .unacked_rx_le
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     rw [hproto']
     exact TcpLayerTopInv.unackedRxLe_append hrmi.unacked_rx_le (fun _ => h4t)
@@ -731,9 +733,9 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           cases hn
         | succ j => simp at hx)
   case stream_closed =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .stream_closed
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .stream_closed
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    show StreamClosed (network inc.pair) inc.agreed (entries inc'.log)
+    show StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc'.log)
     rw [hent']
     have htwL : twLive inc.agreed (proj (entries inc.log ++ [.received x m])) = true := by
       have hp : proj (entries inc.log ++ [.received x m]) = inc.proto ++ [.received x] := by
@@ -749,7 +751,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       (by rw [TcpLayerTopStreamClosed.take_len_add]; simpa using
         acksNew_tw_false hiss_some huna_nxt_p hnsyn_i) htwL
   case early_last_newest =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .early_last_newest
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .early_last_newest
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     refine TcpLayerTopSackNewest.earlyLastNewest_of_none fun y hy _ => ?_
     rw [hproto'] at hy
@@ -757,17 +759,17 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     rw [TcpLayerTopSackNewest.newestOctet_snoc_received_finDone _ _ x hrs hfinAt hps_some hrn] at hy
     cases hy
   case ka_owed_rxs_due =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ka_owed_rxs_due
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ka_owed_rxs_due
     exact fun _ ho => by
       have hno := hstay.idle_far.2.2.2.elim id (fun kept => kept.trans (hrmi.tw_probe_clear htw))
       rw [hno] at ho
       cases ho
   case invalid_ack_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .invalid_ack_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .invalid_ack_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact fun _ rb k => by rw [hag', hproto']; exact hstay.invalid_ack_sync rb k
   case passive_binding_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .passive_binding_sync
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .passive_binding_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     have hl : listens inc'.log = listens inc.log := by
       unfold listens
@@ -776,7 +778,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     rw [hl, hawaits, hstay.listener_port, hstay.bound]
     exact hrmi.passive_binding_sync
   case release_orphaned =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .release_orphaned
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .release_orphaned
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     rw [TcpLayerLogReleased.releasedIn_of_entries_noUser hent'
       (by intro e he t c h; subst h; simp at he), hstay.orphaned]

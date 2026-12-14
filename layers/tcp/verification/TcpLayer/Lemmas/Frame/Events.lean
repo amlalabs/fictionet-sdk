@@ -58,6 +58,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -85,7 +87,7 @@ private theorem lt_of_snoc_send {a : Agreed} {tr : List (Entry Msg)} {e : Entry 
 /-- An event that sends no stream octets keeps the Karn field for every row. -/
 theorem karn_kept_snoc {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e : Entry Msg}
     (he : NotStreamSend inc.agreed (entries inc.log) e) :
-    Obs.karnF.Kept nm l inc l' [.entry e] := by
+    Obs.karnF.Kept deviceMtu nm l inc l' [.entry e] := by
   simp only [Obs.Kept, keptOf]
   intro Bf Rn bR bM eR eM lwB lwE row h
   have hent : entries (Inc.appendOwn inc [.entry e]).log = entries inc.log ++ [e] := by
@@ -123,13 +125,13 @@ theorem karn_kept_snoc {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e
 
 /-- An arrival keeps the Karn field. -/
 theorem rxQuiet_karn {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Rx}
-    {m : RecvMore} : Obs.karnF.Kept nm l inc l' [.entry (.received x m)] :=
+    {m : RecvMore} : Obs.karnF.Kept deviceMtu nm l inc l' [.entry (.received x m)] :=
   karn_kept_snoc (fun _ _ h => by cases h)
 
 /-- A reset keeps the Karn field. -/
 theorem txQuiet_karn {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
     {m : SendMore} (hq : TcpLayerTopHandshakeSynRecvRstObs.QuietRst x) :
-    Obs.karnF.Kept nm l inc l' [.entry (.sent x m)] :=
+    Obs.karnF.Kept deviceMtu nm l inc l' [.entry (.sent x m)] :=
   karn_kept_snoc (fun z mz h => by
     injection h with hz _
     subst hz
@@ -244,7 +246,7 @@ theorem settings_snoc_rxQuiet {a : Agreed} {p : List Event} {x : Rx} (hx : RxQui
 /-- An arrival of `RxQuiet` keeps every group in `rxKept`. -/
 theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Rx}
     {m : RecvMore} (hx : RxQuiet inc.agreed inc.proto x) :
-    ∀ o ∈ rxKept, o.Kept nm l inc l' [.entry (.received x m)] := by
+    ∀ o ∈ rxKept, o.Kept deviceMtu nm l inc l' [.entry (.received x m)] := by
   have hne := hx.ne_process
   have hp : (Inc.appendOwn inc [.entry (.received x m)]).proto = inc.proto ++ [.received x] := by
     show proj (entries (Inc.appendOwn inc [.entry (.received x m)]).log) = _
@@ -430,7 +432,7 @@ def txKept : List Obs :=
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
     {m : SendMore} (hx : TxQuiet inc.agreed inc.proto x) :
-    ∀ o ∈ txKept, o.Kept nm l inc l' [.entry (.sent x m)] := by
+    ∀ o ∈ txKept, o.Kept deviceMtu nm l inc l' [.entry (.sent x m)] := by
   have hq := hx.quiet
   have hp : (Inc.appendOwn inc [.entry (.sent x m)]).proto = inc.proto ++ [.sent x] := by
     show proj (entries (Inc.appendOwn inc [.entry (.sent x m)]).log) = _
@@ -543,7 +545,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet inc.agreed inc.proto x hq
   case invalidAckAt =>
     intro rb k
-    exact TcpProtoSpec.invalidAckAt_snoc_nonReceived (tcpLocalConfigOf rb k) inc.agreed inc.proto
+    exact TcpProtoSpec.invalidAckAt_snoc_nonReceived (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
       (.sent x) (fun _ h => by cases h)
 
 /-- A host event of record `nm` that is not an OPEN. -/
@@ -564,7 +566,7 @@ theorem awaitsAt_append_nonOpen {nm n : Nat} {L L2 : List (HostEv Msg)}
 keep the record names and `nm`'s awaited bound. -/
 theorem hostQuiet_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (hq : ∀ h0 ∈ toHostLog evs, NonOpenOf nm h0) :
-    ∀ o ∈ [Obs.names, Obs.awaits], o.Kept nm l inc (l ++ evs) sfx := by
+    ∀ o ∈ [Obs.names, Obs.awaits], o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro o ho
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho
   rcases ho with rfl | rfl
@@ -585,7 +587,7 @@ theorem rxTx_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : R
     (htx : TxQuiet inc.agreed (inc.proto ++ [.received x]) tx)
     (hq : ∀ h0 ∈ toHostLog evs, NonOpenOf nm h0) :
     ∀ o ∈ Obs.names :: Obs.awaits :: rxKept,
-      o.Kept nm l inc (l ++ evs) [.entry (.received x mx), .entry (.sent tx mt)] := by
+      o.Kept deviceMtu nm l inc (l ++ evs) [.entry (.received x mx), .entry (.sent tx mt)] := by
   have hp : (Inc.appendOwn inc [.entry (.received x mx)]).proto = inc.proto ++ [.received x] := by
     show proj (entries (Inc.appendOwn inc [.entry (.received x mx)]).log) = _
     rw [appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
@@ -598,8 +600,8 @@ theorem rxTx_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : R
   · exact hostQuiet_kept hq _ (by simp)
   rcases List.mem_cons.mp ho with rfl | ho
   · exact hostQuiet_kept hq _ (by simp)
-  have h1 := rxQuiet_kept (nm := nm) (l := l) (l' := l) (m := mx) hrx o ho
-  have h2 := txQuiet_kept (nm := nm) (l := l) (l' := l ++ evs) (m := mt) htx' o (by
+  have h1 := rxQuiet_kept (deviceMtu := deviceMtu) (nm := nm) (l := l) (l' := l) (m := mx) hrx o ho
+  have h2 := txQuiet_kept (deviceMtu := deviceMtu) (nm := nm) (l := l) (l' := l ++ evs) (m := mt) htx' o (by
     revert ho; cases o <;> decide)
   exact Obs.Kept.trans o h1 h2
 

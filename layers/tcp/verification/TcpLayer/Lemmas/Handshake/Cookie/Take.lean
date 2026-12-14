@@ -94,7 +94,7 @@ theorem take_general_seated_spec (mem : memory.Memory M Bf Rn Rw Ow)
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s3 at_ row3 sg
       decoded.options.mss selected notSynSent]
     simp only [hstate, Bool.and_false]
-  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce now1 r s' →
+  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce now1 0#u32 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := by
     intro r s' atRow
     refine TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign ?_)

@@ -42,6 +42,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCongFloor
 
 /-- `open_ack` does not lower cwnd below its value when that is within the largest window,
@@ -106,7 +108,7 @@ theorem backoff_floor {B E : Type} {row : conn.Conn B E} {after : congestion.Con
 /-- In fast recovery something is outstanding: SND.UNA is at most `recover` (`fast_una_le`) and
 `recover` is below SND.MAX (`newreno_sync`). -/
 theorem fast_una_lt_max {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rec : TcpLayerTopRowRecovery.RowRecovery row inc) (rd : TcpLayerTopRowReads.RowReads row inc)
+    (rec : TcpLayerTopRowRecovery.RowRecovery row inc) (rd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (four : HasFourTuple row.state) (hiss : row.send.iss.val < row.send.max.val) :
     row.congestion.recovery = .Fast → row.send.una.val < row.send.max.val := by
   intro hf

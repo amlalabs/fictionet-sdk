@@ -66,8 +66,8 @@ theorem open_cookie_listener_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
 theorem at_row_fixed (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
-    {a : Arrived} (hq : Fixed mem s₁ h)
-    (run : TcpLayerTakeGeneral.AtRow mem h at' n bytes decoded sg ce eff a h') :
+    {mtu : U32} {a : Arrived} (hq : Fixed mem s₁ h)
+    (run : TcpLayerTakeGeneral.AtRow mem h at' n bytes decoded sg ce eff mtu a h') :
     Fixed mem s₁ h' := by
   cases run with
   | refused => exact hq
@@ -96,8 +96,8 @@ theorem at_row_fixed (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at'
 theorem found_fixed (laws : TcpStorageLaws mem) {s1 s' : Tcp M Bf Rn Rw Ow}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {ce : Bool}
-    {eff : U64} {look : Result (Option Usize)} {a : Arrived} (hq : Fixed mem s₁ s1)
-    (found : TcpLayerTakeGeneral.Found mem s1 n bytes decoded sg syns ce eff look a s') :
+    {eff : U64} {mtu : U32} {look : Result (Option Usize)} {a : Arrived} (hq : Fixed mem s₁ s1)
+    (found : TcpLayerTakeGeneral.Found mem s1 n bytes decoded sg syns ce eff mtu look a s') :
     Fixed mem s₁ s' := by
   cases found with
   | untaken _ overflow => exact cookie_overflow_fixed laws overflow hq
@@ -118,22 +118,29 @@ theorem found_fixed (laws : TcpStorageLaws mem) {s1 s' : Tcp M Bf Rn Rw Ow}
     exact at_row_fixed laws
       (open_cookie_listener_fixed laws confirm (tick_row_for_take_fixed laws tick hq)) atRow
 
+theorem take_general_with_mtu_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now : U64} {mtu : U32} {a : Arrived}
+    (h : Tcp.take_general_with_mtu mem s n bytes syns ce now mtu = ok (a, s'))
+    (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  cases TcpLayerTakeGeneral.to_run_with_mtu mem h with
+  | dropped clock _ => exact step_clock_fixed clock hq
+  | ignored clock _ _ _ => exact step_clock_fixed clock hq
+  | kept clock _ _ _ found => exact found_fixed laws (step_clock_fixed clock hq) found
+
 theorem take_general_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now : U64} {a : Arrived}
     (h : Tcp.take_general mem s n bytes syns ce now = ok (a, s')) (hq : Fixed mem s₁ s) :
-    Fixed mem s₁ s' := by
-  cases TcpLayerTakeGeneral.to_run mem h with
-  | dropped clock _ => exact step_clock_fixed clock hq
-  | ignored clock _ _ _ => exact step_clock_fixed clock hq
-  | kept clock _ _ _ found => exact found_fixed laws (step_clock_fixed clock hq) found
+    Fixed mem s₁ s' :=
+  take_general_with_mtu_fixed laws h hq
 
 /-- The general path given the caller's row lookup keeps the arena counts,
 whatever the lookup named. -/
 theorem take_general_looked_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {now : U64} {looked : Lookup} {a : Arrived}
-    (h : Tcp.take_general_looked mem s n bytes syns ce now 0#u32 looked = ok (a, s'))
+    {now : U64} {mtu : U32} {looked : Lookup} {a : Arrived}
+    (h : Tcp.take_general_looked mem s n bytes syns ce now mtu looked = ok (a, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   cases TcpLayerTakeGeneral.looked_to_run mem h with
   | dropped _ => exact hq

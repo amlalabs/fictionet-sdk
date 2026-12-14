@@ -26,9 +26,11 @@ open TcpLayerTopTimersChosen (earliest_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -36,7 +38,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem due_prepare_clock {now : U64} {s s₁ : Tcp M Bf Rn Rw Ow} {w : U64}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (early : now.val < U64.max / 2)
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (ew : (tcpTakes mem).LayerInst.wake s = ok w) (le : w.val ≤ now.val)
     (behind : s.clock.val < w.val)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s₁)) :

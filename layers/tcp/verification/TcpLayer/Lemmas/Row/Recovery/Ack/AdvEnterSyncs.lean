@@ -34,9 +34,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowRecoveryAck
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopRowRecovery
 
@@ -603,9 +605,9 @@ one open after the arrival. -/
 (the log's endpoint trace). -/
 theorem congestionRecords_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) :
-    ∃ net, CongestionRecordsOk (tcpLocalConfigOf rb key) tcpEndpointConfig.rto net inc.agreed
+    ∃ net, CongestionRecordsOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig.rto net inc.agreed
       (entries inc.log) := by
   obtain ⟨net, -, -, htr⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc
   exact ⟨net, htr.congestion_records⟩

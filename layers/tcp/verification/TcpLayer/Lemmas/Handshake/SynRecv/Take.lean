@@ -209,13 +209,13 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
       mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop)
     (hmarks : StampMarks sg present ecr)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
-    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
+    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff 0#u32 twOffers none
       { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }) ∧
     (∀ s4, r1 ≠ .None →
       Tcp.owe_with_ts mem
           { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }
         ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none s4) := by
+      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff 0#u32 twOffers none s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
   have reported : ((if row'.reports.pending
         then { h with rows := back (some row'), reports_owed := true }
@@ -224,7 +224,7 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
     cases row'.reports.pending <;> rfl
   refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
   · subst none
-    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
+    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff 0#u32 twOffers none
         (if row'.reports.pending
           then { h with rows := back (some row'), reports_owed := true }
           else { h with rows := back (some row') }) :=
@@ -245,7 +245,7 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row2 : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {ends : conn.Ends} {wr : Bool}
     {present : Bool} {ecr : U32}
-    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce eff r s' →
+    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce eff 0#u32 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s'))
     (hmarks : StampMarks sg present ecr)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
@@ -362,7 +362,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
   have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg sy now1 0#u32 = ok s2 :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem selected
       (TcpLayerCookieQuiet.quiet_of_state (by rw [hstate]; nofun))
-  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
+  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 0#u32 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := by
     intro r s' atRow
     refine TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign ?_)
@@ -463,7 +463,7 @@ theorem take_general_after_tick_no_match_eq
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
+    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -478,10 +478,10 @@ theorem take_general_after_tick_no_match_eq
       decoded.fields.destination_port = ok none)
     (guard : ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
       ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed)) :
-    Tcp.take_general mem s net bytes syns ce now =
-      Tcp.take_general mem ticked net bytes syns ce eff := by
+    Tcp.take_general_with_mtu mem s net bytes syns ce now mtu =
+      Tcp.take_general_with_mtu mem ticked net bytes syns ce eff mtu := by
   refine TcpLayerTakeGeneral.take_general_after_tick_no_match_eq mem s clocked ticked net bytes syns ce
-    now eff decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
+    now eff mtu decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
     (fun _ h => TcpLayerCookie.cookie_overflow_none mem h)
     ((owedLaw laws).as_ref ticked.owed) (TcpLayerHas.has_eq seg.flags arrive.RST) ?_
   rcases guard with hRst | hSpace
@@ -498,7 +498,7 @@ theorem take_general_after_tick_no_match_rst_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
+    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -512,7 +512,7 @@ theorem take_general_after_tick_no_match_rst_spec
       decoded.fields.destination_port = ok none)
     (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) :
     ∃ owed', (owedLaw laws).view owed' = (owedLaw laws).view ticked.owed ∧
-      Tcp.take_general mem s net bytes syns ce now = ok (.Closed, { ticked with owed := owed' }) := by
+      Tcp.take_general_with_mtu mem s net bytes syns ce now mtu = ok (.Closed, { ticked with owed := owed' }) := by
   obtain ⟨present, echo, stamp⟩ := stampMarks_exists seg
   obtain ⟨rfl, rfl⟩ := stampMarks_eq stamp
   obtain ⟨ends, endsRun⟩ : ∃ ends,
@@ -522,9 +522,9 @@ theorem take_general_after_tick_no_match_rst_spec
     TcpEffect.reset_for_rst (bne_iff_ne.mp rst)
   obtain ⟨_, counted, -⟩ := (TcpLayerFindFor.find_for_effect ticked net _ _ none).mp noMatch
   have quiet := TcpLayerCookieCongr.cookie_overflow_none_of_rst laws.rows counted net decoded seg eff
-    0#u32 rst
+    mtu rst
   refine ⟨ticked.owed, rfl, ?_⟩
-  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
+  refine TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode segment keep
     (.goneClosed selected tick noMatch quiet ((owedLaw laws).as_ref ticked.owed)
       (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsRun resetRun
       ((TcpEffect.owe_with_ts_effect mem ticked ends _ _ _ _ _ _ ticked).mpr (.none rfl))))

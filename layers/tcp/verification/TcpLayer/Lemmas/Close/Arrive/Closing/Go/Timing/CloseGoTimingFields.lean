@@ -87,6 +87,8 @@ open TcpLayerTopFrame (Fld)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoTiming
 
 section Stage
@@ -109,7 +111,7 @@ exactly when the old row does, keeps the algorithm and the cold send state but
 the episode's send count, and only lowers the congestion state (`EceAckFrame`). -/
 theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at')
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -273,7 +275,7 @@ ACK stage's (`close_go_stage`), the tail `close_tail_any`; SND.UNA stays below
 our FIN (`hfin_flight`), so the row does not enter TIME-WAIT. -/
 theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at')
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -647,7 +649,7 @@ the estimator (`close_go_stage`) and keeps the timer or arms it at now plus the 
 theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hcl : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -786,8 +788,8 @@ theorem close_go_rto_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -813,7 +815,7 @@ theorem close_go_rto_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
-    Fld.rto_sync.holds lwB lwE l' nm' c'
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto
@@ -857,8 +859,8 @@ theorem close_go_retrans_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -876,9 +878,9 @@ theorem close_go_retrans_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (w_rtt_stay : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val → optRtt = none)
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
-    (hrto : Fld.rto_sync.holds lwB lwE l' nm' c'
+    (hrto : Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c'
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hno_syn : x.seg.header.flags.syn = false := by
@@ -1005,8 +1007,8 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1024,9 +1026,9 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (hes2 : ∀ e ∈ es2, ReactEntry e)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.retrans_sync.holds lwB lwE l' nm' c'
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
@@ -1098,8 +1100,8 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1118,9 +1120,9 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hes2 : ∀ e ∈ es2, ReactEntry e)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.retrans_sync.holds lwB lwE l' nm' c'
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   dsimp only [Fld.holds]
   intro _ flight
@@ -1160,7 +1162,7 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     rw [k_una] at h1
     omega
   -- the log after the receive, from the processed row's `snd_sync`
-  have hsnd1 : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc [Entry.received x m]) := by
+  have hsnd1 : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc [Entry.received x m]) := by
     dsimp only [Fld.holds] at hsnd ⊢
     intro h1 h2
     have h := hsnd h1 h2
@@ -1225,8 +1227,8 @@ theorem close_go_karn_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1250,7 +1252,7 @@ theorem close_go_karn_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c.send.una.val < ack.val →
       c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val) :
-    Fld.karn_sync.holds lwB lwE l' nm' c'
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
@@ -1319,8 +1321,8 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1339,7 +1341,7 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
       c.send.iss.val < c.send.una.val)) :
-    Fld.karn_sync.holds lwB lwE l' nm' c'
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
@@ -1374,13 +1376,13 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have hka : c'.karn.active = c.karn.active := by rw [s_karn, hactive hnot, hbk]
   have hks : c'.karn.seq = c.karn.seq := by rw [s_karn, hseq, hbk]
   have hkt : c'.karn.sent_at = c.karn.sent_at := by rw [s_karn, hsent, hbk]
-  have before_holds : Fld.karn_sync.holds lwB lwE l nm c' inc := by
+  have before_holds : Fld.karn_sync.holds deviceMtu lwB lwE l nm c' inc := by
     dsimp only [Fld.holds]
     intro _
     obtain ⟨activeBefore, inactiveBefore⟩ := hm.karn_sync hft
     rw [hka, hks, hkt, k_una, k.max, s_agr]
     exact ⟨activeBefore, inactiveBefore⟩
-  have kept : TcpLayerTopFrame.FieldKept .karn_sync nm l l' inc (procInc inc [.received x m]) :=
+  have kept : TcpLayerTopFrame.FieldKept deviceMtu .karn_sync nm l l' inc (procInc inc [.received x m]) :=
     TcpLayerTopFrame.rxQuiet_karn (nm := nm) (l := l) (l' := l') (inc := inc) (x := x) (m := m)
   have received := kept B E iR iM eR eM lwB lwE c' before_holds
   have result := TcpLayerTopDataGeneralGoReact.karn_reaction_append_any lwB lwE
@@ -1405,7 +1407,7 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {ack : U64} {optUrg : Option Nat}
     (reduced : Bool)
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at')
     (hseg : SegRel sg arv.segment)
@@ -1424,7 +1426,7 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
       c.send.iss.val < c.send.una.val) :
-    Fld.karn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
       (optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++
         TcpLayerTopDataGeneralGoReact.lossSuffix c c2 x.t reduced))) := by
   obtain ⟨ack', _r, hlift', -, -, -, -, -, s_karn, -, -, -, -, -, -, -, -, s_dup⟩ :=
@@ -1441,7 +1443,7 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     refine ⟨⟨⟨⟨hack_eq.trans hbu.symm, hempty⟩, by simp [hnofin]⟩, hf⟩, ?_⟩
     rw [hbi, hbu]
     exact issued
-  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (l := l') (nm := nm')
+  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (deviceMtu := deviceMtu) (l := l') (nm := nm')
     (inc := inc) (x := x) (m := m) (urgent := optUrg) (reduced := reduced) lwB lwE hdup
     (hiff.mpr hguard) hout s_karn
   simp only [hbu, ← hcong] at h
@@ -1522,8 +1524,8 @@ theorem close_go_rto_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1543,9 +1545,9 @@ theorem close_go_rto_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       ¬ c.send.una.val < ack.val → optRtt = none)
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.rto_sync.holds lwB lwE l' nm' c'
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto
@@ -1604,8 +1606,8 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1623,11 +1625,11 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hes2 : ∀ e ∈ es2, ReactEntry e) (hes2_rtt : ∀ e ∈ es2, e.isRtt = false)
     (w_rtt_stay : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val → optRtt = none)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
     (hshape : ShapeOk (entries inc.log))
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c'
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
@@ -1728,8 +1730,8 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1754,9 +1756,9 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.rto_sync.holds lwB lwE l' nm' c'
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto
@@ -1843,7 +1845,7 @@ theorem close_go_retrans_timer_synack (lwB : PoolProofs.Lawful iR iM)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ack : U64}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at')
     (hseg : SegRel sg arv.segment)
@@ -1861,9 +1863,9 @@ theorem close_go_retrans_timer_synack (lwB : PoolProofs.Lawful iR iM)
     (hes2 : ∀ e ∈ es2, ReactEntry e)
     (hshape : ShapeOk (entries inc.log))
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
-    (hrto : Fld.rto_sync.holds lwB lwE l' nm' c'
+    (hrto : Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c'
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin hcwfin hseg hrst
     hsyn hack hverd hgo hrun
@@ -1982,8 +1984,8 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hseg : SegRel sg arv.segment)
@@ -2019,7 +2021,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
     (hes2_third : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val → c.send.iss.val < c.send.una.val →
@@ -2029,17 +2031,17 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ∃ (optUrg : Option Nat) (reduced : Bool),
         es2 = optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced) :
-    Fld.ts_sync.holds lwB lwE l' nm' c'
+    Fld.ts_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
-    Fld.rto_sync.holds lwB lwE l' nm' c'
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
-    Fld.last_send_rto.holds lwB lwE l' nm' c'
+    Fld.last_send_rto.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c'
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
-    Fld.retrans_sync.holds lwB lwE l' nm' c'
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
-    Fld.karn_sync.holds lwB lwE l' nm' c'
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto
@@ -2055,7 +2057,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
   have hstay_of : ¬ c.send.una.val < ack.val → c'.send.una = c.send.una := fun hadv => by
     rw [s_una]; simp [hadv]
-  have hrto : Fld.rto_sync.holds lwB lwE l' nm' c'
+  have hrto : Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c'
         (procInc inc (.received (openRx c c.now.val bts arv .process ceHon q samp) m ::
           (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
@@ -2073,7 +2075,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           hxa hgo hrun (hui_of hsa) hlift hadv hes2 hes2_rtt w_rtt_native config contained hsnd
       · exact close_go_rto_sync_syn lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo
           hrun (hui_of hsa) (hstay_of hadv) hiss_max hes2 hes2_rtt w_rtt_stay contained hsnd
-  have htimer : Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c'
+  have htimer : Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (.received (openRx c c.now.val bts arv .process ceHon q samp) m ::
         (optEntry optRtt (Entry.rtt t) ++ es2))) := by
     by_cases hsa : c.send.iss.val < c.send.una.val

@@ -118,9 +118,11 @@ open TcpLayerTopRowsInvPlusArriveSynRecvGoRows
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -410,7 +412,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
 
 
 /-- **The loss-recovery record of the processed SYN-RECEIVED row.** -/
-theorem goRowRecovery : (GoRowRecovery cookieKey) := by
+theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
   unfold GoRowRecovery
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'

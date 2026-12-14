@@ -37,6 +37,8 @@ open TcpLayerTopTimersRowEmit
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
@@ -52,7 +54,7 @@ theorem crossing_offers_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hsyn_not_initial_if_cs : crossingSyns (inc.proto ++ [.sent tx]) = true →
       crossingSyns inc.proto = true) :
@@ -113,7 +115,7 @@ theorem newOctets_of_sentBefore {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {pl : output.Plan} {tx : Tx}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hseq : tx.seg.header.seq = UInt32.ofNat pl.seq.val)
     (hdlen : tx.seg.data.length = pl.text.val)
@@ -183,7 +185,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (ht_now : tx.t = row.now.val)
     (hka_step :
@@ -288,7 +290,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (ht_now : tx.t = row.now.val)
     (huna_lt_step : row.send.una.val < row.send.max.val →
@@ -481,7 +483,7 @@ theorem retrans_timer_ge_lastSend_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (ht_now : tx.t = row.now.val)
     (htimer_occ : streamSend inc.agreed inc.proto tx.seg = true →
@@ -547,7 +549,7 @@ theorem owed_sync_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore} {net : Network} {cfg : LocalConfig}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hno_rst : tx.seg.header.flags.rst = false)
     (valid : ∀ pe ∈ withPrefix (inc.proto ++ [.sent tx]), EventOk net cfg inc.agreed pe)
     (history : row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto)

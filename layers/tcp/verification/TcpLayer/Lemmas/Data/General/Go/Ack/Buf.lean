@@ -47,6 +47,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedTactic false
 set_option linter.unnecessarySeqFocus false
 
@@ -178,7 +180,7 @@ The receive entry prunes acknowledged history, including across wrap. -/
 theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
     {c row : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx} {m : RecvMore} {ack : Nat}
     {V : Nat → UInt8 → Prop} {s : UInt32} {N U : Nat}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (stream : TcpProtoSpec.SendStream.HasIss V inc.agreed inc.proto s N U)
     (before : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (after : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
@@ -250,7 +252,7 @@ ACK; SND.UNA moves to it when `U < A`, and `advance_una_inner` then consumes
 `min (min A finAt - textStart) len` octets of the buffer. -/
 theorem written_eq_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {A : Nat}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val)
     (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
@@ -319,7 +321,7 @@ private theorem buf_core (s : List UInt8) (off off' L L' d : Nat) (f f' : Nat �
 consumed octets (`ring_consume`), and without an advance it is unchanged. -/
 theorem send_buf_bytes_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {A : Nat}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val)
     (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)

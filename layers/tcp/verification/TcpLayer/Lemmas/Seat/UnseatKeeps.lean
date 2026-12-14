@@ -27,11 +27,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSeat
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -41,11 +43,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem take_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {o : Option (conn.Conn Bf Rn)} {t : Rw} (p : Prepared)
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (clean : ClosedClean row)
     (ht : mem.fictionet_corelayerPlacesSelf_RowsConnInst.take s.rows at_ = ok (o, t)) :
-    TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := t, prepared := p } l h := by
   cases o with
   | none =>
     obtain rfl := places.2.2.2 s.rows at_ t ht
@@ -69,16 +71,16 @@ theorem take_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
 theorem unseat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {o : Option (conn.Conn Bf Rn)}
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (run : Tcp.unseat mem s at_ = ok (o, s')) :
-    ∃ es, TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) es ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-  have unchanged : TcpTopInvPlus mem laws config key cookieKey s l h →
-      ∃ es, TcpTopInvPlus mem laws config key cookieKey s (l ++ es) h ∧ r.At (r.latest l) es ∧
+    ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) := by
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+  have unchanged : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
+      ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu s (l ++ es) h ∧ r.At (r.latest l) es ∧
         OnTime r l es (r.latest l) (r.latest l) := fun H' =>
     ⟨[], (by rw [List.append_nil]; exact H'), (fun _ he => nomatch he),
       (fun hrec => by rw [List.append_nil]; exact hrec)⟩

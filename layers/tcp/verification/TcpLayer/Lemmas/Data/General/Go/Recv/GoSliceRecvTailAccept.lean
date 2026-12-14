@@ -61,6 +61,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGo
 
 section Slice
@@ -94,8 +96,8 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     {reply : arrive.Reply}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -129,7 +131,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf rb deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     ∃ c5 c6, arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       StageKeep c c5 ∧
@@ -138,7 +140,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len) ++ (keptPeerFin c6).toList)
           samp;
-        RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x ∧
+        RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x ∧
         RcvSyncAt lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
         RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
           (receivedStream (entries inc.log)).length ∧
@@ -713,7 +715,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have hinside := TcpEffect.inside_of_go _ _ _ _ hgo hack_l
   have haa : ackAction true false (sndState inc.agreed inc.proto).una
-      (sndState inc.agreed inc.proto).nxt (ackReach (tcpLocalConfigOf rb key) inc.agreed inc.proto)
+      (sndState inc.agreed inc.proto).nxt (ackReach (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto)
       arv.segment.header.ack = .process := by
     rw [env.ackReach_eq rb key, env.snd_una, env.snd_nxt, hseg.ack]
     rw [ackAction_open_low _ _ _ _ hU env.una_le_max
@@ -725,7 +727,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         omega) hw]
     rw [← hackv]
     exact ite_eq_left_of_eq_true _ _ (eq_true ⟨hinside.low, hinside.high⟩)
-  have hact : ActionOk (tcpLocalConfigOf rb key) inc.agreed inc.proto x :=
+  have hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inl hin))
       (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm (by simp [x, openRx]))

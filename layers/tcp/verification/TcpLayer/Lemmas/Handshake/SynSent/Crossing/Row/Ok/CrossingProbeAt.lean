@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
@@ -47,6 +48,8 @@ open TcpLayerTopInv TcpLayerTopFrame
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingRowOk
@@ -136,7 +139,7 @@ theorem crossingNeeds_eq :
         .syn_recv_reopen_log, .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync,
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
-        .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok,
+        .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,
         .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
@@ -158,13 +161,13 @@ match, the parts the run keeps, the record's start and pair, the kept log
 reads, and the fields `crossingNeeds` lists. -/
 theorem crossing_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hst' : row'.state = .SynReceived)
     (hrow : ∀ p, p ∉ crossingChanged → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (hkept : ∀ f ∈ crossingKept, FieldKept f nm l l' inc inc')
-    (hrest : ∀ f ∈ crossingNeeds, f.holds lwB lwE l' nm row' inc') :
-    RowMatchesInc lwB lwE l' nm row' inc' := by
+    (hkept : ∀ f ∈ crossingKept, FieldKept deviceMtu f nm l l' inc inc')
+    (hrest : ∀ f ∈ crossingNeeds, f.holds deviceMtu lwB lwE l' nm row' inc') :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' inc' := by
   refine rowMatchesInc_step hm crossingChanged hrow hsame [] (fun _ h => absurd h List.not_mem_nil)
     crossingKept hkept false (fun h => absurd h Bool.false_ne_true) ?_
   intro f hf
@@ -486,7 +489,7 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
       activeClose a' (inc.proto ++ [.received x]) = false)
     (hoff : ackedStreamOffset a' (inc.proto ++ [.received x]) =
       ackedStreamOffset inc.agreed inc.proto) :
-    ∀ f ∈ crossingKept, FieldKept f nm l (l ++ es) inc (crossingInc inc a' x m) := by
+    ∀ f ∈ crossingKept, FieldKept deviceMtu f nm l (l ++ es) inc (crossingInc inc a' x m) := by
   have hagreed : (crossingInc inc a' x m).agreed = a' := rfl
   have hstart : (crossingInc inc a' x m).start = inc.start := rfl
   have hfa : ∀ (b : Agreed) (p : List Event), ourFinSeq p = none → ourFinAcked b p = false := by
@@ -641,28 +644,38 @@ variable {Bf Rn : Type}
 
 /-- The SYN was sent (SND.MAX > ISS), so `unsent_syn_no_syns` says nothing. -/
 theorem crossing_unsent_syn_no_syns (hsent : row'.send.iss.val < row'.send.max.val) :
-    Fld.unsent_syn_no_syns.holds lwB lwE l nm row' inc' := by
+    Fld.unsent_syn_no_syns.holds deviceMtu lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   intro _ hmx
   omega
 
 /-- Our MSS is the standalone IPv4 or IPv6 receive MSS preserved across `agree`. -/
 theorem crossing_receive_mss_ok
-    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32) :
-    Fld.receive_mss_ok.holds lwB lwE l nm row' inc' :=
+    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu) :
+    Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row' inc' :=
   fun _ => h
+
+/-- The send MSS `agree` sets, with the Timestamps option, fits the device MSS: `agree`'s
+bound and the SYN-SENT send-room check (a zero send MSS resets, RFC 9293 3.7.1). -/
+theorem crossing_device_mss_sync {sendMss : Nat}
+    (hsm : row'.agreed.send_mss.val ≤
+      min sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
+        (match row'.agreed.stamps with | .On => 12 | .Off => 0))
+    (hsendPos : row'.agreed.send_mss ≠ 0#u64) :
+    Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row' inc' :=
+  TcpLayerTopFrame.device_mss_sync_of_agreed (fun _ => hsm) (fun _ => hsendPos)
 
 /-- No out-of-order runs: a SYN-SENT row holds none (`pre_sync_clean`) and the
 crossing branch keeps them. -/
 theorem crossing_early_above_next (h0 : row'.early.len = 0#usize) :
-    Fld.early_above_next.holds lwB lwE l nm row' inc' := by
+    Fld.early_above_next.holds deviceMtu lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   intro _ r hr
   rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
   cases hr
 
 theorem crossing_recv_early_bytes (h0 : row'.early.len = 0#usize) :
-    Fld.recv_early_bytes.holds lwB lwE l nm row' inc' := by
+    Fld.recv_early_bytes.holds deviceMtu lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   intro _ _ r hr
   rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
@@ -675,10 +688,10 @@ theorem crossing_syn_recv_fields (hopen : row'.opened = conn.Opened.Active)
     (_htw : row'.reopen.from_tw = false)
     (hpass : TcpProtoSpec.passiveOpen inc'.proto = false)
     (hstart : inc'.start = .fresh ∨ inc'.start = .listen) :
-    Fld.syn_recv_passive.holds lwB lwE l nm row' inc' ∧
-    Fld.syn_recv_reopened.holds lwB lwE l nm row' inc' ∧
-    Fld.syn_recv_not_resumed.holds lwB lwE l nm row' inc' ∧
-    Fld.syn_recv_listen_carried.holds lwB lwE l nm row' inc' := by
+    Fld.syn_recv_passive.holds deviceMtu lwB lwE l nm row' inc' ∧
+    Fld.syn_recv_reopened.holds deviceMtu lwB lwE l nm row' inc' ∧
+    Fld.syn_recv_not_resumed.holds deviceMtu lwB lwE l nm row' inc' ∧
+    Fld.syn_recv_listen_carried.holds deviceMtu lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   refine ⟨fun _ => ?_, fun _ hr => ?_, fun _ => ?_, fun _ hp => ?_⟩
   · rw [hpass, hopen]
@@ -692,7 +705,7 @@ theorem crossing_syn_recv_fields (hopen : row'.opened = conn.Opened.Active)
 marker. -/
 theorem crossing_syn_recv_reopen_log (_htw : row'.reopen.from_tw = false)
     (hreo : TcpProtoSpec.reopenedLog inc'.proto = false) :
-    Fld.syn_recv_reopen_log.holds lwB lwE l nm row' inc' := by
+    Fld.syn_recv_reopen_log.holds deviceMtu lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   intro _
   rw [hreo]

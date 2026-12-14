@@ -33,6 +33,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyR
 open TcpLayerTopHandshakeSynRecvClassifyEnv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClassify
@@ -80,7 +82,7 @@ theorem ite_ne_process (b : Bool) :
 /-- The send-side bounds of a SYN-RECEIVED row (`OpenRowWf`). -/
 theorem send_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) :
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) :
     4294967296 ≤ c.send.una.val ∧ c.send.una.val ≤ c.send.max.val ∧
       c.send.max.val ≤ c.send.una.val + 1073741826 ∧ c.send.una.val < 2 ^ 62 ∧
       c.send.max_window.val ≤ 1073725440 ∧ c.agreed.send_shift.val ≤ 14 := by
@@ -100,7 +102,7 @@ theorem send_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR 
 SEG.SEQ (`SynRecvEnv.windows`). -/
 private theorem synInWindow_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
     synInWindow a p (openRx c t bts arv act ceHon q samp) =
       inRange32 (rxRcvNxt c) (rxRcvWnd c) arv.segment.header.seq :=

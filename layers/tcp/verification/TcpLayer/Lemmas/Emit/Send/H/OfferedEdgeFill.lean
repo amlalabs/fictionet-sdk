@@ -51,11 +51,13 @@ open TcpLayerTopEmitSendIncTrace (inc_trace)
 open TcpLayerTopEmitPlanWindow (PlanInWindow plan_window)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopEmitSendHOfferedEdgeFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The trace fact `OfferedEdgeOk` needs and no invariant carries: every octet of the effective
 send window lies before the highest edge the peer offered. -/
@@ -103,7 +105,7 @@ theorem ofNat_add_split (u s i : Nat) (h : u ≤ s) :
 /-- RFC 9293 sections 3.8, 3.8.6: the emitted segment's data octets lie before the highest edge
 the peer offered, or form a zero-window probe on the effective window. -/
 theorem offeredEdge_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     OfferedEdgeOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg := by
   show OfferedEdgeOk inc.agreed inc.proto seg
   apply offeredEdgeOk_of_effWindow

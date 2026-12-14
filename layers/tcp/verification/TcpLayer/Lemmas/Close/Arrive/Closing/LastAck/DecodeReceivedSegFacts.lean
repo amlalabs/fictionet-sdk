@@ -54,9 +54,11 @@ open TcpLayerTopCloseArriveLastAckLog TcpLayerTopCloseArriveLastAckBurst
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingLastAck
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
@@ -98,8 +100,8 @@ theorem openEnv_now {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {n : U64}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs) (hle : c.now.val ≤ n.val) :
-    TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE { c with now := n } a p rs :=
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs) (hle : c.now.val ≤ n.val) :
+    TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE { c with now := n } a p rs :=
   { env with
     ts_sync := fun on tc htc => by
       obtain ⟨h1, h2, h3, h4⟩ := env.ts_sync on tc htc
@@ -115,8 +117,8 @@ stored row: the tick changes only the row clock. -/
 theorem lastAckCloseRel_untick {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {i : Usize}
     {row c' : conn.Conn Bf Rn} {n now1 : U64}
-    (h : LastAckCloseRel laws config i { row with now := n } c' now1) :
-    LastAckCloseRel laws config i row c' now1 :=
+    (h : LastAckCloseRel laws config deviceMtu i { row with now := n } c' now1) :
+    LastAckCloseRel laws config deviceMtu i row c' now1 :=
   ⟨h.state, h.now_le, h.generation, h.reset, h.timers, h.cold_sound, h.keep_alive_at,
     h.user_timeout_at, h.keep_alive_owed, h.reopen_tw_far, h.rtt_config, h.next_rtt_config, h.r2_syn_ms,
     h.reports, h.advice, h.recv_storage, h.recv_window, h.slot_wf⟩
@@ -148,7 +150,7 @@ theorem take_general_lastAck_closed_ticked
       { row with now := now1 } s.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, closed))
-    (hclose : LastAckCloseRel laws config i row closed now1) :
+    (hclose : LastAckCloseRel laws config deviceMtu i row closed now1) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := now1
@@ -222,7 +224,7 @@ theorem lastAck_close_take_general_ticked
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now now1 : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -230,15 +232,15 @@ theorem lastAck_close_take_general_ticked
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ now1.val)
-    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -267,7 +269,7 @@ theorem lastAck_close_take_general_ticked
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -287,7 +289,7 @@ theorem lastAck_close_take_general_ticked
     (hwake : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true))
     {ack : U64} {ackState : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto ackState)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
     (hin : TcpEffect.AckInside row ack)
@@ -313,10 +315,10 @@ theorem lastAck_close_take_general_ticked
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now1 } sg bytes sack sack_len ce' =
           ok (reply, c') →
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes sy ce now1 =
         ok (.Row i, { s with clock := now1, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r
@@ -335,7 +337,7 @@ theorem lastAck_close_take_general_ticked
     decoded.fields.source_port decoded.fields.destination_port
   have hreset := hRows.live_no_reset i row hact.1
     (by rw [hla]; exact conn.State.noConfusion)
-  have hwf0 : SlotWf laws config cs l i { row with now := now1 } :=
+  have hwf0 : SlotWf laws config deviceMtu cs l i { row with now := now1 } :=
     slotWf_now laws config (hRows.slot_wf i row hact.1) rfl hle
   have hwake0 : ¬ (({ row with now := now1 } : conn.Conn Bf Rn).timers.wake ≤
       ({ row with now := now1 } : conn.Conn Bf Rn).now ∧
@@ -344,7 +346,7 @@ theorem lastAck_close_take_general_ticked
     laws config { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
     decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle) hla hreset hwake0 hends
     hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
-  have hclose : LastAckCloseRel laws config i row c' now1 := lastAckCloseRel_untick hclose0
+  have hclose : LastAckCloseRel laws config deviceMtu i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
     take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign
       hfind0 hslot0 hla hclk0 hle hwake htw harr hclose
@@ -426,13 +428,13 @@ def FinAckedRun (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The endpoint log of the arrival: the received entry `x` and the ACK's
 reaction entries `rsE` at its time keep the endpoint trace at every prefix,
 with nothing pending at the end. -/
-def FinAckedLog (rb : Usize) (key : Std.Array U8 32#usize)
+def FinAckedLog (deviceMtu : Aeneas.Std.U32) (rb : Usize) (key : Std.Array U8 32#usize)
     (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address)
     (inc : Inc Msg) (x : Rx) (rsE : List (Entry Msg))
     (offer : Nat → List (Option Bool)) (handed : Bool) (cookie : Bool := false) : Prop :=
   (∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t) ∧
   (∀ k, k ≤ rsE.length →
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
+    EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
       tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
       inc.start.isReopened offer handed cookie) ∧

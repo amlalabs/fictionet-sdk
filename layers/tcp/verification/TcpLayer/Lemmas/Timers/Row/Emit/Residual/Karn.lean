@@ -55,17 +55,19 @@ open TcpLayerTopFrame (Fld Inc.appendOwn appendOwn_log appendOwn_entries appendO
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Native: the Karn marker across `Conn::sent` -/
 
 section NativeK
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -253,7 +255,7 @@ end TcpLayerTopRowEmitRecords
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopRowEmitRecords (sent_karn_result finMask_testBit' ofNat_sub_val ofNat_ne_of_lt)
 open TcpLayerTopTimersRowEmit (SentCorePreserved)
@@ -310,9 +312,9 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64} {net : Network} {bs : Bytes}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -327,7 +329,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row s'.built.plan row' end1)
     (hff : PlanFlagFacts row s'.built.plan)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hxt : tx.t = s'.clock.val)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hseq : tx.seg.header.seq = UInt32.ofNat s'.built.plan.seq.val)
@@ -335,7 +337,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hsyn_bit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin_bit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hencs : Encodes net tx.seg bs) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)])
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)])
       .karn_sync := by
   have four : HasFourTuple row.state := ready.live
   obtain ⟨K1, K2⟩ := hrm0.karn_sync four

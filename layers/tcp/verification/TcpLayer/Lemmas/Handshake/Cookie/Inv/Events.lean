@@ -33,9 +33,11 @@ open TcpLayerTopInv TcpLayerTopDataGeneralProcEvs TcpLayerTopDataHostBurst TcpLa
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 variable {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore}
@@ -97,7 +99,7 @@ theorem time_open (synAt : r.t = y.t) (synAckAt : s.t = y.t)
 theorem at_open {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}
     (hxt : y.t = t) (synAt : r.t = y.t) (synAckAt : s.t = y.t)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).At t
       (openEvs nm p r rm s sm y ym ++ rest) := by
   intro e member te time
   simp only [tcpHostForm, HostCalls.form] at time

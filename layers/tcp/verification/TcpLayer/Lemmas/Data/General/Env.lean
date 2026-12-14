@@ -40,11 +40,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralEnv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The facts of the log of an open row that its endpoint trace gives. -/
 structure EnvTrace {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -99,12 +101,12 @@ theorem openEnv_of_slot
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s i row)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (htr : EnvTrace (bufLaw laws) row inc.agreed inc.proto) :
-    ∃ rs, OpenEnv (bufLaw laws) (runsLaw laws) row inc.agreed inc.proto rs := by
+    ∃ rs, OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row inc.agreed inc.proto rs := by
   obtain ⟨hft, hnss, hntw⟩ := four_of hst
   have hwf := hRows.slot_wf i row hslot
   have hsend_wf := hwf.send_ring

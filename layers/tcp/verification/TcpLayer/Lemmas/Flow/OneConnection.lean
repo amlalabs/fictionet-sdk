@@ -21,9 +21,11 @@ open TcpLayerTopInv TcpLayerTopHandshakeSpecs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerFlow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -71,7 +73,7 @@ most, for every segment. -/
 theorem oneConnection_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     OneConnection mem s.rows net sp dp := by
   intro i j ai aj
@@ -96,7 +98,7 @@ at most, for every segment. -/
 theorem oneConnection_of_topRel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopInv mem laws config key cookieKey s l h)
+    (rel : TcpTopInv mem laws config key cookieKey deviceMtu s l h)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     OneConnection mem s.rows net sp dp := by
   obtain ⟨_, _, rows, _, _⟩ := rel.witness

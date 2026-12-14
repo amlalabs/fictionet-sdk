@@ -44,6 +44,8 @@ open TcpLayerTopHandshakeSynSentEstKept (synAckInc)
 open TcpLayerTopHandshakeSynSentEstBare
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstBareRun
@@ -67,7 +69,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     {urg : Option Nat}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64} {rep : arrive.Reply}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
@@ -112,10 +114,10 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hsig : c.recv_cold.urgent_signaled = false)
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the remaining establishment fields
-    (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg))
+    (hten : ∀ f ∈ synAckTen, f.holds deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg))
     (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧ after.state = .Established ∧
-      RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
+      RowMatchesInc deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, -, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
@@ -130,6 +132,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     TcpLayerTopHandshakeSynSentEstFacts.synAck_offered_rowFacts bR bM eR eM c mss ws sack seg
       shift ack hst hmax1 good shiftOk hvalid hbnd lifted hheard hagree hmasked hack1 rfl hacked
       hoffered
+      (fun v hv => room v (by rw [TcpEffect.send_mss_for_eq] at hv ⊢; exact hv))
   obtain ⟨-, edge, -, -, o_recv, -, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts bR bM eR eM c mss ws sack seg shift ack
       shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered

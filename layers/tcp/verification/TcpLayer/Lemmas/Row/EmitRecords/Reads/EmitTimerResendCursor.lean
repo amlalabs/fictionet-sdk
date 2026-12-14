@@ -59,11 +59,13 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual)
 open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # TcpLayerTopRowEmitRecordsReads: `RowReads` of the changed row across a row emit -/
 
@@ -139,7 +141,7 @@ theorem ecnMayMark_first_setup (p : List Event) (t : Tx) (hset : t.seg.isEcnSetu
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -169,7 +171,7 @@ In timeout recovery no resend is owed, so the plan starts at SND.NXT (`PlanStart
 ends below SND.MAX goes with an open window or carries a SYN: text within the window from SND.UNA
 needs one, a persist probe or Limited Transmit starts at SND.MAX, and a FIN alone is the last
 octet of the queue (the FIN position is the end of the send buffer, `send_max_le_buf`). -/
-theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     TcpLayerTopRowReads.TimeoutResendCursor row' := by
   intro _ t'
   have hRows := C.hRowsP.1
@@ -177,7 +179,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey s
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     s'.clock row row' s'.built (hRows.cold_mask_sound at_ row C.hslot) C.hsent
-  have hrr : TcpLayerTopRowReads.RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+  have hrr : TcpLayerTopRowReads.RowReads deviceMtu row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
   have prior : TcpLayerTopTimersTickRtoOk.TimerResendCursor row :=
     fun t => hrr.timer_resend_cursor C.hfour t
   have t : row.incarnation.congestion.recovery = .Timeout := by
@@ -300,8 +302,8 @@ theorem tos_and3_mod4 (x : U8) (h : (x &&& 3#u8) = 0#u8) : x.val % 4 = 0 := by
   exact hv
 
 theorem emit_cwnd_floor
-    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (old : RowReads row inc) : TcpLayerTopRowReads.CwndFloor row' := by
+    (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (old : RowReads deviceMtu row inc) : TcpLayerTopRowReads.CwndFloor row' := by
   -- a repeated SYN,ACK caps the window at one SMSS, which keeps a floor of one SMSS
   have mssEq : row'.congestion.mss = row.congestion.mss := C.hpost.mss_eq
   have ssEq : row'.congestion.ssthresh = row.congestion.ssthresh := C.hpost.ssthresh_eq

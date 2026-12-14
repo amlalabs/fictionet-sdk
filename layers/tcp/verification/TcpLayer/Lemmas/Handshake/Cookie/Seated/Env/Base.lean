@@ -25,6 +25,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 section Fields
@@ -52,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {host : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -60,12 +62,12 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The rebuilt <SYN> carries no Timestamps option: the accepted row agrees none. -/
 theorem Run.stampsOff
-    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     accepted.agreed.stamps = .Off := by
-  have stamps := TcpLayerTopHandshakeListenSynTrace.accept_syn_stamps _ _ _ _ (bufLaw laws)
+  have stamps := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps _ _ _ _ (bufLaw laws)
     { row with now := eff } accepted (some peerMss) none .No (TcpEffect.rebuiltSynSeg sg) ends eff
-    run.listening run.acceptSyn
+    deviceMtu run.listening run.accept
   simp only [TcpEffect.rebuiltSynSeg, Option.isSome_none, Bool.and_false] at stamps
   cases h : accepted.agreed.stamps
   · rfl
@@ -82,7 +84,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The listener in LISTEN was opened passively: its record's log is a LISTEN log. -/
 theorem Opening.listenerPassive
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (listens : row.state = .Listen) : row.opened = .Passive := by
   have logListens := (op.matched.listen_sync listens).2.1
   unfold listening at logListens
@@ -107,7 +109,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 sequence variables at `start` and `sent` = `start` + 1 (`start` within one
 cycle past `CYCLE`), nothing outstanding past the SYN, and the window edge at
 RCV.NXT. -/
-theorem Accepted.seatConnected (acc : Accepted laws config row accepted eff sg ends peerMss)
+theorem Accepted.seatConnected (acc : Accepted laws config row accepted eff sg ends peerMss deviceMtu)
     {ackOwed : Bool} {start sent : U64} (lo : seq.CYCLE.val ≤ start.val)
     (hi : start.val < seq.CYCLE.val + seq.CYCLE.val) (hsent : sent.val = start.val + 1)
     {matched : Prop} (hmatched : matched) :

@@ -20,6 +20,8 @@ open TcpLayerTopRowsInvPlus (RowsInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type}
@@ -31,18 +33,18 @@ structure LostPart1Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (s' s1 : Tcp M Bf Rn Rw Ow) (cs cs1 : Nat → List (Inc Msg)) (L es1 : List (CallsEv Msg))
     (t limit : Nat) (at_ : Usize) (row row1 : conn.Conn Bf Rn) (init : List (Inc Msg))
     (inc next : Inc Msg) : Prop where
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (L ++ es1)) cs1 (tcpCookieTags cookieKey)
-  rows : RowsInvPlus mem laws config key cookieKey s1 cs1 (L ++ es1)
-  notBefore : NotBeforeInv mem laws s1 cs1 (L ++ es1)
-  due : DueInv mem laws s1 cs1 (L ++ es1)
-  clock : ClockInv mem laws config.receive_bytes key cookieKey s1 (L ++ es1)
+  rows : RowsInvPlus mem laws config key cookieKey deviceMtu s1 cs1 (L ++ es1)
+  notBefore : NotBeforeInv deviceMtu mem laws s1 cs1 (L ++ es1)
+  due : DueInv deviceMtu mem laws s1 cs1 (L ++ es1)
+  clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s1 (L ++ es1)
   queue : HostQueueInv mem laws s1 (L ++ es1)
-  step : TcpLayerTopFrameHost.SlotStep mem laws s' s1 cs cs1 L es1 t at_ row row1 init inc next
+  step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s' s1 cs cs1 L es1 t at_ row row1 init inc next
   slot : SlotSome mem s1 at_ row1
   recordId : slotRecordId at_ row1 = slotRecordId at_ row
   cs_nm : cs1 (slotRecordId at_ row) = init ++ [next]
-  matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (L ++ es1) (slotRecordId at_ row) row1 next
+  matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ es1) (slotRecordId at_ row) row1 next
   live : row1.state ≠ .Closed
   log_entries : TcpProtoSpec.entries next.log =
     TcpProtoSpec.entries inc.log ++ [.sizeRefusal t limit, .wire (.pathMtuReduced t limit)]

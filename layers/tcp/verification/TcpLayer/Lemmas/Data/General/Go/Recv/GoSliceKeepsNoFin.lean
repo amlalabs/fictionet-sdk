@@ -48,6 +48,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGo
 
 section Slice
@@ -268,7 +270,7 @@ theorem tail_any_frame {c6 c' : conn.Conn B E} {b : Bool}
 theorem text_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c5 c6 : conn.Conn B E} {inc : Inc Msg}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hkeep : StageKeep c c5)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hkeep : StageKeep c c5)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
@@ -318,8 +320,8 @@ theorem go_slice_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val

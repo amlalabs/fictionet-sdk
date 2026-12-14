@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PreparedRowPlan
 
 /-! # Row emit: the facts in hand when the segment goes out
 
@@ -56,9 +57,11 @@ open TcpLayerTopTimersRowEmitResidual (PlanFlagFacts HeldBelow SentPost prepare_
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendCtx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -66,16 +69,16 @@ variable {M Bf Rn Rw Ow : Type}
 `rowEmitStepResidual_of_minimal`, without the residual step itself. -/
 structure EmitSendCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
-  hRows : RowsInv mem laws config key cookieKey s' cs l
-  hNB : NotBeforeInv mem laws s' cs l
-  hDue : DueInv mem laws s' cs l
+  hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l
+  hNB : NotBeforeInv deviceMtu mem laws s' cs l
+  hDue : DueInv deviceMtu mem laws s' cs l
   hslot : SlotSome mem s' at_ row
   hslot'' : SlotSome mem s'' at_ row'
   hclk : s''.clock = s'.clock
@@ -98,24 +101,23 @@ structure EmitSendCtx
   hcur : SentCursor row s'.built.plan row' end1
   hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1
   hcs_nm : cs (slotRecordId at_ row) = init ++ [inc]
-  hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc
+  hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc
   hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val)
   hseq : seg.header.seq = UInt32.ofNat s'.built.plan.seq.val
   hack : seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val
   hdlen : seg.data.length = s'.built.plan.text.val
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
-  hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h
-  hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-    (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
+  hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h
+  hprep : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row
   hsel : s'.prepared = .Row at_
-  hreads : RowReads row inc
+  hreads : RowReads deviceMtu row inc
   hrecRow : RowRecovery row inc
   hsackRow : RowSackCong (runsLaw laws) row inc
   htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c
   /-- The row's path facts (`RowsInvPlus.path`): the learned path MSS against the log's path
   limit, and SMSS against the learned path. -/
-  hpathRow : TcpLayerTopRowPath.RowPathCong row inc
+  hpathRow : TcpLayerTopRowPath.RowPathCong deviceMtu row inc
   /-- The host clock is below `FAR` (`ClockInv.clock_lt_far`). -/
   hclock_far : s'.clock.val < seq.FAR.val
 
@@ -139,9 +141,9 @@ def emitTx (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
 
 namespace EmitSendCtx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 theorem hft : HasFourTuple row.state := C.ready.live
@@ -149,8 +151,7 @@ theorem hft : HasFourTuple row.state := C.ready.live
 theorem hplan : PlanFlagFacts row s'.built.plan ∧
     HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row s'.built.plan := by
-  obtain ⟨s0, now0, hp0⟩ := C.hprep
-  exact prepare_row_plan_facts laws now0 hd at_ row hp0 C.hsel C.hslot
+  exact ⟨C.hprep.flags, C.hprep.held⟩
 
 theorem hff : PlanFlagFacts row s'.built.plan := C.hplan.1
 

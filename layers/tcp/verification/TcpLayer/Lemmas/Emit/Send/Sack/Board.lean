@@ -52,6 +52,8 @@ open TcpLayerTopDataProcPos (inRange32_iff_nat ofNat32_sub_toNat le32_ofNat_true
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendSackBoard
 
 /-! ## Sequence numbers of a window's octets -/
@@ -127,10 +129,10 @@ variable {Bf Rn : Type}
 /-- The facts the SACK blocks of a row read: the row matches its incarnation outside SYN-SENT,
 its runs are in order within the receive window, the window is at most 2^30, and the
 incarnation's log is a valid trace. -/
-structure SackRows (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+structure SackRows (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (hi : Nat) : Prop where
-  hrm : RowMatchesInc lwB lwE l nm row inc
+  hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc
   hft : HasFourTuple row.state
   hnss : row.state ≠ .SynSent
   hruns : RunsInv lwE row.early row.recv.next.val hi
@@ -143,7 +145,7 @@ namespace SackRows
 variable {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
   {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
   {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {hi : Nat}
-  (B : SackRows lwB lwE l nm row inc cfgOf secret net hi)
+  (B : SackRows deviceMtu lwB lwE l nm row inc cfgOf secret net hi)
 include B
 
 /-- A run lies above RCV.NXT and at most 2^30 past it. -/

@@ -28,9 +28,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -92,9 +94,9 @@ record past LISTEN whose accepted connection is open and not released (`kept`). 
 theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends) {i : Usize}
     (slot : Tcp.persistent_listener_slot mem s net dp = ok (some i)) :
@@ -102,7 +104,7 @@ theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       ∃ lw ∈ (held cs (toHostLog l)).listening, lw.takes (endsToPair ends) := by
   obtain ⟨row, hslot, hport, horph, hlive, hbound⟩ := persistent_slot_hit slot
   -- the record the row matches: the last incarnation of `slotRecordId i row`
-  have hmatched : LastIncMatched laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row := by
+  have hmatched : LastIncMatched deviceMtu laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row := by
     have wf := hRows.slot_wf i row hslot
     cases hst : row.state with
     | Closed => exact absurd hst hlive
@@ -171,9 +173,9 @@ theorem persistent_slot_kept_of_no_listener {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookies : Option Cookie.Tag}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends)
     (noListener : ∀ lw ∈ (held cs (toHostLog l)).listening, ¬ lw.takes (endsToPair ends))

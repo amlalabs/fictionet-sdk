@@ -21,6 +21,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -31,79 +33,79 @@ variable {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
 /-- Every field of `RowMatchesInc lwB lwE l nm row inc` but `karn_sync`. -/
-def RowMatchesIncButKarn (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+def RowMatchesIncButKarn (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  ∀ f : Fld, f ≠ .karn_sync → f.holds lwB lwE l nm row inc
+  ∀ f : Fld, f ≠ .karn_sync → f.holds deviceMtu lwB lwE l nm row inc
 
 variable {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- A match is a match but `karn_sync`. -/
-theorem _root_.TcpLayerTopInv.RowMatchesInc.butKarn (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesIncButKarn lwB lwE l nm row inc :=
+theorem _root_.TcpLayerTopInv.RowMatchesInc.butKarn (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc :=
   fun f _ => rowMatchesInc_field h f
 
 /-- The Karn marker of a matched row ends at most at SND.MAX (`karn_sync`). -/
-theorem _root_.TcpLayerTopInv.RowMatchesInc.karnSeqLe (h : RowMatchesInc lwB lwE l nm row inc)
+theorem _root_.TcpLayerTopInv.RowMatchesInc.karnSeqLe (h : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state) :
     row.karn.active = true → row.karn.seq.val ≤ row.send.max.val :=
   fun act => ((h.karn_sync hft).1 act).2.1
 
 /-- A match but `karn_sync`, with `karn_sync`, is a match. -/
-theorem RowMatchesIncButKarn.withKarn (h : RowMatchesIncButKarn lwB lwE l nm row inc)
-    (hk : Fld.karn_sync.holds lwB lwE l nm row inc) : RowMatchesInc lwB lwE l nm row inc :=
+theorem RowMatchesIncButKarn.withKarn (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc)
+    (hk : Fld.karn_sync.holds deviceMtu lwB lwE l nm row inc) : RowMatchesInc deviceMtu lwB lwE l nm row inc :=
   rowMatchesInc_ofFields fun f => by
     by_cases e : f = .karn_sync
     · subst e; exact hk
     · exact h f e
 
-theorem RowMatchesIncButKarn.in_names (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.in_names (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     nm ∈ names (toHostLog l) :=
   h .in_names (by decide)
 
-theorem RowMatchesIncButKarn.not_ended (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.not_ended (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     ended inc.proto = false :=
   h .not_ended (by decide)
 
-theorem RowMatchesIncButKarn.not_awaiting_rst (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.not_awaiting_rst (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     awaitingRstClose inc.proto = false :=
   h .not_awaiting_rst (by decide)
 
-theorem RowMatchesIncButKarn.not_pending_abort (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.not_pending_abort (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     pendingAbort inc.agreed inc.proto = false :=
   h .not_pending_abort (by decide)
 
-theorem RowMatchesIncButKarn.no_abort_call (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.no_abort_call (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     (entries inc.log).any TcpProtoSpec.Entry.abortCall = false :=
   h .no_abort_call (by decide)
 
-theorem RowMatchesIncButKarn.no_owed_rst (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.no_owed_rst (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc.agreed inc.proto :=
   h .no_owed_rst (by decide)
 
-theorem RowMatchesIncButKarn.no_pending_obl (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.no_pending_obl (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) :=
   h .no_pending_obl (by decide)
 
-theorem RowMatchesIncButKarn.sent_le_now (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.sent_le_now (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     ∀ t, row.now.val ≤ t → bytesSent inc.proto t = bytesSent inc.proto row.now.val :=
   h .sent_le_now (by decide)
 
-theorem RowMatchesIncButKarn.pair_eq (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.pair_eq (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → endsToPair row.ends = inc.pair :=
   h .pair_eq (by decide)
 
-theorem RowMatchesIncButKarn.phase_eq (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.phase_eq (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     phase inc.agreed inc.proto = rowPhase row :=
   h .phase_eq (by decide)
 
-theorem RowMatchesIncButKarn.listening_eq (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.listening_eq (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     listening (entries inc.log) =
       (match row.state with | .Listen => true | _ => false) :=
   h .listening_eq (by decide)
 
-theorem RowMatchesIncButKarn.listen_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.listen_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .Listen →
       listens inc.log = true ∧
       listening (entries inc.log) = true ∧
@@ -123,7 +125,7 @@ theorem RowMatchesIncButKarn.listen_sync (h : RowMatchesIncButKarn lwB lwE l nm 
         x.pair = none) :=
   h .listen_sync (by decide)
 
-theorem RowMatchesIncButKarn.syn_sent_syns (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_sent_syns (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynSent →
       ∀ s ∈ TcpProtoSpec.ourSyns inc.proto,
         s.wsValues = [row.agreed.receive_shift.val] ∧
@@ -134,24 +136,24 @@ theorem RowMatchesIncButKarn.syn_sent_syns (h : RowMatchesIncButKarn lwB lwE l n
         s.hasSackPermitted = true :=
   h .syn_sent_syns (by decide)
 
-theorem RowMatchesIncButKarn.syn_recv_passive (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_recv_passive (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynReceived →
       (TcpProtoSpec.passiveOpen inc.proto = true ↔ row.opened = conn.Opened.Passive) :=
   h .syn_recv_passive (by decide)
 
-theorem RowMatchesIncButKarn.syn_recv_reopened (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_recv_reopened (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true :=
   h .syn_recv_reopened (by decide)
 
-theorem RowMatchesIncButKarn.syn_recv_reopen_log (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_recv_reopen_log (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynReceived → reopenedLog inc.proto = false :=
   h .syn_recv_reopen_log (by decide)
 
-theorem RowMatchesIncButKarn.syn_recv_not_resumed (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_recv_not_resumed (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynReceived → inc.start.isResumed = false :=
   h .syn_recv_not_resumed (by decide)
 
-theorem RowMatchesIncButKarn.syn_recv_listen_carried (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_recv_listen_carried (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynReceived → row.opened = conn.Opened.Passive →
       let lc := listenCarried inc.agreed inc.log
       inc.start ≠ .reopened ∧
@@ -178,7 +180,7 @@ theorem RowMatchesIncButKarn.syn_recv_listen_carried (h : RowMatchesIncButKarn l
         NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false) :=
   h .syn_recv_listen_carried (by decide)
 
-theorem RowMatchesIncButKarn.agreed_scaling_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.agreed_scaling_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       (row.agreed.scaling = conn.Scaling.On ↔
         peerWsOffered (TcpProtoSpec.peerSyns inc.proto) = true) ∧
@@ -189,7 +191,7 @@ theorem RowMatchesIncButKarn.agreed_scaling_sync (h : RowMatchesIncButKarn lwB l
         (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :=
   h .agreed_scaling_sync (by decide)
 
-theorem RowMatchesIncButKarn.agreed_sack_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.agreed_sack_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent → row.state ≠ .TimeWait →
       (row.agreed.sack = conn.Sack.On ↔
         (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
@@ -197,18 +199,18 @@ theorem RowMatchesIncButKarn.agreed_sack_sync (h : RowMatchesIncButKarn lwB lwE 
         (TcpProtoSpec.ourSyns inc.proto).any (·.hasSackPermitted) = true) :=
   h .agreed_sack_sync (by decide)
 
-theorem RowMatchesIncButKarn.repair_sack_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.repair_sack_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.congestion.repair = .Sack →
       row.agreed.sack = .On :=
   h .repair_sack_sync (by decide)
 
-theorem RowMatchesIncButKarn.live_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.live_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
       (row.state = .SynSent → listens inc.log = false) :=
   h .live_sync (by decide)
 
-theorem RowMatchesIncButKarn.state_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.state_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       timeWait inc.agreed inc.proto = (match row.state with | .TimeWait => true | _ => false) ∧
       closing inc.agreed inc.proto = (match row.state with | .Closing => true | _ => false) ∧
@@ -217,19 +219,19 @@ theorem RowMatchesIncButKarn.state_sync (h : RowMatchesIncButKarn lwB lwE l nm r
         (match row.state with | .FinWait2 | .TimeWait => true | _ => false) :=
   h .state_sync (by decide)
 
-theorem RowMatchesIncButKarn.fin_called_iff (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.fin_called_iff (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       (row.send.fin ≠ conn.Fin.None ↔ List.any (entries inc.log) TcpProtoSpec.Entry.closeCall = true) :=
   h .fin_called_iff (by decide)
 
-theorem RowMatchesIncButKarn.fin_in_closing (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.fin_in_closing (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
 
       (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .Closing ∨
         row.state = .LastAck ∨ row.state = .TimeWait) →
       row.send.fin ≠ conn.Fin.None :=
   h .fin_in_closing (by decide)
 
-theorem RowMatchesIncButKarn.fin_sent_iff (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.fin_sent_iff (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
         ourFinSeq inc.proto = some (UInt32.ofNat at'.val)) ∧
@@ -237,7 +239,7 @@ theorem RowMatchesIncButKarn.fin_sent_iff (h : RowMatchesIncButKarn lwB lwE l nm
         ourFinSeq inc.proto = none) :=
   h .fin_sent_iff (by decide)
 
-theorem RowMatchesIncButKarn.snd_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.snd_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.iss.val < row.send.max.val →
       let st := sndState inc.agreed inc.proto
       st.iss = some (UInt32.ofNat row.send.iss.val) ∧
@@ -254,14 +256,14 @@ theorem RowMatchesIncButKarn.snd_sync (h : RowMatchesIncButKarn lwB lwE l nm row
         (peerSyn inc.proto) st.wnd) :=
   h .snd_sync (by decide)
 
-theorem RowMatchesIncButKarn.unsent_syn_no_syns (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.unsent_syn_no_syns (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.max.val = row.send.iss.val →
       TcpProtoSpec.ourSyns inc.proto = [] ∧
         row.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
         WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss (peerSyn inc.proto) none :=
   h .unsent_syn_no_syns (by decide)
 
-theorem RowMatchesIncButKarn.rcv_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.rcv_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
         rs.next = UInt32.ofNat row.recv.next.val ∧
@@ -280,14 +282,14 @@ theorem RowMatchesIncButKarn.rcv_sync (h : RowMatchesIncButKarn lwB lwE l nm row
             ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y) :=
   h .rcv_sync (by decide)
 
-theorem RowMatchesIncButKarn.rx_ack_window_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.rx_ack_window_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
         ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
           (·.seg.header.window) :=
   h .rx_ack_window_sync (by decide)
 
-theorem RowMatchesIncButKarn.rx_urgent_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.rx_urgent_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
       let delivered := (receivedStream (entries inc.log)).length
       (rcvUpOffset inc.agreed inc.proto = none →
@@ -297,10 +299,10 @@ theorem RowMatchesIncButKarn.rx_urgent_sync (h : RowMatchesIncButKarn lwB lwE l 
         (v ≤ delivered → row.recv_cold.urgent_signaled = false)) :=
   h .rx_urgent_sync (by decide)
 
-theorem RowMatchesIncButKarn.agreed_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.agreed_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       row.agreed.send_mss.val ≤
-        min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
           (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
       inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
       inc.agreed.sndShift = row.agreed.send_shift.val ∧
@@ -311,13 +313,13 @@ theorem RowMatchesIncButKarn.agreed_sync (h : RowMatchesIncButKarn lwB lwE l nm 
         TcpProtoSpec.crossingOptionsSettled inc.proto = true) :=
   h .agreed_sync (by decide)
 
-theorem RowMatchesIncButKarn.our_syns_ws (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.our_syns_ws (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     TcpProtoSpec.crossingSyns inc.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty :=
   h .our_syns_ws (by decide)
 
-theorem RowMatchesIncButKarn.ts_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ts_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
       (row.state ≠ .SynSent → (tsState inc.agreed inc.proto).isSome = true) ∧
       row.send_cold.ts_bytes.val < 2147483648 ∧
@@ -338,7 +340,7 @@ theorem RowMatchesIncButKarn.ts_sync (h : RowMatchesIncButKarn lwB lwE l nm row 
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824 :=
   h .ts_sync (by decide)
 
-theorem RowMatchesIncButKarn.settings_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.settings_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
 
       nagleOn tcpEndpointConfig (entries inc.log) =
         (match row.nagle with | .On => true | .Off => false) ∧
@@ -361,7 +363,7 @@ theorem RowMatchesIncButKarn.settings_sync (h : RowMatchesIncButKarn lwB lwE l n
         (match row.opened with | .Passive => true | .Active => false) :=
   h .settings_sync (by decide)
 
-theorem RowMatchesIncButKarn.cong_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.cong_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → established inc.agreed inc.proto = true →
       (∃ c, congestionNow (entries inc.log) = some c ∧
         c.cwnd = row.congestion.cwnd.val ∧
@@ -369,7 +371,7 @@ theorem RowMatchesIncButKarn.cong_sync (h : RowMatchesIncButKarn lwB lwE l nm ro
         c.smss = row.congestion.mss.val) ∧
       row.agreed.send_mss.val ≤ row.congestion.mss.val ∧
       row.congestion.mss.val ≤
-        min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
           (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
       (row.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks inc.agreed (entries inc.log) ≥ 3) ∧
       (row.congestion.duplicate_acks.val < 3 →
@@ -401,11 +403,11 @@ theorem RowMatchesIncButKarn.cong_sync (h : RowMatchesIncButKarn lwB lwE l nm ro
       rowCongestionHistory row inc :=
   h .cong_sync (by decide)
 
-theorem RowMatchesIncButKarn.cubic_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.cubic_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     rowCubicSync row inc :=
   h .cubic_sync (by decide)
 
-theorem RowMatchesIncButKarn.ecn_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ecn_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
       (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
@@ -442,7 +444,7 @@ theorem RowMatchesIncButKarn.ecn_sync (h : RowMatchesIncButKarn lwB lwE l nm row
         (TcpLayerTier1.eceDataEnd row.send).val row.send.iss.val row.ecn.reduced_until.val :=
   h .ecn_sync (by decide)
 
-theorem RowMatchesIncButKarn.owed_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.owed_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
         (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
@@ -454,23 +456,37 @@ theorem RowMatchesIncButKarn.owed_sync (h : RowMatchesIncButKarn lwB lwE l nm ro
         (r = .synAck ∧ row.send.next = row.send.iss) :=
   h .owed_sync (by decide)
 
-theorem RowMatchesIncButKarn.receive_mss_ok (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.receive_mss_ok (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
-      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32 :=
+      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu :=
   h .receive_mss_ok (by decide)
 
-theorem RowMatchesIncButKarn.path_room (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.device_mss_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    HasFourTuple row.state →
+    row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val :=
+  h .device_mss_sync (by decide)
+
+theorem RowMatchesIncButKarn.v6_device (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    HasFourTuple row.state → TcpEffect.V6Device row.ends.network deviceMtu :=
+  h .v6_device (by decide)
+
+theorem RowMatchesIncButKarn.smss_le_send_mss (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    HasFourTuple row.state → row.congestion.mss.val ≤ row.agreed.send_mss.val :=
+  h .smss_le_send_mss (by decide)
+
+theorem RowMatchesIncButKarn.path_room (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     ∀ e ∈ inc.proto, ∀ t n,
       (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n :=
   h .path_room (by decide)
 
-theorem RowMatchesIncButKarn.syn_unacked_no_text (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_unacked_no_text (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.una = row.send.iss →
       row.state = .FinWait1 → row.send_buffer.len = 0#usize :=
   h .syn_unacked_no_text (by decide)
 
-theorem RowMatchesIncButKarn.syn_ack_peer_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_ack_peer_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       row.state = .SynReceived →
       row.send.una = row.send.iss →
@@ -478,14 +494,14 @@ theorem RowMatchesIncButKarn.syn_ack_peer_sync (h : RowMatchesIncButKarn lwB lwE
         UInt32.ofNat row.recv.next.val = ps.seg.header.seq + 1 :=
   h .syn_ack_peer_sync (by decide)
 
-theorem RowMatchesIncButKarn.ecn_setup_syn_ack (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ecn_setup_syn_ack (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       row.agreed.ecn = .On →
       row.send.una = row.send.iss →
       (TcpProtoSpec.peerSyns inc.proto).any TcpProtoSpec.Segment.isEcnSetupSyn = true :=
   h .ecn_setup_syn_ack (by decide)
 
-theorem RowMatchesIncButKarn.urgent_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.urgent_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       match urgentEndOffset (entries inc.log) with
       | none => row.send_cold.urgent_active = false
@@ -495,7 +511,7 @@ theorem RowMatchesIncButKarn.urgent_sync (h : RowMatchesIncButKarn lwB lwE l nm 
           (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off) :=
   h .urgent_sync (by decide)
 
-theorem RowMatchesIncButKarn.alive_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.alive_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧
       (row.idle = conn.Idle.On →
@@ -510,7 +526,7 @@ theorem RowMatchesIncButKarn.alive_sync (h : RowMatchesIncButKarn lwB lwE l nm r
         ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) :=
   h .alive_sync (by decide)
 
-theorem RowMatchesIncButKarn.ack_allowance_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ack_allowance_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
       ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
@@ -520,36 +536,36 @@ theorem RowMatchesIncButKarn.ack_allowance_sync (h : RowMatchesIncButKarn lwB lw
         OfferOpens lwB row) :=
   h .ack_allowance_sync (by decide)
 
-theorem RowMatchesIncButKarn.ack_owed_read (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ack_owed_read (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent → row.ack_owed = true →
       (ackAllowance inc.agreed inc.proto).1 = 0 →
       (owedReplies inc.agreed inc.proto).any Reply.isAck = false →
       ReadSinceAck (entries inc.log) :=
   h .ack_owed_read (by decide)
 
-theorem RowMatchesIncButKarn.ack_timer_unacked (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ack_timer_unacked (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val :=
   h .ack_timer_unacked (by decide)
 
-theorem RowMatchesIncButKarn.syn_probe_unanswered (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_probe_unanswered (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.una = row.send.iss →
       row.probe_answered = conn.Answered.No :=
   h .syn_probe_unanswered (by decide)
 
-theorem RowMatchesIncButKarn.tw_una_max (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.tw_una_max (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .TimeWait → row.send.una = row.send.max :=
   fun stayed => (h .tw_una_max (by decide) stayed).1
 
-theorem RowMatchesIncButKarn.tw_probe_clear (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.tw_probe_clear (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .TimeWait → row.keep_alive_owed = .No :=
   fun stayed => (h .tw_una_max (by decide) stayed).2
 
-theorem RowMatchesIncButKarn.tw_retransmit_clear (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.tw_retransmit_clear (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .TimeWait → row.timers.retransmit = seq.FAR :=
   h .tw_retransmit_clear (by decide)
 
-theorem RowMatchesIncButKarn.settings_reads (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.settings_reads (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
 
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -557,7 +573,7 @@ theorem RowMatchesIncButKarn.settings_reads (h : RowMatchesIncButKarn lwB lwE l 
       row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs :=
   h .settings_reads (by decide)
 
-theorem RowMatchesIncButKarn.retrans_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.retrans_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.una.val < row.send.max.val →
       stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
         some row.retrans.una_since.val ∧
@@ -575,18 +591,18 @@ theorem RowMatchesIncButKarn.retrans_sync (h : RowMatchesIncButKarn lwB lwE l nm
           (entries inc.log)[k]? = some (.report t .excessiveRetransmission)) :=
   h .retrans_sync (by decide)
 
-theorem RowMatchesIncButKarn.probe_at_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.probe_at_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     ProbeAtSync row inc.agreed inc.proto :=
   h .probe_at_sync (by decide)
 
-theorem RowMatchesIncButKarn.rto_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.rto_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
       rt.rto ≤ (row.rtt.rto.val : Rat) ∧
       row.rtt.short_syn_timeout = rt.shortSyn :=
   h .rto_sync (by decide)
 
-theorem RowMatchesIncButKarn.retrans_timer_ge_lastSend (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.retrans_timer_ge_lastSend (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       row.timers.retransmit ≠ seq.FAR →
       row.send.una.val < row.send.max.val →
@@ -596,14 +612,14 @@ theorem RowMatchesIncButKarn.retrans_timer_ge_lastSend (h : RowMatchesIncButKarn
         (t0 : Rat) + r0 ≤ (row.timers.retransmit.val : Rat) :=
   h .retrans_timer_ge_lastSend (by decide)
 
-theorem RowMatchesIncButKarn.last_send_rto (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.last_send_rto (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → established inc.agreed inc.proto = true →
       ∀ y t0 r0, outstanding (sndState inc.agreed inc.proto) y = true →
         lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y = some (t0, r0) →
         r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto :=
   h .last_send_rto (by decide)
 
-theorem RowMatchesIncButKarn.sent_before (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.sent_before (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       ∀ y : Nat, textStart row ≤ y →
         y < min (textStart row + row.send_buffer.len.val) (row.send.una.val + 2147483648) →
@@ -611,14 +627,14 @@ theorem RowMatchesIncButKarn.sent_before (h : RowMatchesIncButKarn lwB lwE l nm 
           decide (y < row.send.max.val) :=
   h .sent_before (by decide)
 
-theorem RowMatchesIncButKarn.written_eq (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.written_eq (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       TcpProtoSpec.written (entries inc.log) =
         TcpProtoSpec.sentNew inc.agreed (entries inc.log) +
           (textStart row + row.send_buffer.len.val - max row.send.max.val (textStart row)) :=
   h .written_eq (by decide)
 
-theorem RowMatchesIncButKarn.send_buf_bytes (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.send_buf_bytes (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       let s := sendStream (entries inc.log)
       let finAcked : Nat :=
@@ -631,7 +647,7 @@ theorem RowMatchesIncButKarn.send_buf_bytes (h : RowMatchesIncButKarn lwB lwE l 
         s[off + k]? = some (ringByteAt lwB row.send_buffer k) :=
   h .send_buf_bytes (by decide)
 
-theorem RowMatchesIncButKarn.recv_buf_bytes (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.recv_buf_bytes (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       let delivered := (receivedStream (entries inc.log)).length
       rcvdData inc.agreed inc.proto = delivered + row.recv_buffer.len.val ∧
@@ -645,7 +661,7 @@ theorem RowMatchesIncButKarn.recv_buf_bytes (h : RowMatchesIncButKarn lwB lwE l 
         (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto :=
   h .recv_buf_bytes (by decide)
 
-theorem RowMatchesIncButKarn.recv_early_bytes (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.recv_early_bytes (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent →
       ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
         ∀ p, r.1 ≤ p → p < r.2 →
@@ -655,19 +671,19 @@ theorem RowMatchesIncButKarn.recv_early_bytes (h : RowMatchesIncButKarn lwB lwE 
           (p - (row.recv.irs.val + 1), b) ∈ acceptedBytes inc.agreed inc.proto :=
   h .recv_early_bytes (by decide)
 
-theorem RowMatchesIncButKarn.early_above_next (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.early_above_next (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
         row.recv.next.val < r.1 :=
   h .early_above_next (by decide)
 
-theorem RowMatchesIncButKarn.kept_fin_backed (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.kept_fin_backed (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → (keptPeerFin row).isSome = true →
       ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
         r.2 = row.recv_cold.early_fin.val :=
   h .kept_fin_backed (by decide)
 
-theorem RowMatchesIncButKarn.rx_urgent_floor (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.rx_urgent_floor (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
       row.recv.irs.val + 1 ≤ row.recv.urgent.val ∧
       (row.recv_cold.urgent_signaled = false →
@@ -675,7 +691,7 @@ theorem RowMatchesIncButKarn.rx_urgent_floor (h : RowMatchesIncButKarn lwB lwE l
           v ≤ (receivedStream (entries inc.log)).length) :=
   h .rx_urgent_floor (by decide)
 
-theorem RowMatchesIncButKarn.crossing_offers (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.crossing_offers (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → established inc.agreed inc.proto = false →
       TcpProtoSpec.crossingSyns inc.proto = true → TcpProtoSpec.crossingOptionsSettled inc.proto = false →
       (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true ∧
@@ -684,43 +700,43 @@ theorem RowMatchesIncButKarn.crossing_offers (h : RowMatchesIncButKarn lwB lwE l
         (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :=
   h .crossing_offers (by decide)
 
-theorem RowMatchesIncButKarn.syn_recv_crossing_offer (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_recv_crossing_offer (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
       (TcpProtoSpec.ourSyns inc.proto).any (·.isInitialSyn) = true →
       (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) =
         TcpLayerUser.connSynTimestampOffer row :=
   h .syn_recv_crossing_offer (by decide)
 
-theorem RowMatchesIncButKarn.syn_unacked_fin_sent (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_unacked_fin_sent (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.una = row.send.iss →
       (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued :=
   h .syn_unacked_fin_sent (by decide)
 
-theorem RowMatchesIncButKarn.early_fin_below_edge (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.early_fin_below_edge (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.recv.fin = false →
       row.recv_cold.early_fin = seq.FAR ∨
         (row.state ≠ .SynSent ∧ row.recv_cold.early_fin.val < row.recv.edge.val) :=
   h .early_fin_below_edge (by decide)
 
-theorem RowMatchesIncButKarn.syn_unacked_syn_acks (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_unacked_syn_acks (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.una = row.send.iss →
       row.state ≠ .SynSent → TcpProtoSpec.crossingSyns inc.proto = false →
       ∀ s ∈ TcpProtoSpec.ourSyns inc.proto, s.isSynAck = true ∧
         (s.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off) :=
   h .syn_unacked_syn_acks (by decide)
 
-theorem RowMatchesIncButKarn.syn_ack_ts_stamps (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_ack_ts_stamps (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
         row.state ≠ .SynSent ∧
         (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false) :=
   h .syn_ack_ts_stamps (by decide)
 
-theorem RowMatchesIncButKarn.syn_sent_edge (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_sent_edge (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     row.state = .SynSent → row.recv.next = seq.CYCLE ∧ row.recv.edge = row.recv.next :=
   h .syn_sent_edge (by decide)
 
-theorem RowMatchesIncButKarn.syn_ack_ts_offer (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.syn_ack_ts_offer (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.send.una = row.send.iss →
       row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc.proto = [] →
       ∀ syn, TcpProtoSpec.peerInitialSyn inc.proto = some syn →
@@ -729,24 +745,24 @@ theorem RowMatchesIncButKarn.syn_ack_ts_offer (h : RowMatchesIncButKarn lwB lwE 
             (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty) :=
   h .syn_ack_ts_offer (by decide)
 
-theorem RowMatchesIncButKarn.unacked_rx_le (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.unacked_rx_le (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto :=
   h .unacked_rx_le (by decide)
 
-theorem RowMatchesIncButKarn.stream_closed (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log) :=
+theorem RowMatchesIncButKarn.stream_closed (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log) :=
   h .stream_closed (by decide)
 
-theorem RowMatchesIncButKarn.early_last_newest (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.early_last_newest (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     EarlyLastNewest lwE row inc :=
   h .early_last_newest (by decide)
 
-theorem RowMatchesIncButKarn.orphan_release (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.orphan_release (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.state ≠ .TimeWait →
       row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log) :=
   h .orphan_release (by decide)
 
-theorem RowMatchesIncButKarn.ka_owed_rxs_due (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.ka_owed_rxs_due (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       row.keep_alive_owed = conn.KeepAlive.Owed →
       row.send.max = row.send.una →
@@ -755,28 +771,28 @@ theorem RowMatchesIncButKarn.ka_owed_rxs_due (h : RowMatchesIncButKarn lwB lwE l
         r.t + row.keep_alive_ms.val ≤ row.now.val :=
   h .ka_owed_rxs_due (by decide)
 
-theorem RowMatchesIncButKarn.invalid_ack_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.invalid_ack_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
         | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => row.incarnation.recv_cold.invalid_ack_at.val = t :=
   h .invalid_ack_sync (by decide)
 
-theorem RowMatchesIncButKarn.passive_binding_sync (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.passive_binding_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
 
       (listens inc.log = true → ∃ p, row.listener_port = some p ∧
         awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
       (listens inc.log = false → row.listener_port = none) :=
   h .passive_binding_sync (by decide)
 
-theorem RowMatchesIncButKarn.release_orphaned (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
+theorem RowMatchesIncButKarn.release_orphaned (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     releasedIn inc.log = true → row.orphaned = true :=
   h .release_orphaned (by decide)
 
 /-- With no FIN marker a live row's log records no CLOSE call (`fin_called_iff`). -/
 theorem RowMatchesIncButKarn.no_close_call_of_fin_none
-    (matched : RowMatchesIncButKarn lwB lwE l nm row inc)
+    (matched : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc)
     (live : HasFourTuple row.state) (fin : row.send.fin = .None) :
     (entries inc.log).any Entry.closeCall = false := by
   cases closeCall : (entries inc.log).any Entry.closeCall with
@@ -786,7 +802,7 @@ theorem RowMatchesIncButKarn.no_close_call_of_fin_none
 /-- In a log that records CLOSE using the application entry, the absence of a
 FIN marker excludes every protocol CLOSE request. -/
 theorem RowMatchesIncButKarn.no_close_requested_of_fin_none
-    (matched : RowMatchesIncButKarn lwB lwE l nm row inc)
+    (matched : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc)
     (live : HasFourTuple row.state) (fin : row.send.fin = .None)
     (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by

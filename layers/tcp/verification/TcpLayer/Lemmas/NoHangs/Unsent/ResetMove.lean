@@ -21,6 +21,8 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv sub_ok)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type}
@@ -94,12 +96,12 @@ private theorem clr_owed (m : U8) : ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_OWED)
     simp
   exact congrArg BitVec.toNat hbv
 
-variable {cookieKey : Option TcpCookieKey} {mem}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {mem}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem unsent_reset_silent_lt {s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
-    (rel : TcpTopInvPlus mem laws config key cookieKey s₁ l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ l h)
     (hp : s₁.prepared = Prepared.Reset)
     (hmove : Tcp.unsent_chosen mem s₁ now = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ := by

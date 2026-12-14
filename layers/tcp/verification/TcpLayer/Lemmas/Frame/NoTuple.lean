@@ -36,6 +36,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrame
 
 /-- Field `f` opens with `HasFourTuple row.state →`. -/
@@ -43,7 +45,7 @@ def Fld.tupleGated : Fld → Bool
   | .pair_eq | .agreed_scaling_sync | .agreed_sack_sync | .repair_sack_sync | .live_sync
   | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync | .unsent_syn_no_syns | .rcv_sync
   | .rx_ack_window_sync | .rx_urgent_sync | .agreed_sync | .ts_sync | .cong_sync | .cubic_sync
-  | .ecn_sync | .owed_sync | .receive_mss_ok | .syn_unacked_no_text | .syn_ack_peer_sync
+  | .ecn_sync | .owed_sync | .receive_mss_ok | .device_mss_sync | .v6_device | .smss_le_send_mss | .syn_unacked_no_text | .syn_ack_peer_sync
   | .ecn_setup_syn_ack | .urgent_sync | .alive_sync | .ack_allowance_sync | .ack_owed_read
   | .ack_timer_unacked | .syn_probe_unanswered | .retrans_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
@@ -62,7 +64,7 @@ variable {Bf Rn : Type}
 
 /-- A field that opens with `HasFourTuple row.state →` holds for a row without one. -/
 theorem Fld.tupleGated_holds (f : Fld) (hg : f.tupleGated = true)
-    (hnft : ¬ HasFourTuple row.state) : f.holds lwB lwE l nm row inc := by
+    (hnft : ¬ HasFourTuple row.state) : f.holds deviceMtu lwB lwE l nm row inc := by
   cases f <;> first
     | exact absurd hg Bool.false_ne_true
     | exact fun h => absurd h hnft
@@ -71,8 +73,8 @@ theorem Fld.tupleGated_holds (f : Fld) (hg : f.tupleGated = true)
 `HasFourTuple row.state →` nor say nothing in the row's state. -/
 theorem rowMatchesInc_of_noTuple (hnft : ¬ HasFourTuple row.state)
     (h : ∀ f : Fld, f.tupleGated = false → f.offIn row.state = false →
-      f.holds lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm row inc := by
+      f.holds deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm row inc := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases hg : f.tupleGated with
   | true => exact f.tupleGated_holds hg hnft

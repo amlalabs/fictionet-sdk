@@ -51,11 +51,13 @@ open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx replyRstBase rstOpts replyRst
   replyRstTx_encodes)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmRstItem
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A TOS with the ECN bits cleared carries no ECN codepoint. -/
 theorem tos_mask_mod4 (v : U8) : (v &&& 252#u8).val % 4 = 0 := by
@@ -122,7 +124,7 @@ theorem owedItem_replyRst_ts {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} (o : Owed) (x : Rx) (m : RecvMore) (t : Nat) (present : Bool) (ecr : U32)
     (held : UInt32 → Bool)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hnet : network inc.pair = some net)
     (hends : o.ends = row.ends) (htos : o.tos = row.tos &&& 252#u8)
     (hhop : o.hop_limit = row.hop_limit)
@@ -187,7 +189,7 @@ theorem owedItem_replyRst {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} (o : Owed) (x : Rx) (m : RecvMore) (t : Nat) (present : Bool) (ecr : U32)
     (held : UInt32 → Bool)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hnet : network inc.pair = some net)
     (hends : o.ends = row.ends) (htos : o.tos = row.tos &&& 252#u8)
     (hhop : o.hop_limit = row.hop_limit)
@@ -212,7 +214,7 @@ theorem resetTimestampValue_tsValue {B E : Type} {rb : Usize} {key : Std.Array U
     (hoff : c.send_cold.ts_offset.val = tcpTsOffset key net dp sp % 4294967296)
     (hclock : c.now.val = t) :
     UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val =
-      (tcpLocalConfigOf rb key).tsValue net dp sp t := by
+      (tcpLocalConfigOf rb deviceMtu key).tsValue net dp sp t := by
   have hon' : c.incarnation.agreed.stamps = .On := hon
   have hrv : TcpLayerTopCloseSpec.resetTimestampValue c = TcpLayerTopCloseSpec.txTimestampValue c := by
     unfold TcpLayerTopCloseSpec.resetTimestampValue TcpLayerTopCloseSpec.negotiatedResetTimestampValue
@@ -239,19 +241,19 @@ theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {dp sp : UInt16} {t : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ row)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (four : HasFourTuple row.state) (hnss : row.state ≠ .SynSent)
     (hnet : network inc.pair = some net)
     (hdp : dp = inc.pair.localSocket.port) (hsp : sp = inc.pair.remoteSocket.port)
     (hstate : c.state = row.state) (hstamps : c.agreed.stamps = row.agreed.stamps)
     (hoffset : c.send_cold.ts_offset = row.send_cold.ts_offset) (hclock : c.now.val = t) :
     (UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val =
-        (tcpLocalConfigOf config.receive_bytes key).tsValue net dp sp t ∨
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net dp sp t ∨
       (UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val = 0 ∧
         ∀ p, tsOkNow inc.agreed p = false)) ∧
     (UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val ≠ 0 →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0 (bytesSent inc.proto) mslMs) := by
+      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0 (bytesSent inc.proto) mslMs) := by
   have hlive : c.state ≠ .Closed ∧ c.state ≠ .Listen := by
     rw [hstate]
     exact ⟨fun h0 => by rw [h0] at four; exact four, fun h0 => by rw [h0] at four; exact four⟩

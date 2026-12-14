@@ -78,9 +78,11 @@ open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Section 1: Unsent `SYN-SENT` row & log facts and `controlOnly` bridges -/
 
@@ -105,7 +107,7 @@ theorem unsent_synSent_send_eqs
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent) (unsent : row.send.max.val ≤ row.send.iss.val) :
     row.send.max = row.send.iss ∧ row.send.una = row.send.iss ∧
@@ -122,7 +124,7 @@ theorem unsent_synSent_log_facts {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (state : row.state = .SynSent) (maxIss : row.send.max = row.send.iss) :
     ourSyns inc.proto = [] ∧ peerSyn inc.proto = none ∧
       phase inc.agreed inc.proto = .start ∧ listens inc.log = false ∧
@@ -160,7 +162,7 @@ theorem unsent_ts_offer_eq_setting {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (activeCur : row.send_cold.active_ts_offer = .Current) :
     TcpLayerUser.connSynTimestampOffer row =
       tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
@@ -174,7 +176,7 @@ theorem unsent_ts_offer_eq_setting {Bf Rn : Type}
     exact matched.settings_reads.1
   exact ⟨heq, heq⟩
 
-theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
+theorem zeroMss_mss_head_and_noSendRoom {mmsS : Nat} {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (spec : Segment)
@@ -185,7 +187,7 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
     (∃ m, spec.mssValues.head? = some m ∧
       m + 20 ≤ synHdrSize (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec)) ∧
-    noSendRoom (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec) spec = true := by
+    noSendRoom mmsS (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec) spec = true := by
   exfalso
   have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM row decoded.options.mss
     (core.option.Option.is_some decoded.options.timestamps) 0#u64 zero
@@ -222,7 +224,7 @@ theorem fin_not_sent_of_unsent_synSent {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {cfg : LocalConfig}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hEvOk : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (hState : row.state = .SynSent)
     (hMaxIss : row.send.max = row.send.iss) :
@@ -565,7 +567,7 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynSent)
     (hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
     (hnoSyns : ourSyns inc.proto = [])
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
@@ -579,7 +581,7 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
     (hecnS : row.ecn.enabled = .On → x.seg.isEcnSetupSyn = true → row'.agreed.ecn = .On)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
     (hfin : row'.send.fin = row.send.fin) (hiss : row'.send.iss = row.send.iss) :
-    TcpLayerTopFrame.Fld.ecn_sync.holds lwB lwE l' nm row'
+    TcpLayerTopFrame.Fld.ecn_sync.holds deviceMtu lwB lwE l' nm row'
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : TcpLayerTopHandshakeSynSentAgreedBase.NoProc (proj (entries inc.log)) := hnp
@@ -721,9 +723,9 @@ theorem synSent_unsent_idle_far
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (nb : NotBeforeInv mem laws s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (nb : NotBeforeInv deviceMtu mem laws s cs l)
     (atRow : SlotSome mem s slot row)
     (state : row.state = .SynSent) (empty : row.send.una = row.send.max) :
     row.user_timeout_at = seq.FAR ∧ row.timers.idle = seq.FAR := by

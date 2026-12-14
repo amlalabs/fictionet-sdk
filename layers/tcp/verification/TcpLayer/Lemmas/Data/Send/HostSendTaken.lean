@@ -24,11 +24,13 @@ open TcpLayerTopDataRfc TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 open TcpLayerTopDataUserHelpers
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataSend
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -40,10 +42,10 @@ theorem host_send_live_taken
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     {now1 : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
     (hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2))
@@ -68,16 +70,16 @@ theorem host_send_live_taken
     (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
     (hrec_id : slotRecordId nm.row row = tcpNameId nm)
     {init : List (Inc Msg)} {last : Inc Msg}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last)
     (hgen_pos : row.generation.val > 0)
     (hsplit_c : cs (tcpNameId nm) = init ++ [last])
     (hlast_tr : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
-      x.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      x.time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
@@ -92,15 +94,15 @@ theorem host_send_live_taken
     (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
-      TcpTopRel mem laws config key cookieKey s' (l ++ es)
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
@@ -152,7 +154,7 @@ theorem host_send_live_taken
   have hmeta := dataUser_preserves_meta tcpEndpointConfig last.agreed (last.carried ++ last.own)
     last.start.isReopened hent_du
   have htr_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by
@@ -195,7 +197,7 @@ theorem host_send_live_taken
     user_send_written_cold_sound _ _ (bufLaw laws) row0 row0' (Slice.len data) urgent (.Ok ())
       hwf0.send_ring hsd0 (hrows.cold_mask_sound nm.row row hslot)
   -- Prove `RowMatchesInc` for `(row0', last')`
-  have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row0' last' := by
+  have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row0' last' := by
     have hlog0 : last.log = last.carried ++ last.own := rfl
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by
       unfold Conn.log; simp [last', List.append_assoc]
@@ -227,10 +229,10 @@ theorem host_send_live_taken
         (noPending_snoc_dataUser hent_du hmatch0.no_pending_obl)) ?_
     frame_rest
     case listen_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .listen_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .listen_sync
       exact fun hst => by rw [hr_state] at hst; exact False.elim (by rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hst <;> cases hst)
     case syn_recv_listen_carried =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .syn_recv_listen_carried
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .syn_recv_listen_carried
       exact fun hsr hop => by
         have hsr0 : row.state = .SynReceived := hr_state ▸ hsr
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
@@ -246,26 +248,26 @@ theorem host_send_live_taken
         exact hmatch0.syn_recv_listen_carried hsr0
           (by rw [← show row0'.opened = row.opened from by rw [hrow'_eq]]; exact hop)
     case rx_urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .rx_urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .rx_urgent_sync
       exact fun _ hne hnf => by
         rw [hproto_eq, hent_eq, hr_recv, hr_rcold,
             receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_sync hft (hr_state ▸ hne) (hr_recv ▸ hnf)
     case cong_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .cong_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .cong_sync
       exact hsync_cong
     case ecn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .ecn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .ecn_sync
       exact hsync_ecn
     case syn_unacked_no_text =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .syn_unacked_no_text
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .syn_unacked_no_text
       exact fun _ _ hfw => by
         have hfw0 : row0.incarnation.state = .FinWait1 := by
           change row.state = .FinWait1
           rwa [hr_state] at hfw
         rcases hst_ok with h | h | h | h <;> rw [h] at hfw0 <;> cases hfw0
     case urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .urgent_sync
       exact fun _ => by
         rw [hent_eq, hproto_eq, urgentEndOffset_snoc_send, hr_iss]
         cases urgent with
@@ -322,10 +324,10 @@ theorem host_send_live_taken
           rw [hua, decide_eq_true_eq, hack_eq, hwr_eq, hsb, tcpOcts_length]
           omega
     case karn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .karn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .karn_sync
       exact hsync_karn
     case sent_before =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .sent_before
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .sent_before
       exact fun _ y hy_lo hy_hi => by
         rw [hproto_eq, hr_max]
         rw [hr_ts] at hy_lo hy_hi; rw [hr_una] at hy_hi
@@ -379,7 +381,7 @@ theorem host_send_live_taken
               exact hiss_none last.proto hos_nil
           exact sentBefore_false_of_ge_max hv0 hiss_or hge_max (by omega)
     case written_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .written_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .written_eq
       exact fun _ => by
         have hlen_eq : row0'.send_buffer.len.val = row.send_buffer.len.val + data.val.length := hlen'
         rw [hent_eq, written_snoc_send, sentNew_snoc_dataUser _ _ hent_du,
@@ -387,7 +389,7 @@ theorem host_send_live_taken
             tcpOcts_length, hr_ts, hr_max, hlen_eq, hmatch0.written_eq hft]
         omega
     case send_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .send_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .send_buf_bytes
       exact fun _ => by
         have hlen_eq : row0'.send_buffer.len.val = row.send_buffer.len.val + data.val.length := hlen'
         rw [hent_eq, sendStream_snoc_send, hr_ts, hr_iss, hr_una, hr_fin]
@@ -430,12 +432,12 @@ theorem host_send_live_taken
               hrb0_len, List.getElem?_eq_getElem hdk]
           simp [tcpOcts, List.getElem?_map, List.getElem?_eq_getElem hdk]
     case recv_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .recv_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .recv_buf_bytes
       exact fun _ hne => by
         rw [hent_eq, hproto_eq, hr_recv, hr_rbuf, hr_rcold, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.recv_buf_bytes hft (hr_state ▸ hne)
     case rx_urgent_floor =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .rx_urgent_floor
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .rx_urgent_floor
       exact fun _ hne hnf => by
         rw [hproto_eq, hent_eq, hr_recv, hr_rcold,
             receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
@@ -609,8 +611,8 @@ theorem host_send_live_taken
     change proj (entries last'.log) = proj (entries last.log)
     rw [hlogE]
     exact TcpLayerTopDataUserHelpers.proj_snoc_dataUser _ hent_du
-  have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
-      TcpLayerTopRowsInvPlus.RecordsInv laws s2
+  have hrecs : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs →
+      TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s2
         (fun n => if n = tcpNameId nm then init ++ [last'] else cs n) := by
     intro hrec
     refine TcpLayerTopRowsInvPlus.recordsInv_step hrec h2_cnt' h2_other'
@@ -619,7 +621,7 @@ theorem host_send_live_taken
     have hid' : slotRecordId nm.row row0' = tcpNameId nm := by
       rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation (hr_gen)]; exact hrec_id
     rw [hrec_id, hsplit_c] at old
-    have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0' L := by
+    have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row0' L := by
       intro L hL
       subst hL
       exact old.of_snoc (row' := row0') (inc' := last')

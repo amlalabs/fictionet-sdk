@@ -58,11 +58,13 @@ open TcpLayerTopTimersTickRtoCond (rtoR1Hit rtoR1Report rtoEntries rtoR1Hit_iff 
 open TcpLayerTopTimersTickRtoShape (RtoR1Due rtoProbe)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowRecovery
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -116,7 +118,7 @@ theorem rtoR1Hit_of_count (row : conn.Conn Bf Rn) (now : U64) (clock : R1Clock r
 reported in the stall, reports on). -/
 theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {now : U64} {cong : Option CongestionVars} {cr na rep : Bool}
-    (h : R1Row r inc) (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (h : R1Row r inc) (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (four : HasFourTuple r.state) (notTw : r.state ≠ .TimeWait)
     (four' : HasFourTuple row.state → HasFourTuple r.state)
     (running : r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred)
@@ -203,7 +205,7 @@ theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf
 /-- **The R1 facts across the native retransmission timeout** of a running stall. -/
 theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {c' : congestion.Congestion}
-    (h : R1Row r inc) (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (h : R1Row r inc) (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (four : HasFourTuple r.state) (notTw : r.state ≠ .TimeWait)
     (four' : HasFourTuple row.state → HasFourTuple r.state)
     (running : r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred)
@@ -239,8 +241,8 @@ theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg} {lcfg : LocalConfig}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecovery row inc)
     (hbr : TcpLayerTopTimersTickRtoShape.TickRtoBackoff row clk)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

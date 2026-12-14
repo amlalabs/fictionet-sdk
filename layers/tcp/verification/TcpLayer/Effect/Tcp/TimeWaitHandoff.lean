@@ -93,7 +93,7 @@ whether the donor may hand off. -/
 theorem time_wait_handoff_listener_check {M B E R O : Type}
     (mem : memory.Memory M B E R O) {host : Tcp M B E R O} {donor listener : Usize}
     {net : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {previous next : conn.Conn B E} {blocked : Bool}
+    {seg : arrive.Seg} {mtu : U32} {previous next : conn.Conn B E} {blocked : Bool}
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
     (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
     (donorState : previous.incarnation.state = .TimeWait)
@@ -103,10 +103,10 @@ theorem time_wait_handoff_listener_check {M B E R O : Type}
     (fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true)
-    (sendRoom : Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net 0#u32 =
+    (sendRoom : Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net mtu =
       ok blocked) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
-      seg decoded.options.mss 0#u32 =
+      seg decoded.options.mss mtu =
       (if blocked then ok (next.settings.offer_timestamps, none)
         else ok (next.settings.offer_timestamps, some listener)) := by
   rw [time_wait_handoff_eq]
@@ -117,11 +117,11 @@ the donor's freshness decision, and the accepting send-room check. -/
 theorem time_wait_handoff_selected {M B E R O : Type}
     (mem : memory.Memory M B E R O) {host : Tcp M B E R O} {donor listener : Usize}
     {net : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {previous : conn.Conn B E} {offers : Bool}
+    {seg : arrive.Seg} {mtu : U32} {previous : conn.Conn B E} {offers : Bool}
     (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
     (donorState : previous.incarnation.state = .TimeWait)
     (accepted : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener)) :
+      decoded.fields.destination_port seg decoded.options.mss mtu = ok (offers, some listener)) :
     ∃ next,
       Tcp.find_for_with true mem host net decoded.fields.source_port
         decoded.fields.destination_port = ok (some listener) ∧
@@ -130,7 +130,7 @@ theorem time_wait_handoff_selected {M B E R O : Type}
       arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg offers = ok true ∧
-      Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net 0#u32 = ok false := by
+      Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net mtu = ok false := by
   rw [time_wait_handoff_eq] at accepted
   split at accepted
   · simp only [donorRead, bind_ok, donorState] at accepted

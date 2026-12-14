@@ -61,11 +61,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralRx
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralEnvTrace
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -83,31 +85,31 @@ private theorem open_of {row : conn.Conn Bf Rn}
 /-- The record's last log meets `ValidTraceUntimed`, has our SYN in it and
 the peer's SYN processed. -/
 private theorem slot_trace
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
-    ∃ net, ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed inc.proto ∧
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    ∃ net, ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed inc.proto ∧
       ourSyns inc.proto ≠ [] ∧ (peerSyn inc.proto).isSome = true := by
   have hph : phase inc.agreed inc.proto = .synchronized := by
     rw [hm.phase_eq]; exact (open_of hst).2.2
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 (slotRecordId i row) hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   exact ⟨net0, hvu,
     TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hm.not_ended hph,
     TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph⟩
 
 theorem iss_lt_max_of_slot
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
     row.send.iss.val < row.send.max.val := by
   obtain ⟨hft, -, -⟩ := open_of hst
   obtain ⟨-, -, hsyns, -⟩ := slot_trace hR hst hlast hm
@@ -117,11 +119,11 @@ theorem iss_lt_max_of_slot
   exact hsyns (hm.unsent_syn_no_syns hft (by omega)).1
 
 theorem lr_le_of_slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
     ∀ tc, tsState inc.agreed inc.proto = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs := by
   obtain ⟨_, hvu, -, -⟩ := slot_trace hR hst hlast hm
   intro tc htc
@@ -132,7 +134,7 @@ most RCV.WND wide (`rcv_sync`). -/
 private theorem remaining_le
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
     ∀ sa ∈ sentAcks inc.agreed inc.proto, ∀ w, remainingWindow (rxRcvNxt row) sa = some w →
       w.1 = rxRcvNxt row ∧ w.2 ≤ rxRcvWnd row := by
   obtain ⟨hft, hnss, -⟩ := open_of hst
@@ -142,7 +144,7 @@ private theorem remaining_le
 theorem in_window_of_slot
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
     ∀ s, InWindowOkFlags true true
       { rcvNxt := rxRcvNxt row, rcvWnd := rxRcvWnd row, sentAcks := sentAcks inc.agreed inc.proto }
       s (rxInWin row s) := fun s =>
@@ -151,7 +153,7 @@ theorem in_window_of_slot
 theorem eff_wnd_of_slot
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
     ∀ x : Rx, x.d.rcvNxt = rxRcvNxt row → x.d.rcvWnd = rxRcvWnd row →
       effectiveRcvWnd inc.agreed inc.proto x = rxRcvWnd row := by
   intro x hn hw
@@ -163,13 +165,13 @@ theorem eff_wnd_of_slot
 /-- `ts_now` and `rcv_shift`, given `CrossingOffers` for the case the
 invariant leaves open. -/
 theorem ts_now_rcv_shift_of_slot_of_crossingOffers
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hco : CrossingOffers row inc.agreed inc.proto) :
     tsOkNow inc.agreed inc.proto = rxTsOn row ∧
       rcvShiftNow inc.agreed inc.proto = row.agreed.receive_shift.val := by
@@ -253,11 +255,11 @@ acknowledged: the connection is then established, so a crossed handshake has
 settled its options (`agreed_sync`) and `AgreedOk` fixes the shift
 (`TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled`). -/
 theorem snd_shift_of_slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hsa : row.send.iss.val < row.send.una.val) (hum : row.send.una.val ≤ row.send.max.val) :
     sndShiftNow inc.agreed inc.proto = row.agreed.send_shift.val := by
   obtain ⟨hft, hnss, -⟩ := open_of hst
@@ -282,13 +284,13 @@ theorem snd_shift_of_slot
 /-- The log facts of an open row, from the invariant and the endpoint trace,
 given `CrossingOffers` for the one case the invariant leaves open. -/
 theorem envTrace_of_slot_of_crossingOffers
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hco : CrossingOffers row inc.agreed inc.proto) :
     TcpLayerTopDataGeneralEnv.EnvTrace (bufLaw laws) row inc.agreed inc.proto :=
   have hts := ts_now_rcv_shift_of_slot_of_crossingOffers hRows hR hslot hst hlast hm hco

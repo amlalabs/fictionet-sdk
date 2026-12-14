@@ -24,11 +24,13 @@ open TcpLayerTopInv TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopHandshakeConnRstSlots
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeConnRstRows
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A log that has not ended does not hand its record back to LISTEN. -/
 theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
@@ -42,14 +44,14 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
-    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (H : ConnRstStep deviceMtu mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev])) :
-    RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
-  have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] tq at_ row
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev])) :
+    RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) := by
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l [ev] tq at_ row
       { row with now := row.now, owes := ow } init inc inc2 :=
     { slot := H.slot, at_row := H.at_row, count := H.count, other := H.other,
       generation_eq := rfl, host_generation := H.host_generation, cs_nm := H.cs_nm,

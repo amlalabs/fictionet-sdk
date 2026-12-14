@@ -91,6 +91,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,9 +111,11 @@ open TcpLayerTopDataProcBurst (optEntry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAdvRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -128,14 +131,14 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {rest : List (CallsEv Msg)}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hHoldClock : EcnHoldClock c s.clock)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hrecv : Received net bts (.accept arv.segment))
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -168,7 +171,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (m : RecvMore)
     -- the record's new last log: the arrival and its reaction
@@ -209,7 +212,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     -- the other fields of the processed row's match
     (hfields : ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
-      f ≠ .receive_mss_ok → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
+      f ≠ .receive_mss_ok → f ≠ .device_mss_sync → f ≠ .v6_device → f ≠ .smss_le_send_mss → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
       f ≠ .syn_recv_reopened → f ≠ .syn_recv_reopen_log → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
       f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_unacked_syn_acks → f ≠ .syn_ack_ts_stamps → f ≠ .syn_sent_edge → f ≠ .syn_ack_peer_sync →
       f ≠ .tw_una_max → f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack →
@@ -225,7 +228,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
       f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
@@ -234,8 +237,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     -- at SND.UNA = ISS, the fields the ACK of our SYN reads off the log it establishes
     (hissRow : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
-      IssAdvRow (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x) :
-    ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧
+      IssAdvRow deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x) :
+    ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
@@ -257,7 +260,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have o_kam := hwf.keep_alive_ms_ok
   have o_utm := hwf.user_timeout_ms_ok
   have o_iff := hwf.idle_off_iff
-  have hact : ActiveRowInc mem laws s cs l at_ c inc :=
+  have hact : ActiveRowInc deviceMtu mem laws s cs l at_ c inc :=
     ⟨hslot, (by rcases hest.1 with he | he <;> rw [he] <;> intro hh <;> cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   -- SND.UNA is past the ISS unless this is the ACK of our SYN (`IssAdv`): an ESTABLISHED row
   -- has its SYN acknowledged.
@@ -406,7 +409,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   -- `RowMatchesInc` of the processed row.
   have hact_x : x.d.action = .process := by rw [hx]; rfl
   have harr_x : x.arrival = arv := by rw [hx]; rfl
-  have hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
     · exact (hissRow hia).snd
     have hsa := hsa_of hia
@@ -430,7 +433,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (nm' := slotRecordId at_ c') (x := x) (m := m) (bufLaw laws) (runsLaw laws) env hmatch0 hest
     hgo hlift hadv frame hes (hRows.send_max_le_buf at_ c hslot hft) o_fin
   -- `sent_before` (`advancing_ack_sent_before`, over the reaction's `cwndReduced` events).
-  have hsb : Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hsb : Fld.sent_before.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
     have h := advancing_ack_sent_before (l' := l') (nm' := slotRecordId at_ c') (x := x) (m := m)
@@ -473,7 +476,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       ↓reduceIte, Option.map_some] at hsome
     rw [hes_split, hsome]
     exact ⟨0, c.now.val, _, rfl⟩
-  have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     by_cases hcl : c'.agreed.stamps = .Off ∧ c'.karn.active = false ∧ c.karn.active = true
     · obtain ⟨j, t, delay, sample⟩ := w_karn_sample hcl.1 hcl.2.1 hcl.2.2
       rw [hinc']
@@ -593,7 +596,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   -- full ACK).
   have hes2 : ∀ e ∈ es2, TcpLayerTopDataGeneralGoAckObs.ReactEntry e := fun e he =>
     hes e (by rw [hes_split]; exact List.mem_append_right _ he)
-  have hrto_pair : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+  have hrto_pair : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
@@ -607,9 +610,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       hes2_rtt hobs htv (w_rtt_native tv htv) (hNB.rtt_min_floor at_ c hslot).2 w_rtt_contained
     rw [hinc', hes_split]; exact hrto
   have hss_old := TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hmatch0 hft hiss_max0
-  have hrto_field : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+  have hrto_field : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       inc' := hrto_pair.1
-  have hretrans : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) l'
+  have hretrans : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
     · exact (hissRow hia).retrans_timer
@@ -636,7 +639,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         exact deadline
       · right; right; rw [k_una, k_max, full]
   -- `last_send_rto`: the positions outstanding after the ACK were outstanding before.
-  have hlast_send_rto : Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l'
+  have hlast_send_rto : Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
     · exact (hissRow hia).last_send
@@ -653,13 +656,13 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (Nat.le_of_lt hadv) hrange.2 (Nat.lt_of_le_of_lt env.flight_le (by norm_num))
   -- `retrans_sync`: on a partial ACK the run restarts SND.UNA's stall clock, clears R1,
   -- and with the window zero the probe clock (`AckAdvancingTimers`).
-  have hretrans_sync : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
+  have hretrans_sync : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hpart : ack.val < c.send.max.val
     · obtain ⟨clocks, p_r1, p_os⟩ := a_part hpart
       have p_us : c2.retrans.una_since = c.now := congrArg Prod.fst clocks
       have hold := (hmatch0.snd_sync hft hiss_max0).2.1
-      have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+      have hsnd' : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
           (procInc inc (Entry.received x m :: es)) := by
         have h := hsnd
         rw [hinc'] at h
@@ -699,11 +702,11 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       exact absurd hlt hpart
   -- `urgent_sync`: the urgent flag is cleared exactly when the ACK reaches SND.UP, and the
   -- acknowledged stream offset grows by the octets this ACK covers.
-  have hurgent_sync : Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l'
+  have hurgent_sync : Fld.urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-    have hsnd'' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+    have hsnd'' : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: es)) := by
       have h := hsnd
       rw [hinc'] at h
@@ -769,7 +772,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨owner, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail (by rw [hentries, List.append_assoc])
-  have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
     obtain ⟨hLport, -⟩ := TcpLayerOuter.open_general_keeps_binding hrun
     have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by
@@ -781,7 +784,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, storageFrame.invalid_ack_at, hNagle, hCubic, hR2,
             hReports, hTos, hHop, hOpened, hProbeAt, owner, hLport, Nat.le_refl]
-    have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
+    have hlog : ∀ o ∈ advRowKept, o.Kept deviceMtu (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
       simp only [advRowKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
@@ -794,16 +797,19 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← hinc', hproto]
         exact o_bytes t
       · intro rb' k'
-        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
             (procInc inc (Entry.received x m :: es)).proto =
-          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto
         rw [← hinc', hproto]
         exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact_x
           (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
     have hrest : ∀ f : Fld, f.Touched advRowChanged advRowKept = true →
-        f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+        f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
       frame_rest
       case orphan_release => exact release
+      case smss_le_send_mss =>
+        exact TcpLayerTopFrame.smss_le_send_mss_of_mss hmatch0.smss_le_send_mss (fun _ => hft) t_agr
+          storageFrame.mss
       case snd_sync =>
         exact hsnd
       case probe_at_sync =>
@@ -1039,7 +1045,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             (hmatch0.fin_sent_iff hft).1 at' hf
           obtain ⟨hua, hmx⟩ := TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot
             hcs_nm hmatch0 (Or.inr (Or.inr hfw1)) at' hf
-          have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+          have hsnd' : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
               (procInc inc (Entry.received x m :: es)) := by
             have h := hsnd
             rw [hinc'] at h

@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.DeviceMms
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,9 +46,11 @@ open TcpLayerTopTimersRowEmit (rowNet)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHOptionsEcnFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Row emit: the option and ECN clauses of `SendOk` for the emitted segment
 
@@ -67,9 +70,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## Facts about the emitted segment -/
@@ -172,9 +175,9 @@ end Ctx
 
 section Clauses
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## The clauses -/
@@ -183,7 +186,7 @@ include C
 theorem mss_of_ctx :
     ∀ v ∈ (emitTx s' row inc hd out' seg).seg.mssValues,
       (emitTx s' row inc hd out' seg).seg.header.flags.syn = true ∧
-        v + 20 ≤ (tcpLocalConfigOf config.receive_bytes key).mmsR := by
+        v + 20 ≤ (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR := by
   dsimp only [emitTx]
   intro v hv
   obtain ⟨hmss, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
@@ -194,9 +197,19 @@ theorem mss_of_ctx :
   | true =>
     rw [hs] at hv; simp only [↓reduceIte, List.mem_singleton] at hv; subst hv
     refine ⟨C.hsyn.trans hs, ?_⟩
-    have ok : row.agreed.receive_mss.val + 20 ≤ 1480 := by
-      rw [C.hrm0.receive_mss_ok C.hft]
-      exact TcpEffect.deviceMss_zero_le_1460 _
+    have ok : row.agreed.receive_mss.val + 20 ≤ (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR := by
+      rw [C.hrm0.receive_mss_ok C.hft, TcpLayerDeviceMms.deviceMss_add_twenty]
+      obtain ⟨_, hrel⟩ := C.hrelE
+      have small : deviceMtu.val ≤ 65555 := by
+        rcases hrel.clock_inv.device_mtu_range with zero | inside
+        · rw [zero]; decide
+        · omega
+      show tcpDeviceMms _ deviceMtu.val ≤ tcpDeviceMms .v4 deviceMtu.val
+      cases TcpLayerDeviceMms.nativeVersion row.ends.network
+      · exact Nat.le_refl _
+      · exact TcpLayerDeviceMms.v6_le_v4 _ small
+    have hm : (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR ≤ 65515 :=
+      TcpLayerDeviceMms.v4_le _
     have hlt : row.agreed.receive_mss.val < 65536 := by omega
     have hcast : (UScalar.cast UScalarTy.U16 row.incarnation.agreed.receive_mss).val =
         row.agreed.receive_mss.val := by

@@ -33,6 +33,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 /-- The record's log once the seat has logged the rebuilt <SYN> and <SYN,ACK>. -/
@@ -54,17 +56,17 @@ variable {M Bf Rn Rw Ow : Type}
 last log `inc`, row `row`), the confirmation `y` (native `sg`, at `eff`, for
 `ends`), the rebuilt <SYN> `r` and <SYN,ACK> `s`, the pair `p` and the
 agreement `a`. -/
-structure Opening {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16)
     (net : Network) (tag : Cookie.Tag) (localMss : Nat) (p : Pair Address) (a : Agreed)
     (r : Rx) (rm : RecvMore) (s : Tx) (sm : SendMore) (y : Rx) : Prop where
   -- The record in LISTEN.
-  matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc
+  matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc
   clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l nm row.bound inc
   checked : ∃ staleOffer handedOff,
-    inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig staleOffer handedOff
+    inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig staleOffer handedOff
   start : inc.start = .fresh ∨ inc.start = .listen
   before : ∀ e ∈ entries inc.log, e.time ≤ eff.val
   localBound : ∀ address, boundToAddr row.bound = some address → net.localAddress = address
@@ -103,13 +105,13 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The segments' shape (P4's `Shape`). -/
 theorem Opening.shape
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     TcpLayerCookieTrace.Shape r s y :=
   TcpLayerCookieTrace.shape_of op.confirms op.synSeg op.synAckSeg op.synTaken op.ackTaken
 
 /-- The <SYN,ACK> announced window 0. -/
 theorem Opening.synAckWindow
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     s.seg.header.window = 0 := by
   rw [op.synAckSeg]; rfl
 
@@ -123,7 +125,7 @@ theorem seatInc_entries (inc : Inc Msg) (p : Pair Address) (a : Agreed) (r : Rx)
 
 /-- The seated log's protocol events: the rebuilt <SYN> and <SYN,ACK>. -/
 theorem Opening.proto
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     (seatInc inc p a r rm s sm).proto = [.received r, .sent s] := by
   show proj (entries (seatInc inc p a r rm s sm).log) = _
   rw [seatInc_entries, TcpLayerCookieTrace.proj_append']

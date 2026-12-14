@@ -46,16 +46,18 @@ open TcpLayerTopRecoverable (onTime_of_rel_same_host ackDeferredBelow_append_rig
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
 namespace TcpLayerTopTimersReset
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Deferred
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -64,7 +66,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 segment can arm its retransmission timer without altering the protocol log. -/
 theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hp : s.prepared = Prepared.Row at_)
     (hslot : SlotSome mem s at_ row)
     (hlive : row.state ≠ .Closed)
@@ -72,11 +74,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
     (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopRel mem laws config key cookieKey s'' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s'' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
       es = [.deferred (effNow s now).val (slotRecordId at_ row)] ∧
       s''.clock = effNow s now ∧
       ∃ armed,
@@ -127,9 +129,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   have ack : armed.incarnation.timers.ack = row.incarnation.timers.ack := by
     rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;> rfl
   have markedMatch {inc : Inc Msg} (log : List (CallsEv Msg)) (nm : Nat)
-      (old : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm row inc) :
-      RowMatchesInc (bufLaw laws) (runsLaw laws) log nm marked inc := by
-    have matched : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm armed inc := by
+      (old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) log nm row inc) :
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) log nm marked inc := by
+    have matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) log nm armed inc := by
       rcases armFields with rfl | ⟨empty, stopped, deadline, wake, rfl, clock, _⟩
       · exact old
       · by_cases tw : row.state = .TimeWait
@@ -158,7 +160,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   obtain ⟨prs, hprs, hprs_rest⟩ := hq.pending_reports_match
   have hprs' : pendingReports (l ++ [ev]) = some prs := by
     unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl
-  have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev]) h :=
+  have hKept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev]) h :=
     kept_append_same_host_silent hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
       ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd
   have hslot_iff : ∀ j r', SlotSome mem s'' j r' ↔
@@ -217,7 +219,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       exact (hslot_iff j marked).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]
       exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ [ev]) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (l ++ [ev]) := by
     refine hci.frame [.key, .log, .clock, .clockLe, .owed, .owedLen, .owedStart, .turn, .count, .rows, .deferredMask, .deferredAt] ?_ ?_
     · clock_same
       case cookies => change s1.cookies = s.cookies; unfold s1 stepped; split <;> rfl
@@ -229,7 +231,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       case key_eq => change s1.key = key; unfold s1 stepped; split <;> exact hci.key_eq
       case non_decreasing => exact hnd
       case clock_eq =>
-        change s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])
+        change s1.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev])
         rw [hs1_clk, latest_append, latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
       case host_time_le =>
@@ -383,10 +385,10 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               · exact ⟨j, r0, hs0, hid, hr⟩
               · exact ⟨j, r0, hs0, by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid,
                   by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, rowPendingReports] using hr⟩⟩ }
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by rw [hsame]; exact hR
-  have hact_back : ∀ j r' inc, ActiveRowInc mem laws s'' cs (l ++ [ev]) j r' inc →
-      ∃ r0, ActiveRowInc mem laws s cs l j r0 inc ∧
+  have hact_back : ∀ j r' inc, ActiveRowInc deviceMtu mem laws s'' cs (l ++ [ev]) j r' inc →
+      ∃ r0, ActiveRowInc deviceMtu mem laws s cs l j r0 inc ∧
         (r0 = r' ∨ (j = at_ ∧ r0 = row ∧ r' = marked)) := by
     intro j r' inc ⟨hs', hst, hlast, hm⟩
     obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
@@ -397,7 +399,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hlast
       have listening := (hRows.slot_wf j r0 hs0).listener
       have tuple := (hRows.slot_wf j r0 hs0).connected
-      have oldMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc := by
+      have oldMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc := by
         by_cases isListen : r0.state = .Listen
         · obtain ⟨_, oldInc, oldLast, read, _⟩ := listening isListen
           rw [last] at oldLast
@@ -411,7 +413,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           obtain rfl := Option.some.inj oldLast
           exact read
       exact ⟨r0, ⟨hs0, live, last, oldMatch⟩, Or.inr ⟨rfl, rfl, rfl⟩⟩
-  have hRows' : RowsInv mem laws config key cookieKey s'' cs (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu s'' cs (l ++ [ev]) :=
     (hRows.keep_of_host_append (suffix := []) (gen := TcpLayerStepClock.stepped_generation s now) (fun j hg => by
         rw [hsame] at hg
         exact hg)
@@ -537,7 +539,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       · exact ⟨r0, ha0, rfl, rfl⟩
       · exact ⟨r0, ha0, by rw [frame]; rfl, by rw [frame]; rfl⟩)
     (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
-  have hnb' : NotBeforeInv mem laws s'' cs (l ++ [ev]) :=
+  have hnb' : NotBeforeInv deviceMtu mem laws s'' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨rfl, rfl, rfl⟩
@@ -615,7 +617,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           · simpa only [frame, shape, deferRow] using settled }
   have hready_defer : ∀ r0 : conn.Conn Bf Rn, RowReadyOrDeferred (deferRow r0) := fun r0 =>
     Or.inr (deferRow_cold_bit r0.cold_mask)
-  have hdue' : DueInv mem laws s'' cs (l ++ [ev]) :=
+  have hdue' : DueInv deviceMtu mem laws s'' cs (l ++ [ev]) :=
     { owed_conn_replies := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -741,14 +743,14 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         · exact hdue.pending_report_pullable j r0 inc ha0 hnp
         · simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hdue.pending_report_pullable j r0 inc ha0
             (by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hnp) }
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] := by
+  have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
     intro e he t' ht'
     simp only [List.mem_singleton] at he; subst he
     rw [← effNow_eq_clock now hci]; exact (Option.some.inj ht').symm
-  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have hOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
@@ -761,7 +763,7 @@ end Deferred
 
 section EmitUnsentReset
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

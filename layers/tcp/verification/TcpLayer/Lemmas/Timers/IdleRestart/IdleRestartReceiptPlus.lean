@@ -57,17 +57,19 @@ open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersIdleRestart
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopFrame
 
 section ReceiptAndPlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -82,10 +84,10 @@ theorem idleRestartReceipt_plus
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {plan : output.Plan} (now : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s i row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (hclk : s.clock = TcpLayerStepClock.effNow s now)
@@ -98,13 +100,13 @@ theorem idleRestartReceipt_plus
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
         ok (true, restarted)) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
-      TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
-      NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
-      DueInv mem laws s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
+      DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val := by
@@ -144,7 +146,7 @@ theorem idleRestartReceipt_plus
     simp [proj, List.filterMap_append, Entry.event?]
   have hagr' : inc'.agreed = inc.agreed := rfl
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 s.rows i row back hmut restarted
-  have hrecInv' : TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
+  have hrecInv' : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s' cs' := by
     intro j r' hs'
     by_cases hj : j = i
     · rw [hj] at hs'
@@ -164,7 +166,7 @@ theorem idleRestartReceipt_plus
           exact Option.some.inj hlast
         simpa only [hget_last] using hdl.symm
       have hOldLast := hPlus.2 i row hslot
-      change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (cs nm) at hOldLast
+      change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row (cs nm) at hOldLast
       rw [hcs_eq] at hOldLast
       refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast
         (retry := fun r => r.of_silent_one (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq])

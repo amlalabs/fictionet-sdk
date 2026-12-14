@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.Unsent.RowMove
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 
 /-! # `unsent` lowers `nhSilent` from the prepared state
 
@@ -23,9 +24,11 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -34,11 +37,13 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {f : fictionet_interface_datagrams.SendRefusal}
     (early : now.val < U64.max / 2)
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
-    (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
-    nhSilent mem now s' < nhSilent mem now s₁ := by
+    nhSilent mem now s' < nhSilent mem now s₁ ∨
+      ∃ limit at_, f = .TooLarge limit ∧ s₁.prepared = .Row at_ ∧
+        SizeLowered mem s₁ now limit at_ s' := by
   have _ := early
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
@@ -46,8 +51,12 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
   obtain ⟨_, _, chosen, _⟩ := TcpLayerTopTimersProgress.choose_len_facts mem laws.rows s s₁ now
     (some len) count hcnt rel.clock_inv.clock_lt_far hcl
   rcases chosen len rfl with hreset | ⟨ridx, _, hp, _⟩
-  · exact unsent_reset_silent_lt now nextRel hreset hmove
-  · exact unsent_row_silent_lt now rel hprep nextRel hp hmove
+  · exact Or.inl (unsent_reset_silent_lt now nextRel hreset
+      ((TcpEffect.Tcp.layer_unsent_not_row mem s₁ now f
+        (fun r hr => by rw [hreset] at hr; cases hr)).symm.trans hmove))
+  · rcases unsent_row_silent_lt now rel hprep nextRel hp hmove with lt | ⟨limit, large, lowered⟩
+    · exact Or.inl lt
+    · exact Or.inr ⟨limit, ridx, large, hp, lowered⟩
 
 #print axioms unsent_move_silent_lt
 

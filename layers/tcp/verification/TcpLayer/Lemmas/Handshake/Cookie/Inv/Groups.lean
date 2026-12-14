@@ -37,9 +37,11 @@ open TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -68,14 +70,14 @@ theorem seated_groups
     {inc : Inc Msg} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {sx : Tx}
     {sm : SendMore} {y : Rx} {ym : RecvMore} {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
     {urg : Option Nat}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hnm : slotRecordId at_ row = nm)
     -- the events, at the call's clock
-    (hxt : y.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : y.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e)
     (hno_rep : urg = none → ∀ e ∈ rest, ∀ r, e ≠ .queueReport nm y.t r)
@@ -110,14 +112,14 @@ theorem seated_groups
     (hrep_row : urg = none → c'.reports.pending = row.reports.pending ∧
       rowPendingReports c' = rowPendingReports row)
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports c'.reports n)
-    (hok : ProcRowOk mem laws config key cookieKey s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
-    ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
+    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       HostQueueInv mem laws s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
-      NotBeforeInv mem laws s'
+      NotBeforeInv deviceMtu mem laws s'
         (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
         (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
-      DueInv mem laws s'
+      DueInv deviceMtu mem laws s'
         (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
         (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       NoWireClose (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧

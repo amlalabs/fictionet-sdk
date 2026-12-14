@@ -38,7 +38,7 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {syns : Syns} {ce : Bool} {eff : U64} {r : Arrived}
     (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ net decoded sg syns eff 0#u32 = ok s3)
-    (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce eff r s') :
+    (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce eff 0#u32 r s') :
     s3 = s ∨ r = .Row at_ := by
   have run := TcpEffect.open_cookie_listener_to_run mem confirm
   cases run with
@@ -96,7 +96,8 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     | refusedSyn handoff' _ _ _ wouldReset =>
       rw [handoff] at handoff'
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj handoff')
-      rw [show TcpLayerTakeGeneral.handoffSlot none at_ = at_ from rfl, noOpening] at wouldReset
+      rw [show TcpLayerTakeGeneral.handoffSlot none at_ = at_ from rfl,
+        TcpEffect.syn_would_owe_reset_at_zero, noOpening] at wouldReset
       cases Library.ok_inj wouldReset
     | taken handoff' _ _ _ _ =>
       rw [handoff] at handoff'

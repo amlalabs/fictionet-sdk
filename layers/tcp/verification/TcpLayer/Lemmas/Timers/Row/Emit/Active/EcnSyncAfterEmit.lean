@@ -45,15 +45,17 @@ open TcpLayerTopTimersBurstSent
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section AliveKarnRetransEcnActiveFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A committed repeated SYN,ACK covers the native data end and records no new
 stream bytes. Other wire sends preserve the old ECN reduction boundary. -/
@@ -62,10 +64,10 @@ theorem ecn_boundary_after_send {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx} {end1 : U64}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (flags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s'.built.plan)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (first : TcpLayerTopRowReads.FirstSynAckOwed row inc) (finPast : TcpLayerTopRowReads.FinPastIss row)
     (core : SentCorePreserved row row') (cursor : SentCursor row s'.built.plan row' end1)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
@@ -145,7 +147,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {pl : output.Plan} {tx : Tx} {more : SendMore} {end1 : U64}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hect_ecn : tx.ect = true → row.agreed.ecn = .On)

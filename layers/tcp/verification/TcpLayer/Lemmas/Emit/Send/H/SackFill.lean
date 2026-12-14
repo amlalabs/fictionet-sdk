@@ -50,9 +50,11 @@ open TcpLayerTopTimersRowEmit (rowNet)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHSackFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -65,7 +67,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The held clause of `SendRules`: every octet the emitted segment's witness holds is queued
 above RCV.NXT and is not the peer's FIN. -/
 theorem held_of_ctx
-    (_C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (_C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ (y : UInt32), (emitTx s' row inc hd out' seg).loc.held y = true →
       ∃ q, receiveState inc.agreed inc.proto = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y :=
   TcpLayerTopTimersRowEmitInputs.emitSendLocal_held_ok inc.agreed inc.proto row
@@ -82,7 +84,7 @@ theorem synced_of_row {Bf Rn : Type} (a : Agreed) (tr : List Event) (row : conn.
 
 /-- The SACK-block clause of `SendRules` (RFC 2018 sections 4 and 8). -/
 theorem sackBlocks_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ bs ∈ (emitTx s' row inc hd out' seg).seg.sackValues,
       synced inc.agreed inc.proto = true ∧
         (emitTx s' row inc hd out' seg).seg.header.flags.ack = true ∧
@@ -110,8 +112,8 @@ theorem sackBlocks_of_ctx
     simp at hlen
   have hackv : seg.header.ack = UInt32.ofNat row.recv.next.val := C.hack hack
   have hwf := C.hRows.slot_wf at_ row C.hslot
-  have R : TcpLayerTopEmitSendSackBoard.SackRows (bufLaw laws) (runsLaw laws) l
-      (slotRecordId at_ row) row inc (tcpLocalConfigOf config.receive_bytes) key
+  have R : TcpLayerTopEmitSendSackBoard.SackRows deviceMtu (bufLaw laws) (runsLaw laws) l
+      (slotRecordId at_ row) row inc (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) _ :=
     { hrm := C.hrm0, hft := hft, hnss := hnss, hruns := hwf.early_runs,
       hhi := Nat.min_le_left _ _, hwin := (hwf.connected hft).window_limit,

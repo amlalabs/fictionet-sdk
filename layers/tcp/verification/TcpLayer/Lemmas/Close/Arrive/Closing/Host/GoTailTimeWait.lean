@@ -48,6 +48,8 @@ open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveClosingHost
@@ -357,7 +359,7 @@ theorem closing_recv_fin {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .Closing) :
     row.recv.fin = true := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial

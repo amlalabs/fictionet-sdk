@@ -17,6 +17,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type}
@@ -41,10 +43,10 @@ theorem size_not_before_checks_tw
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathNotBefore : NotBeforeInv mem laws sClock cs clockLog)
-    (oldActive : ActiveRowInc mem laws sClock cs clockLog at_ row incPath)
+    (pathNotBefore : NotBeforeInv deviceMtu mem laws sClock cs clockLog)
+    (oldActive : ActiveRowInc deviceMtu mem laws sClock cs clockLog at_ row incPath)
     (timeWaitRow : row.state = .TimeWait)
     {reducedAt limit : Nat}
     (proto : next.proto = incPath.proto ++ [.pathMtuReduced reducedAt limit])
@@ -55,7 +57,7 @@ theorem size_not_before_checks_tw
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
       flight := stored })
     (L' : List (CallsEv Msg) := clockLog ++ batch) :
-    TcpLayerTopFrameHostDue.ChangedNotBefore mem laws final csNext
+    TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws final csNext
       L' at_ row1 next := by
   have selectedPath := step.slot
   refine

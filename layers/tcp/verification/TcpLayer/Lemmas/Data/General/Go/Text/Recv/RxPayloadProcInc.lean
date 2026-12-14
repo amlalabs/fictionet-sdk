@@ -31,6 +31,8 @@ open TcpLayerTopInv TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxRecv TcpLay
 open TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoTextRecv
@@ -66,7 +68,7 @@ theorem recvOk_go {B E : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (_hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
@@ -76,23 +78,23 @@ theorem recvOk_go {B E : Type}
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hreq : ecnRequired p = true → c.agreed.ecn = .On)
     (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRx c t bts arv .process (ce && ecnOn c) q samp))
     (hrq : ReceiveQueueOk a p (openRx c t bts arv .process (ce && ecnOn c) q samp))
     (hsamp : ∀ sample, samp = some sample →
       tsOkNow a p = true ∧
       acksNew a p (openRx c t bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf rb deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort t - v.2) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process (ce && ecnOn c) q samp) := by
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process (ce && ecnOn c) q samp) := by
   set x := openRx c t bts arv .process (ce && ecnOn c) q samp
   have hseg : x.seg = arv.segment := rfl
   have hhs : isHandshakeSyn p x = false := by
     unfold isHandshakeSyn Segment.isInitialSyn Segment.isSynAck
     rw [hseg]
     simp [hsyn]
-  have hrttm : RttmOk net (tcpLocalConfigOf rb key) a p x := by
+  have hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
     apply TcpLayerTopDataProcRecvOk.rttmOk_open net _ a p x (by rw [hseg]; exact hsyn)
     intro sample hs
     obtain ⟨hts, han, v, hv, htv, hsv⟩ := hsamp sample hs

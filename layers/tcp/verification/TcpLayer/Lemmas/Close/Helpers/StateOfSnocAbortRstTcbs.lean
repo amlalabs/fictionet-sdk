@@ -38,11 +38,13 @@ open TcpLayerTopCloseUserRfc
 open TcpLayerTopHandshakeReclaim
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 3 (close): shared helpers for `call_close` and `call_abort`
 
@@ -144,7 +146,7 @@ theorem finishedAckOkCalls_of_ended {Secret : Type}
 directly from `RfcFormTcpUniq.ackDeadlinesOkCalls_of_recoverable` + `finishedAckOkCalls_of_ended`. -/
 theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l' : List (CallsEv Msg)} {cs' : Nat → List (Inc Msg)} {nm : Nat} {c : Inc Msg}
-    (hR' : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     (hreop' : Uniq.AllReopenClean (cs' nm))
     (hls' : Uniq.AllListenStartClean (cs' nm))
     (hws' : TcpProtoSpec.crossingSyns c.proto = false →
@@ -153,8 +155,8 @@ theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8
       (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
     (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta →
-      ta ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l')
-    (hrec' : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable l' ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l'))
+      ta ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l')
+    (hrec' : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l' ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l'))
     (hnm : nm ∈ names (toHostLog l')) (hc : c ∈ cs' nm) (hend : ended c.proto = true) :
     AckDeadlinesOkCalls l' nm c.agreed c.proto ∧ FinishedAckOkCalls l' nm c.agreed c.proto := by
   have hack : AckDeadlinesOkCalls l' nm c.agreed c.proto :=
@@ -345,7 +347,7 @@ theorem sndState_init_of_ourSyns_nil (a : Agreed) (p : List Event)
 
 section other_slots
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

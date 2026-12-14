@@ -46,11 +46,13 @@ open TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseHelpers
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCommon
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The decoded transport destination passed the native group filter. -/
 def DestinationUnicast (b : Bl) : Prop :=
@@ -335,7 +337,7 @@ theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
 
 section liveTw
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {B E : Type}
 variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
 variable (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -615,7 +617,7 @@ end TcpLayerTopCloseArriveCommon
 
 namespace TcpLayerTopCloseArrivalRoute
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopHandshakeArriveBase (arrive_transport_setup arrive_transport_group)
@@ -625,15 +627,15 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The native transport selection and the history of its active slot. -/
 structure SelectedCloseArrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
     (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop where
   target : TargetsRow mem s b i row hasFin
   active : ∃ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-    RowsInv mem laws config key cookieKey s cs l ∧
-    NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
-    ActiveRowInc mem laws s cs l i row inc
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
+    NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l ∧
+    ActiveRowInc deviceMtu mem laws s cs l i row inc
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -642,8 +644,8 @@ theorem selectedCloseArrival
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b i row hasFin)
-    (four : HasFourTuple row.state) : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin := by
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b i row hasFin)
+    (four : HasFourTuple row.state) : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin := by
   have selected : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
     exact slot
@@ -664,7 +666,7 @@ theorem arrive_close_transport_cases
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {P : Prop}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (phase : IsPhase3Arrival mem s b)
     (unicast : DestinationUnicast b → P)
     (onGroup : ∀ (eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -672,7 +674,7 @@ theorem arrive_close_transport_cases
       b = .Upward (.Transport proto dg) →
       eff.val = max s.clock.val (callTime now) →
       (∀ e ∈ toHostLog l, ∀ t, e.time = some t →
-        t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
+        t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
         ok (.Done, { s with clock := eff }) →
       input.facts.broadcastDestination = true →
@@ -701,7 +703,7 @@ theorem arrive_close_transport_cases
   | true =>
       obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-          time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+          time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         intro event member time recorded
         have before := rel.clock_inv.host_time_le event member time recorded
         rw [rel.clock_inv.clock_eq] at before
@@ -727,9 +729,9 @@ theorem arrive_close_transport
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (phase : IsPhase3Arrival mem s b)
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey deviceMtu s l h now b) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   arrive_close_transport_cases now b rel phase unicast
     fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
       inputLocal pairNet below received => by

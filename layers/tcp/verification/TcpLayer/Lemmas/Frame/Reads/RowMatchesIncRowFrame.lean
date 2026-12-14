@@ -30,6 +30,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -162,8 +164,8 @@ private theorem tsSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hs : RowAgree (Fld.rowReads .ts_sync) row row')
-    (h : Fld.holds lwB lwE l nm row inc .ts_sync) :
-    Fld.holds lwB lwE l nm row' inc .ts_sync := by
+    (h : Fld.holds deviceMtu lwB lwE l nm row inc .ts_sync) :
+    Fld.holds deviceMtu lwB lwE l nm row' inc .ts_sync := by
   have est : row'.state = row.state := hs .state (by decide)
   have eag : row'.agreed = row.agreed := hs .agreed (by decide)
   have ets : row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
@@ -194,8 +196,8 @@ private theorem ecnSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hs : RowAgree (Fld.rowReads .ecn_sync) row row')
-    (h : Fld.holds lwB lwE l nm row inc .ecn_sync) :
-    Fld.holds lwB lwE l nm row' inc .ecn_sync := by
+    (h : Fld.holds deviceMtu lwB lwE l nm row inc .ecn_sync) :
+    Fld.holds deviceMtu lwB lwE l nm row' inc .ecn_sync := by
   have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide)
   have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
   have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
@@ -210,8 +212,8 @@ private theorem ackAllowance_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hs : RowAgree (Fld.rowReads .ack_allowance_sync) row row')
-    (h : Fld.holds lwB lwE l nm row inc .ack_allowance_sync) :
-    Fld.holds lwB lwE l nm row' inc .ack_allowance_sync := by
+    (h : Fld.holds deviceMtu lwB lwE l nm row inc .ack_allowance_sync) :
+    Fld.holds deviceMtu lwB lwE l nm row' inc .ack_allowance_sync := by
   have e1 : row'.state = row.state := hs .state (by decide)
   have e2 : row'.recv.unacknowledged = row.recv.unacknowledged := hs .recvUnack (by decide)
   have e3 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
@@ -227,8 +229,8 @@ private theorem ackOwedRead_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hs : RowAgree (Fld.rowReads .ack_owed_read) row row')
-    (h : Fld.holds lwB lwE l nm row inc .ack_owed_read) :
-    Fld.holds lwB lwE l nm row' inc .ack_owed_read := by
+    (h : Fld.holds deviceMtu lwB lwE l nm row inc .ack_owed_read) :
+    Fld.holds deviceMtu lwB lwE l nm row' inc .ack_owed_read := by
   have e1 : row'.state = row.state := hs .state (by decide)
   have e2 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
   dsimp only [Fld.holds] at h ⊢
@@ -239,8 +241,8 @@ private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hx : f.rowFrameExplicit = false)
-    (hs : RowAgree f.rowReads row row') (h : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l nm row' inc := by
+    (hs : RowAgree f.rowReads row row') (h : f.holds deviceMtu lwB lwE l nm row inc) :
+    f.holds deviceMtu lwB lwE l nm row' inc := by
   cases f <;> try exact absurd hx (by decide)
   all_goals
     first
@@ -254,10 +256,10 @@ private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
 theorem kaOwedRxsDue_of_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {row next : conn.Conn Bf Rn} {inc : Inc Msg}
-    (old : Fld.ka_owed_rxs_due.holds lwB lwE l nm row inc)
+    (old : Fld.ka_owed_rxs_due.holds deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple next.state → HasFourTuple row.state)
     (parts : ∀ p ∈ Fld.ka_owed_rxs_due.rowReads, p ≠ .state → p.Same row next) :
-    Fld.ka_owed_rxs_due.holds lwB lwE l nm next inc := by
+    Fld.ka_owed_rxs_due.holds deviceMtu lwB lwE l nm next inc := by
   have owed : next.keep_alive_owed = row.keep_alive_owed := parts .keepAliveOwed (by decide) (by decide)
   have maxEq : next.send.max = row.send.max := parts .sendMax (by decide) (by decide)
   have una : next.send.una = row.send.una := parts .sendUna (by decide) (by decide)
@@ -289,8 +291,8 @@ theorem orphanRelease_of_row_frame {B E : Type}
 `row'` keeps every part the field reads. -/
 theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hs : RowAgree f.rowReads row row') (h : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l nm row' inc := by
+    (hs : RowAgree f.rowReads row row') (h : f.holds deviceMtu lwB lwE l nm row inc) :
+    f.holds deviceMtu lwB lwE l nm row' inc := by
   cases hx : f.rowFrameExplicit
   · exact Fld.row_frame_generic f hx hs h
   cases f
@@ -397,8 +399,8 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hs : ∀ f : Fld, RowAgree f.rowReads row row') (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm row' inc :=
+    (hs : ∀ f : Fld, RowAgree f.rowReads row row') (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm row' inc :=
   rowMatchesInc_ofFields fun f => f.row_frame (hs f) (rowMatchesInc_field h f)
 
 end

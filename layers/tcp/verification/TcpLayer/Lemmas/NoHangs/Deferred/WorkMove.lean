@@ -33,9 +33,11 @@ open TcpLayerStepClock (effNow effNow_val stepped stepped_eq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -73,7 +75,7 @@ theorem owedLive_of_owed_bit {t : Tcp M Bf Rn Rw Ow} (h : (t.deferred_mask.val &
 theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :

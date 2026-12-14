@@ -93,6 +93,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAck
@@ -111,7 +113,7 @@ theorem same_ack_retransmit_tail {B E : Type}
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event}
     {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
     (send : c'.send = c2.send) (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
@@ -168,8 +170,8 @@ theorem same_ack_retransmit {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -213,7 +215,7 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hu : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
@@ -229,7 +231,7 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (hno : synRtoReinit tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) = false) :
-    TcpLayerTopFrame.Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc' := by
+    TcpLayerTopFrame.Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c' inc' := by
   dsimp only [TcpLayerTopFrame.Fld.holds]
   intro _ running outstanding t0 r0 last
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
@@ -422,8 +424,8 @@ theorem go_slice_unack {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -550,12 +552,12 @@ theorem same_ack_ack_allowance_sync {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hnss : c.state ≠ .SynSent)
     (hproto : inc'.proto = inc.proto ++ [.received x]) (hagreed : inc'.agreed = inc.agreed)
     (hact : x.d.action = .process)
     (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1) :
-    TcpLayerTopFrame.Fld.ack_allowance_sync.holds lwB lwE l' nm' c' inc' := by
+    TcpLayerTopFrame.Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
   dsimp only [TcpLayerTopFrame.Fld.holds]
   intro _ _
   obtain ⟨old1, old2, -⟩ := hm.ack_allowance_sync hft hnss

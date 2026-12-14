@@ -37,6 +37,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamProbeRto
 
 /-- Past the SYN, outside TIME-WAIT, the log's adopted window is zero exactly when the row's
@@ -46,7 +48,7 @@ theorem _root_.TcpLayerTopRowEmitRecords.adoptedZero_iff_window {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait) (hiu : row.send.iss.val < row.send.una.val)
     (hum : row.send.una.val ≤ row.send.max.val) :
     adoptedZero inc.agreed inc.proto = true ↔ row.send.window = 0#u64 := by
@@ -85,7 +87,7 @@ TIME-WAIT with something outstanding whose RTO step takes the probe exemption (`
 in the specification, one octet outstanding, first sent as a probe into a zero effective
 window that is still zero: `onlyZeroWindowProbeOutstanding`. -/
 theorem onlyZeroWindowProbe_of_rtoProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait) (hiss_le : row.send.iss.val ≤ row.send.una.val)
     (hflight : row.send.una.val < row.send.max.val)
     (hprobe : TcpLayerTopTimersTickRtoShape.rtoProbe row = true) :

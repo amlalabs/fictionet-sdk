@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.General
 import TcpLayer.Lemmas.NoHangs.Fixed.Predicted
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Effect.Tcp.File
@@ -74,6 +75,48 @@ theorem take_with_ce_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
   · exact take_general_fixed laws h hq
   · exact take_fixed laws h hq
 
+/-- `take_cookie_ack` keeps the arena counts: it takes the segment through
+`take_with_ce`, the general path at the MTU, or `take` with the MTU stashed in
+`cookie_ack_mtu`, which no count reads. -/
+theorem take_cookie_ack_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now : U64} {mtu : U32} {a : Arrived}
+    (h : Tcp.take_cookie_ack mem s n bytes syns ce now mtu = ok (a, s'))
+    (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.take_cookie_ack_eq] at h
+  split at h
+  · exact take_with_ce_fixed laws h hq
+  · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    split at h
+    · exact take_with_ce_fixed laws h hq
+    · split at h
+      · exact take_general_with_mtu_fixed laws h hq
+      · obtain ⟨⟨_, s1⟩, taken, h⟩ := Library.bind_ok_inv h
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+        exact (take_fixed laws taken (hq.of_frame rfl rfl rfl)).of_frame rfl rfl rfl
+
+/-- `take_with_mtu` keeps the arena counts, whatever route it takes. -/
+theorem take_with_mtu_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now : U64} {mtu : U32} {a : Arrived}
+    (h : Tcp.take_with_mtu mem s n bytes syns ce now mtu = ok (a, s'))
+    (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.take_with_mtu_eq] at h
+  split at h
+  · exact take_with_ce_fixed laws h hq
+  · try dsimp only at h
+    split at h
+    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      split at h
+      · split at h
+        · exact take_with_ce_fixed laws h hq
+        · exact take_cookie_ack_fixed laws h hq
+      · exact take_general_with_mtu_fixed laws h hq
+    · exact take_general_with_mtu_fixed laws h hq
+
 /-- **The trait's `arrive` keeps the arena counts.** -/
 theorem arrive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -83,18 +126,15 @@ theorem arrive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
         fictionet_interface_streams.tcp.TcpError)
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8)))}
-    (zero : s.device_mtu = 0#u32)
     (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now b = ok (a, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq] at h
-  simp only [zero] at h
-  simp only [TcpEffect.Tcp.take_with_mtu_zero] at h
   fixed_walk_with with_reducible
     (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
      first
      | have hq := step_clock_fixed hb hq
      | have hq := report_fixed laws hb hq
-     | have hq := take_with_ce_fixed laws hb hq)
+     | have hq := take_with_mtu_fixed laws hb hq)
 
 end TcpLayerNoHangs

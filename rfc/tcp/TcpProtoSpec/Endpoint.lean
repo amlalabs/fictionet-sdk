@@ -7778,17 +7778,21 @@ def ReceiveDataOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 /-- The segment `x`, received after `p`, is a cause for an abort in response
 to it by the named rule of `noSendRoom` (RFC 9293 §3.7.1): in SYN-SENT, a
 <SYN,ACK> without RST whose ACK satisfies `SND.UNA < SEG.ACK =< SND.NXT`
-(RFC 9293 §3.10.7.3, `ActionOk`), whose MSS option leaves no room for data
-(Timestamps counted when this side's SYN and `x` both carry them), and that
+(RFC 9293 §3.10.7.3, `ActionOk`), that leaves no room for data at MMS_S now
+(the path limit of the connection's IP version, as in `ActionOk`;
+Timestamps counted when this side's SYN and `x` both carry them), and that
 was answered with a reset. -/
-def synSentNoRoomAbort (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+def synSentNoRoomAbort (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event)
+    (x : Rx) : Prop :=
   let f := x.seg.header.flags
   let st := sndState a p
   phase a p = .synSent ∧ f.syn = true ∧ f.ack = true ∧ f.rst = false ∧
     le32 x.seg.header.ack (st.iss.getD 0) = false ∧ lt32 st.nxt x.seg.header.ack = false ∧
-    noSendRoom (tsUsedWith (ourTsOffered p) x.seg) x.seg = true ∧ x.d.action = .replyRst
+    noSendRoom (pathLimit (cfg.pathVersion net.version) p) (tsUsedWith (ourTsOffered p) x.seg) x.seg =
+      true ∧ x.d.action = .replyRst
 
-instance (a : Agreed) (p : List Event) (x : Rx) : Decidable (synSentNoRoomAbort a p x) := by
+instance (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
+    Decidable (synSentNoRoomAbort net cfg a p x) := by
   unfold synSentNoRoomAbort
   infer_instance
 
@@ -7837,7 +7841,7 @@ of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
   keep-alive probes, at least one RTO elapsed since the last unanswered probe
   (`(tk : Rat) + rto ≤ te`), and an active `<SEQ=SND.NXT><CTL=RST>` sent in the
   same response before `.closed`. -/
-def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message))
+def AbortCloseOk (net : Network) (lcfg : LocalConfig) (a : Agreed) (tr : List (Entry Message))
     (keepAliveAbortCfg : Option EndpointConfig := none) : Prop :=
   ∀ i (t : Nat), tr[i]? = some (.wire (.closed t .abort)) →
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .abort)) ∨
@@ -7852,7 +7856,7 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message))
       (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i))) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t')) ∨
     (∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
-      synSentNoRoomAbort a (proj (tr.take j)) x) ∨
+      synSentNoRoomAbort net lcfg a (proj (tr.take j)) x) ∨
     (∃ cfg, keepAliveAbortCfg = some cfg ∧
       ∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.keepAliveExpired te) ∧
         let q := tr.take j
@@ -8843,7 +8847,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
+  AbortCloseOk net (cfgOf secret) a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
     RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOkWith staleOffer a tr reopened ∧
@@ -9748,8 +9752,11 @@ Timestamps option ... and that the SYN/ACK segment that would be sent in
 response to it would also contain a Timestamps option"; the last sequence
 number "refers to the sequence number corresponding to the FIN flag of the
 previous incarnation of the connection". Honoring is `RxAction.reopen`
-(`TcpProtoSpec.ReopenOk`). -/
-def TimeWaitReuseOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+(`TcpProtoSpec.ReopenOk`). A SYN to honor that would leave the new
+incarnation no room to send at MMS_S at OPEN (`mmsS`, `noSendRoom`, RFC 9293
+§3.7.1) may be answered with a reset instead. -/
+def TimeWaitReuseOk (mmsS : Nat) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) :
+    Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .received x _ =>
       let p := proj pe.1
@@ -9757,7 +9764,7 @@ def TimeWaitReuseOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool :=
       let offer := tsOfferSetting a pe.1 reopened
       if rfc6191Honor offer a p x.seg then
         x.d.action = .reopen ∨
-          (noSendRoom (tsUsedWith offer x.seg) x.seg = true ∧ x.d.action = .replyRst)
+          (noSendRoom mmsS (tsUsedWith offer x.seg) x.seg = true ∧ x.d.action = .replyRst)
       else x.d.action = .dropSilent
     | _ => True
 
@@ -9979,7 +9986,7 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   ProbeTimingOk cfg a tr ∧
   ProbeTimingEffOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg a tr ∧ FastRetransmitUsedOk a tr ∧
-  IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk a tr reopened ∧ QuietTimeOk tr ∧
+  IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk ((cfgOf secret).mmsSAtOpen net.version) a tr reopened ∧ QuietTimeOk tr ∧
   EcnNoIncreaseOk a tr ∧ IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk cfg a tr ∧
   MssFromSmallestMtuOk net tr ∧ ErrorReportsOffOk cfg tr
 

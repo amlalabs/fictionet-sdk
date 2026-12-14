@@ -13,6 +13,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataSend
 
 /-- **The acknowledged stream offset is SND.UNA - ISS - 1**, or 0 while SND.UNA = ISS
@@ -28,9 +30,9 @@ theorem ackedStreamOffset_eq_una {Bf Rn : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handedOff cookie)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_max : row.send.iss.val < row.send.max.val)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_max : row.send.una.val ≤ row.send.max.val)

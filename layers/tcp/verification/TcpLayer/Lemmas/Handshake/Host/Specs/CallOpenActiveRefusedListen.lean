@@ -42,11 +42,13 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeHostSpecs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
@@ -115,19 +117,19 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (tcpErroredOf e)]) (tcpCookieTags cookieKey))
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (tcpErroredOf e)]) (tcpCookieTags cookieKey))
     (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff, too_big := none })
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
-      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey s cs) s l h now (.Upward (.Error p e)) := by
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey deviceMtu s cs) s l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff, too_big := none }
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
   have harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s1) := by
     simp only [tcpTakes,
@@ -148,9 +150,9 @@ theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw 
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet : network_of la ra = ok none) :
-    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
@@ -169,10 +171,10 @@ theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet : network_of la ra = ok (some net))
     (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
-    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -193,11 +195,11 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
-    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -220,12 +222,12 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (hlis : c.state = .Listen) :
-    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -249,9 +251,9 @@ theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
-    CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenPassive row lp bound, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -449,9 +451,9 @@ theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post :
 
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) {dropSynFin : Bool}
-    {cookies : Option TcpProtoSpec.Cookie.Keyed} :
-    HostForm.EvOk cs (pre ++ [he] ++ post) e dropSynFin cookies ↔
-      HostForm.EvOk cs (pre ++ post) e dropSynFin cookies := by
+    {cookies : Option TcpProtoSpec.Cookie.Keyed} {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    HostForm.EvOk mmsS cs (pre ++ [he] ++ post) e dropSynFin cookies ↔
+      HostForm.EvOk mmsS cs (pre ++ post) e dropSynFin cookies := by
   cases e with
   | conn nm x =>
     simp only [HostForm.EvOk]
@@ -495,14 +497,14 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
 
 theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize}
     {tail : List (CallsEv Msg)}
-    (hown : ∀ e ∈ tail, (tcpHostForm recvCap key (tcpCookieTags cookieKey)).Own e)
+    (hown : ∀ e ∈ tail, (tcpHostForm recvCap deviceMtu key (tcpCookieTags cookieKey)).Own e)
     {b : HostEv Msg} (hb : b ∈ toHostLog tail) {tb : Nat} (htb : b.time = some tb) :
     ∃ ce ∈ tail, ce.time = some tb := by
   induction tail with
   | nil => simp [toHostLog] at hb
   | cons e rest ih =>
-    have he_own : (tcpHostForm recvCap key (tcpCookieTags cookieKey)).Own e := hown e List.mem_cons_self
-    have hrest_own : ∀ x ∈ rest, (tcpHostForm recvCap key (tcpCookieTags cookieKey)).Own x :=
+    have he_own : (tcpHostForm recvCap deviceMtu key (tcpCookieTags cookieKey)).Own e := hown e List.mem_cons_self
+    have hrest_own : ∀ x ∈ rest, (tcpHostForm recvCap deviceMtu key (tcpCookieTags cookieKey)).Own x :=
       fun x hx => hown x (List.mem_cons_of_mem _ hx)
     cases e with
     | host he' =>
@@ -558,7 +560,7 @@ end TcpLayerTopHandshakeHostSpecs
 
 namespace TcpLayerTopHandshakeArriveDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeHostLog
 
@@ -568,10 +570,10 @@ variable {M Bf Rn Rw Ow : Type}
 theorem slot_tcb_inc {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
     ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
       row.generation.val > 0 := by
   obtain ⟨inc, hlast, hrm, hpos⟩ := ((hrows.slot_wf i row hslot).connected hft).matched
   exact ⟨inc, hlast, hrm, hpos⟩
@@ -606,9 +608,9 @@ theorem current_of_active_row {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
     current (cs (slotRecordId i row)) (subLog (slotRecordId i row) (toHostLog l)).length =
       some (inc, inc.log) := by
   let nm := slotRecordId i row
@@ -630,8 +632,8 @@ theorem recordAt_listen {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s i row) (hlis : row.state = .Listen) :
     recordAt cs (toHostLog l) (slotRecordId i row) =
       ⟨[], [⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩]⟩ := by
@@ -650,8 +652,8 @@ theorem recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
     recordAt cs (toHostLog l) (slotRecordId i row) = ⟨[endsToPair row.ends], []⟩ := by
   obtain ⟨inc, hlast, hrm, -⟩ := slot_tcb_inc hrows hslot hft
@@ -684,8 +686,8 @@ theorem recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
 theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) :
     (recordAt cs (toHostLog l) nm = ⟨[], []⟩) ∨
     (∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ row.state = .Listen ∧
@@ -711,7 +713,7 @@ theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
       rwa [h2] at h1
     rw [htot, hsplit, current_end]
     rfl
-  by_cases hact : ActiveRowOwns mem laws s l nm inc
+  by_cases hact : ActiveRowOwns deviceMtu mem laws s l nm inc
   · obtain ⟨i, row, hslot, hne_cl, hid, hrm⟩ := hact
     cases hst : row.state with
     | Closed => exact absurd hst hne_cl
@@ -735,8 +737,8 @@ theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
 theorem mem_held_tcbs_iff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (p : Lookup.Pair AddressesRoutes.Address) :
     p ∈ (held cs (toHostLog l)).tcbs ↔
       ∃ i row, SlotSome mem s i row ∧ HasFourTuple row.state ∧
@@ -759,8 +761,8 @@ theorem mem_held_tcbs_iff {mem : memory.Memory M Bf Rn Rw Ow}
 theorem mem_held_listening_iff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (w : Lookup.Awaits AddressesRoutes.Address) :
     w ∈ (held cs (toHostLog l)).listening ↔
       ∃ i row, SlotSome mem s i row ∧ row.state = .Listen ∧

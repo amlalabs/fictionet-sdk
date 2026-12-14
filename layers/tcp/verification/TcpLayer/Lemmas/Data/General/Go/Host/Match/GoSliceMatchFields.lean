@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,11 +79,13 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -113,7 +116,7 @@ theorem go_slice_match_fields
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hslot : SlotSome mem s at_ c)
@@ -126,8 +129,8 @@ theorem go_slice_match_fields
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
         ok (arrive.Reply.None, c'))
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (harv : arv.segment = takeSeg hdec)
     (hdisc : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false)
@@ -148,7 +151,7 @@ theorem go_slice_match_fields
       acksNew inc.agreed inc.proto
         (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue (TcpSegmentRfc.netOf netR)
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (TcpSegmentRfc.netOf netR)
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
     (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
@@ -163,7 +166,7 @@ theorem go_slice_match_fields
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .cubic_sync → f ≠ .stream_closed → f ≠ .ka_owed_rxs_due →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
@@ -313,13 +316,13 @@ theorem go_slice_match_fields
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
     rw [hagreed, hproto]
-  have h_rx_urgent_sync : Fld.rx_urgent_sync.holds (bufLaw laws) (runsLaw laws)
+  have h_rx_urgent_sync : Fld.rx_urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       l' (slotRecordId at_ c') c' inc' := by
     intro _ _ _
     dsimp only
     rw [urgentObserver, hdelivered]
     exact urgentAfter.1
-  have h_rx_urgent_floor : Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws)
+  have h_rx_urgent_floor : Fld.rx_urgent_floor.holds deviceMtu (bufLaw laws) (runsLaw laws)
       l' (slotRecordId at_ c') c' inc' := by
     intro _ _ _
     rw [urgentObserver, hdelivered]
@@ -338,7 +341,7 @@ theorem go_slice_match_fields
   -- the frame (`rowMatchesInc_frame`'s per-field step): a field that reads only the parts the
   -- run keeps and the record names or bytes sent is carried from the old match
   cases htouched : f.Touched goSliceChanged goSliceKept
-  · have hlog : ∀ o ∈ goSliceKept, o.Kept (slotRecordId at_ c) l inc l'
+  · have hlog : ∀ o ∈ goSliceKept, o.Kept deviceMtu (slotRecordId at_ c) l inc l'
         ([Entry.received x m].map Ev.entry) := by
       intro o ho
       simp only [goSliceKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
@@ -350,12 +353,12 @@ theorem go_slice_match_fields
         change bytesSent (procInc inc [Entry.received x m]).proto t = bytesSent inc.proto t
         rw [← hinc', hproto, TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]
       · intro rb' k'
-        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
             (procInc inc [Entry.received x m]).proto =
-          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto
         rw [← hinc', hproto]
         simpa using TcpLayerTopInv.invalidAckAt_append_process_nonReceived
-          (tcpLocalConfigOf rb' k') inc.agreed inc.proto [] x hact (fun _ h => by cases h)
+          (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto [] x hact (fun _ h => by cases h)
     have hid : slotRecordId at_ c' = slotRecordId at_ c := by
       unfold slotRecordId
       rw [t_gen]
@@ -363,6 +366,17 @@ theorem go_slice_match_fields
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
         t_fin_eq finalSettings owner finalRepair finalProbeAt finalInvalidAckAt finalListenerPort) goSliceKept hlog htouched
+  by_cases hsmss : f = .smss_le_send_mss
+  · subst f
+    -- the steps before the text keep the SMSS (`StageKeep.mss`), and the text and the tail
+    -- keep the congestion state
+    have finalMss : c'.congestion.mss = c.congestion.mss := by
+      rw [rowEq]
+      change text.congestion.mss = c.congestion.mss
+      rw [shape]
+      exact stage.mss
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hmatch0.smss_le_send_mss (fun _ => hft)
+      t_agr finalMss
   by_cases hr : f = .no_owed_rst
   · subst f
     change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
@@ -851,7 +865,7 @@ theorem go_slice_match_fields
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro hsmss).elim
 
 #print axioms go_slice_match_fields
 

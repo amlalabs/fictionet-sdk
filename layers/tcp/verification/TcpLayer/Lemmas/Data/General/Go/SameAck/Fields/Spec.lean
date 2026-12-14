@@ -47,6 +47,8 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckFields
@@ -80,7 +82,7 @@ record and falls in SACK loss recovery). -/
 theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hntw : c.state ≠ .TimeWait)
     (hcongL : established inc.agreed inc.proto = false → congestionNow (entries inc.log) = none)
     (hestL1 : established inc.agreed inc.proto = true →
@@ -129,7 +131,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         (inRecovery inc.agreed (entries inc.log) = true ∨
           (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
         sackAgreed inc.proto = true) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   dsimp only [Fld.holds]
   intro _
   have hent : entries (procInc inc (Entry.received x m :: rs)).log =
@@ -351,7 +353,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
 theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
@@ -397,7 +399,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         (inRecovery inc.agreed (entries inc.log) = true ∨
           (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
         sackAgreed inc.proto = true) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   exact same_ack_ecn_sync_open hm hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1) hact hsynx hun
     hxt hrs hagr huna hmax hfin sent hece hoff hcase hhold hmono

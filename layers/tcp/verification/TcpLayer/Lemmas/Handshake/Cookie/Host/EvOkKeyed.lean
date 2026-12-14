@@ -22,13 +22,13 @@ namespace TcpLayerCookieHost
 
 variable {M : Type}
 
-theorem evOk_congr_keyed {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)} {e : HostEv M}
+theorem evOk_congr_keyed {mmsS : TcpProtoSpec.IpVersion → Nat} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)} {e : HostEv M}
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive)
     (hkept : kept cs1 pre = kept cs2 pre)
     {dropSynFin : Bool} {cookies : Option Cookie.Keyed} :
-    EvOk cs1 pre e dropSynFin cookies → EvOk cs2 pre e dropSynFin cookies :=
+    EvOk mmsS cs1 pre e dropSynFin cookies → EvOk mmsS cs2 pre e dropSynFin cookies :=
   TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen hrec hts hard hkept
 
 end TcpLayerCookieHost

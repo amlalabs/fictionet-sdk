@@ -98,15 +98,17 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section DischargedSubObligations
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -117,8 +119,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem advKept_iss_lt_una {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {sg : arrive.Seg}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hk : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg)
     (hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg) :
     c.send.iss.val < c.send.una.val := by
@@ -132,12 +134,12 @@ theorem advKept_iss_lt_una {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hiu : c.send.iss.val < c.send.una.val) :
     core.num.U64.saturating_add c.now (TcpEffect.rtoMs c) ≠ seq.FAR →
@@ -162,7 +164,7 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
@@ -388,10 +390,10 @@ read directly from `RowMatchesInc.crossing_offers`. -/
 theorem open_data_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hsendShiftOff : c.state = .FinWait1 → c.send.una = c.send.iss →
       c.agreed.scaling = .Off → c.agreed.send_shift.val = 0) :
     CrossingAckCompatible inc.agreed inc.proto x :=
@@ -404,7 +406,7 @@ end DischargedSubObligations
 
 /-- The `ProcOut` of a step in the arm `slice` of
 `dataQuietGoPlusStep_of_arms`, with its premises. -/
-def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
+def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop)
     (finOk : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop :=
@@ -420,16 +422,16 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
       {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
       {ack : U64},
       slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
-      TcpTopRel mem laws config key cookieKey s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
       SlotSome mem s at_ c →
       IsOpenDataState c.state →
       cs (slotRecordId at_ c) = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-      RowRecords (runsLaw laws) c inc →
-      OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
-      c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords deviceMtu (runsLaw laws) c inc →
+      OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+      c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
       Received net bts (.accept arv.segment) →
       (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -449,7 +451,7 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → finOk Bf Rn c c' sg arv →
       Lookup.discardsIngress arv = false →
-      (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
       arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -463,7 +465,7 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
       -- SACK is off or the segment carries none (`TcpLayerTopCloseArriveClosingGo.runSack_arg`)
       ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
         (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
-      s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
+      s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
       s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -475,15 +477,15 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
       ∃ ceHon q samp rest inc' urg,
-        ProcOut mem laws config key cookieKey s' cs l
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
+        ProcOut mem laws config key cookieKey deviceMtu s' cs l
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 /-- A step proved for the wider FIN premise `KeptFinStepOk` holds for `FinOk`. -/
 theorem OtherGoKeptStepOf.of_keptStep
     {S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (h : OtherGoKeptStepOf cookieKey S (fun _ _ => KeptFinStepOk)) : OtherGoKeptStepOf cookieKey S := by
+    (h : OtherGoKeptStepOf cookieKey deviceMtu S (fun _ _ => KeptFinStepOk)) : OtherGoKeptStepOf cookieKey deviceMtu S := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l hh now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hS
   intros
@@ -493,88 +495,88 @@ theorem OtherGoKeptStepOf.of_keptStep
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds`; passed to
 the dispatcher `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinCase
+def OtherGoKeptJoinStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @KeptJoinCase
 
 /-- The `ProcOut` of a `CloseWaitClassSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoCloseWaitStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @CloseWaitClassSlice
+def OtherGoCloseWaitStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @CloseWaitClassSlice
 
 /-- The `ProcOut` of an `EstSackEntrySlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstSackEntryStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstSackEntrySlice
+def OtherGoEstSackEntryStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @EstSackEntrySlice
 
 /-- The `ProcOut` of an `EstZeroWindowSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds`). -/
-def OtherGoEstZeroWindowStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstZeroWindowSlice
+def OtherGoEstZeroWindowStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @EstZeroWindowSlice
 /-- The `ProcOut` of a `FinWaitSameSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoFinWaitSameStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @FinWaitSameSlice
+def OtherGoFinWaitSameStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @FinWaitSameSlice
 
 /-- The `ProcOut` of an `EstAdvCutSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstAdvCutStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstAdvCutSlice
+def OtherGoEstAdvCutStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @EstAdvCutSlice
 
 /-- The `ProcOut` of an `EstQuietCutSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstQuietCutStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstQuietCutSlice
+def OtherGoEstQuietCutStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @EstQuietCutSlice
 
 /-- The `ProcOut` of a `TakesTextQuietSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds`). -/
-def OtherGoTakesTextQuietStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @TakesTextQuietSlice
+def OtherGoTakesTextQuietStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @TakesTextQuietSlice
 
 /-- The `ProcOut` of an `EstAdvEntrySlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstAdvEntryStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstAdvEntrySlice
+def OtherGoEstAdvEntryStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @EstAdvEntrySlice
 
 /-- The `ProcOut` of a `FinWait1AdvSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoFinWait1AdvStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @FinWait1AdvSlice
+def OtherGoFinWait1AdvStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @FinWait1AdvSlice
 
 /-- The `ProcOut` of an `Fw1IssQuietSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1IssQuietStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @Fw1IssQuietSlice
+def OtherGoFw1IssQuietStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @Fw1IssQuietSlice
 
 /-- The `ProcOut` of an `Fw1IssAdvSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1IssAdvStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @Fw1IssAdvSlice
+def OtherGoFw1IssAdvStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @Fw1IssAdvSlice
 
 /-- The `ProcOut` of an `Fw1FinAckedMarkSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1FinAckedMarkStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @Fw1FinAckedMarkSlice
+def OtherGoFw1FinAckedMarkStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @Fw1FinAckedMarkSlice
 
 /-- The `ProcOut` of a `KeptJoinFw1QuietSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinFw1QuietStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinFw1QuietSlice
+def OtherGoKeptJoinFw1QuietStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @KeptJoinFw1QuietSlice
 
 /-- The `ProcOut` of a `KeptJoinFw2Slice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinFw2Step (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinFw2Slice
+def OtherGoKeptJoinFw2Step (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @KeptJoinFw2Slice
 
 /-- The `ProcOut` of a `KeptJoinFw1IssSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinFw1IssStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinFw1IssSlice
+def OtherGoKeptJoinFw1IssStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @KeptJoinFw1IssSlice
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -591,11 +593,11 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {ack : U64} {nm : Nat}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : IsOpenDataState c.state)
-    (geom : EstJoinGeomCase) (geomFw1 : Fw1JoinGeomCase) (geomFw2 : Fw2JoinGeomCase)
-    (geomFw1Iss : Fw1IssJoinGeomCase) (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (geom : EstJoinGeomCase deviceMtu) (geomFw1 : Fw1JoinGeomCase deviceMtu) (geomFw2 : Fw2JoinGeomCase deviceMtu)
+    (geomFw1Iss : Fw1IssJoinGeomCase deviceMtu) (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfw1fin : c.state = .FinWait1 → c.recv.fin = false)
     (hseg : SegRel sg arv.segment) (hsyn : arv.segment.header.flags.syn = false)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -723,8 +725,8 @@ theorem otherGoKeptStepOf_or3
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
     {F : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop}
-    (hp : OtherGoKeptStepOf cookieKey P F) (hq : OtherGoKeptStepOf cookieKey Q F) (hr : OtherGoKeptStepOf cookieKey R F) :
-    OtherGoKeptStepOf cookieKey (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
+    (hp : OtherGoKeptStepOf cookieKey deviceMtu P F) (hq : OtherGoKeptStepOf cookieKey deviceMtu Q F) (hr : OtherGoKeptStepOf cookieKey deviceMtu R F) :
+    OtherGoKeptStepOf cookieKey deviceMtu (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
         R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) F := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

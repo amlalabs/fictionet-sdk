@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SynSent.ArriveSynSentRfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Handshake.SynSent.MmsSAtOpen
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: which RFC 9293 §3.10.7.3 branch the row takes
 
@@ -36,7 +37,9 @@ The row facts come from the invariant: the phase and the send variables from
 `RowMatchesInc` (`phase_eq`, `snd_sync`), `SND.UNA = ISS` from
 `syn_una_iss_sync`, the bounds from `slot_wf`, and `SND.NXT = ISS + 1` and the
 empty out-of-order queue (`hearly`) from `pre_sync_clean`
-(`TcpLayerTopInv.synSent_early_empty_of_rowsInv`).
+(`TcpLayerTopInv.synSent_early_empty_of_rowsInv`). The spec's network `net`
+is the connection's IP version (`hver`), so MMS_S is at most the receive MSS,
+the device MSS, plus the TCP header (`pathLimit_le_deviceMss`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -47,15 +50,17 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentClassify
 
-theorem classify_synSent {Bf Rn : Type}
+theorem classify_synSent {net : TcpProtoSpec.Network} {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row c' : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8) (shift : U8)
     (rep : arrive.Reply) (x : Rx)
     (hst : row.incarnation.state = .SynSent)
@@ -75,20 +80,21 @@ theorem classify_synSent {Bf Rn : Type}
     (hoptions : TcpSegmentRfc.Rep d.options x.seg.options)
     (hseg : arrive.seg_of d len = ok sg)
     (hpath : 12 < row.incarnation.send_cold.path_mss.val)
+    (hver : net.version = TcpLayerDeviceMms.nativeVersion row.ends.network)
     (htimestamps : TcpLayerUser.connSynTimestampOffer row = true → ourTsOffered inc.proto = true)
     (hechoUnsent : x.seg.header.flags.ack = true →
       TcpEffect.echoesUnsent row sg.stamps =
-        synSentUnsentEcho (tcpLocalConfigOf rb key) inc.proto x)
+        synSentUnsentEcho (tcpLocalConfigOf rb deviceMtu key) inc.proto x)
     (h : arrive.Conn.arrive_syn_sent bR bM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : RxAction,
-      ActionOk (tcpLocalConfigOf rb key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto
         { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { row with owes := true }) ∧
       (act = .replyRst → arrive.reset_for sg = ok rep ∧
         (c' = { row with owes := true } ∨
           (c'.incarnation.state = .Closed ∧
-            synSentNoRoomAbort inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
+            synSentNoRoomAbort net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
       (act = .reset → rep = .None ∧ c'.incarnation.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -109,15 +115,15 @@ theorem classify_synSent {Bf Rn : Type}
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   exact TcpLayerSynSent.arrive_syn_sent_rfc bR bM eR eM row c' d sg bytes shift rep
-    (tcpLocalConfigOf rb key) inc.agreed inc.proto x hphase
+    (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x hphase
     (TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp rb key _ _ _) hst hearly hfin0
     (by omega) (by omega) huna (by omega) hiss_w hnxt_w hseq hack hf htext hlt
     len ⟨hoptions.mss, hoptions.ws, hoptions.ts, hoptions.sp, hoptions.len, hoptions.sack⟩
     hseg
     (by
-      rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32 from
-        hm.receive_mss_ok hft]
-      exact TcpEffect.deviceMss_zero_gt_12 _)
+      rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu from
+        hm.receive_mss_ok hft, hver]
+      exact TcpLayerTopHandshakeSynSentMms.pathLimit_le_deviceMss rb deviceMtu key _ _)
     hpath
     (fun offered => htimestamps (by
       rw [TcpLayerUser.syn_timestamp_offer_readback] at offered

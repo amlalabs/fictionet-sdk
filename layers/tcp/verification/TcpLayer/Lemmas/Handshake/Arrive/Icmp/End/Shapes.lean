@@ -110,6 +110,8 @@ open TcpLayerTopRecoverable
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
@@ -150,7 +152,7 @@ theorem syn_sent_opened_active {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (sent : row.state = .SynSent) :
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (sent : row.state = .SynSent) :
     row.opened = .Active := by
   have tuple : HasFourTuple row.state := by rw [sent]; trivial
   have notListening := (matched.live_sync tuple).2 sent
@@ -345,8 +347,8 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
     {config : memory.Config} {l l' : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn B E} {inc : Inc Msg} {last : Option (Inc Msg)}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
-    (hrow : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
-    (hwf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm row)
+    (hrow : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hwf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf deviceMtu laws config last l nm row)
     (hstate : row.state = .SynReceived) (hopened : row.opened = .Passive)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (rs : conn.ReopenState) (mask : U8)
     (hnames : nm ∈ names (toHostLog l'))
@@ -361,8 +363,8 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
         (UScalar.cast .U64 noted.send_buffer.len),
       incarnation.cold_mask := mask }
     let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm listening d ∧
-      TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config (some d) l' nm listening := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm listening d ∧
+      TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf deviceMtu laws config (some d) l' nm listening := by
   intro noted listening d
   have base := TcpLayerTopHandshakeSynRecvEndNextListen.listenRow_match_of (d := d)
     hrow hstate hopened rfl rfl rfl rfl rs hnames hawait

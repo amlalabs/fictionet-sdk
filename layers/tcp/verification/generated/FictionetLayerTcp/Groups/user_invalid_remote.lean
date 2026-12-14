@@ -469,6 +469,6 @@ def Tcp.host_call
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
-  Tcp.host_call_with_mtu memoryMemoryInst self now call 0#u32
+  Tcp.host_call_with_mtu memoryMemoryInst self now call self.device_mtu
 
 end fictionet_layer_tcp

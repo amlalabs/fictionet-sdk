@@ -47,6 +47,8 @@ open TcpLayerTopTimersTickShared
 open TcpLayerTopRecoverable (extendLast)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
@@ -167,7 +169,7 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hfar : idleUtAtFar row now)
     (hidle_iff : row.idle = conn.Idle.Off ↔
       (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR))
@@ -447,7 +449,7 @@ theorem sndState_synAcked_imp_peerSyn {Secret : Type}
           · rename_i hc; simp only [Bool.and_eq_true, beq_iff_eq] at hc; exact hc.1.1
           · split at hsa <;> (rw [hnsa_xs] at hsa; cases hsa)
         have hrok : RecvOk net (cfgOf secret) a xs r := hev_last.2.2.2.2.2.2
-        have haok : ActionOk (cfgOf secret) a xs r := by
+        have haok : ActionOk net (cfgOf secret) a xs r := by
           have h := hrok.2.2.2.2.2.2.2.1
           by_cases hd : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
           · simp only [hd, ↓reduceIte] at h; rw [hact_proc] at h; cases h
@@ -563,7 +565,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (noRetry : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.timerExpired t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    ∀ o ∈ timerExpiryKept, o.Kept nm l inc
+    ∀ o ∈ timerExpiryKept, o.Kept deviceMtu nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired t)⟩)])
       [Ev.entry (.timerExpired t)] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.timerExpired t)]).log =

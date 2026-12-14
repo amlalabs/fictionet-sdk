@@ -123,13 +123,15 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopAssemblyDischarges
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section CloseDuePlusWire
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -142,20 +144,20 @@ eliminating `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `
 `PeerFinGoInputs` to nothing. -/
 theorem closeInputs_plus_of_duePlus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
+      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key cookieKey) :
+    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key cookieKey deviceMtu) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       IsPhase3Arrival mem s b →
-      TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey s l h now b := by
+      TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b := by
   intro s l h now b hRelPlus h3
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
   have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now hRelPlus.toRel pos (prepareTotalPlus now hRelPlus)
-  have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+  have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   exact
     { time_wait_due := fun _ _ _ selected state due =>
@@ -207,7 +209,7 @@ end CloseDuePlusWire
 
 section CanonicalTopTheorem
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -252,33 +254,34 @@ theorem tcp_meets_rfc_plus
            | c => do
              let (ans, s') ← Tcp.host_call mem s now c
              ok ((ans, []), s')
-         admits := fun _ _ => True } :
+         admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
         Api (Tcp M Bf Rn Rw Ow)
           (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
           (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-      (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey))
+      (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
       TcpProtoSpec.HostCalls.tcpReading
       TcpProtoSpec.maxIpPayload
       TcpProtoSpec.HostCalls.tcpBack
       (fun _ _ => True)
-        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) := by
+        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   obtain ⟨unheld, heldExpiry⟩ :=
-    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey)
+    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey) (deviceMtu := deviceMtu)
       (laws := laws) (config := config) (key := key)
       (by
         intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
         exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey :=
+  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu :=
     { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus
       heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4 : Phase4TimersPlus mem laws config key cookieKey :=
+  have hp4 : Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
     phaseFourTimersPlus_of_minimal
       hTickDefPlus
       idleRestartReceiptPlus
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
+      (now : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
@@ -315,7 +318,8 @@ theorem tcp_meets_rfc_plus
     hp4
 
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
-proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
+proves `∃ Rel, Rel s₂ [] [] ∧ MeetsRfc ... Rel`, `s₂` the new host with its
+cookie key put on a device of IP MTU `deviceMtu`, directly over
 `TcpTopInvPlus mem laws config key`, and that `Rel` is kept by `Tcp::seat` of a
 row that fits the configuration's layout and by `Tcp::unseat` (whose flush of an
 owed reset is an event at the log's latest time), on storage whose places keep
@@ -355,7 +359,10 @@ theorem tcp_meets_rfc_discharged
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey) :
+    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
+    (deviceMtu : Aeneas.Std.U32) (s₂ : Tcp M Bf Rn Rw Ow)
+    (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
@@ -370,7 +377,7 @@ theorem tcp_meets_rfc_discharged
     -- `SendOk` from `TcpLayerTopEmitSendOk.sendOk_of_ctx` and `retrans_sync` from
     -- `TcpLayerTopEmitRetransSync.retrans_sync_of_ctx`):
     ∃ Rel,
-      Rel s₁ [] [] ∧
+      Rel s₂ [] [] ∧
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -392,16 +399,17 @@ theorem tcp_meets_rfc_discharged
              | c => do
                let (ans, s') ← Tcp.host_call mem s now c
                ok ((ans, []), s')
-           admits := fun _ _ => True } :
+           admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        Rel ∧
+        Rel
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) ∧
       (Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst →
         (∀ s l h at_ row r s', Rel s l h →
           (∃ lay, memory.layout config = ok lay ∧
@@ -411,14 +419,14 @@ theorem tcp_meets_rfc_discharged
           Tcp.seat mem s at_ row = ok (r, s') → Rel s' l h) ∧
         (∀ s l h at_ o s', Rel s l h → Tcp.unseat mem s at_ = ok (o, s') →
           ∃ es, Rel s' (l ++ es) h ∧
-            (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) es ∧
-            OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
-              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))) := by
-  exact ⟨TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey,
+            (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) es ∧
+            OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))) := by
+  exact ⟨TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu,
     TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
-      cookieKey installed,
+      cookieKey deviceMtu installed s₂ onDevice range,
     tcp_meets_rfc_plus mem hBuf hRuns hRows hOwed config key,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.RouteNone
 import TcpLayer.Step.Data.Arrive.Cookie.ArriveTransportCookie
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntaken
 import TcpLayer.Lemmas.Cookie.OverflowCases
@@ -30,11 +31,13 @@ open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeArriveBase
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -47,7 +50,7 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -82,12 +85,11 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨eff, s0, hclk, heq0, -⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind) hrec_raw hseg_hdr
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨eff, s0, hclk, heq0, -⟩ := TcpLayerCookieStash.take_with_mtu_route_none now net bytes syns ce decoded seg hRel hdec hfind
+    hrec_raw hseg_hdr
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
     simpa [Slice.length, tcpOcts] using h1
@@ -103,17 +105,17 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, -, rows, -, -⟩ := hRel.witness
   obtain ⟨n, hn, -⟩ := rows.count_ok
   have hci := hRel.clock_inv
-  obtain ⟨⟨r, s2⟩, hov⟩ := TcpLayerCookieTotal.cookie_overflow_total (laws := laws) s0 net decoded sg eff 0#u32
+  obtain ⟨⟨r, s2⟩, hov⟩ := TcpLayerCookieTotal.cookie_overflow_total (laws := laws) s0 net decoded sg eff deviceMtu
     (hcnt0.trans hn) (by rw [ho0]; exact hci.owed_cap_ok) (by rw [ho0, hos0]; exact hci.owed_start_lt)
     (by rw [ho0, hol0]; exact hci.owed_len_le)
   -- Any clocked twin answers as `s0` does.
   have twin : ∀ {x : Arrived} {t2 : Tcp M Bf Rn Rw Ow},
-      cookie.Tcp.cookie_overflow mem s0 net decoded sg eff 0#u32 = ok (some x, t2) →
+      cookie.Tcp.cookie_overflow mem s0 net decoded sg eff deviceMtu = ok (some x, t2) →
       ∀ (eff' : U64) (s0' : Tcp M Bf Rn Rw Ow) (sg' : arrive.Seg),
         Tcp.step_clock mem s now = ok (eff', { s with clock := eff' }) →
         TcpRowsEquiv mem s0' { s with clock := eff' } →
         arrive.seg_of decoded (Slice.len bytes) = ok sg' →
-        ∃ t2', cookie.Tcp.cookie_overflow mem s0' net decoded sg' eff' 0#u32 = ok (some x, t2') := by
+        ∃ t2', cookie.Tcp.cookie_overflow mem s0' net decoded sg' eff' deviceMtu = ok (some x, t2') := by
     intro x t2 hx eff' s0' sg' c' e' g'
     obtain rfl := (Prod.mk.inj (ok_inj (hclk.symm.trans c'))).1
     obtain rfl := ok_inj (hsg.symm.trans g')
@@ -155,7 +157,7 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
     subst hr
     have full : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
       generalize hp : ((some Arrived.Untaken, s2) : Option Arrived × Tcp M Bf Rn Rw Ow) = p at hov
-      cases (TcpEffect.Cookie.cookie_overflow_effect mem s0 net decoded sg eff 0#u32 p).mp hov with
+      cases (TcpEffect.Cookie.cookie_overflow_effect mem s0 net decoded sg eff deviceMtu p).mp hov with
       | full _ _ _ _ _ _ _ q =>
         by_contra hroom
         have room0 : s0.owed_len.val < ((owedLaw laws).view s0.owed).length := by
@@ -166,7 +168,7 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
           (by rw [ho0]; exact hci.owed_cap_ok) (by rw [ho0, hos0]; exact hci.owed_start_lt) room0
         cases (Prod.mk.inj (ok_inj (q.symm.trans q'))).1
       | _ => cases hp
-    have hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes := by
+    have hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes deviceMtu := by
       intro eff' s0' sg' c' e' g'
       obtain ⟨t2', ht2'⟩ := twin hov eff' s0' sg' c' e' g'
       rcases TcpLayerCookieCongr.overflow_cases (laws := laws) ht2' with

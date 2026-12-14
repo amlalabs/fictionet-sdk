@@ -30,6 +30,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcReact TcpLayerTopDataRfcReactTrace
   TcpLayerTopDataRfcLossHost
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactCong
@@ -255,7 +257,7 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     (hsmss :
       let tr := trB ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
-      c.smss ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb key) net a tr)
+      c.smss ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb deviceMtu key) net a tr)
     (hsmss_prev : ∀ pc, congestionNow trB = some pc → c.smss ≤ pc.smss)
     (hgrow : ∀ pc, congestionNow trB = some pc → c.cwnd ≤ pc.cwnd + c.smss)
     (hcwr : reduced = true →
@@ -276,7 +278,7 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
             x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
             ecnMayMark (proj (tr1.take j)) = true ∧
             reducedThisWindow a (tr1.take j) = false))) :
-    ReactionStep rb key net a reopened
+    ReactionStep deviceMtu rb key net a reopened
       (trB ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
       (Entry.congestion x.t c :: TcpLayerTopDataProcBurst.optCwnd reduced x.t) := by

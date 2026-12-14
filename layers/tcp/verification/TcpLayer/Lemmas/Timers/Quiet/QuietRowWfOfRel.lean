@@ -42,11 +42,13 @@ open TcpLayerStepClock TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -54,14 +56,14 @@ private theorem timeWait_buf_zero_of_rel
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) {i : Usize} {row : conn.Conn Bf Rn}
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
     row.send_buffer.len = 0#usize := by
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
   have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
   have facts := (rows.slot_wf i row hslot).connected fourTuple
   obtain ⟨inc, last, matched, _⟩ := facts.matched
-  have active : ActiveRowInc mem laws s cs l i row inc := by
+  have active : ActiveRowInc deviceMtu mem laws s cs l i row inc := by
     refine ⟨hslot, ?_, last, matched⟩
     change row.incarnation.state ≠ .Closed
     rw [htw]
@@ -70,10 +72,22 @@ private theorem timeWait_buf_zero_of_rel
   exact (TcpLayerTopCloseArriveCommon.timeWait_send_clean
     reads rows notBefore active htw).2.2.1
 
+/-- The device MSS is at most 65495 octets for a device MTU of 0 or one a link carries. -/
+theorem deviceMss_le_of_range (network : fictionet_proto_tcp.segment.Network) {mtu : U32}
+    (range : mtu = 0#u32 ∨ (68 ≤ mtu.val ∧ mtu.val ≤ 65535)) :
+    (TcpEffect.deviceMss network mtu).val ≤ 65495 := by
+  have bound : mtu.val ≤ 65535 := by
+    rcases range with zero | inside
+    · rw [zero]; decide
+    · exact inside.2
+  rw [TcpEffect.deviceMss_val]
+  unfold TcpEffect.deviceMssNat
+  cases network <;> dsimp only <;> split <;> omega
+
 theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     QuietRowWf (runsLaw laws) s.clock row := by
@@ -86,13 +100,16 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
-    fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
-  · have hf := hwf.connected hft
-    obtain ⟨_, _, hmatch, _⟩ := hf.matched
-    have hag := (hmatch.agreed_sync hft hns).1
-    change row.agreed.send_mss.val ≤ 1460
-    cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;>
-      rw [h1, h2] at hag <;> dsimp only at hag <;> omega
+    fun hft => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
+  · -- `device_mss_sync`: the send MSS and the Timestamps option fit the device MSS, at most
+    -- 65495 octets for a device MTU in the relation's range.
+    obtain ⟨_, _, matched, _⟩ := (hwf.connected hft).matched
+    have fits : row.incarnation.agreed.send_mss.val +
+        (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val :=
+      matched.device_mss_sync hft
+    have dm := deviceMss_le_of_range row.incarnation.ends.network hRel.clock_inv.device_mtu_range
+    cases hs : row.incarnation.agreed.stamps <;> simp only [hs] at fits ⊢ <;> omega
   · intro hft
     have facts := hwf.connected hft
     have span := facts.send_room
@@ -102,7 +119,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
 
 section QuietHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

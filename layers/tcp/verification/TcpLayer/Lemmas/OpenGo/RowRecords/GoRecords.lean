@@ -110,13 +110,15 @@ open TcpLayerTopTimersTickCloseRow
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopOpenGoRowRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Go
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -130,15 +132,15 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {rest : List (CallsEv Msg)} {urg : Option Nat}
 
 variable
-  (hrel : TcpTopRel mem laws config key cookieKey s l h)
-  (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-  (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-  (hDue : DueInv mem laws s cs l)
+  (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+  (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+  (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+  (hDue : DueInv deviceMtu mem laws s cs l)
   (hslot : SlotSome mem s at_ c) (hst : IsCloseOrOpenState c.state)
   (hcs : cs (slotRecordId at_ c) = init ++ [inc])
-  (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-  (hrec : RowRecords (runsLaw laws) c inc)
-  (henv : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+  (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+  (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+  (henv : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
   (hack : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -146,8 +148,8 @@ variable
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
       ok (arrive.Reply.None, c'))
-  (hout : ProcOut mem laws config key cookieKey s' cs l
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
+  (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l
+    ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
     (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg)
   (x : Rx) (hx : x = openRx c c.now.val bts arv .process ceHon q samp)
   (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
@@ -159,12 +161,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- A FIN taken by the text stage owes its ACK (`open_tail_fin`,
 `reads_finAckOwed_open`); a CLOSE-WAIT / CLOSING / LAST-ACK row keeps the old
 row's (`reads_finAckOwed_close`), by `tail_out`. -/
-theorem go_finAckOwed
+theorem go_finAckOwed {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) : FinAckOwed c' := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
@@ -372,7 +374,7 @@ theorem go_rowReads
     (hred : c'.ecn.reduced_until = c2.ecn.reduced_until)
     (hres : c'.incarnation.resend = c2.incarnation.resend) (hfsa : FirstSynAckOwed c' inc')
     (hcte : ClosingTwEarly c') :
-    RowReads c' inc' := by
+    RowReads deviceMtu c' inc' := by
   have hsts : c'.state ∈
       [.Established, .FinWait1, .FinWait2, .CloseWait, .Closing, .LastAck, .TimeWait] := by
     obtain ⟨four, nss, nsr⟩ := st'
@@ -882,12 +884,12 @@ private theorem go_orphan_deadline
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
-theorem go_records
+theorem go_records {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hfar : c.now = seq.FAR →
@@ -897,7 +899,7 @@ theorem go_records
     (hrepD : TcpSegmentRfc.Rep ds arv.segment.options)
     (hsackD : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8))) :
-    RowRecords (runsLaw laws) c' inc' ∧ OrphanDeadlineStep c c' inc inc' := by
+    RowRecords deviceMtu (runsLaw laws) c' inc' ∧ OrphanDeadlineStep c c' inc inc' := by
   obtain ⟨k, hsacked, four2, rec, f', ss', sr', htmr, closingTimer⟩ := tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := ⟨f', ss', sr'⟩
   have hrc : RowRecovery c' inc' := rec inc' (ack_recovery hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes

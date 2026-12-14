@@ -44,6 +44,8 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -56,10 +58,10 @@ theorem size_refusal_send_lowered_step
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (limit : U32) (row w : conn.Conn Bf Rn)
     (hslot : SlotSome mem s' at_ row)
     (hrun : icmp.Conn.limit_segment mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -67,9 +69,9 @@ theorem size_refusal_send_lowered_step
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (.Segment limit) 0#u16 0#u16 = ok w)
     (lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ s'' es', m.LayerInst.unsent s' now (.TooLarge limit) = ok s'' ∧
-      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es ++ es')
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
@@ -153,7 +155,7 @@ theorem size_refusal_send_lowered_step
       rw [inTimeWait] at read
       cases state : row.state <;> simp [state] at read
       rfl
-    have active : ActiveRowInc mem laws s' cs (l ++ es) at_ row inc :=
+    have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
       ⟨hslot, (by rw [timeWaitRow]; exact fun closed => by cases closed), hlast_inc, hrm0⟩
     exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).lt_anchor
       timeWaitRow (hNB.time_wait_exact at_ row inc active timeWaitRow)
@@ -194,19 +196,20 @@ theorem size_refusal_send_lowered_step
     rw [a] at smss; rw [b] at cmss
     omega
   -- the record after the reduction
-  have pathCong : RowPathCong row inc := hRowsP.path hslot hlast_inc
+  have pathCong : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast_inc
   have routes := TcpLayerTopRouteFree.routeFree_of_kept rel'.kept.below rel'.kept.above hR
     named inc recorded
   have logTime : ∀ e ∈ toHostLog (l ++ es), ∀ ta, e.time = some ta → ta ≤ t :=
     hci.host_time_le
   obtain ⟨lowers, current, hR', nextPending, observedNow, establishedTail, nativeRecord,
       nextRoom⟩ :=
-    size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft routes
+    size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft
+      hci.device_mtu_range routes
       hRows.handOffs_complete t logTime timeWaitLive limit.val atLeast write loweredVal
   set next := sizeNext inc t limit.val current with hnext
   set cs' := Function.update cs nm (init ++ [next]) with hcs'
   set es' := sizeCalls nm inc.pair t limit.val tx more current with hes'
-  have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog ((l ++ es) ++ es')) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, hes', sizeCalls_hostLog]
     exact hR'
@@ -242,7 +245,7 @@ theorem size_refusal_send_lowered_step
     rw [rowShape] at a b c
     exact ⟨a, b, c⟩
   -- the slot step
-  have step : TcpLayerTopFrameHost.SlotStep mem laws s' s'' cs cs' (l ++ es) es' t at_ row w
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s' s'' cs cs' (l ++ es) es' t at_ row w
       init inc next :=
     { slot := hslot
       at_row := hr''_at
@@ -269,7 +272,8 @@ theorem size_refusal_send_lowered_step
         · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
       reports_owed := id }
-  have postMatch := size_row_matches step hft rowBounds rowShape exactMss cutMssLe fitsLe window
+  have postMatch := size_row_matches step hft rowBounds rowShape exactMss cutMssLe fitsLe
+    (Nat.le_of_eq (congrArg UScalar.val (mssEq (pathCong.cong_eq hft).symm).symm)) window
     notSynRecv sentOf nextPending nextRoom observedNow establishedTail nativeRecord'
   have congestionWellFormed : CongestionWf w.congestion w.cc.cubic := by
     have oldCongestion := hf_i.congestion_wf
@@ -292,7 +296,7 @@ theorem size_refusal_send_lowered_step
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
   have hlat' : r.latest ((l ++ es) ++ es') = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey s'' ((l ++ es) ++ es') := by
+  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' ((l ++ es) ++ es') := by
     refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -342,11 +346,11 @@ theorem size_refusal_send_lowered_step
     obtain ⟨tag, tagged, same⟩ := List.mem_map.mp member
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
     rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
-  have hRows'' : RowsInv mem laws config key cookieKey s'' cs' ((l ++ es) ++ es') :=
+  have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR'' hClk'' rowChecks changedPairs
       selectedLive (fun _ => by rw [rowShape]) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
-  have hNB'' : NotBeforeInv mem laws s'' cs' ((l ++ es) ++ es') :=
+  have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
       by_cases timeWaitRow : row.state = .TimeWait
       · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
@@ -359,7 +363,7 @@ theorem size_refusal_send_lowered_step
     have read : w.owes = owes' := by rw [shape]
     rw [read]
     exact keep old
-  have hDue'' : DueInv mem laws s'' cs' ((l ++ es) ++ es') :=
+  have hDue'' : DueInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostDue.due_after step hRows hDue
       (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot
         rowShape keepsOwes (sizeNext_replies inc t limit.val current)
@@ -378,10 +382,10 @@ theorem size_refusal_send_lowered_step
     rw [← smssRead]; exact loweredVal
   have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
       fixedHeaderLen + minSendMss ≤ limit.val ∧
-        limit.val < cfgPath rb key' (rowIpVersion row) inc.proto :=
-    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft rb key' limit.val atLeast
+        limit.val < cfgPath deviceMtu rb key' (rowIpVersion row) inc.proto :=
+    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft hci.device_mtu_range rb key' limit.val atLeast
       sendLowered
-  have pathAfter : RowPathCong w (sizeNext inc t limit.val none) :=
+  have pathAfter : RowPathCong deviceMtu w (sizeNext inc t limit.val none) :=
     RowPathCong.of_segment_limit_reduced pathCong segRun t
       (by rw [sizeNext_proto]; exact (proj_snoc_size _ t limit.val).symm) rfl lowersAll
   have hpre : row.send.max = row.send.iss → row.send.una = row.send.iss := by
@@ -393,7 +397,7 @@ theorem size_refusal_send_lowered_step
     intro present
     have est := establishedTail.mpr present
     exact ⟨TcpLayerTopTimersTickRecordInputs.not_synSent_of_established hrm0 est, notSynRecv est⟩
-  have newRecords : RowRecords (runsLaw laws) w next :=
+  have newRecords : RowRecords deviceMtu (runsLaw laws) w next :=
     size_row_records ((hRowsP.2 at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
       cutWindow cutMssLe cutCwndLe cutPos cutFloor cutOneSegment hpre synced
   have orphanStep : OrphanDeadlineStep row w inc next :=
@@ -415,7 +419,7 @@ theorem size_refusal_send_lowered_step
       (fun e member => by
         cases current <;> simp [sizeCongestionTail] at member
         subst member; rfl)
-  have hRec'' : RecordsInv laws s'' cs' :=
+  have hRec'' : RecordsInv deviceMtu laws s'' cs' :=
     recordsInv_after step hRowsP.2 newRecords orphanStep retryStep
   -- the host queue
   have owedLog := sizeCalls_owed nm inc.pair t limit.val tx more current (l ++ es)
@@ -428,9 +432,9 @@ theorem size_refusal_send_lowered_step
     rw [← hpair_eq]
     unfold endsToPair pairVersion rowIpVersion
     cases row.ends.network <;> rfl
-  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      lowersPath (tcpLocalConfigOf config.receive_bytes key) cs₀ (toHostLog (l ++ es)) nm
+      lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) nm
         inc.pair limit.val = true := by
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
@@ -489,7 +493,7 @@ theorem size_refusal_send_lowered_step
   have hostLogRead : toHostLog ((l ++ es) ++ es') = toHostLog (l ++ es) ++
       (sizeReductionHostTags inc.pair t limit.val current).map (HostEv.conn nm) := by
     rw [toHostLog_append, hes', sizeCalls_hostLog]
-  have hPlus'' : TcpTopInvPlus mem laws config key cookieKey s'' ((l ++ es) ++ es')
+  have hPlus'' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' ((l ++ es) ++ es')
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR'', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩,
       by rw [hostLogRead]; exact rel'.no_wire_close.append lifecycle.1,

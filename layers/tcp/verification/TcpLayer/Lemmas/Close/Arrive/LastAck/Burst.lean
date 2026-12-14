@@ -43,11 +43,13 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveLastAckLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckBurst
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -55,7 +57,7 @@ variable {M Bf Rn Rw Ow : Type}
 CLOSED, timers stopped, the Normal close report pending, and the closed
 row's slot facts. -/
 structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (i : Usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (deviceMtu : Aeneas.Std.U32) (i : Usize)
     (row c' : conn.Conn Bf Rn) (now1 : U64) : Prop where
   state : c'.state = conn.State.Closed
   now_le : c'.now.val ≤ now1.val
@@ -74,7 +76,7 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
   recv_storage : c'.recv_buffer.storage = row.recv_buffer.storage
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
-  slot_wf : ∀ cs l, SlotWf laws config cs l i c'
+  slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
 
 theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
     peerSyns (p ++ [.closed t c]) = peerSyns p := by
@@ -131,10 +133,10 @@ def Quiet (e : Entry Msg) : Prop :=
 
 theorem quiet_iface (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat) {e : Entry Msg}
     (he : Quiet e) :
-    (tcpHostForm rb key (tcpCookieTags cookieKey)).below (.host (.conn nm ⟨none, none, .entry e⟩)) = [] ∧
-    (tcpHostForm rb key (tcpCookieTags cookieKey)).above (.host (.conn nm ⟨none, none, .entry e⟩)) = [] ∧
-    (tcpHostForm rb key (tcpCookieTags cookieKey)).up (.host (.conn nm ⟨none, none, .entry e⟩)) = [] ∧
-    (tcpHostForm rb key (tcpCookieTags cookieKey)).down (.host (.conn nm ⟨none, none, .entry e⟩)) = [] := by
+    (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).below (.host (.conn nm ⟨none, none, .entry e⟩)) = [] ∧
+    (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).above (.host (.conn nm ⟨none, none, .entry e⟩)) = [] ∧
+    (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).up (.host (.conn nm ⟨none, none, .entry e⟩)) = [] ∧
+    (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).down (.host (.conn nm ⟨none, none, .entry e⟩)) = [] := by
   rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
     simp [tcpHostForm, HostCalls.form, CallsEv.below, CallsEv.above, CallsEv.up, CallsEv.down,
       HostEv.below, HostEv.above, HostEv.up, HostEv.down, Tagged.below, Tagged.above, Tagged.up,
@@ -143,14 +145,14 @@ theorem quiet_iface (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat) {e : E
 
 theorem quiet_flatMap (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat)
     (es : List (Entry Msg)) (hes : ∀ e ∈ es, Quiet e) :
-    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).below = [] ∧
-    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).above = [] ∧
-    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).up = [] ∧
-    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).down = [] := by
+    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).below = [] ∧
+    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).above = [] ∧
+    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).up = [] ∧
+    ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).down = [] := by
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons e rest ih =>
-    have h0 := quiet_iface (cookieKey := cookieKey) rb key nm (hes e List.mem_cons_self)
+    have h0 := quiet_iface (cookieKey := cookieKey) (deviceMtu := deviceMtu) rb key nm (hes e List.mem_cons_self)
     have hr := ih (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
     simp only [List.map_cons, List.flatMap_cons] at hr ⊢
     exact ⟨by rw [show reactTag e = ⟨none, none, .entry e⟩ from rfl, h0.1, hr.1]; rfl,
@@ -170,7 +172,7 @@ theorem mem_names_map_conn {nm n : Nat} {xs : List (Tagged Msg)}
 
 theorem latest_all_at (rb : Usize) (key : Std.Array U8 32#usize) {t : Nat} :
     ∀ (es : List (CallsEv Msg)), es ≠ [] → (∀ e ∈ es, e.time = some t) →
-      (tcpHostForm rb key (tcpCookieTags cookieKey)).latest es = t
+      (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest es = t
   | [], hne, _ => absurd rfl hne
   | [e], _, hes => by
     rw [TcpLayerTopCloseLog.latest_single, hes e (by simp)]; rfl

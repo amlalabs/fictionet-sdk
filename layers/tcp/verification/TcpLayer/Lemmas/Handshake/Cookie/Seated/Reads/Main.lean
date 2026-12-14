@@ -18,11 +18,13 @@ open TcpLayerTopInv TcpLayerTopRowReads
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -31,39 +33,37 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `ka_off_probes` of the seated row. -/
 theorem seated_ka_off_probes
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+      seatedRow sent) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).keep_alive_ms = seq.FAR → (TcpEffect.cookieSynAckSent seatedRow sent).probes_unanswered = 0#u8 :=
-  SeatedFacts.ka_off_probes (run.seatedFacts op)
+  SeatedFacts.ka_off_probes (run.seatedFacts)
 
 /-- `probe_sync` of the seated row. -/
 theorem seated_probe_sync
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state →
                        ((TcpEffect.cookieSynAckSent seatedRow sent).retrans.probe_seen = true ↔
                          ((withPrefix (seatInc inc p a r rm s sm).proto).any fun pe => match pe.2 with
                            | .sent x => isEffProbe (seatInc inc p a r rm s sm).agreed pe.1 x.seg | _ => false) = true) ∧
                        ((TcpEffect.cookieSynAckSent seatedRow sent).probe_answered = conn.Answered.Yes → (TcpEffect.cookieSynAckSent seatedRow sent).retrans.probe_seen = true) :=
-  SeatedFacts.probe_sync (run.seatedFacts op) op.shape op.proto
+  SeatedFacts.probe_sync (run.seatedFacts) op.shape op.proto
 
 /-- `synrecv_max` of the seated row. -/
 theorem seated_synrecv_max
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+      seatedRow sent) :
     SynRecvMaxLe (TcpEffect.cookieSynAckSent seatedRow sent) :=
-  SeatedFacts.synrecv_max (run.seatedFacts op)
+  SeatedFacts.synrecv_max (run.seatedFacts)
 
 /-- `first_syn_ack` of the seated row. -/
 theorem seated_first_syn_ack
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     FirstSynAckOwed (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
-  SeatedFacts.first_syn_ack (run.seatedFacts op) op.shape op.proto
+  SeatedFacts.first_syn_ack (run.seatedFacts) op.shape op.proto
 
 
 end TcpLayerCookieSeatedPremises

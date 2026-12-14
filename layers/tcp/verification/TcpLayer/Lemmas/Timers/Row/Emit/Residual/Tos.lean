@@ -34,15 +34,17 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PlanNoRst
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -54,7 +56,7 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (hslot : SlotSome mem s' at_ row) :
@@ -166,23 +168,17 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨tos, hrt, htx⟩ := htos_hop
         exact ⟨tos, htx, hrq.trans hrt⟩
 
-/-- `htx_ect` for the emitted segment: the `Tx.ect` bit `rowEmitStepResidual_of_minimal` builds
-from `hd.requested.tos` (ECT(0) or ECT(1)) is set only with ECN agreed. With ECN off
-`tx_tos` keeps the Diffserv bits only (`tx_tos_ecn_rfc`), so the ECN field is Not-ECT. -/
-theorem prepare_row_tx_ect {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
-    (hslot : SlotSome mem s' at_ row) :
-    ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)) = true →
-      row.agreed.ecn = .On := by
+/-- The ECN field of a TOS byte `tx_tos` gave is ECT(0) or ECT(1) only with ECN agreed. With
+ECN off `tx_tos` keeps the Diffserv bits only (`tx_tos_ecn_rfc`), so the ECN field is
+Not-ECT. -/
+theorem tx_ect_of_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
+    (row : conn.Conn Bf Rn) (seq text : U64) (flags tos : U8)
+    (htx : conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row seq text flags = ok tos) :
+    ((tos.val % 4 == 2) || (tos.val % 4 == 1)) = true → row.agreed.ecn = .On := by
   intro hect
-  obtain ⟨tos, htx, heq⟩ := prepare_row_tx_tos now hd at_ row hRows prep selected hslot
-  rw [heq] at hect
   change row.incarnation.agreed.ecn = .On
   cases hecn : row.incarnation.agreed.ecn with
   | On => rfl
@@ -207,6 +203,24 @@ theorem prepare_row_tx_ect {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [Nat.testBit_and]; have : (252 : Nat).testBit 1 = false := rfl; rw [this, Bool.and_false]
     rw [hmod] at hect
     simp at hect
+
+/-- `htx_ect` for the emitted segment: the `Tx.ect` bit `rowEmitStepResidual_of_minimal` builds
+from `hd.requested.tos` (ECT(0) or ECT(1)) is set only with ECN agreed
+(`tx_ect_of_tx_tos`). -/
+theorem prepare_row_tx_ect {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (hslot : SlotSome mem s' at_ row) :
+    ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)) = true →
+      row.agreed.ecn = .On := by
+  obtain ⟨tos, htx, heq⟩ := prepare_row_tx_tos now hd at_ row hRows prep selected hslot
+  rw [heq]
+  exact tx_ect_of_tx_tos row _ _ _ tos htx
 
 end PlanNoRst
 

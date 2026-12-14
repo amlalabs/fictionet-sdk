@@ -45,6 +45,8 @@ open TcpLayerTopHandshakeHostSpecs
 open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeIcmpSpecs
@@ -370,7 +372,7 @@ theorem FlightAtWireCut.after_advancing_ack {B E : Type}
     (history : FlightAtWireCut law row inc.agreed trace) (flightWf : RowFlightWf law row)
     (maxInRange : row.send.max.val ≤ seq.LIMIT.val) (advances : row.send.una.val < ack.val)
     (native : arrive.Conn.advance_una_inner bR bM eR eM row ack stamps eceBlock = ok after)
-    (matched : RowMatchesInc bufferLaw law calls recordId after inc)
+    (matched : RowMatchesInc deviceMtu bufferLaw law calls recordId after inc)
     (receive : entries inc.log = trace ++ [.received packet mark])
     (live : HasFourTuple after.state) (initial : row.send.iss.val ≤ row.send.una.val)
     (span : after.send.max.val - after.send.una.val ≤ 1073741826) :

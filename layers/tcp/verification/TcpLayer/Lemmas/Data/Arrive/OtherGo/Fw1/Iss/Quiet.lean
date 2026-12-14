@@ -90,11 +90,13 @@ open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoFw1IssQuiet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **The FIN-WAIT-1 arms of `other_go` at SND.UNA = ISS on an ACK of nothing new**
 (`Fw1IssQuietSlice`): accepted with `TailGeometry` or outside the window under the zero-window
@@ -103,7 +105,7 @@ peer's FIN is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); 
 keeps the recovery state (`fw1_iss_quiet_ack`) and reads the round's send count
 (`same_ack_congestion`); no ECN-Echo cut at SND.UNA = ISS (`not_eceCut_of_una_iss`), and no
 third duplicate ACK is counted there, so `est_same_ack_quiet_no_eceCut_procOut` applies. -/
-theorem otherGoFw1IssQuietStep_holds : (OtherGoFw1IssQuietStep cookieKey) := by
+theorem otherGoFw1IssQuietStep_holds : (OtherGoFw1IssQuietStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

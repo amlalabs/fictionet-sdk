@@ -60,6 +60,8 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
@@ -73,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Transfer `RowRecords` across two rows sharing all read fields and monotone `now`. -/
 theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowRecords (runsLaw laws) r0 inc)
+    (h : RowRecords deviceMtu (runsLaw laws) r0 inc)
     (hstate : r1.state = r0.state)
     (hnow : r0.now.val ≤ r1.now.val)
     (hsend : r1.send = r0.send)
@@ -126,7 +128,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hearly : r1.early = r0.early := by rr_keep)
     (hackOrigin : r1.ack_owed = true → r0.ack_owed = true ∨ r0.timers.ack ≠ seq.FAR := by
       intro owed; exact Or.inl owed) :
-    RowRecords (runsLaw laws) r1 inc := by
+    RowRecords deviceMtu (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
   refine ⟨?_, ?_, ?_, ?_⟩

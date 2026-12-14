@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.RouteNone
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Step.Data.Arrive.Cookie.QueuedStep
 
@@ -27,11 +28,13 @@ open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -90,7 +93,7 @@ theorem arrive_transport_cookie {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
@@ -124,25 +127,23 @@ theorem arrive_transport_cookie {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hcookie : ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
       TcpRowsEquiv mem s0 { s with clock := eff } →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
-      ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff 0#u32 = ok (some .Cookie, s2)) :
+      ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff deviceMtu = ok (some .Cookie, s2)) :
     let b : Bl := .Upward (.Transport proto dg)
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ next events,
       (tcpTakes mem).arrive s now b = ok (.Done, next) ∧
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (.Cookie, next) ∧
-      TcpTopRel mem laws config key cookieKey next (l ++ events) (h ++ [.below b]) ∧
+      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Cookie, next) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu next (l ++ events) (h ++ [.below b]) ∧
       form.At (form.clock l now) events ∧
       OnTime form l events (form.clock l now) (form.clock l now) := by
-  obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind) hrec_raw hseg_hdr
+  obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := TcpLayerCookieStash.take_with_mtu_route_none now net bytes syns ce decoded seg hRel hdec hfind
+    hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   have heq0_full := heq0
@@ -166,10 +167,9 @@ theorem arrive_transport_cookie {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   obtain ⟨s2, hov⟩ := hcookie eff s0 sg hclk heq0_full hsg
   have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
-  have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) = ok (.Cookie, s2) := by
-    rw [htk_eq]
-    exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg (.cookie hfind0 hov))
+  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Cookie, s2) := by
+    refine htk_eq _ _ ?_
+    exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept hclk0 hdec hsg hign_sg (.cookie hfind0 hov))
   have harr := htake_arr .Cookie s2 htake_ok
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
@@ -199,8 +199,8 @@ theorem arrive_transport_cookie {mem : memory.Memory M Bf Rn Rw Ow}
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
     simp [HostForm.Arriving.pair, arr, hseg_hdr]
   have hno_match : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
       ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair := by
     intro cs hreads hrows

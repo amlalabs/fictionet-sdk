@@ -47,6 +47,8 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -381,9 +383,9 @@ variable {mem}
 /-- A row the host holds can still do silently at most its share of
 `tcpTicks`: its send buffer holds at most its capacity (`send_ring`). -/
 theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h) {i : Usize} {r : conn.Conn Bf Rn}
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {i : Usize} {r : conn.Conn Bf Rn}
     (slot : SlotSome mem s i r) (e : Nat) (marks : Bool) :
     rowSilent e marks r ≤ capTicks mem r := by
   obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
@@ -397,9 +399,9 @@ theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : memory.Confi
 /-- **`nhSilent` is within `tcpTicks`**, on a related state with the arena
 counts and the rows' capacities of `s₁`. -/
 theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s₁ s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h) (fixed : Fixed mem s₁ s) :
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (fixed : Fixed mem s₁ s) :
     nhSilent mem now s ≤ tcpTicks mem s₁ := by
   classical
   have hrows := sumRows_le_slots mem s (rowSilent (effAt now s) (marksAt (effAt now s) s))

@@ -43,11 +43,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataRfc
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndedLog
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem incReopens_snoc_end {M Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} (inc inc1 : Inc M) :
@@ -83,20 +85,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The ended log meets its ACK deadlines (`OnTime`'s case of a log no row
 owns after the step). -/
 theorem ended_ack_of_arrival {l' : List (CallsEv Msg)}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (oldRecord : cs (slotRecordId at_ row) = init ++ [inc])
     (action : x.d.action = .toListen)
-    (stamp : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (stamp : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hsub : ∀ event ∈ l, event ∈ l')
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l)
-    (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hrec : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
     AckDeadlinesOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) ∧
     FinishedAckOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) := by
-  set t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
-  have hle_l : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t :=
+  set t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
+  have hle_l : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t :=
     TcpLayerTopDataKept.latest_le_clock l now
   have htaken : x.taken = false := by unfold Rx.taken; simp [action]
   have hend_x : ended (inc.proto ++ [.received x]) = true :=

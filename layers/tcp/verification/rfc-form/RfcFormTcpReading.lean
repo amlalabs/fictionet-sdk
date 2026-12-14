@@ -19,6 +19,8 @@ open Machines Machines.Calls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpProtoSpec
 theorem ourFinAcked_eq (a : Agreed) (tr : List Event) :
     ourFinAcked a tr = ((ourFinSeq tr).any fun fin => lt32 fin (sndState a tr).una) := by
@@ -387,16 +389,52 @@ noncomputable def tcpTsOffset (key : Std.Array U8 32#usize)
     (Classical.choose h).val
   else 0
 
+/-- The largest transport message, TCP header included, that a device of IP
+MTU `mtu` carries for IP version `v` (RFC 9293 §3.7.1, RFC 1122 §3.3.2): the
+IP MTU less the fixed IP header (20 octets for IPv4, 40 for IPv6), at most the
+network's largest segment (`maxSegmentLen`: 65515 for IPv4, 65535 for IPv6),
+and never below the 20-octet TCP header. It is the MSS TCP offers on that
+device (`conn::device_mss`) plus 20. An MTU of `0` is TCP standalone, with the
+defaults of a 1500-octet IPv4 device (1480) and a 1280-octet IPv6 one (1240). -/
+def tcpDeviceMms (v : IpVersion) (mtu : Nat) : Nat :=
+  if mtu = 0 then
+    match v with | .v4 => 1480 | .v6 => 1240
+  else
+    match v with
+    | .v4 => max 20 (min (mtu - 20) 65515)
+    | .v6 => max 20 (min (mtu - 40) 65535)
+
+/-- What a device carries is at least the TCP header. -/
+theorem tcpDeviceMms_ge (v : IpVersion) (mtu : Nat) : 20 ≤ tcpDeviceMms v mtu := by
+  cases v <;> simp only [tcpDeviceMms] <;> split <;> omega
+
+/-- What a device carries fits a 16-bit length. -/
+theorem tcpDeviceMms_le (v : IpVersion) (mtu : Nat) : tcpDeviceMms v mtu ≤ 65535 := by
+  cases v <;> simp only [tcpDeviceMms] <;> split <;> omega
+
+/-- An IPv4 message is at most the network's largest IPv4 segment. -/
+theorem tcpDeviceMms_v4_le (mtu : Nat) : tcpDeviceMms .v4 mtu ≤ 65515 := by
+  simp only [tcpDeviceMms]; split <;> omega
+
+/-- The IPv6 message a device carries is at most the IPv4 one, for every MTU up to 65555. -/
+theorem tcpDeviceMms_v6_le_v4 (mtu : Nat) (h : mtu ≤ 65555) :
+    tcpDeviceMms .v6 mtu ≤ tcpDeviceMms .v4 mtu := by
+  simp only [tcpDeviceMms]; split <;> omega
+
 /-- `TcpProtoSpec.LocalConfig` determined purely from the TCP constructor's
-configuration (`receive_bytes`) and secret key (`key`).
-`mmsR := 1480` matches the 1500-byte IPv4 MTU minus 20-byte fixed IPv4 header
-(`1480 = 1460 + 20`, so IPv4 SYN MSS `1460` satisfies `v + 20 ≤ mmsR` and IPv6
-SYN MSS `1220` satisfies `v + 20 ≤ mmsR`, RFC 9293 §3.7.1). -/
-noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
+configuration (`receive_bytes`), the IP MTU of the device TCP is on (`mtu`,
+`set_device_mtu`; `0` standalone) and the secret key (`key`). MMS_S at OPEN
+(`initialPathLimit`, per IP version) and MMS_R (`mmsR`) are what the device
+carries (`tcpDeviceMms`); MMS_R is the IPv4 value, which is at least the IPv6
+one for every MTU up to 65555. At MTU 0, `mmsR := 1480` matches the 1500-byte
+IPv4 MTU minus 20-byte fixed IPv4 header (`1480 = 1460 + 20`, so IPv4 SYN MSS
+`1460` satisfies `v + 20 ≤ mmsR` and IPv6 SYN MSS `1220` satisfies
+`v + 20 ≤ mmsR`, RFC 9293 §3.7.1). -/
+noncomputable def tcpLocalConfigOf (receiveBytes : Usize) (mtu : U32)
     (key : Std.Array U8 32#usize) : LocalConfig where
-  initialPathLimit := 1480
-  initialIpv6PathLimit := some 1240
-  mmsR := 1480
+  initialPathLimit := tcpDeviceMms .v4 mtu.val
+  initialIpv6PathLimit := some (tcpDeviceMms .v6 mtu.val)
+  mmsR := tcpDeviceMms .v4 mtu.val
   rcvBuff := receiveBytes.val
   rcvShiftWanted := tcpShiftFor receiveBytes.val
   clock := { ticks := id, offset := 0 }
@@ -419,25 +457,25 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   delayedPathMtuRetry := true
 
 /-- The configured timestamp agrees with the wire clock and its per-pair offset. -/
-theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (net : Network) (src dst : UInt16) (time : Nat) :
     UInt32.ofNat time + UInt32.ofNat (tcpTsOffset key net src dst % 2 ^ 32) =
-      (tcpLocalConfigOf receiveBytes key).tsValue net src dst time := by
+      (tcpLocalConfigOf receiveBytes mtu key).tsValue net src dst time := by
   rw [UInt32.ofNat_mod_size]
   simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq, UInt32.ofNat_add]
   exact UInt32.add_comm _ _
 
-theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
-    pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v4) [] = 1480 ∧
-    pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v6) [] = 1240 :=
+theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize) :
+    pathLimit ((tcpLocalConfigOf receiveBytes mtu key).pathVersion .v4) [] = tcpDeviceMms .v4 mtu.val ∧
+    pathLimit ((tcpLocalConfigOf receiveBytes mtu key).pathVersion .v6) [] = tcpDeviceMms .v6 mtu.val :=
   ⟨rfl, rfl⟩
 
 /-- Named cryptographic assumption (RFC 6528 §3 / RFC 9293 §3.4.1 MUST-9):
 SipHash-2-4 keyed ISN hash (`tcpIsnOffset`) is a PRF whose output on
 one connection 4-tuple does not determine its output on another. Stated as an
 explicit `Prop` alias (never an axiom). -/
-def SipHashIsPrf (receiveBytes : Usize) : Prop :=
-  IsnPrfOk (tcpLocalConfigOf receiveBytes)
+def SipHashIsPrf (receiveBytes : Usize) (mtu : U32) : Prop :=
+  IsnPrfOk (tcpLocalConfigOf receiveBytes mtu)
 
 /-- `TcpProtoSpec.EndpointConfig` matching the TCP layer defaults.
 R1 counts three retransmission timeouts. -/
@@ -463,20 +501,20 @@ def tcpEndpointConfig : EndpointConfig where
   challengeIntervalMs := 1000
 
 /-- Shared RFC form for `layers/tcp` determined purely from the constructor's
-binders (`receiveBytes`, `key`, and the cookie tag of a host that answers with
+binders (`receiveBytes`, the device's IP MTU `mtu`, `key`, and the cookie tag of a host that answers with
 SYN cookies, `cookies`), with zero fixed configuration literals in the top
 theorem statement. With no cookie tag (the default) the form allows no cookie
 event and no rebuilt entry (`HostForm.cookieOpensOk_none_iff`,
 `HostForm.evOk_cookie_none`, `HostForm.evOk_cookieHeld_none`): the logs it
 allowed before SYN cookies. Once the translation has `cookie.CookieCodec.encode`,
 the tag is read from the host's cookie key (`tcpCookieTag`, unit S2). -/
-noncomputable def tcpHostForm (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+noncomputable def tcpHostForm (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (cookies : Option Cookie.Tag := none) :
     Rfc (CallsEv fictionet_interface_datagrams.IcmpMessage)
       (CallsBelow fictionet_interface_datagrams.IcmpMessage)
       HostForm.Up HostForm.Above HostForm.Down :=
   form fictionet_interface_datagrams.IcmpMessage
-    (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig cookies
+    (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies
 
 /-- A native active OPEN read from the layer calls names a local address. -/
 theorem tookAbove_activeOpen_local
@@ -553,7 +591,7 @@ the log reads the concrete layer calls. -/
 theorem kept_activeOpen_local
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {l : List (CallsEv fictionet_interface_datagrams.IcmpMessage)} {h : List _}
-    (kept : Kept (tcpHostForm receiveBytes key cookies) tcpReading l h)
+    (kept : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading l h)
     {nm t : Nat} {tag : Tagged fictionet_interface_datagrams.IcmpMessage}
     {op : Opens} {la : Option HostForm.Address} {b : Bool} {r : Option (List Nat)}
     (logged : .conn nm tag ∈ toHostLog l)
@@ -568,6 +606,62 @@ theorem kept_activeOpen_local
   rw [above] at reported
   exact tookAbove_activeOpen_local reported
 
+/-- A device of IP MTU `mtu` carries IPv6: "IPv6 requires that every link in the
+Internet have an MTU of 1280 octets or greater. This is known as the IPv6 minimum
+link MTU" (RFC 8200 section 5). An MTU of `0` is TCP standalone, with no device. -/
+def tcpV6Device (mtu : U32) : Prop :=
+  mtu = 0#u32 ∨ 1280 ≤ mtu.val
+
+/-- TCP's arrival evidence: what the layer below states about a record it hands
+to TCP put on a device of IP MTU `mtu` (`Tcp::set_device_mtu`). An IPv6 datagram
+comes from a link that carries IPv6, one of MTU at least 1280 octets (RFC 8200
+section 5). -/
+def tcpArrivalEvidence (mtu : U32)
+    (b : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) : Prop :=
+  match b with
+  | .Upward (.Transport _ dg) =>
+    match dg.endpoints with
+    | .V4 _ _ => True
+    | .V6 _ _ => tcpV6Device mtu
+  | _ => True
+
+/-- On a device that carries IPv6 (IP MTU 0 or at least 1280) every record meets TCP's
+arrival evidence. -/
+theorem tcpArrivalEvidence_of_device {mtu : U32} (device : tcpV6Device mtu)
+    (b : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) :
+    tcpArrivalEvidence mtu b := by
+  unfold tcpArrivalEvidence
+  split
+  · split
+    · trivial
+    · exact device
+  · trivial
+
+/-- The calls TCP put on a device of IP MTU `mtu` admits: an active OPEN of an IPv6
+connection only on a device that carries IPv6 (RFC 8200 section 5), every other
+call always. -/
+def tcpAdmits (mtu : U32)
+    (q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8) : Prop :=
+  match q.1 with
+  | .OpenActive _ la _ ra _ =>
+    match la, ra with
+    | .V6 _, .V6 _ => tcpV6Device mtu
+    | _, _ => True
+  | _ => True
+
+/-- On a device that carries IPv6 every call is admitted. -/
+theorem tcpAdmits_of_device {mtu : U32} (device : tcpV6Device mtu)
+    (q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8) : tcpAdmits mtu q := by
+  unfold tcpAdmits
+  split
+  · split
+    · exact device
+    · trivial
+  · trivial
 
 end HostCalls
 end TcpProtoSpec

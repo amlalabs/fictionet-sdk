@@ -54,10 +54,10 @@ theorem synced_syn_ne_process (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true
 
 /-- `ActionOk` on a SYN-RECEIVED log (not TIME-WAIT), with the RFC 5961 SYN
 mitigation, never processes a non-RST segment with <SYN>. -/
-theorem actionOk_synRecv_syn_ne_process (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true)
+theorem actionOk_synRecv_syn_ne_process {net : TcpProtoSpec.Network} (cfg : LocalConfig) (h5961 : cfg.rfc5961Syn = true)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
-    (h : ActionOk cfg a p x)
+    (h : ActionOk net cfg a p x)
     (hsyn : x.seg.header.flags.syn = true) (hrst : x.seg.header.flags.rst = false) :
     x.d.action ≠ .process := by
   intro hp

@@ -78,13 +78,15 @@ open TcpLayerTopCloseArrivePeerFinInputs (PeerFinKeptJoinStep PeerFinKeptJoinCas
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinKeptJoinStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **`PeerFinGoPlusStep` on a peer `<FIN>` past the kept one** (`PeerFinKeptJoinCase`), through
 the kept-join steps (module docstring). -/
-theorem peerFinKeptJoinStep_holds : (PeerFinKeptJoinStep cookieKey) := by
+theorem peerFinKeptJoinStep_holds : (PeerFinKeptJoinStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv
@@ -106,10 +108,10 @@ theorem peerFinKeptJoinStep_holds : (PeerFinKeptJoinStep cookieKey) := by
   have call : ∀ (S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) →
       TcpStorageLaws mem → conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival →
       arrive.Seg → U64 → Prop),
-      OtherGoKeptStepOf cookieKey S (fun _ _ => KeptFinStepOk) → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      OtherGoKeptStepOf cookieKey deviceMtu S (fun _ _ => KeptFinStepOk) → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
-        ProcOut mem laws config key cookieKey s' cs l
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
+        ProcOut mem laws config key cookieKey deviceMtu s' cs l
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg :=
     fun S step hS => step hS hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec
       hsg hbts harv hrep hdisc hceF hceB hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk

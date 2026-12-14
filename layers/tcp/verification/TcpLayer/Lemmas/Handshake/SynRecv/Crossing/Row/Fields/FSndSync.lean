@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.Trans
@@ -43,6 +44,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,6 +59,8 @@ open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopHandshakeSynRecvCrossingRowLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRowFields
@@ -196,7 +200,7 @@ theorem crossingNeeds_eq :
       [.no_owed_rst, .syn_recv_passive, .syn_recv_reopen_log, .syn_recv_listen_carried, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
-        .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
+        .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
         .unacked_rx_le, .stream_closed, .invalid_ack_sync] := by
@@ -217,35 +221,35 @@ variable {Bf Rn : Type}
 
 /-! ## The fields -/
 
-theorem f_no_owed_rst (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.no_owed_rst.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_no_owed_rst (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.no_owed_rst.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   refine no_owed_rst_snoc_nonProcessReply a' inc.proto x L.nonProc ?_
   rw [← TcpLayerTopAgreedSameUserCommon.owedReplies_same _ _ L.same]
   exact hm.no_owed_rst
 
-theorem f_syn_recv_passive (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_syn_recv_passive (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived) (hne : x.d.action ≠ .process) :
-    Fld.syn_recv_passive.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.syn_recv_passive.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _
   rw [passiveOpen_snoc_nonProcess _ _ hne]
   exact hm.syn_recv_passive hst
 
-theorem f_syn_recv_reopen_log (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_syn_recv_reopen_log (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived) (hne : x.d.action ≠ .process) :
-    Fld.syn_recv_reopen_log.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.syn_recv_reopen_log.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _
   rw [reopenedLog_snoc_nonProcess _ _ hne]
   exact hm.syn_recv_reopen_log hst
 
-theorem f_syn_recv_listen_carried (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_syn_recv_listen_carried (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived) (hpass : passiveOpen inc.proto = false) :
-    Fld.syn_recv_listen_carried.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.syn_recv_listen_carried.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro _ hop
@@ -253,8 +257,8 @@ theorem f_syn_recv_listen_carried (hm : RowMatchesInc lwB lwE l nm row inc)
   rw [hpass] at h
   cases h
 
-theorem f_agreed_sack_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.agreed_sack_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_agreed_sack_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.agreed_sack_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft hne htw
@@ -278,9 +282,9 @@ theorem peerSyns_find_initial_of_crossingSynAck {p : List Event} {y : Rx} (h : c
     unfold peerSyns
     simp [htheirs, hi]
 
-theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) :
-    Fld.agreed_scaling_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.agreed_scaling_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft hne
@@ -305,24 +309,24 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
 
 /-- `snd_sync`: the arrival is not processed, so the send state and the
 peer's initial SYN are as before, and the row's send side is untouched. -/
-theorem f_snd_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.snd_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_snd_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.snd_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
-  have hsnd := (crossingKept_keptTo (nm := nm) (l := l) (m := m) L .snd (by decide)).1
+  have hsnd := (crossingKept_keptTo (deviceMtu := deviceMtu) (nm := nm) (l := l) (m := m) L .snd (by decide)).1
   simp only [Fld.holds]
   rw [hsnd, crossingInc_proto, peerSyn_snoc_nonProcess _ _ L.ne]
   exact hm.snd_sync
 
 theorem f_unsent_syn_no_syns (F : RowFacts lwB row x eff k) :
-    Fld.unsent_syn_no_syns.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.unsent_syn_no_syns.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro _ hmax
   have := F.sent
   exact absurd hmax (by show row.send.max.val ≠ row.send.iss.val; omega)
 
-theorem f_our_syns_ws (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.our_syns_ws.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_our_syns_ws (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.our_syns_ws.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hc
@@ -358,7 +362,7 @@ theorem crossingSyns_of_crossingSynAck {p : List Event} {y : Rx} (h : crossingSy
       exact ho'.1
 
 theorem f_syn_unacked_syn_acks (L : CrossingLogFacts inc a' x rs) :
-    Fld.syn_unacked_syn_acks.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.syn_unacked_syn_acks.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ _ _ hc
@@ -366,7 +370,7 @@ theorem f_syn_unacked_syn_acks (L : CrossingLogFacts inc a' x rs) :
   cases hc
 
 theorem f_cong_sync (L : CrossingLogFacts inc a' x rs) (hest : established inc.agreed inc.proto = false) :
-    Fld.cong_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.cong_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ h
@@ -374,17 +378,17 @@ theorem f_cong_sync (L : CrossingLogFacts inc a' x rs) (hest : established inc.a
   cases h
 
 theorem f_last_send_rto (L : CrossingLogFacts inc a' x rs) (hest : established inc.agreed inc.proto = false) :
-    Fld.last_send_rto.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.last_send_rto.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ h
   rw [L.established', hest] at h
   cases h
 
-theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hrn : x.d.rcvNxt = UInt32.ofNat row.recv.next.val)
     (hwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
-    Fld.owed_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.owed_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft r hr
@@ -406,24 +410,41 @@ theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
       rw [hrn]
       exact TcpLayerTopInv.owedWindow_self _ _ hwin
 
-theorem f_receive_mss_ok (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.receive_mss_ok.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_receive_mss_ok (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.receive_mss_ok.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro hft
   exact hm.receive_mss_ok hft
 
-theorem f_syn_ack_peer_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.syn_ack_peer_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+/-- The crossing SYN,ACK keeps the send MSS, the Timestamps agreement and the ends
+(`RowFacts.ts_keep`). -/
+theorem f_device_mss_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (F : RowFacts lwB row x eff k) :
+    Fld.device_mss_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) :=
+  TcpLayerTopFrame.device_mss_sync_frame hm.device_mss_sync (fun h => h)
+    (by show k.sm.val ≤ _; rw [F.ts_keep.2.2.2.2.1]) F.ts_keep.1 rfl
+
+/-- The crossing SYN,ACK keeps the send MSS and the SMSS (`RowFacts.ts_keep`). -/
+theorem f_smss_le_send_mss (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (F : RowFacts lwB row x eff k) :
+    Fld.smss_le_send_mss.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) :=
+  TcpLayerTopFrame.smss_le_send_mss_frame hm.smss_le_send_mss (fun h => h)
+    (by show k.cmss.val ≤ _; rw [F.ts_keep.2.2.2.2.2]) (by show _ ≤ k.sm.val; rw [F.ts_keep.2.2.2.2.1])
+
+theorem f_syn_ack_peer_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft hs hu
   rw [peerSyn_snoc_nonProcess _ _ L.ne]
   exact hm.syn_ack_peer_sync hft hs hu
 
-theorem f_ecn_setup_syn_ack (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_ecn_setup_syn_ack (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) :
-    Fld.ecn_setup_syn_ack.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.ecn_setup_syn_ack.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft he hu
@@ -434,8 +455,8 @@ theorem f_ecn_setup_syn_ack (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesI
     · rw [(F.ecn_off hn).1] at he1; cases he1
   rw [L.peerSyns', List.any_append, hm.ecn_setup_syn_ack hft he' hu, Bool.true_or]
 
-theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.ack_allowance_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft hne
@@ -455,16 +476,16 @@ theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatches
   · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
 
 theorem f_ack_owed_read :
-    Fld.ack_owed_read.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.ack_owed_read.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _ _ h0
   have := ackAllowance_snoc_received_pos a' inc.proto x
   omega
 
-theorem f_crossing_offers (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_crossing_offers (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) (hest : established inc.agreed inc.proto = false) :
-    Fld.crossing_offers.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.crossing_offers.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft _ hcs hset
@@ -494,11 +515,11 @@ input `hmay`. A non-ECN-setup SYN,ACK turns ECN off and clears the owed
 ECN-Echo (RFC 3168 section 6.1.1); then the log may not mark, does not
 require ECN, and, by `hquiet` (the awaited row read), owes no ECN-Echo and
 has sent no ECT. -/
-theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) (hce : x.d.ceHonored = false)
     (hmay : ecnMayMark (inc.proto ++ [.received x]) = true → ecnMayMark inc.proto = true)
     (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
-    Fld.ecn_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.ecn_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries]
   intro hft
@@ -593,10 +614,10 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lw
 
 /-- `retrans_sync`: the SYN,ACK is not processed and sends nothing, so the
 stall, probe and R1 report history at SND.UNA stays (RFC 9293 section 3.8.3). -/
-theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hiu : row.send.iss.val ≤ row.send.una.val)
     (hspan : row.send.max.val - row.send.una.val ≤ 1073741826) :
-    Fld.retrans_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.retrans_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries]
   intro hft hlt
@@ -642,9 +663,9 @@ theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lw
 4.1: RTTM replaces Karn's sample), and the clause off Timestamps says nothing;
 otherwise the marker and the log's one-transmission segments stay, the
 SYN,ACK sending nothing (RFC 6298 section 3). -/
-theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) :
-    Fld.karn_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.karn_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries]
   intro hft
@@ -699,8 +720,8 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
 /-- `unacked_rx_le` after the crossing SYN,ACK: the state, RCV.NXT and the right edge stay; the
 arrival is a reply (not taken), and every prefix of the log before it reads the same under the
 new `Agreed` (`Same`). -/
-theorem f_unacked_rx_le (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    Fld.unacked_rx_le.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+theorem f_unacked_rx_le (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.unacked_rx_le.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   show UnackedRxLe row.state row.recv.next.val row.recv.edge.val (crossingInc inc a' x m).agreed
     (crossingInc inc a' x m).proto

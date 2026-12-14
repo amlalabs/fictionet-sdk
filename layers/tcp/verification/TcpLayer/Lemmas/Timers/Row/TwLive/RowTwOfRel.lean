@@ -58,11 +58,13 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 open TcpLayerTopTimersTickTwLive (TwLive)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowTwLive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The prepared row is live in TIME-WAIT (`TcpLayerTopTimersRowTwLive`)
 
@@ -242,7 +244,7 @@ def RowTw {B E : Type}
 
 section Walk
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -711,7 +713,7 @@ end Walk
 
 section Main
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -719,7 +721,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `RowTw` of every row of a host with the invariants, at a clock `eff` at or past
 its own, when a deferral is at `eff`. -/
 theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (eff : U64)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (eff : U64)
     (hda : s.deferred_mask ≠ 0#u8 → s.deferred_at = eff)
     (j : Usize) (r : conn.Conn Bf Rn) (hslot : SlotSome mem s j r) :
     RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

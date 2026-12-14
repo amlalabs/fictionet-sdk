@@ -10,9 +10,11 @@ open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A local setting keeps the protocol log and gives only the named slot a later clock
 and new idle settings. -/
@@ -23,7 +25,7 @@ theorem step_local_setting_bump_plus
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row row' : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s nm.row row)
     (hgen : row.generation = nm.generation)
@@ -47,11 +49,11 @@ theorem step_local_setting_bump_plus
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
     let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
   obtain ⟨cs, reads, ⟨rows, records⟩, notBefore, due⟩ := H.witness
   have offset : TsOffsetSync key row' := by

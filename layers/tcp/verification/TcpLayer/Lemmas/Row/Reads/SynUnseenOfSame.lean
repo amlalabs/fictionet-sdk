@@ -30,6 +30,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowReads
 
 section
@@ -705,14 +707,14 @@ theorem challengeSync_of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {M :
     (old : HasFourTuple row.state →
       row.challenge.window_ms.val ≤ row.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) a tr
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) a tr
           row.challenge.window_ms.val)
     (state : row'.state = row.state) (clock : row.now.val ≤ row'.now.val)
     (same : row'.challenge = row.challenge) :
     HasFourTuple row'.state →
       row'.challenge.window_ms.val ≤ row'.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row'.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) a (tr ++ es)
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) a (tr ++ es)
           row'.challenge.window_ms.val := by
   intro four
   rw [state] at four

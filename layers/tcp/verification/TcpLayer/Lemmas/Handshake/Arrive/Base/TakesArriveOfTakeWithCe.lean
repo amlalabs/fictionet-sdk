@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.Be32
 import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Effect.Tcp.Take
@@ -45,18 +46,96 @@ open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeHostSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
-/-- The device MTU of a host the top relation holds of is zero
-(`ClockInv.device_mtu_zero`): closes `s.device_mtu = 0#u32` from a
-hypothesis, or from a `TcpTopInv` of `s` in context. -/
-macro "mtu_zero" : tactic => `(tactic| first
+/-- The route `take_with_mtu` takes at the host's device MTU is `take_with_ce`:
+closes `Tcp.take_with_mtu … s.device_mtu = Tcp.take_with_ce …` from a
+hypothesis, from a segment without SYN on a host that sent no cookie
+SYN,ACK (`take_with_mtu_no_cookie`), or from one without SYN whose flags are
+not ACK without RST (`take_with_mtu_cookie_not_ack`). -/
+macro "take_route" : tactic => `(tactic| first
   | assumption
-  | exact (TcpLayerTopInv.ClockInv.device_mtu_zero (TcpLayerTopInv.TcpTopInv.clock_inv ‹_›)))
+  | exact TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ ‹_› ‹_› ‹_› ‹_›
+  | exact TcpEffect.Tcp.take_with_mtu_cookie_not_ack _ _ _ _ _ _ _ _ ‹_› ‹_› ‹_› ‹_›)
+
+namespace TcpLayerTopCloseArriveUntaken
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The layer's arrival of a unicast transport datagram to this host is the
+host's `take_with_mtu` at its device MTU, answering `Done`. -/
+theorem arrive_unicast_mtu_eq
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hsy : syns_of dg = ok sy)
+    (hce : TcpEffect.dgCe dg = ce)
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+      (Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu >>= fun p => ok (.Done, p.2)) := by
+  have deliv : dg.delivery = .Unicast := by
+    cases h : dg.delivery <;> simp_all
+  have localFalse := (Bool.or_eq_false_iff.mp unicast).2
+  have notGroup : TcpEffect.endpointsGroup dg.endpoints = false :=
+    (TcpLayerHost.endpoints_group_local net dg haddr hnet).trans (by cases net <;> exact localFalse)
+  have netE := TcpEffect.network_of_addresses dg haddr hnet
+  have source : source_syns dg.source_class = ok sy := by
+    rw [TcpEffect.syns_of_eq] at hsy
+    cases hc : dg.source_class <;>
+      simp_all [TcpEffect.datagramSyns, source_syns]
+  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    mem s now (.Upward (.Transport proto dg)) = _
+  rw [TcpEffect.Tcp.takes_arrive_mtu_eq]
+  simp only [deliv, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
+    netE, source, hbytes, bind_ok, TcpEffect.traffic_ce, hce]
+  rfl
+
+/-- A run of `take_with_mtu` at the host's device MTU is the layer's arrival
+of the unicast datagram, answering `Done`. -/
+theorem takes_arrive_of_take_with_mtu
+    (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {sy : Syns} {ce : Bool} {r : Arrived}
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hsy : syns_of dg = ok sy)
+    (hce : TcpEffect.dgCe dg = ce)
+    (ht : Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s'))
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+  have deliv : dg.delivery = .Unicast := by
+    cases h : dg.delivery <;> simp_all
+  have localFalse := (Bool.or_eq_false_iff.mp unicast).2
+  have notGroup : TcpEffect.endpointsGroup dg.endpoints = false :=
+    (TcpLayerHost.endpoints_group_local net dg haddr hnet).trans (by cases net <;> exact localFalse)
+  have netE := TcpEffect.network_of_addresses dg haddr hnet
+  have source : source_syns dg.source_class = ok sy := by
+    rw [TcpEffect.syns_of_eq] at hsy
+    cases hc : dg.source_class <;>
+      simp_all [TcpEffect.datagramSyns, source_syns]
+  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    mem s now (.Upward (.Transport proto dg)) = _
+  rw [TcpEffect.Tcp.takes_arrive_mtu_eq]
+  simp only [deliv, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
+    netE, source, hbytes, bind_ok, TcpEffect.traffic_ce, hce]
+  rw [ht]
+  simp only [bind_ok, uncurry_apply_pair]
+
+end TcpLayerTopCloseArriveUntaken
 
 namespace TcpLayerTopHandshakeArriveBase
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Transport datagram setup aligned with `tcpReading.below` -/
 
@@ -94,7 +173,8 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
           ok (.Done, { s with clock := eff })) ∧
       (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
-        s.device_mtu = 0#u32 →
+        Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu =
+          Tcp.take_with_ce mem s net bytes syns ce now →
         segIn.facts.broadcastDestination = false →
         (if ce then Tcp.take_with_ce mem s net bytes syns true now
          else Tcp.take mem s net bytes syns now) = ok (r, s') →
@@ -148,9 +228,15 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
     rw [arrived]
     obtain ⟨rfl, _⟩ := TcpLayerStepClock.step_clock_ok mem clock
     rw [← TcpLayerStepClock.stepped_eq]; rfl
-  · intro s s' now r zero group taken
-    exact TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns _ r s'
-      zero haddr hnet_of (by cases net <;> exact group) hbytes hsyns rfl taken
+  · intro s s' now r route group taken
+    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now proto dg
+      (r := r) haddr hnet_of hbytes hsyns rfl ?_ group
+    rw [route]
+    cases hce : TcpEffect.dgCe dg
+    · rw [hce] at taken
+      simpa [TcpLayerTakeWithCe.take_with_ce_eq] using taken
+    · rw [hce] at taken
+      simpa using taken
 
 /-- Read the same public packet facts after the caller has already selected
 the native addresses, bytes and SYN classification. -/
@@ -177,7 +263,8 @@ theorem arrive_transport_read (mem : memory.Memory M Bf Rn Rw Ow)
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment (tcpToAddr src) (tcpToAddr dst) packet) ∧
       (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
-        s.device_mtu = 0#u32 →
+        Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu =
+          Tcp.take_with_ce mem s net bytes syns ce now →
         packet.facts.broadcastDestination = false →
         (if ce then Tcp.take_with_ce mem s net bytes syns true now
          else Tcp.take mem s net bytes syns now) = ok (r, s') →
@@ -268,7 +355,7 @@ private theorem be32_layer_spec (bytes : Slice U8) (at' : Usize) (hlt : at'.val 
 /-- Whenever `bytes` has a valid header length `≥ 20` and its TCP flags byte
 (at offset 13) has the `SYN` bit (`0x02`) set, `Tcp.take` cannot take the
 pure-ACK fast path and reduces directly to `Tcp.take_general ... false now`. -/
-private theorem take_falls_to_general_of_syn
+theorem take_falls_to_general_of_syn
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (hsyn : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0) :
@@ -387,9 +474,9 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
     (hign : syn_ignored decoded.fields.flags syns net = ok true)
@@ -422,7 +509,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=
@@ -526,7 +613,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     unfold TcpProtoSpec.discardsSyn at h1 ⊢
     simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq,
       hSource] using h1
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let he : HostEv Msg := .ignored t arr
   obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
@@ -544,7 +631,7 @@ end TcpLayerTopHandshakeArriveBase
 
 namespace TcpLayerTopCloseArriveUntaken
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -561,12 +648,10 @@ theorem takes_arrive_of_take_with_ce
     (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
-    (zero : s.device_mtu = 0#u32 := by mtu_zero) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  apply TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r s'
-    zero haddr hnet (by cases net <;> exact unicast) hbytes hsy hce
-  cases ce
-  · simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht
-  · exact ht
+    (route : Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu =
+      Tcp.take_with_ce mem s net bytes sy ce now := by take_route) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+  takes_arrive_of_take_with_mtu mem s s' now proto dg haddr hnet hbytes hsy hce (route.trans ht)
+    unicast
 
 end TcpLayerTopCloseArriveUntaken

@@ -119,11 +119,13 @@ open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard crossingRx 
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingCompose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
 at most the initial window (RFC 5681 section 3.1). When the SYN-SENT row's
@@ -291,6 +293,37 @@ theorem crossing_mssPos {B E : Type}
 
 #print axioms crossing_mssPos
 
+/-- **The crossing row's send MSS is nonzero**: `crossing_mssPos` read through
+`crossing_congestion_opened` (SMSS = the agreed send MSS). -/
+theorem crossing_sendMssPos {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.incarnation.agreed.send_mss ≠ 0#u64 := by
+  have h := crossing_mssPos bR bM eR eM row clock mss ws sack_perm seg bytes shift v noAck noRst
+    synSet room positive hshift hst after harr
+  have opened := crossing_congestion_opened bR bM eR eM { row with now := clock } mss ws
+    sack_perm seg bytes shift v noAck noRst synSet room positive hshift after harr
+  rw [opened.1] at h
+  change 0 < after.incarnation.agreed.send_mss.val at h
+  intro h0
+  rw [h0] at h
+  exact absurd h (by decide)
+
+#print axioms crossing_sendMssPos
+
 /-- **`RowReads.iss_guard` of the crossing row.** From the SYN-SENT row's reads: the crossing
 keeps the hold, the marker, SND.UNA, the ISS, SND.MAX and the FIN (`crossing_hrow`,
 `arrive_syn_sent_crossing_facts`), opens the window at `initialWindow v` with `v ≠ 0`, or at
@@ -312,7 +345,7 @@ theorem crossing_issGuard {B E : Type}
     (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
     (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
       seg bytes shift = ok (.None, after))
-    (old : TcpLayerTopRowReads.RowReads row inc) :
+    (old : TcpLayerTopRowReads.RowReads deviceMtu row inc) :
     TcpLayerTopRowReads.IssGuard after := by
   obtain ⟨after', nativeRun, -, -, -, -, -, -, -, -, -, iss, una, maxRead, finRead, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
@@ -340,8 +373,8 @@ theorem crossing_issGuard {B E : Type}
 /-- `CrossingRowOk` from the SYN-SENT row facts: the match of the SYN-RECEIVED
 row through the generic producer, then the other clauses. -/
 theorem crossingRowOk_of
-    (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
-    (extra : (CrossingSynSentExtra cookieKey)) : (CrossingRowOk cookieKey) := by
+    (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey deviceMtu))
+    (extra : (CrossingSynSentExtra cookieKey deviceMtu)) : (CrossingRowOk cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg
     clock x m rowsFinal rel reads rows notBefore due records slot state sent list matched baseClock oldClock
     callTime _ decode segment _ header optionsRep hx route ports harr guard netMatch
@@ -558,12 +591,12 @@ theorem crossingRowOk_of
       simp [hla, hra] at hn
     · subst hn; rfl
     · subst hn; rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       a' (entries inc.log) x := by
     rw [hx]
     simp [ChallengeArrivalOk, crossingRx]
-  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
-    (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
+  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes deviceMtu) key a' _ rfl fx.bytes_zero)
+    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m traceOld matched.no_pending_obl noPeer
     (Or.inl phaseEq)
     matched.not_ended matched.not_awaiting_rst matched.not_pending_abort matched.no_abort_call
@@ -641,7 +674,7 @@ theorem crossingRowOk_of
     · rfl
   have hends : after.ends = row.ends := sameOf .ends (by decide)
   have hsm : after.agreed.send_mss.val ≤
-      min a'.sendMss (match after.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min a'.sendMss (TcpEffect.deviceMss after.ends.network deviceMtu).val -
         (match after.agreed.stamps with | .On => 12 | .Off => 0) := by
     have ha : a'.sendMss = TcpLayerTier1.peerSendMss row.incarnation.ends.network
         decoded.options.mss := by
@@ -653,17 +686,14 @@ theorem crossingRowOk_of
     rw [ha, hends]
     show after.incarnation.agreed.send_mss.val ≤
       min (TcpLayerTier1.peerSendMss row.incarnation.ends.network decoded.options.mss)
-        (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
-    have hrm0 : row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network 0#u32 :=
+    have hrm0 : row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network deviceMtu :=
       matched.receive_mss_ok fourTuple
-    rw [hrm0, TcpEffect.deviceMss_zero]
-    have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
-    have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
-    cases hn : row.incarnation.ends.network <;>
-      cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
-      simp only [h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
+    rw [hrm0]
+    cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
+      simp only [↓reduceIte, Bool.false_eq_true] <;>
       exact TcpLayerTopHandshakeSynSentEstFields.sub_min_le _ _ _ _
   have hsack : after.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true := by
     have hsp : TcpSegmentRfc.isYes decoded.options.sack_permitted = x.seg.hasSackPermitted :=
@@ -742,7 +772,7 @@ theorem crossingRowOk_of
   let es : List (CallsEv Msg) :=
     [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]
   have hnowv : after.now.val = clock.val := by rw [nowAfter]
-  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (lwB := bufLaw laws)
+  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws)
     (lwE := runsLaw laws) (l' := l ++ es) (nm := slotRecordId at_ row) (a' := a') (m := m)
     noProc hact hsyn fx.bytes_zero
     (by show after.incarnation.send_cold.ts_bytes.val < _; rw [hsendCold.1]; exact fx.ts_bytes_small)
@@ -781,13 +811,21 @@ theorem crossingRowOk_of
   have hRetrans := TcpLayerTopHandshakeSynSentCrossingSync.crossing_retrans_sync (l' := l ++ es)
     (a' := a') (x := x) (m := m) matched state hs noProc hact hackf hinit una maxEq unaAfter hretrans.1
     hretrans.2.1 hretrans.2.2 hidle houts probeFar
-  have repair := (crossing_congestion_opened
+  have opened := crossing_congestion_opened
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { row with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
-    positive shiftBound after harr).2.2.2.2.1
-  have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong) (l' := l ++ es) (a' := a')
+    positive shiftBound after harr
+  have repair := opened.2.2.2.2.1
+  have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong)
+    (hcmss := opened.1)
+    (hsendPos := crossing_sendMssPos
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after
+      harr) (l' := l ++ es) (a' := a')
     (m := m) matched state una maxEq hnotSent stateAfter noProc hact hackf hsyn hinit hq hrcv
     fx.no_owed hsa0 hrs hpass hreo hstart hup0 hv hnoNew issAfter unaAfter maxAfter finAfter hbuf
     (nextAfter.trans issAfter.symm) hwin hmw hwl1 hwl2 hirs hrnext urgentAfter
@@ -798,7 +836,7 @@ theorem crossingRowOk_of
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
     hrxAck.1 hrxAck.2 rtAfter hrtt
     (by
-      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network 0#u32
+      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network deviceMtu
       rw [rmssN, hends]
       exact matched.receive_mss_ok fourTuple)
     (hopen.trans openedActive) (htw.trans fromTw) hecn
@@ -806,7 +844,7 @@ theorem crossingRowOk_of
     (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
-  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept
+  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept (deviceMtu := deviceMtu)
     (nm := slotRecordId at_ row) (l := l) (es := es) (a' := a') (x := x) (m := m) noProc hact
     hlisten hfin0
     (Or.inl (TcpLayerTopHandshakeSynSentCrossingSync.crossing_hclose hrcv))
@@ -853,9 +891,9 @@ theorem selected_crossing_row_reads {B E : Type}
     {a : Agreed} {x : Rx} {more : RecvMore}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {v clock : U64}
-    (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
+    (matched : RowMatchesInc deviceMtu lwB lwE log nm row inc) (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (old : TcpLayerTopRowReads.RowReads row inc)
+    (old : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (maxEq : row.send.max.val = row.send.iss.val + 1)
     (unaIss : row.send.una = row.send.iss)
     (notReopened : row.reopen.from_tw = false) (noProc : NoProc inc.proto)
@@ -878,7 +916,7 @@ theorem selected_crossing_row_reads {B E : Type}
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift =
         ok (.None, after)) :
-    TcpLayerTopRowReads.RowReads after (crossingInc inc a x more) := by
+    TcpLayerTopRowReads.RowReads deviceMtu after (crossingInc inc a x more) := by
   have fresh := old.syn_sent state
   have seeds := selected_crossing_awaited_reads (a := a) (more := more)
     matched state sent fresh noProc oursInitial
@@ -1224,7 +1262,7 @@ theorem selected_crossing_recovery {B E : Type}
     {a : Agreed} {x : Rx} {more : RecvMore}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {clock shiftValue : U64} {shift : U8}
-    (matched : RowMatchesInc lwB lwE log nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE log nm row inc)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (maxOne : row.send.max.val ≤ row.send.iss.val + 1) (unaIss : row.send.una = row.send.iss)
     (old : TcpLayerTopRowRecovery.RowRecovery row inc)

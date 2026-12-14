@@ -21,13 +21,15 @@ open TcpLayerTopInv TcpLayerTopHandshakeArriveBase
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieListenSplit
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `SeatFront` from what a step after the tick reads of the datagram. -/
 theorem seatFront_of_datagram {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {after start clocked : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {startNow clock : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -48,8 +50,8 @@ theorem seatFront_of_datagram {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
     (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem after row net decoded.fields.source_port
       decoded.fields.destination_port)
     (clockAfter : after.clock = clock)
-    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h) :
-    ∃ segIn seg, SeatFront mem laws config key cookieKey after l events h start clocked startNow
+    (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h) :
+    ∃ segIn seg, SeatFront mem laws config key cookieKey deviceMtu after l events h start clocked startNow
       clock proto dg src dst net bytes sy segIn decoded seg sg at_ row := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
@@ -70,7 +72,7 @@ theorem seatFront_of_datagram {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
 
 /-- The seated step on the listener a lookup named after the tick, from what
 the step reads of the datagram (`seatFront_of_datagram`). -/
-theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} (seat : CookieSeatStep cookieKey)
+theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} (seat : CookieSeatStep cookieKey deviceMtu)
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {after start clocked : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -93,14 +95,14 @@ theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} (seat : CookieSeat
     (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem after row net decoded.fields.source_port
       decoded.fields.destination_port)
     (clockAfter : after.clock = clock)
-    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
-    (notBefore : NotBeforeInv mem laws after cs (l ++ events))
-    (due : DueInv mem laws after cs (l ++ events))
-    (seated : SeatedRun mem after at_ net decoded sg sy clock) :
-    SeatOut mem laws config key cookieKey after cs l events h start startNow clock proto dg
+    (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
+    (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
+    (due : DueInv deviceMtu mem laws after cs (l ++ events))
+    (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu) :
+    SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
       net bytes sy ce := by
   obtain ⟨segIn, seg, front⟩ := seatFront_of_datagram addresses network data syns decode segment
     admitted unicast advance lookup slot listens takes clockAfter prior

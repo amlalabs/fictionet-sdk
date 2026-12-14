@@ -43,6 +43,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowIwRto
 
 /-- An octet held after a segment's data octets are entered was held before or is one of them. -/
@@ -169,7 +171,7 @@ theorem iwCount_of_rto {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat} {es : List (Entry Msg)}
     (h : TcpLayerTopRowIwCount.IwCount row inc)
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (shape : ShapeOk (entries inc.log))
     (maxLe : HasFourTuple row.state → row.send.max.val ≤ textStart row + row.send_buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0))

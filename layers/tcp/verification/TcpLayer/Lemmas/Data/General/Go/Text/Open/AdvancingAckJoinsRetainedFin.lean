@@ -59,6 +59,8 @@ open TcpLayerTopCloseArriveTextSpec (TextHostFrame)
 open TcpLayerSackInv (boardOf RunsInv)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoTextOpen
@@ -271,7 +273,7 @@ theorem advancing_ack_text_stage {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {reply : arrive.Reply} {ack : U64}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (established : c.state = .Established)
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
       ok (reply, final))
@@ -368,7 +370,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (established : c.state = .Established)
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
       ok (reply, final))
@@ -465,8 +467,8 @@ theorem retained_fin_receive_of_row {B E : Type}
     {inc : TcpProtoSpec.HostForm.Inc Msg}
     {c final beforeFin : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {textPosition : U64}
     {rs : ReceiveState} {bts : Bytes} {arv : Arrival}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (establishedRow : c.state = .Established)
     (establishedHistory : (established inc.agreed inc.proto ||
       ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
@@ -538,8 +540,8 @@ theorem pending_fin_receive_queue {B E Secret : Type}
     {c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {textPosition : U64}
     {bts : Bytes} {arv : Arrival}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
     (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (establishedHistory : (established inc.agreed inc.proto ||
@@ -610,8 +612,8 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     {inc : TcpProtoSpec.HostForm.Inc Msg} {rs : ReceiveState}
     {c final : conn.Conn B E} {x : Rx}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)

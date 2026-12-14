@@ -39,6 +39,8 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopCloseArrivePeerFinResidual (pinCong pinCwndRed pinReaction pinEntryRed exitCong)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamClosedPeerFin
@@ -54,8 +56,8 @@ variable {Bf Rn : Type}
 (`sc_adv_noEntry`, `sc_adv_entry`), an ACK of nothing new with or without it
 (`sc_nonAdv_entry`, `sc_nonAdv_quiet`; no RTT sample there). -/
 theorem sc_pin {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hnsr : row.state ≠ .SynReceived) (hncl : row.state ≠ .Closing)
     (hsent : row.state ≠ .SynSent)
@@ -74,7 +76,7 @@ theorem sc_pin {rs0 : ReceiveState}
     (hsaved : row.congestion.recovery = .Fast → row.send_cold.loss_flight.val ≤ 1073741821)
     (t : Nat) (optRtt optUrg : Option Nat)
     (hrtt : ¬ row.send.una.val < ack.val → optRtt = none) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t optRtt optUrg (pinCong row c2 c' ack) (pinCwndRed row c2 ack sg) ++
         pinReaction row c2 c' ack sg t)) := by
   obtain ⟨-, -, -, hpinN⟩ := TcpLayerTopCloseArrivePeerFinResidual.pin_facts (c := row)

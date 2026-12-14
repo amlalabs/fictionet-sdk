@@ -26,6 +26,8 @@ open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRow
@@ -129,7 +131,7 @@ theorem earliestOutstanding_of_row {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.incarnation.state)
     (hiss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (huna : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)

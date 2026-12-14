@@ -48,11 +48,13 @@ open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv toHostLog_closeEvs)
@@ -62,7 +64,7 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
@@ -74,14 +76,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 backoff. Its new incarnation is the one installed by the host step. -/
 theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotInv laws config key cookieKey cs l clk ro ao i r)
+    (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
     (last : (cs' (slotRecordId i row)).getLast? = some inc)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc) :
-    TcpLayerTopCloseFrame.SlotWf laws config cs' (l ++ es) i row := by
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc) :
+    TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs' (l ++ es) i row := by
   obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have four := backoffRun.four_tuple
   have unaSince := backoffRun.effects.stall_origins
@@ -204,7 +206,7 @@ incarnation is the one extended by the host write. -/
 theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotInv laws config key cookieKey cs l clk s.reports_owed s.advice_owed i r)
+    (slot : SlotInv laws config key cookieKey deviceMtu cs l clk s.reports_owed s.advice_owed i r)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -212,13 +214,13 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (reports : s'.reports_owed = (row.reports.pending || s.reports_owed))
     (advice : s'.advice_owed = (row.retrans.negative_advice_owed || s.advice_owed))
     (step : let es := rtoEntries inc r row.congestion clk
-      TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
+      TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l
         (es.map (closeEv (slotRecordId i r) inc.pair)) clk.val i r row init inc
         (Inc.appendOwn inc (es.map Ev.entry)))
     (matched : let es := rtoEntries inc r row.congestion clk
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
         (slotRecordId i r) row (Inc.appendOwn inc (es.map Ev.entry))) :
-    SlotInv laws config key cookieKey cs' (l ++ (rtoEntries inc r row.congestion clk).map
+    SlotInv laws config key cookieKey deviceMtu cs' (l ++ (rtoEntries inc r row.congestion clk).map
       (closeEv (slotRecordId i r) inc.pair)) clk s'.reports_owed s'.advice_owed i row := by
   dsimp only at step matched
   let es := rtoEntries inc r row.congestion clk
@@ -250,18 +252,18 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have ends : row.ends = r.ends := kept .ends (by decide)
   have agreed : row.agreed = r.agreed := kept .agreed (by decide)
   have priorLast : (cs (slotRecordId i r)).getLast? = some inc := by rw [step.cs_nm]; simp
-  have active : ActiveAt laws cs l i r inc :=
+  have active : ActiveAt deviceMtu laws cs l i r inc :=
     ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, priorLast, step.match0⟩
   have recordId := TcpLayerTopFrameHost.recordId_eq step
   have last : (cs' (slotRecordId i row)).getLast? = some after := by
     rw [recordId, step.cs'_nm]
     simp [after, es]
-  have current (c : Inc Msg) (a : ActiveAt laws cs' (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
+  have current (c : Inc Msg) (a : ActiveAt deviceMtu laws cs' (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
       i row c) : c = after := by
     have read := a.2.1
     rw [last] at read
     exact (Option.some.inj read).symm
-  have currentMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+  have currentMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) (slotRecordId i row) row after := by
     rw [recordId]
     exact matched

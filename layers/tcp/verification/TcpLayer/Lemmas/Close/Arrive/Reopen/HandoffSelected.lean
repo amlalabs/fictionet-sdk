@@ -20,9 +20,11 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveHandoff
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A selected native handoff uses the ordinary listener receive for the
 decoded packet and records the donor close in the same public arrival. -/
@@ -36,13 +38,13 @@ theorem public_handoff_of_selected_decoded
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {wire : Segment} {packet : SegmentIn} {input : Bl}
     {cs : Nat → List (Inc Msg)} {l beforeEvents : List (CallsEv Msg)} {h : List LayerEv}
-    (before : TcpTopRel mem laws config key cookieKey stepped (l ++ beforeEvents) h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ beforeEvents) h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ beforeEvents)) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey stepped cs (l ++ beforeEvents))
-    (timing : NotBeforeInv mem laws stepped cs (l ++ beforeEvents))
-    (due : DueInv mem laws stepped cs (l ++ beforeEvents))
-    (publicRun : ∀ result after, Tcp.take_general mem start net bytes syns ce now =
+    (rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ beforeEvents))
+    (timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
+    (due : DueInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
+    (publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
       ok (result, after) → (tcpTakes mem).arrive original now input = ok (.Done, after))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -52,12 +54,12 @@ theorem public_handoff_of_selected_decoded
       ok (some donor))
     (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
     (atClock : stepped.clock = clock)
-    (donorActive : ActiveRowInc mem laws stepped cs (l ++ beforeEvents) donor previous prior)
+    (donorActive : ActiveRowInc deviceMtu mem laws stepped cs (l ++ beforeEvents) donor previous prior)
     (timeWait : previous.state = .TimeWait)
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous stepped.clock = false)
     (donorRoute : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok previous.ends)
     (selected : Tcp.time_wait_handoff mem stepped donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener))
+      decoded.fields.destination_port seg decoded.options.mss deviceMtu = ok (offers, some listener))
     (network : network_of src dst = ok (some net))
     (received : Received (netOf net) (tcpOcts bytes.val) (.accept wire))
     (header : wire.header = TcpSegmentRfc.hdrOf decoded.fields)
@@ -76,16 +78,16 @@ theorem public_handoff_of_selected_decoded
           (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival
           bytes decoded offers).input
             { localAddress := tcpToAddr dst, ipOptions := [] })))
-    (prefixTime : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (prefixAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
-    (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
-    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs) :
-    TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
+    (prefixTime : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (prefixAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
+    (prefixOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
+    (prefixRecords : RecordsInv deviceMtu laws original cs → RecordsInv deviceMtu laws stepped cs) :
+    TimeWaitTakenRecords mem laws config key cookieKey deviceMtu original cs l h now input := by
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
     accepted_handoff_of_selected mem (ce := ce) rows reads before.clock_inv atClock network segment
       donorActive.slot timeWait selected
-  have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset := by
+  have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu := by
     simpa only [before.clock_inv.key_eq] using nativeReceive
   obtain ⟨_, waiting, waitingLast, matched, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
   obtain ⟨listenerPre, listenerRecord⟩ := List.getLast?_eq_some_iff.mp waitingLast
@@ -141,7 +143,7 @@ theorem public_handoff_of_selected_decoded
       windowRead listenerRun.accept waitingOk ordinaryStart starts eventTimes localBound
       ⟨rfl, returnRoute⟩ (pair.trans donorPair) received header mssChoice shiftChoice stampChoice sack
       admitted unicast noRst noAck syn rfl (rows.next_rtt_default listener next listenerSlot)
-      (timestampOffer := next.settings.offer_timestamps)
+      (timestampOffer := next.settings.offer_timestamps) (room := listenerRun.hasSendRoom)
   dsimp only at accepted
   rw [pair] at accepted
   obtain ⟨_, openedOk, ordinaryMatch⟩ := accepted
@@ -160,8 +162,8 @@ theorem public_handoff_of_selected_decoded
     simp [pairOf, rx, Rx.seg, arriving, HostForm.Arriving.arrival, header, TcpSegmentRfc.hdrOf]
   have admittedWire : Lookup.discardsIngress rx.arrival = false := by
     exact Bool.or_eq_false_iff.mpr ⟨broadcast, admitted⟩
-  have logged : ListenLogged (tsForNewAt cs (toHostLog (l ++ beforeEvents)) (slotRecordId listener next))
-      rx (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin :=
+  have logged : ListenLogged
+      rx (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin :=
     ⟨rfl, admitted, broadcast, noRst, noAck, syn, Or.inr noFin⟩
   have fresh := handoff_fresh_of_native reads donorActive timeWait run
     (wire := wire) (by rw [header, seqRead]; rfl) wireFlags
@@ -197,7 +199,7 @@ theorem public_handoff_of_selected_decoded
 /-- The original receive reached its live TIME-WAIT donor and the native
 decision retained that slot. The receive still has the clock and row frames. -/
 structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M B E R O) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (input : Bl) (i : Usize) (row : conn.Conn B E) (inc : Inc Msg) where
   start : Tcp M B E R O
@@ -235,22 +237,23 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
     ok (false, stepped)
   atClock : stepped.clock = effNow start now
   preserved : TwPreserved row ticked (effNow start now)
-  live : ActiveRowInc mem laws stepped cs (l ++ events) i ticked inc
-  related : TcpTopRel mem laws config key cookieKey stepped (l ++ events) h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs
+  live : ActiveRowInc deviceMtu mem laws stepped cs (l ++ events) i ticked inc
+  related : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ events) h
+  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs
     (tcpCookieTags cookieKey)
-  rows : RowsInv mem laws config key cookieKey stepped cs (l ++ events)
-  timing : NotBeforeInv mem laws stepped cs (l ++ events)
-  due : DueInv mem laws stepped cs (l ++ events)
-  records : RecordsInv laws s cs → RecordsInv laws stepped cs
-  clockTime : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
-  atEvents : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events
-  onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+  rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ events)
+  timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ events)
+  due : DueInv deviceMtu mem laws stepped cs (l ++ events)
+  records : RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws stepped cs
+  clockTime : (effNow start now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
+  atEvents : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events
+  onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
   notDue : TcpLayerTopCloseSpec.isTimeWaitDue ticked stepped.clock = false
   retained : Tcp.time_wait_handoff mem stepped i net decoded.fields.source_port
-    decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, none)
-  publicRun : ∀ result after, Tcp.take_general mem start net bytes syns ce now = ok (result, after) →
+    decoded.fields.destination_port seg decoded.options.mss deviceMtu = ok (offers, none)
+  publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
+    ok (result, after) →
     (tcpTakes mem).arrive s now input = ok (.Done, after)
 
 /-- The original transport entry follows the actual listener decision after
@@ -261,27 +264,27 @@ theorem public_time_wait_handoff_or_donor
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn B E} {inc : Inc Msg} {hasFin : Bool}
     (now : U64) (input : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (timing : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (timing : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (target : TargetsRow mem s input i row hasFin)
-    (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
     (unicast : DestinationUnicast input) :
-    TimeWaitTakenRecords mem laws config key cookieKey s cs l h now input ∨
-      Nonempty (RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc) := by
-  obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRun⟩ :=
+    TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now input ∨
+      Nonempty (RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now input i row inc) := by
+  obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRunMtu⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now input rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, inputIsTransport, addresses, network, datagram, decode, readSyns,
     keep, find, startSlot, readCe⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
   have observedHost : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨startState, startTiming, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.witness_of_rowsEquiv observedHost rows timing due
-  have startActive : ActiveRowInc mem laws start cs l i row inc :=
+  have startActive : ActiveRowInc deviceMtu mem laws start cs l i row inc :=
     ⟨startSlot, active.live, active.latest, active.matched⟩
   have far := active.matched.tw_retransmit_clear state
   obtain ⟨ticked, stepped, clockRead, tick, atClock, live, kept, atTick, readTick, rowsTick,
@@ -315,7 +318,7 @@ theorem public_time_wait_handoff_or_donor
     rwa [flags]
   obtain ⟨offers, recipient, selected⟩ :=
     time_wait_handoff_decision mem (decoded := decoded) (seg := seg) rowsTick readTick network live.slot kept.state
-  have timeEq : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have timeEq : (effNow start now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     unfold Machines.Rfc.clock
     rw [TcpLayerStepClock.effNow_val, startRel.clock_inv.clock_eq]
   cases recipient with
@@ -366,7 +369,7 @@ theorem public_time_wait_handoff_or_donor
       onTime := onTimeEvents
       notDue := notDueTick
       retained := selected
-      publicRun := publicRun }⟩
+      publicRun := publicRunMtu }⟩
   | some listener =>
     apply Or.inl
     obtain ⟨wire, readWire, header, options⟩ :=
@@ -399,7 +402,7 @@ theorem public_time_wait_handoff_or_donor
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
-    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRun clockRead
+    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRunMtu clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)

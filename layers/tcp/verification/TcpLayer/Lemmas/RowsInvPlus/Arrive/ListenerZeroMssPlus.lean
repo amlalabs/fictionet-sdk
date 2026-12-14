@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
+import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.Cubic
@@ -60,13 +62,15 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -78,7 +82,7 @@ theorem arrive_transport_listener_zero_mss_records
     (bytes : Slice U8) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key cookieKey host log events)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admit : syn_ignored decoded.fields.flags sy net = ok false)
@@ -86,7 +90,7 @@ theorem arrive_transport_listener_zero_mss_records
     (selected : SlotSome mem host slot row) (listen : row.state = .Listen)
     (localPort : decoded.fields.destination_port = row.ends.local_port)
     (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (synsRead : syns_of dg = ok sy)
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (unicast : input.facts.broadcastDestination = false)
@@ -95,15 +99,15 @@ theorem arrive_transport_listener_zero_mss_records
     (sourceValid : input.facts.sourceValid =
       ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (dispatch : ∀ (cs : Nat → List (Inc Msg)) (incoming : HostForm.Arriving),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey host cs log →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu host cs log →
       incoming.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
                        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ →
       discardsSyn incoming.arrival = false → discardsBroadcast incoming.arrival = false →
       ∃ listener, Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener) ∧
         Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener))
-    (offer : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey host cs log →
+    (offer : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu host cs log →
       row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
@@ -115,16 +119,15 @@ theorem arrive_transport_listener_zero_mss_records
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ r next,
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey host cs log)
-    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
-    TakenOver mem config key cookieKey
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
-        RecordsStep mem laws config key cookieKey host cs s' l')
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
+    (hnb : NotBeforeInv deviceMtu mem laws host cs log) (hdue : DueInv deviceMtu mem laws host cs log) :
+    TakenOver mem config key cookieKey deviceMtu
+      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+        RecordsStep mem laws config key cookieKey deviceMtu host cs s' l')
       host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨seg, rawReceive, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -156,8 +159,9 @@ theorem arrive_transport_listener_zero_mss_records
     simpa [discardsSyn, HostForm.Arriving.arrival, incoming, broadcast, sourceValid] using native
   have notGroup : discardsBroadcast incoming.arrival = false := unicast
   obtain ⟨eff, start, clocked, back, sg, ends, present, echo, effVal, equiv, tick,
-    rowMut, takeEq, segRead, endsRead, _, clockedReports, clockedAdvice, take⟩ :=
+    rowMut, takeEq, segRead, endsRead, marks, clockedReports, clockedAdvice, _, reach⟩ :=
     take_listen_room now net bytes sy ce decoded slot row rel decode admit find selected listen room syn
+      (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_ne_zero_of_not rejected)
   obtain ⟨sequence, acknowledgment, flags, _, _, text, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg segRead
   have sequenceWire : seg.header.seq = UInt32.ofNat sg.seq.val := by rw [header, sequence]
@@ -214,8 +218,8 @@ theorem arrive_transport_listener_zero_mss_records
   obtain ⟨next, listener, answerAck, item, taken, nextRows, hlis_next, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
-    take_listener_zero_mss_with_room laws start clocked net bytes sy ce eff eff decoded sg seg
-      slot stepped back ends false present echo take endsRead clockedRoom
+    take_listener_zero_mss_with_room laws host clocked net bytes sy ce now eff decoded sg seg
+      slot stepped back ends present echo reach marks rowMut endsRead clockedRoom
       (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
       (Nat.le_refl _) wake listen rowOpen ordinary rejected stamps flagsWire sequenceWire textWire textBound
@@ -257,7 +261,7 @@ theorem arrive_transport_listener_zero_mss_records
   have exactReset : RstFormOk seg reply :=
     rstFormOk_of_reset_for sg seg (.ResetAck answerAck) item reply sequenceWire ackWire flagsWire textWire
       textBound noRst resetRun ⟨itemSeq, itemAck, itemFlags⟩ sp dp sq ak replyFlags
-  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := form.clock log now
   let ev : CallsEv Msg := .listenOwe t (slotRecordId slot row) incoming reply wireReply
   let he : HostEv Msg := .listen t (slotRecordId slot row) incoming (some (reply, wireReply))
@@ -299,7 +303,8 @@ theorem arrive_transport_listener_zero_mss_records
       obtain ⟨listener0, routes, holds⟩ := dispatch cs0 incoming reads0 rows0 incomingPair admitted notGroup
       refine ⟨inputLocal, acceptedWire, encoded, listener0, routes, holds, ?_⟩
       exact listen_zero_mss_reply_ok row decoded incoming.arrival reply _
-        rejected options (offer cs0 reads0 rows0) admitted notGroup hasSyn noRst noFin exactReset)
+        rejected options (offer cs0 reads0 rows0) admitted notGroup hasSyn noRst noFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network))
     (fun _ _ _ h => by simp [he] at h)
     (by simp [ev, incoming, CallsEv.below, tookBelow, below])
     (by simp [ev, CallsEv.above, tookAbove])
@@ -343,7 +348,7 @@ theorem arrive_transport_listener_zero_mss_plus
     (bytes : Slice U8) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey host log events)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admit : syn_ignored decoded.fields.flags sy net = ok false)
@@ -351,7 +356,7 @@ theorem arrive_transport_listener_zero_mss_plus
     (selected : SlotSome mem host slot row) (listen : row.state = .Listen)
     (localPort : decoded.fields.destination_port = row.ends.local_port)
     (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (synsRead : syns_of dg = ok sy)
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (unicast : input.facts.broadcastDestination = false)
@@ -360,15 +365,15 @@ theorem arrive_transport_listener_zero_mss_plus
     (sourceValid : input.facts.sourceValid =
       ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (dispatch : ∀ (cs : Nat → List (Inc Msg)) (incoming : HostForm.Arriving),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey host cs log →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu host cs log →
       incoming.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
                        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ →
       discardsSyn incoming.arrival = false → discardsBroadcast incoming.arrival = false →
       ∃ listener, Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener) ∧
         Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener))
-    (offer : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey host cs log →
+    (offer : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu host cs log →
       row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
@@ -380,10 +385,9 @@ theorem arrive_transport_listener_zero_mss_plus
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ r next,
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
+    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     (arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
       slot row H.toRel network decode admit find selected listen localPort room rejected synsRead
@@ -397,7 +401,7 @@ theorem arrive_listener_zero_mss_full_records
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key cookieKey host log events)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -406,14 +410,14 @@ theorem arrive_listener_zero_mss_full_records
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (full : host.owed_len.val = ((owedLaw laws).view host.owed).length)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (timestampOffer : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey host cs log →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu host cs log →
       row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
@@ -427,14 +431,13 @@ theorem arrive_listener_zero_mss_full_records
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey host cs log)
-    (notBefore : NotBeforeInv mem laws host cs log) (due : DueInv mem laws host cs log) :
-    ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) := by
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
+    (notBefore : NotBeforeInv deviceMtu mem laws host cs log) (due : DueInv deviceMtu mem laws host cs log) :
+    ArriveOblRecords mem laws config key cookieKey deviceMtu host cs log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -473,22 +476,16 @@ theorem arrive_listener_zero_mss_full_records
       now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
       selected state full inputBytes below (Or.inr ?_) finish reads rows notBefore due)
   intro sg readSegment
-  obtain ⟨_, _, sgFlags, _, _, _, _, sgStamps⟩ :=
-    TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg readSegment
-  have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
-  have guard : TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true := by
-    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
-      sgFlags, syn, rst, fin, sgStamps, Option.isSome_map]
-    unfold ListenSynMssUsable at rejected
-    simp only [Bool.true_and, Bool.not_false, Bool.and_true]
-    cases evaluation : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-        synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
-    · exact (rejected evaluation).elim
-    · rfl
-  exact ⟨guard, listener_syn_reset_controlOnly
-    mem host slot row decoded sg incoming (slotRecordId slot row) listener
-    rowRead state sgStamps options decodedFlags guard reads named dispatch
-    (timestampOffer cs reads rows) inputLocal accepted initial⟩
+  have guard : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu = ok true :=
+    TcpLayerListenMtu.syn_would_owe_reset_listen_rejected_flags mem host rowRead state decode readSegment
+      syn rst fin rejected
+  -- RFC 9293 section 3.7.1: MMS_S at OPEN (device MSS + 20) leaves the SYN no send room, so
+  -- the form lets the listener hold the SYN while its reset ring is full.
+  refine ⟨guard, TcpProtoSpec.HostCalls.controlOnly_of_listenSynNeedsReset reads
+    ⟨segment, slotRecordId slot row, listener, inputLocal, accepted, initial, by rw [flags]; exact rst,
+      dispatch, named, ?_⟩⟩
+  exact TcpLayerTopHandshakeArriveListenSyn.noSendRoom_of_rejected row decoded segment rejected options
+    (timestampOffer cs reads rows) (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network)
 
 theorem arrive_listener_zero_mss_full_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -496,7 +493,7 @@ theorem arrive_listener_zero_mss_full_plus
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey host log events)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
     (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -505,14 +502,14 @@ theorem arrive_listener_zero_mss_full_plus
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (full : host.owed_len.val = ((owedLaw laws).view host.owed).length)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (timestampOffer : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey host cs log →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu host cs log →
       row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
@@ -526,10 +523,9 @@ theorem arrive_listener_zero_mss_full_plus
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
+    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_listener_zero_mss_full_records now proto dg src dst net bytes decoded sy ce input slot row
       H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn fin

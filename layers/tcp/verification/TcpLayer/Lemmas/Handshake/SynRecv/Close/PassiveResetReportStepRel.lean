@@ -57,11 +57,13 @@ open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs
 open TcpLayerTopHandshakeSynRecvEndNextListen
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # A passive SYN-RECEIVED row's reset with queued SEND data: the `TcpTopRel` step
 
@@ -87,13 +89,13 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
     {row after : conn.Conn B E} {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (oldSlot : SlotSome mem s slot row) (state : row.state = .SynReceived)
     (oldRecord : cs (slotRecordId slot row) = init ++ [inc])
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (action : x.d.action = .toListen)
     (update : SlotUpdate mem { s with clock := s'.clock } s' slot after)
     (arrivalClock : s'.clock.val = max (callTime now) s.clock.val) (stamp : x.t = s'.clock.val)
@@ -121,29 +123,29 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       let nm := slotRecordId slot row
       let report := Report.abandoned after.reports.abandoned.val
       let es := [endEv nm inc.pair x m, .queueReport nm x.t report]
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       (∀ n, n ≠ nm → cs' n = cs n) ∧
       (∀ c ∈ cs' nm, c ∈ (cs nm).dropLast ∨ c = endedInc ∨ c = nextInc) ∧
       IncFacts endedInc ∧ IncFacts nextInc ∧
-      SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
-      ClosedIncOk config key cookieKey (l ++ es) nm endedInc ∧
-      (after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm after nextInc) ∧
-      (after.state = .Closed → ClosedIncOk config key cookieKey (l ++ es) nm nextInc))
+      SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
+      ClosedIncOk config key cookieKey deviceMtu (l ++ es) nm endedInc ∧
+      (after.state ≠ .Closed → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm after nextInc) ∧
+      (after.state = .Closed → ClosedIncOk config key cookieKey deviceMtu (l ++ es) nm nextInc))
     (olderEnded :
       let es := [endEv (slotRecordId slot row) inc.pair x m,
         .queueReport (slotRecordId slot row) x.t (.abandoned after.reports.abandoned.val)]
-      ∀ n c, ClosedIncOk config key cookieKey l n c → n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
+      ∀ n c, ClosedIncOk config key cookieKey deviceMtu l n c → n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
         Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) → Uniq.SynsWsConsistent c.proto →
         (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
-          t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
-        ClosedIncOk config key cookieKey (l ++ es) n c) :
+          t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+        ClosedIncOk config key cookieKey deviceMtu (l ++ es) n c) :
     let nm := slotRecordId slot row
     let es := [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)]
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := form.clock l now
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   intro nm es form t
   let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
     tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
@@ -183,7 +185,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     intro empty
     rw [empty] at member
     cases member
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e present t feedback impossible
     change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at present
@@ -245,7 +247,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     rw [arrivalClock, ← rel.clock_inv.clock_eq]
   obtain ⟨post, postReads, postRows, postNotBefore, postDue, otherRecords⟩ := out
   -- The slot is LISTEN or CLOSED after the step: the other rows keep their records.
-  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) :=
+  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) :=
     ⟨cs', postReads, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_gone hold update.count update.other oldSlot update.at_row
         (by rcases settled with h0 | h0 <;> rw [h0] <;> exact id) otherRecords⟩
@@ -298,7 +300,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       exact Or.inl ⟨otherRecords _ distinct, namesBefore _ owned.2.2.2.in_names⟩
   · intro n named current member unowned
     have ended := (postRows.closed_inc_ended n named current member unowned).1
-    have oldUnowned : ¬ ActiveRowOwns mem laws s l n current := by
+    have oldUnowned : ¬ ActiveRowOwns deviceMtu mem laws s l n current := by
       rintro ⟨_, _, _, _, _, oldMatched⟩
       rw [oldMatched.not_ended] at ended
       cases ended
@@ -329,7 +331,7 @@ theorem passive_reset_listen_slot {M B E W O : Type} {mem : memory.Memory M B E 
     {clock eff : U64} {ro ao newAdvice : Bool} {row : conn.Conn B E}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (mask : U8) (changed : Bool) (rs : conn.ReopenState) (reports : conn.Reports)
-    (old : SlotInv laws config key cookieKey cs l clock ro ao i row)
+    (old : SlotInv laws config key cookieKey deviceMtu cs l clock ro ao i row)
     (state : row.state = .SynReceived)
     (clean : rs.from_tw = false)
     (closeReport : reports.close = row.reports.close)
@@ -338,8 +340,8 @@ theorem passive_reset_listen_slot {M B E W O : Type} {mem : memory.Memory M B E 
     let listener := { listenRow altered rs with incarnation.cold_mask := mask }
     ColdMaskSound listener →
     (cs' (slotRecordId i row)).getLast? = some (listenNext inc x m) →
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) listener (listenNext inc x m) →
-    SlotInv laws config key cookieKey cs' l' eff true newAdvice i listener := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) listener (listenNext inc x m) →
+    SlotInv laws config key cookieKey deviceMtu cs' l' eff true newAdvice i listener := by
   intro altered listener cold last matched
   exact TcpLayerTopTimersTickReturnListenSlot.slotInv_listenRow_with_mask
     (l' := l') (X := altered) (ro' := true) mask old state clean rfl rfl closeReport rfl rfl rfl rfl rfl rfl rfl
@@ -356,13 +358,13 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     (action : x.d.action = .toListen)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l))
     (member : endIncWith inc [.received x m] (.report x.t (.abandoned octets)) ∈ cs nm)
     (reopenClean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
-      t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :
-    ClosedIncOk config key cookieKey l nm (endIncWith inc [.received x m] (.report x.t (.abandoned octets))) := by
+      t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) :
+    ClosedIncOk config key cookieKey deviceMtu l nm (endIncWith inc [.received x m] (.report x.t (.abandoned octets))) := by
   let after := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   have afterLog : entries after.log = entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
     change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
@@ -399,7 +401,7 @@ end TcpLayerTopHandshakeSynRecvClose
 
 namespace TcpLayerTopHandshakeSynRecvEndNextCases
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynRecvEndNextListenSlot
 open TcpLayerTopHandshakeSynRecvEndNextArrive TcpLayerTopHandshakeSynRecvToListen TcpLayerTopDataRelOnTime
@@ -428,17 +430,17 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
-    (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hnew : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
-    (hretry : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
+    (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hnew : TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row' d)
+    (hretry : TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d])) :
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s'
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
   have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
   have hclk' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_clock H hrel.clock_inv

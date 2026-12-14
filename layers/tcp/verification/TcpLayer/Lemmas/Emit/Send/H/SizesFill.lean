@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.DeviceMms
+import TcpLayer.Lemmas.Frame.V6Device
 
 /-! # Row emit: the size clauses of `SendOk` for the segment a row emits
 
@@ -54,9 +56,11 @@ open TcpLayerTopEmitPlanText (TextFits plan_text_fits)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHSizesFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -113,7 +117,7 @@ theorem encodes_length {net : Network} {sg : Segment} {bs : Bytes} (h : Encodes 
 /-! ## The four goals -/
 
 theorem maxLen_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     List.length (emitTx s' row inc hd out' seg).bytes + (emitTx s' row inc hd out' seg).loc.ipOptionSize ≤
       maxSegmentLen (rowNet row.ends.network) := by
   rw [emitTx_ipOptionSize, Nat.add_zero]
@@ -123,7 +127,7 @@ theorem maxLen_of_ctx
 the same agreement, cold bits and early runs (`PreparedRowReady.plan_source`), and every plan's
 text fits there (`plan_text_fits`). -/
 theorem textFits_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hpos : 0 < s'.built.plan.text.val) :
     TextFits mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -144,9 +148,9 @@ theorem textFits_of_ctx
 
 /-- The path limit `mmsSFor` reads for the row's segment is the log's: no probe limit. -/
 theorem mmsS_eq :
-    mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+    mmsSFor ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (rowNet row.ends.network).version)
       inc.proto (emitTx s' row inc hd out' seg) =
-      cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
+      cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
   unfold mmsSFor
   rw [emitTx_pathProbeLimit]
   have hv : (rowNet row.ends.network).version = rowIpVersion row := by
@@ -157,7 +161,7 @@ theorem mmsS_eq :
 /-- A row whose SYN is acknowledged (ISS < SND.UNA) is past SYN-SENT and SYN-RECEIVED, has the
 peer's SYN in its log, and is established there. -/
 theorem peer_established
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hiss : row.send.iss.val < row.send.una.val) :
     row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧ (peerSyn inc.proto).isSome = true ∧
       established inc.agreed inc.proto = true := by
@@ -197,6 +201,21 @@ theorem peer_established
   rw [hpeer, hsa, decide_eq_true hiss]
   rfl
 
+/-- The path limit is at least the TCP header: the device carries it (`tcpDeviceMms`) and every
+learned path holds a timestamped header (`path_room`). -/
+theorem cfgPath_ge_twenty
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    20 ≤ cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
+  refine TcpLayerTopRowPath.pathLimit_ge_of _ inc.proto 20 ?_ (fun e he t n hn => by
+    have := C.hrm0.path_room e he t n hn
+    unfold fixedHeaderLen at this
+    omega)
+  have h0 := cfgPath_nil (deviceMtu := deviceMtu) config.receive_bytes key (rowIpVersion row)
+  unfold cfgPath pathLimit at h0
+  rw [List.foldl_nil] at h0
+  rw [h0]
+  exact TcpLayerDeviceMms.ge_twenty _ _
+
 /-- RFC 9293 section 3.7.1 (MUST-16): the data of the row's segment fits the effective send
 MSS. A segment with data goes only once our SYN is acknowledged, outside SYN-SENT and
 TIME-WAIT; its octets are at most the fixed header, the row's Timestamps octets and SendMSS
@@ -205,9 +224,9 @@ TIME-WAIT; its octets are at most the fixed header, the row's Timestamps octets 
 SMSS with those octets fits the learned path (`RowPathCong.mss_path`); the log's path limit is
 the opening one cut by the learned path (`RowPathCong.path_sync`). -/
 theorem segSize_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     SegmentSizeOk (sendMssNow (rowNet row.ends.network).version inc.agreed inc.proto)
-      (mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+      (mmsSFor ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (rowNet row.ends.network).version)
         inc.proto (emitTx s' row inc hd out' seg))
       (emitTx s' row inc hd out' seg).loc.ipOptionSize (emitTx s' row inc hd out' seg).seg := by
   rw [emitTx_ipOptionSize]
@@ -249,7 +268,14 @@ theorem segSize_of_ctx
   have hntw : row.state ≠ .TimeWait := C.ready.occupied_not_time_wait (Or.inl hpos)
   obtain ⟨hnss, -, hpeer, hest⟩ := peer_established C hiss
   -- SendMSS against the peer's MSS, the opening path and SMSS.
-  have hag := (C.hrm0.agreed_sync hft hnss).1
+  have hsv : row.agreed.send_mss.val = row.incarnation.agreed.send_mss.val := rfl
+  have hag : row.agreed.send_mss.val = 0 ∨ row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
+    have h1 := (C.hrm0.agreed_sync hft hnss).1
+    have h2 := Nat.min_le_left inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val
+    generalize min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val = least at h1 h2
+    unfold rowOptions
+    cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
+  have hpl20 := cfgPath_ge_twenty C
   obtain ⟨-, hsm_cm, -⟩ := C.hrm0.cong_sync hft hest
   have hsend : sendMssNow (rowNet row.ends.network).version inc.agreed inc.proto = inc.agreed.sendMss := by
     unfold sendMssNow; simp [hpeer]
@@ -265,23 +291,31 @@ theorem segSize_of_ctx
   have hdms' : dm.val ≤ row.agreed.send_mss.val := hdms
   rw [cfgPath_nil] at hsync
   unfold fixedHeaderLen at hsync
-  generalize hPL : cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
+  have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
+  have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
+  have hmax : tcpDeviceMms (rowIpVersion row) deviceMtu.val ≤ 65535 := by
+    cases rowIpVersion row
+    · exact (TcpLayerDeviceMms.v4_le _).trans (by decide)
+    · exact TcpLayerDeviceMms.v6_le _
+  have hdev : row.agreed.send_mss.val + rowOptions row ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
+  generalize hPL : cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync hpl20 ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
       rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hmms hge hdev hpl20 hmax <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm hmms hge hdev hpl20 hmax <;> omega
 
 /-- SendMSS is at most SMSS once the row is past SYN-SENT: established, the congestion clause
 says so (`cong_sync`); before that, with our SYN unacknowledged in SYN-RECEIVED, FIN-WAIT-1 or
 CLOSING, SMSS is SendMSS (`syn_recv_fresh`, `fw1_syn_cong`). -/
 theorem sendMss_le_smss
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hnss : row.state ≠ .SynSent) :
     row.agreed.send_mss.val ≤ row.congestion.mss.val := by
   have hft := C.hft
@@ -302,29 +336,44 @@ within any learned path, since SendMSS is at most SMSS and SMSS with those octet
 learned path (`RowPathCong.mss_path`); the log's path limit is the opening one cut by the
 learned path (`RowPathCong.path_sync`). -/
 theorem send_fits_path
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hntw : row.state ≠ .TimeWait) (hnss : row.state ≠ .SynSent) {n : Nat}
     (hb : n ≤ 20 + rowOptions row + row.agreed.send_mss.val) :
-    n ≤ cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
+    n ≤ cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
   have hft := C.hft
-  have hag := (C.hrm0.agreed_sync hft hnss).1
+  have hsv : row.agreed.send_mss.val = row.incarnation.agreed.send_mss.val := rfl
+  have hag : row.agreed.send_mss.val = 0 ∨ row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
+    have h1 := (C.hrm0.agreed_sync hft hnss).1
+    have h2 := Nat.min_le_left inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val
+    generalize min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val = least at h1 h2
+    unfold rowOptions
+    cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
+  have hpl20 := cfgPath_ge_twenty C
   have hsm := sendMss_le_smss C hnss
   have hsync := C.hpathRow.path_sync hft config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
   have hfl := C.hpathRow.path_floor hft
   rw [cfgPath_nil] at hsync
   unfold fixedHeaderLen at hsync
-  generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
+  have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
+  have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
+  have hmax : tcpDeviceMms (rowIpVersion row) deviceMtu.val ≤ 65535 := by
+    cases rowIpVersion row
+    · exact (TcpLayerDeviceMms.v4_le _).trans (by decide)
+    · exact TcpLayerDeviceMms.v6_le _
+  have hdev : row.agreed.send_mss.val + rowOptions row ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
+  generalize cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync hpl20 ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
       rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hmms hge hdev hpl20 hmax <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm hmms hge hdev hpl20 hmax <;> omega
 
 /-- **The octets of the row's segment fit the path limit** (RFC 9293 section 3.7.1, MMS_S;
 RFC 7323 section 5.7). A segment with text, or without text and without SYN, of a live row past
@@ -335,9 +384,9 @@ TIME-WAIT row sends a bare ACK and holds no out-of-order runs (`RowReads.closing
 at most the fixed header and the Timestamps octets go, 32, and every path limit the log records
 is at least 32 (`path_room`). -/
 theorem bytes_le_path
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).bytes.length ≤
-      cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
+      cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
   show (tcpOcts out'.val).length ≤ _
   have hft := C.hft
   have hwf := (C.hRows.slot_wf at_ row C.hslot).send_ring
@@ -350,14 +399,20 @@ theorem bytes_le_path
       s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn (by rw [h0]; rfl)).2
       (C.hreads.closing_tw_early (Or.inr htw))
     have hopt : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
-    have hinit : 32 ≤ ((tcpLocalConfigOf config.receive_bytes key).pathVersion
+    -- The device carries the bare ACK: `device_mss_sync` puts the row's option octets within
+    -- the device MSS.
+    have hinit : 20 + rowOptions row ≤ ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion
         (rowIpVersion row)).initialPathLimit := by
-      have h0 := cfgPath_nil config.receive_bytes key (rowIpVersion row)
+      have h0 := cfgPath_nil (deviceMtu := deviceMtu) config.receive_bytes key (rowIpVersion row)
       unfold cfgPath pathLimit at h0
       rw [List.foldl_nil] at h0
       rw [h0]
-      split <;> decide
-    have hpl := TcpLayerTopRowPath.pathLimit_ge_of _ inc.proto 32 hinit (fun e he t n hn => by
+      have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
+      have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
+      have hdev : row.agreed.send_mss.val + rowOptions row ≤
+          (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
+      omega
+    have hpl := TcpLayerTopRowPath.pathLimit_ge_of _ inc.proto (20 + rowOptions row) hinit (fun e he t n hn => by
       have := C.hrm0.path_room e he t n hn
       unfold fixedHeaderLen at this
       omega)
@@ -370,8 +425,28 @@ theorem bytes_le_path
       have hfl := C.hpathRow.path_floor hft
       rw [cfgPath_nil] at hsync
       unfold fixedHeaderLen at hsync
-      generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
-      cases hv : rowIpVersion row <;> simp only [hv] at hsync <;> omega
+      -- the SYN's 40 octets fit: the opening MMS_S is at least 48 octets, an IPv6 row running
+      -- on a device of IP MTU 0 or at least 1280 (`v6_device`, RFC 8200 section 5)
+      have hv6 := C.hrm0.v6_device hft
+      obtain ⟨_, hrelE⟩ := C.hrelE
+      have hrange := hrelE.clock_inv.device_mtu_range
+      have hmms : 48 ≤ tcpDeviceMms (rowIpVersion row) deviceMtu.val := by
+        unfold rowIpVersion
+        revert hv6
+        cases row.ends.network with
+        | V4 _ _ =>
+          intro _
+          simp only [tcpDeviceMms]
+          rcases hrange with z | ⟨lo, _⟩
+          · rw [z]; simp
+          · split <;> omega
+        | V6 _ _ =>
+          intro dev
+          simp only [tcpDeviceMms]
+          rcases dev with z | big
+          · rw [z]; simp
+          · split <;> omega
+      omega
     · have hsyn' : s'.built.plan.flags.val.testBit 1 = false := Bool.eq_false_iff.mpr hsyn
       have hnss : row.state ≠ .SynSent := fun h => by
         rw [(C.hff.synSent_only h).2.2] at hsyn'
@@ -385,9 +460,9 @@ theorem bytes_le_path
 
 /-- RFC 9293 section 3.7.1: the row's segment fits MMS_S (`bytes_le_path`). -/
 theorem mmsS_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     List.length (emitTx s' row inc hd out' seg).bytes + (emitTx s' row inc hd out' seg).loc.ipOptionSize ≤
-      mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+      mmsSFor ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (rowNet row.ends.network).version)
         inc.proto (emitTx s' row inc hd out' seg) := by
   rw [emitTx_ipOptionSize, Nat.add_zero, mmsS_eq]
   exact bytes_le_path C
@@ -395,8 +470,8 @@ theorem mmsS_of_ctx
 /-- RFC 7323 section 5.7: under PAWS the row's segment goes with Don't Fragment set and fits the
 path limit (`mmsS_of_ctx`: no probe limit, so MMS_S is the path limit). -/
 theorem pathMtu_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
-    PathMtuSendOk ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    PathMtuSendOk ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (rowNet row.ends.network).version)
       inc.agreed inc.proto (emitTx s' row inc hd out' seg) := by
   intro _ _
   refine ⟨emitTx_dontFragment .., ?_⟩

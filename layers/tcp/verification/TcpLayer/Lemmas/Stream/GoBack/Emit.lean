@@ -53,9 +53,11 @@ open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersBurstSent (SentCursor)
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamGoBack
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The SACK history after a timeout -/
 
@@ -163,7 +165,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **The scoreboard is empty** after a timeout with no SACK since. -/
 theorem row_board_empty
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (nosack : NoSackSinceRto inc.agreed (entries inc.log)) :
     row.sacked.len.val = 0 := by
@@ -188,7 +190,7 @@ theorem row_board_empty
 first segment again at SND.UNA, or it is a path repair the planner chose (`plan_path_retry`,
 RFC 1191 section 6.4); `plan_lost` gives nothing with an empty board. -/
 theorem row_seq_plan
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -255,7 +257,7 @@ SND.NXT at SND.MAX, and its first position meets the path-MTU arm of the retrans
 rule against the row's log: the reduction that armed the retry, the position's last packet above
 the new limit at that reduction, and no stream send of it since (`RowPathRetry`). -/
 theorem row_seq_origin
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -282,7 +284,7 @@ section 5.1): after a timeout with data outstanding and no SACK since, a data se
 sends its first octet again starts at SND.NXT, with every position from SND.UNA to it taken by
 a stream send after the timeout (`GoBackCover`), or at SND.UNA with nothing below it. -/
 theorem row_timResend_new {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (h : RowRecovery row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -290,7 +292,7 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (hcur : SentCursor row built.plan row' end1)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hdlen : x.seg.data.length = built.plan.text.val)
     (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)

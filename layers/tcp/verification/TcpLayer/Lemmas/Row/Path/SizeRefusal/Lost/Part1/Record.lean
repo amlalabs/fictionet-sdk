@@ -23,6 +23,8 @@ open TcpLayerTopHandshakeIcmpSpecs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {B E : Type}
@@ -39,14 +41,14 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l))
     (selected : cs nm = init ++ [inc])
-    (matched : RowMatchesInc lwB lwE l nm row inc)
-    (pathCong : RowPathCong row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (pathCong : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (cap : Nat)
-    (lowers : fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto) :
+    (lowers : fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     let next := sizeNext inc t cap none
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog l ++ (sizeReductionHostTags inc.pair t cap none).map (HostEv.conn nm))
@@ -67,19 +69,19 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
       simp only [kind, network, Option.some.injEq] at networkRead <;>
       subst net <;> simp [rowIpVersion, kind, Network.version]
   have valid := trace.2.2.2.2.1
-  have openingLimit : cfgPath rb key (rowIpVersion row) inc.proto ≤
-      cfgPath rb key (rowIpVersion row) [] := by
+  have openingLimit : cfgPath deviceMtu rb key (rowIpVersion row) inc.proto ≤
+      cfgPath deviceMtu rb key (rowIpVersion row) [] := by
     have sync := pathCong.path_sync four rb key
     have clamped := Nat.min_le_right row.send_cold.path_mss.val
-      (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)
+      (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen)
     rw [sync] at clamped
     have below := lowers.2
-    have opening : 20 ≤ cfgPath rb key (rowIpVersion row) [] := by
+    have opening : 20 ≤ cfgPath deviceMtu rb key (rowIpVersion row) [] := by
       rw [cfgPath_nil]; cases rowIpVersion row <;> decide
     unfold fixedHeaderLen at clamped
     omega
   have maxLimit := valid.2.2.2.2.2.1
-  change cfgPath rb key net.version [] ≤ maxSegmentLen net at maxLimit
+  change cfgPath deviceMtu rb key net.version [] ≤ maxSegmentLen net at maxLimit
   rw [versionRead] at maxLimit
   have limitBound : cap ≤ maxSegmentLen net := by have := lowers.2; omega
   have lastAckLive : lastAck inc.agreed inc.proto = true →

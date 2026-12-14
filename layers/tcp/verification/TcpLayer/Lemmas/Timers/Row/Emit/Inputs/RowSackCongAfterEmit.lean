@@ -65,6 +65,8 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
@@ -345,7 +347,7 @@ theorem emit_isn_seated_at_clock (rb : Usize) (key : Std.Array U8 32#usize)
         tcpIsnOffset key (rowNet ends.network)
           (UInt16.ofNat ends.local_port.val)
           (UInt16.ofNat ends.remote_port.val))) :
-    IsnFormulaOk (rowNet ends.network) (tcpLocalConfigOf rb key) a p tx := by
+    IsnFormulaOk (rowNet ends.network) (tcpLocalConfigOf rb deviceMtu key) a p tx := by
   intro _ _
   refine ⟨by rwa [hchosen], ?_⟩
   rw [hseq, hseat, hsrc, hdst, hchosen]
@@ -365,7 +367,7 @@ theorem emit_isn_of_selected_row {B E : Type}
     (recorded : tx.isnChosenAt = TcpLayerTopTimersRowEmit.emitIsnChosenAt row tx.seg)
     (selection : tx.seg.header.flags.syn = true → row.send.max = row.send.iss →
       TcpLayerTopTimersEmitRow.FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ tx.t) :
-    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf rb key) a p tx := by
+    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf rb deviceMtu key) a p tx := by
   intro syn unsent
   have first : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
@@ -470,11 +472,11 @@ theorem sentCore_four_not_tw {B E : Type} {row row' : conn.Conn B E}
 and `congestion.mss` are unchanged (as holds on every `output.Conn.sent` path). -/
 theorem rowPathCong_after_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hp : RowPathCong row inc)
+    (hp : RowPathCong deviceMtu row inc)
     (hcore : SentCorePreserved row row')
     (hpm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (hcm : row'.congestion.mss = row.congestion.mss) :
-    RowPathCong row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
+    RowPathCong deviceMtu row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
   hp.of_append (sentCore_four_not_tw hcore)
     (congrArg conn.Ends.network hcore.ends_eq)
     hpm hcm

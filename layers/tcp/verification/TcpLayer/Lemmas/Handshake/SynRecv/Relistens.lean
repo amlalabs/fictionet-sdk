@@ -18,6 +18,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopInv
 
 variable {Bf Rn : Type}
@@ -28,7 +30,7 @@ variable {Bf Rn : Type}
 
 /-- On a matched live row whose log holds no CLOSE entered as a wire event,
 the user has called CLOSE exactly when the row has a FIN queued or sent. -/
-theorem closeRequestedIn_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem closeRequestedIn_of_row (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (live : HasFourTuple row.state)
     (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
     closeRequestedIn inc.proto = !TcpLayerReturnsToListen.noFin row := by
@@ -56,7 +58,7 @@ theorem closeRequestedIn_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
 /-- The cause a hard ICMP error closes a matched live row with: the record
 goes back to LISTEN (`HardIcmpCloseOk`'s `passive`) exactly when the row
 `returns_to_listen`. -/
-theorem hard_icmp_role_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem hard_icmp_role_of_row (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (live : HasFourTuple row.state)
     (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
     (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) =
@@ -68,7 +70,7 @@ theorem hard_icmp_role_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
 
 /-- A native SYN-RECEIVED row relistens exactly when it was opened
 passively and has no FIN queued or sent. -/
-theorem relistens_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem relistens_of_row (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (synRcvd : row.state = .SynReceived)
     (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
     relistens inc.agreed inc.proto = TcpLayerReturnsToListen.returnsToListen row := by
@@ -83,7 +85,7 @@ theorem relistens_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
     TcpLayerReturnsToListen.returnsToListen]
 
 /-- A passive donor recipient without a FIN can return to its listener. -/
-theorem relistens_of_passive_row (matched : RowMatchesInc lwB lwE l nm row inc)
+theorem relistens_of_passive_row (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (synRcvd : row.state = .SynReceived)
     (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
     (returns : TcpLayerReturnsToListen.returnsToListen row = true) :

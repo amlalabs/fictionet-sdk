@@ -21,6 +21,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieSeatedPremises
@@ -32,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem Seat.textStart_eq (h : SEAT) : textStart (seatRow accepted ackOwed start sent) = sent.val := by
   unfold textStart
@@ -56,7 +58,7 @@ theorem Seat.sentNew_zero (h : SEAT) : sentNew a (entries (seatInc inc p a r rm 
   simp [TcpLayerCookieTrace.newOctets_noData _ _ h.op.shape.s_data]
 
 theorem seat_sent_before (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .sent_before := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .sent_before := by
   intro _ y h1 h2
   rw [h.textStart_eq] at h1 h2
   change y < min (sent.val + accepted.send_buffer.len.val) _ at h2
@@ -64,7 +66,7 @@ theorem seat_sent_before (h : SEAT) :
   simp at h2; omega
 
 theorem seat_written_eq (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .written_eq := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .written_eq := by
   intro _
   show TcpProtoSpec.written (entries (seatInc inc p a r rm s sm).log) =
     TcpProtoSpec.sentNew a (entries (seatInc inc p a r rm s sm).log) +
@@ -75,7 +77,7 @@ theorem seat_written_eq (h : SEAT) :
   simp
 
 theorem seat_send_buf_bytes (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .send_buf_bytes := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .send_buf_bytes := by
   intro _
   refine ⟨?_, fun k hk => ?_⟩
   · show (sendStream (entries (seatInc inc p a r rm s sm).log)).length =
@@ -95,7 +97,7 @@ theorem urgentEndOffset_snoc_sent (tr : List (Entry Msg)) (x : Tx) (m : SendMore
   rfl
 
 theorem seat_urgent_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .urgent_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .urgent_sync := by
   intro _
   show match urgentEndOffset (entries (seatInc inc p a r rm s sm).log) with
     | none => accepted.send_cold.urgent_active = false
@@ -107,8 +109,8 @@ theorem seat_urgent_sync (h : SEAT) :
   exact h.acc.urgentActive
 
 theorem seat_stream_closed (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .stream_closed := by
-  show StreamClosed (network p) a (entries (seatInc inc p a r rm s sm).log)
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .stream_closed := by
+  show StreamClosed deviceMtu (network p) a (entries (seatInc inc p a r rm s sm).log)
   have hok := h.op.clean.2.2.1
   exact StreamClosed.of_noCongEntries (by
       rw [seatInc_entries]
@@ -127,7 +129,7 @@ theorem seat_stream_closed (h : SEAT) :
       · simp at hm)
 
 theorem seat_syn_recv_listen_carried (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_listen_carried := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_listen_carried := by
   intro _ _
   have hlog : (seatInc inc p a r rm s sm).log =
       inc.log ++ [.rebuilt (.received r rm), .rebuilt (.sent s sm)] := by
@@ -159,7 +161,7 @@ theorem seat_syn_recv_listen_carried (h : SEAT) :
     exact listened.2.2.2.2.1 entry member
   · intro Secret cfgOf secret network agreed timestamps valid localBound
     exact TcpLayerTopHandshakeListenSynTrace.endpointTraceUntimed_and_noPending_of_listen_prefix
-      (tcpLocalConfigOf config.receive_bytes) key cfgOf secret net_old network
+      (tcpLocalConfigOf config.receive_bytes deviceMtu) key cfgOf secret net_old network
       inc.agreed agreed tcpEndpointConfig row.bound (entries inc.log)
       htr_old h.op.clean.1 h.op.clean.2.2.1 valid timestamps
       (fun address bound => localBound address (by

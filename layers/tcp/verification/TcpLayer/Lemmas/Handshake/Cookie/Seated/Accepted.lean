@@ -23,6 +23,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -32,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 `ends`, with the cookie's MSS `peerMss`. -/
 structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (config : memory.Config) (row a : conn.Conn Bf Rn) (eff : U64) (sg : arrive.Seg)
-    (ends : conn.Ends) (peerMss : U16) : Prop where
+    (ends : conn.Ends) (peerMss : U16) (deviceMtu : Aeneas.Std.U32) : Prop where
   facts : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row a ends eff
   bound : a.bound = row.bound
   listenerPort : a.listener_port = row.listener_port
@@ -68,7 +70,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   urgentSignaled : a.recv_cold.urgent_signaled = false
   lastAckSent : a.last_ack_sent = a.recv.next
   sendMss : a.agreed.send_mss.val ≤
-    min (max peerMss.val 48) (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+    min (max peerMss.val 48) (TcpEffect.deviceMss ends.network deviceMtu).val -
       (match a.agreed.stamps with | .On => 12 | .Off => 0)
   probeAnswered : a.probe_answered = conn.Answered.No
   hasRxAckWindow : a.has_rx_ack_window = false
@@ -103,7 +105,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   firstHandoff : a.retrans.first_handoff = .None
   repair : a.congestion.repair = .Sack → a.agreed.sack = .On
   invalidAck : a.recv_cold.invalid_ack_at = seq.FAR
-  receiveMss : a.agreed.receive_mss = TcpEffect.deviceMss ends.network 0#u32
+  receiveMss : a.agreed.receive_mss = TcpEffect.deviceMss ends.network deviceMtu
   flight : a.flight = TcpEffect.flightCleared row.flight
   nextRtt : a.next_rtt_config = row.next_rtt_config
   stamps : a.agreed.stamps = .Off
@@ -115,7 +117,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -123,21 +125,22 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The accepted row's facts, by name. -/
 theorem Run.acceptedFacts
-    (run : Run mem laws config key cookieKey s cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
-    Accepted laws config row accepted eff sg ends peerMss := by
-  have acc := run.acceptSyn
+    Accepted laws config row accepted eff sg ends peerMss deviceMtu := by
+  have acc := run.accept
   have u32Size : UScalar.size UScalarTy.U32 = 4294967296 := by
     rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
   obtain ⟨a1, hacc1, -, -, -, h1_bound, -, -, -, -, h1_ack_ow, -, -, -, h1_iss, -, h1_nxt, -,
       h1_win, h1_fin, h1_sbs, -, h1_sbl, h1_irs, h1_rnxt, -, h1_rbs, -, h1_rbl, -, h1_el, h1_rfin,
       -, h1_sl, -, -, -, -, -, -, -, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_spec _ _ _ _ (bufLaw laws) { row with now := eff }
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec _ _ _ _ (bufLaw laws) { row with now := eff }
       (some peerMss) none fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff
+      deviceMtu
   obtain rfl := Library.ok_inj (hacc1.symm.trans acc)
-  have readback := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec _ _ _ _
+  have readback := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec _ _ _ _
     (bufLaw laws) { row with now := eff } a1 (some peerMss) none
-    fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff run.listening acc
+    fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu run.listening acc
   obtain ⟨⟨-, -, -, -, -, -, -, -, -, -, h2_kaf, h2_unas, h2_outs, h2_lh, -, -, -, -, h2_prb, -, h2_reopen, h2_nag, -,
       h2_ad, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, h2_ch, h2_alg, h2_ece, h2_cwr, -, h2_red,
       h2_karn, h2_urg, h2_las, h2_smss, -, -, -, -, h2_ps, -, h2_pa, h2_hraw, h2_unack, -, h2_rto,
@@ -148,18 +151,18 @@ theorem Run.acceptedFacts
     cases h : a1.agreed.scaling
     · rfl
     · have := h2_scaling.mp h; cases this
-  have nextRtt := TcpLayerTopHandshakeListenSynTrace.accept_syn_next_rtt_config _ _ _ _ acc
+  have nextRtt := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_next_rtt_config _ _ _ _ acc
   have rowFacts := run.rowFacts
-  obtain ⟨maxw, wl1, wl2⟩ := TcpLayerTopHandshakeConnOps.accept_syn_send_sync _ _ _ _ (bufLaw laws)
-    _ _ _ _ _ _ _ _ acc
+  obtain ⟨maxw, wl1, wl2⟩ := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_send_sync _ _ _ _ (bufLaw laws)
+    _ _ _ _ _ _ _ _ _ acc
   obtain ⟨probeSeen, probeAt, handoff, repair⟩ :=
-    TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair _ _ _ _ (bufLaw laws)
-      _ _ _ _ _ _ _ _ run.listening acc
+    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws)
+      _ _ _ _ _ _ _ _ _ run.listening acc
   have binding : TcpLayerOuter.Has row.bound row.listener_port a1 :=
     (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ { row with now := eff } (some peerMss)
-      none .No (TcpEffect.rebuiltSynSeg sg) ends eff 0#u32 ⟨rfl, rfl⟩).run a1 run.accept
-  have stampsRead := TcpLayerTopHandshakeListenSynTrace.accept_syn_stamps _ _ _ _ (bufLaw laws)
-    { row with now := eff } a1 (some peerMss) none .No (TcpEffect.rebuiltSynSeg sg) ends eff
+      none .No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu ⟨rfl, rfl⟩).run a1 run.accept
+  have stampsRead := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps _ _ _ _ (bufLaw laws)
+    { row with now := eff } a1 (some peerMss) none .No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
     run.listening acc
   have stOff : a1.agreed.stamps = .Off := by
     cases hst : a1.agreed.stamps
@@ -240,11 +243,11 @@ theorem Run.acceptedFacts
     probeAt := probeAt
     firstHandoff := handoff
     repair := repair
-    invalidAck := TcpLayerTopHandshakeListenSynTrace.accept_syn_invalid_ack_at _ _ _ _ _ _ _ _ _ _ _ _
+    invalidAck := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_invalid_ack_at _ _ _ _ _ _ _ _ _ _ _ _ _
       acc
-    receiveMss := (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ 0#u32
+    receiveMss := (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu
       run.accept).2.1
-    flight := TcpLayerTopHandshakeConnOps.accept_syn_flight acc
+    flight := TcpLayerListenMtu.accept_syn_with_mtu_flight acc
     nextRtt := nextRtt
     stamps := stOff
     keepAliveFrom := h2_kaf

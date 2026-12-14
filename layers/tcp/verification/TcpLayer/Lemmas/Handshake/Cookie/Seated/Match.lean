@@ -36,11 +36,13 @@ open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {at_ : Usize} {seatedRow : conn.Conn Bf Rn}
   {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
   {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
@@ -50,13 +52,13 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The shared facts of the seated row's match, from the run, the record's
 side, the seat's numbers and the listener's port. -/
 theorem Run.seat
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (hstart : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296)
     (hsent : sent.val = start.val + 1)
     (localPort : ends.local_port = row.ends.local_port) :
-    Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y
+    Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y
       start sent :=
   { acc := run.acceptedFacts
     listening := run.listening
@@ -67,14 +69,14 @@ theorem Run.seat
     startVal := hstart
     sentVal := hsent }
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 /-- **Every field of the seated row's match but `karn_sync`.** -/
 theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    ∀ f : Fld, f ≠ .karn_sync → SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm f := by
+    ∀ f : Fld, f ≠ .karn_sync → SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm f := by
   intro f hf
   have off : ∀ g : Fld, g.offIn (seatRow accepted ackOwed start sent).state = true →
-      SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm g :=
+      SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm g :=
     fun g hg => Fld.off_holds g hg
   cases f
   case in_names => exact seat_in_names h
@@ -117,6 +119,12 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case ecn_sync => exact seat_ecn_sync h
   case owed_sync => exact seat_owed_sync h
   case receive_mss_ok => exact seat_receive_mss_ok h
+  case device_mss_sync => exact seat_device_mss_sync h
+  case v6_device =>
+    -- NOT PROVED (yet): needs `TcpEffect.V6Device accepted.ends.network deviceMtu`, from the
+    -- arrival evidence (`tcpArrivalEvidence`) of the cookie ACK, threaded from the top `arrive`.
+    sorry
+  case smss_le_send_mss => exact seat_smss_le_send_mss h
   case path_room => exact seat_path_room h
   case syn_unacked_no_text => exact off _ (by rw [h.state]; rfl)
   case syn_ack_peer_sync => exact seat_syn_ack_peer_sync h
@@ -164,15 +172,15 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
 /-- **The seated row does not match the seated log** (`karn_sync` fails), so
 the SYN-RECEIVED go lemmas' `hm` premise is false for it. -/
 theorem seat_not_rowMatchesInc (h : SEAT) :
-    ¬ RowMatchesInc (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
+    ¬ RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
       (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) :=
   fun hm => seat_not_karn_sync h (rowMatchesInc_field hm .karn_sync)
 
 /-- The match holds exactly when `karn_sync` does. -/
 theorem seat_rowMatchesInc_iff (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
         (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) ↔
-      SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
+      SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
   refine ⟨fun hm => rowMatchesInc_field hm .karn_sync, fun hk => rowMatchesInc_ofFields fun f => ?_⟩
   by_cases hf : f = .karn_sync
   · subst hf; exact hk

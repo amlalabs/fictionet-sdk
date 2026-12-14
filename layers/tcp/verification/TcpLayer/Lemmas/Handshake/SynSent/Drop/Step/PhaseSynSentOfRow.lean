@@ -41,6 +41,8 @@ open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentDropStep
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: the segments the row drops
@@ -750,7 +752,7 @@ theorem phase_synSent_of_row {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hsent : row.send.iss.val < row.send.max.val) :
     phase inc.agreed inc.proto = .synSent := by
   rw [hm.phase_eq]; unfold rowPhase; rw [hst]; simp only [hsent, ↓reduceIte]

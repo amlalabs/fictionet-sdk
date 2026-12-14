@@ -110,4 +110,57 @@ theorem Tcp.take_with_mtu_zero_unmarked {M Bf Rn Rw Ow : Type _} (mem : memory.M
       Tcp.take mem s network bytes syns now := by
   rw [Tcp.take_with_mtu_zero]; rfl
 
+/-- The routes of `Tcp::take_with_mtu`: a segment without SYN on a host that
+sent no cookie SYN,ACK is taken as `take_with_ce` at every device MTU. -/
+theorem Tcp.take_with_mtu_no_cookie {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now : U64) (mtu : U32) {b : U8}
+    (long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes)
+    (flags : Slice.index_usize bytes 13#usize = ok b) (noSyn : b &&& arrive.SYN = 0#u8)
+    (noCookie : s.cookie_sent_at = none) :
+    fictionet_layer_tcp.Tcp.take_with_mtu mem s network bytes syns ce now mtu =
+      Tcp.take_with_ce mem s network bytes syns ce now := by
+  rw [Tcp.take_with_mtu_eq]
+  by_cases zero : mtu = 0#u32
+  · simp only [zero, ↓reduceIte]
+  · simp only [zero, ↓reduceIte, ge_iff_le, long, flags, bind_ok, lift, noSyn, noCookie,
+      core.option.Option.is_none, Option.isNone_none]
+
+/-- A segment without SYN whose flags are not ACK without RST, on a host that
+sent a cookie SYN,ACK, is taken as `take_with_ce` at every device MTU. -/
+theorem Tcp.take_with_mtu_cookie_not_ack {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now : U64) (mtu : U32) {b : U8}
+    (long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes)
+    (flags : Slice.index_usize bytes 13#usize = ok b) (noSyn : b &&& arrive.SYN = 0#u8)
+    (notAck : (b &&& (arrive.ACK ||| arrive.RST)) ≠ arrive.ACK) :
+    fictionet_layer_tcp.Tcp.take_with_mtu mem s network bytes syns ce now mtu =
+      Tcp.take_with_ce mem s network bytes syns ce now := by
+  rw [Tcp.take_with_mtu_eq]
+  by_cases zero : mtu = 0#u32
+  · simp only [zero, ↓reduceIte]
+  · simp only [zero, ↓reduceIte, ge_iff_le, long, flags, bind_ok, lift, noSyn]
+    split
+    · rfl
+    · rw [Tcp.take_cookie_ack_eq]
+      simp only [zero, ↓reduceIte, flags, bind_ok, lift, bne_iff_ne, ne_eq, notAck,
+        not_false_eq_true]
+
+/-- A segment with SYN, or shorter than the fixed header, is taken by the
+general path at the device MTU when the MTU is not 0. -/
+theorem Tcp.take_with_mtu_general {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now : U64) (mtu : U32) (nonzero : mtu ≠ 0#u32)
+    (synOrShort : ¬ fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes ∨
+      ∃ b, Slice.index_usize bytes 13#usize = ok b ∧ b &&& arrive.SYN ≠ 0#u8) :
+    fictionet_layer_tcp.Tcp.take_with_mtu mem s network bytes syns ce now mtu =
+      Tcp.take_general_with_mtu mem s network bytes syns ce now mtu := by
+  rw [Tcp.take_with_mtu_eq]
+  simp only [nonzero, ↓reduceIte, ge_iff_le]
+  rcases synOrShort with short | ⟨b, flags, syn⟩
+  · simp only [short, ↓reduceIte]
+  · split
+    · simp only [flags, bind_ok, lift, syn, ↓reduceIte]
+    · rfl
+
 end TcpEffect

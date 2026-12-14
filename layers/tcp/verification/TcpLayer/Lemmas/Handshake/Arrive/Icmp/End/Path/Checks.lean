@@ -47,11 +47,13 @@ open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -65,21 +67,21 @@ theorem onTime_path_reduction
     {h finalHistory : List LayerEv} {cs : Nat → List (Inc Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {last next : Inc Msg}
     {init : List (Inc Msg)} {t limit : Nat}
-    (old : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (active : ActiveRowInc mem laws s cs l slot row last)
+    (old : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (active : ActiveRowInc deviceMtu mem laws s cs l slot row last)
     (selected : cs (slotRecordId slot row) = init ++ [last])
     (projected : next.proto = last.proto ++ [.pathMtuReduced t limit])
     (agreed : next.agreed = last.agreed)
     (oldClock : s.clock.val ≤ t) (newClock : after.clock.val ≤ t)
     (retainedNames : ∀ n ∈ names (toHostLog (l ++ es)), n ∈ names (toHostLog l))
-    (post : TcpTopRel mem laws config key cookieKey after (l ++ es) finalHistory)
-    (nextReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (post : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) finalHistory)
+    (nextReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])) (tcpCookieTags cookieKey))
-    (nextRows : RowsInv mem laws config key cookieKey after
+    (nextRows : RowsInv mem laws config key cookieKey deviceMtu after
       (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es)) :
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro recoverable
   let nm := slotRecordId slot row
   have lastName : nm ∈ names (toHostLog l) := active.2.2.2.in_names
@@ -175,7 +177,7 @@ theorem emptyOptionNotSome {α : Type} {value : α}
 
 theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (old : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
+    (old : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (p : U8) (error : fictionet_interface_datagrams.Errored (Slice U8))
     (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
     let tags : List (Tagged Msg) :=
@@ -183,8 +185,8 @@ theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#
         ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
         (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
     let batch : List (CallsEv Msg) := .clockTick time :: tags.map (fun tag => .host (.conn recordId tag))
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ batch) →
-      Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ batch) (h ++ [.below (.Upward (.Error p error))]) := by
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ batch) →
+      Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ batch) (h ++ [.below (.Upward (.Error p error))]) := by
   intro tags batch allowed
   refine ⟨allowed, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, old.below, tookBelow_append, List.nil_append]
@@ -291,7 +293,7 @@ theorem path_reduction_queue_to
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (oldQueue : HostQueueInv mem laws s l)
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (hslot : SlotSome mem s at_ row) (newSlot : SlotSome mem final at_ row1)
     (clockSlot : ∀ j c, SlotSome mem sClock j c ↔ SlotSome mem s j c)
@@ -426,7 +428,7 @@ theorem path_reduction_queue
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (oldQueue : HostQueueInv mem laws s l)
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (hslot : SlotSome mem s at_ row) (newSlot : SlotSome mem final at_ row1)
     (clockSlot : ∀ j c, SlotSome mem sClock j c ↔ SlotSome mem s j c)
@@ -471,10 +473,10 @@ theorem path_reduction_due_checks
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathDue : DueInv mem laws sClock cs clockLog)
-    (oldActive : ActiveRowInc mem laws sClock cs clockLog at_ row incPath)
+    (pathDue : DueInv deviceMtu mem laws sClock cs clockLog)
+    (oldActive : ActiveRowInc deviceMtu mem laws sClock cs clockLog at_ row incPath)
     (selectedPath : SlotSome mem sClock at_ row)
     (rowShape : row1 = { row with
       owes := owes,
@@ -489,7 +491,7 @@ theorem path_reduction_due_checks
     (L' : List (CallsEv Msg) := clockLog ++ batch)
     (deferredLog : ∀ time n, CallsEv.deferred time n ∈ clockLog → CallsEv.deferred time n ∈ L' := by
       exact fun _ _ found => List.mem_append_left _ found) :
-    TcpLayerTopFrameHostDue.ChangedDue mem laws final csNext L' at_ row1 next := by
+    TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws final csNext L' at_ row1 next := by
   have recordRead := TcpLayerTopFrameHost.recordId_eq step
   have readyAfter (ready : RowReadyOrDeferred row) : RowReadyOrDeferred row1 := by
     rcases ready with owed | deferred
@@ -607,9 +609,9 @@ theorem path_reduction_row_checks
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathRows : RowsInv mem laws config key cookieKey sClock cs clockLog)
+    (pathRows : RowsInv mem laws config key cookieKey deviceMtu sClock cs clockLog)
     (rowShape : row1 = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -622,9 +624,9 @@ theorem path_reduction_row_checks
     (congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic)
     (flightWf : FlightSlotWf (runsLaw laws) stored row.send.iss row.send.una row.send.max
       row.send_buffer.len)
-    (postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (postMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       L' (slotRecordId at_ row) row1 next) :
-    TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey final csNext
+    TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu final csNext
       L' at_ row1 next := by
   have selectedPath := step.slot
   have matchedPath := step.match0
@@ -715,10 +717,10 @@ theorem path_reduction_not_before_checks
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathNotBefore : NotBeforeInv mem laws sClock cs clockLog)
-    (oldActive : ActiveRowInc mem laws sClock cs clockLog at_ row incPath)
+    (pathNotBefore : NotBeforeInv deviceMtu mem laws sClock cs clockLog)
+    (oldActive : ActiveRowInc deviceMtu mem laws sClock cs clockLog at_ row incPath)
     (livePath : row.state ≠ .TimeWait)
     (rowShape : row1 = { row with
       owes := owes,
@@ -727,7 +729,7 @@ theorem path_reduction_not_before_checks
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
       flight := stored })
     (L' : List (CallsEv Msg) := clockLog ++ batch) :
-    TcpLayerTopFrameHostDue.ChangedNotBefore mem laws final csNext
+    TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws final csNext
       L' at_ row1 next := by
   have selectedPath := step.slot
   refine

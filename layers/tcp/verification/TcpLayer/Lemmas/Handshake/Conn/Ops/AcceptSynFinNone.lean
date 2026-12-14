@@ -42,12 +42,14 @@ theorem start_sending_send_fin_none {row row' : conn.Conn B E}
     cases Library.ok_inj settle
     rfl
 
-/-- A row that accepted a SYN has no FIN queued or sent. -/
-theorem accept_syn_send_fin_none {row row' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
-    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
+/-- A row that accepted a SYN at a device MTU has no FIN queued or sent. -/
+theorem accept_syn_with_mtu_send_fin_none {row row' : conn.Conn B E} {mss : Option U16}
+    {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg}
+    {ends : conn.Ends} {now : U64} {mtu : U32}
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM row mss ws sack seg ends now mtu = ok row') :
     row'.incarnation.send.fin = .None := by
-  match (TcpEffect.accept_syn_effect bR bM eR eM row mss ws sack seg ends now row').mp run with
+  match (TcpEffect.accept_syn_with_mtu_effect bR bM eR eM row mss ws sack seg ends now mtu row').mp
+      run with
   | .accepted (startSending := start) (agree := agree) (refreshColdMask := masking)
       (offerSynWindow := offer) .. =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offer
@@ -55,5 +57,13 @@ theorem accept_syn_send_fin_none {row row' : conn.Conn B E} {mss : Option U16} {
     cases Library.ok_inj (masking.symm.trans mask)
     have startFin := start_sending_send_fin_none start
     exact (agree_keeps_handoff_and_fin agree).2.trans startFin
+
+/-- A row that accepted a SYN has no FIN queued or sent. -/
+theorem accept_syn_send_fin_none {row row' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
+    row'.incarnation.send.fin = .None := by
+  unfold user.Conn.accept_syn at run
+  exact accept_syn_with_mtu_send_fin_none run
 
 end TcpLayerTopHandshakeConnOps

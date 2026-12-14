@@ -58,6 +58,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamClosedRxCut
@@ -444,9 +446,9 @@ variable {Bf Rn : Type}
 /-- **A same-ACK arrival that cuts, with its loss reaction, keeps `StreamClosed`**: the ACK check
 leaves cwnd and ssthresh within the cut (`same_ack_cut_cong`), the row after the arrival carries
 the ACK check's congestion state (`hcong`), and `sc_rx_lossSuffix_cut` closes the arrival. -/
-theorem sc_same_ack_cut {rs : ReceiveState} (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR
+theorem sc_same_ack_cut {rs : ReceiveState} (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR
       row inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwR l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hest : established inc.agreed inc.proto = true)
     {sg : arrive.Seg} {s : Segment} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s)
@@ -457,7 +459,7 @@ theorem sc_same_ack_cut {rs : ReceiveState} (env : TcpLayerTopDataGeneralClassif
     (hcong : c'.congestion = c2.congestion)
     (hcut : TcpLayerTopDataGeneralGoSameAckFields.eceCut row sg)
     {x : Rx} {m : RecvMore} {t : Nat} (u : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
       (optEntry u (fun n => Entry.report t (.urgent n)) ++
         TcpLayerTopDataGeneralGoReact.lossSuffix row c' t (ecnOn row))) := by
   obtain ⟨pos, lifted, unadv, -⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwR env hseg hnoadv
@@ -481,9 +483,9 @@ reaction is the record within the cut then `.cwndReduced` (`sc_rx_pair_cut`: the
 `reduced_until`, `hruE`, so `quietReaction` is not empty); without one the arrival opens no
 closure (`rxClosed_noCut`) and the record, if any, is no reduction or SACK deflation
 (`same_ack_quiet_cwnd_ge`, `sc_rx_quiet_nocut`). -/
-theorem sc_same_ack_quiet {rs : ReceiveState} (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR
+theorem sc_same_ack_quiet {rs : ReceiveState} (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR
       row inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwR l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait) (hsent : row.state ≠ .SynSent)
     (hest : established inc.agreed inc.proto = true)
     (hiss : row.send.iss.val < row.send.una.val)
@@ -502,7 +504,7 @@ theorem sc_same_ack_quiet {rs : ReceiveState} (env : TcpLayerTopDataGeneralClass
     (hruE : TcpLayerTopDataGeneralGoSameAckFields.eceCut row sg →
       (TcpLayerTier1.eceDataEnd row.send).val ≤ c'.ecn.reduced_until.val)
     {t1 t2 : Nat} (u : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
       (optEntry u (fun n => Entry.report t1 (.urgent n)) ++
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction row c' t2
           (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut row sg)))) := by

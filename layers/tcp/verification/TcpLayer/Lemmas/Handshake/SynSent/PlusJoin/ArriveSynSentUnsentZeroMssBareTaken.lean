@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -64,6 +66,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,9 +87,11 @@ open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -97,11 +102,11 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -110,7 +115,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentZeroMss.SynSentZeroBareGuard laws s row decoded) :
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot0, _⟩ := target
   have hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val := by
     obtain ⟨_, _, rowsPlus0, _, _⟩ := H.witness
@@ -138,7 +143,10 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     have fresh0 := (rowsPlus0.reads hslot0 last0).syn_sent state
     exact ⟨fresh0.stamps_off, fresh0.unsent_ts_offer maxIss0⟩
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H target
-    (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_)
+    (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_) (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp))
   intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨_, packet, _, _, _, _, decoded, _,
@@ -214,12 +222,26 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have tsOfferSeat := (unsent_ts_offer_eq_setting matchedSeat activeCurSeat).1
   have zeroSeat0 := sb.send_mss_eq _ 0#u64 zero
   have pathSeat : 12 < rowSeat.send_cold.path_mss.val := by rw [sb.path_mss_eq]; exact hpath
-  obtain ⟨_, noRoom⟩ :=
-    zeroMss_mss_head_and_noSendRoom rowSeat decoded spec pathSeat
+  have noRoom := fun (mmsS : Nat) =>
+    (zeroMss_mss_head_and_noSendRoom (mmsS := mmsS) rowSeat decoded spec pathSeat
       (by
-        rw [matchedSeat.receive_mss_ok fourSeat, TcpEffect.deviceMss_zero]
-        cases rowSeat.incarnation.ends.network <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq])
-      optionsRep zeroSeat0
+        rw [matchedSeat.receive_mss_ok fourSeat]
+        apply TcpEffect.deviceMss_gt_12
+        rcases baseRel.clock_inv.device_mtu_range with zero | ⟨low, _⟩
+        · exact Or.inl zero
+        · right
+          -- an IPv6 row runs on a device of IP MTU at least 1280 (`v6_device`, RFC 8200 section 5)
+          have dev := matchedSeat.v6_device fourSeat
+          revert dev
+          cases rowSeat.ends.network with
+          | V4 _ _ => intro _; show 53 ≤ deviceMtu.val; omega
+          | V6 _ _ =>
+            intro dev
+            show 73 ≤ deviceMtu.val
+            rcases dev with z | big
+            · rw [z] at low; simp at low
+            · omega)
+      optionsRep zeroSeat0).2
   have fourRow : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourRow
@@ -277,14 +299,14 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     unfold ActionOk
     rw [phaseStart]
     dsimp only [x, Rx.seg, dgArrival]
     simp only [Bool.false_eq_true, ↓reduceIte, ackOff, rstOff, synOn]
-    exact Or.inr ⟨noRoom, trivial⟩
+    exact Or.inr ⟨noRoom _, trivial⟩
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
       else x.d.rstEcho = none := by
@@ -297,7 +319,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+      else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore
@@ -396,7 +418,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds rowSeat :=
     TcpLayerTopFrame.rowBounds_of_rowsInv sb.rows sb.slot fourSeat
-  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matchedSeat.state_sync fourSeat
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, sb.state_eq]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, sb.state_eq]
@@ -417,8 +439,15 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     reads matchedSeat.in_names listSeat pairNetwork hostTimes rfl matchedSeat.not_ended
     matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort notLastAck notTw matchedSeat.no_abort_call
     matchedSeat.no_pending_obl openTcb flightBound matchedSeat.path_room
-    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
-      fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]) rfl
+    (by
+      cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
+        fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+          baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
+          baseRel.clock_inv.device_mtu_range
+          (fun _ => (matchedSeat.v6_version fourSeat pairNetwork (by first | rfl | simp [Network.version])).imp id
+            (fun _ => by omega))) rfl
     challenge receive rfl
     (fun _ _ => tsOfferSeat)
     stampEcho

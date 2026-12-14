@@ -53,11 +53,13 @@ open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeS
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRelOnTime
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ofNat32 ok_inj lt32_nat)
 
@@ -215,24 +217,24 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
-      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x) :
-    (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x) :
+    (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -257,7 +259,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph]; intro h; cases h
   have hnow_le_t : s.clock.val ≤ x.t := by
     rw [hxt]
-    show s.clock.val ≤ max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    show s.clock.val ≤ max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
     rw [← hclk.clock_eq]; exact Nat.le_max_right _ _
   have hent1 : entries (endInc inc x m).log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
@@ -289,7 +291,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     intro y hy
     exact Nat.le_trans (inc_entries_time_le_of_host_le hR hclk.host_time_le hm.in_names inc hinc_mem y hy)
       hnow_le_t
-  have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed inc.proto :=
+  have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed inc.proto :=
     htr0.valid_trace
   have htime_p : ∀ last0, inc.proto.getLast? = some last0 → last0.time ≤ x.t := by
     intro last0 hl0
@@ -333,7 +335,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hss.2.2.1, hss.2.2.2, hst]; simp
   have agreement := TcpLayerTopDataArriveRfcCore.agreedOk_snoc_nonProcess _ _ _ _ _ hne hnc
     (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid0)
-  have eventOk : EventOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+  have eventOk : EventOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       (inc.proto, .received x) :=
     ⟨agreement, hm.not_ended,
       (fun h => by rw [hm.not_awaiting_rst] at h; cases h),
@@ -350,7 +352,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       simp [hla, hra] at hnet
     · subst hnet; rfl
     · subst hnet; rfl
-  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
       (inc.own.any Ev.isRebuilt) :=

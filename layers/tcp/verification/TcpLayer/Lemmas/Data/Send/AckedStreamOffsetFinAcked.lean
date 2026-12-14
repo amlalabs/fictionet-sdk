@@ -16,6 +16,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataSend
 
 /-- **The acknowledged stream offset of a record whose row's FIN is acknowledged**:
@@ -27,9 +29,9 @@ theorem ackedStreamOffset_eq_of_finAcked {B E : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {last : Inc Msg} {net : Network}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
-    (hm : RowMatchesInc lwB lwE l nm row last)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row last)
     (hft : HasFourTuple row.state) {at' : U64} (hfin : row.send.fin = .Sent at')
     (hacked : at'.val < row.send.una.val)
     (hiss_lt : row.send.iss.val < row.send.una.val)

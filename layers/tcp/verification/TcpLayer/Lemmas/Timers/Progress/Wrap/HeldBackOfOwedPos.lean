@@ -26,9 +26,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersProgressWrap
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -36,7 +38,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 theorem held_back_of_owed_pos
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hpos : 0 < s.owed_len.val) :
     HeldBack (tcpTakes mem) s now := by
   obtain ⟨s₁, hu, rel₁⟩ := TcpLayerTopTimersDeferred.unblocked_step hRel
@@ -71,7 +73,7 @@ releases (`HeldBack`, when the head reply was deferred at this time). -/
 theorem owes_prepare_of_owed_pos_of_prepare_total
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hpos : 0 < s.owed_len.val)
     (htotal : ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
     OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now := by

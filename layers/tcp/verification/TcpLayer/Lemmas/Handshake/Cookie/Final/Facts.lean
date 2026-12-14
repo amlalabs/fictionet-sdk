@@ -35,6 +35,8 @@ open TcpLayerCookieSeatedPremises
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieFinal
 
 variable {M Bf Rn Rw Ow : Type}
@@ -53,7 +55,7 @@ theorem seated_localPort {network : fictionet_proto_tcp.segment.Network} {sp dp 
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -62,14 +64,14 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The accepted row owes no R1 advice. -/
 theorem _root_.TcpLayerCookieSeatedPremises.Run.r1
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     accepted.retrans.r1_advised = false :=
-  accept_syn_r1_advised run.acceptSyn
+  accept_syn_with_mtu_r1_advised run.accept
 
 /-- The seated row's Karn timer is off. -/
 theorem _root_.TcpLayerCookieSeatedPremises.Run.karnOff
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     (TcpEffect.cookieSynAckSent seatedRow sent).karn.active = false := by
   obtain ⟨start, -, -, heq⟩ := run.closed
@@ -78,7 +80,7 @@ theorem _root_.TcpLayerCookieSeatedPremises.Run.karnOff
 
 /-- No timer is armed on the seated row: its wake is `seq.FAR`. -/
 theorem _root_.TcpLayerCookieSeatedPremises.Run.wakeFar
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.timers.wake = seq.FAR := by
   obtain ⟨start, -, -, heq⟩ := run.closed
@@ -92,7 +94,7 @@ theorem _root_.TcpLayerCookieSeatedPremises.Run.wakeFar
 /-- No timer is due on the seated row when the <ACK> arrives, at any clock
 (the `hwake` premise of `TcpLayerCookieSeatedAck.seated_arrival`). -/
 theorem seated_wake
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) (now : U64) :
     ¬ ((TcpEffect.cookieSynAckSent seatedRow sent).incarnation.timers.wake ≤ now ∧
       (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.timers.wake < seq.FAR) := by
@@ -102,11 +104,11 @@ theorem seated_wake
 /-- Every field of the seated row's match against the seated log but
 `karn_sync` (`seat_field`, part (a)). -/
 theorem seated_butKarn
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port) :
-    RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
+    RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
       (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) := by
   obtain ⟨start, hstart, hsent, heq⟩ := run.closed
   rw [heq]
@@ -114,12 +116,12 @@ theorem seated_butKarn
 
 /-- The four row reads of the seated row the go lemmas read. -/
 theorem seated_goReads
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     TcpLayerTopRowReads.SynRecvGoReads (TcpEffect.cookieSynAckSent seatedRow sent)
       (seatInc inc p a r rm s sm) :=
-  ⟨seated_ka_off_probes run op, seated_probe_sync run op, seated_synrecv_max run op,
+  ⟨seated_ka_off_probes run, seated_probe_sync run op, seated_synrecv_max run,
     seated_first_syn_ack run op⟩
 
 #print axioms seated_localPort

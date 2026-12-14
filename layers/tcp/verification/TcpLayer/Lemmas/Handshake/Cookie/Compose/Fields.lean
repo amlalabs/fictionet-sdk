@@ -42,6 +42,8 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 /-- A log with no timer expiry has no RTO recovery point. -/
@@ -108,7 +110,7 @@ theorem sndState_rsy_una {r : Rx} {s : Tx} {y : Rx} (a : Agreed) (sh : TcpLayerC
 
 /-- **The final row's open fields.** -/
 theorem seatFieldsHyp : SeatFieldsHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted free
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
     seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx htr
   obtain ⟨run, op, named, localPort, ack⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
@@ -123,7 +125,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   have timers := seated_timers run
   have logs := seated_log run op (l' := l) (nm' := nm)
   have env := seated_synRecvEnv run op
-  have f := run.seatedFacts op
+  have f := run.seatedFacts
   have hproto := op.proto
   have hm := TcpLayerCookieFinal.seated_butKarn run op localPort
   obtain ⟨-, hverd, ⟨hrst, hsyn, hackf⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
@@ -201,12 +203,12 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   have contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto (seatInc inc p a r rm s sm).agreed
         (entries (seatInc inc p a r rm s sm).log)).estimate := by
-    obtain ⟨_, empty, _, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    obtain ⟨_, empty, _, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } accepted (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff run.listening
-      run.acceptSyn
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
+      run.listening run.accept
     have hest : established (seatInc inc p a r rm s sm).agreed
         (proj (entries inc.log ++ [Entry.received r rm] ++ [Entry.sent s sm])) = false := by
       rw [List.append_assoc, TcpLayerCookieTrace.proj_append',
@@ -242,7 +244,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       cookieRest nm y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (cvOf c'))
     (nm' := nm) (x := y) (m := ym) (optRtt := none)
     (optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-    htr st0 wf hm (seated_synrecv_max run op) (seated_syn_recv_fresh run op) (seated_ecn_may_mark run op)
+    htr st0 wf hm (seated_synrecv_max run) (seated_syn_recv_fresh run) (seated_ecn_may_mark run)
     synAckOwed rtoRec (by rw [hproto]; exact env) (by rw [hproto]; exact logs.hshift) recv.hlo
     recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hackf hverd recv.hrfin recv.hnoKept
     ack.fit hgo ack.run rfl op.ackTaken ack.verdict ack.rcvNxt hxt
@@ -253,7 +255,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) y.t :
         List (Entry Msg)) =
       TcpLayerCookieHost2.cookieEs y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (cvOf c') := by
-    rw [TcpLayerCookieFinal.seated_no_cut run op sg]
+    rw [TcpLayerCookieFinal.seated_no_cut run sg]
     simp [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerCookieHost2.cookieEs,
       TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
   rw [← hes]

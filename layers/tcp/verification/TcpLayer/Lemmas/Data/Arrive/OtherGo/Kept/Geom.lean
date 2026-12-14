@@ -51,6 +51,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataArriveOtherGoKeptGeom
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -78,7 +80,7 @@ taken yet, a SYN-free segment and RCV.NXT below 2^62, a segment outside `TailGeo
 retained FIN, and its in-order text's capped take reaches the FIN's backing run (`JoinGeom`). -/
 theorem joinGeom_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {c : conn.Conn Bf Rn} {sg : arrive.Seg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hB2 : c.recv.next.val < 2 ^ 62)
     (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) :
@@ -118,7 +120,7 @@ theorem joinGeom_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : 
 /-- **ESTABLISHED accepted text outside `TailGeometry` is `KeptJoinText`.** -/
 theorem keptJoinText_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {c : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hest : c.state = .Established) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hB2 : c.recv.next.val < 2 ^ 62)
@@ -131,7 +133,7 @@ theorem keptJoinText_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {in
 /-- **FIN-WAIT-1 / FIN-WAIT-2 accepted text outside `TailGeometry` is `KeptJoinTextFw`.** -/
 theorem keptJoinTextFw_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {c : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfw : c.state = .FinWait1 ∨ c.state = .FinWait2) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hB2 : c.recv.next.val < 2 ^ 62)
@@ -148,8 +150,8 @@ passes SND.UNA it is `KeptJoinSlice`, `KeptJoinQuietSlice` or `KeptJoinUrgSlice`
 theorem keptJoinCase_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {rs0 : ReceiveState} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
     {ack : U64}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hsyn : arv.segment.header.flags.syn = false)
     (hest : c.state = .Established) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
@@ -175,7 +177,7 @@ theorem keptJoinCase_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {in
 
 /-- `keptJoinCase_of_not_tailGeometry` as the dispatcher's premise
 (`TcpLayerTopDataArriveQuietResidual.EstJoinGeomCase`). -/
-theorem estJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.EstJoinGeomCase :=
+theorem estJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.EstJoinGeomCase deviceMtu :=
   fun hm env hseg hsyn hest hacc hrfin htg =>
     keptJoinCase_of_not_tailGeometry hm env hseg hsyn hest hacc hrfin htg
 
@@ -183,7 +185,7 @@ theorem estJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.EstJoinGeomCa
 
 /-- `keptJoinTextFw_of_not_tailGeometry` on FIN-WAIT-1 past our SYN as the dispatcher's premise
 (`TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCase`). -/
-theorem fw1JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCase :=
+theorem fw1JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCase deviceMtu :=
   by
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw1 hiu hacc hrfin htg
     have hB2 : _ := env.next_lim
@@ -198,7 +200,7 @@ theorem fw1JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCa
 
 /-- `keptJoinTextFw_of_not_tailGeometry` on FIN-WAIT-2 as the dispatcher's premise
 (`TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCase`). -/
-theorem fw2JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCase :=
+theorem fw2JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCase deviceMtu :=
   by
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw2 hacc htg
     have hB2 : _ := env.next_lim
@@ -214,7 +216,7 @@ theorem fw2JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCa
 
 /-- `keptJoinTextFw_of_not_tailGeometry` on FIN-WAIT-1 at SND.UNA = ISS as the dispatcher's premise
 (`TcpLayerTopDataArriveQuietResidual.Fw1IssJoinGeomCase`). -/
-theorem fw1IssJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1IssJoinGeomCase := by
+theorem fw1IssJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1IssJoinGeomCase deviceMtu := by
   intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw1 hui hacc hrfin htg
   have hB2 : _ := env.next_lim
   rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at hB2

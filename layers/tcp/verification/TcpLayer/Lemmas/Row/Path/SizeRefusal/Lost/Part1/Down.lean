@@ -23,6 +23,8 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -35,10 +37,10 @@ theorem size_refusal_down
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (row : conn.Conn Bf Rn) (hslot : SlotSome mem s' at_ row)
     (pair : Lookup.Pair AddressesRoutes.Address) (hpair_eq : endsToPair row.ends = pair)
     (limit : U32) (nm t L : Nat) (lost : Bool) (locOf : Segment → SendLocal) :
@@ -47,7 +49,7 @@ theorem size_refusal_down
       List.Forall₂ tcpReading.down
         (downs ([.down (.request hd.requested), .unsent (.TooLarge limit)] : List LayerEv))
         ([CallsEv.pathLimited nm pair t L tx more lost].flatMap
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).down) := by
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down) := by
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, _, _, _, _, _, tos, _, hsend, htos_div, _⟩ :=

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
@@ -78,13 +79,15 @@ open TcpLayerTickRowForTake (TickRun)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopChallengeWire
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section CoreReadback
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -93,9 +96,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 four-tuple row. -/
 theorem challengeCount_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (reads : RowReads row inc) (four : HasFourTuple row.state) :
+    (reads : RowReads deviceMtu row inc) (four : HasFourTuple row.state) :
     row.incarnation.challenge.count.val ≤
-      challengeCountSince (tcpLocalConfigOf rb key) inc.agreed (entries inc.log)
+      challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val :=
   (reads.challenge_sync four).2 rb key
 
@@ -108,20 +111,20 @@ theorem challengeTriple_of_rowReads
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {L : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (hm : RowMatchesInc lwB lwE L nm row inc)
-    (reads : RowReads row inc) (four : HasFourTuple row.state) :
+    (hm : RowMatchesInc deviceMtu lwB lwE L nm row inc)
+    (reads : RowReads deviceMtu row inc) (four : HasFourTuple row.state) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     row.incarnation.challenge.count.val ≤
-      challengeCountSince (tcpLocalConfigOf rb key) inc.agreed (entries inc.log)
+      challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val :=
   ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     challengeCount_of_rowReads rb key reads four⟩
 
 /-- Moving a row's clock forward preserves `RowReads` against the same incarnation. -/
 theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
-    (reads : RowReads row inc) (hle : row.now.val ≤ now'.val) :
-    RowReads { row with now := now' } inc :=
+    (reads : RowReads deviceMtu row inc) (hle : row.now.val ≤ now'.val) :
+    RowReads deviceMtu { row with now := now' } inc :=
   TcpLayerTopRowReads.RowReads.frame reads [] (by parts_same) [] (by xparts_same)
     TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
     TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest)
@@ -130,22 +133,22 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
 last incarnation. -/
 theorem rowReads_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
+    (hrec : RecordsInv deviceMtu laws s cs) (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
-    RowReads row inc :=
+    RowReads deviceMtu row inc :=
   ((hrec i row slot).last inc last).2.1
 
 /-- Extract the full 3-conjunct challenge triple from `RowsInvPlus`, `SlotSome`,
 `getLast? = some inc`, and `RowMatchesInc` (or from `rowsPlus.rows.slot_wf` automatically). -/
 theorem challengeTriple_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     row.incarnation.challenge.count.val ≤
-      challengeCountSince (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+      challengeCountSince (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val := by
   obtain ⟨inc0, last0, hm0, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus.1 slot four
@@ -157,7 +160,7 @@ theorem challengeTriple_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
 /-- Extract `CrossingTaken` (`(peerSyns inc.proto).any (·.isSynAck) = true`) from
 `RowReads` on a `SynReceived` row that sent an initial SYN and has `crossing ≠ .Awaited`. -/
 theorem crossingTaken_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : RowReads row inc) (hsr : row.state = .SynReceived)
+    (reads : RowReads deviceMtu row inc) (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
@@ -166,7 +169,7 @@ theorem crossingTaken_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- Extract `CrossingTaken` from `RecordsInv` on a `SynReceived` slot that sent an initial SYN. -/
 theorem crossingTaken_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
+    (hrec : RecordsInv deviceMtu laws s cs) (slot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs (slotRecordId i row)).getLast? = some inc)
@@ -177,7 +180,7 @@ theorem crossingTaken_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 /-- Extract `CrossingTaken` from `RowsInvPlus` on a `SynReceived` slot that sent an initial SYN. -/
 theorem crossingTaken_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs (slotRecordId i row)).getLast? = some inc)
@@ -189,7 +192,7 @@ end CoreReadback
 
 section SynRecvDischarges
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -199,13 +202,13 @@ from `RowsInvPlus`. -/
 theorem synRecv_hchallenge_of_rowsInvPlus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (last : (cs (slotRecordId at_ row)).getLast? = some inc) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     row.incarnation.challenge.count.val ≤ challengeCountSince
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
       row.incarnation.challenge.window_ms.val :=
   challengeTriple_of_rowsInvPlus rowsPlus slot (by rw [hsr]; trivial) last
 
@@ -214,7 +217,7 @@ theorem synRecv_hchallenge_of_rowsInvPlus
 theorem synRecv_hnc_of_rowsInvPlus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (inactive : row.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs (slotRecordId at_ row)).getLast? = some inc)
@@ -234,11 +237,11 @@ theorem synRecv_dispatch_of_rowsInvPlus
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
@@ -271,13 +274,13 @@ theorem synRecv_dispatch_of_rowsInvPlus
     (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hsent : row.send.iss.val < row.send.max.val)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       (cs (slotRecordId at_ row)).getLast? = some inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : (SynRecvProcArm cookieKey)) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    (hproc : (SynRecvProcArm cookieKey deviceMtu)) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
@@ -306,9 +309,20 @@ theorem synRecv_dispatch_of_rowsInvPlus
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now proto dg
-      haddr hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
-    rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
+    -- The take at the device MTU answers as `take_with_ce` for this quiet SYN-RECEIVED row.
+    have target : TargetsRow mem s (.Upward (.Transport proto dg)) at_ row
+        ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=
+      ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns,
+        hign, hfind, hslot, rfl⟩
+    have route := TcpLayerArriveSynMtu.ceRoute_of_row hRel target
+      (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
+      (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
+      (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
+      (by rw [F.clock_eq, F.eff_eq]; exact hwake)
+      ⟨by rw [hsr]; exact nofun, Or.inl (by rw [hsr]; exact nofun)⟩
+    exact TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route haddr hnet_of hbytes hsyns hce
+      (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht)
+      (hbcast_eq.symm.trans hnot_broadcast)
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
@@ -396,7 +410,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRelPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (hRelPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
@@ -429,13 +443,13 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
     (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hsent : row.send.iss.val < row.send.max.val)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       (cs (slotRecordId at_ row)).getLast? = some inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : (SynRecvProcArm cookieKey)) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    (hproc : (SynRecvProcArm cookieKey deviceMtu)) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := hRelPlus.witness
   exact synRecv_dispatch_of_rowsInvPlus now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRelPlus.toRel hR hRowsPlus hNB hDue hnet_of hdec hsyns hign hfind hslot hsr
@@ -446,22 +460,22 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
 `hchallenge` and `hnc` unconditionally from `TcpTopInvPlus`. -/
 theorem connected_synRecv_of_routes_of_tcpTopInvPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
-    (unsent : SynRecvRoute mem laws config key cookieKey s l h now
+    (unsent : SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val))
-    (due : SynRecvRoute mem laws config key cookieKey s l h now
+    (due : SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
-    (awaited : SynRecvRoute mem laws config key cookieKey s l h now
+    (awaited : SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
     (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
       ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       (cs (slotRecordId at_ row)).getLast? = some inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : (SynRecvProcArm cookieKey)) :
+    (hproc : (SynRecvProcArm cookieKey deviceMtu)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -475,7 +489,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
-      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+      ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state
   by_cases sent : row.send.iss.val < row.send.max.val

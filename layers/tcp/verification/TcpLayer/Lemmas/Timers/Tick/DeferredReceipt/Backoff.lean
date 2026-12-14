@@ -130,15 +130,17 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section UnifiedBranches
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -146,10 +148,10 @@ theorem deferred_backoff_branch
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
@@ -176,8 +178,8 @@ theorem deferred_backoff_branch
     (hnoR2 : ¬ RtoR2Hit row now)
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
+    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now := by
   have harmed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
@@ -438,7 +440,7 @@ theorem deferred_backoff_branch
     obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
     have hnm : nm ∈ names (toHostLog l) := hm.in_names
     have hmem : inc ∈ cs nm := by rw [hcs]; simp
-    have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
       (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
     have ⟨net, hnet, _, htr0⟩ := hok
@@ -458,7 +460,7 @@ theorem deferred_backoff_branch
       hret hnoR2 hok htimes harmed
     let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
     let cs' : Nat → List (Inc Msg) := TcpLayerTopTimersTickReads.csAppend cs nm pre inc (entriesB.map Ev.entry)
-    have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
       rw [toHostLog_append, toHostLog_closeEvs]
       refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens hR hnm hcs hpair entriesB
@@ -495,7 +497,7 @@ theorem deferred_backoff_branch
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.rtt
     have hmarkedSend : marked.send = row.send := by
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.send
-    have hrm1 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
+    have hrm1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
       deferred_backoff_rmi hm hbounds hcongClean hft hntw hiss huna h5 hdef hle hpair
         hrec horig htr0 hno' hproto' hwf (by rw [hrtoVal, hmarkedRtt])
         (by rw [hssVal, hmarkedRtt, hmarkedSend]) hkeepFromLe
@@ -609,7 +611,7 @@ theorem deferred_backoff_branch
           row1.keep_alive_owed = .No) ∧
         (row1.idle = .On → row1.keep_alive_at.val = keepAliveDeadline row1 ∧
           row1.user_timeout_at.val = userTimeoutDeadline row1) := by
-      have hI : SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed at_ rowI :=
+      have hI : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ rowI :=
         TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept
           (TcpLayerTopTimersTickCalmIdle.slotInv_owes_true
             (TcpLayerTopTimersTickNow.slotInv_now_bump hS hle (by show now.val ≤ s.clock.val; rw [hnow]))
@@ -691,7 +693,7 @@ theorem deferred_backoff_branch
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
       rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
-    have hslot1 : SlotInv laws config key cookieKey cs' (l ++ es) s.clock
+    have hslot1 : SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s.clock
         (row1.reports.pending || s.reports_owed)
         (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := by
       have hid : slotRecordId at_ row1 = nm := by
@@ -699,10 +701,10 @@ theorem deferred_backoff_branch
       have hlast' : (cs' (slotRecordId at_ row1)).getLast? = some inc' := by
         rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
           TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn]
-      have hact0 : ActiveAt laws cs l at_ row inc := ⟨hlive, hlast, hm⟩
-      have hcur : ∀ c, ActiveAt laws cs' (l ++ es) at_ row1 c → c = inc' := fun c hc => by
+      have hact0 : ActiveAt deviceMtu laws cs l at_ row inc := ⟨hlive, hlast, hm⟩
+      have hcur : ∀ c, ActiveAt deviceMtu laws cs' (l ++ es) at_ row1 c → c = inc' := fun c hc => by
         have := hc.2.1; rw [hlast'] at this; exact (Option.some.inj this).symm
-      have hrm1' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row1) row1 inc' := by
+      have hrm1' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row1) row1 inc' := by
         rw [hid]; exact hrm1
       have hrtoFloor : row1.timers.retransmit ≠ seq.FAR → ∃ t_arm, t_arm ≤ row1.now.val ∧
           min (t_arm + max 1000 row1.rtt.rto.val) seq.FAR.val ≤ row1.timers.retransmit.val := by
@@ -842,10 +844,10 @@ theorem deferred_backoff_branch
           obtain rfl := hcur inc0 ha
           exact (hnot hno').elim }
     let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
-    have hatNow := TcpLayerTopTimersTickShared.at_of_time_list (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) htime
-    have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+    have hatNow := TcpLayerTopTimersTickShared.at_of_time_list (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) htime
+    have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
       fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
-    have hstep : TcpLayerTopFrameHost.SlotStep mem laws s installed cs cs' l es s.clock.val
+    have hstep : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s installed cs cs' l es s.clock.val
         at_ row row1 pre inc inc' :=
       { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
         generation_eq := hwf.generation,
@@ -911,7 +913,7 @@ theorem deferred_backoff_branch
         rtoBackoffEntries now.val none false na rep := by
       change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
       rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
-    have hkeep : RecordsInv laws s cs → RecordsInv laws installed cs' := fun hold =>
+    have hkeep : RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws installed cs' := fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_after hstep hold
         (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled old hwf.flight
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (congrArg (·.fin) hwf.send)
@@ -943,10 +945,10 @@ theorem deferred_backoff_branch
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
         hwf.tw_at_far)
       (recordsFit := fun records =>
-        (TcpTopRel mem laws config key cookieKey installed (l ++ es) h →
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) records (tcpCookieTags cookieKey) →
-        RowsInv mem laws config key cookieKey installed records (l ++ es) →
-        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val) ∧ records = cs')
+        (TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ es) h →
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) records (tcpCookieTags cookieKey) →
+        RowsInv mem laws config key cookieKey deviceMtu installed records (l ++ es) →
+        OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val) ∧ records = cs')
       hRel hslot hup raiseFlags_ro raiseFlags_ao
       hwf.generation hwf.ends hwf.bound (Or.inl hwf.reset) hlive (Or.inl hwf.state)
       (fun _ hb => ⟨hlive, by

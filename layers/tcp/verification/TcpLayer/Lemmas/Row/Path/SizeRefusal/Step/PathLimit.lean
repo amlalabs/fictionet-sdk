@@ -20,6 +20,8 @@ open TcpLayerTopRowPath
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
@@ -29,16 +31,16 @@ reading of the host log. -/
 theorem size_lowersPath (rb : Usize) (key : Std.Array U8 32#usize)
     {L : List (HostEv Msg)} {cs cs₀ : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {cap : Nat}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig L cs cookies)
-    (hR₀ : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig L cs₀ cookies)
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs cookies)
+    (hR₀ : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs₀ cookies)
     (named : nm ∈ names L) (selected : cs nm = init ++ [inc])
     (clean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (openFirst : Uniq.OpenFirst (subLog nm L))
     (live : ended inc.proto = false)
     (started : inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true)
     (lowers : fixedHeaderLen + minSendMss ≤ cap ∧
-      cap < cfgPath rb key (pairVersion inc.pair) inc.proto) :
-    lowersPath (tcpLocalConfigOf rb key) cs₀ L nm inc.pair cap = true := by
+      cap < cfgPath deviceMtu rb key (pairVersion inc.pair) inc.proto) :
+    lowersPath (tcpLocalConfigOf rb deviceMtu key) cs₀ L nm inc.pair cap = true := by
   have last : (cs nm).getLast? = some inc := by rw [selected]; simp
   have passiveFirst : Uniq.PassiveFirst (subLog nm L) := Uniq.passiveFirst_of_hostRules hR.2 nm
   rw [← lowersPath_hostReads_eq_any hR hR₀ named clean listenClean openFirst passiveFirst last live

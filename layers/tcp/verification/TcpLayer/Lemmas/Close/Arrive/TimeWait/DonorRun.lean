@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffSelected
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynMtuFree
 
 /-! # The retained TIME-WAIT donor's run, read at the host before the arrival
 
@@ -22,9 +23,11 @@ open TcpLayerTopCloseArriveHandoff
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveTwClassify
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -128,12 +131,12 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {input : Bl} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (timing : NotBeforeInv mem laws s cs l)
-    (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
+    (frame : RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now input i row inc)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (timing : NotBeforeInv deviceMtu mem laws s cs l)
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
     (farRto : row.incarnation.timers.retransmit = seq.FAR) :
@@ -248,17 +251,20 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     { clocked with rows := rows1 } i ticked seg steppedRead
     (.inl (by rw [hostStep.pres.state]; trivial))
   have tickedState : ticked.incarnation.state = .TimeWait := hostStep.pres.state
-  have noSynReset : TcpEffect.synResetWithoutDevice mem { clocked with rows := rows1 } i seg
-      decoded.options.mss = ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem { clocked with rows := rows1 } i ticked seg
+  have noSynReset : Tcp.syn_would_owe_reset mem { clocked with rows := rows1 } i seg
+      decoded.options.mss net deviceMtu = ok false := by
+    rw [TcpLayerArriveSynMtu.syn_would_owe_reset_quiet mem steppedRead
+      (by rw [tickedState]; exact conn.State.noConfusion) seg decoded.options.mss net deviceMtu 0#u32,
+      TcpEffect.syn_would_owe_reset_at_zero,
+      TcpLayerTier1.opening_syn_would_owe_reset_spec mem { clocked with rows := rows1 } i ticked seg
       decoded.options.mss steppedRead (by rw [tickedState]; exact conn.State.noConfusion)]
     simp only [tickedState, Bool.and_false]
-  have result := TcpLayerTakeGeneralRowQuiet.row_quiet mem clockRead decode segment keep find tick
-    retained ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow laws.rows
-    ((arrive_row_with_time_wait_reduce
+  have result := TcpLayerTakeGeneralRowQuiet.row_quiet_with_mtu mem clockRead decode segment keep find
+    tick retained ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow laws.rows
+    ((arrive_row_with_mtu_time_wait_reduce
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ticked liveRow clocked.key decoded seg bytes net ce offers clock hostStep.pres.now
+      ticked liveRow clocked.key decoded seg bytes net ce offers clock deviceMtu hostStep.pres.now
       rowStep.pres.state future rowTick).trans arrived)
   obtain ⟨count2, read2⟩ := laws.rows.2.1 rows1 i ticked back changeRow after
   have final :

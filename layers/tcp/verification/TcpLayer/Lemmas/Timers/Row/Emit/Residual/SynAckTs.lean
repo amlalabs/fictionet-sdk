@@ -47,6 +47,8 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts emitCallsEvs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -315,7 +317,7 @@ theorem syn_ack_ts_after_emit {B E : Type}
     {b : output.Built} {len : Usize} {out out' : Slice U8} {seg : TcpProtoSpec.Segment}
     (ready : PreparedRowReady bR bM eR eM row b len)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
     (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
     (hsyn_bit : seg.header.flags.syn = b.plan.flags.val.testBit 1)

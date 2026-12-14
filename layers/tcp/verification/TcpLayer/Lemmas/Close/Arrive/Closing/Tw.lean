@@ -44,6 +44,8 @@ open TcpLayerTopInv TcpLayerTopCloseArriveRfc
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingTw
 
 /-- The log of a CLOSING row: `closing` holds on it. -/
@@ -52,7 +54,7 @@ theorem closing_of_row {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .Closing) :
     closing inc.agreed inc.proto = true := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial

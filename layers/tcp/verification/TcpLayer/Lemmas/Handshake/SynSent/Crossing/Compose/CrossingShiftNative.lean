@@ -77,11 +77,13 @@ open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries cr
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingCompose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -302,19 +304,19 @@ theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
 zeroes and SYN-SENT never sets, `layers/tcp/src/user.rs` `start_sending`):
 Timestamps and ECN not agreed, no zero-window probe running (a SYN is never
 a probe), and the row opened actively (only `open_active` enters SYN-SENT). -/
-def CrossingSynSentExtra (cookieKey : Option TcpCookieKey) : Prop :=
+def CrossingSynSentExtra (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
-    TcpTopRel mem laws config key cookieKey base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    RowsInv mem laws config key cookieKey base cs l →
-    TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
+    TcpTopRel mem laws config key cookieKey deviceMtu base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey deviceMtu base cs l →
+    TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     row.agreed.stamps = .Off ∧ row.agreed.ecn = .Off ∧ row.retrans.probe_since = seq.FAR ∧
       row.opened = .Active
 
@@ -366,7 +368,7 @@ theorem crossing_awaited_fresh_receipt {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {log : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {inc : Inc Msg}
     {a : Agreed} {x : Rx} {more : RecvMore} {nativeStamps : Option (U32 × U32)}
-    (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
+    (matched : RowMatchesInc deviceMtu lwB lwE log nm row inc) (state : row.state = .SynSent)
     (noProc : NoProc inc.proto) (nonempty : ourSyns inc.proto ≠ [])
     (processed : x.d.action = .process) (syn : x.seg.isSyn = true)
     (offset : after.last_ack_sent = after.recv.next)
@@ -709,7 +711,7 @@ theorem episodeRetransmitted_noProc (a a' : Agreed) {tr : List (Entry Msg)}
 
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
-theorem crossingSynSentExtra_of_records : (CrossingSynSentExtra cookieKey) := by
+theorem crossingSynSentExtra_of_records : (CrossingSynSentExtra cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _ _ _ records slot state
     _ list _
   exact TcpLayerTopRowsInvPlusAccept.crossingSynSentExtra_of_fresh

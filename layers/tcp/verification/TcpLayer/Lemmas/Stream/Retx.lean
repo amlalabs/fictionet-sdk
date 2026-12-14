@@ -83,11 +83,13 @@ open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmitResidual (HeldBelow PlanFlagFacts)
 open TcpLayerTopStreamGoBack (lift_of_inRange32)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamRetx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A SYN-SENT log has processed no SYN of the peer. -/
 theorem peerSyn_none_of_synSent {a : Agreed} {p : List Event} (h : phase a p = .synSent) :
@@ -110,10 +112,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **`EmitStreamOblResidual.retxTim_new` at the emit**, from the row's facts. -/
 theorem row_retxTim_new {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
-    (h : RowRecovery row inc) (reads : RowReads row inc)
+    (h : RowRecovery row inc) (reads : RowReads deviceMtu row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -124,7 +126,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
     (hfinOk : TcpLayerSegmentFin.FinOk row built.plan)
     (hcur : SentCursor row built.plan row' end1)
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hdlen : x.seg.data.length = built.plan.text.val)
     (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)

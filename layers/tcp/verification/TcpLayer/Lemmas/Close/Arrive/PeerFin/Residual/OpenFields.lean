@@ -75,13 +75,15 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Infrastructure
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -89,30 +91,30 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 peer-`<FIN>` `ProcRowOk` assembler (`peerFin_procRowOk_of_open`). Every other field of
 `ProcRowOk` (all 34 outer fields + 49/59 `RowMatchesInc` fields, including `no_pending_obl`
 and `ts_sync`) is discharged once and for all. -/
-structure PeerFinOpenFields {Bf Rn : Type}
+structure PeerFinOpenFields (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
-  ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
-  owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
-  urgent_sync : Fld.urgent_sync.holds lwB lwE l nm row inc
-  alive_sync : Fld.alive_sync.holds lwB lwE l nm row inc
-  retrans_sync : Fld.retrans_sync.holds lwB lwE l nm row inc
-  rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
-  retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm row inc
-  last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
-  karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
+  cong_sync : Fld.cong_sync.holds deviceMtu lwB lwE l nm row inc
+  ecn_sync : Fld.ecn_sync.holds deviceMtu lwB lwE l nm row inc
+  owed_sync : Fld.owed_sync.holds deviceMtu lwB lwE l nm row inc
+  urgent_sync : Fld.urgent_sync.holds deviceMtu lwB lwE l nm row inc
+  alive_sync : Fld.alive_sync.holds deviceMtu lwB lwE l nm row inc
+  retrans_sync : Fld.retrans_sync.holds deviceMtu lwB lwE l nm row inc
+  rto_sync : Fld.rto_sync.holds deviceMtu lwB lwE l nm row inc
+  retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l nm row inc
+  last_send_rto : Fld.last_send_rto.holds deviceMtu lwB lwE l nm row inc
+  karn_sync : Fld.karn_sync.holds deviceMtu lwB lwE l nm row inc
 
 private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {net : Network} {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {ack : U64} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -129,9 +131,9 @@ private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat
             c.send_buffer.len.val
       else c.send_buffer.len.val)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es))) :
-    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.sent_before.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   have hmax_far : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
@@ -188,23 +190,23 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c') (hfin' : c'.send.fin = c.send.fin)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es))) :
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.written_eq.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.send_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.sent_before.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     c'.congestion.repair = c.congestion.repair := by
   intro inc'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst

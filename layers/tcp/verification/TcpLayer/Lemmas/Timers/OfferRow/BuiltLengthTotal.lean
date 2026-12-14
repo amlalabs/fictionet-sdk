@@ -46,15 +46,17 @@ open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Helpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -104,10 +106,9 @@ theorem build_total (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR 
     (hEarly : row.early.len.val ≤ (lwE.view row.early.rows).length)
     (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
-    (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
-    (hMss : (plan.flags &&& arrive.SYN) = 0#u8 → row.incarnation.agreed.send_mss.val ≤ 1460) :
+    (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ ob, output.Conn.build bR bM eR eM row plan = ok ob := by
-  obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt hMss
+  obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt
   have hnf := TcpEffect.needs_full_header_val bR bM eR eM row plan
   by_cases hfull :
       ((plan.flags &&& arrive.SYN != 0#u8) || (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = true
@@ -287,7 +288,7 @@ theorem fin_not_sent_of_pre_sync {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {cfg : LocalConfig}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hEvOk : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss) :
@@ -366,8 +367,8 @@ theorem last_of_matched {Bf Rn : Type}
     {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hmem : inc ∈ cs nm) :
+    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hmem : inc ∈ cs nm) :
     (cs nm).getLast? = some inc := by
   have hlinked := (reads.1 nm hm.in_names).2.1
   have hend := TcpLayerTopTimersTickFrameLog.ended_of_dropLast none (cs nm) hlinked

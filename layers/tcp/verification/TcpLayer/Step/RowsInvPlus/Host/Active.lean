@@ -38,6 +38,7 @@ import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.Tcp.ConnectConflicts
 import TcpLayer.Effect.Tcp.OwedMatchesEnds
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Open.V6Admits
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_active over TcpTopInvPlus -/
 
@@ -49,15 +50,17 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section OpenCalls
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -67,9 +70,10 @@ theorem call_open_active_plus
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
-    CallOblPlus mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hadm : TcpProtoSpec.HostCalls.tcpAdmits deviceMtu (.OpenActive row la lp ra rp, data))
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨onet, hnet⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
   cases onet with
@@ -228,7 +232,7 @@ theorem call_open_active_plus
                 cases hrst : c.reset with
                 | None =>
                   exact call_open_active_fresh_plus now row la lp ra rp data net c H
-                    hnet hslot hcl hrst hgen hrep0 hconf href howed
+                    hnet (TcpLayerTopHandshakeOpen.v6Device_of_admits hadm hnet) hslot hcl hrst hgen hrep0 hconf href howed
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
                   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -237,6 +241,33 @@ theorem call_open_active_plus
                   have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
                   have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
                     rw [← show c.incarnation.state = .Closed from hcl]
+                  -- `Tcp::host_open_active` refuses the OPEN when the device leaves no MSS
+                  by_cases hzero : TcpEffect.deviceMss net deviceMtu = 0#u64
+                  · have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+                        ok ((.Refused .InsufficientResources, []), s1) :=
+                      TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
+                        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+                        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                        have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
+                        have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
+                        rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
+                        rw [hnet, bind_ok]; dsimp only
+                        rw [hends, hrow1, bind_ok]; dsimp only
+                        simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+                        rw [hconf1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+                        rw [show c.incarnation.state = .Closed from hcl]
+                        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+                        rw [hc_cl_eq, href, bind_ok]; dsimp only
+                        rw [hreus1, bind_ok]; simp only [↓reduceIte]
+                        rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+                        simp only [hzero, ↓reduceIte])
+                    exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data
+                      .InsufficientResources .insufficientResources H heff hcall
+                      (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
+                  have hpos : 0 < (TcpEffect.deviceMss net deviceMtu).val := by
+                    rcases Nat.eq_zero_or_pos (TcpEffect.deviceMss net deviceMtu).val with h0 | h0
+                    · exact absurd (UScalar.eq_of_val_eq (by rw [h0]; rfl)) hzero
+                    · exact h0
                   have hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length := hrst_cap (by rw [hrst]; simp)
                   obtain ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hPlus_fl, hOT_fl⟩ :=
                     step_flush_row_reset_owed_plus now eff row c ends_o sq tos hop ts_p ts_v ts_e H heff hslot hcl hrst hcap
@@ -263,7 +294,7 @@ theorem call_open_active_plus
                   obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hPlus'', hfw⟩ :=
                     step_fresh_open_active_plus (s_in := s_fl) now eff row la lp ra rp net data row_fl
                       hPlus_fl heff_fl (by rw [hs_fl_eq]; exact TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s_fl)
-                      hnet hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl
+                      hnet (TcpLayerTopHandshakeOpen.v6Device_of_admits hadm hnet) hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl hpos
                   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
                   have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
                     have hlat_fl : r.latest (l ++ [ev_fl]) = t :=
@@ -278,7 +309,7 @@ theorem call_open_active_plus
                       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
                       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-                      rw [hs1]; simp only [TcpEffect.Tcp.host_open_active_eq]
+                      rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
                       rw [hnet, bind_ok]; dsimp only
                       rw [hends, hrow1, bind_ok]; dsimp only
                       simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
@@ -288,12 +319,13 @@ theorem call_open_active_plus
                       rw [hc_cl_eq, href, bind_ok]; dsimp only
                       rw [hreus1, bind_ok]; simp only [↓reduceIte]
                       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+                      simp only [hzero, ↓reduceIte]
                       rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
                       simp only [uncurry_apply_pair]
-                      rw [hoa, bind_ok]
+                      rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]
                       simp only [bind_ok, uncurry_apply_pair]
                       rfl)
-                  have hPlus_comb : TcpTopInvPlus mem laws config key cookieKey s'' (l ++ [ev_fl, ev])
+                  have hPlus_comb : TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ [ev_fl, ev])
                       (h ++ [.above (.call (.OpenActive row la lp ra rp, data)),
                              .up (.answer (.Named { row := row, generation := g }, []))]) := by
                     simpa [List.append_assoc] using hPlus''

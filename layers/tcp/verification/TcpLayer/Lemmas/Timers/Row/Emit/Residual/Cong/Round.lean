@@ -48,6 +48,8 @@ open TcpLayerTopFrame (Fld Inc.appendOwn)
 open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmit (SentCorePreserved)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -60,7 +62,7 @@ theorem cong_sync_after_emit_of_round {Bf Rn : Type}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {built : output.Built} {now : U64} {tx : Tx} {more : SendMore} {end1 : U64}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row built.plan row' end1)
     (hcong_eq : row'.congestion = row.congestion)
@@ -89,7 +91,7 @@ theorem cong_sync_after_emit_of_round {Bf Rn : Type}
         RoundSync inc.agreed (entries inc.log ++ [.sent tx more]) ep
           row'.send.una.val row'.send.max.val
           row'.send_cold.ep_seg_sent.val row'.send_cold.ep_seg_budget.val) :
-    Fld.holds lwB lwE l' nm' row' (Inc.appendOwn inc [.entry (.sent tx more)]) .cong_sync := by
+    Fld.holds deviceMtu lwB lwE l' nm' row' (Inc.appendOwn inc [.entry (.sent tx more)]) .cong_sync := by
   have hmax' : row'.incarnation.send.max.val = max end1.val row.incarnation.send.max.val :=
     hcur.max_val
   have huna' : row'.incarnation.send.una = row.incarnation.send.una := hcur.una

@@ -13,9 +13,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataRecv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The live-row facts of `call_receive_records`
 
@@ -32,31 +34,31 @@ variable {M Bf Rn Rw Ow : Type}
 the named generation, after `Tcp.host_receive` answered `ans` and the caller read
 `out'` in place. -/
 structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (data : Slice U8)
     (cs : Nat → List (Inc Msg)) (now1 : U64) (s2 : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (last : Inc Msg)
     (ans : fictionet_interface_streams.tcp.TcpHostAnswer) (out' : List U8) : Prop where
-  hrel : TcpTopRel mem laws config key cookieKey s l h
-  hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
-  hrows : RowsInv mem laws config key cookieKey s cs l
-  hnb : NotBeforeInv mem laws s cs l
-  hdue : DueInv mem laws s cs l
+  hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
+  hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l
+  hnb : NotBeforeInv deviceMtu mem laws s cs l
+  hdue : DueInv deviceMtu mem laws s cs l
   hnow1_val : now1.val = max (callTime now) s.clock.val
   hslot : SlotSome mem s nm.row row
   owned : TcpEffect.ownsName row nm.generation
   hcl : ¬ row.state = .Closed
   hsplit_c : cs (tcpNameId nm) = init ++ [last]
-  hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last
+  hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last
   hgen_pos : row.generation.val > 0
   hlast_tr : ∀ net, network last.pair = some net →
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt)
   hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
-    x.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    x.time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val
   h2_clk' : s2.clock = now1
   h2_owed' : s2.owed = s.owed

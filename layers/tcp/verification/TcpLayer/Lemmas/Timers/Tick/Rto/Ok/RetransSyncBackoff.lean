@@ -63,6 +63,8 @@ open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
@@ -83,7 +85,7 @@ variable {Bf Rn : Type}
 /-- The backed-off estimator follows the RFC fold at the expiry, using the
 earlier samples to determine whether an unacknowledged SYN had a short RTO. -/
 theorem rto_sync_backoff {row : conn.Conn Bf Rn}
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (state : Part.state.Same r row)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (state : Part.state.Same r row)
     (bounds : HasFourTuple r.state → RowBounds r)
     (hasSent : r.send.iss.val < r.send.max.val)
     (outstanding : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true)
@@ -97,7 +99,7 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
       earliestOutstanding inc.agreed (proj pre) = none →
       ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
-    Fld.rto_sync.holds lwB lwE l nm row
+    Fld.rto_sync.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   have sameState : row.state = r.state := state
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
@@ -145,7 +147,7 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
 /-- The timeout clears pacing and records a congestion signal on an
 ECN-marked connection when the window is open. -/
 theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (state : Part.state.Same r row) (agreed : Part.agreed.Same r row)
     (echo : row.ecn.ece_owed = r.ecn.ece_owed)
     (keepsCwr : r.ecn.cwr_owed = true → row.ecn.cwr_owed = true)
@@ -158,7 +160,7 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
       row.ecn.reduced_until.val)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
     let cr := !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto
-    Fld.ecn_sync.holds lwB lwE l nm row
+    Fld.ecn_sync.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   dsimp only
   set cr := !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto
@@ -222,7 +224,7 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
 /-- A timeout keeps the current stall and either carries its earlier delivery
 report or appends the report when the threshold has been reached. -/
 theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (bounds : HasFourTuple r.state → RowBounds r)
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (notTimeWait : r.state ≠ .TimeWait)
@@ -236,14 +238,14 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
     (advice : row.retrans.r1_advised = true ↔
       r.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due r now)
     (c' : congestion.Congestion) :
-    Fld.retrans_sync.holds lwB lwE l nm row
+    Fld.retrans_sync.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)) := by
   let t := now.val
   let cong := rtoCong inc r c'
   let cr := !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto
   let na := rtoR1Hit r now
   let rep := rtoR1Report r now
-  change Fld.retrans_sync.holds lwB lwE l nm row
+  change Fld.retrans_sync.holds deviceMtu lwB lwE l nm row
     (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry))
   have sameState : row.state = r.state := unchanged .state (by decide)
   have sameUna : row.send.una = r.send.una := unchanged .sendUna (by decide)
@@ -306,7 +308,7 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
 resend relation for both retransmitted and newly sent positions. -/
 theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
     {net : Network} {cfg : LocalConfig}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
     (unaMax : r.send.una.val ≤ r.send.max.val)
     (span : row.send.max.val - r.send.una.val ≤ 1073741826)
@@ -370,7 +372,7 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
 /-- **The congestion entry of an RTO backoff** meets the congestion rules: cwnd is one
 SMSS, ssthresh is held on a repeated timeout and is the loss threshold otherwise. -/
 theorem rto_cong_cond {net : Network} {now : U64} (c' : congestion.Congestion)
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
     (hest : established inc.agreed inc.proto = true)
@@ -423,7 +425,7 @@ theorem rto_cong_cond {net : Network} {now : U64} (c' : congestion.Congestion)
 SMSS within the current path's cap and at the previous record's SMSS. -/
 theorem rto_cong_record {lcfg : LocalConfig} {net : Network} {now : U64}
     (c' : congestion.Congestion)
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
     (hest : established inc.agreed inc.proto = true)
@@ -464,7 +466,7 @@ theorem rto_cong_record {lcfg : LocalConfig} {net : Network} {now : U64}
 /-- The R1 report after the expiry: the earliest RTO position reached its
 counted R1 threshold and no zero-window probe was answered. -/
 theorem rto_r1_record {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hntw : r.state ≠ .TimeWait)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
@@ -503,7 +505,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 episode it ends, with the window's width in the lifted sequence space. -/
 theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     {r row : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm r inc)
     (four : HasFourTuple r.state) (establishedBefore : established inc.agreed inc.proto = true)
     (hasSent : r.send.iss.val < r.send.max.val)
     (maxBelow : r.send.max.val < seq.LIMIT.val)

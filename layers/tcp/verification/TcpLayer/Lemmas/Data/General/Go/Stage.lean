@@ -53,6 +53,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGo
 
 /-! ## The `Go` tail of `arrive_open_general_with` -/
@@ -102,7 +104,7 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
   c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧
   c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
-  c'.congestion.repair = c.congestion.repair
+  c'.congestion.repair = c.congestion.repair ∧ c'.congestion.mss = c.congestion.mss
 
 theorem StageKeep.recv_buffer {c c' : conn.Conn B E} (keep : StageKeep c c') :
     c'.recv_buffer = c.recv_buffer := by
@@ -112,8 +114,14 @@ theorem StageKeep.recv_buffer {c c' : conn.Conn B E} (keep : StageKeep c c') :
 
 theorem StageKeep.repair {c c' : conn.Conn B E} (keep : StageKeep c c') :
     c'.congestion.repair = c.congestion.repair := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair⟩ := keep
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair, _⟩ := keep
   exact repair
+
+/-- The steps before the text keep the SMSS. -/
+theorem StageKeep.mss {c c' : conn.Conn B E} (keep : StageKeep c c') :
+    c'.congestion.mss = c.congestion.mss := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, mss⟩ := keep
+  exact mss
 
 /-- User settings read by the row's settings invariant. -/
 def receiveSettings {B E : Type} (row : conn.Conn B E) :=
@@ -125,7 +133,7 @@ the Timestamps step of an acceptable segment and the ECN steps keep what
 `StageKeep` lists. -/
 theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) (_hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
@@ -150,6 +158,12 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hflight
+  have ackMss := (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec iR iM eR eM
+    lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
+    (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+    env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+    (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+    env.cong env.rtt_valid env.rtt_bounded hflight hgo).2.2
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
@@ -206,7 +220,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
     refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
       a16, by rw [hc3eq]; exact storage.1, by rw [hc3eq]; exact storage.2, by rw [a2],
-      by rw [hc3eq]; exact repair⟩,
+      by rw [hc3eq]; exact repair, by rw [hc3eq]; exact ackMss⟩,
       by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
       by rw [hc3eq], by rw [hc3eq]⟩
     rw [hc3eq]
@@ -241,10 +255,10 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
-    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, repair⟩,
-      hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
+    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, repair,
+      mssKept⟩, hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
     exact ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12, a13, a14,
-      a15, a16, a17, a18, a19, a20, repair⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
+      a15, a16, a17, a18, a19, a20, repair, mssKept⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
@@ -255,7 +269,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
 
 theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
@@ -279,7 +293,7 @@ the zero-window allowance let through (RFC 9293 section 3.10.7.4, first check:
 so `c5` is `heard`'s row with only the CWR step on its ECN state. -/
 theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -352,7 +366,7 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
 SND.UNA, in `[SND.UNA - MAX.SND.WND, SND.MAX]`. -/
 theorem go_ack_in_range (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     ∃ ack, seq.lift_seq c.send.una sg.ack = ok ack ∧
@@ -521,7 +535,7 @@ theorem kept_fin_empty_text (lwB : PoolProofs.Lawful iR iM)
 steps leave a sound cold mask (`ColdMaskSound`). -/
 theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -599,7 +613,7 @@ row after the ECN steps is `heard`'s with only the CWR step on its ECN state, an
 is sound. -/
 theorem go_stage_mask_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -638,7 +652,7 @@ theorem go_stage_mask_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
 `go_stage_rx_untaken`. -/
 theorem go_stage_rx_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce isAcc : Bool}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
@@ -676,7 +690,7 @@ allowance (`AcceptOrZeroWindow`): no missing TSopt, the checks pass, and the rec
 answer is `rxInWin`. -/
 theorem go_checks_any {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {ce : Bool}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
     (hsyn : seg.header.flags.syn = false)
     (hverd : AcceptOrZeroWindow c seg ce) :
     ChecksPass iR iM eR eM c sg ∧

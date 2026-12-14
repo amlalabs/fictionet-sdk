@@ -59,6 +59,8 @@ open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoProcAlive
 
 /-! ## The observers on the log -/
@@ -230,7 +232,7 @@ The row premises are the native tail's:
 theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hold : Fld.alive_sync.holds lwB lwE l nm c inc)
+    (hold : Fld.alive_sync.holds deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state)
     (hws : CwndOnly (proj es))
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
@@ -243,7 +245,7 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
           effProbeSent inc.agreed inc.proto) = true)) :
-    Fld.alive_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.alive_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hproto := proto_procInc inc x m es
   have hagreed : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   dsimp only [Fld.holds] at hold ⊢
@@ -281,10 +283,10 @@ settings. -/
 theorem settings_reads_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hold : Fld.settings_reads.holds lwB lwE l nm c inc)
+    (hold : Fld.settings_reads.holds deviceMtu lwB lwE l nm c inc)
     (hes : ∀ e ∈ es, e.setting = false)
     (hsame : c'.settings = c.settings) :
-    Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.settings_reads.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds] at hold ⊢
   rw [procInc_entries inc (Entry.received x m :: es)]
   apply settingsReads_of_append _ hsame hold
@@ -299,7 +301,7 @@ theorem settings_reads_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
 theorem tw_retransmit_clear_of_state {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} (hst : c.state ≠ .TimeWait) :
-    Fld.tw_retransmit_clear.holds lwB lwE l nm c inc := fun h => absurd h hst
+    Fld.tw_retransmit_clear.holds deviceMtu lwB lwE l nm c inc := fun h => absurd h hst
 
 #print axioms tw_retransmit_clear_of_state
 

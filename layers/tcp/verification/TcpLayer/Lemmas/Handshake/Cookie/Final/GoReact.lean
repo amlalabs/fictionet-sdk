@@ -65,13 +65,15 @@ open TcpLayerTopDataProcBurst (optEntry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieFinal
 
 variable {M Bf Rn Rw Ow : Type}
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -81,7 +83,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- **No RTT sample on the seated row**: the rebuilt <SYN,ACK> was not timed
 and no Timestamps were agreed. -/
 theorem seated_rtt_none
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     (stamps : Option (U32 × U32)) (ack : U64) (tv : U32) :
     TcpLayerTopDataGeneralGoRttInputs.rttOf (TcpEffect.cookieSynAckSent seatedRow sent) stamps
@@ -103,13 +105,12 @@ theorem seated_rtt_none
 
 /-- **No window cut on the seated row**: the connection agreed no ECN. -/
 theorem seated_no_cut
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (seg : arrive.Seg) :
     decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut
       (TcpEffect.cookieSynAckSent seatedRow sent) seg) = false := by
-  have off := (run.seatedFacts op).ecn
+  have off := (run.seatedFacts).ecn
   refine decide_eq_false (fun cut => ?_)
   have block := cut.1
   simp [TcpLayerTopDataGeneralGoSameAckFields.eceBlock, TcpLayerTopDataGeneralGoTextRecv.ecnOn,
@@ -119,7 +120,7 @@ end
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff free : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {seatedRow c' : conn.Conn Bf Rn}
@@ -133,9 +134,9 @@ listener's log and the rebuilt pair), for the report the go step queues on
 the seated row: `go_urgent_report_log` on the seated row's match. `hnxt` is
 the record's decision on the <ACK> (RCV.NXT, the seated row's). -/
 theorem seated_urgent
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -207,9 +208,9 @@ report (RFC 5681 sections 2 and 3.1), for the record the go step logs on the
 seated row: the processed row's congestion state. The rebuilt <SYN> and the
 <ACK> carry no return route (`synRoute`, `ackRoute`). -/
 theorem seated_record
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -218,7 +219,7 @@ theorem seated_record
       bytes sack sackLen ce = ok (reply, c'))
     (synRoute : r.arrival.returnRoute = none) (ackRoute : y.arrival.returnRoute = none)
     (rb : Usize) (ym : RecvMore) (optUrg : Option Nat) :
-    CongestionRecordOk (tcpLocalConfigOf rb key) net a
+    CongestionRecordOk (tcpLocalConfigOf rb deviceMtu key) net a
       (entries inc.log ++ [.received r rm, .sent s sm] ++ Entry.received y ym ::
         optEntry optUrg (fun n => Entry.report y.t (.urgent n)))
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ := by
@@ -229,7 +230,7 @@ theorem seated_record
       run.seatIss run.synAckEnd
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
   have recv := seated_receive run
-  have f := run.seatedFacts op
+  have f := run.seatedFacts
   obtain ⟨-, hverd, ⟨hrst, hsyn, hack⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
       bits op.ackSeg sack sackLen
@@ -321,15 +322,15 @@ theorem seated_record
         subst he; rfl
   have hfloor : routeOptionFloor net T = 0 := by
     simp [routeOptionFloor, hroutes, huser]
-  have hpath : pathLimit ((tcpLocalConfigOf rb key).pathVersion net.version)
+  have hpath : pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion net.version)
       [Event.received r, .sent s, .received y] =
-      pathLimit ((tcpLocalConfigOf rb key).pathVersion net.version) [] := by
+      pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion net.version) [] := by
     rw [← TcpLayerTopRowPath.pathLimit_append_quiet _ [] [Event.received r, .sent s, .received y]
       (fun e he t n => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl | rfl <;> exact ⟨nofun, nofun⟩)]
     rfl
-  have hnil := TcpLayerTopRowPath.cfgPath_nil rb key net.version
+  have hnil := TcpLayerTopRowPath.cfgPath_nil (deviceMtu := deviceMtu) rb key net.version
   unfold TcpLayerTopRowPath.cfgPath at hnil
   have hsend : sendMssNow net.version a [Event.received r, .sent s, .received y] =
       flooredMss peerMss.val := by
@@ -343,12 +344,14 @@ theorem seated_record
     show established a (proj T) = true ∧ _ ∧ (synLost (proj T) = true → _)
     rw [hproj, hlost]
     exact ⟨TcpLayerCookieTrace.established_rsy a sh, hiw, fun h => by cases h⟩
-  · show c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net a T
+  · show c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net a T
     unfold smssCap effSndMss
     rw [hproj, hsend, hpath, hts, hfloor, hnil, hver, hc]
     unfold fixedHeaderLen flooredMss minSendMss
-    revert capNative
-    cases ends.network <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> intro h <;> omega
+    have add := TcpLayerDeviceMms.deviceMss_add_twenty ends.network deviceMtu
+    revert capNative add
+    cases ends.network <;> simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerDeviceMms.nativeVersion] <;>
+      intro h add <;> omega
 
 #print axioms seated_rtt_none
 #print axioms seated_no_cut

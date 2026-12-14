@@ -20,6 +20,8 @@ open TcpLayerSentFrame (setPath)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {cookieKey : Option TcpCookieKey}
@@ -40,25 +42,25 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
-    (pathCong : TcpLayerTopRowPath.RowPathCong (setPath pm r) inc)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (setPath pm r) inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs L)
-    (records : RecordsInv laws s cs)
-    (notBefore : NotBeforeInv mem laws s cs L) (due : DueInv mem laws s cs L)
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey s L)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
+    (records : RecordsInv deviceMtu laws s cs)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
+    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
     (queue : HostQueueInv mem laws s L) :
     let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2 }
-    RowsInv mem laws config key cookieKey s2 cs L ∧ RecordsInv laws s2 cs ∧
-      NotBeforeInv mem laws s2 cs L ∧ DueInv mem laws s2 cs L ∧
-      ClockInv mem laws config.receive_bytes key cookieKey s2 L ∧ HostQueueInv mem laws s2 L := by
+    RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
+      NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
+      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
   intro s2
   have last : (cs (slotRecordId at_ r)).getLast? = some inc := by rw [selected]; simp
   obtain ⟨inc0, last0, match0, _⟩ := ((rows.slot_wf at_ r slot).connected four).matched
   obtain rfl : inc = inc0 := Option.some.inj (last.symm.trans last0)
   have live : r.state ≠ .Closed := by
     intro closed; rw [closed] at four; exact four
-  have step : TcpLayerTopFrameHost.SlotStep mem laws s s2 cs cs L [] s.clock.val at_ r
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s2 cs cs L [] s.clock.val at_ r
       (setPath pm r) init inc inc :=
     { slot := slot
       at_row := atRow
@@ -85,7 +87,7 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
   have oldActive := TcpLayerTopFrameHost.active_before step live
   have newSlot : SlotSome mem s2 at_ (setPath pm r) := TcpLayerTopFrameHost.slot_at step
   -- the clock
-  have clock2 : ClockInv mem laws config.receive_bytes key cookieKey s2 L := by
+  have clock2 : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L := by
     refine clock.frame [.rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -104,14 +106,14 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
         rcases TcpLayerTopFrameHost.slot_after step j r0 hs0 with ⟨_, hr0⟩ | ⟨_, hs_old⟩
         · rw [hr0]; exact clock.row_fresh_isn at_ r slot
         · exact clock.row_fresh_isn j r0 hs_old
-  have clock2' : ClockInv mem laws config.receive_bytes key cookieKey s2 (L ++ []) := by
+  have clock2' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 (L ++ []) := by
     rw [List.append_nil]; exact clock2
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ [])) cs (tcpCookieTags cookieKey) := by
     rw [List.append_nil]; exact hR
   -- the rows
   have connected := (rows.slot_wf at_ r slot).connected four
-  have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) (L ++ []) (slotRecordId at_ r)
+  have postMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ []) (slotRecordId at_ r)
       (setPath pm r) inc := by
     rw [List.append_nil]; exact RowMatchesInc.setPath match0 pm
   have rowChecks := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_row_checks step rows rowShape
@@ -121,13 +123,13 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
     live (fun _ => rfl) (fun _ _ _ member => by simp [toHostLog] at member)
   -- the records
   have oldRecords := (records at_ r slot).last inc last
-  have records2 : RecordsInv laws s2 cs :=
+  have records2 : RecordsInv deviceMtu laws s2 cs :=
     TcpLayerTopRowsInvPlus.recordsInv_after step records
       ⟨RowRecovery.setPath oldRecords.1 pm, RowReads.setPath oldRecords.2.1 pm, pathCong,
         RowSackCong.setPath oldRecords.2.2.2 pm⟩
       (orphanDeadlineStep_setPath pm) (fun old => RowRetry.setPath old pm)
   -- the deadlines
-  have notBeforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws s2 cs (L ++ []) at_
+  have notBeforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws s2 cs (L ++ []) at_
       (setPath pm r) inc :=
     { rto_floor := fun _ => notBefore.rto_floor at_ r inc oldActive
       persist_floor := fun _ => notBefore.persist_floor at_ r inc oldActive

@@ -33,6 +33,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickDeferredReceipt
 
 variable {Bf Rn : Type}
@@ -44,7 +46,7 @@ variable {Bf Rn : Type}
 theorem synAcked_false_iff_una_eq_iss {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
@@ -75,7 +77,7 @@ theorem synAcked_false_iff_una_eq_iss {Secret : Type} {cfgOf : Secret → LocalC
 `row.send.window = 0`. -/
 theorem zeroWindowRegime_iff_window_zero {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hnotSyn : row.send.una ≠ row.send.iss) :

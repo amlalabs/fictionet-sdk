@@ -48,11 +48,13 @@ open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs
 open TcpLayerTopHandshakeSynRecvToListen TcpLayerTopHandshakeSynRecvEndNextListen
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 
@@ -118,9 +120,9 @@ theorem hostReads_passive_reset_listen {B E : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn B E} {inc : Inc Msg} {init : List (Inc Msg)}
     {x : Rx} {m : RecvMore} (octets : Nat)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (oldRecord : cs nm = init ++ [inc])
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (state : row.state = .SynReceived) (passive : row.opened = .Passive)
     (action : x.d.action = .toListen)
     (fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -130,13 +132,13 @@ theorem hostReads_passive_reset_listen {B E : Type}
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     {offer : Nat → List (Option Bool)}
     (endOk : (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok
-      (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer (hostHandedOff (toHostLog l) cs nm inc))
-    (nextOk : (listenNext inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
-    (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+      (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig offer (hostHandedOff (toHostLog l) cs nm inc))
+    (nextOk : (listenNext inc x m).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig)
+    (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
       (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m])) :
     let report : Entry Msg := .report x.t (.abandoned octets)
     let after := endIncWith inc [.received x m] report
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned octets)]))
       (csEnd cs nm init after [listenNext inc x m]) (tcpCookieTags cookieKey) := by
   intro report after
@@ -240,8 +242,8 @@ theorem hostReads_passive_reset_listen {B E : Type}
         simp only [List.singleton_append, List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at atTag
         subst tag
         simp only [List.take_zero, List.map_nil, List.append_nil]
-        change EvOk final (toHostLog l) (.conn nm (tickTag inc.pair (.received x m)))
-          (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin
+        change EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen final (toHostLog l) (.conn nm (tickTag inc.pair (.received x m)))
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin
         simp only [EvOk, tickTag]
         rw [heldBefore, pair]
         refine ⟨.tcb inc.pair, dispatch, ?_, fun _ impossible => by cases impossible⟩
@@ -302,7 +304,7 @@ theorem queued_of_synRecvMax {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (state : row.state = .SynReceived)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (state : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1) :
     queued inc.agreed (entries inc.log) = row.send_buffer.len.val := by
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -570,8 +572,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem slotWf_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {n' : U64}
-    (hwf : SlotWf laws config last l nm row) (hle : row.now.val ≤ n'.val) :
-    SlotWf laws config last l nm { row with now := n' } := by
+    (hwf : SlotWf deviceMtu laws config last l nm row) (hle : row.now.val ≤ n'.val) :
+    SlotWf deviceMtu laws config last l nm { row with now := n' } := by
   have h1 := hwf.recv_ring
   have hli := hwf.listener
   have hft := hwf.connected
@@ -592,9 +594,9 @@ theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {d : Inc Msg}
     (rs : conn.ReopenState) (hst : row.state = .SynReceived)
-    (hwf : SlotWf laws config last l nm row)
-    (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (listenRow row rs) d) :
-    SlotWf laws config (some d) l' nm (listenRow row rs) := by
+    (hwf : SlotWf deviceMtu laws config last l nm row)
+    (hm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm (listenRow row rs) d) :
+    SlotWf deviceMtu laws config (some d) l' nm (listenRow row rs) := by
   unfold SlotWf at hwf ⊢
   have a1 := hwf.recv_ring
   have a2 := hwf.send_ring
@@ -618,8 +620,8 @@ theorem rmi_cold_changed {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (cm : U8) (ch : Bool)
-    (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with incarnation.cold_mask := cm, changed := ch } inc := by
+    (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.cold_mask := cm, changed := ch } inc := by
   cases h
   constructor <;> assumption
 
@@ -628,8 +630,8 @@ row's facts read neither. -/
 theorem slotWf_listen_cold {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
-    (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :
-    SlotWf laws config last l nm { r with incarnation.cold_mask := cm, changed := ch } := by
+    (hst : r.state = .Listen) (hwf : SlotWf deviceMtu laws config last l nm r) :
+    SlotWf deviceMtu laws config last l nm { r with incarnation.cold_mask := cm, changed := ch } := by
   have h1 := hwf.recv_ring
   have hli := hwf.listener
   refine { hwf with

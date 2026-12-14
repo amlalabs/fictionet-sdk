@@ -69,6 +69,8 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
@@ -115,10 +117,10 @@ theorem timeWait_silent_stay {Bf Rn : Type}
         c.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧ c.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
         (c.st.tsRecentValid = false → tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val))
     (invSync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
       | none => ticked.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => ticked.incarnation.recv_cold.invalid_ack_at.val = t) :
-    TwStayRel row ticked now inc x := by
+    TwStayRel deviceMtu row ticked now inc x := by
   have notProcess : x.d.action ≠ .process := by rw [silent]; decide
   obtain ⟨from', out', heard'⟩ := step.times_le fromTime outTime heardTime clock
   have idle' : ticked.timers.idle = seq.FAR ∧ ticked.keep_alive_at = seq.FAR ∧
@@ -225,10 +227,10 @@ theorem tw_branch_ack_go
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
-    (hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    (env : TwBranchEnv deviceMtu mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
+    (hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) act →
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
     (hfin_prev : segSpec.header.flags.syn = false → segSpec.header.flags.fin = true →
       finSeqOf segSpec ≠ UInt32.ofNat row.recv.next.val - 1)
@@ -277,7 +279,7 @@ theorem tw_branch_ack_go
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             c5 seg bytes = ok c6 ∧
           c2 = twOweTail (twInWin row segSpec) c6))) :
-    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec offers := by
+    TwBranchResult deviceMtu config key row c1 c' now1 inc dg net bytes segSpec offers := by
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
   have hsyn_s : segSpec.header.flags.syn = false := by rw [env.hfl_syn, hsyn_f]
   have hnsyn_seg : segSpec.isSyn = false := env.hseg_isSyn_f hsyn_f
@@ -339,7 +341,7 @@ theorem tw_branch_ack_go
       dsimp only [actBad]; cases suppressed <;> simp
     have hact_ne_proc : actBad ≠ .process := by dsimp only [actBad]; cases suppressed <;> decide
     have hwp_cfg : TcpEffect.invalidAckWithinPace c1 =
-        TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto now1.val := by
+        TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto now1.val := by
       have hrc1 : c1.incarnation.recv_cold = row.incarnation.recv_cold := env.hc1_pres.recv_cold
       have h := TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := c1) (inc := inc)
         (fun _ rb' k' => by rw [hrc1]; exact env.hinv_sync rb' k')
@@ -355,7 +357,7 @@ theorem tw_branch_ack_go
           TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hs
         rw [his] at h; cases h
       | cons _ _ => rfl
-    have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    have hact_ok : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actBad) := by
       apply hgate
       unfold SyncedActionOk
@@ -488,9 +490,9 @@ theorem tw_branch_ack_go
             have hvm : (twVerd row c1 seg segSpec == .dropMissingTs) = false := by
               unfold twVerd twVerdW; rw [pawsAccepts]
               cases twInWin row segSpec <;> rfl
-            have hreach_rk : ackReach (tcpLocalConfigOf rb k) inc.agreed inc.proto =
+            have hreach_rk : ackReach (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto =
                 row.send.una.val - TcpEffect.ackLow row := env.hreach
-            have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
+            have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
                 (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actBad) = isEmpty := by
               have hinit_f : segSpec.isInitialSyn = false := env.hseg_isInitSyn_f hsyn_f
               have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
@@ -545,7 +547,7 @@ theorem tw_branch_ack_go
     have hbad_row : ¬ (ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val) := by
       intro h; apply hbad_p
       rw [hlow_eq, env.hc1_pres.send, ← env.huna_max]; exact h
-    have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    have hact_ok : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) := by
       apply hgate
       unfold SyncedActionOk
@@ -848,10 +850,10 @@ theorem tw_branch_ack_go
         (Or.inl (by dsimp only; rw [hc5_ch]; exact env.hc1_pres.challenge))
         (fun rb k => by
           rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (tcpLocalConfigOf rb k)
+          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (tcpLocalConfigOf rb deviceMtu k)
             inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) rfl
           simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
-          change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+          change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
             | none => c6.incarnation.recv_cold.invalid_ack_at = seq.FAR
             | some t => c6.incarnation.recv_cold.invalid_ack_at.val = t
           rw [hc5_inv]; exact env.hinv_sync rb k)
@@ -885,10 +887,10 @@ theorem tw_branch_ack_go
         (Or.inl (by dsimp only; rw [hc5_ch]; exact env.hc1_pres.challenge))
         (fun rb k => by
           rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (tcpLocalConfigOf rb k)
+          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (tcpLocalConfigOf rb deviceMtu k)
             inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) rfl
           simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
-          change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+          change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
             | none => c5.incarnation.recv_cold.invalid_ack_at = seq.FAR
             | some t => c5.incarnation.recv_cold.invalid_ack_at.val = t
           rw [hc5_inv]; exact env.hinv_sync rb k)

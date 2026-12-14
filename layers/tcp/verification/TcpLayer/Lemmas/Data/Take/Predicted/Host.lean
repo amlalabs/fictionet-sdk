@@ -69,12 +69,14 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataTakePredictedHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
 open TcpLayerAcceptable (ok_of_spec)
@@ -272,7 +274,7 @@ theorem take_general_open_run
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
           cases finish <;> try contradiction
-          rw [hrw] at arrived
+          rw [TcpLayerTakeGeneral.arrive_row_with_mtu_zero, hrw] at arrived
           refine ⟨reply, row1, arrived, fun hnone => ?_⟩
           subst hnone
           cases owe with
@@ -432,7 +434,7 @@ structure PredictedRow {mem : memory.Memory M Bf Rn Rw Ow}
 theorem predictedRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
     (hest : row.state = .Established) : PredictedRow laws row := by
   have hft : HasFourTuple row.state := by rw [hest]; trivial

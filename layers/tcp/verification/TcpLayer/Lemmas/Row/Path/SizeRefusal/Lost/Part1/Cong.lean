@@ -24,6 +24,8 @@ open TcpLayerTopHandshakeIcmpSpecs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 /-- The entries of the log after IP's refusal and the reduction alone. -/
@@ -146,7 +148,7 @@ variable {B E : Type}
 /-- `cong_sync` of a row against IP's refusal and the reduction alone. -/
 theorem bare_cong_sync (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {t limit : Nat}
-    (matched : RowMatchesInc lwB lwE l nm row inc) :
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     TcpLayerTopFrame.Fld.holds lwB lwE l' nm row (sizeNext inc t limit none) .cong_sync := by
   let next := sizeNext inc t limit none
   change HasFourTuple row.state → established next.agreed next.proto = true → _
@@ -191,7 +193,7 @@ theorem bare_cong_sync (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful 
 /-- `cubic_sync` of a row against IP's refusal and the reduction alone. -/
 theorem bare_cubic_sync (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {t limit : Nat}
-    (matched : RowMatchesInc lwB lwE l nm row inc) :
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     TcpLayerTopFrame.Fld.holds lwB lwE l' nm row (sizeNext inc t limit none) .cubic_sync := by
   intro four notTimeWait active
   have old := matched.cubic_sync four notTimeWait active
@@ -210,7 +212,7 @@ the limit less the TCP header and the options fits the send MSS and the SMSS,
 and lowers the log's path limit. -/
 theorem bare_stream_closed (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {t cap : Nat}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state)
     (routes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (pm : U64) (pmVal : pm.val = min row.send_cold.path_mss.val (cap - 20))
@@ -219,7 +221,7 @@ theorem bare_stream_closed (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Law
     (congFits : row.congestion.mss.val ≤ cap - 20 -
       (match row.agreed.stamps with | .Off => 0 | .On => 12))
     (lowers : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      cap < cfgPath rb key (rowIpVersion row) inc.proto)
+      cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
     (noCongestion : established inc.agreed inc.proto ≠ true →
       congestionNow (entries (sizeNext inc t cap none).log) = none) :
     TcpLayerTopFrame.Fld.holds lwB lwE l' nm row (sizeNext inc t cap none) .stream_closed := by

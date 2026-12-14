@@ -138,6 +138,11 @@ open Lookup
 `AddressesRoutes.Address`). -/
 abbrev Address := AddressesRoutes.Address
 
+/-- The IP version of an address. -/
+def addressVersion : Address → IpVersion
+  | .v4 _ => .v4
+  | .v6 _ => .v6
+
 /-- The IP layer of a socket pair: its local address is the `Network`'s
 source (`Network.localAddress`), its remote address the destination. None
 when the two addresses are of different IP versions. -/
@@ -638,8 +643,8 @@ ignores or answers with a reset is no connection's (RFC 9293 §3.4.1: "A
 connection is defined by a pair of sockets"; the pair is filled in by the
 SYN it takes, §3.10.7.2) and is the host's `listen` event, and a SYN the
 address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
-def ListenLogged (tsForNew : Bool) (x : Rx) (dropSynFin : Bool := false) : Prop :=
-  x.d.action = .process ∧ ListenOk tsForNew x.arrival .opens dropSynFin
+def ListenLogged (x : Rx) (dropSynFin : Bool := false) : Prop :=
+  x.d.action = .process ∧ ListenOpens x.arrival dropSynFin
 
 /-- The listener setting of the record `nm` after the events `pre`: whether
 the <SYN,ACK> its connection log would send to a new <SYN> carrying the
@@ -857,8 +862,9 @@ by `Dispatch`, with the reply `ClosedOk` allows; a segment a record in LISTEN
 ignored or answered went there by `Dispatch`, with an outcome `ListenOk`
 allows; a segment discarded at ingress is one `Dispatch` lets the host
 discard; octets dropped before any record have the error (`Received`); a
-refused passive OPEN gives the local address it awaits. -/
-def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+refused passive OPEN gives the local address it awaits. `mmsS` is MMS_S at
+OPEN for each IP version, which a LISTEN reset reads (`noSendRoom`). -/
+def EvOk (mmsS : IpVersion → Nat) (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
     (ev : HostEv Message) (dropSynFin : Bool := false)
     (cookies : Option Cookie.Keyed := none) : Prop :=
   match ev with
@@ -866,7 +872,7 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
     match x.ev, x.pair with
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
-        ∀ l, w = .listen l → ListenLogged (tsForNewAt cs pre nm) r dropSynFin
+        ∀ l, w = .listen l → ListenLogged r dropSynFin
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
@@ -880,7 +886,8 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
   | .listen _ nm a reply =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a reply ∧
       ∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l) ∧ Holds cs pre nm (.listen l) ∧
-        ListenOk (tsForNewAt cs pre nm) a.arrival (outcome reply) dropSynFin
+        ListenOk (mmsS (addressVersion a.destination)) (tsForNewAt cs pre nm) a.arrival (outcome reply)
+          dropSynFin
   | .ignored _ a =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
   | .discarded _ src dst s e =>
@@ -905,10 +912,10 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
 
 /-- A group destination permits the host to discard a decoded segment
 before any record sees it. -/
-theorem evOk_ignored_group (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+theorem evOk_ignored_group {mmsS : TcpProtoSpec.IpVersion → Nat} (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
     (t : Nat) (a : Arriving) (localAddress : a.s.ip.localAddress = a.destination)
     (accepted : a.Accepted) (group : a.s.facts.broadcastDestination = true) :
-    EvOk cs pre (.ignored t a) :=
+    EvOk mmsS cs pre (.ignored t a) :=
   ⟨localAddress, accepted, dispatch_discard_group _ _ _ group⟩
 
 /-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
@@ -1042,7 +1049,7 @@ def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
       p ∉ (held cs (log.take i)).tcbs ∧
       Holds cs (log.take i) nm (.listen l) ∧ l.takes p ∧
       r.seg = Cookie.rebuiltSyn net y.seg peerMss ∧ r.d.action = .process ∧
-      ListenOk false r.arrival .opens ∧
+      ListenOpens r.arrival ∧
       s.seg = Cookie.rebuiltSynAck net y.seg localMss ∧
       r.arrival = { y.arrival with segment := r.seg } ∧ m = my) ∧
   (∀ i nm x e, log[i]? = some (.conn nm x) → x.ev = .rebuilt e →
@@ -1058,9 +1065,9 @@ or the record's incarnation pair so `x.pair = none` cannot skip the check,
 the return to LISTEN of a passive incarnation that ends toward it
 (`ToListenOk`), host-wide non-decreasing timestamps, and the TIME-WAIT
 hand-off (`HandOffsOk`). Several records may listen on one port and address. -/
-def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
+def HostRules (mmsS : IpVersion → Nat) (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
     (dropSynFin : Bool := false) (cookies : Option Cookie.Keyed := none) : Prop :=
-  (∀ i e, log[i]? = some e → EvOk cs (log.take i) e dropSynFin cookies) ∧
+  (∀ i e, log[i]? = some e → EvOk mmsS cs (log.take i) e dropSynFin cookies) ∧
   IncHostOpenOk log cs ∧
   (∀ i nm₁ nm₂ p, nm₁ ≠ nm₂ →
     p ∈ (recordAt cs (log.take i) nm₁).tcbs →
@@ -1075,30 +1082,30 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
   HandOffsOk log cs ∧
   CookieOpensOk (cookies.map Cookie.Keyed.tag) log cs
 
-theorem HostRules.handOffsOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+theorem HostRules.handOffsOk {mmsS : TcpProtoSpec.IpVersion → Nat} {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {dropSynFin : Bool} {cookies : Option Cookie.Keyed}
-    (rules : HostRules log cs dropSynFin cookies) : HandOffsOk log cs := by
+    (rules : HostRules mmsS log cs dropSynFin cookies) : HandOffsOk log cs := by
   obtain ⟨_, _, _, _, _, _, handoffs, _⟩ := rules
   exact handoffs
 
-theorem HostRules.cookieOpensOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+theorem HostRules.cookieOpensOk {mmsS : TcpProtoSpec.IpVersion → Nat} {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {dropSynFin : Bool} {cookies : Option Cookie.Keyed}
-    (rules : HostRules log cs dropSynFin cookies) :
+    (rules : HostRules mmsS log cs dropSynFin cookies) :
     CookieOpensOk (cookies.map Cookie.Keyed.tag) log cs := by
   obtain ⟨_, _, _, _, _, _, _, opens⟩ := rules
   exact opens
 
 /-- Without a cookie tag no cookie <SYN,ACK> is sent. -/
-theorem evOk_cookie_none (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+theorem evOk_cookie_none {mmsS : TcpProtoSpec.IpVersion → Nat} (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
     (t : Nat) (a : Arriving) (reply : Segment × Bytes) (dropSynFin : Bool) :
-    ¬ EvOk cs pre (.cookie t a reply) dropSynFin none := by
+    ¬ EvOk mmsS cs pre (.cookie t a reply) dropSynFin none := by
   rintro ⟨-, -, -, -, -, -, -, k, net, none_eq, -⟩
   cases none_eq
 
 /-- Without a cookie tag no <ACK> is held as a cookie confirmation. -/
-theorem evOk_cookieHeld_none (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+theorem evOk_cookieHeld_none {mmsS : TcpProtoSpec.IpVersion → Nat} (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
     (t : Nat) (a : Arriving) (dropSynFin : Bool) :
-    ¬ EvOk cs pre (.cookieHeld t a) dropSynFin none := by
+    ¬ EvOk mmsS cs pre (.cookieHeld t a) dropSynFin none := by
   rintro ⟨-, -, -, -, -, -, k, net, none_eq, -⟩
   cases none_eq
 
@@ -1131,7 +1138,7 @@ def HostReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (cookies : Option Cookie.Tag := none) : Prop :=
   (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
     (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧
-    HostRules log cs (cfgOf secret).dropListenSynFin
+    HostRules (cfgOf secret).mmsSAtOpen log cs (cfgOf secret).dropListenSynFin
       (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩)
 
 /-- `rfc/tcp` as core reads an RFC spec, for a whole TCP host: the endpoint
@@ -1826,9 +1833,9 @@ private theorem mem_withPrefix_of_getElem?' (xs : List Event) {k : Nat} {e : Eve
     withPrefixAux_append_snoc']
   simp
 
-private theorem syn_of_actionOk_process_start_or_synSent {cfg : LocalConfig} {a : Agreed}
+private theorem syn_of_actionOk_process_start_or_synSent {net : TcpProtoSpec.Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {x : Rx} (hp : phase a p = .start ∨ phase a p = .synSent)
-    (hok : ActionOk cfg a p x) (hproc : x.d.action = .process) : x.seg.isSyn = true := by
+    (hok : ActionOk net cfg a p x) (hproc : x.d.action = .process) : x.seg.isSyn = true := by
   unfold ActionOk at hok
   rcases hp with hph | hph <;> rw [hph] at hok <;> dsimp only at hok
   all_goals
@@ -3675,7 +3682,7 @@ theorem allowed_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pair
     (form Message cfgOf secret tolPpm cfg).Allowed (tl.map (HostEv.conn nm)) ↔
       ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
         Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
-        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (cfgOf secret).mmsSAtOpen (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
   constructor
   · rintro ⟨cs, recs, rules⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)
@@ -3711,7 +3718,7 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
           c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
           ((cs nm).map Inc.toConn) ∧
-        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (cfgOf secret).mmsSAtOpen (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
   constructor
   · rintro ⟨cs, ⟨recs, rules⟩, hack, live⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)

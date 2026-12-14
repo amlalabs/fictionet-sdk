@@ -61,6 +61,8 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow listenRow_match_of)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickReturnListenLog
 
 /-- The record's next log after an R2 return to LISTEN. -/
@@ -162,7 +164,7 @@ variable {Bf Rn : Type}
 `RowMatchesInc.syn_recv_listen_carried` keeps. -/
 theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hnet : network inc.pair = some net)
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
@@ -183,7 +185,7 @@ The timeout checks R2 and the actual no-FIN return predicate before writing
 the listener. -/
 theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network)
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (state : row.state = .SynReceived)
     (passive : row.opened = conn.Opened.Passive)
     (noFin : row.incarnation.send.fin = conn.Fin.None)
@@ -214,7 +216,7 @@ theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
 
 /-- The per-log facts `RowsInv` asks of the LISTEN log. -/
 theorem incFacts_listenAfter
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) :
     IncFacts (listenAfter inc) := by
   have hf := hm.syn_recv_listen_carried hst hop
@@ -239,7 +241,7 @@ theorem incFacts_listenAfter
 
 /-- The row `listen_again` makes from the row with the R1 marks matches the LISTEN log. -/
 theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
-    (hm : RowMatchesInc lwB lwE l nm rowI inc) (hst : rowI.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm rowI inc) (hst : rowI.state = .SynReceived)
     (hop : rowI.opened = conn.Opened.Passive)
     (rs : conn.ReopenState) (cm : U8)
     (hnames : nm ∈ names (toHostLog l'))
@@ -249,7 +251,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr rowI.bound = some a → net.localAddress = a) :
-    RowMatchesInc lwB lwE l' nm
+    RowMatchesInc deviceMtu lwB lwE l' nm
       (listenRow { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled rowI)) with
         incarnation.retrans := { rowI.incarnation.retrans with
           retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount rowI,

@@ -66,11 +66,13 @@ open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerArrive (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # `SYN-SENT` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynSentDuePlus`)
 
@@ -109,15 +111,15 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem recordsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrec : RecordsInv laws s cs) :
-    RecordsInv laws s0 cs :=
+    (heq : TcpRowsEquiv mem s0 s) (hrec : RecordsInv deviceMtu laws s cs) :
+    RecordsInv deviceMtu laws s0 cs :=
   recordsInv_of_rows hrec heq.2.2.2.2.2.2.2.2.2.2.2.2.1 heq.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem rowsInvPlus_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInvPlus mem laws config key cookieKey s cs l) :
-    RowsInvPlus mem laws config key cookieKey s0 cs l :=
+    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) :
+    RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l :=
   ⟨rowsInv_of_rowsEquiv heq hrows.1, recordsInv_of_rowsEquiv heq hrows.2⟩
 
 /-! ## Section 2: `LastRecords` across a `SYN-SENT` calm tick -/
@@ -131,7 +133,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {a' : Bool} {at' pt' wt' : U64}
-    (old : RowRecords lwE row inc)
+    (old : RowRecords deviceMtu lwE row inc)
     (hss : row.state = .SynSent)
     (hle_now : row.now.val ≤ now.val)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
@@ -144,7 +146,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
-    RowRecords lwE row1 inc := by
+    RowRecords deviceMtu lwE row1 inc := by
   have hack_far : row.timers.ack = seq.FAR := (old.2.1.syn_sent hss).ack_far
   -- SYN-SENT runs no persist timer (`RowReads.syn_timers_quiet`): the tail keeps it FAR
   have hptR : pt' = row.timers.persist := by
@@ -203,7 +205,7 @@ theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI row1 : conn.Conn Bf Rn} {L : List (Inc Msg)}
     {now : U64} {a' : Bool} {at' pt' wt' : U64}
-    (old : LastRecords lwE row L)
+    (old : LastRecords deviceMtu lwE row L)
     (hss : row.state = .SynSent)
     (hst1 : row1.state = .SynSent)
     (hle_now : row.now.val ≤ now.val)
@@ -217,7 +219,7 @@ theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
-    LastRecords lwE row1 L :=
+    LastRecords deviceMtu lwE row1 L :=
   ⟨fun inc hlast => rowRecords_synSent_calm_tick (old.last inc hlast) hss hle_now hk hack_s hrow1 hpt,
     .of_noClosingTimer (Or.inl (by rw [hst1]; exact conn.State.noConfusion)),
     by
@@ -234,8 +236,8 @@ theorem synSent_backoff_proto_eq {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
-    (reads : RowReads row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (reads : RowReads deviceMtu row inc)
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (c' : congestion.Congestion) (clk : U64) :

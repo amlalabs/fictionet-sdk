@@ -30,11 +30,13 @@ open TcpLayerTopDataRfc TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 open TcpLayerTopDataUserHelpers
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRecv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -45,8 +47,8 @@ theorem call_receive
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
-    CallObl mem laws config key cookieKey s l h now (.ReceiveRead nm count, data) := by
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.ReceiveRead nm count, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_receive_records now nm count data hrel hreads hrows hnb hdue).toCallObl
 

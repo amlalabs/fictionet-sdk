@@ -375,6 +375,8 @@ structure SynAckRowFacts {B E : Type}
     (rtt : fictionet_core.rtt.Tcp) (kact : Bool) (row : conn.Conn B E) : Prop where
   receive_mss : arrive.Conn.receive_mss bR bM eR eM c = ok ours
   send_mss : arrive.Conn.send_mss_for bR bM eR eM c mss seg.stamps.isSome = ok smss
+  /-- SYN-SENT takes the segment only with a nonzero send MSS (arrive.rs `arrive_syn_sent`). -/
+  send_room : smss ≠ 0#u64
   opened : congestion.Congestion.opened smss c.incarnation.send.iss (repairOf sack) = ok cg
   state : row.incarnation.state = .Established
   send : row.incarnation.send = { c.incarnation.send with
@@ -675,7 +677,8 @@ theorem synAck_offered_rowFacts {B E : Type}
                 max_window := core.convert.num.FromU64U16.from seg.window } } } seg = ok acked)
     (hoffered : arrive.Conn.offer_window bR bM eR eM
         { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true } =
-        ok offered) :
+        ok offered)
+    (room : ∀ v, arrive.Conn.send_mss_for bR bM eR eM c mss seg.stamps.isSome = ok v → v ≠ 0#u64) :
     ∃ (ours smss : U64) (cg : congestion.Congestion) (rtt : fictionet_core.rtt.Tcp) (kact : Bool),
       SynAckRowFacts bR bM eR eM c mss ws sack_perm seg shift ack irs nxt ours smss cg rtt kact
         offered ∧
@@ -766,6 +769,7 @@ theorem synAck_offered_rowFacts {B E : Type}
     refine ⟨ours, smss, cg, rtt', kact,
       { receive_mss := by rw [TcpEffect.receive_mss_eq] at hours ⊢; exact hours
         send_mss := by rw [TcpEffect.send_mss_for_eq] at hsmss ⊢; exact hsmss
+        send_room := room smss (by rw [TcpEffect.send_mss_for_eq] at hsmss ⊢; exact hsmss)
         opened := hcg
         state := b_st
         send := b_send
@@ -847,6 +851,7 @@ theorem synAck_offered_rowFacts {B E : Type}
     refine ⟨ours, smss, cg, rtt', kact,
       { receive_mss := by rw [TcpEffect.receive_mss_eq] at hours ⊢; exact hours
         send_mss := by rw [TcpEffect.send_mss_for_eq] at hsmss ⊢; exact hsmss
+        send_room := room smss (by rw [TcpEffect.send_mss_for_eq] at hsmss ⊢; exact hsmss)
         opened := hcg
         state := b_st
         send := b_send

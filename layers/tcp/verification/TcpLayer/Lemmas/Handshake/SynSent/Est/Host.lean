@@ -57,11 +57,13 @@ open TcpLayerTopHandshakeEstRxTrace (estBurst estTail)
 open TcpLayerTopHandshakeSynSentEstKept (synAckInc)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The endpoint log -/
 
@@ -177,7 +179,7 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -194,11 +196,11 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
         (inc.own.any Ev.isRebuilt)) :
-    HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [synAckInc inc a' x m rtt cg urg])) (tcpCookieTags cookieKey) := by
   have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_agreed_swap a' hR hnm hcs hstart hnp
@@ -211,7 +213,7 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     unfold TcpLayerTopHandshakeHostReadsSwap.swapCs; simp
   have hph' : phase a' inc.proto ≠ .start := by
     rw [← phase_agreed inc.agreed a' hnp]; exact hph
-  have step := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (cookieKey := cookieKey) (inc := { inc with agreed := a' })
+  have step := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (cookieKey := cookieKey) (deviceMtu := deviceMtu) (inc := { inc with agreed := a' })
     (es := estTail Msg x.t rtt cg urg) hsw hnm hcsn hend hph' htime hact
     (estTail_react x.t rtt cg urg) hrest hfits
     (by rw [TcpLayerTopHandshakeHostReadsSwap.held_swap a' hcs hnp]; exact hdispatch)

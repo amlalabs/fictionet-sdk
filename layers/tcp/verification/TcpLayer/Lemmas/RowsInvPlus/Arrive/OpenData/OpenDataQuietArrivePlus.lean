@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -182,9 +183,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -196,19 +199,33 @@ and `openData_classified_step_records`. -/
 theorem openData_quiet_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b at_ row hasFin)
     (openRow : IsOpenDataState row.state)
     (quiet : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true)
-    (quietGo : (DataQuietGoPlusStep cookieKey))
-    (peerFinGo : (PeerFinGoPlusStep cookieKey))
-    (goRecords : (OpenGoRowRecords cookieKey)) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+    (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
-  have hrecObl : ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
+  -- The clock step lands on `arrivalClock s now`, where no timer of the row is due.
+  have stepped : ∀ eff s1, Tcp.step_clock mem s now = ok (eff, s1) → eff = arrivalClock s now := by
+    intro eff s1 c
+    rw [TcpLayerStepClock.step_clock_eq] at c
+    rw [TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
+    exact (Prod.mk.inj (ok_inj c)).1.symm
+  have notDue := fun d => quiet (TcpEffect.tickWakeDue_iff.mpr d)
+  have notState : ∀ {x : conn.State}, ¬ IsOpenDataState x → row.incarnation.state ≠ x :=
+    fun {_} no e => no (by dsimp only [conn.Conn.state] at openRow; rw [e] at openRow; exact openRow)
+  have route : TcpLayerArriveSynMtu.CeRoute mem s now b :=
+    TcpLayerArriveSynMtu.ceRoute_of_slot laws H.toRel.clock_inv.cookie_ack_mtu_zero target
+      (TcpLayerFlow.oneConnection_of_topRel H.toRel) (notState id) (notState id) (notState id)
+      (fun eff s1 c d => notDue (.inl (stepped eff s1 c ▸ d)))
+      (fun eff s1 c d => notDue (.inr (stepped eff s1 c ▸ d)))
+  have hrecObl : ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
     refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records
-      H.toRel reads rows notBefore due target ?_
+      H.toRel reads rows notBefore due target ?_ route
     intro proto dg src dst net bytes sy ce base effective r t prelude hb ha hn hd hunicast hsy hce hroute
       baseRel baseReads baseRows baseNb baseDue baseRec baseClock baseTarget
     let L0 : List (CallsEv Msg) := l ++ prelude
@@ -220,7 +237,7 @@ theorem openData_quiet_arrive_plus
       exact effNow_route_eq mem s base now effective ce hroute
     have hnow1_t : now1.val = t := by
       rw [hnow1_eq]
-      show (arrivalClock s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+      show (arrivalClock s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
       rw [TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow, effNow_val]
       unfold Machines.Rfc.clock
       rw [← H.toRel.clock_inv.clock_eq]
@@ -234,7 +251,7 @@ theorem openData_quiet_arrive_plus
     rw [hn] at hn'; obtain rfl := Option.some.inj (ok_inj hn')
     rw [hd] at hd'; obtain rfl := ok_inj hd'
     rw [hsy] at hsy'; obtain rfl := ok_inj hsy'
-    have hce_eq : ce = dgCeBit dg := ok_inj (hce.symm.trans (ce_of_eq_dgCeBit ha hn))
+    have hce_eq : ce = dgCeBit dg := hce.symm.trans (ce_of_eq_dgCeBit ha hn)
     subst hce_eq
     obtain ⟨_, hlen_max, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
     obtain ⟨sg, hseg, -, -, hseg_fl, -, -, hseg_at, hseg_text, -⟩ :=
@@ -250,20 +267,20 @@ theorem openData_quiet_arrive_plus
     have hs1_eq : s1 = TcpLayerStepClock.stepped base effective := by
       rw [TcpLayerStepClock.stepped_eq, ← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow base effective]
     let L : List (CallsEv Msg) := L0 ++ [.clockTick t]
-    have baseClock' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t :=
+    have baseClock' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t :=
       baseClock
-    have rel1 : TcpTopRel mem laws config key cookieKey s1 L h := by
+    have rel1 : TcpTopRel mem laws config key cookieKey deviceMtu s1 L h := by
       rw [hs1_eq]; simpa only [L, L0, List.append_nil, baseClock'] using relC0
-    have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog L) cs (tcpCookieTags cookieKey) := by
       simpa only [L, L0, baseClock'] using hRC0
-    have hRows1 : RowsInv mem laws config key cookieKey s1 cs L := by
+    have hRows1 : RowsInv mem laws config key cookieKey deviceMtu s1 cs L := by
       rw [hs1_eq]; simpa only [L, L0, baseClock'] using hRowsC0
-    have hNb1 : NotBeforeInv mem laws s1 cs L := by
+    have hNb1 : NotBeforeInv deviceMtu mem laws s1 cs L := by
       rw [hs1_eq]; simpa only [L, L0, baseClock'] using hNbC0
-    have hDue1 : DueInv mem laws s1 cs L := by
+    have hDue1 : DueInv deviceMtu mem laws s1 cs L := by
       rw [hs1_eq]; simpa only [L, L0, baseClock'] using hDueC0
-    have hRec1 : RecordsInv laws s1 cs := baseRec records
+    have hRec1 : RecordsInv deviceMtu laws s1 cs := baseRec records
     have atC : r.At t [.clockTick t] := by dsimp only [r]; simpa only [baseClock'] using atC0
     have onC : OnTime r L0 [.clockTick t] t t := by
       dsimp only [r, L0]; simpa only [baseClock'] using onC0
@@ -303,7 +320,7 @@ theorem openData_quiet_arrive_plus
         (fun _ hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
         (fun hsi => TcpLayerTopTimersTickFrame.slotInv_host
           (TcpLayerTopTimersTickNow.slotInv_now_bump hsi hle (le_refl _)) hup.clock id id)
-    have hRec1b : RecordsInv laws s1b cs :=
+    have hRec1b : RecordsInv deviceMtu laws s1b cs :=
       recordsInv_of_now_bump hRec1 ⟨n1, hcount1, hi1, hread1⟩ hle ecount0 hup.other hup.at_row
     have hslot1b : SlotSome mem s1b at_ row0 := ⟨n1, ecount0.trans hcount1, hi1, hup.at_row⟩
     -- 3. Establish `arrive_row_with` and `arrive_open_general_with` totality on `row0`.
@@ -434,7 +451,7 @@ theorem openData_quiet_arrive_plus
         by simpa only [L, L0, List.append_assoc] using nbAfter,
         by simpa only [L, L0, List.append_assoc] using dueAfter,
         fun hrecBase => ?_⟩
-      have hrec1b_of : RecordsInv laws s1b cs :=
+      have hrec1b_of : RecordsInv deviceMtu laws s1b cs :=
         recordsInv_of_now_bump hrecBase ⟨n1, hcount1, hi1, hread1⟩ hle ecount0 hup.other hup.at_row
       exact recordsInv_of_rows (hCarry' hrec1b_of) hobs.2.1 hobs.2.2
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records) hrecObl

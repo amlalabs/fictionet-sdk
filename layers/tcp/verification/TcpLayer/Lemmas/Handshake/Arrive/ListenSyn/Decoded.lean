@@ -45,11 +45,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeListenSynTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -62,7 +64,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
     {decoded : fictionet_proto_tcp.segment.Decoded} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -78,13 +80,13 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
-    (usableMss : ListenSynMssUsable row decoded)
+    (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     {cs : Nat → List (Inc Msg)}
-    (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l) :
-    ListenSynAcceptResult mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
-  obtain ⟨ce, input, _, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
-    broadcast, sourceValid, read, finish⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
+    (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l) :
+    ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
+  obtain ⟨ce, input, ceRead, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
+    broadcast, sourceValid, read, -⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
   obtain ⟨seg, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -114,6 +116,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
     returnRoute
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss
-    (fun r s' => finish s s' now r (by mtu_zero) (broadcast.trans unicast)) pre
+    (fun r s' taken => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now proto dg
+      addresses network datagram readSyns ceRead taken unicast) pre
 
 end TcpLayerTopHandshakeArriveListenSyn

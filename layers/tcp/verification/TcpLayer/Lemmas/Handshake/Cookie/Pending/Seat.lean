@@ -28,6 +28,8 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape TcpLayerCookieCompose
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookiePending
 
 /-- The <ACK>'s reactions are reports and congestion records. -/
@@ -46,7 +48,7 @@ theorem cookieEs_react {Message : Type} (t : Nat) (optUrg : Option Nat) (cv : Co
 
 /-- **The final record owes nothing pending**, over every composed context. -/
 theorem seatPendingHyp : SeatPendingHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
     free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx
   have op := ctx.op
   have sh := op.shape

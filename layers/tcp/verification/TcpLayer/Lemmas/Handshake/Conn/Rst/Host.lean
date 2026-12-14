@@ -40,9 +40,11 @@ open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopDataGeneralProcEvs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeConnRstHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem toHostLog_connRst (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
     (tx : Tx) (more : SendMore) :
@@ -94,14 +96,14 @@ theorem pendingReports_snoc_connRst (L : List (CallsEv Msg)) (t nm : Nat)
 
 theorem kept_snoc_connRst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (b : Bl) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
     (tx : Tx) (more : SendMore)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment p.remoteSocket.address p.localSocket.address (x.input m)))
-    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed
+    (hallowed : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Allowed
       (l ++ [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)])) :
-    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading
+    Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (l ++ [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) (h ++ [.below b]) := by
   refine kept_step hk hallowed ?_ ?_ ?_ ?_
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, tookBelow, hb]

@@ -47,6 +47,8 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
@@ -88,11 +90,11 @@ open TcpLayerTopFrame in
 private theorem cong_sync_snoc_lowerDeferred
     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {y : UInt32} {syn : Bool}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) mid nm marked inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (unaMax : marked.send.una = marked.send.max)
     (l' : List (CallsEv Msg)) :
     let entry : Entry Msg := .lowerDeferred t y syn
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm marked
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm marked
       (Inc.appendOwn inc [.entry entry]) := by
   intro entry
   dsimp only [TcpLayerTopFrame.Fld.holds]
@@ -176,10 +178,10 @@ open TcpLayerTopFrame in
 private theorem ecn_sync_snoc_lowerDeferred
     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {y : UInt32} {syn : Bool}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) mid nm marked inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (l' : List (CallsEv Msg)) :
     let entry : Entry Msg := .lowerDeferred t y syn
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm marked
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm marked
       (Inc.appendOwn inc [.entry entry]) := by
   intro entry
   dsimp only [TcpLayerTopFrame.Fld.holds]
@@ -257,7 +259,7 @@ open TcpLayerTopFrame in
 four-tuple idle row (`marked.send.una = marked.send.max`), proved via `rowMatchesInc_frame` + `frame_rest`. -/
 theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
     (t : Nat) (y : UInt32) (syn : Bool)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) mid nm marked inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (four : HasFourTuple marked.state)
     (issUna : marked.send.iss.val ≤ marked.send.una.val)
     (unaMax : marked.send.una = marked.send.max)
@@ -266,7 +268,7 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     let entry : Entry Msg := .lowerDeferred t y syn
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry entry⟩)
     let inc2 := TcpLayerTopFrame.Inc.appendOwn inc [.entry entry]
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (mid ++ [ev]) nm marked inc2 := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (mid ++ [ev]) nm marked inc2 := by
   intro entry ev
   dsimp only
   have hag2 : (Inc.appendOwn inc [.entry entry]).agreed = inc.agreed := rfl

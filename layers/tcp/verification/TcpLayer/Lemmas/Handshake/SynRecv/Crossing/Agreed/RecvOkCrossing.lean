@@ -50,9 +50,11 @@ open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvCrossingAgreed
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The `Agreed` a crossing SYN,ACK completes (`TcpLayerTopHandshakeSynRecvCrossingAgreed`)
 
@@ -346,7 +348,7 @@ theorem crossingSynAck_of_awaited {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : Li
 
 section spec
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## `Same` and `AgreedOk` on the log -/
 
@@ -541,7 +543,7 @@ end spec
 
 section recv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -564,15 +566,15 @@ theorem rxEffect_fst_tsVal (a : Agreed) (st : Option TsConn) (p : List Event) (x
 /-- `ActionOk` of the crossing decision (RFC 9293 section 3.10.7.4, RFC 5961
 sections 4.2 and 7): outside the window, an ACK; in the window, the SYN
 check's challenge ACK on an actively opened row. -/
-theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_crossing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = true)
     (hpo : passiveOpen p = false)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
     (hanswered : rxVerd c arv.segment = .outsideWindow ∨ rxInWin c arv.segment = true) :
-    ActionOk (tcpLocalConfigOf rb key) a p (crossingDecision c t bts arv rs.queued) := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
   rcases hanswered with hv | hin
   · have hin : rxInWin c arv.segment = false := by
       cases h : rxInWin c arv.segment
@@ -591,7 +593,7 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
           env.phase, hsyn, passiveSynRetry, relistens, hpo])
     rintro ⟨-, hs, -⟩
     exact absurd (hsyn.symm.trans hs) (by decide)
-  · have hch : ChallengeOk (tcpLocalConfigOf rb key) false .replyAck := by
+  · have hch : ChallengeOk (tcpLocalConfigOf rb deviceMtu key) false .replyAck := by
       simpa using TcpLayerTopDataGeneralClassify.challengeOk_of rb key true
     exact TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced rb key a p _ env.phase env.time_wait
       hv1 hv2 (Or.inr (Or.inl hin))
@@ -607,14 +609,14 @@ sections 3.2 and 4.3); the rest is the open row's decision. -/
 theorem recvOk_crossing (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hhs : isHandshakeSyn p (crossingDecision c t bts arv rs.queued) = true)
     (hrst : arv.segment.header.flags.rst = false)
     (_hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (crossingDecision c t bts arv rs.queued)) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (crossingDecision c t bts arv rs.queued) := by
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued)) :
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
   have hsy : synced a p = true := TcpLayerTopHandshakeSynRecvClassifyRfc.synced_of_sr a p env.phase
   have hps := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p env.phase
   have h0 : (rxEffect a (tsState a p) p (openRx c t bts arv .replyAck false rs.queued none)).1 =
@@ -723,10 +725,10 @@ theorem fresh_same {Mg : Type} {log : List (CallsEv Mg)} {nm : Nat} {a a' : Agre
 last log (the log's endpoint trace). -/
 theorem agreedOk_prefixes_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) (hnet : network inc.pair = some net) :
     ∀ pe ∈ withPrefix inc.proto,
-      AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted (pe.1 ++ [pe.2]) inc.agreed := by
+      AgreedOk net.version (tcpLocalConfigOf rb deviceMtu key).rcvShiftWanted (pe.1 ++ [pe.2]) inc.agreed := by
   obtain ⟨net0, hnet0, -, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc
   rw [hnet] at hnet0
   obtain rfl := Option.some.inj hnet0

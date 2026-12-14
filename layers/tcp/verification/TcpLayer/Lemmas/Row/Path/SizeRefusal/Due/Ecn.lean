@@ -47,6 +47,8 @@ open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeIcmpTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSizeRefusal
@@ -159,7 +161,7 @@ theorem size_reduction_ecn_window {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {t limit : Nat} {current : Option CongestionVars}
-    (matched : RowMatchesInc lwB lwE l nm row old)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (four : HasFourTuple row.state)
     (log : entries next.log = entries old.log ++ [.sizeRefusal t limit] ++
       [.wire (.pathMtuReduced t limit)] ++ current.toList.map (Entry.congestion t))
@@ -204,13 +206,13 @@ theorem size_reduction_ecn_sync {B E : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {t limit : Nat} {current : Option CongestionVars}
-    (matched : RowMatchesInc lwB lwE l nm row old)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (log : entries next.log = entries old.log ++ [.sizeRefusal t limit] ++
       [.wire (.pathMtuReduced t limit)] ++ current.toList.map (Entry.congestion t))
     (agreement : next.agreed = old.agreed)
     (state : after.state = row.state) (send : after.send = row.send) (ecn : after.ecn = row.ecn)
     (negotiated : after.agreed.ecn = row.agreed.ecn) (timers : after.timers = row.timers) :
-    TcpLayerTopFrame.Fld.holds lwB lwE l' nm after next .ecn_sync := by
+    TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm after next .ecn_sync := by
   change HasFourTuple after.state → _
   intro four
   have oldFour : HasFourTuple row.state := by rwa [state] at four

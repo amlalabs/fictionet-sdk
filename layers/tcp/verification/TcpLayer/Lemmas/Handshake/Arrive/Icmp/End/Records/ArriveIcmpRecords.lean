@@ -81,11 +81,13 @@ open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopHandshakeArriveIcmp
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj)
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_records and arrive_icmp_plus -/
@@ -113,12 +115,12 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
-    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnbW : NotBeforeInv deviceMtu mem laws s cs l) (hdueW : DueInv deviceMtu mem laws s cs l)
+    (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
@@ -130,14 +132,14 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
   have hnoop : Tcp.report mem s1 e = ok { s1 with too_big := none } →
       ((tcpErroredOf e).protocol = 6 →
         ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
-          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
             pair ∉ (held cs (toHostLog l)).tcbs) →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now
         (.Upward (.Error p e)) := by
     intro hrep unmatched
     let s1' : Tcp M Bf Rn Rw Ow := { s1 with too_big := none }
     have harr := harr_of s1' hrep
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
     obtain ⟨hRel', hAt, hOT, hr', hrows', hnb', hdue'⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))])
@@ -467,15 +469,15 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       have clockedSlot : SlotSome mem s1 at_ row := hslot
                       obtain ⟨clockedInc, last, rowMatch, _⟩ :=
                         slot_tcb_inc clockedRows clockedSlot hft
-                      have active : ActiveRowInc mem laws s1 cs _ at_ row clockedInc :=
+                      have active : ActiveRowInc deviceMtu mem laws s1 cs _ at_ row clockedInc :=
                         ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, rowMatch⟩
                       obtain ⟨relation, eventsAt, timely, records⟩ := active_hard_icmp_native_step (b := .Upward (.Error p e))
                         clockedRel clockedReads clockedRows clockedTimers clockedDue active opening back
                         update reportFlag adviceFlag selectedReport msg v6 (tcpErroredOf e)
                         hardReading rfl hkind_eq.symm hcode_eq.symm hproto6 hqpair_row qseq pos hqseq_spec
                         hlift ⟨huna_le, hpos_lt⟩ rfl rs mask rfl sound deferred
-                      have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-                        change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+                      have atClock : s1.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+                        change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
                         rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                       exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                     · obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff row).mp
@@ -523,7 +525,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
                           (listening : after.state = .Listen)
                           (shape : after = listener) :
-                          TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
+                          TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now
                             (.Upward (.Error p e)) := by
                         let final := if listener.reports.pending then { writeback with reports_owed := true }
                           else writeback
@@ -558,7 +560,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         intro clockedRel reads rows timers due
                         have clockedSlot : SlotSome mem s1 at_ row := hslot
                         obtain ⟨inc, last, matched, _⟩ := slot_tcb_inc rows clockedSlot hft
-                        have active : ActiveRowInc mem laws s1 cs _ at_ row inc :=
+                        have active : ActiveRowInc deviceMtu mem laws s1 cs _ at_ row inc :=
                           ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, matched⟩
                         have noAdvice : final.advice_owed = false → after.retrans.negative_advice_owed = false := by
                           intro off
@@ -660,8 +662,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                                 clean (lastListen rfl) noReport noAdvice sound
                                 (passive_hard_icmp_listen_readback reads rows active received passive
                                   msg v6 (tcpErroredOf e) rs mask))
-                        have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-                          change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+                        have atClock : s1.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+                          change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
                           rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                         exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                       have written := hback_of listener

@@ -28,6 +28,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowReads
 
 /-- An actively opened SYN-RECEIVED row awaiting the crossing SYN,ACK whose SYN
@@ -578,7 +580,7 @@ theorem challengeSync_of_zero {row' : conn.Conn Bf Rn} {a : Agreed} {tr : List (
     (window : row'.challenge.window_ms.val ≤ row'.now.val) (count : row'.challenge.count = 0#u32) :
     HasFourTuple row'.state → row'.challenge.window_ms.val ≤ row'.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row'.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) a tr
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) a tr
           row'.challenge.window_ms.val := by
   intro _
   refine ⟨window, fun _ _ => ?_⟩

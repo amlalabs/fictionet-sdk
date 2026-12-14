@@ -1,6 +1,8 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 /-!
 # The seated row's match: the agreement and the handshake segments
@@ -19,6 +21,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieSeatedPremises
@@ -30,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem Seat.r_ws (h : SEAT) : r.seg.wsValues = [] := by
   rw [h.op.synSeg]; simp [Segment.wsValues, TcpLayerCookieTrace.rebuiltSyn_options]
@@ -58,7 +62,7 @@ theorem Seat.crossing (h : SEAT) : crossingSyns (seatInc inc p a r rm s sm).prot
   rw [h.op.proto]; exact crossingSyns_rs h.op.shape
 
 theorem seat_agreed_scaling_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_scaling_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_scaling_sync := by
   intro _ _
   show (accepted.agreed.scaling = conn.Scaling.On ↔ _) ∧ (accepted.agreed.scaling = conn.Scaling.On → _) ∧
     (accepted.agreed.stamps = conn.Stamps.On → _)
@@ -66,23 +70,23 @@ theorem seat_agreed_scaling_sync (h : SEAT) :
   exact ⟨by simp, nofun, nofun⟩
 
 theorem seat_agreed_sack_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_sack_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_sack_sync := by
   intro _ _ _
   show (accepted.agreed.sack = conn.Sack.On ↔ _) ∧ (accepted.agreed.sack = conn.Sack.On → _)
   rw [h.peerSyn, h.acc.sack]
   exact ⟨by simp [h.r_sack], nofun⟩
 
 theorem seat_repair_sack_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .repair_sack_sync :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .repair_sack_sync :=
   fun _ hr => h.acc.repair hr
 
 theorem seat_agreed_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_sync := by
   intro _ _
   have hsm := h.acc.sendMss
   rw [h.acc.stamps] at hsm
   show accepted.agreed.send_mss.val ≤ min a.sendMss
-      (match accepted.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      (TcpEffect.deviceMss accepted.ends.network deviceMtu).val -
       (match accepted.agreed.stamps with | .On => 12 | .Off => 0) ∧
     a.rcvShift = accepted.agreed.receive_shift.val ∧ a.sndShift = accepted.agreed.send_shift.val ∧
     a.tsOk = (match accepted.agreed.stamps with | .On => true | .Off => false) ∧
@@ -94,37 +98,37 @@ theorem seat_agreed_sync (h : SEAT) :
     rw [this] at he; cases he⟩
 
 theorem seat_our_syns_ws (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .our_syns_ws := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .our_syns_ws := by
   intro _ s1 h1 s2 h2
   rw [h.ourSyns, List.mem_singleton] at h1 h2
   rw [h1, h2]
 
 theorem seat_ts_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ts_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ts_sync := by
   intro _ hon
   change accepted.agreed.stamps = _ at hon
   rw [h.acc.stamps] at hon; cases hon
 
 theorem seat_cong_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .cong_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .cong_sync := by
   intro _ he
   rw [h.established] at he; cases he
 
 theorem seat_cubic_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .cubic_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .cubic_sync := by
   intro _ _ active
   change accepted.cc.cubic.epoch_active = true at active
   rw [h.acc.epoch] at active; cases active
 
 theorem seat_owed_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .owed_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .owed_sync := by
   intro _ q hq
   change q ∈ owedReplies a (seatInc inc p a r rm s sm).proto at hq
   rw [h.op.proto, owedReplies_rs a h.op.shape] at hq
   cases hq
 
 theorem seat_syn_unacked_syn_acks (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_unacked_syn_acks := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_unacked_syn_acks := by
   intro _ _ _ _ s1 hs1
   rw [h.ourSyns, List.mem_singleton] at hs1
   subst hs1
@@ -134,7 +138,7 @@ theorem seat_syn_unacked_syn_acks (h : SEAT) :
   simp
 
 theorem seat_syn_ack_ts_stamps (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_ts_stamps := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_ts_stamps := by
   intro _ s1 hs1
   rw [h.ourSyns] at hs1
   simp [TcpLayerCookieTrace.s_isSynAck h.op.shape] at hs1
@@ -145,59 +149,76 @@ theorem seat_syn_ack_ts_stamps (h : SEAT) :
   rfl
 
 theorem seat_syn_ack_ts_offer (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_ts_offer := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_ts_offer := by
   intro _ _ _ hnil
   rw [h.ourSyns] at hnil
   cases hnil
 
 theorem seat_crossing_offers (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .crossing_offers := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .crossing_offers := by
   intro _ _ hcr
   rw [h.crossing] at hcr; cases hcr
 
 theorem seat_syn_recv_crossing_offer (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_crossing_offer := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_crossing_offer := by
   intro _ _ hany
   rw [h.ourSyns] at hany
   simp [TcpLayerCookieTrace.s_isInitialSyn h.op.shape] at hany
 
 theorem seat_receive_mss_ok (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .receive_mss_ok := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .receive_mss_ok := by
   intro _
-  show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network 0#u32
+  show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network deviceMtu
   rw [h.acc.facts.ends_eq]; exact h.acc.receiveMss
 
+/-- A cookie connection opens its congestion state with its send MSS (`Congestion::opened`). -/
+theorem seat_smss_le_send_mss (h : SEAT) :
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .smss_le_send_mss :=
+  TcpLayerTopFrame.smss_le_send_mss_of_eq (by exact h.acc.congestionMss)
+
+/-- A cookie connection agrees no Timestamps, and its send MSS is at most the device MSS. -/
+theorem seat_device_mss_sync (h : SEAT) :
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .device_mss_sync := by
+  intro _
+  have hsm := h.acc.sendMss
+  show accepted.agreed.send_mss.val + (match accepted.agreed.stamps with | .On => 12 | .Off => 0) ≤
+    (TcpEffect.deviceMss accepted.ends.network deviceMtu).val
+  rw [h.acc.stamps] at hsm ⊢
+  rw [h.acc.facts.ends_eq]
+  simp only at hsm ⊢
+  omega
+
 theorem seat_syn_probe_unanswered (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_probe_unanswered :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_probe_unanswered :=
   fun _ _ => h.acc.probeAnswered
 
 theorem seat_probe_at_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .probe_at_sync :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .probe_at_sync :=
   TcpLayerTopFrame.probeAt_far h.acc.probeAt
 
 theorem seat_syn_ack_peer_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_peer_sync :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_peer_sync :=
   fun _ _ _ => ⟨r, h.peerSyn, h.rnext_u32⟩
 
 theorem seat_ecn_setup_syn_ack (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ecn_setup_syn_ack := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ecn_setup_syn_ack := by
   intro _ hon
   change accepted.agreed.ecn = _ at hon
   rw [h.ecnOff] at hon; cases hon
 
 theorem seat_unsent_syn_no_syns (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .unsent_syn_no_syns := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .unsent_syn_no_syns := by
   intro _ heq
   change sent.val = start.val at heq
   have := h.sentVal; omega
 
 theorem seat_retrans_timer_ge_lastSend (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_timer_ge_lastSend := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_timer_ge_lastSend := by
   intro _ hne
   exact absurd (show accepted.timers.retransmit = seq.FAR from h.acc.facts.timers.1) hne
 
 theorem seat_last_send_rto (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .last_send_rto := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .last_send_rto := by
   intro _ he
   rw [h.established] at he; cases he
 

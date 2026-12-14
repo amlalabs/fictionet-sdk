@@ -2636,14 +2636,17 @@ impl<M: Memory> Tcp<M> {
     /// are made in place: the caller writes the octets it sends into
     /// `send_room` and reads the octets it receives in `readable`, then
     /// says how many. The calls that move data stay inline; the others go
-    /// out of line.
+    /// out of line. An active OPEN offers the MSS of the device TCP is on
+    /// (`set_device_mtu`), as a passive open does (RFC 9293 section 3.7.1,
+    /// MUST-67).
     #[allow(
         clippy::inline_always,
         reason = "inlined into each caller, the call's kind is known there and the match folds away"
     )]
     #[inline(always)]
     pub fn host_call(&mut self, now: u64, call: TcpHostCall) -> TcpHostAnswer {
-        self.host_call_with_mtu(now, call, 0)
+        let mtu = self.device_mtu;
+        self.host_call_with_mtu(now, call, mtu)
     }
 
     /// Makes a host call with the device IP MTU used for an active OPEN.

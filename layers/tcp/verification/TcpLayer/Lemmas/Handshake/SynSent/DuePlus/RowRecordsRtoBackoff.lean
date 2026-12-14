@@ -91,11 +91,13 @@ open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerArrive (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -104,7 +106,7 @@ protected theorem runPre_of_slotInv
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize} {row : conn.Conn Bf Rn}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     TcpLayerTopTimersTickReturnRun.RunPre row := by
   have hfr := hinv.slot_wf.connected
@@ -141,7 +143,7 @@ private theorem rto_backoff_extra_fields
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row rowI r2 row1 : conn.Conn Bf Rn} {a' : Bool} {at' pt' wt' : U64}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
     (hbr : TickRtoBackoff row clk)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := clk } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
@@ -216,16 +218,16 @@ theorem rowRecords_synSent_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
-    (old : RowRecords (runsLaw laws) row inc)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (old : RowRecords deviceMtu (runsLaw laws) row inc)
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hbr : TickRtoBackoff row clk)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc row clk)
+    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc row clk)
     (containsAfter :
       let es := rtoEntries inc row row1.congestion clk
       let after := Inc.appendOwn inc (es.map Ev.entry)
@@ -234,7 +236,7 @@ theorem rowRecords_synSent_rto_backoff
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
     let es := rtoEntries inc row row1.congestion clk
-    RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
+    RowRecords deviceMtu (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
@@ -346,7 +348,7 @@ theorem rowRecords_synSent_rto_backoff
         (by rw [htimeout]; exact fun h0 => nomatch h0))
         (TcpLayerTopRowRecovery.R1Row.tick_rto hinv matched old.1 hbr hrun retry)
   -- 2. `RowReads row1 afterInc`
-  have hReads1 : RowReads row1 afterInc := by
+  have hReads1 : RowReads deviceMtu row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
     have hecn_eq : row1.agreed.ecn = row.agreed.ecn := congrArg (·.ecn) hag
     have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
@@ -479,12 +481,13 @@ theorem rowRecords_synSent_rto_backoff
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline)
   -- 3. `RowPathCong row1 afterInc`
-  have hPath1 : RowPathCong row1 afterInc :=
+  have hPath1 : RowPathCong deviceMtu row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
       hpath_mss hcong.1 (congrArg (·.stamps) (keptParts .agreed (by decide)))
       (fun _ => by rw [hproto_eq])
       (sm := congrArg (·.send_mss) (keptParts .agreed (by decide)))
+      (ss := fun s => by first | rwa [hstate] at s | rwa [← hstate] at s)
   -- 4. `RowSackCong (runsLaw laws) row1 afterInc`
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)

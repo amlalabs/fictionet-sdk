@@ -29,6 +29,8 @@ open TcpLayerTopInv TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshakeArriveBas
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 /-- `accept_syn_with_mtu` sets the row's clock to `now` before reading it. -/

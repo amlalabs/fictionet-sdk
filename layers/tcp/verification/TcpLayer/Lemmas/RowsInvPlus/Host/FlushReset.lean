@@ -39,17 +39,19 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Section 6: `call_open_passive` & `call_open_active` (EXACT `RecordsPreserved` signatures) -/
 
 section OpenCalls
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -61,14 +63,14 @@ theorem step_flush_row_reset_owed_plus
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
-    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
@@ -77,12 +79,12 @@ theorem step_flush_row_reset_owed_plus
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
         if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
-      TcpTopInvPlus mem laws config key cookieKey s_fl (l ++ [ev_fl]) h ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s_fl (l ++ [ev_fl]) h ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev_fl]
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
-  let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+  let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
   obtain ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hRel_fl, hOT_fl⟩ :=
     TcpLayerTopHandshakeOpen.step_flush_row_reset_owed now eff at_ row ends sq tos hop ts_p ts_v ts_e
       H.toRel heff hslot hcl hrst hcap
@@ -104,23 +106,23 @@ theorem step_flush_row_reset_owed_plus
     · rintro (⟨rfl, rfl⟩ | ⟨hj, n', hn', hjlt, hr'⟩)
       · exact hslot_fl
       · exact ⟨n', hcnt_fl.trans hn', hjlt, by rw [hrow_fl j]; simp [hj, hr']⟩
-  have hact_back : ∀ j rj c0, ActiveRowInc mem laws s_fl cs (l ++ [ev_fl]) j rj c0 →
-      j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0 := by
+  have hact_back : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s_fl cs (l ++ [ev_fl]) j rj c0 →
+      j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0 := by
     intro j rj c0 ⟨hsj, hne, hlast, hrm⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj0⟩
     · exact absurd rfl hne
     · exact ⟨hji, hsj0, hne, hlast, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm hrm⟩
-  have hRec' : RecordsInv laws s_fl cs :=
+  have hRec' : RecordsInv deviceMtu laws s_fl cs :=
     recordsInv_gone (row' := row_fl) hRec hcnt_fl (fun j hj => by rw [hrow_fl j]; simp [hj]) hslot
       (by simpa [row_fl] using hrow_fl at_) (by simp [row_fl, HasFourTuple]) (fun _ _ => rfl)
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev_fl]) :=
     fun _ _ hx => List.mem_append_left _ hx
-  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev_fl])
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev_fl])) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) := by
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := Nat.le_max_right _ _
+  have hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev_fl])
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev_fl])) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) := by
+    have hlat : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := Nat.le_max_right _ _
     exact TcpLayerTopTimersTickLogParts.recoverable_back_list [ev_fl] l
       (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩)
       (fun e he => by rw [List.mem_singleton] at he; subst he; rfl) hlat

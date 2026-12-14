@@ -54,6 +54,8 @@ open TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeIcmpTrace
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSizeRefusal
@@ -62,11 +64,11 @@ namespace TcpLayerSizeRefusal
 theorem rowRecords_of_size_input {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (t n : Nat) (h : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (t n : Nat) (h : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.sizeRefusal t n])
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE row inc' := by
+    TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc' := by
   let e : Entry Msg := .sizeRefusal t n
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)

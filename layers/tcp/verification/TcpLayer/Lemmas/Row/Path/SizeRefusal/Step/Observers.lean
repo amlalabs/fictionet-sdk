@@ -28,6 +28,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 /-- The observers the step keeps. -/
@@ -42,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc
       (sizeNext inc t L current))
     (started : observer = .listenCarried → phase inc.agreed inc.proto ≠ .start)
     (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -52,7 +54,7 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
       (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
         fixedHeaderLen + 12 ≤ limit)
     (member : observer ∈ sizeObservers) :
-    observer.KeptTo (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
+    observer.KeptTo deviceMtu (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
   let next := sizeNext inc t L current
   let pathEvent : Event := .pathMtuReduced t L
   have pathQuiet : TcpProtoSpec.Progress.Quiet pathEvent := ⟨rfl, rfl⟩
@@ -369,7 +371,7 @@ theorem size_observers_start_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp 
     {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc
       (sizeNext inc t L current))
     (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (sizeNext inc t L current).log) inc.start.isReopened
@@ -378,7 +380,7 @@ theorem size_observers_start_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp 
       (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
         fixedHeaderLen + 12 ≤ limit)
     (member : observer ∈ sizeObserversStart) :
-    observer.KeptTo (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
+    observer.KeptTo deviceMtu (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
   have inFull : observer ∈ sizeObservers := by
     simp only [sizeObserversStart, List.mem_cons, List.not_mem_nil, or_false] at member
     simp only [sizeObservers, List.mem_cons, List.not_mem_nil, or_false]

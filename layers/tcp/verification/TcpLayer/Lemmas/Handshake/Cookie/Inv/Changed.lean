@@ -20,9 +20,11 @@ open TcpLayerTopInv TcpLayerTopDataGeneralProcRow TcpLayerTopFrameHostDue
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
@@ -31,8 +33,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The `NotBeforeInv` clauses of the slot, from its `ProcRowOk`. -/
 theorem changedNotBefore_of_procRowOk
-    (hok : ProcRowOk mem laws config key cookieKey s' l' at_ row' inc') :
-    ChangedNotBefore mem laws s' cs' l' at_ row' inc' where
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc') :
+    ChangedNotBefore deviceMtu mem laws s' cs' l' at_ row' inc' where
   rto_floor := fun _ => hok.rto_floor
   persist_floor := fun _ => hok.persist_floor
   persist_at_una := fun _ => hok.persist_at_una
@@ -46,8 +48,8 @@ theorem changedNotBefore_of_procRowOk
 
 /-- The `DueInv` clauses of the slot, from its `ProcRowOk`. -/
 theorem changedDue_of_procRowOk
-    (hok : ProcRowOk mem laws config key cookieKey s' l' at_ row' inc') :
-    ChangedDue mem laws s' cs' l' at_ row' inc' where
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc') :
+    ChangedDue deviceMtu mem laws s' cs' l' at_ row' inc' where
   owed_conn_replies := fun _ => hok.owed_conn_replies
   active_open_syn_due := fun _ => hok.active_open_syn_due
   ack_deadline_armed := fun idx rx _ => hok.ack_deadline_armed idx rx

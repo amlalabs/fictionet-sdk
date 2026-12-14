@@ -21,6 +21,8 @@ open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopHandshakeArriveIcmp
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSizeRefusal
@@ -39,7 +41,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
-    (hr0 : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (hr0 : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
@@ -49,7 +51,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
-    (hpath' : TcpLayerTopRowPath.RowPathCong after inc')
+    (hpath' : TcpLayerTopRowPath.RowPathCong deviceMtu after inc')
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
@@ -59,7 +61,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
       row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
     (hpre : row.send.max = row.send.iss → row.send.una = row.send.iss)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
+    TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
   have hproto' : inc'.proto = inc.proto ++ [ev] := by
@@ -401,7 +403,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
       (by xparts_by [ha_shape])
       TcpLayerTopRowReads.RObs.all
       (fun o ho => by
-        have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (ev := ev) hag' hproto' hq_ev
+        have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (deviceMtu := deviceMtu) (ev := ev) hag' hproto' hq_ev
           (fun _ _ h => by rw [show ev = Event.pathMtuReduced t n from rfl] at h; cases h)
         cases o
         case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hag' _ hent'

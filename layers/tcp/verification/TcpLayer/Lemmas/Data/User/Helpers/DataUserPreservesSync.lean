@@ -30,6 +30,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataRfc
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
@@ -40,7 +42,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {last : Inc Msg}
     {e : Entry Msg} (he : IsDataUserEntry e)
-    (hm : RowMatchesInc lwB lwE l nm row last)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row last)
     (hst : row'.state = row.state) (hends : row'.ends = row.ends)
     (hag : row'.agreed = row.agreed) (hcong : row'.congestion = row.congestion)
     (hsettings : row'.settings = row.settings) (hecn : row'.ecn = row.ecn)
@@ -78,7 +80,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         c.cwnd = row'.congestion.cwnd.val ∧ c.ssthresh = row'.congestion.ssthresh.val ∧ c.smss = row'.congestion.mss.val) ∧
       row'.agreed.send_mss.val ≤ row'.congestion.mss.val ∧
       row'.congestion.mss.val ≤
-        min last'.agreed.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        min last'.agreed.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
           (match row'.agreed.stamps with | .On => 12 | .Off => 0) ∧
       (row'.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks last'.agreed tr' ≥ 3) ∧
       (row'.congestion.duplicate_acks.val < 3 → row'.congestion.duplicate_acks.val = dupAcks last'.agreed tr') ∧

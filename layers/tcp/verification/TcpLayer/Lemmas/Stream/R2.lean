@@ -64,11 +64,13 @@ open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmitResidual (HeldBelow)
 open TcpLayerTopStreamResendGate (R2Blocked ResendGate)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamR2
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -101,9 +103,9 @@ theorem reached_r2_of_count (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) (n
 /-- The native gate denying the pending SYN reads the same position, timeout
 count, and stall clock as the endpoint log. -/
 theorem syn_retry_threshold_of_denial {nm : Nat}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (recovery : RowRecovery row inc)
-    (matchRow : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matchRow : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (syn : row.send.una = row.send.iss) (flight : row.send.una.val < row.send.max.val)
     (denial : TcpLayerTopTimersBurstHost.DeniedRetransmission mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -152,12 +154,12 @@ theorem syn_retry_threshold_of_denial {nm : Nat}
 /-- A bare ACK serving a later debt at the SYN cursor came from the checked
 retransmission gate on the prepared native row. -/
 theorem row_retry_ack_threshold {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (recovery : RowRecovery row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (flags : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (clock : x.t = row.now.val) :
     RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) x := by
@@ -193,7 +195,7 @@ theorem row_retry_ack_threshold {nm : Nat} {x : Tx}
 
 /-- **`EmitStreamOblResidual.r2_new` at the emit**, from the row's facts. -/
 theorem row_r2_new {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (h : RowRecovery row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -203,8 +205,8 @@ theorem row_r2_new {nm : Nat} {x : Tx}
     (hcur : SentCursor row built.plan row' end1)
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (gate : ResendGate row now built.plan)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hff : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row built.plan)
     (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hdlen : x.seg.data.length = built.plan.text.val)

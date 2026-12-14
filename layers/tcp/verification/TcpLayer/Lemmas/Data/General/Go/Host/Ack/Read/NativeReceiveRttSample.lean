@@ -39,6 +39,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
@@ -65,7 +67,7 @@ theorem advancing_ack_send_readback {B E : Type}
     {c after row : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)

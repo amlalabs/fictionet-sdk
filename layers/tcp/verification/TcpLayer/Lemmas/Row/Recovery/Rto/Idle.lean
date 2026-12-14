@@ -34,6 +34,9 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
+variable {deviceMtu : Aeneas.Std.U32}
+
+
 namespace TcpLayerTopRowRecovery
 
 theorem rtoRecoveryPoint_none_of_idle
@@ -43,7 +46,7 @@ theorem rtoRecoveryPoint_none_of_idle
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matching : RowMatchesInc lwB lwE l nm row inc) (hrec : RowRecovery row inc)
+    (matching : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hrec : RowRecovery row inc)
     (four : HasFourTuple row.state) (live : established inc.agreed inc.proto = true)
     (iss_una : row.send.iss.val ≤ row.send.una.val) (idle : row.send.una = row.send.max) :
     rtoRecoveryPoint inc.agreed (entries inc.log) = none := by

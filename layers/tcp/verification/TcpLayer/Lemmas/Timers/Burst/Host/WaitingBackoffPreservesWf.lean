@@ -52,6 +52,8 @@ open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
@@ -836,7 +838,7 @@ theorem established_row_una_gt_iss
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matching : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matching : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (live : established inc.agreed inc.proto = true)
     (iss_una : row.send.iss.val ≤ row.send.una.val)
     (una_max : row.send.una.val ≤ row.send.max.val) :

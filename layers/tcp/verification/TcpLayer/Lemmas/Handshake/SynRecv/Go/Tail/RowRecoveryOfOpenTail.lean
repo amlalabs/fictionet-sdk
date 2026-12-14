@@ -44,6 +44,8 @@ open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoTail
 
 section Tail
@@ -65,7 +67,7 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {inc : TcpProtoSpec.HostForm.Inc Msg}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hst5 : c5.state = c2.state) (hsend5 : c5.send = c2.send)
     (h : TcpLayerTopRowRecovery.RowRecovery c5 inc) (four : HasFourTuple c5.state)

@@ -48,6 +48,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,15 +59,17 @@ open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersIdleRestart
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PlannerState
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -76,8 +79,8 @@ theorem established_of_open_state
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {plan : output.Plan}
-    (hold : SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed i row)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hold : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hp : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
@@ -136,13 +139,13 @@ end TcpLayerTopTimersIdleRestart
 
 namespace TcpLayerTopTimersIdleRestart
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopFrame
 
 section EndpointTracePreservation
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem hostReads_append_idleRestart
 {cookies : Option TcpProtoSpec.Cookie.Tag}    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -218,7 +221,7 @@ end EndpointTracePreservation
 
 section ReceiptAndPlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cv : CongestionVars)
@@ -227,7 +230,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       (entries inc.log ++ [.idleRestart t cv]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let eIdle : Entry Msg := .idleRestart t cv
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
-    ∀ o ∈ idleRestartKept, o.Kept nm l inc (l ++ esIdle) [Ev.entry eIdle] := by
+    ∀ o ∈ idleRestartKept, o.Kept deviceMtu nm l inc (l ++ esIdle) [Ev.entry eIdle] := by
   dsimp only
   set eIdle : Entry Msg := .idleRestart t cv
   set es : List (Entry Msg) := [eIdle]
@@ -415,9 +418,9 @@ theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} 
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s i row)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (four : HasFourTuple row.state) (noTw : row.state ≠ .TimeWait)
     (noSs : row.state ≠ .SynSent) (noSr : row.state ≠ .SynReceived)
     (mssBound : row.congestion.mss.val ≤ 65535)
@@ -434,7 +437,7 @@ theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} 
     let eIdle : Entry Msg := .idleRestart now.val cv
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     let inc' := Inc.appendOwn inc [Ev.entry eIdle]
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := by
   dsimp only
   set cv : CongestionVars := ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val,
     restarted.congestion.mss.val⟩
@@ -456,10 +459,13 @@ theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} 
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row restarted now mssBound hrun
   have unchanged := idleRestart_unchanged hframe
-  have kept := idleRestart_log_kept nm l inc now.val cv hstarted hno'
+  have kept := idleRestart_log_kept (deviceMtu := deviceMtu) nm l inc now.val cv hstarted hno'
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
   frame_rest
+  case smss_le_send_mss =>
+    exact TcpLayerTopFrame.smss_le_send_mss_of_mss hrm.smss_le_send_mss (fun _ => four)
+      (unchanged .agreed (by decide)) hframe.mss
   case ack_owed_read =>
     exact ackOwedRead_of_kept hrm bounds (unchanged .state (by decide)) (unchanged .ackOwed (by decide))
       (kept _ (by decide)) (kept _ (by decide)) (by simp [entries, AckSend, eIdle])
@@ -475,7 +481,7 @@ theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} 
       rw [show inc'.toConn.log = inc'.log from rfl, show inc.toConn.log = inc.log from rfl,
         appendOwn_entries]
       simp [entries, eIdle, proj, List.filterMap_append, Entry.event?]
-    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc'.agreed inc'.proto with
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc'.agreed inc'.proto with
       | none => restarted.recv_cold.invalid_ack_at = seq.FAR
       | some t => restarted.recv_cold.invalid_ack_at.val = t
     rw [hproto, show inc'.agreed = inc.agreed from rfl, hframe.recv_cold]

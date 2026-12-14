@@ -64,9 +64,11 @@ open TcpLayerTopRowRecovery (RowRecovery R1Row AdviceSince SynAckFirst r1Pos)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamR1
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -77,7 +79,7 @@ variable {Bf Rn : Type}
 theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Tx}
     (four : HasFourTuple row.state) (h : RowRecovery row inc)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (issUna : row.send.iss.val ≤ row.send.una.val)
     (unaMax : row.send.una.val ≤ row.send.max.val)
     (r1 : R1Row row inc)
@@ -142,8 +144,8 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
     {built : output.Built} {len : Usize} {end1 : U64} {x : Tx} {m : SendMore}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
-    (four : HasFourTuple row.state) (recovery : RowRecovery row inc) (reads : RowReads row inc)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
+    (four : HasFourTuple row.state) (recovery : RowRecovery row inc) (reads : RowReads deviceMtu row inc)
     (sack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -154,7 +156,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (finOk : TcpLayerSegmentFin.FinOk row built.plan)
     (cursor : SentCursor row built.plan row' end1)
     (endSpan : end1.val - row.incarnation.send.una.val ≤ 1073741826)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (wireSeq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (wireText : x.seg.data.length = built.plan.text.val)
     (wireSyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)

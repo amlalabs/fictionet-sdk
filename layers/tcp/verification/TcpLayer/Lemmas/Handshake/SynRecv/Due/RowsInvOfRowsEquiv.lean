@@ -51,9 +51,11 @@ open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -68,11 +70,11 @@ theorem synRecv_controlOnly_of_rto_or_ack
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived)
     (last : (cs (slotRecordId slot row)).getLast? = some inc)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -86,7 +88,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     (control : (∃ pos, earliestRtoPosition inc.agreed (entries inc.log) = some pos) ∨
       ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
@@ -154,14 +156,14 @@ theorem synRecv_controlOnly_of_rto_or_ack
 theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey s cs l) :
-    RowsInv mem laws config key cookieKey s0 cs l := by
+    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) :
+    RowsInv mem laws config key cookieKey deviceMtu s0 cs l := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
-  have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
+  have hown_iff : ∀ nm inc, ActiveRowOwns deviceMtu mem laws s0 l nm inc ↔ ActiveRowOwns deviceMtu mem laws s l nm inc := by
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   exact
     TcpLayerTopFrameRows.rowsInv_same_slots (gen := hgen) hrows hcnt (fun i r hs => (hslot_iff i r).mp hs)
@@ -171,12 +173,12 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv mem laws s cs l) :
-    NotBeforeInv mem laws s0 cs l := by
+    (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv deviceMtu mem laws s cs l) :
+    NotBeforeInv deviceMtu mem laws s0 cs l := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
   exact
     { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
@@ -193,12 +195,12 @@ theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv mem laws s cs l) :
-    DueInv mem laws s0 cs l := by
+    (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv deviceMtu mem laws s cs l) :
+    DueInv deviceMtu mem laws s0 cs l := by
   obtain ⟨_, _, _, _, _, _, _, hrep, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+  have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
   exact
     { owed_conn_replies := fun i r inc ha => by
@@ -225,15 +227,15 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Pure Aeneas `TcpRowsEquiv` transfer across an open tick (`closed = false`):
 if `tick_row_for_take mem s0 slot eff = ok (false, after)` and `after0` is
 `TcpRowsEquiv` to `after` with `current` quiet at `eff`, then any run of
-`Tcp.take_general mem after0 net bytes sy ce eff = ok (res, final_after)`
-induces `Tcp.take_general mem s0 net bytes sy ce eff = ok (res, final_s0)` with
-`TcpRowsEquiv mem final_s0 final_after`. -/
+`Tcp.take_general_with_mtu mem after0 net bytes sy ce eff mtu = ok (res, final_after)`
+induces `Tcp.take_general_with_mtu mem s0 net bytes sy ce eff mtu = ok (res, final_s0)` with
+`TcpRowsEquiv mem final_s0 final_after`, at any MTU (`take_general` is MTU 0). -/
 theorem take_general_obsEq_of_open_tick
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s0 after after0 final_after : Tcp M Bf Rn Rw Ow}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {eff : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {slot : Usize} {res : Arrived}
+    {slot : Usize} {res : Arrived} {mtu : U32}
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
     (hobs : TcpRowsEquiv mem after0 after)
@@ -247,8 +249,8 @@ theorem take_general_obsEq_of_open_tick
       ok (some slot))
     (htick_after0 : ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after)
-    (htg_after0 : Tcp.take_general mem after0 net bytes sy ce eff = ok (res, final_after)) :
-    ∃ final_s0, Tcp.take_general mem s0 net bytes sy ce eff = ok (res, final_s0) ∧
+    (htg_after0 : Tcp.take_general_with_mtu mem after0 net bytes sy ce eff mtu = ok (res, final_after)) :
+    ∃ final_s0, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff mtu = ok (res, final_s0) ∧
       TcpRowsEquiv mem final_s0 final_after := by
   obtain ⟨after1, htick1, hobs1⟩ := htick_after0
   have hafter0_clk : Tcp.step_clock mem after0 eff = ok (eff, after0) := by
@@ -260,7 +262,7 @@ theorem take_general_obsEq_of_open_tick
       ⟨hobs.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
     exact find_for_congr_ok mem hrowsSame net _ _ hfind_after
   have hobsA : TcpRowsEquiv mem after after1 := tcpRowsEquiv_symm hobs1
-  cases TcpLayerTakeGeneral.to_run mem htg_after0 with
+  cases TcpLayerTakeGeneral.to_run_with_mtu mem htg_after0 with
   | dropped clock decode => cases Result.ok_injective (hdec.symm.trans decode)
   | ignored clock decode seg ignore =>
     cases Result.ok_injective (hdec.symm.trans decode)
@@ -281,7 +283,7 @@ theorem take_general_obsEq_of_open_tick
       obtain ⟨confirmed, confirmA, equivConfirm⟩ :=
         TcpLayerCookieCongr.open_cookie_listener_of_rowsEquiv laws hobsA confirm
       obtain ⟨final_s0, atRow0, equiv⟩ := TcpLayerTakeGeneral.atRow_of_rowsEquiv laws equivConfirm atRow
-      exact ⟨final_s0, TcpLayerTakeGeneral.of_run mem
+      exact ⟨final_s0, TcpLayerTakeGeneral.of_run_with_mtu mem
         (.kept hs0_clk hdec hseg hign (.row hfind_s0 htick_s0 confirmA atRow0)), equiv⟩
     | gone find tick =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))

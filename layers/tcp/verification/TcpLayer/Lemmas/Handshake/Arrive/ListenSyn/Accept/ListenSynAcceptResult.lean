@@ -43,11 +43,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeListenSynTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: the complete ArriveObl for LISTEN + SYN to SYN-RECEIVED -/
@@ -62,7 +64,7 @@ theorem changedNotBefore_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {fromTimeWait : Bool}
     (state : row.state = .SynReceived) (timers : AcceptedSynTimers row fromTimeWait) :
-    ChangedNotBefore mem laws s cs l slot row inc := by
+    ChangedNotBefore deviceMtu mem laws s cs l slot row inc := by
   obtain ⟨retransmit, persist, timeWait, _, idle, keepAlive, userTimeout, keepAliveOwed,
     twAtFar, _, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩ := timers
   exact
@@ -91,7 +93,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (owes : row.owes = true) (reset : row.reset = .None)
     (proto : inc.proto = [.received rx]) (noAck : needsAck inc.agreed [] rx = false)
     (flight : row.send.una = row.send.max) :
-    ChangedDue mem laws s cs l slot row inc := by
+    ChangedDue deviceMtu mem laws s cs l slot row inc := by
   have ready : RowReadyOrDeferred row := Or.inl owes
   exact
     { owed_conn_replies := fun _ _ => Or.inl ready
@@ -132,7 +134,7 @@ theorem changedTiming_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
-    ChangedNotBefore mem laws s cs l slot recipient inc ∧ ChangedDue mem laws s cs l slot recipient inc := by
+    ChangedNotBefore deviceMtu mem laws s cs l slot recipient inc ∧ ChangedDue deviceMtu mem laws s cs l slot recipient inc := by
   obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
   rw [shape]
   obtain ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
@@ -146,15 +148,15 @@ theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
     {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg}
-    (hnb : NotBeforeInv mem laws s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (clock : s.clock.val ≤ s2.clock.val)
-    (hact_cases : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j rj c0 →
-      (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0))
+    (hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s2 cs' (l ++ [.host he]) j rj c0 →
+      (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0))
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
       (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
     (hr'_st : finalRow.state = .SynReceived)
-    (hnb_row' : AcceptedSynTimers finalRow) : NotBeforeInv mem laws s2 cs' (l ++ [.host he]) := by
-  have selected : ChangedNotBefore mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
+    (hnb_row' : AcceptedSynTimers finalRow) : NotBeforeInv deviceMtu mem laws s2 cs' (l ++ [.host he]) := by
+  have selected : ChangedNotBefore deviceMtu mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
     changedNotBefore_accept_syn hr'_st hnb_row'
   exact
     { rto_floor := fun j rj c0 ha hrt => by
@@ -203,10 +205,10 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
     {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg} {rx : Rx}
     {eff : U64}
-    (hdue : DueInv mem laws s cs l)
-    (hact_cases : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j rj c0 →
+    (hdue : DueInv deviceMtu mem laws s cs l)
+    (hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s2 cs' (l ++ [.host he]) j rj c0 →
       (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨
-        (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0))
+        (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0))
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
       (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
     (hr'_owes : finalRow.owes = true)
@@ -218,8 +220,8 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (finalClock : s2.clock = eff) (hclk_le : s.clock.val ≤ eff.val)
     (_finalReports : s2.reports_owed = s.reports_owed)
     (finalFlight : finalRow.send.una = finalRow.send.max) :
-    DueInv mem laws s2 cs' (l ++ [.host he]) := by
-  have selected : ChangedDue mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
+    DueInv deviceMtu mem laws s2 cs' (l ++ [.host he]) := by
+  have selected : ChangedDue deviceMtu mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
     changedDue_accept_syn hr'_owes hr'_rst hproto' noAck finalFlight
   refine TcpLayerTopFrameHostDue.due_after_slots (by rw [finalClock]; exact hclk_le)
     (fun _ h => List.mem_append_left _ h) hdue ?_ ?_
@@ -233,16 +235,16 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr hs_old
 
 /-- The selected listener's native acceptance and the exact record replacement. -/
-def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
+def ListenSynAcceptFacts (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (at_ : Usize) (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ∃ (row' : conn.Conn Bf Rn) (sg : arrive.Seg) (ends : conn.Ends) (eff : U64) (tsOff : U32)
     (init : List (Inc Msg)) (inc inc' : Inc Msg) (rx : Rx) (more : RecvMore),
-    user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff }
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff =
-      ok row' ∧
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+      deviceMtu = ok row' ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -261,32 +263,32 @@ def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The taken listener arrival carries the exact post-step witness for the
 selected record update. -/
 def ListenSynAcceptResult (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   ∃ s' es cs', (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ .below b :: answer .Done) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ .below b :: answer .Done) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
-      NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es)) ∧
-    ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
+    (HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es)) ∧
+    ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded
 
 /-- `ListenSynAcceptResult` at the reached state `s'`, without the run that reaches it:
 the step's events, its relation and its exact post-step witness. -/
 def ListenSynAcceptAt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-  ∃ es cs', TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ .below b :: answer .Done) ∧
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+  ∃ es cs', TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ .below b :: answer .Done) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
-      NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es)) ∧
-    ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
+    (HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es)) ∧
+    ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded
 
 end TcpLayerTopHandshakeArriveListenSyn

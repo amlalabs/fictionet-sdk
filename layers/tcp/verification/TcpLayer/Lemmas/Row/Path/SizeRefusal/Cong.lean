@@ -54,6 +54,8 @@ open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSizeRefusal
@@ -238,7 +240,7 @@ theorem size_reduction_cong_sync {B E : Type}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {t limit : Nat} {current : CongestionVars}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight E}
-    (matched : RowMatchesInc lwB lwE l nm row old)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -254,7 +256,7 @@ theorem size_reduction_cong_sync {B E : Type}
     (segment : after.congestion.mss.val ≤ row.congestion.mss.val)
     (fits : row.agreed.send_mss.val ≤ row.congestion.mss.val →
       after.agreed.send_mss.val ≤ after.congestion.mss.val) :
-    TcpLayerTopFrame.Fld.holds lwB lwE l' nm after next .cong_sync := by
+    TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm after next .cong_sync := by
   change HasFourTuple after.state → established next.agreed next.proto = true → _
   intro four connected
   have oldFour : HasFourTuple row.state := by simpa only [shape] using four

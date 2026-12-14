@@ -52,18 +52,20 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralRx
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeSynRecvUnsentEnv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
 
 /-- The facts of a SYN-RECEIVED row `c` whose SYN,ACK has not gone and of the
 log `p` (agreement `a`, receive state `rs`) it stands for. -/
-structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState) : Prop where
+structure UnsentEnv (deviceMtu : Aeneas.Std.U32) (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState) : Prop where
   state : c.state = .SynReceived
   /-- SND.MAX = ISS: the SYN,ACK has not gone. -/
   max_iss : c.send.max = c.send.iss
@@ -107,13 +109,13 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
   wnd_bound : rxRcvWnd c < 65536
   /-- `RowMatchesInc.invalid_ack_sync`. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
     | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- The receive-side bounds the native arrival reads. -/
 theorem UnsentEnv.recv_bounds {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : UnsentEnv c a p rs) :
+    (env : UnsentEnv deviceMtu c a p rs) :
     4294967296 ≤ c.recv.next.val ∧ c.recv.next.val < 2 ^ 62 ∧
       c.recv.edge.val - c.recv.next.val ≤ 1073741824 := by
   have h1 : seq.CYCLE.val ≤ c.recv.irs.val := env.recv_cycle
@@ -127,7 +129,7 @@ theorem UnsentEnv.recv_bounds {c : conn.Conn B E} {a : Agreed} {p : List Event} 
 
 /-- ISS (= SND.MAX) is below `2^62`. -/
 theorem UnsentEnv.iss_lt {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : UnsentEnv c a p rs) : c.send.iss.val < 2 ^ 62 := by
+    (env : UnsentEnv deviceMtu c a p rs) : c.send.iss.val < 2 ^ 62 := by
   have h := env.send_lim
   have hl : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   rw [hl, env.max_iss] at h
@@ -135,7 +137,7 @@ theorem UnsentEnv.iss_lt {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs :
 
 /-- `effectiveRcvWnd` of a decision on the row is RCV.WND. -/
 theorem UnsentEnv.eff_wnd {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : UnsentEnv c a p rs) (x : Rx) (hn : x.d.rcvNxt = rxRcvNxt c) (hw : x.d.rcvWnd = rxRcvWnd c) :
+    (env : UnsentEnv deviceMtu c a p rs) (x : Rx) (hn : x.d.rcvNxt = rxRcvNxt c) (hw : x.d.rcvWnd = rxRcvWnd c) :
     effectiveRcvWnd a p x = rxRcvWnd c := by
   rw [← hw]
   apply TcpLayerTopDataProcRecvOk.effectiveRcvWnd_eq_of_remainingWindow_le
@@ -149,17 +151,17 @@ variable {M Bf Rn Rw Ow : Type}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 theorem unsentEnv_of_slot
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (noWire : NoWireClose (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hunsent : row.send.max.val ≤ row.send.iss.val)
     (hwnd : row.recv.edge.val - row.recv.next.val ≤ 65535)
     (n : U64) :
-    ∃ rs, UnsentEnv { row with now := n } inc.agreed inc.proto rs := by
+    ∃ rs, UnsentEnv deviceMtu { row with now := n } inc.agreed inc.proto rs := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h; cases h
   have hwf := hRows.slot_wf i row hslot
@@ -176,7 +178,7 @@ theorem unsentEnv_of_slot
   obtain ⟨-, -, -, -, hpaws, -⟩ := hm.agreed_sync hft hnss
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 (slotRecordId i row) hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   have huna : row.send.una = row.send.iss := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
   have back := relistens_of_row hm hsr

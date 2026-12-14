@@ -55,6 +55,8 @@ open TcpLayerTopAssembly (IsOpenDataState)
 open TcpLayerTopDataGeneralClassify (OpenEnv)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 
@@ -85,14 +87,14 @@ theorem rxVerd_accept_or_outsideWindow {B E : Type} (c : conn.Conn B E) (seg : S
 /-- On the `.outsideWindow` (zero-window allowance) case of `other_go`, `ActionOk` forces
 zero receive window (`rxRcvWnd c = 0`) and `SEG.SEQ ∈ {RCV.NXT, RCV.NXT + 1}`
 (`TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk`). -/
-theorem outsideWindow_zeroWindow_of_actionOk {B E : Type}
+theorem outsideWindow_zeroWindow_of_actionOk {net : TcpProtoSpec.Network} {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf config.receive_bytes key) a p
+    (hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a p
       (openRx c t bts arv .process ceHon q samp))
     (hout : rxVerd c arv.segment = .outsideWindow)
     (hrst : arv.segment.header.flags.rst = false)
@@ -109,13 +111,13 @@ open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass) in
 /-- On any open-row `.Go` arrival passing `rxVerd ≠ .rejectSendAck`, `rxVerd ≠ .dropMissingTs`,
 and `ActionOk` for `.process` with `RST = false`, `SYN = false`, `ACK = true`,
 `ChecksPass iR iM eR eM c sg` holds automatically. -/
-theorem open_go_checksPass {B E : Type}
+theorem open_go_checksPass {net : TcpProtoSpec.Network} {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (t : Nat)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hseg : SegRel sg arv.segment)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck)
@@ -123,7 +125,7 @@ theorem open_go_checksPass {B E : Type}
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hact : ActionOk (tcpLocalConfigOf config.receive_bytes key) a p
+    (hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a p
       (openRx c t bts arv .process ceHon q samp)) :
     TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
@@ -170,7 +172,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `sg.ack` into `[SND.UNA - MAX.SND.WND, SND.MAX]`. -/
 theorem open_go_ack_lift {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2)) :
@@ -212,7 +214,7 @@ theorem open_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hopen : IsOpenDataState c.state)
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)

@@ -61,11 +61,13 @@ open TcpLayerTopInv TcpLayerTopDataGeneralRx
 open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvClassifyRfc
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEnv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -92,17 +94,17 @@ private theorem ourFinSeq_none_of_sr (a : Agreed) (p : List Event) (hph : phase 
     simp at hph
 
 theorem synRecvEnv_of_slot
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (noWire : NoWireClose (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hsent : row.send.iss.val < row.send.max.val)
     (hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     (n : U64) (hn : row.now.val ≤ n.val) :
-    ∃ rs, SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := n } inc.agreed inc.proto rs := by
+    ∃ rs, SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := n } inc.agreed inc.proto rs := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h; cases h
   have hwf := hRows.slot_wf i row hslot
@@ -127,7 +129,7 @@ theorem synRecvEnv_of_slot
   -- The log's trace: valid, our SYN in it, the handshake seen.
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 (slotRecordId i row) hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   have hsyns : ourSyns inc.proto ≠ [] := by
     intro hnil

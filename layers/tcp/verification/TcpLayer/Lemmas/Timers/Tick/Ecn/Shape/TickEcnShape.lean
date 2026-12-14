@@ -42,9 +42,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickEcnShape
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnShape`): the run of an ECN timer-hold release
 
@@ -115,7 +117,7 @@ theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (h : nextStart c = .li
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -126,7 +128,7 @@ sent, SND.UNA = SND.NXT in the protocol log (`snd_sync`), and `una_eq_nxt_cong_c
 applies; with none sent, the connection is not established. -/
 theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hmw : row.send.max_window.val ≤ 1073725440)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
@@ -160,7 +162,7 @@ end
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -175,7 +177,7 @@ theorem tick_ecn_shape_native_exact
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickEcnRelease row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
@@ -282,7 +284,7 @@ theorem tick_ecn_shape_native
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickEcnRelease row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
@@ -315,7 +317,7 @@ theorem synRecv_ecn_release_quiet_fields
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (state : row.state = .SynReceived)
     (noRetry : row.retrans.first_handoff = .None ∨
@@ -392,7 +394,7 @@ theorem tick_ecn_shape
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickEcnRelease row now)
     (noHandoff : row.retrans.first_handoff = .None)

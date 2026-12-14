@@ -22,6 +22,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerPathRetry
 
 variable {Bf Rn : Type}
@@ -263,7 +265,7 @@ theorem outstanding_of_matched {Bi : Type}
     {bR : core.convert.AsRef Bi (Slice U8)} {bM : core.convert.AsMut Bi (Slice U8)}
     {lwB : PoolProofs.Lawful bR bM} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bi Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (issUna : row.send.iss.val ≤ row.send.una.val)
     (room : row.send.max.val - row.send.una.val < 4294967296) :
     ∀ pos : Nat, row.send.una.val ≤ pos → pos < row.send.max.val →
@@ -280,7 +282,7 @@ whose `matched` clause is `RowMatchesInc` (`ProcRowOk.slot_wf`). -/
 theorem outstanding_of_slot {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {P : Prop} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (wf : RowSlotWfWith laws config (RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧ P) row) :
+    (wf : RowSlotWfWith laws config (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc ∧ P) row) :
     HasFourTuple row.state →
       ∀ pos : Nat, row.send.una.val ≤ pos → pos < row.send.max.val →
         TcpProtoSpec.outstanding (sndState inc.agreed (proj (entries inc.log)))
@@ -295,7 +297,7 @@ last log is `inc`. -/
 theorem outstanding_of_last {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (wf : RowSlotWf laws config (init ++ [inc]).getLast? l nm row) :
+    (wf : RowSlotWf deviceMtu laws config (init ++ [inc]).getLast? l nm row) :
     HasFourTuple row.state →
       ∀ pos : Nat, row.send.una.val ≤ pos → pos < row.send.max.val →
         TcpProtoSpec.outstanding (sndState inc.agreed (proj (entries inc.log)))

@@ -61,11 +61,13 @@ open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard crossingRx 
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingCompose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- What the crossing branch leaves of the agreement and of the receive side,
 against the SYN-SENT row (RFC 9293 section 3.7.1: our MSS for the network
@@ -284,7 +286,7 @@ theorem selected_crossing_awaited_reads {B E : Type}
     {a : Agreed} {x : Rx} {more : RecvMore}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {v clock : U64}
-    (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
+    (matched : RowMatchesInc deviceMtu lwB lwE log nm row inc) (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
     (fresh : TcpLayerTopRowReads.SynSentFresh row inc) (noProc : NoProc inc.proto)
     (oursInitial : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true)

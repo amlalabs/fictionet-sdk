@@ -42,6 +42,8 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts emitCallsEvs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -67,7 +69,7 @@ theorem emit_touched_stream {Bf Rn : Type}
     (hcur : SentCursor row built.plan row' end1)
     (hff : PlanFlagFacts row built.plan)
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hseq : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hdlen : tx.seg.data.length = built.plan.text.val)
@@ -87,8 +89,8 @@ theorem emit_touched_stream {Bf Rn : Type}
       (built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
         textStart row ≤ built.plan.seq.val ∧
         built.plan.seq.val ≤ row.incarnation.send.max.val)) :
-    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .sent_before ∧
-    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .written_eq := by
+    Fld.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .sent_before ∧
+    Fld.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .written_eq := by
   have hseq_max : built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
   have hts_def : textStart row = max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) := rfl
   have hsyn_no_text : tx.seg.header.flags.syn = true → built.plan.text = 0#u64 := fun h =>

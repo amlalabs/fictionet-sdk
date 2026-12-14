@@ -56,9 +56,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 open TcpLayerTopRowSackMerge
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamRetxLost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The history read from a position above SND.UNA -/
 
@@ -409,10 +411,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 section 4, `NextSeg` rule 1 and `IsLost`), and so is the position of our FIN when the segment
 carries the FIN. The segment has text and starts at or past SND.UNA and HighRxt. -/
 theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (est : established inc.agreed inc.proto = true)
     (srcEq : ({ src with incarnation.congestion.cwnd := row.incarnation.congestion.cwnd, incarnation.cc := row.incarnation.cc, now := row.now } : conn.Conn Bf Rn) = row)
     (lost : output.Conn.plan_lost mem.coreconvertAsRefSelf_BufferSliceU8Inst

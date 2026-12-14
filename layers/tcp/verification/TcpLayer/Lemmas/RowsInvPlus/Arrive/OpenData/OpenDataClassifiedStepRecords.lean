@@ -182,9 +182,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -201,12 +203,12 @@ theorem openData_classified_step_records
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {sy : Syns}
     {at_ : Usize} {row0 final : conn.Conn Bf Rn} {hasFin : Bool}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hRec : RecordsInv laws s cs)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hRec : RecordsInv deviceMtu laws s cs)
     (hslot : SlotSome mem s at_ row0)
     (hopen : IsOpenDataState row0.state)
     (hclk_s : s.clock = now1)
@@ -233,10 +235,10 @@ theorem openData_classified_step_records
       (runSackLen row0 decoded sg (dgCeBit dg))
       (if sackUsed row0 decoded sg (dgCeBit dg) then dgCeBit dg else false) =
         ok (arrive.Reply.None, final))
-    (quietGo : (DataQuietGoPlusStep cookieKey))
-    (peerFinGo : (PeerFinGoPlusStep cookieKey))
-    (goRecords : (OpenGoRowRecords cookieKey)) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with
         rows := rows_final
@@ -247,10 +249,10 @@ theorem openData_classified_step_records
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) ∧
-      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
       r.At now1.val es ∧
       OnTime r l es now1.val now1.val ∧
-      RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+      RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   intro r
   have h4t0 : HasFourTuple row0.state := open_data_has_four_tuple hopen
   have hne0 := open_data_state_ne hopen
@@ -261,7 +263,7 @@ theorem openData_classified_step_records
   have hwf0 := slotWf_of_rowsInv hRows hslot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row0 hslot).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
-  have hrec0 : RowRecords (runsLaw laws) row0 inc := (hRec at_ row0 hslot).last inc hlast
+  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec at_ row0 hslot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
     config.receive_bytes key hrec0.2.1 h4t0
   have hst6 := open_data_state6 (st := row0.state) hopen
@@ -380,7 +382,7 @@ theorem openData_classified_step_records
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow_row] at hchallenge
@@ -413,7 +415,7 @@ theorem openData_classified_step_records
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act false rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
@@ -472,7 +474,7 @@ theorem openData_classified_step_records
     have hclk_eq' : s'.clock.val = r.clock l now1 := by rw [hL]; exact congrArg UScalar.val hclk_s
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :
         ∃ ceHon q samp rest inc' urg,
-          ProcOut mem laws config key cookieKey s' cs l (r.clock l now1) at_ row0 final init inc
+          ProcOut mem laws config key cookieKey deviceMtu s' cs l (r.clock l now1) at_ row0 final init inc
             (openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m rest inc' urg := by
       cases hasFin with
       | false =>
@@ -499,8 +501,8 @@ theorem openData_classified_step_records
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
           ((openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp).input m)) := by
       rw [hb]; exact below_of_dgArrival h proto dg ha hn hd rfl rfl hrem_a.symm hloc_a.symm
-    have hrec_go : RowRecords (runsLaw laws) row0 inc →
-        RowRecords (runsLaw laws) final inc' ∧ OrphanDeadlineStep row0 final inc inc' :=
+    have hrec_go : RowRecords deviceMtu (runsLaw laws) row0 inc →
+        RowRecords deviceMtu (runsLaw laws) final inc' ∧ OrphanDeadlineStep row0 final inc inc' :=
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
         (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec
         (fun hn _ => hrto_far (hnow_row.symm.trans hn)) env hgo hrun

@@ -143,14 +143,16 @@ open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataArriveOtherGoFw1IssAdv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, or of our SYN and FIN**
 (`Fw1IssAdvSlice`): the row is `AdvKept` through `IssAdv`; the peer's FIN is not taken
 (`takesText_recv_fin`); then the advancing producer `est_adv_procOut_gen`. -/
-theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
+theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -251,7 +253,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
   have hsndX : ∀ (x : Rx) (es : List (Entry Msg)) (l' : List (CallsEv Msg)) (nm' : Nat),
       x.arrival = arv → x.d.action = .process →
       (∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) →
-      Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+      Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: es)) :=
     fun x es l' nm' hxa hxact hes =>
       TcpLayerTopCloseArriveClosingGoMatch.go_snd_sync_syn (bufLaw laws) (runsLaw laws)
@@ -261,7 +263,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
   have haliveX : ∀ (x : Rx) (es : List (Entry Msg)) (l' : List (CallsEv Msg)),
       x.arrival = arv → x.d.action = .process → x.t = c.now.val →
       (∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) →
-      Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+      Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: es)) := by
     intro x es l' harr_x hact_x hxt hes
     exact est_proc_alive_sync (l' := l') (x := x) (m := m) (es := es)
@@ -383,7 +385,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
   -- one SMSS after a lost SYN or SYN,ACK (RFC 5681 section 3.1), no `cwndReduced`
   -- (`synRecv_adv_reaction_none`)
   have hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
     intro q optUrg
@@ -398,7 +400,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -429,7 +431,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
             (List.mem_filterMap.mpr ⟨.received _, List.mem_singleton_self _, rfl⟩)))
       htv
     have hcap0 : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) :=
+        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) :=
       TcpLayerTopRowPath.RowPathCong.smss_le_smssCap_of_cap hmatch0 hrec.2.2.1 hrb.routes_empty hft
         hntw hnss (by show (peerSyn inc.proto).isSome = true; rw [env.peer_syn])
         (by rw [hcong0.mss_eq]; exact (hmatch0.agreed_sync hft hnss).1)
@@ -578,7 +580,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
       -- `retrans_timer_ge_lastSend` (RFC 6298 section 5.3): the run restarts the timer at now
       -- plus the RTO, turns it off, or leaves nothing outstanding (`AckAdvancingTimers`); SND.UNA's
       -- last send is an old send, at most now, its RTO at most the row's (`lastSend_rto_le`)
-      have hretT : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws)
+      have hretT : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
             advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg (some cv) false [])
           (slotRecordId at_ c') c'
@@ -626,7 +628,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
           have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
             intro ev hev te hte
             have h1 := hrel.clock_inv.host_time_le ev hev te hte
-            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
               rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
             rw [hnow]; omega
           exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

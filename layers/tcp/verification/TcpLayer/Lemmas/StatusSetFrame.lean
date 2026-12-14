@@ -49,6 +49,8 @@ open TcpLayerTopHandshakeUserTrace (IsStatusOrSetting)
 open TcpLayerTopFrame (Obs Part)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStatusSetFrame
@@ -129,7 +131,7 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
     (host : toHostLog es = [.conn nm ⟨none, none, .entry (.user t uc)⟩])
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    ∀ o ∈ statusSetKept, o.Kept nm l inc (l ++ es) [Ev.entry (.user t uc)] := by
+    ∀ o ∈ statusSetKept, o.Kept deviceMtu nm l inc (l ++ es) [Ev.entry (.user t uc)] := by
   have hnc : uc ≠ .close := kind.elim ne_close_of_isStatusOrSetting (by rintro rfl impossible; cases impossible)
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.user t uc)]).log =
       entries inc.log ++ [.user t uc] := by
@@ -247,7 +249,7 @@ theorem release_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t 
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ .calls :: .settingsRead :: statusSetKept,
-      o.Kept nm l inc (l ++ [.release t nm false]) [.entry (.user t .release)] := by
+      o.Kept deviceMtu nm l inc (l ++ [.release t nm false]) [.entry (.user t .release)] := by
   intro o member
   simp only [List.mem_cons] at member
   have nextEntries : entries (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]).log =

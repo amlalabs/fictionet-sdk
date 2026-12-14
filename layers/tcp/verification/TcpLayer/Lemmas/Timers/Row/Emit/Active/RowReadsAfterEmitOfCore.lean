@@ -67,6 +67,8 @@ open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
@@ -856,7 +858,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {b : output.Built} {len : Usize} {out out' : Slice U8}
     {tx : Tx} {more : SendMore}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (ready : PreparedRowReady bR bM eR eM row b len)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
@@ -951,7 +953,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {pl : output.Plan} {tx : Tx} {more : SendMore} {end1 : U64}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hcong_eq : row'.congestion = row.congestion)
@@ -984,7 +986,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
         c.smss = row'.congestion.mss.val) ∧
       row'.agreed.send_mss.val ≤ row'.congestion.mss.val ∧
       row'.congestion.mss.val ≤
-        min inc2.agreed.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        min inc2.agreed.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
           (match row'.agreed.stamps with | .On => 12 | .Off => 0) ∧
       (row'.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks inc2.agreed (entries inc2.log) ≥ 3) ∧
       (row'.congestion.duplicate_acks.val < 3 →
@@ -1273,7 +1275,7 @@ wiring landed `TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent` and
 theorem rowReads_after_emit_of_core {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {pl : output.Plan} {tx : Tx}
     {more : SendMore} {end1 : U64}
-    (hrr0 : RowReads row inc)
+    (hrr0 : RowReads deviceMtu row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hiss_le_max : row.send.iss.val ≤ row.send.max.val)
@@ -1287,7 +1289,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (htw_ho : row'.state = .TimeWait → row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hchal : HasFourTuple row'.state → row'.challenge.window_ms.val ≤ row'.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row'.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
           (entries inc.log ++ [.sent tx more]) row'.challenge.window_ms.val)
     (hsyn_sent : row'.state = .SynSent →
       TcpLayerTopRowReads.SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]))
@@ -1385,7 +1387,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         conn.FirstSynAck.Gone
       else row.send_cold.first_syn_ack)
     (hack_bit : tx.seg.header.flags.ack = pl.flags.val.testBit 4) :
-    RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+    RowReads deviceMtu row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
   have hent2 : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log = entries inc.log ++ [.sent tx more] := by

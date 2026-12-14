@@ -13,6 +13,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {Bf Rn : Type}
@@ -21,8 +23,8 @@ variable {Bf Rn : Type}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
 theorem RowMatchesInc.of_hostLog {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} (h : RowMatchesInc lwB lwE l nm row inc) (same : toHostLog l' = toHostLog l) :
-    RowMatchesInc lwB lwE l' nm row inc := by
+    {inc : Inc Msg} (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) (same : toHostLog l' = toHostLog l) :
+    RowMatchesInc deviceMtu lwB lwE l' nm row inc := by
   cases h; constructor <;> first | assumption | rwa [same]
 
 end TcpLayerSizeRefusal

@@ -74,6 +74,8 @@ open TcpLayerTopDataArriveRfcCore
 open TcpLayerTopFrame (Fld Obs Part RxQuiet TxQuiet appendOwn_agreed appendOwn_start)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvRstMatch
@@ -120,7 +122,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     {x : Rx} {m : RecvMore} {net : Network} {t : Nat} {stamp : Option UInt32}
     {hold : UInt32 → Bool} {more : SendMore} {tsval : UInt32}
     (hst : row.state = .SynReceived)
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hnc : crossingSynAck inc.proto x = false)
@@ -144,7 +146,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true) :
     let tx := replyRstTx net x.seg t stamp hold (tsval := tsval)
-    RowMatchesInc lwB lwE (l ++ [.connRstOwe t nm inc.pair x m tx more]) nm row
+    RowMatchesInc deviceMtu lwB lwE (l ++ [.connRstOwe t nm inc.pair x m tx more]) nm row
       (TcpLayerTopHandshakeConnRstStep.rstInc inc x m tx more) := by
   intro tx
   have hinc : TcpLayerTopHandshakeConnRstStep.rstInc inc x m tx more =
@@ -176,7 +178,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     intro h0 hh0
     rw [TcpLayerTopHandshakeConnRstHost.toHostLog_connRst, List.mem_cons, List.mem_singleton] at hh0
     rcases hh0 with rfl | rfl <;> exact ⟨_, rfl, rfl⟩
-  have hk := TcpLayerTopFrame.rxTx_kept (nm := nm) (l := l) (mx := m) (mt := more) hrx htx hev
+  have hk := TcpLayerTopFrame.rxTx_kept (deviceMtu := deviceMtu) (nm := nm) (l := l) (mx := m) (mt := more) hrx htx hev
   -- The log after both, for the fields the two events move.
   have hp2 : (TcpLayerTopFrame.Inc.appendOwn inc
       [.entry (.received x m), .entry (.sent tx more)]).proto =
@@ -306,7 +308,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     intro _ rb k
     rw [hp2, invalidAckAt_snoc_nonReceived _ _ _ _ (by intro _ h; cases h),
       invalidAckAt_snoc _ _ 500 rfl]
-    have helig : invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto x = false := by
+    have helig : invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto x = false := by
       unfold invalidAckPaceEligible
       rw [hact]
       by_cases hph : !(phase inc.agreed inc.proto == .synReceived || phase inc.agreed inc.proto == .synchronized)

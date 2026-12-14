@@ -23,6 +23,8 @@ open TcpLayerTopHandshakeIcmpSpecs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 variable {B E : Type}
@@ -33,7 +35,7 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     {l l' : List (CallsEv Msg)} {nm : Nat} {row w : conn.Conn B E} {inc : Inc Msg}
     {t L : Nat} {current : Option CongestionVars}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state)
     (rowShape : w = { row with
       owes := owes,
@@ -52,9 +54,9 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (nativeRecord : ∀ record, current = some record →
       record.cwnd = congestionWindow.val ∧ record.ssthresh = row.congestion.ssthresh.val ∧
         record.smss = congestionMss.val) :
-    TcpLayerTopFrame.Fld.cong_sync.holds lwB lwE l' nm w (sizeNext inc t L current) ∧
-    TcpLayerTopFrame.Fld.cubic_sync.holds lwB lwE l' nm w (sizeNext inc t L current) ∧
-    TcpLayerTopFrame.Fld.stream_closed.holds lwB lwE l' nm w (sizeNext inc t L current) := by
+    TcpLayerTopFrame.Fld.cong_sync.holds deviceMtu lwB lwE l' nm w (sizeNext inc t L current) ∧
+    TcpLayerTopFrame.Fld.cubic_sync.holds deviceMtu lwB lwE l' nm w (sizeNext inc t L current) ∧
+    TcpLayerTopFrame.Fld.stream_closed.holds deviceMtu lwB lwE l' nm w (sizeNext inc t L current) := by
   let next := sizeNext inc t L current
   let pathEvent : Event := .pathMtuReduced t L
   have pathQuiet : TcpProtoSpec.Progress.Quiet pathEvent := ⟨rfl, rfl⟩
@@ -141,7 +143,7 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     simp only [cwndKept]
     exact old
   · -- `stream_closed`: the record closes the reduction's `pmtu` trigger
-    show StreamClosed (network next.pair) next.agreed (entries next.log)
+    show StreamClosed deviceMtu (network next.pair) next.agreed (entries next.log)
     have noRx : ∀ entry ∈ sizeSuffix t L current, ∀ r, entry.event? = some (.received r) →
         r.d.action ≠ .process := by
       intro entry member r hr

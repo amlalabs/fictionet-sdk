@@ -45,15 +45,17 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section OpenCalls
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -62,9 +64,9 @@ theorem call_open_passive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
-    CallOblPlus mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenPassive row lp bound, data) := by
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨cb, hcb, -⟩ := TcpLayerTopHandshakeHostSpecs.bound_of_spec bound
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
@@ -162,7 +164,7 @@ theorem call_open_passive_plus
               simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
               rfl)
-          have hPlus_comb : TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev_fl, ev])
+          have hPlus_comb : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [ev_fl, ev])
               (h ++ [.above (.call (.OpenPassive row lp bound, data)),
                      .up (.answer (.Named { row := row, generation := g }, []))]) := by
             simpa [List.append_assoc] using hPlus'

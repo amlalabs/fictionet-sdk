@@ -41,6 +41,8 @@ open TcpLayerArrive (lt32_nat le32_nat ofNat32)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAckSeq
 
 /-- The lifted ACK `lifted U w` against SND.UNA `U` and SND.MAX `N` (the send
@@ -110,7 +112,7 @@ theorem snd_una_nxt {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hsyn : row.send.iss.val < row.send.max.val) :
     (sndState inc.agreed inc.proto).iss = some (UInt32.ofNat row.send.iss.val) ∧
     (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val ∧

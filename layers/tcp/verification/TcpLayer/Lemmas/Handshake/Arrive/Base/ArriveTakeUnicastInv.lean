@@ -28,12 +28,14 @@ open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpRowsEquiv_refl)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeArriveBase
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem rowsEquiv_symm' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a := by
@@ -73,7 +75,7 @@ theorem arrive_take_unicast_inv
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))}
-    (hRel : TcpTopRel mem laws config key cookieKey after l' h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu after l' h)
     (hclk : after.clock = eff)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -84,15 +86,18 @@ theorem arrive_take_unicast_inv
       ok (some slot))
     (hslot : SlotSome mem after slot current) (hnotEst : current.state ≠ .Established)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (harr : (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) = ok (a, final_after)) :
+    (harr : (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) = ok (a, final_after))
+    (route : Tcp.take_with_mtu mem after net bytes sy ce eff after.device_mtu =
+      Tcp.take_with_ce mem after net bytes sy ce eff := by take_route) :
     a = .Done ∧ ∃ res after0 sg, TcpRowsEquiv mem after0 after ∧
       Tcp.take_general mem after0 net bytes sy ce eff = ok (res, sg) ∧ TcpRowsEquiv mem sg final_after := by
   have htake_eq :
       (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) =
         ((if ce then Tcp.take_with_ce mem after net bytes sy true eff
-          else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) :=
-    TcpLayerHost.arrive_unicast_eq mem after eff proto dg src dst net bytes sy ce
-      hRel.clock_inv.device_mtu_zero haddr hnet (by cases net <;> exact hunicast) hbytes hsy hce
+          else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) := by
+    rw [TcpLayerTopCloseArriveUntaken.arrive_unicast_mtu_eq mem after eff proto dg haddr hnet hbytes
+      hsy hce hunicast, route]
+    cases ce <;> simp only [↓reduceIte, Bool.false_eq_true, TcpLayerTakeWithCe.take_with_ce_eq]
   have htake : a = .Done ∧ ∃ res,
       (if ce then Tcp.take_with_ce mem after net bytes sy true eff
        else Tcp.take mem after net bytes sy eff) = ok (res, final_after) := by

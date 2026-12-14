@@ -74,6 +74,8 @@ open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd)
 open TcpLayerTopRowRecovery (RowRecovery Quiet)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstRecords
@@ -97,8 +99,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
     {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {after : conn.Conn Bf Rn}
-    (old : TcpLayerTopRowsInvPlus.RowRecords lwE c inc)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (old : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hs : SynSentSnd c inc) (hmax : c.send.max.val = c.send.iss.val + 1)
     (huna : c.send.una = c.send.iss) (hnp : NoProc inc.proto)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
@@ -113,7 +115,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hfinR : after.recv.fin = false)
     (rtoEst : RttSpec.Precision.ContainsEstimate (RttProofs.tcp after.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg urg).log)).estimate) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE after (synAckInc inc a' x m rtt cg urg) := by
+    TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE after (synAckInc inc a' x m rtt cg urg) := by
   obtain ⟨oldRec, oldReads, oldPath, oldSack⟩ := old
   have fourC : HasFourTuple c.state := by rw [hst]; trivial
   have ntwC : c.state ≠ .TimeWait := by rw [hst]; intro e; cases e
@@ -423,7 +425,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         at ht
       exact ht
   -- RowReads
-  have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
+  have reads : TcpLayerTopRowReads.RowReads deviceMtu after (synAckInc inc a' x m rtt cg urg) := by
     refine TcpLayerTopRowReads.RowReads.of_states [.Established] (TcpLayerTopRowReads.state_mem_single hstA) ?_
     states_rest
     case fin_past_iss =>
@@ -554,7 +556,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       exact TcpLayerTopRowReads.rtoArmed_of_idle (Nat.le_of_eq heqA.symm)
   -- RowPathCong
   have hsc : after.send_cold = c.send_cold := h.send_cold
-  have path : TcpLayerTopRowPath.RowPathCong after (synAckInc inc a' x m rtt cg urg) := by
+  have path : TcpLayerTopRowPath.RowPathCong deviceMtu after (synAckInc inc a' x m rtt cg urg) := by
     have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss seg.stamps.isSome smss h.send_mss
     have hstamps : after.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) := by
       rw [h.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps]

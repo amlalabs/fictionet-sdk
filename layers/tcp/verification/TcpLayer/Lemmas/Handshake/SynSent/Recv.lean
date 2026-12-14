@@ -39,6 +39,8 @@ open TcpLayerTopHandshakeSynSentOwed (phase_ne_synced_of_peerSyn_none)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentRecv
 
 theorem synced_false_of_peerSyn_none {a : Agreed} {p : List Event} (hps : peerSyn p = none) :
@@ -95,7 +97,7 @@ theorem rttmOk_none (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List E
 /-- The layer applies no stricter RST echo test (RFC 7323 §5.2 makes it optional). -/
 theorem rstEchoAccepted_tcp (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) :
-    rstEchoAccepted (tcpLocalConfigOf rb key) a p x = true := by
+    rstEchoAccepted (tcpLocalConfigOf rb deviceMtu key) a p x = true := by
   unfold rstEchoAccepted
   cases x.d.rstEcho <;> simp [tcpLocalConfigOf]
 
@@ -111,7 +113,7 @@ theorem recvOk_preSync_np (net : Network) (cfg : LocalConfig) (a : Agreed) (p : 
     (hrtt : x.d.rttSampleTicks = none)
     (hact : if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk cfg a p x)
+      else ActionOk net cfg a p x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn) :
     RecvOk net cfg a p x := by
   have hsy := synced_false_of_peerSyn_none (a := a) hps

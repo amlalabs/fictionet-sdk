@@ -65,15 +65,17 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual)
 open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -86,7 +88,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **NewReno's `recover` on a row whose SYN has not gone** (SND.MAX = ISS): it is the ISS.
 SYN-SENT has it (`SynSentFresh.recover_iss`), a seated SYN-RECEIVED row too (`SynRecvCong.recover_iss`); a FIN-WAIT-1 or CLOSING row has sent its FIN, so
 SND.MAX is past ISS. -/
-theorem emit_recover_unsent (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_recover_unsent (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hmi : row.send.max = row.send.iss) :
     row.congestion.recover = row.send.iss := by
   have hR := emit_old_reads C
@@ -119,7 +121,7 @@ theorem emit_recover_unsent (C : EmitRecCtx mem laws config key cookieKey s' s''
       have := hR.fin_past_iss C.hfour at0 hf
       ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
 
-theorem emit_newreno_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_newreno_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
       (∀ e, newRenoRecoveryEnd (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
@@ -214,7 +216,7 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' c
 /-! ## `flight_cover` -/
 
 /-- A FIN already sent goes again at the same position: an emit keeps `Fin.Sent`. -/
-theorem emit_fin_kept (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_fin_kept (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (p : U64) (hp : row.send.fin = .Sent p) : row'.send.fin = .Sent p := by
   have hfe := C.hpost.fin_eq
   rw [finMask_testBit] at hfe
@@ -270,7 +272,7 @@ theorem emit_fin_kept (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l 
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt64, hpos]
 
 /-- An emit that occupies sequence space is a stream send (no RST, no keep-alive). -/
-theorem emit_stream (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_stream (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (occ : ¬ end1 = s'.built.plan.seq) :
     streamSend inc.agreed (proj (entries inc.log)) tx.seg = true := by
   have htxseg : tx.seg = seg := by rw [C.htx]
@@ -332,7 +334,7 @@ theorem emit_stream (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at
     · simp
   rw [kaf]; rfl
 
-theorem emit_flight_cover (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_flight_cover (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     FlightCover row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
@@ -405,7 +407,7 @@ planned (`PreparedRowReady.plan_source`) with the same cwnd as the prepared row,
 SND.MAX with the flight at or above cwnd and data outstanding: the SYN carries no text, sendable
 text ends within cwnd of SND.UNA, a FIN alone has none, and a persist probe needs SND.MAX = SND.UNA.
 Limited Transmit spends credit and is planned only with a cold bit set (`plan_new_cold`). -/
-theorem emit_limited_credit (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_limited_credit (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (htext : 0 < s'.built.plan.text.val) (hseqMax : s'.built.plan.seq = row.incarnation.send.max)
     (hcw : row.incarnation.congestion.cwnd.val ≤
       row.incarnation.send.max.val - row.incarnation.send.una.val)
@@ -469,7 +471,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key cookieKey s' s''
 carries yet: with nothing outstanding and a duplicate ACK counted, cwnd is not zero (`idle`). A
 segment with text at SND.MAX past cwnd with data outstanding is Limited Transmit
 (`emit_limited_credit`). -/
-theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc)
     (idle : row.incarnation.send.una = row.incarnation.send.max →
       1 ≤ dupAcks inc.agreed (entries inc.log) → 0 < row.incarnation.congestion.cwnd.val)
@@ -594,7 +596,7 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey s' s'
 
 /-- **`RowRecovery.limited_sync` across the emit.** `emit_limited_sync_of` with its `idle` input
 from the old row's `dup_idle`: with nothing outstanding no duplicate ACK is counted. -/
-theorem emit_limited_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_limited_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     HasFourTuple row'.state →
     established (Inc.appendOwn inc [.entry (.sent tx more)]).agreed

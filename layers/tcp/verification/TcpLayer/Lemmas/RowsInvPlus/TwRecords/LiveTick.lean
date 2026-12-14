@@ -17,6 +17,8 @@ open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowsInvPlusSteps
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusClose
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -33,12 +35,12 @@ theorem rowRecords_tw_preserved
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row r1 : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
-    (old : RowRecords lwE row inc)
+    (old : RowRecords deviceMtu lwE row inc)
     (htw : row.state = .TimeWait)
     (keeps : TwPreserved row r1 now1)
     (hle : row.now.val ≤ now1.val)
     (huna_max : row.send.una = row.send.max) :
-    RowRecords lwE r1 inc := by
+    RowRecords deviceMtu lwE r1 inc := by
   have h4t : HasFourTuple row.state := four_of_timeWait htw
   have hst : r1.state = row.state := keeps.state.trans htw.symm
   have notSynRecv : r1.state ≠ .SynReceived := by rw [keeps.state]; exact conn.State.noConfusion
@@ -112,12 +114,12 @@ theorem lastRecords_tw_preserved
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row r1 : conn.Conn Bf Rn} {L : List (Inc Msg)} {now1 : U64}
-    (old : LastRecords lwE row L)
+    (old : LastRecords deviceMtu lwE row L)
     (htw : row.state = .TimeWait)
     (keeps : TwPreserved row r1 now1)
     (hle : row.now.val ≤ now1.val)
     (huna_max : row.send.una = row.send.max) :
-    LastRecords lwE r1 L := by
+    LastRecords deviceMtu lwE r1 L := by
   refine ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max, ?_,
     old.retry.of_send keeps.flight keeps.send keeps.agreed (keeps.state.trans htw.symm)⟩
   intro _ _ _ state
@@ -128,7 +130,7 @@ theorem lastRecords_tw_preserved
 `cs` are unchanged. -/
 theorem recordsInv_tw_preserved {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row r1 : conn.Conn Bf Rn} {now1 : U64}
-    (hold : RecordsInv laws s cs)
+    (hold : RecordsInv deviceMtu laws s cs)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -139,7 +141,7 @@ theorem recordsInv_tw_preserved {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     (keeps : TwPreserved row r1 now1)
     (hle : row.now.val ≤ now1.val)
     (huna_max : row.send.una = row.send.max) :
-    RecordsInv laws s' cs := by
+    RecordsInv deviceMtu laws s' cs := by
   have hid : slotRecordId at_ r1 = slotRecordId at_ row :=
     by unfold slotRecordId; rw [keeps.generation]
   refine recordsInv_step hold count other (fun _ _ => rfl) hslot at_row (fun last => ?_)

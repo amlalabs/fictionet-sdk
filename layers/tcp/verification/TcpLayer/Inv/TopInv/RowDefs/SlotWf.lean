@@ -11,6 +11,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopInv
 
 variable {M Bf Rn Rw Ow : Type}
@@ -148,18 +150,18 @@ theorem RowSlotWfWith.planning
 
 /-- `matched` for a slot whose last record is `last`: it is some `inc` the row
 matches, and the row's generation is positive. -/
-abbrev LastIncMatched
+abbrev LastIncMatched (deviceMtu : Aeneas.Std.U32)
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
   ∃ inc, last = some inc ∧
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc ∧
     row.generation.val > 0
 
-abbrev RowSlotWf
+abbrev RowSlotWf (deviceMtu : Aeneas.Std.U32)
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
-  RowSlotWfWith laws config (LastIncMatched laws last l nm row) row
+  RowSlotWfWith laws config (LastIncMatched deviceMtu laws last l nm row) row
 
 end TcpLayerTopInv

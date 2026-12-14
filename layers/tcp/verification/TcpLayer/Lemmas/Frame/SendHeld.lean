@@ -20,6 +20,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrameSendHeld
 
 /-- `r'` is `r` with the storage of its send ring replaced by one of the same
@@ -62,8 +64,8 @@ theorem rowMatchesInc_of_sendHeld
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {r r' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SendHeld lw r r') (m : RowMatchesInc lw lwE l nm r inc) :
-    RowMatchesInc lw lwE l nm r' inc := by
+    (h : SendHeld lw r r') (m : RowMatchesInc deviceMtu lw lwE l nm r inc) :
+    RowMatchesInc deviceMtu lw lwE l nm r' inc := by
   obtain ⟨t, rfl, -, hb⟩ := h
   exact { m with
     send_buf_bytes := fun hft => by
@@ -96,8 +98,8 @@ theorem rowSlotWfWith_of_sendHeld
 theorem lastIncMatched_of_sendHeld
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {r r' : conn.Conn Bf Rn}
-    (h : SendHeld (bufLaw laws) r r') (m : LastIncMatched laws last l nm r) :
-    LastIncMatched laws last l nm r' := by
+    (h : SendHeld (bufLaw laws) r r') (m : LastIncMatched deviceMtu laws last l nm r) :
+    LastIncMatched deviceMtu laws last l nm r' := by
   obtain ⟨inc, h1, h2, h3⟩ := m
   refine ⟨inc, h1, rowMatchesInc_of_sendHeld h h2, ?_⟩
   obtain ⟨t, rfl, -, -⟩ := h

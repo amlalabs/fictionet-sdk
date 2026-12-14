@@ -41,13 +41,15 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamClosedTim
 
 section Send
 variable {net : Network} {a : Agreed} {tr : List (Entry Msg)}
 
 /-- `SentEndpointObl.congRec_new_tim`, read off `StreamClosed.tim`. -/
-theorem StreamClosed.congRec_new_tim (h : StreamClosed (some net) a tr) :
+theorem StreamClosed.congRec_new_tim (h : StreamClosed deviceMtu (some net) a tr) :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true →
       (congestionNow (tr.take i)).isSome = true →
@@ -60,7 +62,7 @@ theorem StreamClosed.congRec_new_tim (h : StreamClosed (some net) a tr) :
   fun i t _ hi hest hcs heo hz => h.tim i t hi hest hcs heo hz
 
 /-- `SentEndpointObl.cwndRed_new_tim`, read off `StreamClosed.cwndTim`. -/
-theorem StreamClosed.cwndRed_new_tim (h : StreamClosed (some net) a tr) :
+theorem StreamClosed.cwndRed_new_tim (h : StreamClosed deviceMtu (some net) a tr) :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
@@ -82,7 +84,7 @@ corollary, `TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe`, same sta
 synchronized row outside TIME-WAIT with something outstanding whose RTO step takes the probe
 exemption (`rtoProbe`) has, in the specification, only the zero-window probe outstanding. -/
 theorem onlyZeroWindowProbe_of_rtoProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait) (hiss_le : row.send.iss.val ≤ row.send.una.val)
     (hflight : row.send.una.val < row.send.max.val)
     (hprobe : TcpLayerTopTimersTickRtoShape.rtoProbe row = true) :
@@ -92,7 +94,7 @@ theorem onlyZeroWindowProbe_of_rtoProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- An expiry the closures count (`onlyZeroWindowProbeOutstanding` false) takes no persist-probe
 exemption in the RTO step. -/
 theorem rtoProbe_false {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait) (hiss_le : row.send.iss.val ≤ row.send.una.val)
     (hflight : row.send.una.val < row.send.max.val)
     (hz : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false) :

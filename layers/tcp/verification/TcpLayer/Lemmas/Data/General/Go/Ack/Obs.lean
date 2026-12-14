@@ -45,6 +45,8 @@ open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataGeneralGoLog
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAckObs
 
 /-- An entry of the reaction a `.process` arrival's burst adds after its
@@ -148,7 +150,7 @@ theorem karn_sample_history {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {ack : Nat}
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (four : HasFourTuple c.state) (active : c.karn.active = true)
     (issUna : c.send.iss.val ≤ c.send.una.val)
     (flight : c.send.max.val - c.send.una.val < 2147483648)
@@ -233,7 +235,7 @@ theorem rto_sync_receive_react_no_sample {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c row : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (beforeEstablished : established inc.agreed inc.proto = true)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
@@ -241,7 +243,7 @@ theorem rto_sync_receive_react_no_sample {B E : Type}
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
     let logged := procInc inc (.received x m :: es)
-    Fld.holds lwB lwE l' nm' row logged .rto_sync ∧
+    Fld.holds deviceMtu lwB lwE l' nm' row logged .rto_sync ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto logged.agreed (entries logged.log)).estimate := by
   have observation : rtoAfter tcpEndpointConfig.rto
@@ -271,7 +273,7 @@ theorem ackOwedRead_procInc {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     (inc : Inc Msg) (x : Rx) (m : RecvMore) (es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e) :
-    TcpLayerTopFrame.Fld.ack_owed_read.holds lwB lwE l nm row
+    TcpLayerTopFrame.Fld.ack_owed_read.holds deviceMtu lwB lwE l nm row
       (TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)) := by
   intro _ _ _ h0 _
   rw [proto_procInc] at h0
@@ -292,9 +294,9 @@ theorem kaOwedRxsDue_of_alive_sync {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hact : x.d.action = .process) (hes : ∀ e ∈ es, ReactEntry e)
-    (halive : TcpLayerTopFrame.Fld.alive_sync.holds lwB lwE l nm row
+    (halive : TcpLayerTopFrame.Fld.alive_sync.holds deviceMtu lwB lwE l nm row
       (procInc inc (Entry.received x m :: es))) :
-    TcpLayerTopFrame.Fld.ka_owed_rxs_due.holds lwB lwE l nm row
+    TcpLayerTopFrame.Fld.ka_owed_rxs_due.holds deviceMtu lwB lwE l nm row
       (procInc inc (Entry.received x m :: es)) := by
   intro hft _ _ hpos
   have h1 := (halive hft).1

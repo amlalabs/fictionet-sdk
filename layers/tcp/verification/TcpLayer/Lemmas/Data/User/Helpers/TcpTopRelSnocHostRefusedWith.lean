@@ -35,11 +35,13 @@ open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataRfc
 open TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -49,11 +51,11 @@ theorem tcpTopRel_snoc_hostRefused_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (now now1 : U64) (q : HostQ)
     (err : fictionet_interface_streams.tcp.TcpError) (why : CallError)
     (out' : List U8) (nm : Nat)
@@ -78,20 +80,20 @@ theorem tcpTopRel_snoc_hostRefused_with
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev])
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
-    RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
-    DueInv mem laws s' cs (l ++ [ev]) := by
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧
+    DueInv deviceMtu mem laws s' cs (l ++ [ev]) := by
   intro r t ev
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl
   obtain ⟨hkept', hat'⟩ := kept_snoc_hostRefused hrel.kept now q err why out' nm herr hask_call
-  have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (l := l)
+  have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) (l := l)
     now (tcpReading.above (ups h) (.call q)) why
   have hto_eq : toHostLog (l ++ [ev]) = toHostLog l := by
     rw [toHostLog_append]; simp [ev, toHostLog]
@@ -126,7 +128,7 @@ theorem tcpTopRel_snoc_hostRefused_with
   have clockLe : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
-  have hclock'_clean : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
+  have hclock'_clean : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hrel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -213,8 +215,8 @@ theorem tcpTopRel_snoc_hostRefused_with
         rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
         · exact ⟨i, row', hs, hnm, hmem⟩
         · exact ⟨i, row0, hs0, hnm, hmem⟩
-  have hmatch_iff : ∀ i row' inc, RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId i row') row' inc ↔
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row') row' inc := by
+  have hmatch_iff : ∀ i row' inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId i row') row' inc ↔
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row') row' inc := by
     intro i row' inc
     constructor
     · intro hm
@@ -233,8 +235,8 @@ theorem tcpTopRel_snoc_hostRefused_with
         passive_binding_sync := by simpa only [hto_eq] using hm.passive_binding_sync
         syn_recv_listen_carried := fun hst hop => by
           simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }
-  have hact_iff : ∀ i row' inc, ActiveRowInc mem laws s' cs (l ++ [ev]) i row' inc ↔
-      ActiveRowInc mem laws s cs l i row' inc := by
+  have hact_iff : ∀ i row' inc, ActiveRowInc deviceMtu mem laws s' cs (l ++ [ev]) i row' inc ↔
+      ActiveRowInc deviceMtu mem laws s cs l i row' inc := by
     intro i row' inc
     constructor
     · rintro ⟨hs', hne, hgl, hm⟩
@@ -245,8 +247,8 @@ theorem tcpTopRel_snoc_hostRefused_with
       rcases hslot_fwd i row' hs with hs' | ⟨hcl0, _⟩
       · exact ⟨hs', hne, hgl, (hmatch_iff i row' inc).mpr hm⟩
       · exact absurd hcl0 hne
-  have howns_iff : ∀ nm' inc, ActiveRowOwns mem laws s' (l ++ [ev]) nm' inc ↔
-      ActiveRowOwns mem laws s l nm' inc := by
+  have howns_iff : ∀ nm' inc, ActiveRowOwns deviceMtu mem laws s' (l ++ [ev]) nm' inc ↔
+      ActiveRowOwns deviceMtu mem laws s l nm' inc := by
     intro nm' inc
     constructor
     · rintro ⟨i, row', hs', hne, hnm, hm⟩
@@ -269,10 +271,10 @@ theorem tcpTopRel_snoc_hostRefused_with
             syn_recv_listen_carried := fun hst hop => by
               simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }⟩
       · exact absurd hcl0 hne
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by
     rw [hto_eq]; exact hreads
-  have hrows' : RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) := by
+  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) := by
     refine hrows.keep_of_host_append (suffix := []) (gen := hhost_gen) (fun n hnm => by
       rw [hto_eq] at hnm
       exact hnm)
@@ -296,7 +298,7 @@ theorem tcpTopRel_snoc_hostRefused_with
             connected := (fun hft => by change HasFourTuple row0.state at hft; rw [hcl0] at hft; cases hft) }
     · intro nm' hnm inc hinc hno
       have hnm_l : nm' ∈ names (toHostLog l) := by rwa [hto_eq] at hnm
-      have hno_l : ¬ ActiveRowOwns mem laws s l nm' inc := fun ho => hno ((howns_iff nm' inc).mpr ho)
+      have hno_l : ¬ ActiveRowOwns deviceMtu mem laws s l nm' inc := fun ho => hno ((howns_iff nm' inc).mpr ho)
       obtain ⟨hend, hunt, _⟩ := hrows.closed_inc_ended nm' hnm_l inc hinc hno_l
       exact ⟨hend, hunt, closed_inc_ended_timed_of_rowsInv hclock'_clean hreads'
         (by rw [hto_eq]; exact hrows.reopen_no_syn_data)
@@ -309,7 +311,7 @@ theorem tcpTopRel_snoc_hostRefused_with
       · rw [hcl] at hf1; cases hf1
     · intro i row' inc hact hftw
       exact hrows.reopen_saved_sync i row' inc ((hact_iff i row' inc).mp hact) hftw
-  have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) := by
+  have hnb' : NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) := by
     refine ⟨fun i row' inc hact => hnb.rto_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hnb.persist_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact =>
@@ -348,7 +350,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hnb.timers_wake_eq i row' hs
       · exact hnb.timers_wake_eq i row0 hs0
-  have hdue' : DueInv mem laws s' cs (l ++ [ev]) := by
+  have hdue' : DueInv deviceMtu mem laws s' cs (l ++ [ev]) := by
     have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
     refine ⟨fun i row' inc hact hne =>
       owedHeld_mono (hdue.owed_conn_replies i row' inc ((hact_iff i row' inc).mp hact) hne) clockLe,

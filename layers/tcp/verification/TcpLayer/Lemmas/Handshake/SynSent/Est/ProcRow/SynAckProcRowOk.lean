@@ -58,11 +58,13 @@ open TcpLayerTopHandshakeSynSentEstKept (synAckInc)
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The per-slot clauses of the new row -/
 
@@ -87,11 +89,11 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {bytes : Slice U8}
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hst : row.state = .SynSent)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
@@ -128,14 +130,14 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hnp : NoProc inc.proto)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened staleOffer handedOff cookie)
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)) :
-    ProcRowOk mem laws config key cookieKey s'
+    ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
@@ -143,7 +145,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+  have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
   have o_rwf := (hRows.slot_wf at_ row hslot).recv_ring
   have o_swf := (hRows.slot_wf at_ row hslot).send_ring
@@ -194,6 +196,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynSentEstFacts.synAck_offered_rowFacts _ _ _ _ { row with now := clock }
       mss ws sack seg shift ack hst o_max1 good shiftOk o_valid o_bnd lifted hheard hagree hmasked
       hack1 rfl hacked hoffered
+      (fun v hv => room v (by rw [TcpEffect.send_mss_for_eq] at hv ⊢; exact hv))
   obtain ⟨-, edge, -, -, o_recv, -, -, -, -, -, -, o_smss, o_ss, o_rsA, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts _ _ _ _ { row with now := clock } mss ws
       sack seg shift ack shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
@@ -457,7 +460,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   ------------------------------------------------------------------
   -- The match of the new row and the empty send flight.
   have hftA : HasFourTuple after.state := by rw [hA_st]; trivial
-  have hmatchA : RowMatchesInc (bufLaw laws) (runsLaw laws)
+  have hmatchA : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))

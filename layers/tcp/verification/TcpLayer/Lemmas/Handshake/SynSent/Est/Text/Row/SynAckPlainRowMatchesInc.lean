@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckDeviceMssSync
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -34,6 +35,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Row.SynAckUnackedRxLe
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckCongestionMss
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +51,8 @@ open TcpLayerTopHandshakeSynSentEstFields
 open TcpLayerTopHandshakeSynSentEstTextRecv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextRow
@@ -74,7 +79,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss edge : U64}
     {cgN : congestion.Congestion} {rttN : fictionet_core.rtt.Tcp} {kact : Bool}
     {bytes : Slice U8} {k : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
@@ -133,13 +138,13 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+      f.holds deviceMtu lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
     (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
-    RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
+    RowMatchesInc deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   have hsame := plain_part_same hA hrt
   have fr : ∀ f : Fld, (∀ p ∈ f.rowReads, p ∉ plainChanged) →
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
-      f.holds lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) :=
+      f.holds deviceMtu lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
+      f.holds deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) :=
     fun f hdj hf => Fld.row_frame f (fun p hp => hsame p (hdj p hp)) hf
   have hstA : after.state = .Established := by rw [hA]; exact h.state
   have hsendA : after.incarnation.send = offered.incarnation.send := by rw [hA]
@@ -179,7 +184,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     rw [hackw, hs.una, hackv, ofNat_succ]
   have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
     (by rw [hs.iss, hs.una]) hs.synAcked (by rw [hs.nxt, hs.una]) hak
-  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (nm := nm) (l := l)
+  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (deviceMtu := deviceMtu) (nm := nm) (l := l)
     (es := es) (m := m) (rtt := rtt) (cg := cg) (urg := urg) hnp hact hlisten hfin0
     (Or.inl hpf) hoff
   have hirsA : after.recv.irs = irs := by
@@ -221,7 +226,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -259,6 +264,8 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
         (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read
@@ -293,7 +300,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       (synAck_text_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
         hnextA hfinA hkf)
       (by rw [e]; omega)
-  · show StreamClosed _ _ _
+  · show StreamClosed deviceMtu _ _ _
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
@@ -327,7 +334,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss edge : U64}
     {cgN : congestion.Congestion} {rttN : fictionet_core.rtt.Tcp} {kact : Bool}
     {bytes : Slice U8} {k : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
@@ -400,13 +407,13 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+      f.holds deviceMtu lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
     (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
-    RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
+    RowMatchesInc deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   have hsame := urg_part_same hA hrt hts hef hinv
   have fr : ∀ f : Fld, (∀ p ∈ f.rowReads, p ∉ urgChanged) →
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
-      f.holds lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) :=
+      f.holds deviceMtu lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
+      f.holds deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) :=
     fun f hdj hf => Fld.row_frame f (fun p hp => hsame p (hdj p hp)) hf
   have hstA : after.state = .Established := by rw [hA]; exact h.state
   have hsendA : after.incarnation.send = offered.incarnation.send := by rw [hA]
@@ -446,7 +453,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     rw [hackw, hs.una, hackv, ofNat_succ]
   have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
     (by rw [hs.iss, hs.una]) hs.synAcked (by rw [hs.nxt, hs.una]) hak
-  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (nm := nm) (l := l)
+  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (deviceMtu := deviceMtu) (nm := nm) (l := l)
     (es := es) (m := m) (rtt := rtt) (cg := cg) (urg := urg) hnp hact hlisten hfin0
     (Or.inl hpf) hoff
   have hirsA : after.recv.irs = irs := by
@@ -477,7 +484,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -514,6 +521,8 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
         (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read
@@ -548,7 +557,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       (synAck_textOff_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
         hnextA hfinA hkf)
       (by rw [e]; omega)
-  · show StreamClosed _ _ _
+  · show StreamClosed deviceMtu _ _ _
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])

@@ -20,6 +20,8 @@ open TcpLayerSentFrame (setPath)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerSizeRefusal
 
 /-- The path facts of a row whose path MSS a size refusal `cap` cut, at or
@@ -30,13 +32,13 @@ theorem setPath_pathCong_kept {Bf Rn : Type} {row r : conn.Conn Bf Rn} {inc inc2
     (pmVal : pm.val = min row.send_cold.path_mss.val (cap - 20))
     (sendFits : row.agreed.send_mss.val + rowOptions row ≤ cap - 20)
     (kept : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      cfgPath rb key (rowIpVersion row) inc.proto ≤ cap)
-    (h : RowPathCong r inc2) (four : HasFourTuple r.state)
+      cfgPath deviceMtu rb key (rowIpVersion row) inc.proto ≤ cap)
+    (h : RowPathCong deviceMtu r inc2) (four : HasFourTuple r.state)
     (ends : r.ends = row.ends) (agreed : r.agreed = row.agreed)
     (pathEq : r.send_cold.path_mss = row.send_cold.path_mss)
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion),
-      cfgPath rb key v inc2.proto = cfgPath rb key v inc.proto) :
-    RowPathCong (setPath pm r) inc2 := by
+      cfgPath deviceMtu rb key v inc2.proto = cfgPath deviceMtu rb key v inc.proto) :
+    RowPathCong deviceMtu (setPath pm r) inc2 := by
   have opts : rowOptions r = rowOptions row := by unfold rowOptions; rw [agreed]
   have ver : rowIpVersion r = rowIpVersion row := by unfold rowIpVersion; rw [ends]
   have smssEq : r.agreed.send_mss = row.agreed.send_mss := by rw [agreed]

@@ -47,11 +47,13 @@ open TcpLayerTopHandshakeSynSentCrossingArrive (crossingRx)
 open TcpLayerTopDataGeneralGoReact (reactCall toHostLog_reactCalls)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextUrg
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf
   withSample synAckSample synAck_tsOkNow synAck_rttmOk recvOk_synAck_rttm)
@@ -162,8 +164,8 @@ theorem rxUrgentOffset_synSent {a' : Agreed} {p : List Event} {x : Rx} (hnp : No
 holds and where it does not: the segment the guard reads is the one `b`
 carries. -/
 theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
-    (yes : (SynAckLeafArriveOk cookieKey) (fun win sg => P win sg ∧ Q win sg))
-    (no : (SynAckLeafArriveOk cookieKey) (fun win sg => P win sg ∧ ¬ Q win sg)) : (SynAckLeafArriveOk cookieKey) P := by
+    (yes : (SynAckLeafArriveOk cookieKey deviceMtu) (fun win sg => P win sg ∧ Q win sg))
+    (no : (SynAckLeafArriveOk cookieKey deviceMtu) (fun win sg => P win sg ∧ ¬ Q win sg)) : (SynAckLeafArriveOk cookieKey deviceMtu) P := by
   intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,
@@ -182,7 +184,7 @@ theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
           network_of src dst = ok (some net) →
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
           fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes R := by
+          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded bytes R := by
       intro R hR proto dg src dst net bytes decoded hb ha hn hd hdec
       have same := hb0.symm.trans hb
       cases same

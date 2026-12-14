@@ -54,6 +54,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxRecv
 open TcpLayerTopDataGeneralOpenBranch
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralClassify
@@ -64,7 +66,7 @@ variable {B E : Type}
 
 /-- The facts of an open row `c` and of the log `p` (agreement `a`) it stands
 for that the classifier reads. -/
-structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState) : Prop where
   state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
     c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck
@@ -111,7 +113,7 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
     ackedStreamOffset a p = c.send.una.val - (c.send.iss.val + 1)
   our_syns : (ourSyns p).isEmpty = false
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
     | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
   /-- The flight table (`RowSlotWfWith.flight`). -/
@@ -121,15 +123,15 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
 /-- While our SYN is not acknowledged the fifth check reaches back MAX.SND.WND. -/
 theorem ackReach_of_unacked (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)
     (h : (sndState a p).synAcked = false) :
-    ackReach (tcpLocalConfigOf rb key) a p = (sndState a p).maxWnd := by
+    ackReach (tcpLocalConfigOf rb deviceMtu key) a p = (sndState a p).maxWnd := by
   unfold ackReach
   simp [tcpLocalConfigOf, h]
 
 /-- The fifth check's reach on an open row is SND.UNA less the row's low edge. -/
 theorem OpenEnv.ackReach_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (rb : Usize) (key : Std.Array U8 32#usize) :
-    ackReach (tcpLocalConfigOf rb key) a p = c.send.una.val - TcpEffect.ackLow c :=
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (rb : Usize) (key : Std.Array U8 32#usize) :
+    ackReach (tcpLocalConfigOf rb deviceMtu key) a p = c.send.una.val - TcpEffect.ackLow c :=
   TcpLayerAckReach.ackReach_eq rb key a p c env.snd_max_wnd env.syn_acked env.acked
     (by
       have h := env.iss_lo; have h2 := env.iss_le_una; have h3 := env.max_window_le
@@ -215,7 +217,7 @@ theorem ackAction_open_low (U N L w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N
   rw [ackAction_open U N (U - L) w hU hN hN2 hM hw, Nat.sub_sub_self hL]
 
 /-- How a run of `arrive_open_general_with` on an open row ended, with its reply. -/
-inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState)
@@ -225,7 +227,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
   | nonProc (act : RxAction) (ceHon throttled : Bool)
       (hnone : reply = .None)
       (hact : act = .dropSilent ∨ act = .replyAck)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
@@ -234,14 +236,14 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
           challenged.incarnation.ack_owed = false)
       (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
         c'.incarnation.recv_cold.invalid_ack_at =
-          if invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p
+          if invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p
               (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) &&
               !TcpEffect.invalidAckWithinPace c then
             c.now
           else c.incarnation.recv_cold.invalid_ack_at)
   | reset
       (hnone : reply = .None)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .reset false rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .reset false rs.queued none))
       (hseq : arv.segment.header.seq = rxRcvNxt c)
       (hrst : arv.segment.header.flags.rst = true)
   | ackStage
@@ -249,7 +251,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
         arv.segment.header.flags.ack = true)
       (hact : ∀ ceHon q samp,
-        ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
+        ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process ceHon q samp))
       (hstep : ∃ ack step c2,
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, c2) ∧
         seq.lift_seq c.send.una sg.ack = ok ack ∧
@@ -269,13 +271,13 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
 theorem recvOk_unprocessed (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false :=
     fun x _ => crossingSynAck_false_of_synchronized a p x env.phase
   refine recvOk_open_with_throttle net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv env.phase
@@ -296,7 +298,7 @@ private theorem ok_pair_inj {α β : Type} {a a' : α} {b b' : β}
   Prod.mk.inj (TcpLayerArrive.ok_inj h)
 
 theorem challengeOk_of (rb : Usize) (key : Std.Array U8 32#usize) (b : Bool) :
-    ChallengeOk (tcpLocalConfigOf rb key) (!b) (if b then .replyAck else .dropSilent) := by
+    ChallengeOk (tcpLocalConfigOf rb deviceMtu key) (!b) (if b then .replyAck else .dropSilent) := by
   cases b
   · exact Or.inr ⟨rfl, rfl, rfl⟩
   · exact Or.inl rfl

@@ -57,9 +57,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickCalm
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The branches of `output.Conn.tick` at `now` that log nothing (see the module
 docstring), as conditions on the row before the tick. -/
@@ -80,7 +82,7 @@ theorem TickCalm.withNow {B E : Type} {row : conn.Conn B E} {now : U64}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -96,19 +98,19 @@ theorem slotInv_tick_calm
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hft : HasFourTuple row.state)
     (hnow : now = clk)
     (hcalm : TickCalm row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
-    SlotInv laws config key cookieKey cs l clk ro ao i row1 ∧
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row1 ∧
     row1.state = row.state ∧ row1.generation = row.generation ∧ row1.ends = row.ends ∧
     row1.bound = row.bound ∧ row1.reset = row.reset ∧ row1.reports = row.reports ∧
     row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed ∧
     (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-    (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
+    (∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
@@ -156,7 +158,7 @@ theorem slotInv_tick_calm
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  have hB := slotInv_idle_kept hA hft rfl rfl hk
+  have hB := slotInv_idle_kept (deviceMtu := deviceMtu) hA hft rfl rfl hk
   have keptIdleFields := idleKept_fields hk
   have g1 : rowI.state = row.state := keptIdleFields.state
   have g2 : rowI.generation = row.generation := keptIdleFields.generation
@@ -172,8 +174,8 @@ theorem slotInv_tick_calm
   have g12 : rowI.ecn = row.ecn := keptIdleFields.ecn
   have g15 : rowI.timers.retransmit = row.timers.retransmit := keptIdleFields.timers_retransmit
   have hftI : HasFourTuple rowI.state := by rw [g1]; exact hft
-  have hrmiI : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) rowI inc := fun inc hm =>
+  have hrmiI : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) rowI inc := fun inc hm =>
     rmi_idle_kept (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
       rfl (fun _ => Nat.le_trans a21 hle)
       (fun hoff => (h.idle_deadlines_exact.2.2.1 hoff).1)
@@ -204,7 +206,7 @@ theorem tick_calm_tw_keep
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hft : HasFourTuple row.state)
     (hnow : now = clk)
     (hcalm : TickCalm row now)

@@ -14,18 +14,22 @@ answer to the <SYN>.
 
 `sendOk_synAck`: that, for a log `[r]` and a send `s` of the cookie shape
 (`Shape`), from the facts of the segment and its send record: SEG.ACK is
-SEG.SEQ+1 of `r`, its MSS fits MMS_R (`v + 20 ≤ 1480`, `mmsR` of
-`tcpLocalConfigOf`), no window scale, no SACK, window 0 with nothing offered
-and nothing held, no ECT, no path probe, no Timestamps agreed, and octets
-that encode it in at most 1240 octets.
+SEG.SEQ+1 of `r`, its MSS fits MMS_R (`v + 20 ≤ tcpDeviceMms .v4 mtu`,
+`mmsR` of `tcpLocalConfigOf` at the device MTU), no window scale, no SACK,
+window 0 with nothing offered and nothing held, no ECT, no path probe, no
+Timestamps agreed, and octets that encode it in at most 24 octets (the header
+and the MSS option), which every device MTU the host can be put on (0, or 68
+to 65535 octets) carries.
 -/
 
 open Aeneas Aeneas.Std
 open TcpProtoSpec
-open TcpProtoSpec.HostCalls (tcpLocalConfigOf)
+open TcpProtoSpec.HostCalls (tcpLocalConfigOf tcpDeviceMms)
 open TcpLayerCookieTrace
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerCookieValid
 
@@ -36,13 +40,14 @@ theorem sendOk_synAck (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (sh : Shape r s y) (hacc : r.d.verdict = .accept) (hq : r.d.queued = [])
     (hr_len : r.seg.data.length < 65536)
     (hack : s.seg.header.ack = r.seg.header.seq + 1)
-    (hmss : ∀ v ∈ s.seg.mssValues, v + 20 ≤ 1480)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
+    (hmss : ∀ v ∈ s.seg.mssValues, v + 20 ≤ tcpDeviceMms .v4 deviceMtu.val)
     (hws : s.seg.wsValues = []) (hsack : s.seg.sackValues = [])
     (hwin : s.seg.header.window = 0)
     (hloc : s.loc = { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false })
     (hect : s.ect = false) (hprobe : s.pathProbeLimit = none) (hts : a.tsOk = false)
-    (henc : Encodes net s.seg s.bytes) (hlen : s.bytes.length ≤ 1240) :
-    SendOk net (tcpLocalConfigOf rb key) a [.received r] s := by
+    (henc : Encodes net s.seg s.bytes) (hlen : s.bytes.length ≤ 24) :
+    SendOk net (tcpLocalConfigOf rb deviceMtu key) a [.received r] s := by
   have hf := sh.s_flags
   have hd := sh.s_data
   have hst : sndState a [.received r] = SndState.init := sndState_r a r
@@ -124,9 +129,16 @@ theorem sendOk_synAck (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     rw [hloc]
     cases net <;> simp [maxSegmentLen] <;> omega
   case mmsS =>
+    have carries : ∀ v, 24 ≤ tcpDeviceMms v deviceMtu.val := by
+      intro v
+      rcases range with rfl | ⟨lo, -⟩
+      · cases v <;> simp [tcpDeviceMms]
+      · have : deviceMtu.val ≠ 0 := by omega
+        cases v <;> simp only [tcpDeviceMms, this, ↓reduceIte] <;> omega
     rw [hloc]
     simp only [mmsSFor, hprobe]
-    cases net <;> simp [pathLimit, LocalConfig.pathVersion, Network.version, tcpLocalConfigOf] <;> omega
+    cases net <;> simp [pathLimit, LocalConfig.pathVersion, Network.version, tcpLocalConfigOf] <;>
+      first | omega | (have := carries .v4; omega) | (have := carries .v6; omega)
   case segSize =>
     unfold SegmentSizeOk
     rw [hd]

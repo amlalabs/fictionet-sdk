@@ -76,6 +76,8 @@ open TcpLayerTopHandshakeArriveIcmp
 open TcpLayerTopRecoverable
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpNoReduce
@@ -91,13 +93,13 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
     (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
-      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen))) :
-    (∀ inc' : Inc Msg, inc'.proto = inc.proto → RowPathCong reduced inc') ∧
+    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) <
+      min row.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen))) :
+    (∀ inc' : Inc Msg, inc'.proto = inc.proto → RowPathCong deviceMtu reduced inc') ∧
     (established inc.agreed inc.proto = true → reduced.congestion.mss = row.congestion.mss) ∧
     ((row.state = .SynSent ∨ row.state = .SynReceived → row.send.una = row.send.iss) →
       row.send.iss.val ≤ row.send.una.val →
@@ -132,15 +134,15 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       unfold fixedHeaderLen; omega
     have noDecrease : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
         ¬ (flooredLimit (reported.val - rowIpHeader row) <
-          cfgPath rb' key' (rowIpVersion row) inc.proto) := by
+          cfgPath deviceMtu rb' key' (rowIpVersion row) inc.proto) := by
       intro rb' key'
-      have hnil : cfgPath rb' key' (rowIpVersion row) [] = cfgPath rb key (rowIpVersion row) [] := by
+      have hnil : cfgPath deviceMtu rb' key' (rowIpVersion row) [] = cfgPath deviceMtu rb key (rowIpVersion row) [] := by
         rw [cfgPath_nil, cfgPath_nil]
-      have noCut' : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb' key' (rowIpVersion row) [] - fixedHeaderLen) <
-          min row.send_cold.path_mss.val (cfgPath rb' key' (rowIpVersion row) [] - fixedHeaderLen)) := by
+      have noCut' : ¬ (min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb' key' (rowIpVersion row) [] - fixedHeaderLen) <
+          min row.send_cold.path_mss.val (cfgPath deviceMtu rb' key' (rowIpVersion row) [] - fixedHeaderLen)) := by
         rwa [hnil]
       exact fun hlt => noCut' ((RowPathCong.path_cut_iff_after_write path four write legal rb' key').mpr hlt)
-    have hpath' : ∀ inc' : Inc Msg, inc'.proto = inc.proto → RowPathCong reduced inc' := by
+    have hpath' : ∀ inc' : Inc Msg, inc'.proto = inc.proto → RowPathCong deviceMtu reduced inc' := by
       intro inc' hproto
       apply nextPath inc'
       intro rb' key'
@@ -225,15 +227,15 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (_matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (_matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
-    (old : IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed (entries inc.log))
+    (old : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log))
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32) (total ihl : U16)
     (explicit : v6 = true ∨ mtu ≠ 0#u32)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
-      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
+    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) <
+      min row.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
     (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
@@ -242,9 +244,9 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true) :
     (tcpErroredOf e).pathMtuFeedback inc.agreed inc.proto
-      (pathLimit ((tcpLocalConfigOf rb key).pathVersion
+      (pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion
         (if (tcpErroredOf e).ipv6 then .v6 else .v4)) inc.proto) = none ∧
-    IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
+    IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   have nonzero : v6 = false → mtu.val ≠ 0 := by
     intro hv4
@@ -259,9 +261,9 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     rw [rowFamily]
     unfold quotedNetworkIpv6 rowIpHeader
     cases row.ends.network <;> rfl
-  let current := pathLimit ((tcpLocalConfigOf rb key).pathVersion
+  let current := pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion
     (if (tcpErroredOf e).ipv6 then .v6 else .v4)) inc.proto
-  have hcur_eq : current = cfgPath rb key (rowIpVersion row) inc.proto := by
+  have hcur_eq : current = cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
     dsimp only [current, cfgPath]
     rw [hver_eq]
   have hfb : (tcpErroredOf e).pathMtuFeedback inc.agreed inc.proto current = none := by
@@ -302,15 +304,15 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (_matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (_matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
-    (old : IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed (entries inc.log))
+    (old : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log))
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (total ihl : U16)
     (ipv4Row : quotedNetworkIpv6 row.ends.network = false)
     (run : icmp.Conn.path_mtu bR bM eR eM row 0#u32 total ihl = ok reduced)
-    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
-      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
+    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) <
+      min row.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
     (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
@@ -320,7 +322,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     (totalRead : total.val = (tcpErroredOf e).quotedTotalLength)
     (ihlRead : ihl.val = (tcpErroredOf e).quotedHeaderLength ∧
       (tcpErroredOf e).quotedHeaderLength ≤ 60) :
-    IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
+    IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   have wire0 : be16At (tcpErroredOf e).rest 2 = 0 :=
     (icmp_reading_mtu_wire e msg false 0#u32 message bounds reading).symm
@@ -328,8 +330,8 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     cases family : row.ends.network with
     | V4 _ _ => simp [rowIpVersion, rowIpHeader, family]
     | V6 _ _ => simp [quotedNetworkIpv6, family] at ipv4Row
-  let current := pathLimit ((tcpLocalConfigOf rb key).pathVersion .v4) inc.proto
-  have hcur_eq : current = cfgPath rb key (rowIpVersion row) inc.proto := by
+  let current := pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion .v4) inc.proto
+  have hcur_eq : current = cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
     dsimp only [current, cfgPath]
     rw [rowFamily.1]
   apply icmpPathMtuOk_append_icmp old t (tcpErroredOf e) []
@@ -365,10 +367,11 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       have hlt_x : reported.val < (legacyPathMtuInput row total ihl).val := hrep_lt_x h68_lt_rep
       have hsync := path.path_sync four rb key
       rw [rowFamily.1, cfgPath_nil] at hsync
-      change min row.send_cold.path_mss.val 1460 = current - 20 at hsync
-      have hcur_le_1480 : current ≤ 1480 := by
-        have := Nat.min_le_right row.send_cold.path_mss.val 1460
-        omega
+      change min row.send_cold.path_mss.val (tcpDeviceMms .v4 deviceMtu.val - 20) = current - 20 at hsync
+      have hdev : (TcpEffect.deviceMss row.ends.network deviceMtu).val =
+          tcpDeviceMms .v4 deviceMtu.val - 20 := by
+        rw [deviceMss_val_mms row deviceMtu, rowFamily.1]
+      have hdev_le := tcpDeviceMms_v4_le deviceMtu.val
       have hcast_u16 (u : U16) : (core.convert.num.FromU64U16.from u).val = u.val := by
         change (BitVec.setWidth 64 u.bv).toNat = u.val
         rw [BitVec.toNat_setWidth]
@@ -396,16 +399,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
         split <;> omega
       have hbelow_true : decide (current + 20 < quotedLength) = true := by
         rw [decide_eq_true_eq]
-        by_cases h1500 : 1500 ≤ reported.val
-        · have h2002 : 2002 < (legacyPathMtuInput row total ihl).val := h1500_x h1500
-          omega
-        · have hcur_lt_1480 : current < 1480 := by omega
-          have hpmss_eq : row.send_cold.path_mss.val = current - 20 := by
-            have : min row.send_cold.path_mss.val 1460 < 1460 := by omega
-            by_cases hle : row.send_cold.path_mss.val ≤ 1460
-            · rw [Nat.min_eq_left hle] at hsync; exact hsync
-            · rw [Nat.min_eq_right (by omega)] at this; omega
-          have hx_eq : (legacyPathMtuInput row total ihl).val =
+        · have hx_eq : (legacyPathMtuInput row total ihl).val =
               total.val - (tcpErroredOf e).quotedHeaderLength := by
             let opt64 := match row.agreed.stamps with | .Off => 0#u64 | .On => arrive.TIMESTAMPS_LEN
             let send64 := core.num.U64.saturating_add row.agreed.send_mss opt64
@@ -415,6 +409,46 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
               split
               · exact Nat.le_refl _
               · rename_i hge; change ¬ (row.send_cold.path_mss.val < send64.val) at hge; omega
+            have hraw_send : raw64.val ≤ send64.val := by
+              dsimp only [raw64]
+              split
+              · rename_i hlt; change row.send_cold.path_mss.val < send64.val at hlt; omega
+              · exact Nat.le_refl _
+            have hsend_val : send64.val ≤ row.agreed.send_mss.val + opt64.val := by
+              dsimp only [send64]
+              rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
+              exact Nat.min_le_left _ _
+            -- the native current MSS is within the path limit less the header
+            have hpmss_eq : raw64.val ≤ current - 20 := by
+              by_cases hle : row.send_cold.path_mss.val ≤ tcpDeviceMms .v4 deviceMtu.val - 20
+              · rw [Nat.min_eq_left hle] at hsync; omega
+              · rw [Nat.min_eq_right (by omega)] at hsync
+                by_cases hss : row.state = .SynSent
+                · -- the send MSS and the Timestamps octets fit the device MSS
+                  -- (`device_mss_sync`; OPEN sets min(default, device MSS))
+                  have cap : row.agreed.send_mss.val +
+                      (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+                      (TcpEffect.deviceMss row.ends.network deviceMtu).val :=
+                    _matched.device_mss_sync four
+                  cases hs : row.agreed.stamps
+                  · have hopt : opt64.val = 0 := by
+                      dsimp only [opt64]; rw [hs]; rfl
+                    simp only [hs] at cap
+                    omega
+                  · have hopt : opt64.val = 12 := by
+                      dsimp only [opt64]; rw [hs]; exact arrive.TIMESTAMPS_LEN_val
+                    simp only [hs] at cap
+                    omega
+                · have cap := (_matched.agreed_sync four hss).1
+                  cases hs : row.agreed.stamps
+                  · have hopt : opt64.val = 0 := by
+                      dsimp only [opt64]; rw [hs]; rfl
+                    simp only [hs] at cap
+                    omega
+                  · have hopt : opt64.val = 12 := by
+                      dsimp only [opt64]; rw [hs]; exact arrive.TIMESTAMPS_LEN_val
+                    simp only [hs] at cap
+                    omega
             have hcur64_val : (core.num.U64.saturating_add raw64 40#u64).val = raw64.val + 40 := by
               rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
               rw [show (40#u64 : U64).val = 40 from rfl]
@@ -468,14 +502,14 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
-    (old : IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed (entries inc.log))
+    (old : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log))
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
-      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
+    (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) <
+      min row.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
     (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
@@ -486,7 +520,7 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     (totalRead : v6 = false → total.val = (tcpErroredOf e).quotedTotalLength)
     (ihlRead : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength ∧
       (tcpErroredOf e).quotedHeaderLength ≤ 60) :
-    IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
+    IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   by_cases hexp : v6 = true ∨ mtu ≠ 0#u32
   · exact (explicit_no_reduce_pmtu_ok bR bM eR eM rb key matched path four old t e msg v6 mtu
@@ -507,7 +541,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {pmss smss cmss cwnd : U64} {ow : Bool} (t : Nat) (ie : IcmpError Msg)
-    (h : RowRecords lwE row inc) (hpath' : RowPathCong row' inc')
+    (h : RowRecords deviceMtu lwE row inc) (hpath' : RowPathCong deviceMtu row' inc')
     (hshape : row' = { row with
       owes := ow,
       incarnation.agreed := { row.agreed with send_mss := smss },
@@ -522,7 +556,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (unchanged : established inc.agreed inc.proto = true →
       cmss = row.congestion.mss ∧ cwnd = row.congestion.cwnd)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords lwE row' inc' := by
+    RowRecords deviceMtu lwE row' inc' := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have hproto : inc'.proto = inc.proto := by
     show proj (entries inc'.log) = proj (entries inc.log)

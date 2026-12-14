@@ -71,13 +71,15 @@ open TcpLayerTopRowSynUnacked
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Fields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -94,7 +96,7 @@ theorem noSynAck_of_head {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     {net : Network} (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hiss_max : c.send.iss.val < c.send.max.val) (hrfin : c.recv.fin = true)
     (hun_nx : c.send.una.val ≤ c.send.next.val) (hhead : SynAckOwedHead inc) :
     Reply.synAck ∉ owedReplies inc.agreed inc.proto := by
@@ -136,7 +138,7 @@ end Fields
 
 section ProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields close_go_procRowOk)
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
@@ -145,19 +147,19 @@ open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 `syn_probe_unanswered` and `urgent_sync`, which `close_go_procRowOk_reads`
 produces, and `no_pending_obl`, which it takes on its own (it reads only the
 record's log, the caller's reactions). -/
-structure CloseGoRestFields {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
+structure CloseGoRestFields (deviceMtu : Aeneas.Std.U32) {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn B E) (inc : Inc Msg) : Prop where
-  ts_sync : Fld.ts_sync.holds lwB lwE l nm row inc
-  cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
-  ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
-  retrans_sync : Fld.retrans_sync.holds lwB lwE l nm row inc
-  rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
-  retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm row inc
-  last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
-  karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
+  ts_sync : Fld.ts_sync.holds deviceMtu lwB lwE l nm row inc
+  cong_sync : Fld.cong_sync.holds deviceMtu lwB lwE l nm row inc
+  ecn_sync : Fld.ecn_sync.holds deviceMtu lwB lwE l nm row inc
+  retrans_sync : Fld.retrans_sync.holds deviceMtu lwB lwE l nm row inc
+  rto_sync : Fld.rto_sync.holds deviceMtu lwB lwE l nm row inc
+  retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l nm row inc
+  last_send_rto : Fld.last_send_rto.holds deviceMtu lwB lwE l nm row inc
+  karn_sync : Fld.karn_sync.holds deviceMtu lwB lwE l nm row inc
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -176,13 +178,13 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
@@ -214,10 +216,10 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     (hretx : c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
         c'.state = .Listen)
-    (hreads : TcpLayerTopRowReads.RowReads c inc)
-    (hnpo : Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+    (hreads : TcpLayerTopRowReads.RowReads deviceMtu c inc)
+    (hnpo : Fld.no_pending_obl.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
-    (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+    (rest : CloseGoRestFields deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (issued : c.send.iss.val < c.send.una.val ∨
@@ -229,7 +231,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e) :
-    ProcRowOk mem laws config key cookieKey s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by

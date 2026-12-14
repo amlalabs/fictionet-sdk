@@ -37,6 +37,8 @@ open TcpLayerTopCloseUserRfc
 open TcpLayerTopHandshakeReclaim
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
@@ -78,8 +80,8 @@ theorem rmi_of_subLog {l l' : List (CallsEv Msg)} {n : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (named : n ∈ names (toHostLog l'))
     (same : subLog n (toHostLog l') = subLog n (toHostLog l))
-    (before : RowMatchesInc (bufLaw laws) (runsLaw laws) l n row inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' n row inc :=
+    (before : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n row inc) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' n row inc :=
   { before with
     in_names := named
     listen_sync := fun state => by
@@ -93,8 +95,8 @@ theorem rmi_of_subLog {l l' : List (CallsEv Msg)} {n : Nat}
 theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
-    (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc :=
+    (h : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r inc) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' n r inc :=
   rmi_of_subLog (by
     rw [hhost, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ h.in_names)
@@ -103,8 +105,8 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
 theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
-    (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc :=
+    (h : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' n r inc) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r inc :=
   rmi_of_subLog (by
       have h0 := h.in_names
       rw [hhost, TcpLayerTopRecoverable.names_append] at h0
@@ -131,8 +133,8 @@ theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     (hcs_ne : ∀ n, n ≠ nm → cs' n = cs n)
     (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (hn_ne : slotRecordId j r ≠ nm)
-    (h : SlotWf laws config cs l j r) :
-    SlotWf laws config cs' l' j r := by
+    (h : SlotWf laws config deviceMtu cs l j r) :
+    SlotWf laws config deviceMtu cs' l' j r := by
   have _ := hji; have _ := hnm_eq
   have a15 := h.listener
   have a16 := h.connected

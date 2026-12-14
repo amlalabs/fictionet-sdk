@@ -47,6 +47,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamCwndBndRow
 
 variable {Bf Rn : Type}
@@ -98,7 +100,7 @@ theorem sentNew_le_max_sub_iss {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {i : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
     (hum : r.send.una.val ≤ r.send.max.val) :
     sentNew i.agreed (entries i.log) ≤ r.send.max.val - (r.send.iss.val + 1) := by
   have w := hrm.written_eq hf
@@ -146,7 +148,7 @@ theorem iwSends_eq_zero_of_idle
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matchRow : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matchRow : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (idle : row.send.max = row.send.una) (initial : row.send.una.val = row.send.iss.val + 1) :
     TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) = 0 := by
   have octets := sentNew_le_max_sub_iss matchRow four (by rw [idle])

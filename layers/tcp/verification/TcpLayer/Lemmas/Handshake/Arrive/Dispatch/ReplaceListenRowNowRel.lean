@@ -44,11 +44,13 @@ open TcpLayerTopHandshakeHostSpecs
 open TcpLayerTopHandshakeHostLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -68,8 +70,8 @@ private theorem rowMatchesInc_of_log_agree {Bf Rn : Type}
     (hn : names (toHostLog l') = names (toHostLog l))
     (ha : awaitsAt nm (toHostLog l') = awaitsAt nm (toHostLog l))
     (hs : subLog nm (toHostLog l') = subLog nm (toHostLog l))
-    (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l' nm row inc :=
+    (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l' nm row inc :=
   { h with
     in_names := by rw [hn]; exact h.in_names
     listen_sync := fun hst => by rw [ha, hs]; exact h.listen_sync hst
@@ -85,7 +87,7 @@ theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}
     {l l' : List (CallsEv Msg)} {he : HostEv Msg}
     (hthl : toHostLog l' = toHostLog l ++ [he]) (hnc : ∀ n x, he ≠ .conn n x)
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} :
-    RowMatchesInc lwB lwE l' nm row inc ↔ RowMatchesInc lwB lwE l nm row inc := by
+    RowMatchesInc deviceMtu lwB lwE l' nm row inc ↔ RowMatchesInc deviceMtu lwB lwE l nm row inc := by
   have hn : names (toHostLog l') = names (toHostLog l) := by
     rw [hthl]; exact names_snoc_non_conn _ he hnc
   have ha : awaitsAt nm (toHostLog l') = awaitsAt nm (toHostLog l) := by
@@ -109,20 +111,20 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s0.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s0.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    TcpTopRel mem laws config key cookieKey s0 l h := by
+    TcpTopRel mem laws config key cookieKey deviceMtu s0 l h := by
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := fun i r => by
     simp only [SlotSome, hcnt, hrow]
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
-  have hact_mp : ∀ i row inc, ActiveRowInc mem laws s0 cs l i row inc →
-      ActiveRowInc mem laws s cs l i row inc := fun i row inc ⟨h1, h2, h3, h4⟩ =>
+  have hact_mp : ∀ i row inc, ActiveRowInc deviceMtu mem laws s0 cs l i row inc →
+      ActiveRowInc deviceMtu mem laws s cs l i row inc := fun i row inc ⟨h1, h2, h3, h4⟩ =>
     ⟨(hslot_iff i row).mp h1, h2, h3, h4⟩
-  have hown_mpr : ∀ nm inc, ActiveRowOwns mem laws s l nm inc →
-      ActiveRowOwns mem laws s0 l nm inc := fun nm inc ⟨i, row, h1, h2, h3, h4⟩ =>
+  have hown_mpr : ∀ nm inc, ActiveRowOwns deviceMtu mem laws s l nm inc →
+      ActiveRowOwns deviceMtu mem laws s0 l nm inc := fun nm inc ⟨i, row, h1, h2, h3, h4⟩ =>
     ⟨i, row, (hslot_iff i row).mpr h1, h2, h3, h4⟩
   refine
     { kept := hRel.kept
@@ -330,12 +332,12 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j)
     (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ = ok (some { row with now := eff }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
-    (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
+    (hR : TcpTopRel mem laws config key cookieKey deviceMtu s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
     (hs'_am : s_a.cookie_ack_mtu = s_b.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s_a.device_mtu = s_b.device_mtu := by first | rfl | assumption) :
-    TcpTopRel mem laws config key cookieKey s_a l' h' := by
+    TcpTopRel mem laws config key cookieKey deviceMtu s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
   have listen2 : row2.state = .Listen := hlis
   have noPair : ¬ HasFourTuple row2.state := by rw [listen2]; exact id
@@ -357,8 +359,8 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       exact Or.inl ⟨rfl, rfl, n1, hcnt_ab.trans hn1, hlt1, h_rat_a⟩
     · rw [← h_rne j hja] at hr1
       exact Or.inr ⟨hja, n1, hcnt_ab.trans hn1, hlt1, hr1⟩
-  have hrm_iff : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := fun inc =>
+  have hrm_iff : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := fun inc =>
     ⟨fun hrm => { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
         ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf
@@ -368,9 +370,9 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         ts_sync := fun hf => False.elim (noPair hf)
         ka_owed_rxs_due := fun hf => False.elim (noPair hf) }⟩
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hR.witness
-  have hact_to_b : ∀ j r inc, ActiveRowInc mem laws s_a cs l' j r inc →
-      (j = at_ ∧ r = row2 ∧ ActiveRowInc mem laws s_b cs l' at_ row inc) ∨
-      (j ≠ at_ ∧ ActiveRowInc mem laws s_b cs l' j r inc) := by
+  have hact_to_b : ∀ j r inc, ActiveRowInc deviceMtu mem laws s_a cs l' j r inc →
+      (j = at_ ∧ r = row2 ∧ ActiveRowInc deviceMtu mem laws s_b cs l' at_ row inc) ∨
+      (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s_b cs l' j r inc) := by
     rintro j r inc ⟨hs, hne, hlast, hrm⟩
     rcases hslot_cases j r hs with ⟨rfl, rfl, hsb⟩ | ⟨hne_j, hsb⟩
     · exact Or.inl ⟨rfl, rfl, hsb, hne, hlast, (hrm_iff inc).mp hrm⟩

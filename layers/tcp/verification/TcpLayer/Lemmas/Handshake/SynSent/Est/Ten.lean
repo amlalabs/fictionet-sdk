@@ -51,6 +51,8 @@ open TcpLayerTopHandshakeSynSentEstBare (synAckTen)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentEstTen
 
 section
@@ -69,7 +71,7 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     {dataRtt : fictionet_core.rtt.Tcp}
     -- the SYN-SENT row and its match
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hs : SynSentSnd c inc)
     (hmax : c.send.max.val = c.send.iss.val + 1) (huna0 : c.send.una = c.send.iss)
     (htsb : c.send_cold.ts_bytes.val < 2147483648)
@@ -129,7 +131,7 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     (hflags : x.seg.isEcnSetupSynAck =
       (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)))
     (hts : seg.stamps.isSome = true → x.seg.tsValues ≠ []) :
-    ∀ f ∈ synAckTen, f.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    ∀ f ∈ synAckTen, f.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   intro f hf
   simp only [synAckTen, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl

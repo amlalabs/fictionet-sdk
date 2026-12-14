@@ -69,6 +69,8 @@ open TcpLayerTopTimersTickReturnEnded (retEntries retAll)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickReturnRfc
 
 section
@@ -80,7 +82,7 @@ variable {Bf Rn : Type}
   {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- No probe answered while SND.UNA = ISS, read off the row (`alive_sync`). -/
-theorem no_pa_of_syn_pa (hrm : RowMatchesInc lwB lwE l nm row inc)
+theorem no_pa_of_syn_pa (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
@@ -90,7 +92,7 @@ theorem no_pa_of_syn_pa (hrm : RowMatchesInc lwB lwE l nm row inc)
   · exact absurd (((hrm.alive_sync hft).2.2.1 live).mpr hpa) (hsyn_pa hft hsyn)
 
 /-- An ECN reaction's RTO has run out once the retransmission timer is due (`ecn_sync`). -/
-theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm row inc)
+theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state) (hnot_tw : row.state ≠ conn.State.TimeWait)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val) :
@@ -111,7 +113,7 @@ theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm r
 /-- The user timeout has not expired in the log of a SYN-RECEIVED row `idle_due` did not
 close (`IdleNoClose`). -/
 theorem hut_false_of_idleNoClose (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived)
     (huna_iss : row.send.una = row.send.iss)
     (huna : row.send.una.val ≤ row.send.max.val)
@@ -141,14 +143,14 @@ theorem hut_false_of_idleNoClose (now : U64)
   · rw [hfar]; omega
 
 /-- The SYN-RECEIVED log's phase. -/
-theorem phase_syn_recv (hrm : RowMatchesInc lwB lwE l nm row inc)
+theorem phase_syn_recv (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived) :
     phase inc.agreed (proj (entries inc.log)) = .synReceived := by
   show phase inc.agreed inc.proto = .synReceived
   rw [hrm.phase_eq]; simp [rowPhase, hst]
 
 /-- SND.UNA = ISS in the log's send state (`synAcked` is off). -/
-theorem synAcked_iff (hrm : RowMatchesInc lwB lwE l nm row inc)
+theorem synAcked_iff (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived) (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val) :
     (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss := by
@@ -160,7 +162,7 @@ theorem synAcked_iff (hrm : RowMatchesInc lwB lwE l nm row inc)
 /-- **The R2 close conditions of a SYN-RECEIVED log** (`TimerCloseCond .r2ToListen`): the R2
 conditions of `r2_timeout_close_rfc`, and the log returns to LISTEN (`relistens`). -/
 theorem r2ToListen_cond (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived)
     (hrel : relistens inc.agreed inc.proto = true)
     (huna_iss : row.send.una = row.send.iss)
@@ -241,7 +243,7 @@ theorem r2ToListen_cond (now : U64)
 /-- **The entries of an R2 return meet the endpoint rules.** -/
 theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     (now : U64) (fresh : Bool)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived)
     (hrel : relistens inc.agreed inc.proto = true)
     (huna_iss : row.send.una = row.send.iss)
@@ -263,10 +265,10 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now)
     {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (htimes : ∀ x ∈ entries inc.log, x.time ≤ now.val) :
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ retAll now.val fresh) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ retAll now.val fresh) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
@@ -291,7 +293,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   -- the R1 prefix: negative advice, and the report when fresh
   obtain ⟨pfx, hpfx, htr1, hno1, hproj1, ht1, hcond1, hab⟩ : ∃ pfx : List (Entry Msg),
       retAll now.val fresh = pfx ++ timerCloseEntries now.val .r2ToListen ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ pfx) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ pfx)
         inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
@@ -302,7 +304,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     cases fresh with
     | false =>
       obtain ⟨h1, h2, h3, h4, _, h6⟩ := TcpLayerTopTimersTickCloseR2Rfc.r2_negAdv_rfc
-        (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+        (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
         inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes wirePosition
       exact ⟨[.negativeAdvice now.val], rfl, (by exact_flag h1), h2, h3, h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
     | true =>
@@ -325,13 +327,13 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
         apply decide_eq_true
         split at hcount <;> omega
       obtain ⟨h1, h2, h3, h4, _, h6⟩ := TcpLayerTopTimersTickBridges.r2_r1_prefix_rfc
-        (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
+        (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes hr1c wirePosition
       exact ⟨[.negativeAdvice now.val, .report now.val .excessiveRetransmission], rfl, (by exact_flag h1), h2, h3,
         h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
   have hno_abort : (entries inc.log ++ pfx).any Entry.abortCall = false := by
     rw [List.any_append, hrm.no_abort_call, hab]; rfl
-  have hvalid' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
+  have hvalid' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
       (proj ((entries inc.log ++ pfx) ++ timerCloseEntries now.val .r2ToListen)) := by
     rw [proj_timerCloseEntries, hproj1]
     refine validTraceUntimed_snoc_closed _ _ net 0 inc.agreed inc.proto now.val .toListenTimeout
@@ -341,7 +343,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     simp only [CloseOk]
     exact hrel
   obtain ⟨e1, e2, _, _, _, e6, e7⟩ := endpointTraceUntimed_and_noPending_append_timer_close
-    (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
+    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
     (entries inc.log ++ pfx) inc.start.isReopened now.val .r2ToListen htr1 (by exact_flag hno1) ht1 hno_abort
     hvalid' hcond1
   rw [hpfx, ← List.append_assoc]
