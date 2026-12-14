@@ -7,7 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.Queue_front
-public import FictionetLayerUdp.Groups.Queue_pop
+public import FictionetLayerUdp.Groups.Queue_pop_front
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.memory_Memory

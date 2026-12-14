@@ -24,6 +24,26 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_udp
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::pop_front]:
+    Source: 'layers/udp/src/lib.rs' -/
+def Queue.pop_front
+  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
+  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
+  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
+  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
+  core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
+  Result (Queue M P)
+  := do
+  let i ← self.len - 1#usize
+  if i = 0#usize
+  then ok { self with start := 0#usize, len := i, tail := 0#usize }
+  else
+    let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
+    let entries := Slice.len s
+    let i1 ← self.start + 1#usize
+    let i2 ← wrap_slot i1 entries
+    ok { self with start := i2, len := i }
+
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::pop]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
@@ -35,17 +55,11 @@ def Queue.pop
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
   Result (Queue M P)
   := do
-  if self.len = 0#usize
-  then ok self
-  else
-    let i ← self.len - 1#usize
-    if i = 0#usize
-    then ok { self with start := 0#usize, len := i, tail := 0#usize }
-    else
-      let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
-      let entries := Slice.len s
-      let i1 ← self.start + 1#usize
-      let i2 ← wrap_slot i1 entries
-      ok { self with start := i2, len := i }
+  if self.len != 0#usize
+  then
+    Queue.pop_front coreconvertAsRefMSliceMetaInst
+      coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+      coreconvertAsMutPSliceU8Inst self
+  else ok self
 
 end fictionet_layer_udp

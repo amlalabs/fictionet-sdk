@@ -4,10 +4,9 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetCodecCounted.checksum_copy_long_le
 public import FictionetLayerUdpCounted.Queue_front
 public import FictionetLayerUdpCounted.Queue_front_data
-public import FictionetLayerUdpCounted.Queue_pop
+public import FictionetLayerUdpCounted.Queue_pop_front
 public import FictionetLayerUdpCounted.Udp_boots
 public import FictionetLayerUdpCounted.resolved
-public import FictionetLayerUdpCounted.udp_addresses
 public import FictionetProtoUdpCounted.datagram_quad_be
 public import FictionetProtoUdpCounted.datagram_transmitted
 public import CoreProofs.Lemmas.CountedBound
@@ -68,9 +67,32 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
           if boots
           then _root_.Counted.C.pure m.local
           else resolved m.local self.source4 self.source6
-        let o2 ← udp_addresses «local» m.remote
+        let data ←
+          Queue.front_data
+            memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+            memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+            memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
+            s.tx
+        let (wv, addresses) ←
+          match «local» with
+          | fictionet_core.addresses.Address.V4 source =>
+            counted_do
+            let o2 ←
+              match m.remote with
+              | fictionet_core.addresses.Address.V4 destination =>
+                _root_.Counted.C.pure (some (fictionet_proto_udp.datagram.Addresses.V4 source
+                  destination))
+              | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure none
+            _root_.Counted.C.pure (s.wait_v6, o2)
+          | fictionet_core.addresses.Address.V6 source =>
+            match m.remote with
+            | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (s.wait_v6, none)
+            | fictionet_core.addresses.Address.V6 destination =>
+              _root_.Counted.C.pure (WaitV6.None, some (fictionet_proto_udp.datagram.Addresses.V6
+                source destination))
         let out1 ←
-          match o2 with
+          match addresses with
           | none =>
             counted_do
             let (s1, index_mut_back) ←
@@ -78,44 +100,31 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
                 (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
                 { start := HEADER })
             let s2 ←
-              Queue.front_data
-                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
-                s.tx
-            let s3 ←
-              _root_.Counted.copy_from_slice core.marker.CopyU8 s1 s2
-            _root_.Counted.C.pure (index_mut_back s3)
-          | some addresses =>
+              _root_.Counted.copy_from_slice core.marker.CopyU8 s1 data
+            _root_.Counted.C.pure (index_mut_back s2)
+          | some addresses1 =>
             counted_do
             let sum ←
-              fictionet_proto_udp.Counted.datagram.begin addresses port m.port length
-            let s1 ←
-              Queue.front_data
-                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
-                s.tx
-            let (s2, index_mut_back) ←
+              fictionet_proto_udp.Counted.datagram.begin addresses1 port m.port length
+            let (s1, index_mut_back) ←
               _root_.Counted.lift (core.slice.index.Slice.index_mut
                 (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
                 { start := HEADER })
-            let (_, sum1, s3) ←
-              fictionet_codec.Counted.checksum.Internet.copy sum s1 s2
+            let (_, sum1, s2) ←
+              fictionet_codec.Counted.checksum.Internet.copy sum data s1
             let i1 ← _root_.Counted.lift (lift (UScalar.cast .U16 length))
-            let out2 := index_mut_back s3
+            let out2 := index_mut_back s2
             fictionet_proto_udp.Counted.datagram.seal port m.port i1
               fictionet_proto_udp.datagram.Checksum.Computed sum1 out2
         let q ←
-          Queue.pop memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          Queue.pop_front
+            memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
             s.tx
         let i1 ← _root_.Counted.lift (self.chosen + 1#usize)
-        let t := row_mut_back (some { s with tx := q })
+        let t := row_mut_back (some { s with wait_v6 := wv, tx := q })
         _root_.Counted.C.pure ({ self with rows := t, turn := i1, chosen := core.num.Usize.MAX },
           out1)
 
@@ -129,12 +138,11 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.u
   have := @fictionet_layer_udp.Counted.Udp.first_boots.up
   have := @fictionet_layer_udp.Counted.Queue.front.up
   have := @fictionet_layer_udp.Counted.resolved.up
-  have := @fictionet_layer_udp.Counted.udp_addresses.up
   have := @fictionet_layer_udp.Counted.Queue.front_data.up
   have := @fictionet_proto_udp.Counted.datagram.begin.up
   have := @fictionet_codec.Counted.checksum.Internet.copy.up
   have := @fictionet_proto_udp.Counted.datagram.seal.up
-  have := @fictionet_layer_udp.Counted.Queue.pop.up
+  have := @fictionet_layer_udp.Counted.Queue.pop_front.up
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   count_walk
 
@@ -148,12 +156,11 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.d
   have := @fictionet_layer_udp.Counted.Udp.first_boots.down
   have := @fictionet_layer_udp.Counted.Queue.front.down
   have := @fictionet_layer_udp.Counted.resolved.down
-  have := @fictionet_layer_udp.Counted.udp_addresses.down
   have := @fictionet_layer_udp.Counted.Queue.front_data.down
   have := @fictionet_proto_udp.Counted.datagram.begin.down
   have := @fictionet_codec.Counted.checksum.Internet.copy.down
   have := @fictionet_proto_udp.Counted.datagram.seal.down
-  have := @fictionet_layer_udp.Counted.Queue.pop.down
+  have := @fictionet_layer_udp.Counted.Queue.pop_front.down
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   count_walk
 
