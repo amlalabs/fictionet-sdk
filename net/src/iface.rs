@@ -907,36 +907,25 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 Went::Sent => changed = true,
                 Went::Retry => {
                     changed = true;
-                    if !self.egress_retry(timestamp, device, sockets, &mut changed, udp_may) {
-                        break;
+                    match Self::lower_step(&mut self.stack, timestamp, device) {
+                        Went::Sent => {
+                            if !self.lower_drain(timestamp, device, &mut changed) {
+                                break;
+                            }
+                        }
+                        Went::Full => break,
+                        Went::Nothing | Went::Retry => {}
+                    }
+                    // A UDP retry gives TCP the turn. Pull the UDP
+                    // refusal or check its new head before preparing again.
+                    if udp_may && self.stack.tcp_first() {
+                        sockets.pull_udp(now);
                     }
                 }
                 Went::Nothing | Went::Full => break,
             }
         }
         changed
-    }
-
-    /// Drain output made by a retry before offering more transport work.
-    #[cold]
-    #[inline(never)]
-    fn egress_retry<D: Device + ?Sized>(
-        &mut self,
-        timestamp: Instant,
-        device: &mut D,
-        sockets: &mut SocketSet<'_>,
-        changed: &mut bool,
-        udp_may: bool,
-    ) -> bool {
-        if !self.lower_drain(timestamp, device, changed) {
-            return false;
-        }
-        // A UDP retry gives TCP the turn. Pull the UDP refusal or check
-        // its new head before preparing again.
-        if udp_may && self.stack.tcp_first() {
-            sockets.pull_udp(self.stack.last_now());
-        }
-        true
     }
 
     /// The link's and IP's own output until they have none; `false` when
