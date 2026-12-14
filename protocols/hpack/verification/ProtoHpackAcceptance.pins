@@ -119,7 +119,7 @@ spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ValidPadding 557934791259386032
-spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ascii 12117497757452602937
+spec Huffman.Spec.ProtoSpec.Strings Fictionet.Spec.Huffman.ascii 12117497757452602937
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
@@ -334,7 +334,7 @@ spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ValidPadding 557934791259386032
-spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ascii 12117497757452602937
+spec Huffman.Spec.ProtoSpec.Strings Fictionet.Spec.Huffman.ascii 12117497757452602937
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608

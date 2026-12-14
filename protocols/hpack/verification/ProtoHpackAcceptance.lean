@@ -75,7 +75,7 @@ theorem exRoom : (4096#usize).val ≤ ((Store.array U8 4096#usize).view exOctets
         [0x82] := by simp only [Slice.from]; rfl
     rw [hb]
     exact c41_decodes _ _ (by decide) (by decide))
-  (pin := 11631238734801864987)
+  (pin := 1744351101132693581)
 
 /-- The literal `a`: a one-octet raw string, as a span of the input `61`. -/
 def exampleLiteral : hpack.Literal :=
@@ -228,7 +228,7 @@ theorem skipping_writes_nothing (e : encoder.Encoder) (f : decoder.Fields)
     have hbs : bs = [] := List.eq_nil_of_length_eq_zero (by rw [← hn]; rfl)
     subst hbs
     exact pending_block_nonempty (m := 100) rfl hallow)
-  (pin := 8096637960602750891)
+  (pin := 10791815749907403701)
 
 #rfc_coverage (spec := HpackProtoSpec, HpackDecodeSpec)
   Hpack.Decodes => decoder_rfc
