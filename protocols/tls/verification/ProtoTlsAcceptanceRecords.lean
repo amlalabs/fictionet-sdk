@@ -499,7 +499,7 @@ theorem status_decode : ∀ (s : Slice U8) (o : tls.StapledOcsp) (rest : Slice U
   (refutes := fun claim => by
     obtain ⟨n, hb, -⟩ := claim none0 _ none0 rfl
     simp [Tls.Bound.Holds, none0] at hb)
-  (pin := 5239149199146865209)
+  (pin := 14003543146042367333)
 
 /-- Decode, the other way: the `certificateStatusG` encoding of every OCSP
 response of `<1..2^24-1>` octets, followed by anything, is read back. -/
@@ -518,7 +518,7 @@ theorem status_complete : ∀ (r : Tls.Bytes), (Tls.Bound.mk 1 (2 ^ 24 - 1)).Hol
   (refutes := fun claim => by
     obtain ⟨o, rest, h, -⟩ := claim ocspBody ocspBody_holds ocspS [] ocsp_enc
     simp at h)
-  (pin := 5345326448643950398)
+  (pin := 17792392308531835116)
 
 /-- Rejection: a status type other than `Tls.statusTypeOcsp` is refused
 with `Error.Value`. -/
@@ -550,7 +550,7 @@ theorem status_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_status
     simp [anyStatus] at h)
-  (pin := 2484102719221752681)
+  (pin := 18083838786019959801)
 
 /-! ## Protected records (RFC 8446 section 5.2) -/
 
