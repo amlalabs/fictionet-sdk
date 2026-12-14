@@ -225,6 +225,27 @@ theorem forall₂_append {α β : Type} {R : α → β → Prop}
   | nil => exact h2
   | cons hab _ ih => exact .cons hab ih
 
+/-- Extend the same call history for the ordinary and resolution-aware UDP readings. -/
+theorem extend_kept {E B U W D : Type} {r : Rfc E B U W D}
+    {rd : Reading B U W D (Took Bl Nr) (Told Ab An Nr)
+      (Asked fictionet_core.layer.NoUnit Ur Qy) (Item Rd Rf)}
+    {l es : List E} {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
+    (kept : Kept r rd l h) (allowed : r.Allowed (l ++ es))
+    (below : es.flatMap r.below = tookBelow rd h xs)
+    (above : es.flatMap r.above = tookAbove rd h xs)
+    (up : List.Forall₂ rd.up (ups xs) (es.flatMap r.up))
+    (down : List.Forall₂ rd.down (downs xs) (es.flatMap r.down)) :
+    Kept r rd (l ++ es) (h ++ xs) where
+  allowed := allowed
+  below := by rw [List.flatMap_append, kept.below, tookBelow_append, List.nil_append, below]
+  above := by rw [List.flatMap_append, kept.above, tookAbove_append, List.nil_append, above]
+  up := by
+    simp only [ups_append, Rfc.madeUp, List.flatMap_append]
+    exact forall₂_append kept.up up
+  down := by
+    simp only [downs_append, Rfc.madeDown, List.flatMap_append]
+    exact forall₂_append kept.down down
+
 theorem kept_step {facts : Udp.Host.Facts}
     {l es : List (Udp.Host.Ev Msg)} {q q' : Udp.Host.Run}
     {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
@@ -236,24 +257,8 @@ theorem kept_step {facts : Udp.Host.Facts}
     (ha : es.flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading h xs)
     (hu : List.Forall₂ Udp.Host.udpReading.up (ups xs) (es.flatMap Udp.Host.Ev.up))
     (hd : List.Forall₂ Udp.Host.udpReading.down (downs xs) (es.flatMap Udp.Host.Ev.down)) :
-    Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ es) (h ++ xs) where
-  allowed := ⟨q', runs_of_runSteps hr hsteps⟩
-  below := by
-    have kb : l.flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading [] h := k.below
-    show (l ++ es).flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading [] (h ++ xs)
-    rw [List.flatMap_append, kb, tookBelow_append, List.nil_append, hb]
-  above := by
-    have ka : l.flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading [] h := k.above
-    show (l ++ es).flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading [] (h ++ xs)
-    rw [List.flatMap_append, ka, tookAbove_append, List.nil_append, ha]
-  up := by
-    show List.Forall₂ Udp.Host.udpReading.up (ups (h ++ xs)) ((l ++ es).flatMap Udp.Host.Ev.up)
-    rw [ups_append, List.flatMap_append]
-    exact forall₂_append k.up hu
-  down := by
-    show List.Forall₂ Udp.Host.udpReading.down (downs (h ++ xs)) ((l ++ es).flatMap Udp.Host.Ev.down)
-    rw [downs_append, List.flatMap_append]
-    exact forall₂_append k.down hd
+    Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ es) (h ++ xs) :=
+  extend_kept k ⟨q', runs_of_runSteps hr hsteps⟩ hb ha hu hd
 
 /-- The facts `facts` of the layer, read through its configuration `c`. -/
 structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
