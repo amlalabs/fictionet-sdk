@@ -363,7 +363,7 @@ theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : �
 /-- Exact result tuple returned by `Ip.expire_loop`. -/
 private def ipTuple (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (s.host, s.reasm.memory, s.reasm.slots, s.reasm.count, s.reasm.data_max, s.reasm.holding, s.reasm.earliest,
-    s.deferred_at, s.retry)
+    s.deferred_at, s.retry, s.failed_v6)
 
 theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1 : α} {es : List β}
     (h : Machines.Rfc.Runs (· = q) S es q1) (hnil : es = []) : q1 = q := by
