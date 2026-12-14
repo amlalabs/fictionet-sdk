@@ -17,7 +17,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 theorem waiting_for_v6_effect (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (s : Udp X M P R AD) (t : U64) :
     ∃ s', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s t = ok s' ∧
-      (s' = s ∨ ∃ sock,
+      ((s' = s ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok none) ∨ ∃ sock,
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) ∧
         s' = { s with rows := s'.rows } ∧
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s'.rows =
@@ -32,7 +32,7 @@ theorem waiting_for_v6_effect (rows : RowsOk mem.fictionet_corelayerRowsSelf_Row
   cases slot with
   | none =>
     rw [rows.none_back s.rows s.chosen back access.row_mut]
-    exact ⟨s, rfl, Or.inl rfl⟩
+    exact ⟨s, rfl, Or.inl ⟨rfl, access.row⟩⟩
   | some sock =>
     let next := if sock.tx.len = 0#usize then sock else { sock with wait_v6 := .Resolving t }
     have run : (if (sock.tx.len != 0#usize) = true then

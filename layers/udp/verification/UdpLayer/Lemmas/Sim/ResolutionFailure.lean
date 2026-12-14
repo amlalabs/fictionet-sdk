@@ -130,7 +130,7 @@ theorem waiting_for_v6_sim {c : Cfg} {s : Udp X M P R AD}
     (token : U64) :
     ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
       ok next ∧ Sim mem c next q ups n := by
-  obtain ⟨next, run, unchanged | ⟨sock, access, fields, count, read⟩⟩ :=
+  obtain ⟨next, run, ⟨unchanged, _⟩ | ⟨sock, access, fields, count, read⟩⟩ :=
     waiting_for_v6_effect mem rows s token
   · exact ⟨next, run, by rw [unchanged]; exact sim⟩
   · refine ⟨next, run, ?_⟩

@@ -66,22 +66,30 @@ theorem ResolutionHeads.waiting
     ∃ next nextHeads,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
       ResolutionHeads mem next.rows count nextHeads ∧
-      (nextHeads = heads ∨ ∃ packet,
+      ((nextHeads = heads ∧ ∀ sock,
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) →
+        sock.tx.len = 0#usize) ∨ ∃ packet,
         heads s.chosen = some packet ∧ nextHeads =
           fun i => if i = s.chosen then some { packet with resolution := .waiting token.val } else heads i) := by
-  obtain ⟨next, run, unchanged | ⟨sock, selected, _, _, read⟩⟩ :=
+  obtain ⟨next, run, ⟨unchanged, absent⟩ | ⟨sock, selected, _, _, read⟩⟩ :=
     waiting_for_v6_effect mem rows s token
-  · exact ⟨next, heads, run, by rw [unchanged]; exact tracked, Or.inl rfl⟩
+  · refine ⟨next, heads, run, by rw [unchanged]; exact tracked, Or.inl ⟨rfl, ?_⟩⟩
+    intro sock chosen
+    rw [absent] at chosen
+    cases Library.ok_inj chosen
   · by_cases empty : sock.tx.len = 0#usize
-    · refine ⟨next, heads, run, ?_, Or.inl rfl⟩
-      intro i row within slot nonempty
-      rw [read i] at slot
-      by_cases chosen : i = s.chosen
-      · rw [ite_eq_left chosen, ite_eq_left empty] at slot
-        obtain rfl := Option.some.inj (Library.ok_inj slot)
-        exact False.elim (nonempty empty)
-      · rw [ite_eq_right chosen] at slot
-        exact tracked i row within slot nonempty
+    · refine ⟨next, heads, run, ?_, Or.inl ⟨rfl, ?_⟩⟩
+      · intro i row within slot nonempty
+        rw [read i] at slot
+        by_cases chosen : i = s.chosen
+        · rw [ite_eq_left chosen, ite_eq_left empty] at slot
+          obtain rfl := Option.some.inj (Library.ok_inj slot)
+          exact False.elim (nonempty empty)
+        · rw [ite_eq_right chosen] at slot
+          exact tracked i row within slot nonempty
+      · intro row chosen
+        obtain rfl := Option.some.inj (Library.ok_inj (selected.symm.trans chosen))
+        exact empty
     · have within : s.chosen.val < count.val := by
         by_contra outside
         rw [rows.past s.rows count s.chosen readCount (Nat.le_of_not_gt outside)] at selected
@@ -97,6 +105,38 @@ theorem ResolutionHeads.waiting
       · rw [ite_eq_right chosen] at slot
         obtain ⟨other, headRead, resolution⟩ := tracked i row inside slot nonempty
         exact ⟨other, by dsimp only; rw [ite_eq_right chosen]; exact headRead, resolution⟩
+
+/-- When the chosen socket has a datagram, its native write realizes
+the RFC waiting step on that occurrence. -/
+theorem ResolutionHeads.waiting_step
+    {s : Udp X M P R AD} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (tracked : ResolutionHeads mem s.rows count heads)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
+    {sock : Socket M P}
+    (selected : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock))
+    (nonempty : sock.tx.len ≠ 0#usize)
+    {before : Udp.Host.RunWithResolution} (agrees : before.agrees)
+    {packet : Udp.Host.PendingSend} (chosen : heads s.chosen = some packet)
+    {earlier later : List Udp.Host.PendingSend} (position : before.pending = earlier ++ packet :: later)
+    (facts : Udp.Host.Facts) (token : U64) :
+    let marked := { packet with resolution := .waiting token.val }
+    let after := { before with pending := earlier ++ marked :: later }
+    ∃ next,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
+      ResolutionHeads mem next.rows count
+        (fun i => if i = s.chosen then some marked else heads i) ∧
+      Udp.Host.ResolutionEvent.step (Message := Msg) facts before (.notice (.waiting token.val)) after := by
+  intro marked after
+  obtain ⟨next, _, run, nextTracked, ⟨_, empty⟩ | ⟨actual, head, rfl⟩⟩ :=
+    tracked.waiting mem token rows counted
+  · exact False.elim (nonempty (empty sock selected))
+  · have actualEq : actual = packet := Option.some.inj (head.symm.trans chosen)
+    subst actual
+    have step : Udp.Host.ResolutionStep before.pending (.waiting token.val) after.pending := by
+      rw [position]
+      exact .waiting (.wait earlier later packet)
+    exact ⟨next, run, nextTracked, agrees, step.keeps_requests.trans agrees, rfl, step⟩
 
 /-- Marking matching native waiters records the same report debts on the
 associated socket heads. Earlier debts retain their original token. -/

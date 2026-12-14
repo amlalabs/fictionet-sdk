@@ -6,7 +6,7 @@ import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Effect.Unsendable
 import UdpLayer.Effect.First
-import UdpLayer.Step.Driven.SendError
+import UdpLayer.Lemmas.Sim.ResolutionFailure
 
 /-! # Pull keeps `Sim`
 
@@ -25,23 +25,32 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- No event from run `q` (`q'` is `q`), or one run step from `q` to `q'`. -/
+/-- The application-visible event of a pull, with any subsequent transfer
+from a failed socket head into the SEND-result slot. -/
 inductive PullRun (q : Udp.Host.Run) : List (Udp.Host.Ev Msg) → Udp.Host.Run → Prop
   /-- No event. -/
   | none : PullRun q [] q
   /-- One run step. -/
   | one (e : Udp.Host.Ev Msg) (q' : Udp.Host.Run) (step : Udp.Host.RunStep (Message := Msg) q e q') :
       PullRun q [e] q'
+  /-- Handing up an IP error frees the slot for an owed resolution result. -/
+  | refill (reason : StackBoundary.SendRefusal) (cleared : Udp.Host.Run) (popped : TxPop)
+      (delivered : Udp.Host.RunStep (Message := Msg) q (.deliverError reason) cleared)
+      (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post) :
+      PullRun q [.deliverError reason]
+        { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
+                       sending := popped.pre ++ popped.post
+                       errors := [.addressUnreachable6] }
 
 /-- The events `es` a pull answered with `p` is, from run `q` to `q'`: each
-factual, no event or one run step, nothing from below, from above or down,
+factual, with a possible silent refill, nothing from below, from above or down,
 what `p` hands up handed up, `Sim` after it, and nothing taken. -/
 structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_core.layer.Pulled Ab)
     (c : Cfg) (s : Udp X M P R AD) (now : U64) (s' : Udp X M P R AD) (ups : List Up') (n : Usize)
     (es : List (Udp.Host.Ev Msg)) (q' : Udp.Host.Run) : Prop where
   /-- Each event is factual under `facts`. -/
   factual : ∀ e ∈ es, e.Factual facts q
-  /-- No event, or one run step. -/
+  /-- The visible event and any report refill. -/
   steps : PullRun q es q'
   /-- The events take nothing from below. -/
   below : es.flatMap Udp.Host.Ev.below = []
@@ -75,32 +84,23 @@ theorem pull_sim
       (∃ es q', PullSteps mem facts q p c s now s' ups n es q') := by
   cases hse : s.send_error with
   | some f =>
-    have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
-    have hpos : 0 < q.host.sent := by have := hs.sentBound; rw [herrs] at this; simp at this; omega
-    let st0 := q.host
-    set q' : Udp.Host.Run := { q with host := { st0 with sent := st0.sent - 1 }, errors := [] }
-    refine ⟨.Up (.IpResult (some s.send_error_at) (.Refused f)), { s with send_error := none },
-        { returns := ?_,
-          after := ⟨[.deliverError (ipSendRefusalOf f)], q',
-                  { factual := fun e he => by simp at he; subst he; trivial,
-                    steps := .one _ _ (Udp.Host.runStep_deliverError_iff.mpr { held := ⟨[], [], herrs, rfl⟩, step := ⟨hpos, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl }),
-                    below := rfl,
-                    above := rfl,
-                    up := .cons rfl .nil,
-                    down := rfl,
-                    sim := ?_,
-                    not_taken := (fun h => by cases h),
-                    shrinks := (fun _ _ => by simp [q', herrs]),
-                    nothing := fun h => by cases h }⟩ }⟩
-    · exact UdpLayerDriven.pull_send_error_clears mem hs now hse
-    · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-      refine sim_frame hs [.sendError] [.sent, .errors, .handles] (by sim_same) (by sim_kept) ?_
-      sim_rest
-      case config => exact { hs.config with send_error := Or.inl rfl }
-      case sentBound => exact by simp [q']
-      case rows => exact ⟨g, fun i si hi hsi => row_congr (hg i si hi hsi) rfl (by rw [handlePort_append]),
-                     fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩
-      case far => exact fun i hi => by rw [handlePort_append]; exact hs.far i hi
+    obtain ⟨delivery, s', q', run, kept, refill, shorter⟩ :=
+      pull_pending_ip_refusal_sim mem now hRows hs hse
+    refine ⟨.Up (.IpResult (some s.send_error_at) (.Refused f)), s',
+      ⟨run, [.deliverError (ipSendRefusalOf f)], q', {
+        factual := fun e member => by simp at member; subst e; trivial
+        steps := ?_
+        below := rfl
+        above := rfl
+        up := .cons rfl .nil
+        down := rfl
+        sim := kept
+        not_taken := fun impossible => by cases impossible
+        shrinks := fun _ _ => shorter
+        nothing := fun impossible => by cases impossible }⟩⟩
+    rcases refill with rfl | ⟨popped, removed, rfl⟩
+    · exact .one _ _ delivery
+    · exact .refill _ _ popped delivery removed
   | none =>
     obtain ⟨s1, r, hss⟩ :=
       select_sender_spec mem hRows hs now
