@@ -44,7 +44,7 @@ open TcpLayerTopFrameHostRows (ChangedRows)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
 open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerTopTimersRowEmit (SentCorePreserved prepare_row_origin_spec changedPairs_of_fourTuple)
-open TcpLayerTopRowPath (RowPathCong deviceMtu cfgPath deviceMtu rowIpVersion rowOptions)
+open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
 open TcpLayerTopHandshakeIcmpSpecs (PathMtuWindow)
 open TcpLayerScoreboard (ok_inj)
 
@@ -148,7 +148,9 @@ theorem lost_unsent_step
   dsimp only at part1
   obtain ⟨HP1, out1, _, _⟩ := part1
   -- part 2: the segment as sent, on the row part 1 leaves
-  have chosen₁ := chosen.path_mss pm selected out1.slot rfl rfl
+  have chosen₁ := TcpLayerTopTimersRowEmit.ChosenRow.path_mss
+    (sm := { s' with rows := back₁ (some (TcpLayerSentFrame.setPath pm row)) }) chosen pm selected
+    out1.slot rfl rfl
   have cs1_nm : (Function.update cs (slotRecordId at_ row)
       (init ++ [TcpLayerSizeRefusal.sizeNext inc s'.clock.val limit.val none]))
         (slotRecordId at_ (TcpLayerSentFrame.setPath pm row)) =
