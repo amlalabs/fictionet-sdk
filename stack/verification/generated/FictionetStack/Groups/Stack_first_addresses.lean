@@ -53,7 +53,7 @@ def Stack.copied
   := do
   let c ←
     fictionet_layer_ip.Host.configured6
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip.host
   let p ← Stack.first_addresses { self with generation := c.changes }
   let a ←

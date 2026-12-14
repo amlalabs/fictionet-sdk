@@ -41,7 +41,7 @@ def Stack.all_addresses_loop
   (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize) :
@@ -50,7 +50,7 @@ def Stack.all_addresses_loop
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
+    fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × (Array Std.U32 4#usize) × (Array Std.U128 4#usize))
   := do

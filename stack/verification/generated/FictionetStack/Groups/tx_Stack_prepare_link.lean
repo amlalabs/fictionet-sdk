@@ -97,7 +97,7 @@ def tx.Stack.prepare_lower_ip
             else ok (self2, retry1)
           let i ←
             fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-              (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+              (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
               R MB) self4.ip self4.last_now retry2
           ok { self4 with ip := i }
       match next with
@@ -119,7 +119,7 @@ def tx.Stack.prepare_lower_link
     else
       let h ←
         fictionet_layer_ip.Host.path_mtu_clock
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
           R MB) self1.ip.host self1.last_now
       ok (none, { self1 with ip := { self1.ip with host := h } })
   | some plan => ok (some (tx.LowerStep.Link plan), self1)
@@ -145,7 +145,7 @@ def tx.Stack.prepare_lower
     else
       let h ←
         fictionet_layer_ip.Host.path_mtu_clock
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
           R MB) self.ip.host self.last_now
       ok (none, { self with link := l, ip := { self.ip with host := h } })
 

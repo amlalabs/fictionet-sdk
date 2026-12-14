@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetLayerIp.Groups.Pair_Insts_CoreCmpPartialEqPair_eq
 public import FictionetLayerIp.Groups.icmp_MESSAGE_MAX
-public import FictionetLayerIp.Groups.icmp_QUEUE
+public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.routes_Route6
@@ -255,7 +255,6 @@ public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreMarkerStructuralPa
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreCmpPartialEqLimits_eq
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.routes_ROUTES
-public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq

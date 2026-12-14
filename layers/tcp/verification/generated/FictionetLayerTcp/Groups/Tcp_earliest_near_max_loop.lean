@@ -127,7 +127,7 @@ def Tcp.earliest_near_max
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest_deferred]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
-def Tcp.earliest_deferred_loop
+def Tcp.earliest_deferred_loop0
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (i : Std.U64)
@@ -137,9 +137,9 @@ def Tcp.earliest_deferred_loop
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (has_deferred_rows : Bool)
-  (floor : Std.U64) (ring_free : Bool) (count : Std.Usize) (wake : Std.U64)
-  («at» : Std.Usize) :
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (time_advanced : Bool)
+  (has_deferred_rows : Bool) (floor : Std.U64) (ring_free : Bool)
+  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
   if «at» < count
@@ -150,29 +150,32 @@ def Tcp.earliest_deferred_loop
     match o3 with
     | none =>
       let at1 ← «at» + 1#usize
-      Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5
-        p b b1 b2 o2 i6 i7 i8 i9 a1 has_deferred_rows floor ring_free count
-        wake at1
+      Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5
+        p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows floor
+        ring_free count wake at1
     | some row =>
       if has_deferred_rows
       then
         let i10 ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
         if i10 != 0#u8
         then
-          let w ←
-            if row.incarnation.timers.wake < seq.FAR
-            then
-              if row.incarnation.timers.wake < floor
-              then ok floor
-              else ok row.incarnation.timers.wake
-            else ok i
-          let wake1 ← if w < wake
-                        then ok w
-                        else ok wake
-          let at1 ← «at» + 1#usize
-          Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4
-            i5 p b b1 b2 o2 i6 i7 i8 i9 a1 has_deferred_rows floor ring_free
-            count wake1 at1
+          if time_advanced
+          then ok 0#u64
+          else
+            let w ←
+              if row.incarnation.timers.wake < seq.FAR
+              then
+                if row.incarnation.timers.wake < floor
+                then ok floor
+                else ok row.incarnation.timers.wake
+              else ok i
+            let wake1 ← if w < wake
+                          then ok w
+                          else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+              floor ring_free count wake1 at1
         else
           if row.owes
           then
@@ -200,18 +203,18 @@ def Tcp.earliest_deferred_loop
                 then ok row.incarnation.timers.wake
                 else ok wake
               let at1 ← «at» + 1#usize
-              Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1
-                i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 has_deferred_rows floor
-                ring_free count wake1 at1
+              Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1
+                i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced
+                has_deferred_rows floor ring_free count wake1 at1
           else
             let wake1 ←
               if row.incarnation.timers.wake < wake
               then ok row.incarnation.timers.wake
               else ok wake
             let at1 ← «at» + 1#usize
-            Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3
-              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 has_deferred_rows floor
-              ring_free count wake1 at1
+            Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+              floor ring_free count wake1 at1
       else
         if row.owes
         then
@@ -239,18 +242,18 @@ def Tcp.earliest_deferred_loop
               then ok row.incarnation.timers.wake
               else ok wake
             let at1 ← «at» + 1#usize
-            Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3
-              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 has_deferred_rows floor
-              ring_free count wake1 at1
+            Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+              floor ring_free count wake1 at1
         else
           let wake1 ←
             if row.incarnation.timers.wake < wake
             then ok row.incarnation.timers.wake
             else ok wake
           let at1 ← «at» + 1#usize
-          Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4
-            i5 p b b1 b2 o2 i6 i7 i8 i9 a1 has_deferred_rows floor ring_free
-            count wake1 at1
+          Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+            i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+            floor ring_free count wake1 at1
   else
     if (i2 > 0#usize) && (wake = seq.FAR)
     then ok i
@@ -258,29 +261,204 @@ def Tcp.earliest_deferred_loop
       let i10 ← seq.FAR / 2#u64
       if (wake = seq.FAR) && (i9 >= i10)
       then
-        Tcp.earliest_near_max memoryMemoryInst
-          {
-            rows := t,
-            owed := t1,
-            owed_start := i1,
-            owed_len := i2,
-            key := a,
-            cookies := o,
-            cookie_sent_at := o1,
-            cookie_ack_mtu := i3,
-            generation := i4,
-            turn := i5,
-            prepared := p,
-            built := b,
-            reports_owed := b1,
-            advice_owed := b2,
-            too_big := o2,
-            device_mtu := i6,
-            deferred_mask := i7,
-            deferred_at := i8,
-            clock := i9,
-            flows := a1
-          }
+        let terminal ←
+          Tcp.earliest_near_max memoryMemoryInst
+            {
+              rows := t,
+              owed := t1,
+              owed_start := i1,
+              owed_len := i2,
+              key := a,
+              cookies := o,
+              cookie_sent_at := o1,
+              cookie_ack_mtu := i3,
+              generation := i4,
+              turn := i5,
+              prepared := p,
+              built := b,
+              reports_owed := b1,
+              advice_owed := b2,
+              too_big := o2,
+              device_mtu := i6,
+              deferred_mask := i7,
+              deferred_at := i8,
+              clock := i9,
+              flows := a1
+            }
+        if time_advanced
+        then if terminal < seq.FAR
+             then ok 0#u64
+             else ok terminal
+        else ok terminal
+      else ok wake
+partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest_deferred]: loop 1:
+    Source: 'layers/tcp/src/lib.rs' -/
+@[rust_loop]
+def Tcp.earliest_deferred_loop1
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (i : Std.U64)
+  (t : Clause0_Rows) (t1 : Clause0_Owed) (i1 : Std.Usize) (i2 : Std.Usize)
+  (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec)
+  (o1 : Option Std.U64) (i3 : Std.U32) (i4 : Std.U64) (i5 : Std.Usize)
+  (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
+  (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
+  (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64)
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (time_advanced : Bool)
+  (has_deferred_rows : Bool) (floor : Std.U64) (ring_free : Bool)
+  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
+  Result Std.U64
+  := do
+  if «at» < count
+  then
+    let o3 ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        t «at»
+    match o3 with
+    | none =>
+      let at1 ← «at» + 1#usize
+      Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5
+        p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows floor
+        ring_free count wake at1
+    | some row =>
+      if has_deferred_rows
+      then
+        let i10 ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
+        if i10 != 0#u8
+        then
+          if time_advanced
+          then ok 0#u64
+          else
+            let w ←
+              if row.incarnation.timers.wake < seq.FAR
+              then
+                if row.incarnation.timers.wake < floor
+                then ok floor
+                else ok row.incarnation.timers.wake
+              else ok i
+            let wake1 ← if w < wake
+                          then ok w
+                          else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+              floor ring_free count wake1 at1
+        else
+          if row.owes
+          then
+            let (r, b3) ←
+              match row.reset with
+              | conn.Reset.None => ok (conn.Reset.None, false)
+              | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
+            let p1 ←
+              output.Conn.plan
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with reset := r }
+            let b4 ←
+              match p1 with
+              | output.Planned.Segment _ => ok false
+              | output.Planned.Held => ok false
+              | output.Planned.Nothing => ok true
+            if (b3 && ring_free) || (¬ b4)
+            then ok 0#u64
+            else
+              let wake1 ←
+                if row.incarnation.timers.wake < wake
+                then ok row.incarnation.timers.wake
+                else ok wake
+              let at1 ← «at» + 1#usize
+              Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1
+                i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced
+                has_deferred_rows floor ring_free count wake1 at1
+          else
+            let wake1 ←
+              if row.incarnation.timers.wake < wake
+              then ok row.incarnation.timers.wake
+              else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+              floor ring_free count wake1 at1
+      else
+        if row.owes
+        then
+          let (r, b3) ←
+            match row.reset with
+            | conn.Reset.None => ok (conn.Reset.None, false)
+            | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
+          let p1 ←
+            output.Conn.plan
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              { row with reset := r }
+          let b4 ←
+            match p1 with
+            | output.Planned.Segment _ => ok false
+            | output.Planned.Held => ok false
+            | output.Planned.Nothing => ok true
+          if (b3 && ring_free) || (¬ b4)
+          then ok 0#u64
+          else
+            let wake1 ←
+              if row.incarnation.timers.wake < wake
+              then ok row.incarnation.timers.wake
+              else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+              floor ring_free count wake1 at1
+        else
+          let wake1 ←
+            if row.incarnation.timers.wake < wake
+            then ok row.incarnation.timers.wake
+            else ok wake
+          let at1 ← «at» + 1#usize
+          Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+            i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 time_advanced has_deferred_rows
+            floor ring_free count wake1 at1
+  else
+    if (i2 > 0#usize) && (wake = seq.FAR)
+    then ok i
+    else
+      let i10 ← seq.FAR / 2#u64
+      if (wake = seq.FAR) && (i9 >= i10)
+      then
+        let terminal ←
+          Tcp.earliest_near_max memoryMemoryInst
+            {
+              rows := t,
+              owed := t1,
+              owed_start := i1,
+              owed_len := i2,
+              key := a,
+              cookies := o,
+              cookie_sent_at := o1,
+              cookie_ack_mtu := i3,
+              generation := i4,
+              turn := i5,
+              prepared := p,
+              built := b,
+              reports_owed := b1,
+              advice_owed := b2,
+              too_big := o2,
+              device_mtu := i6,
+              deferred_mask := i7,
+              deferred_at := i8,
+              clock := i9,
+              flows := a1
+            }
+        if time_advanced
+        then if terminal < seq.FAR
+             then ok 0#u64
+             else ok terminal
+        else ok terminal
       else ok wake
 partial_fixpoint
 
@@ -294,7 +472,30 @@ def Tcp.earliest_deferred
   Result Std.U64
   := do
   if self.clock != self.deferred_at
-  then ok 0#u64
+  then
+    if self.owed_len != 0#usize
+    then ok 0#u64
+    else
+      let i ← lift (self.deferred_mask &&& DEFERRED_ROWS)
+      let i1 ← seq.FAR - 1#u64
+      let floor ←
+        if self.deferred_at < i1
+        then self.deferred_at + 1#u64
+        else ok i1
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+          self.owed
+      let i2 := Slice.len s
+      let count ←
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+          self.rows
+      Tcp.earliest_deferred_loop0 memoryMemoryInst i1 self.rows self.owed
+        self.owed_start self.owed_len self.key self.cookies self.cookie_sent_at
+        self.cookie_ack_mtu self.generation self.turn self.prepared self.built
+        self.reports_owed self.advice_owed self.too_big self.device_mtu
+        self.deferred_mask self.deferred_at self.clock self.flows (self.clock
+        != self.deferred_at) (i != 0#u8) floor (self.owed_len < i2) count
+        seq.FAR 0#usize
   else
     let i ← lift (self.deferred_mask &&& DEFERRED_ROWS)
     let i1 ← seq.FAR - 1#u64
@@ -308,12 +509,13 @@ def Tcp.earliest_deferred
     let count ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         self.rows
-    Tcp.earliest_deferred_loop memoryMemoryInst i1 self.rows self.owed
+    Tcp.earliest_deferred_loop1 memoryMemoryInst i1 self.rows self.owed
       self.owed_start self.owed_len self.key self.cookies self.cookie_sent_at
       self.cookie_ack_mtu self.generation self.turn self.prepared self.built
       self.reports_owed self.advice_owed self.too_big self.device_mtu
-      self.deferred_mask self.deferred_at self.clock self.flows (i != 0#u8)
-      floor (self.owed_len < i2) count seq.FAR 0#usize
+      self.deferred_mask self.deferred_at self.clock self.flows (self.clock !=
+      self.deferred_at) (i != 0#u8) floor (self.owed_len < i2) count 
+      seq.FAR 0#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/

@@ -29,7 +29,7 @@ def tx.Stack.needs_ip_drain
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   let b ←
     fictionet_layer_ip.Host.identification_retry_due
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip.host self.last_now
   if b
   then ok true
@@ -38,7 +38,7 @@ def tx.Stack.needs_ip_drain
     let i1 ← lift (i ||| self.ip.host.routes6_len)
     let i2 ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.reasm
     ok (((i1 != 0#usize) || (i2 <= self.last_now)) || (self.ip.host.want_wake
       <= self.last_now))

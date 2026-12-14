@@ -38,7 +38,7 @@ def Stack.path_mtu
     let i ← lift (core.num.U32.from_be_bytes d)
     let i1 ←
       fictionet_layer_ip.Host.payload_max4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host i
     let i2 ← lift (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER)
     i1 + i2
@@ -46,7 +46,7 @@ def Stack.path_mtu
     let i ← lift (core.num.U128.from_be_bytes d)
     let i1 ←
       fictionet_layer_ip.Host.payload_max6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host i
     let i2 ← lift (UScalar.cast .U32 fictionet_layer_ip.v6.HEADER)
     i1 + i2
