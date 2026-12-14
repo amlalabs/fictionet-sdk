@@ -7,7 +7,7 @@ public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_run
-public import FictionetLayerUdp.Groups.Queue_pop
+public import FictionetLayerUdp.Groups.Queue_pop_front
 public import FictionetLayerUdp.Groups.WaitV6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

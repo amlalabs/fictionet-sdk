@@ -51,7 +51,7 @@ public import FictionetLayerUdp.Groups.Queue_put
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_front_run
-public import FictionetLayerUdp.Groups.Queue_pop
+public import FictionetLayerUdp.Groups.Queue_pop_front
 public import FictionetLayerUdp.Groups.Queue_clear
 public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.same_family

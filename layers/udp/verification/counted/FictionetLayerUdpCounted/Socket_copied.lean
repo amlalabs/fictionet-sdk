@@ -3,9 +3,9 @@ module
 public import FictionetLayerUdp.Groups.Socket_copied
 public import FictionetLayerUdpCounted.Queue_front
 public import FictionetLayerUdpCounted.Queue_front_run
-public import FictionetLayerUdpCounted.Queue_pop
-public import FictionetLayerUdpCounted.Socket
+public import FictionetLayerUdpCounted.Queue_pop_front
 public import FictionetLayerUdpCounted.SourceCheck
+public import FictionetLayerUdpCounted.WaitV6
 public import FictionetLayerUdpCounted.checksummed
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
