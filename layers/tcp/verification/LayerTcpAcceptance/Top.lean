@@ -325,7 +325,7 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | unsentSeg _ _ _ _ _ | pathLimited _ _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
-        | deferred _ _ | queueReport _ _ _ | release _ _ _ =>
+        | deferred _ _ | queueReport _ _ _ | release _ _ _ | resolution _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
         | negativeAdvice _ _ _ =>

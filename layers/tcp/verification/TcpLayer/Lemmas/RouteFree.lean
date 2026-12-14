@@ -62,21 +62,26 @@ theorem tcpReading_segment_routeFree {d : List (Item (fictionet_interface_datagr
     | (cases h; done)
     | (cases h; exact ⟨rfl, rfl⟩)
 
-/-- Every input from below comes from a record or refusal when the
-reading ignores deferrals and resolution notifications. -/
+/-- A lower input outside the notification readings must have crossed as a
+record or a refusal. -/
 theorem mem_tookBelow {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
-    {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
-    (nr : ∀ t, rd.deferred t = none)
-    (nf : ∀ t, rd.failed t = none)
-    (nw : ∀ t, rd.waiting t = none) :
-    ∀ (h done : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (y : B), y ∈ tookBelow rd done h →
+    {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)} (y : B)
+    (nr : ∀ t, y ∉ (rd.deferred t).toList)
+    (nf : ∀ t, y ∉ (rd.failed t).toList)
+    (nw : ∀ t, y ∉ (rd.waiting t).toList) :
+    ∀ (h done : List (Ev Bl Ab Rq Ur Rd Rf Q A N)), y ∈ tookBelow rd done h →
       ∃ d b, y = rd.below d b
-  | [], _, _, hy => by simp [tookBelow] at hy
-  | e :: es, done, y, hy => by
+  | [], _, hy => by simp [tookBelow] at hy
+  | e :: es, done, hy => by
     simp only [tookBelow, List.mem_append] at hy
     rcases hy with hy | hy
-    · cases e <;> simp [nr, nf, nw] at hy <;> exact ⟨_, _, hy⟩
-    · exact mem_tookBelow nr nf nw es (done ++ [e]) y hy
+    · cases e with
+      | below _ | unsent _ => exact ⟨_, _, List.mem_singleton.mp hy⟩
+      | deferred t => exact (nr t hy).elim
+      | failed t => exact (nf t hy).elim
+      | waiting t => exact (nw t hy).elim
+      | _ => cases hy
+    · exact mem_tookBelow y nr nf nw es (done ++ [e]) hy
 
 /-- Every input from above of a run is the reading of one input, or the
 reading's release. -/
@@ -202,7 +207,8 @@ theorem tagged_routeFree {l : List (CallsEv Msg)} {h : List LayerEv}
       obtain ⟨p, hp⟩ := htag (by rw [hev]; rfl)
       obtain ⟨src, dst, hb⟩ := received_below hmem hev hp
       rw [below] at hb
-      obtain ⟨d, b, hread⟩ := mem_tookBelow (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) h [] _ hb
+      obtain ⟨d, b, hread⟩ := mem_tookBelow _
+        (by intro; simp [tcpReading]) (by intro; simp [tcpReading]) (by intro; simp [tcpReading]) h [] hb
       exact (tcpReading_segment_routeFree hread.symm).1
     | dropped => rw [hev] at he; simp [entries] at he
     | reset t0 s er =>
