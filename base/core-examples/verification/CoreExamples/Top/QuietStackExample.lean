@@ -389,7 +389,12 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
       rfl
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
-      (fun _ _ => rfl) (fun _ _ => rfl)
+      (fun _ _ => rfl)
+      (fun p _ => by
+        rcases p with ⟨first, firstNumber, second, secondNumber, turn, holder⟩
+        cases turn <;> simp [
+          layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
+          layer.Layer.waiting_for_v6.default, bind_ok])
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
       (fun _ _ => rfl) (fun _ _ => rfl)
