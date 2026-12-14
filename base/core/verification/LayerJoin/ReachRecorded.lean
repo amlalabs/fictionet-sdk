@@ -1,6 +1,7 @@
 module
 public import LayerJoin.Reach
 public import LayerJoin.Recorded
+public import LayerJoin.FromBelow
 @[expose] public section
 
 /-! # The four-layer stack with the network layer's lessons recorded
@@ -73,6 +74,108 @@ variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
 variable {A₀ B₀ Ab₁ Ab₂ Rq₁ Rq₂ Rf' Ur₁ Ur₂ Q₃ X₃ Q₄ X₄ KA KB : Type}
 variable {L₂ Ab' Rq₀ Q₂ A₂ KL₂ : Type}
 
+/-- **The four-layer stack, nested right, with what came from below kept.**
+As `stack_reach_joined_recorded`, with the network layer joined to the
+pair by its invariant and `FromBelow P` of what crossed it: every record
+the lowest layer hands up has `P` (`hand₁`), so every record the network
+layer was given has it, and the handoff fact asked of the network layer
+(`hand₂`) may use it. A transport's arrival evidence that the network
+layer holds only by what came from below (TCP's IPv6 datagram on a device
+of IP MTU 0 or at least 1280, RFC 8200 §5, from the link's never handing
+IPv6 up on a smaller device) is so discharged in the stack's own shape. -/
+theorem stack_reach_joined_below {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
+    {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA} {u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ N KB}
+    {api₁ : Api L Q A} {api₂ : Api L₂ Q₂ A₂} {a₃ : Api A₀ Q₃ X₃} {a₄ : Api B₀ Q₄ X₄}
+    {num : layer.Routed Ab'}
+    {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
+    {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
+    {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
+    {rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A₂ N) (Asked Rq₀ (layer.PairRefusal Ab' Rf') Q₂)
+      (Item Rq Ur)}
+    {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
+    {rd₃ : Reading B₃ U₃ W₃ D₃ (Took Ab' N) (Told Ab₁ X₃ N) (Asked Rq₁ Ur₁ Q₃) (Item Rq₀ Rf')}
+    {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
+    {rd₄ : Reading B₄ U₄ W₄ D₄ (Took Ab' N) (Told Ab₂ X₄ N) (Asked Rq₂ Ur₂ Q₄) (Item Rq₀ Rf')}
+    {b₁ b₂ b₃ b₄ : Nat} {back : Rf → Bl → Prop} {bk₁ : Ur → Ab → Prop} {bk₂ : Rf' → Ab' → Prop}
+    {u₃ : Ur₁ → Ab₁ → Prop} {u₄ : Ur₂ → Ab₂ → Prop}
+    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rq Ur Q₂ A₂ N) → Prop}
+    {Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃ N) → Prop}
+    {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
+    {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
+    {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
+    {al₁ al₂ al₃ al₄ : Bool}
+    (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    {ev₃ ev₄ : Option (Ab' → Prop)}
+    (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
+    (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)
+    {P : Ab → Prop} (hand₁ : HandsOff (fun s h => ∃ l, Rel₁ s l h) P)
+    (hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow P h)
+      (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x))
+    (p₂ : PadsNothing l₂ (fun t => ∃ l h, Rel₂ t l h))
+    (p₃ : PadsNothing u₁ (fun t => ∃ l h, Rel₃ t l h))
+    (p₄ : PadsNothing u₂ (fun t => ∃ l h, Rel₄ t l h))
+    (total : ∀ x, ∃ n, num.protocol x = ok n) (hb : b₁ + (b₂ + max b₃ b₄) ≤ Usize.max)
+    (fwd₃ : ∀ t f, u₁.LayerInst.forward_refusal t f = ok f)
+    (fwd₄ : ∀ t f, u₂.LayerInst.forward_refusal t f = ok f)
+    {ci : Q₂ → Bool} {ai : A₂ → Bool}
+    {Lessoni : Type} {ti : layer.Told _ Lessoni} {rix : layer.Learns _ Lessoni} {vi : Lessoni → Prop}
+    (joini : JoinLessons l₂ (pairT num u₂ u₁) ti rix
+      (Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
+      (pairBack bk₂) (pairBackUp u₃ u₄) (fun _ => True) vi)
+    {Lesson : Type} {t : layer.Told _ Lesson} {rx : layer.Learns _ Lesson} {v : Lesson → Prop}
+    (join : JoinLessons l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) t rx
+      (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁)
+        (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow P h)
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
+      bk₁ (pairBackUp u₃ u₄) (fun _ => True) v)
+    (insideRetry : joini.Operations) (retries : join.Operations)
+    {s₀ s}
+    (run : Reach (chainT (chainT (pairT num u₂ u₁) l₂ ti rix) l₁ t rx)
+      (chainApi (L := L)
+        (chainApi (L := L₂) (pairApi a₃ a₄)))
+      (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s)
+    (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper.lower [] [])
+    (start₃ : Rel₃ s₀.upper.upper.first [] []) (start₄ : Rel₄ s₀.upper.upper.second [] []) :
+    ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
+      Rel₁ s.lower g₁ h₁ ∧ Rel₂ s.upper.lower g₂ h₂ ∧ Rel₃ s.upper.upper.first g₃ h₃ ∧
+      Rel₄ s.upper.upper.second g₄ h₄ ∧
+      Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
+      JoinedPairRecorded ci ai r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.upper.first_number s.upper.upper.second_number
+        g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have p₂' : PadsNothing l₂ (fun t => ∃ h,
+      Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) t h ∧ FromBelow P h) :=
+    fun s prepared rq hd ⟨_, ⟨h', ⟨l, r⟩, _⟩, _⟩ e => p₂ s prepared rq hd ⟨l, h', r⟩ e
+  have hand₂' : HandsOff (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow P h)
+      (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x) := by
+    rintro s h x ⟨⟨h', i, rfl⟩, fb⟩ mem
+    exact hand₂ s h' x ⟨i, (fromBelow_unlesson ci ai h').mp fb⟩ (List.mem_of_mem_filter mem)
+  have hand₁' : HandsOff (fun s h => ∃ l, Rel₁ s l h) (fun b => evidenceOk none b ∧ P b) :=
+    fun s h x i mem => ⟨trivial, hand₁ s h x i mem⟩
+  have hl₂ := (m₂.lawful.unlessoned (ci := ci) (ai := ai)).fromBelow (P := P)
+  have ha₂ := (m₂.answers.unlessoned (ci := ci) (ai := ai)).fromBelow (P := P)
+  have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
+  have hap := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
+  have pp := pair_padsNothing (num := num) p₃.ofRel p₄.ofRel
+  have hi := chain_lawful joini.fromBelow.toHeldLessons insideRetry hl₂ ha₂ hp pp (by omega) hand₂'
+  have hai := chain_answers joini.fromBelow hl₂ ha₂ hp hap hand₂'
+  have hc := chain_lawful join.toHeldLessons retries m₁.lawful m₁.answers hi
+    (chain_padsNothing hl₂ hp (by omega) p₂' pp) hb hand₁'
+  have ha := chain_answers join m₁.lawful m₁.answers hi hai hand₁'
+  obtain ⟨-, h₁, hI, ⟨g₁, rel₁⟩, ⟨h₂s, H, ⟨⟨h₂, ⟨g₂, rel₂⟩, hs⟩, -⟩, ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk₂,
+      eb, ev, ed, -, -, -⟩, lk₁, -⟩ :=
+    hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩,
+        ⟨[], [], ⟨⟨[], ⟨[], start₂⟩, rfl⟩, fromBelow_nil⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩,
+          rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩,
+        ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+  refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
+    ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev, ← hs, came_unlesson]), lk₁.down.trans (by rw [ed, ← hs, downs_unlesson])⟩⟩,
+    m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂, mg⟩
+
 /-- **The four-layer stack, nested right, the network layer's lessons
 recorded.** As `stack_reach_joined_ev`, the network layer `l₂` joined by
 its relation read with its lesson events (the calls `ci` picks and the
@@ -140,26 +243,24 @@ theorem stack_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ci ai r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.upper.first_number s.upper.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  have p₂' : PadsNothing l₂ (fun t => ∃ h, (Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h)) t h) :=
-    fun s prepared rq hd ⟨_, h', ⟨l, r⟩, _⟩ e => p₂ s prepared rq hd ⟨l, h', r⟩ e
-  have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
-  have hap := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have pp := pair_padsNothing (num := num) p₃.ofRel p₄.ofRel
-  have hi := chain_lawful joini.toHeldLessons insideRetry m₂.lawful.unlessoned m₂.answers.unlessoned hp pp (by omega)
-    hand₂.unlessoned
-  have hai := chain_answers joini m₂.lawful.unlessoned m₂.answers.unlessoned hp hap hand₂.unlessoned
-  have hc := chain_lawful join.toHeldLessons retries m₁.lawful m₁.answers hi
-    (chain_padsNothing m₂.lawful.unlessoned hp (by omega) p₂' pp) hb (fun _ _ _ _ _ => trivial)
-  have ha := chain_answers join m₁.lawful m₁.answers hi hai (fun _ _ _ _ _ => trivial)
-  obtain ⟨-, h₁, hI, ⟨g₁, rel₁⟩, ⟨h₂s, H, ⟨h₂, ⟨g₂, rel₂⟩, hs⟩, ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk₂,
-      eb, ev, ed, -, -, -⟩, lk₁, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩,
-        ⟨[], [], ⟨[], ⟨[], start₂⟩, rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl,
-          rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩,
-        ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
-  refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
-    ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev, ← hs, came_unlesson]), lk₁.down.trans (by rw [ed, ← hs, downs_unlesson])⟩⟩,
-    m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂, mg⟩
+  have E : (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧
+      FromBelow (fun _ : Ab => True) h) = Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) := by
+    funext s h; simp
+  have join' : JoinLessons l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) t rx
+      (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁)
+        (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow (fun _ : Ab => True) h)
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
+      bk₁ (pairBackUp u₃ u₄) (fun _ => True) v := by
+    rw [E]; exact join
+  have retries' : join'.Operations := by
+    show JoinCalls _ _ (ChainInv l₂ (pairT num u₂ u₁)
+      (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow (fun _ : Ab => True) h)
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
+    rw [E]; exact retries
+  exact stack_reach_joined_below m₁ m₂ m₃ m₄ (P := fun _ => True) (fun _ _ _ _ _ => trivial)
+    (fun s h x i mem => hand₂ s h x i.1 mem) p₂ p₃ p₄ total hb fwd₃ fwd₄ joini join'
+    insideRetry retries' run start₁ start₂ start₃ start₄
 
 /-- **The four-layer stack as the interface builds it, the network layer's
 lessons recorded.** As `iface_reach_joined_chain_ev`, `Chain (Chain l₁ l₂)
@@ -261,5 +362,6 @@ end Calls
 end Machines
 
 #print axioms Machines.Calls.joinedPairRecorded_none
+#print axioms Machines.Calls.stack_reach_joined_below
 #print axioms Machines.Calls.stack_reach_joined_recorded
 #print axioms Machines.Calls.iface_reach_joined_recorded
