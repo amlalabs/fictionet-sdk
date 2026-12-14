@@ -2,7 +2,7 @@ import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Lemmas.Sim.Prepare
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
-open Machines.Calls
+open Machines.Calls UdpQueue
 
 set_option autoImplicit false
 
@@ -106,6 +106,74 @@ theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
       have boot := sim.boot.acquiring i old within oldRow permission
       exact ⟨boot.port_ne, boot.address, boot.remote⟩
 
+/-- The report scan returns on simulated UDP state. The selected socket's
+queue view discharges its pop, and the row count bounds the scan. -/
+theorem queue_failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n) :
+    ∃ s', Udp.queue_failed_v6 mem s = ok s' := by
+  have refuse : ∀ i sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+      sock.tx.len ≠ 0#usize → ∃ dropped, Udp.refuse mem s i = ok dropped := by
+    intro i sock within read nonempty
+    obtain ⟨g, socket, _, _⟩ := sim.rows
+    obtain ⟨entries, met, pay, tx⟩ := (socket i sock within read).tx
+    cases entries with
+    | nil =>
+      have empty : sock.tx.len = 0#usize := by
+        apply UScalar.eq_of_val_eq
+        simpa using tx.view.len
+      exact False.elim (nonempty empty)
+    | cons head rest =>
+      obtain ⟨row, back, access⟩ := rows.law.agree s.rows i
+      have rowEq := Library.ok_inj (access.row.symm.trans read)
+      subst row
+      obtain ⟨queue, popped, _⟩ := pop_view
+        mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst tx.view
+      exact ⟨_, refuse_spec mem s i sock back access.row_mut queue popped⟩
+  have scan : ∀ (left : Nat) (i : Usize), n.val - i.val = left →
+      ∃ result, Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
+        s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
+        s.deferred_at s.bootstrap s.too_big n i = ok result := by
+    intro left
+    induction left with
+    | zero =>
+      intro i done
+      have outside : ¬ i < n := by scalar_tac
+      rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_right outside]
+      exact ⟨_, rfl⟩
+    | succ left ih =>
+      intro i more
+      have inside : i < n := by scalar_tac
+      obtain ⟨next, advance, value⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+      obtain ⟨result, tail⟩ := ih next (by scalar_tac)
+      obtain ⟨row, _, access⟩ := rows.law.agree s.rows i
+      rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_left inside, access.row, Std.bind_ok]
+      cases row with
+      | none => exact ⟨result, by simpa only [advance, Std.bind_ok] using tail⟩
+      | some sock =>
+        cases wait : sock.wait_v6 with
+        | None | Resolving _ =>
+          exact ⟨result, by simpa only [wait, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, advance] using tail⟩
+        | Failed =>
+          by_cases empty : sock.tx.len = 0#usize
+          · exact ⟨result, by
+              simpa only [wait, Std.bind_ok, ↓reduceIte, empty, bne_self_eq_false,
+                Bool.false_eq_true, advance] using tail⟩
+          · obtain ⟨dropped, droppedRun⟩ := refuse i sock inside access.row empty
+            have found : (sock.tx.len != 0#usize) = true := bne_iff_ne.mpr empty
+            simp only [wait, Std.bind_ok, ↓reduceIte, found, droppedRun]
+            exact ⟨_, rfl⟩
+  unfold Udp.queue_failed_v6
+  dsimp only
+  split
+  · exact ⟨s, rfl⟩
+  · obtain ⟨result, run⟩ := scan n.val 0#usize (by simp)
+    rw [sim.count, Std.bind_ok, run, Std.bind_ok]
+    exact ⟨_, rfl⟩
+
 /-- Read the callback's effect on the simulation. Marking waiters is silent.
 A refill removes one waiting send and records the corresponding error. -/
 theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
@@ -127,22 +195,33 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
   · exact Or.inl (by rw [unchanged]; exact marked)
   · exact Or.inr popped
 
+/-- The native resolution callback returns on the UDP simulation. -/
+theorem failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (now hop : U64)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n) :
+    ∃ s', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      mem s now hop = ok s' := by
+  obtain ⟨after, read, count, effect⟩ := failed_resolution_effect mem rows s now hop n sim.count
+  rw [effect]
+  exact queue_failed_resolution_returns mem rows (mark_failed_rows_sim mem rows.law sim count read)
+
 /-- A pending IP report is returned before any refill. A refill is reflected in
 the updated send queue, and the pull reduces the pending-send and report rank. -/
-theorem pull_pending_ip_refusal_sim {c : Cfg} {s s' : Udp X M P R AD}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {now : U64} {p : fictionet_core.layer.Pulled Ab}
+theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (now : U64)
     {reason : Nr}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
-    (pending : s.send_error = some reason)
-    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-      mem).pull s now = ok (p, s')) :
+    (pending : s.send_error = some reason) :
     let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
     let cleared : Udp.Host.Run :=
       { q with host := { q.host with sent := q.host.sent - 1 }, errors := [] }
-    p = .Up report ∧
     Udp.Host.RunStep (Message := Msg) q (.deliverError (ipSendRefusalOf reason)) cleared ∧
-    ∃ next, Sim mem c s' next (ups ++ [.record report]) n ∧
+    ∃ s' next,
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        mem).pull s now = ok (.Up report, s') ∧
+      Sim mem c s' next (ups ++ [.record report]) n ∧
       (next = cleared ∨ ∃ popped : TxPop,
         cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
         next = { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
@@ -159,9 +238,6 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s s' : Udp X M P R AD}
     rcases sim.config.send_error with empty | named
     · rw [pending] at empty; cases empty
     · exact named
-  rw [pull_ip_refusal_effect mem s now pending ipReport] at run
-  obtain ⟨nextLayer, refill, result⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
   have delivered : Udp.Host.RunStep (Message := Msg) q
       (.deliverError (ipSendRefusalOf reason)) cleared :=
     Udp.Host.runStep_deliverError_iff.mpr
@@ -183,10 +259,14 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s s' : Udp X M P R AD}
       intro i outside
       rw [handlePort_append]
       exact sim.far i outside
-  refine ⟨rfl, delivered, ?_⟩
+  obtain ⟨s', refill⟩ := queue_failed_resolution_returns mem rows after
+  have run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s now = ok (.Up report, s') := by
+    rw [pull_ip_refusal_effect mem s now pending ipReport, refill, Std.bind_ok]
+  refine ⟨delivered, s', ?_⟩
   rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next⟩
-  · exact ⟨cleared, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩
-  · refine ⟨_, next, Or.inr ⟨popped, split, rfl⟩, ?_⟩
+  · exact ⟨cleared, run, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩
+  · refine ⟨_, run, next, Or.inr ⟨popped, split, rfl⟩, ?_⟩
     have sending : q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post := split
     rw [sending, errors]
     simp only [List.length_append, List.length_cons]
