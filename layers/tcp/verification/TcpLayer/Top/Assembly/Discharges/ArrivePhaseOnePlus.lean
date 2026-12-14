@@ -114,6 +114,7 @@ import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Lemmas.Cookie.Tag
 import LayerDeferred
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -254,7 +255,7 @@ theorem connected_synRecv_crossing_plus_joined
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
     intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state ⟨unsent, wake⟩
+      unicast syns ignore find selected state ⟨unsent, wake⟩ v6ev
     by_cases retry : row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases held : row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
@@ -263,21 +264,21 @@ theorem connected_synRecv_crossing_plus_joined
       · obtain ⟨hold, noHandoff | future⟩ := held
         · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_paced_plus H hprep
             prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
-            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, noHandoff⟩
+            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, noHandoff⟩ v6ev
         · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_held_future_plus H hprep
             prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses
-            network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩
+            network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩ v6ev
       · by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
             row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val
         · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
-            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held, retryLimit⟩
+            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held, retryLimit⟩ v6ev
         · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_waiting_plus
             H hprep prepareTotalPlus deferred proto dg src dst net bytes decoded sy slot row
             addresses network datagram decode unicast syns ignore find selected state
-            ⟨unsent, wake, retry, held, retryLimit⟩
+            ⟨unsent, wake, retry, held, retryLimit⟩ v6ev
     · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_calm_plus H hprep
         prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
-        datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩
+        datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩ v6ev
   have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
@@ -292,14 +293,14 @@ theorem connected_synRecv_crossing_plus_joined
       (fun row => row.send.max.val ≤ row.send.iss.val) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_unsent_route_plus H hprep hdue
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state
+    syns ignore find selected state v6ev
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     exact hunsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state (Nat.le_of_not_gt sent)
+      unicast syns ignore find selected state (Nat.le_of_not_gt sent) v6ev
   by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   · exact hdue proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state wake
+      unicast syns ignore find selected state wake v6ev
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
@@ -372,9 +373,10 @@ theorem arrive_phase_one_plus
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       IsPhase1Arrival mem s b →
+      TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
-  fun now b H phase =>
-    TcpLayerTopHandshakeArrivalRoute.arrive_phase_one now b H phase
+  fun now b H phase v6ev =>
+    TcpLayerTopHandshakeArrivalRoute.arrive_phase_one (v6ev := v6ev) now b H phase
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
@@ -530,6 +532,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     (Flags.ofNat decoded.fields.flags.val).syn = true →
     (Flags.ofNat decoded.fields.flags.val).fin = false →
     ListenSynMssUsable deviceMtu net row decoded →
+    TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -547,6 +550,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynSent →
+    TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   synReceived : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -564,6 +568,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived →
+    TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   openData : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -581,6 +586,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsOpenDataState row.state →
+    TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   closing : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -598,6 +604,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsClosingState row.state →
+    TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- Route ANY arrival `b : Bl` over `TcpTopInvPlus` through `TcpLayerTopRowsInvPlusArrive`,
@@ -611,7 +618,8 @@ theorem arriveOblPlus_of_matched_leaves
     (leaves : ArriveMatchedLeaves mem laws config key cookieKey deviceMtu)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   cases b with
   | ProbeDue p pn => exact arrive_probe_due_plus now p pn H
@@ -623,16 +631,23 @@ theorem arriveOblPlus_of_matched_leaves
         (fun src dst net bytes sy ce input decErr =>
           leaves.discardedUnicast now proto dg src dst net bytes sy ce input decErr H)
         (fun src dst net bytes d addresses network datagram decode unicast => ?_)
-      exact arrive_transport_decoded_plus now proto dg src dst net bytes d H
+      have v6ev : TcpEffect.V6Device net deviceMtu :=
+        TcpEffect.v6Device_of_arrival v6ev addresses network
+      exact arrive_transport_decoded_plus (v6ev := v6ev) now proto dg src dst net bytes d H
         addresses network datagram decode unicast
         (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
           mem now H.toRel pos (prepareTotalPlus now H))
         (listenerTimestamp_of_rowMatchesInc H.toRel)
-        (leaves.listenSynUsable now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
-        (leaves.synSent now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
-        (leaves.synReceived now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
-        (leaves.openData now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
-        (leaves.closing now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
+        (leaves.listenSynUsable now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
+          · · · · · · · · · · v6ev)
+        (leaves.synSent now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
+          · · · · · v6ev)
+        (leaves.synReceived now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
+          · · · · · v6ev)
+        (leaves.openData now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
+          · · · · · v6ev)
+        (leaves.closing now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
+          · · · · · v6ev)
 
 /-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
 unicast decode-error and ICMP arrivals and the carried `SYN-RECEIVED` arrival
@@ -657,26 +672,28 @@ theorem arriveMatchedLeaves_of_producers
         TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus
       listenSynUsable := TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus
       synSent := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
-          hslot hst =>
-        TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus now proto dg src dst net bytes d
+          hslot hst v6ev =>
+        TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus (v6ev := v6ev) now proto dg src dst net bytes d
           sy slot row H
           (fun now0 H0 pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
             mem now0 H0.toRel pos (prepareTotalPlus now0 H0))
           unheld
           a1 a2 a3 a4 a5 a6 a7 a8 hslot hst
       synReceived := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
-          hslot hst =>
+          hslot hst v6ev =>
         TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus prepareTotalPlus unheld
           heldExpiry tickDeferred now H proto dg src dst net bytes d sy slot row
-          a1 a2 a3 a4 a5 a6 a7 a8 hslot hst trivial
+          a1 a2 a3 a4 a5 a6 a7 a8 hslot hst trivial v6ev
       openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
-          hslot hst =>
-        TcpLayerTopRowsInvPlusArriveOpenData.arrive_openData_plus
+          hslot hst v6ev =>
+        TcpLayerTopRowsInvPlusArriveOpenData.arrive_openData_plus (v6ev := v6ev)
           ⟨(@TcpLayerTopOpenGoRowRecords.openGoRowRecords cookieKey deviceMtu)⟩ prepareTotalPlus deferredPlus quietGo
           peerFinGo now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8 hslot
           hst
       closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
-          hslot hst => by
+          hslot hst v6ev => by
+        have v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu (.Upward (.Transport proto dg)) :=
+          TcpEffect.arrival_of_v6Device v6ev a1 a2
         have target : TargetsRow mem _ (.Upward (.Transport proto dg)) slot row
             ((d.fields.flags.val &&& arrive.FIN.val) != 0) :=
           ⟨proto, dg, src, dst, net, bytes, d, sy, rfl, a1, a2, a3, a4, a6, a7, a8, hslot, rfl⟩
@@ -693,7 +710,7 @@ theorem arriveMatchedLeaves_of_producers
           obtain rfl := Option.some.inj (Result.ok_injective network)
           exact a5
         by_cases timeWait : row.state = .TimeWait
-        · exact TcpLayerTopRowsInvPlusClose.arrive_time_wait_plus now _ H target timeWait unicast
+        · exact TcpLayerTopRowsInvPlusClose.arrive_time_wait_plus (v6ev := v6ev) now _ H target timeWait unicast
             (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
               mem now H.toRel pos (prepareTotalPlus now H))
         · have closing : row.state = .Closing ∨ row.state = .LastAck := by
@@ -701,7 +718,7 @@ theorem arriveMatchedLeaves_of_producers
           have four : HasFourTuple row.state := by
             rcases closing with h0 | h0 <;> rw [h0] <;> trivial
           obtain ⟨_, reads, rowsPlus, _, _⟩ := H.witness
-          exact (TcpLayerTopRowsInvPlusArriveClosing.closing_due_unicast_plus
+          exact (TcpLayerTopRowsInvPlusArriveClosing.closing_due_unicast_plus (v6ev := v6ev)
             (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
               mem now H.toRel pos (prepareTotalPlus now H))
               TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds _ H
@@ -776,9 +793,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     exact ⟨o, s', run⟩
   exact
     { kept := fun hRel => hRel.toRel.kept
-      arrive := fun now b hRel _ => by
+      arrive := fun now b hRel v6ev => by
         obtain ⟨a, s', ha, hh, ⟨es, hr, hat, hon, hhe, hrf⟩ | h2⟩ :=
-          arriveOblPlus_of_matched_leaves hprepTotalPlus arriveLeaves now b hRel
+          arriveOblPlus_of_matched_leaves (v6ev := v6ev) hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
           exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes, hctl, hrest⟩⟩

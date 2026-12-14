@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Conn.V6Arrival
 
 /-! # Route 8 of the carried SYN-RECEIVED arrival: idle / user-timeout close
 
@@ -178,9 +179,10 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       ((row.user_timeout_at.val ≤ (effNow s now).val ∧
           row.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now))) →
+    TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr ⟨⟨hsent, hwake_le, hwake_lt⟩, hidle⟩
+    hsy hign hfind hslot hsr ⟨⟨hsent, hwake_le, hwake_lt⟩, hidle⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -326,6 +328,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     rw [heff0]; exact heff_clk
   exact TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
+    (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet)
     (start := s0) (startNow := effNow s now) (hasFin := (decoded.fields.flags.val &&& arrive.FIN.val) != 0)
     rel hprep offerRead hfour hunicast_b ⟨hs0_owed, hs0_owed_len⟩ s0Rel hclockMatch
     ⟨proto, dg, src, dst, decoded, rfl, haddr, hnet, hbytes, hdec, hsy, hign, hfind_s0, hslot_s0,

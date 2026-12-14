@@ -162,7 +162,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption)
     (finalAckMtu : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
-    (finalDeviceMtu : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
+    (finalDeviceMtu : s2.device_mtu = s.device_mtu := by first | rfl | assumption)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ListenSynAcceptAt mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
@@ -243,7 +244,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig ∧
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row' inc' := by
     have matched :=
-      accept_syn_rowMatchesInc_core (mem := mem) (laws := laws) (config := config)
+      accept_syn_rowMatchesInc_core (v6ev := v6ev) (mem := mem) (laws := laws) (config := config)
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
@@ -622,7 +623,8 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l) :
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
@@ -630,7 +632,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive⟩ :=
     arrive_listen_syn_step now proto dg net bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
-  obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded
+  obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded
     seg at_ row hRel hnet_of hdec hign
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
     hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts

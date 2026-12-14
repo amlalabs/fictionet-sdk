@@ -56,6 +56,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,8 +137,15 @@ theorem finish_open_after_closing_tick
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
+  have v6b := v6ev
+  clear v6ev
+  have v6ev : TcpEffect.V6Device net deviceMtu := by
+    obtain ⟨proto, dg, src, dst, _, input, addresses, network, _⟩ := observed
+    subst input
+    exact TcpEffect.v6Device_of_arrival v6b addresses network
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, _, _, ceRead⟩ := observed
@@ -199,7 +207,7 @@ theorem finish_open_after_closing_tick
     rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
         (sg := seg) (syns := sy) (eff := effNow start now) readRow with quiet | seated
     rotate_left
-    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick addresses network data syns
+    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick (v6ev := v6ev) addresses network data syns
         decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
         clockAfter kept clockBefore atTime onTime publicRun seated
@@ -214,11 +222,11 @@ theorem finish_open_after_closing_tick
         (controlOf proto dg src dst decoded seg inputEq addresses network data decode segment
           (fullBefore full) (by simp [noRst]))
         (publicRun _ _ take) kept atTime' onTime')
-      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now
+      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack (v6ev := v6ev) now
         (effNow start now) proto dg addresses network data syns decode segment keepSeg broadcastFree
         step findStepped tick found slot listening noRst ackSet room clockAfter clockBefore kept atTime
         onTime publicRun)
-      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept now
+      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept (v6ev := v6ev) now
         (effNow start now) proto dg addresses network data syns decode segment keepSeg broadcastFree
         step findStepped tick found slot listening noRst noAck synSet noFin usable clockAfter clockBefore
         kept atTime onTime publicRun)
@@ -340,8 +348,15 @@ theorem arrive_open_tick_closed
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
+  have v6b := v6ev
+  clear v6ev
+  have v6ev : TcpEffect.V6Device net deviceMtu := by
+    obtain ⟨proto, dg, src, dst, _, input, addresses, network, _⟩ := observed
+    subst input
+    exact TcpEffect.v6Device_of_arrival v6b addresses network
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have four : HasFourTuple row.state := open_four openRow
   have ⟨_, _, _, _, selectedDecode, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
@@ -353,7 +368,7 @@ theorem arrive_open_tick_closed
     rw [show (stepped start now).rows = start.rows from sameRows]
     exact startSlot
   have closes := open_tick_closes steppedRel steppedSlot openRow tick rfl
-  refine finish_open_after_closing_tick rel prepare offerRead four unicast startRel observed
+  refine finish_open_after_closing_tick (v6ev := v6b) rel prepare offerRead four unicast startRel observed
     startTarget publicRun step tick frame currentSlot closed kept atTime onTime ?_
   intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
   have sameDecoded : selectedDecode = decoded' := by

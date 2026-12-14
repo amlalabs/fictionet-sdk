@@ -59,11 +59,12 @@ theorem arriveObl_of_seated_after_tick {cookieKey : Option TcpCookieKey} {device
     (publicRun : ∀ r final,
       Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu) :
+    (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
-    seatOut_of_datagram (ce := ce) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
+    seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
       decode segment admitted unicast advance lookup slot listens takes clockAfter prior reads rows
       notBefore due seated
   exact TcpLayerTopCloseArriveTwListener.finish_after_listener now clock _ clockBefore priorAt

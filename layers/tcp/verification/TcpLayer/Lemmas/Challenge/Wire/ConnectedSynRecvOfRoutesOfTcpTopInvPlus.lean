@@ -489,19 +489,20 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state
+    syns ignore find selected state v6ev
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state (Nat.le_of_not_gt sent)
+      unicast syns ignore find selected state (Nat.le_of_not_gt sent) v6ev
   by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state wake
+      unicast syns ignore find selected state wake v6ev
   by_cases pending : row.incarnation.send_cold.crossing = .Awaited
   · exact awaited proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state pending
+      unicast syns ignore find selected state pending v6ev
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h

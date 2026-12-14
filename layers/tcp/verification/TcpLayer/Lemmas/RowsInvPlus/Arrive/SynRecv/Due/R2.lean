@@ -334,7 +334,8 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (outcome : SynRecvDueTickOutcome row (effNow s now) closed current)
-    (hcl : current.state = .Closed) :
+    (hcl : current.state = .Closed)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
@@ -345,7 +346,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     | listen _ hst => rw [hst] at hcl; cases hcl
     | synRecv _ hst => rw [hst] at hcl; cases hcl
   subst closedTrue
-  exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus H.toRel prepare haddr
+  exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev) H.toRel prepare haddr
     hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast hcontrol (by rw [hsr]; trivial) hnow_le
     hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0 hslot_s0 htick hframe hslot_after hcl
     hafter_clk heff_clk hPlus_after hAt hOT hpublic
@@ -383,16 +384,17 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           row.timers.retransmit.val < seq.FAR.val) ∧
         RtoR2Hit row (effNow s now) ∧
         ¬ TcpLayerReturnsToListen.returnsToListen row = true) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
-    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotBack⟩
+    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotBack⟩ v6ev
   obtain ⟨sg, _, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead, _, _,
     hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, _, hfind_s0, hslot_s0,
     htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt, hOT, hpublic, outcome, branch⟩ :=
     synRecv_due_r2_after H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake
       hnoIdle hret hr2
   rcases branch with hcl | ⟨_, hpassive⟩
-  · exact synRecv_due_r2_closed H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
+  · exact synRecv_due_r2_closed (v6ev := v6ev) H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
       hign_sg ceRead hcontrol hnow_le heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
       hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic outcome hcl
   · exact absurd hpassive hnotBack

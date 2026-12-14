@@ -222,7 +222,8 @@ private theorem arrive_synSent_unsent_due_plus
     (hslot : SlotSome mem s slot row) (hss : row.state = .SynSent)
     (notSent : row.send.max.val ≤ row.send.iss.val)
     (hwake : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
-      row.timers.wake < seq.FAR) :
+      row.timers.wake < seq.FAR)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨hwake_le, hwake_lt⟩ := hwake
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
@@ -372,7 +373,7 @@ private theorem arrive_synSent_unsent_due_plus
         have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
         have htick_true : Tcp.tick_row_for_take mem s0 slot (effNow s now) = ok (true, after) := by
           rw [← hs0_clk_eq]; exact htick_ex
-        exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus rel prepare
+        exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev) rel prepare
           haddr hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast
           (fun noRst => synSent_unsent_deferred_controlOnly (proto := proto) H hslot hss notSent
             marker haddr hnet hbytes hdec hsg hfind noRst) (by rw [hss]; trivial)
@@ -745,12 +746,13 @@ theorem arrive_synSent_unsent_plus
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
+      TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns admitted find selected state notSent
+    syns admitted find selected state notSent v6ev
   by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR
-  · exact arrive_synSent_unsent_due_plus H prepare prepareAfter unheld addresses network
+  · exact arrive_synSent_unsent_due_plus (v6ev := v6ev) H prepare prepareAfter unheld addresses network
       datagram decode unicast syns admitted find selected state notSent due
   · exact arrive_synSent_unsent_quiet_plus H prepare addresses network datagram decode
       unicast syns admitted find selected state notSent due

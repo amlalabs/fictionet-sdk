@@ -132,6 +132,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -237,7 +238,8 @@ theorem openData_classified_step_records
         ok (arrive.Reply.None, final))
     (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
-    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -388,7 +390,7 @@ theorem openData_classified_step_records
     rw [hnow_row] at hchallenge
     have hwf := hRows.slot_wf at_ row0 hslot
     have hnr0 : row0.reset = conn.Reset.None := hRows.live_no_reset at_ row0 hslot hne0.1
-    obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_reset_step_records (x := xR) (m := m) (s' := s')
+    obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_reset_step_records (v6ev := by rw [hb]; exact TcpEffect.arrival_of_v6Device v6ev ha hn) (x := xR) (m := m) (s' := s')
       (now := now1) (b := b) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch rfl hL.symm hb_read
       ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xR, arv, dgArrival, openRx]))

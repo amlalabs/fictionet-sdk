@@ -140,6 +140,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -243,7 +244,8 @@ theorem openData_due_arrive_plus
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto' dg')))))
     (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
-    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let b : Bl := .Upward (.Transport proto dg)
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -439,7 +441,7 @@ theorem openData_due_arrive_plus
       injection hb' with hu; injection hu with hp hd; subst hp; subst hd
       rw [hdec] at hdec'; injection (ok_inj hdec') with hdd; subst hdd
       exact hfind
-    exact arrive_open_tick_closed_plus hrel0 prepare offerRead hopen hunicast_fn sameOwedStart sFind_fn
+    exact arrive_open_tick_closed_plus (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet) hrel0 prepare offerRead hopen hunicast_fn sameOwedStart sFind_fn
       hslot startRel effEq startObserved startTarget publicRun hstep htick frame curSlot
       (isClosed.mp rfl) keptPlus' fullAt fullOnTime
       (fun defDue reached full proto' dg' net' bytes' decoded' seg' hb' hd' hdec' hseg' hnr' =>
@@ -580,7 +582,7 @@ theorem openData_due_arrive_plus
       decoded.fields.destination_port at_ row startFind startSlot h4tA
     rw [← hends1] at hdp_eq hsp_eq hnet_m
     obtain ⟨rows_final, es, hcnt_f, hat_f, hother_f, hst_disj, hRel', hAt', hOT', hStep'⟩ :=
-      openData_classified_step_records (hasFin := hasFin) now1 b keptPlus'.toRel keptReads'
+      openData_classified_step_records (v6ev := v6ev) (hasFin := hasFin) now1 b keptPlus'.toRel keptReads'
         keptRowsPlus'.1 keptNb' keptDue' keptRowsPlus'.2 curSlot hopen1 hclk1 hnow1 hrtoFar1 rfl
         haddr hnet hbytes hdec hseg hsy hign hunicast hdp_eq hsp_eq hnet_m hfin hrun_cT0
         quietGo peerFinGo @goRecords

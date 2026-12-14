@@ -436,7 +436,8 @@ theorem arrive_listener_zero_mss_full_records
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
-    (notBefore : NotBeforeInv deviceMtu mem laws host cs log) (due : DueInv deviceMtu mem laws host cs log) :
+    (notBefore : NotBeforeInv deviceMtu mem laws host cs log) (due : DueInv deviceMtu mem laws host cs log)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu host cs log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -472,7 +473,7 @@ theorem arrive_listener_zero_mss_full_records
       incoming incomingPair admitted unicast
   have ⟨_, _, _, rowRead⟩ := selected
   have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]
-  refine (arrive_listen_reset_full_of_guard_with
+  refine (arrive_listen_reset_full_of_guard_with (v6ev := v6ev)
       now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
       selected state full inputBytes below (Or.inr ?_) finish reads rows notBefore due)
   intro sg readSegment
@@ -524,10 +525,11 @@ theorem arrive_listener_zero_mss_full_plus
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
-    arrive_listener_zero_mss_full_records now proto dg src dst net bytes decoded sy ce input slot row
+    arrive_listener_zero_mss_full_records (v6ev := v6ev) now proto dg src dst net bytes decoded sy ce input slot row
       H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn fin
       timestampOffer inputBytes inputLocal unicast broadcast sourceValid pairNet below finish
       reads rows notBefore due

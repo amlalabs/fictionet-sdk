@@ -22,8 +22,8 @@ point:
 the confirmation and the rebuilt segments: the listener's match and clean
 LISTEN log, the confirmation's fields (`SegRel`), the rebuilt segments as
 `Cookie.rebuiltSyn` / `Cookie.rebuiltSynAck` of it at its time, what the
-record decided on the rebuilt <SYN>, and the agreement (the cookie's MSS,
-no window scale, no Timestamps).
+record decided on the rebuilt <SYN>, the device carrying the pair's family,
+and the agreement (the cookie's MSS, no window scale, no Timestamps).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -90,6 +90,9 @@ structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw O
   -- The pair and the agreement.
   pair : endsToPair ends = p
   network : HostForm.network p = some net
+  /-- The confirmation came from a link of a family the device carries (the arrival
+  evidence, RFC 8200 section 5). -/
+  device : TcpEffect.V6Device ends.network deviceMtu
   agreedMss : a.sendMss = flooredMss peerMss.val
   agreedRcv : a.rcvShift = 0
   agreedSnd : a.sndShift = 0

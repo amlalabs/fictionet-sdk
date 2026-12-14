@@ -137,7 +137,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (ht_eff : t = eff.val)
     (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (room : row'.agreed.send_mss ≠ 0#u64 := by assumption)
-    (timestampOffer : Bool := false) :
+    (timestampOffer : Bool := false)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     let rx := listenSynRx t arr.arrival bytes decoded timestampOffer
     let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
     let net' : TcpProtoSpec.Network := netSwap (netOf net)
@@ -807,9 +808,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
   case v6_device =>
-    -- NOT PROVED (yet): needs `TcpEffect.V6Device net deviceMtu`, from the arrival evidence
-    -- (`tcpArrivalEvidence`), threaded from the top `arrive` to this lemma.
-    sorry
+    -- the accepted row is on the arriving datagram's family, which the device carries
+    intro _
+    rw [h1_ends, hhen]
+    cases net <;> exact v6ev
   case receive_mss_ok =>
     intro _
     rw [h1_ends]

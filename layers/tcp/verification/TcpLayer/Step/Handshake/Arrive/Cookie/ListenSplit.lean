@@ -268,7 +268,8 @@ theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey d
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
-      segIn decoded seg at_ row) :
+      segIn decoded seg at_ row)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, s0, s2, sg, row2, R, slot2⟩ := listenRun_exists F
   have cam2 : s2.cookie_ack_mtu = 0#u32 :=
@@ -280,7 +281,7 @@ theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey d
   · obtain ⟨events, row1, front, priorAt, priorOnTime, clockBefore⟩ := seatFront_of_listen F R
     obtain ⟨cs, reads, rows, notBefore, due⟩ := front.rel.witness
     obtain ⟨r, final, suffix, run, related, atTime, onTime, -⟩ :=
-      seat (ce := ce) front reads rows notBefore due seated
+      seat (ce := ce) front reads rows notBefore due seated v6ev
     have arrived := F.take_arr r final (R.take r final run)
     exact TcpLayerTopCloseArriveTwListener.finish_after_listener now eff _ clockBefore priorAt
       priorOnTime arrived related atTime onTime

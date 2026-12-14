@@ -113,9 +113,10 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
           row.timers.retransmit.val < seq.FAR.val) ∧
         RtoR2Hit row (effNow s now) ∧
         TcpLayerReturnsToListen.returnsToListen row = true) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
-    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, _⟩
+    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, _⟩ v6ev
   obtain ⟨sg, wireSeg, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead,
     hrec_raw, hseg_hdr, hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows,
     steppedReads, hfind_s0, hslot_s0, htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt,
@@ -124,7 +125,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       hnoIdle hret hr2
   cases outcome with
   | closed _ hst =>
-    exact synRecv_due_r2_closed H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
+    exact synRecv_due_r2_closed (v6ev := v6ev) H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
       hign_sg ceRead hcontrol hnow_le heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
       hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic
       (.closed _ hst) hst
@@ -136,7 +137,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
         (prepareTotal now H)
-    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus prepare haddr hnet hbytes hdec hsg
+    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (v6ev := v6ev) prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq
       (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
       (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe

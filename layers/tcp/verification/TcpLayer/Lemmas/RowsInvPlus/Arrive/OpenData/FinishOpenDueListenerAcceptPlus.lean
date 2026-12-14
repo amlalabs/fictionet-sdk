@@ -232,11 +232,12 @@ theorem finish_open_due_listener_accept_plus
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu =
         ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final) :
+        TcpObsEq mem { sf with flows := final.flows } final)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
   obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
-    TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout startNow clock proto dg
+    TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout (v6ev := v6ev) startNow clock proto dg
       addresses network data syns decode segment admitted unicast advance find tick next slot listens
       noRst noAck synSet noFin usable clockAfter prior.toRel reads0 rows0 nb0 due0
   obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run

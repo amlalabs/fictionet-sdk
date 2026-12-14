@@ -149,9 +149,10 @@ theorem arrive_listen_reset_full_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
-  arrive_listen_reset_full_with now proto dg srcA dstA net bytes syns ce segIn decoded
+  arrive_listen_reset_full_with (v6ev := v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack addresses data synsRead
     unicast hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue
 

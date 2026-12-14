@@ -596,6 +596,7 @@ theorem synSentRemainder_of
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -619,21 +620,21 @@ theorem synSentRemainder_of
   have due := arrive_synSent_due H.toRel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns admitted find selected state remainder
+    syns admitted find selected state remainder v6ev
   rcases remainder with notSent | timers | process
   · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns admitted find selected state notSent
+      unicast syns admitted find selected state notSent v6ev
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns admitted find selected state timers
+      unicast syns admitted find selected state timers v6ev
   · by_cases sent : row.send.iss.val < row.send.max.val
     · by_cases timers : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
           row.timers.wake < seq.FAR
       · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-          unicast syns admitted find selected state timers
+          unicast syns admitted find selected state timers v6ev
       · exact arrive_synSent_process H prepare pathRoom crossingOk facts react text addresses
           network datagram decode unicast syns admitted find selected state sent timers process
     · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-        unicast syns admitted find selected state (Nat.le_of_not_gt sent)
+        unicast syns admitted find selected state (Nat.le_of_not_gt sent) v6ev
 
 #print axioms arrive_synSent_zeroMss_full
 #print axioms arrive_synSent_process

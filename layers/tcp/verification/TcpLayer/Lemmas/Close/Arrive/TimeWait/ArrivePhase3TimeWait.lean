@@ -89,7 +89,8 @@ theorem arrive_phase3_timeWait_live_taken
           (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x) :
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := htarg
@@ -98,7 +99,7 @@ theorem arrive_phase3_timeWait_live_taken
   obtain ⟨inc, hinc_last, hrmi, _⟩ := ((hRows.slot_wf i row hslot).connected h4t).matched
   have hact : ActiveRowInc deviceMtu mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
-  rcases TcpLayerTopCloseArriveHandoff.public_time_wait_handoff_or_donor now b hrel hR hRows hNb hDue
+  rcases TcpLayerTopCloseArriveHandoff.public_time_wait_handoff_or_donor (v6ev := v6ev) now b hrel hR hRows hNb hDue
       htarg hact htw hnot_tw hnot_ut unicast with taken | ⟨⟨frame⟩⟩
   · exact taken
   · exact retained_time_wait_taken hrel hR hRows hNb hDue hact htw hnot_tw hnot_ut unicast farRto
@@ -133,10 +134,11 @@ theorem arrive_phase3_timeWait_live
           (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x) :
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
-  exact (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
+  exact (arrive_phase3_timeWait_live_taken (v6ev := v6ev) mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toTaken.toArriveObl
 
 /-- A selected live TIME-WAIT arrival before its deadline, at a named witness `cs`, with
@@ -168,9 +170,10 @@ theorem arrive_phase3_timeWait_live_records
           (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x) :
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b :=
-  (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
+  (arrive_phase3_timeWait_live_taken (v6ev := v6ev) mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords
 
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live

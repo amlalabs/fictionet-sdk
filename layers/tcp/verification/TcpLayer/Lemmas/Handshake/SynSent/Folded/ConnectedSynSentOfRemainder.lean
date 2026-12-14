@@ -379,6 +379,7 @@ def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
         row.timers.wake < seq.FAR) ∨
       SynSentProcessGuard row ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) →
+    TcpEffect.V6Device net deviceMtu →
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
@@ -407,12 +408,13 @@ theorem connected_synSent_of_remainder_stamps
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   classical
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state
-  have continueWith := remainder proto dg src dst net bytes decoded sy slot row
-    addresses network datagram decode unicast syns ignore find selected state
+    syns ignore find selected state v6ev
+  have continueWith := fun case => remainder proto dg src dst net bytes decoded sy slot row
+    addresses network datagram decode unicast syns ignore find selected state case v6ev
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg => exact continueWith (Or.inl (Nat.le_of_not_gt sent))
   by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
@@ -479,6 +481,7 @@ theorem connected_synSent_of_remainder
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   connected_synSent_of_remainder_stamps rel prepare remainder
     (fun _ _ hslot hst hsent =>

@@ -182,7 +182,8 @@ def SeatOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
 /-- **The seated step** (RFC 4987 §3.6), from after the lookup and the tick:
 on a LISTEN row the lookup named, whose confirm hook seats the connection the
 cookie stood for (`SeatedRun` on `after` at the take's clock and the device
-MTU), the general path at the device MTU meets
+MTU), on a link of a family the device carries (the arrival evidence), the
+general path at the device MTU meets
 `SeatOut` at every witness `cs` of `after`. -/
 def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -203,6 +204,7 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
     NotBeforeInv deviceMtu mem laws after cs (l ++ events) →
     DueInv deviceMtu mem laws after cs (l ++ events) →
     SeatedRun mem after at_ net decoded sg syns clock deviceMtu →
+    TcpEffect.V6Device net deviceMtu →
     SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
       net bytes syns ce
 
@@ -210,7 +212,7 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
 codec. -/
 theorem cookieSeatStep_none : CookieSeatStep none deviceMtu := by
   intro M Bf Rn Rw Ow mem laws config key after l events h start clocked startNow clock proto dg
-    srcA dstA net bytes syns ce segIn decoded seg sg at_ row cs F _ _ _ _ S
+    srcA dstA net bytes syns ce segIn decoded seg sg at_ row cs F _ _ _ _ S _
   have noKey : after.cookies = none := ClockInv.cookies_none_of F.rel.clock_inv rfl
   obtain ⟨key, -⟩ := S
   rw [noKey] at key

@@ -131,7 +131,8 @@ theorem arrive_synSent_process_plus
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
   · exact arriveOblPlus_of_takenArriveOblPlus
@@ -145,7 +146,7 @@ theorem arrive_synSent_process_plus
       (core.option.Option.is_some decoded.options.timestamps)
     by_cases zero : v = 0#u64
     · subst zero
-      exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_zeroMss_full_plus H prepare addresses network datagram decode unicast
+      exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_zeroMss_full_plus (v6ev := v6ev) H prepare addresses network datagram decode unicast
         syns admitted find selected state sent quiet process mssRead full
     · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
           ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=
@@ -195,7 +196,8 @@ theorem arrive_synSent_due_sent_plus_obl
     (hslot : SlotSome mem s slot row) (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hdue : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
-      row.timers.wake < seq.FAR) :
+      row.timers.wake < seq.FAR)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
@@ -283,7 +285,7 @@ theorem arrive_synSent_due_sent_plus_obl
   have hfour_s : HasFourTuple row.state := by rw [hss]; trivial
   cases outcome with
   | closed _ hcl =>
-    exact finish_synSent_due_closed_plus rel (prepare now H) haddr hnet hbytes hdec hsg
+    exact finish_synSent_due_closed_plus (v6ev := v6ev) rel (prepare now H) haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast
       (fun noRst => synSent_sent_controlOnly (proto := proto) rel hslot hss hsent
         haddr hnet hbytes hdec hsg hfind noRst) hfour_s
@@ -353,7 +355,7 @@ theorem arrive_synSent_due_sent_plus_obl
           decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) := by
         rw [hclkAfter]; exact process
       by_cases hpos_s : 0 < s.owed_len.val
-      · have hobl := arrive_synSent_process_plus (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after)
+      · have hobl := arrive_synSent_process_plus (v6ev := v6ev) (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after)
           haddr hnet hbytes hdec hunicast hsy hign hfind_after hslot_after hss1 hsent1
           (by rw [hclkAfter]; exact hnotWake) hproc_after
         exact arriveOblPlus_of_open_tick_owed_pos hpos_s (prepare now H)
@@ -399,13 +401,14 @@ theorem arrive_synSent_plus
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
-    (selected : SlotSome mem s slot row) (state : row.state = .SynSent) :
+    (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   classical
   by_cases sent : row.send.iss.val < row.send.max.val
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
         row.timers.wake < seq.FAR
-    · exact arrive_synSent_due_sent_plus_obl H prepare
+    · exact arrive_synSent_due_sent_plus_obl (v6ev := v6ev) H prepare
         addresses network datagram decode unicast
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
@@ -431,12 +434,12 @@ theorem arrive_synSent_plus
             outcome)
       · exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_full_reset_plus H (prepare now H) addresses network datagram decode
           unicast syns admitted find selected state full
-      · exact arrive_synSent_process_plus H (prepare now H) addresses network datagram
+      · exact arrive_synSent_process_plus (v6ev := v6ev) H (prepare now H) addresses network datagram
           decode unicast syns admitted find selected state sent due process
   · exact TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus H (prepare now H)
       (fun hP hpos => prepare (effNow s now) hP hpos) unheld proto dg src dst net bytes decoded sy
       slot row addresses network datagram decode unicast syns admitted find selected state
-      (Nat.le_of_not_gt sent)
+      (Nat.le_of_not_gt sent) v6ev
 
 end
 

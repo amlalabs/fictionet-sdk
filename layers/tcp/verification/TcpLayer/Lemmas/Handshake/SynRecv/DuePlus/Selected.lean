@@ -142,7 +142,7 @@ theorem arrive_synRecv_due_selected_plus
       (fun row => condition row ∧
         row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr ⟨conditionRow, hwake_le, hwake_lt⟩
+    hsy hign hfind hslot hsr ⟨conditionRow, hwake_le, hwake_lt⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -272,7 +272,7 @@ theorem arrive_synRecv_due_selected_plus
         haddr hnet hbytes hdec hsg hfind (.inl ⟨_, position⟩) notReset
   cases outcome with
   | closed _ hcl =>
-    exact finish_synRecv_due_closed_case_of_control rel prepare hofferRead haddr hnet hbytes hdec hsg
+    exact finish_synRecv_due_closed_case_of_control (v6ev := v6ev) rel prepare hofferRead haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast hsr hcontrol
       (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
@@ -280,7 +280,7 @@ theorem arrive_synRecv_due_selected_plus
   | listen _ hlis _ _ hport hbound hpassive _ =>
     have htakes_after := listenerTakes_after_return_listen steppedReads s0Rows hframe hslot_s0
       hsr hpassive hslot_after hlis hport hbound hfind_s0
-    exact finish_synRecv_due_listen_case_of_control prepare haddr hnet hbytes hdec hsg
+    exact finish_synRecv_due_listen_case_of_control (v6ev := v6ev) prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq hs0_owed_len hfind_s0
       htick hframe htakes_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic
   | synRecv _ hsr1 hnowEq hsent1 hends hnotWake hnotFar =>
@@ -535,12 +535,12 @@ theorem synRecv_due_arrive_plus
     SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr hwake
+    hsy hign hfind hslot hsr hwake v6ev
   by_cases hsent : row.send.iss.val < row.send.max.val
   · exact arrive_synRecv_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
-      slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr ⟨hsent, hwake⟩
+      slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr ⟨hsent, hwake⟩ v6ev
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-      hsy hign hfind hslot hsr ⟨Nat.le_of_not_gt hsent, hwake⟩
+      hsy hign hfind hslot hsr ⟨Nat.le_of_not_gt hsent, hwake⟩ v6ev
 
 #print axioms arrive_synRecv_due_sent_plus
 

@@ -65,6 +65,7 @@ def SynRecvRoute (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived → cond row →
+    TcpEffect.V6Device net deviceMtu →
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 end TcpLayerTopHandshakeSynRecvConnected

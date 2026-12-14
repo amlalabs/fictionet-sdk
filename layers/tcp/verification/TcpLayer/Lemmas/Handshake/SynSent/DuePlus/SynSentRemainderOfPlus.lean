@@ -262,9 +262,10 @@ theorem arrive_synSent_due_sent_plus
       (row.send.iss.val < row.send.max.val ∧
         row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
         row.timers.wake < seq.FAR) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hss ⟨hsent, hwake_le, hwake_lt⟩
+    hsy hign hfind hslot hss ⟨hsent, hwake_le, hwake_lt⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -375,7 +376,7 @@ theorem arrive_synSent_due_sent_plus
     fun _ _ _ _ hm => hm.settings_reads.1
   cases outcome with
   | closed _ hcl =>
-    exact finish_synSent_due_closed_case rel prepare hofferRead haddr hnet hbytes hdec hsg
+    exact finish_synSent_due_closed_case (v6ev := v6ev) rel prepare hofferRead haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast hfind hslot hss hsent
       (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
@@ -499,6 +500,7 @@ theorem synSent_due_arrive_plus
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (inputs : SynSentDuePlusInputs mem laws config key cookieKey deviceMtu s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -518,14 +520,15 @@ theorem synSent_due_arrive_plus
       SlotSome mem s slot row → row.state = .SynSent →
       (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
         row.timers.wake < seq.FAR) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hss hwake
+    hsy hign hfind hslot hss hwake v6ev
   by_cases hsent : row.send.iss.val < row.send.max.val
   · exact arrive_synSent_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
-      slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hwake⟩
+      slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hwake⟩ v6ev
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-      hsy hign hfind hslot hss (Nat.le_of_not_gt hsent)
+      hsy hign hfind hslot hss (Nat.le_of_not_gt hsent) v6ev
 
 /-- **Discharge `TcpLayerTopHandshakeSynSentProcess.SynSentRemainder` from
 `TcpTopInvPlus` and `SynSentDuePlusInputs`:** splits any non-quiet-partition
@@ -554,6 +557,7 @@ theorem synSentRemainder_of_plus
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (inputs : SynSentDuePlusInputs mem laws config key cookieKey deviceMtu s l h now)
     (synProcess : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -576,27 +580,28 @@ theorem synSentRemainder_of_plus
         row.timers.wake < seq.FAR) →
       SynSentProcessGuard row ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))) :
     SynSentRemainder mem laws config key cookieKey deviceMtu s l h now := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hss hcase
+    hsy hign hfind hslot hss hcase v6ev
   rcases hcase with hunsent | hdue | hproc
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-      hsy hign hfind hslot hss hunsent
+      hsy hign hfind hslot hss hunsent v6ev
   · by_cases hsent : row.send.iss.val < row.send.max.val
     · exact arrive_synSent_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
-        slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hdue⟩
+        slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hdue⟩ v6ev
     · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-        hsy hign hfind hslot hss (Nat.le_of_not_gt hsent)
+        hsy hign hfind hslot hss (Nat.le_of_not_gt hsent) v6ev
   · by_cases hsent : row.send.iss.val < row.send.max.val
     · by_cases hdue : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
           row.timers.wake < seq.FAR
       · exact arrive_synSent_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
-          slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hdue⟩
+          slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hdue⟩ v6ev
       · exact synProcess proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec
-          hunicast hsy hign hfind hslot hss hsent hdue hproc
+          hunicast hsy hign hfind hslot hss hsent hdue hproc v6ev
     · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-        hsy hign hfind hslot hss (Nat.le_of_not_gt hsent)
+        hsy hign hfind hslot hss (Nat.le_of_not_gt hsent) v6ev
 
 #print axioms arrive_synSent_due_sent_plus
 #print axioms synSent_due_arrive_plus

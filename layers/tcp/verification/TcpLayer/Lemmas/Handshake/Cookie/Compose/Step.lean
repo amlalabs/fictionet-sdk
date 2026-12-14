@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Host.ValidNil
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
+import TcpLayer.Effect.Conn.V6Arrival
 
 /-!
 # The seated cookie step, composed
@@ -62,7 +63,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     (valid : SeatValidHyp) :
     TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := by
   intro M Bf Rn Rw Ow mem laws config key after l events h start clocked startNow clock proto dg
-    srcA dstA net0 bytes syns ce segIn decoded seg sg at_ row cs F hR hRows hNB hDue S
+    srcA dstA net0 bytes syns ce segIn decoded seg sg at_ row cs F hR hRows hNB hDue S v6ev
   obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, back, free, sent, keyc, bits,
     slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
     synAckEnd⟩ := S
@@ -190,6 +191,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       synAckEct := rfl
       pair := hpair
       network := pairNet
+      device := TcpEffect.v6Device_ends_of readEnds v6ev
       agreedMss := rfl
       agreedRcv := rfl
       agreedSnd := rfl

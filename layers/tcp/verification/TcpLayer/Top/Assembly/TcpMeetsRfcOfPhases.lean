@@ -202,19 +202,20 @@ theorem tcp_meets_rfc_of_phases
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        Rel := by
+        Rel
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   refine ⟨TcpTopRel mem laws config key cookieKey deviceMtu, (TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
     start cookieKey deviceMtu installed s₂ onDevice range).toRel, ?_⟩
   refine
     { kept := fun hRel => hRel.kept
-      arrive := fun {s l h} now b hRel => by
+      arrive := fun {s l h} now b hRel v6ev => by
         have hObl : ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
           by_cases h2 : IsPhase2Arrival mem s b
           · exact p2.arrive_data now b hRel h2
           · by_cases h3 : IsPhase3Arrival mem s b
-            · exact p3.arrive_close_fin now b hRel h3
+            · exact p3.arrive_close_fin now b hRel h3 v6ev
             · exact p1.arrive_handshake now b hRel ⟨h2, h3⟩
         obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2

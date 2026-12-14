@@ -270,7 +270,8 @@ theorem finish_synSent_due_closed_case
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
@@ -306,7 +307,7 @@ theorem finish_synSent_due_closed_case
     rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
         (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
     rotate_left
-    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick haddr hnet hbytes hsy hdec
+    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick (v6ev := v6ev) haddr hnet hbytes hsy hdec
         hseg hign_seg hunicast hs0_clk (.moved hfind_s0 htick found) listenerSlot listening
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening found)
         hafter_clk hRel_after heff_clk hAt hOT hpublic seated
@@ -321,10 +322,10 @@ theorem finish_synSent_due_closed_case
         (synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent haddr hnet hbytes hdec hseg
           hfind_s (by simp [noRst]))
         (hpublic_now _ _ take) hRel_after hAt' hOT')
-      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now eff proto dg
+      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack (v6ev := v6ev) now eff proto dg
         haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening noRst ackSet room hafter_clk heff_clk hRel_after hAt hOT hpublic_now)
-      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept now
+      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept (v6ev := v6ev) now
         eff proto dg haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after
         hAt hOT hpublic_now)
