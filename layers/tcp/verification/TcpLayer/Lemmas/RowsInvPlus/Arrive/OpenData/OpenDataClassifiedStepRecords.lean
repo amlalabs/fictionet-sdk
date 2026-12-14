@@ -237,8 +237,7 @@ theorem openData_classified_step_records
         ok (arrive.Reply.None, final))
     (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
-    (goRecords : (OpenGoRowRecords cookieKey deviceMtu))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with

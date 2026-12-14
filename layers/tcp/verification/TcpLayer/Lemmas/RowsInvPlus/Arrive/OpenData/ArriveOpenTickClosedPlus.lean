@@ -221,7 +221,7 @@ theorem finish_after_closing_tick_listener_plus
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (syns : syns_of dg = ok sy)
-    (hce : TcpEffect.dgCe dg = ce)
+    (_hce : TcpEffect.dgCe dg = ce)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)

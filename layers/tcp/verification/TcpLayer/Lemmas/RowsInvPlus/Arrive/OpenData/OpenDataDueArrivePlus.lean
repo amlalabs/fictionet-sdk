@@ -582,7 +582,7 @@ theorem openData_due_arrive_plus
       decoded.fields.destination_port at_ row startFind startSlot h4tA
     rw [← hends1] at hdp_eq hsp_eq hnet_m
     obtain ⟨rows_final, es, hcnt_f, hat_f, hother_f, hst_disj, hRel', hAt', hOT', hStep'⟩ :=
-      openData_classified_step_records (v6ev := v6ev) (hasFin := hasFin) now1 b keptPlus'.toRel keptReads'
+      openData_classified_step_records (hasFin := hasFin) now1 b keptPlus'.toRel keptReads'
         keptRowsPlus'.1 keptNb' keptDue' keptRowsPlus'.2 curSlot hopen1 hclk1 hnow1 hrtoFar1 rfl
         haddr hnet hbytes hdec hseg hsy hign hunicast hdp_eq hsp_eq hnet_m hfin hrun_cT0
         quietGo peerFinGo @goRecords

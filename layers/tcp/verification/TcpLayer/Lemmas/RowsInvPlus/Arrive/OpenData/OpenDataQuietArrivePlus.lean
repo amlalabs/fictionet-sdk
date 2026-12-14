@@ -133,7 +133,6 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataClassifiedStepRecords
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -207,8 +206,7 @@ theorem openData_quiet_arrive_plus
     (quiet : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true)
     (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
-    (goRecords : (OpenGoRowRecords cookieKey deviceMtu))
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   -- The clock step lands on `arrivalClock s now`, where no timer of the row is due.
@@ -375,7 +373,7 @@ theorem openData_quiet_arrive_plus
           ok (arrive.Reply.None, final) := hrun
     obtain ⟨rows_final, es, hcnt_f, hat_f, hother_f, hst_disj, hRel', hAt', hOT', hStep'⟩ :=
       openData_classified_step_records
-        (v6ev := TcpEffect.v6Device_of_arrival (by rw [← hb]; exact v6ev) ha hn) (hasFin := hasFin) now1 b rel1b hR1 hRows1b hNb1b hDue1b
+        (hasFin := hasFin) now1 b rel1b hR1 hRows1b hNb1b hDue1b
         hRec1b hslot1b openRow rfl rfl
         (fun hn => retransmit_far_of_wake hn (baseNb.timers_wake_eq at_ row hslot) hquiet_now1) hb ha hn hd hdec hseg hsy hign hunicast
         hdp_eq hsp_eq hnet_m hfin_eq hrun_row0 quietGo peerFinGo @goRecords

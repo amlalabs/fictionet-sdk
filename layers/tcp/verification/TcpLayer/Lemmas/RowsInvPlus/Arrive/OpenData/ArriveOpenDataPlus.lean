@@ -135,7 +135,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataQuietArrivePlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataDueArrivePlus
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
-import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -229,7 +228,7 @@ theorem arrive_openData_plus
   · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
-    exact openData_quiet_arrive_plus (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet) now (.Upward (.Transport proto dg)) H target hopen hq
+    exact openData_quiet_arrive_plus now (.Upward (.Transport proto dg)) H target hopen hq
       quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key _ _ res)
   · have hdue : TcpEffect.tickWakeDue row (effNow s now) = true := by
       rw [← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
