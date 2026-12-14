@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv6Address};
@@ -45,41 +45,28 @@ struct Pipe {
     rng: Rng,
     sent: Rc<RefCell<usize>>,
     refused: usize,
-}
-
-struct Rx(Vec<u8>);
-struct Tx(Shared, Rc<RefCell<usize>>);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut packet = vec![0; len];
-        let r = f(&mut packet);
-        *self.1.borrow_mut() += 1;
-        self.0.borrow_mut().push_back(packet);
-        r
-    }
+    frame: Vec<u8>,
 }
 
 impl Device for Pipe {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx;
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-        let p = self.rx.borrow_mut().pop_front()?;
-        Some((Rx(p), Tx(self.tx.clone(), self.sent.clone())))
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.borrow_mut().pop_front()?;
+        Some(&self.frame)
     }
-    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
         if self.budget == 0 || self.rng.chance(self.refuse) {
             self.refused += 1;
             return None;
         }
         self.budget -= 1;
-        Some(Tx(self.tx.clone(), self.sent.clone()))
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        let packet = core::mem::take(&mut self.frame);
+        *self.sent.borrow_mut() += 1;
+        self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
@@ -165,6 +152,7 @@ impl World {
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let n = Rc::new(RefCell::new(0));
         let mut da = Pipe {
+            frame: Vec::new(),
             rx: x.clone(),
             tx: y.clone(),
             medium: o.medium,
@@ -175,6 +163,7 @@ impl World {
             refused: 0,
         };
         let mut db = Pipe {
+            frame: Vec::new(),
             rx: y,
             tx: x,
             medium: o.medium,

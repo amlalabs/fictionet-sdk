@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{CookieKey, Interface, SocketHandle, SocketSet};
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
@@ -18,35 +18,22 @@ type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 struct Pipe {
     rx: Shared,
     tx: Shared,
-}
-
-struct Rx(Vec<u8>);
-struct Tx(Shared);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut packet = vec![0; len];
-        let r = f(&mut packet);
-        self.0.borrow_mut().push_back(packet);
-        r
-    }
+    frame: Vec<u8>,
 }
 
 impl Device for Pipe {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx;
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-        let p = self.rx.borrow_mut().pop_front()?;
-        Some((Rx(p), Tx(self.tx.clone())))
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.borrow_mut().pop_front()?;
+        Some(&self.frame)
     }
-    fn transmit(&mut self, _: Instant) -> Option<Tx> {
-        Some(Tx(self.tx.clone()))
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        let packet = core::mem::take(&mut self.frame);
+        self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
@@ -77,6 +64,7 @@ const SERVER: IpAddress = IpAddress::v4(10, 0, 0, 2);
 #[should_panic(expected = "an address a host may not hold")]
 fn update_ip_addrs_panics_on_an_address_a_host_may_not_hold() {
     let mut device = Pipe {
+        frame: Vec::new(),
         rx: Shared::default(),
         tx: Shared::default(),
     };
@@ -113,10 +101,15 @@ impl World {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut da = Pipe {
+            frame: Vec::new(),
             rx: x.clone(),
             tx: y.clone(),
         };
-        let mut db = Pipe { rx: y, tx: x };
+        let mut db = Pipe {
+            frame: Vec::new(),
+            rx: y,
+            tx: x,
+        };
         let a = iface(&mut da, 1, None);
         let b = iface(&mut db, 2, key);
         World {

@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use fictionet_net::iface::{Config, Interface, SocketSet, SocketStorage};
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address};
@@ -19,42 +19,25 @@ const CLIENT_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 50);
 struct QueueDevice {
     rx: VecDeque<Vec<u8>>,
     tx: VecDeque<Vec<u8>>,
-}
-
-struct VecRx(Vec<u8>);
-impl RxToken for VecRx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-struct VecTx<'a>(&'a mut VecDeque<Vec<u8>>);
-impl TxToken for VecTx<'_> {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut buf = vec![0u8; len];
-        let res = f(&mut buf);
-        self.0.push_back(buf);
-        res
-    }
+    frame: Vec<u8>,
 }
 
 impl Device for QueueDevice {
-    type RxToken<'a>
-        = VecRx
-    where
-        Self: 'a;
-    type TxToken<'a>
-        = VecTx<'a>
-    where
-        Self: 'a;
-
-    fn receive(&mut self, _timestamp: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
-        let frame = self.rx.pop_front()?;
-        Some((VecRx(frame), VecTx(&mut self.tx)))
+    fn receive(&mut self, _timestamp: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.pop_front()?;
+        Some(&self.frame)
     }
 
-    fn transmit(&mut self, _timestamp: Instant) -> Option<Self::TxToken<'_>> {
-        Some(VecTx(&mut self.tx))
+    fn release(&mut self) {}
+
+    fn transmit(&mut self, _timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0u8; len];
+        Some(&mut self.frame)
+    }
+
+    fn send(&mut self) {
+        let buf = core::mem::take(&mut self.frame);
+        self.tx.push_back(buf);
     }
 
     fn capabilities(&self) -> DeviceCapabilities {
@@ -107,6 +90,7 @@ fn first_syn(cfg: Config) -> (u16, u32) {
     let mut device = QueueDevice {
         rx: VecDeque::new(),
         tx: VecDeque::new(),
+        frame: Vec::new(),
     };
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
     iface.update_ip_addrs(|a| {
@@ -182,6 +166,7 @@ fn debug_output_does_not_show_the_isn_key() {
     let mut device = QueueDevice {
         rx: VecDeque::new(),
         tx: VecDeque::new(),
+        frame: Vec::new(),
     };
     let mut iface = Interface::new(sources([0x5a; 32], key), &mut device, Instant::ZERO);
     let shown = [

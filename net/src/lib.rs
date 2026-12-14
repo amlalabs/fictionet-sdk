@@ -27,36 +27,30 @@
 //!     Config, DadSource, DhcpSource, DnsSource, Interface, IsnKey, LinkSources, NdSource,
 //!     PortSource, SocketSet,
 //! };
-//! use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+//! use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 //! use fictionet_net::socket::tcp;
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
 //!
 //! // A device is a queue of frames each way. Here the frames are IP
-//! // packets passed in memory.
+//! // packets passed in memory. The device lends the interface the bytes
+//! // of one frame at a time: one received, or one to fill and send.
 //! type Queue = Rc<RefCell<VecDeque<Vec<u8>>>>;
-//! struct Link { rx: Queue, tx: Queue }
-//! struct Rx(Vec<u8>);
-//! struct Tx(Queue);
-//! impl RxToken for Rx {
-//!     fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R { f(&self.0) }
-//! }
-//! impl TxToken for Tx {
-//!     fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-//!         let mut frame = vec![0; len];
-//!         let r = f(&mut frame);
-//!         self.0.borrow_mut().push_back(frame);
-//!         r
-//!     }
-//! }
+//! struct Link { rx: Queue, tx: Queue, frame: Vec<u8> }
 //! impl Device for Link {
-//!     type RxToken<'a> = Rx;
-//!     type TxToken<'a> = Tx;
-//!     fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-//!         let frame = self.rx.borrow_mut().pop_front()?;
-//!         Some((Rx(frame), Tx(self.tx.clone())))
+//!     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+//!         self.frame = self.rx.borrow_mut().pop_front()?;
+//!         Some(&self.frame)
 //!     }
-//!     fn transmit(&mut self, _: Instant) -> Option<Tx> { Some(Tx(self.tx.clone())) }
+//!     fn release(&mut self) {}
+//!     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+//!         self.frame = vec![0; len];
+//!         Some(&mut self.frame)
+//!     }
+//!     fn send(&mut self) {
+//!         let frame = std::mem::take(&mut self.frame);
+//!         self.tx.borrow_mut().push_back(frame);
+//!     }
 //!     fn capabilities(&self) -> DeviceCapabilities {
 //!         let mut caps = DeviceCapabilities::default();
 //!         caps.medium = Medium::Ip;
@@ -84,8 +78,8 @@
 //! }
 //!
 //! let (ab, ba): (Queue, Queue) = Default::default();
-//! let mut a = Link { rx: ba.clone(), tx: ab.clone() };
-//! let mut b = Link { rx: ab, tx: ba };
+//! let mut a = Link { rx: ba.clone(), tx: ab.clone(), frame: Vec::new() };
+//! let mut b = Link { rx: ab, tx: ba, frame: Vec::new() };
 //! let mut client_iface = interface(&mut a, 1);
 //! let mut server_iface = interface(&mut b, 2);
 //!

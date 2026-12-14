@@ -49,7 +49,7 @@ use fictionet_layer_link::{
 use fictionet_stack::{IFACE_MAX_ADDR_COUNT as STACK_ADDRS, IpArena, Routing, config_gen_hash};
 
 use super::*;
-use crate::phy::{DeviceCapabilities, Medium, RxToken, TxToken};
+use crate::phy::{DeviceCapabilities, Medium};
 use crate::socket::tcp::{Host as TcpHost, host_on};
 use crate::socket::{tcp, udp};
 use crate::wire::{EthernetAddress, IpEndpoint};
@@ -87,40 +87,28 @@ type Shared = Rc<RefCell<Wireq>>;
 struct Dev {
     medium: Medium,
     q: Shared,
-}
-
-struct Rx(Vec<u8>);
-struct Tx(Shared);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut frame = vec![0xa5; len];
-        let r = f(&mut frame);
-        self.0.borrow_mut().tx.push(frame);
-        r
-    }
+    /// The frame lent to the interface, received or to send.
+    frame: Vec<u8>,
 }
 
 impl Device for Dev {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx;
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-        let frame = self.q.borrow_mut().rx.pop_front()?;
-        Some((Rx(frame), Tx(self.q.clone())))
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.q.borrow_mut().rx.pop_front()?;
+        Some(&self.frame)
     }
-    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
         let mut q = self.q.borrow_mut();
         if q.tokens == 0 {
             return None;
         }
         q.tokens -= 1;
-        Some(Tx(self.q.clone()))
+        self.frame = vec![0xa5; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        let frame = core::mem::take(&mut self.frame);
+        self.q.borrow_mut().tx.push(frame);
     }
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
@@ -177,6 +165,7 @@ fn iface(medium: Medium, last: u8, ipv6: bool, q: &Shared) -> (Interface, Dev) {
     let mut dev = Dev {
         medium,
         q: q.clone(),
+        frame: Vec::new(),
     };
     let mut iface = Interface::new(
         Config::for_test(hardware(medium, last), u64::from(last)),

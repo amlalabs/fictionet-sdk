@@ -6,7 +6,7 @@ pub mod fixed_pipe {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+    use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
     use fictionet_net::time::Instant;
 
     const FRAME_CAP: usize = 1536;
@@ -54,8 +54,10 @@ pub mod fixed_pipe {
     pub struct FixedPipe {
         rx: Rc<RefCell<FixedRing>>,
         tx: Rc<RefCell<FixedRing>>,
+        /// The frame lent: one received, copied out of the ring, or one to
+        /// send, copied into the ring by `send`.
         scratch: [u8; FRAME_CAP],
-        rx_len: usize,
+        tx_len: usize,
     }
 
     impl FixedPipe {
@@ -66,48 +68,35 @@ pub mod fixed_pipe {
                 rx: Rc::clone(&b_to_a),
                 tx: Rc::clone(&a_to_b),
                 scratch: [0u8; FRAME_CAP],
-                rx_len: 0,
+                tx_len: 0,
             };
             let b = Self {
                 rx: a_to_b,
                 tx: b_to_a,
                 scratch: [0u8; FRAME_CAP],
-                rx_len: 0,
+                tx_len: 0,
             };
             (a, b)
         }
     }
 
-    pub struct FixedRx<'a>(&'a [u8]);
-    pub struct FixedTx<'a>(&'a RefCell<FixedRing>);
-
-    impl RxToken for FixedRx<'_> {
-        fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-            f(self.0)
-        }
-    }
-
-    impl TxToken for FixedTx<'_> {
-        fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-            let mut buf = [0u8; FRAME_CAP];
-            let out = f(&mut buf[..len]);
-            self.0.borrow_mut().push(&buf[..len]);
-            out
-        }
-    }
-
     impl Device for FixedPipe {
-        type RxToken<'a> = FixedRx<'a>;
-        type TxToken<'a> = FixedTx<'a>;
-
-        fn receive(&mut self, _: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
+        fn receive(&mut self, _: Instant) -> Option<&[u8]> {
             let n = self.rx.borrow_mut().pop_into(&mut self.scratch)?;
-            self.rx_len = n;
-            Some((FixedRx(&self.scratch[..self.rx_len]), FixedTx(&self.tx)))
+            Some(&self.scratch[..n])
         }
 
-        fn transmit(&mut self, _: Instant) -> Option<Self::TxToken<'_>> {
-            Some(FixedTx(&self.tx))
+        fn release(&mut self) {}
+
+        fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+            let buf = &mut self.scratch[..len];
+            buf.fill(0);
+            self.tx_len = len;
+            Some(buf)
+        }
+
+        fn send(&mut self) {
+            self.tx.borrow_mut().push(&self.scratch[..self.tx_len]);
         }
 
         fn capabilities(&self) -> DeviceCapabilities {

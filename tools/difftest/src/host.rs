@@ -1,12 +1,12 @@
 // A stack behind smoltcp 0.14's interface, driven as a [`crate::stack::Stack`].
 // Included twice: in `ours` with `net` = `fictionet_net`, in `smol` with
 // `net` = `smoltcp`. Whatever compiles here runs the same calls on both.
+// The device each stack's `phy` asks for is `Queue`, in `device_ours.rs`
+// and `device_smol.rs`.
 
-use std::collections::VecDeque;
 use std::net::{IpAddr, SocketAddr};
 
 use net::iface::{Config, SocketHandle, SocketSet};
-use net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use net::socket::{tcp, udp};
 use net::time::{Duration, Instant};
 use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -14,52 +14,6 @@ use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint}
 use crate::stack::{
     AckDelay, Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState,
 };
-
-/// The device: frames in from the link, frames out to it.
-struct Queue {
-    rx: VecDeque<Vec<u8>>,
-    tx: Vec<Vec<u8>>,
-    mtu: usize,
-}
-
-struct Rx(Vec<u8>);
-struct Tx<'a>(&'a mut Vec<Vec<u8>>);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx<'_> {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut frame = vec![0; len];
-        let r = f(&mut frame);
-        self.0.push(frame);
-        r
-    }
-}
-
-impl Device for Queue {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx<'a>;
-
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx<'_>)> {
-        let frame = self.rx.pop_front()?;
-        Some((Rx(frame), Tx(&mut self.tx)))
-    }
-
-    fn transmit(&mut self, _: Instant) -> Option<Tx<'_>> {
-        Some(Tx(&mut self.tx))
-    }
-
-    fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ethernet;
-        caps.max_transmission_unit = self.mtu + 14;
-        caps
-    }
-}
 
 const fn to_net(ip: IpAddr) -> IpAddress {
     match ip {
@@ -93,11 +47,7 @@ impl Host {
     /// A host on `config`, started at `now_us`.
     #[must_use]
     pub fn new(config: &HostConfig, now_us: i64) -> Self {
-        let mut device = Queue {
-            rx: VecDeque::new(),
-            tx: Vec::new(),
-            mtu: config.mtu,
-        };
+        let mut device = Queue::new(config.mtu);
         let iface_config = config_of(
             HardwareAddress::Ethernet(EthernetAddress(config.mac)),
             config.seed,

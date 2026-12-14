@@ -17,7 +17,7 @@ use fictionet_engine_http1::{
 };
 use fictionet_interface_byte_stream::Event as ByteEvent;
 use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::byte_stream::{MakeBuffer, SocketStream};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -30,41 +30,25 @@ struct Pipe {
     rx: Shared,
     tx: Shared,
     sent: Rc<RefCell<usize>>,
-}
-
-struct Rx(Vec<u8>);
-struct Tx(Shared, Rc<RefCell<usize>>);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut packet = vec![0; len];
-        let r = f(&mut packet);
-        *self.1.borrow_mut() += 1;
-        assert!(*self.1.borrow() < 200_000, "runaway sending");
-        self.0.borrow_mut().push_back(packet);
-        r
-    }
+    frame: Vec<u8>,
 }
 
 impl Device for Pipe {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx;
-
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-        let p = self.rx.borrow_mut().pop_front()?;
-        Some((Rx(p), Tx(self.tx.clone(), self.sent.clone())))
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.borrow_mut().pop_front()?;
+        Some(&self.frame)
     }
-
-    fn transmit(&mut self, _: Instant) -> Option<Tx> {
-        Some(Tx(self.tx.clone(), self.sent.clone()))
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
     }
-
+    fn send(&mut self) {
+        let packet = core::mem::take(&mut self.frame);
+        *self.sent.borrow_mut() += 1;
+        assert!(*self.sent.borrow() < 200_000, "runaway sending");
+        self.tx.borrow_mut().push_back(packet);
+    }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
         caps.medium = Medium::Ethernet;
@@ -103,11 +87,13 @@ impl<'a> NetPair<'a> {
         let b_to_a = Rc::new(RefCell::new(VecDeque::new()));
         let sent = Rc::new(RefCell::new(0));
         let mut client_dev = Pipe {
+            frame: Vec::new(),
             rx: b_to_a.clone(),
             tx: a_to_b.clone(),
             sent: sent.clone(),
         };
         let mut server_dev = Pipe {
+            frame: Vec::new(),
             rx: a_to_b,
             tx: b_to_a,
             sent,

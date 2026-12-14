@@ -758,6 +758,125 @@ fn stop(counter: Option<&Counter>) {
 
 mod support;
 
+/// One interface's end of the emulated link, as each stack's `phy` asks
+/// for it: smoltcp's tokens, or Fictionet's lent frame bytes. Defines
+/// `Dev`, `Device for Dev` and `dev(ports, side)`.
+macro_rules! dev {
+    (smoltcp) => {
+        use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+
+        /// One interface's end of the emulated link.
+        pub struct Dev {
+            ports: Shared,
+            side: usize,
+        }
+
+        const fn dev(ports: Shared, side: usize) -> Dev {
+            Dev { ports, side }
+        }
+
+        pub struct Rx(Vec<u8>, Shared);
+        pub struct Tx(Shared, usize);
+
+        impl RxToken for Rx {
+            fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+                let r = f(&self.0);
+                self.1.borrow_mut().pool.push(self.0);
+                r
+            }
+        }
+
+        impl TxToken for Tx {
+            fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+                let mut ports = self.0.borrow_mut();
+                let mut packet = ports.pool.pop().unwrap_or_default();
+                packet.clear();
+                packet.resize(len, 0);
+                let r = f(&mut packet);
+                ports.outbox[self.1].push(packet);
+                r
+            }
+        }
+
+        impl Device for Dev {
+            type RxToken<'a> = Rx;
+            type TxToken<'a> = Tx;
+
+            fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+                let packet = self.ports.borrow_mut().ready[self.side].pop_front()?;
+                Some((
+                    Rx(packet, self.ports.clone()),
+                    Tx(self.ports.clone(), self.side),
+                ))
+            }
+
+            fn transmit(&mut self, _: Instant) -> Option<Tx> {
+                Some(Tx(self.ports.clone(), self.side))
+            }
+
+            fn capabilities(&self) -> DeviceCapabilities {
+                let mut caps = DeviceCapabilities::default();
+                caps.medium = Medium::Ip;
+                caps.max_transmission_unit = MTU;
+                caps
+            }
+        }
+    };
+    (fictionet_net) => {
+        use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+
+        /// One interface's end of the emulated link: the packet received and
+        /// not yet released, and the packet being filled.
+        pub struct Dev {
+            ports: Shared,
+            side: usize,
+            held: Vec<u8>,
+            out: Vec<u8>,
+        }
+
+        const fn dev(ports: Shared, side: usize) -> Dev {
+            Dev {
+                ports,
+                side,
+                held: Vec::new(),
+                out: Vec::new(),
+            }
+        }
+
+        impl Device for Dev {
+            fn capabilities(&self) -> DeviceCapabilities {
+                let mut caps = DeviceCapabilities::default();
+                caps.medium = Medium::Ip;
+                caps.max_transmission_unit = MTU;
+                caps
+            }
+
+            fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+                self.held = self.ports.borrow_mut().ready[self.side].pop_front()?;
+                Some(&self.held)
+            }
+
+            fn release(&mut self) {
+                let packet = std::mem::take(&mut self.held);
+                self.ports.borrow_mut().pool.push(packet);
+            }
+
+            fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+                let mut packet = self.ports.borrow_mut().pool.pop().unwrap_or_default();
+                packet.clear();
+                packet.resize(len, 0);
+                self.out = packet;
+                Some(&mut self.out)
+            }
+
+            fn send(&mut self) {
+                let packet = std::mem::take(&mut self.out);
+                self.ports.borrow_mut().outbox[self.side].push(packet);
+            }
+        }
+    };
+}
+
 macro_rules! program {
     ($name:ident, $net:ident) => {
         mod $name {
@@ -769,7 +888,6 @@ macro_rules! program {
 
             use super::support::Fixed;
             use $net::iface::{Config, Interface, SocketHandle, SocketSet};
-            use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::tcp;
             use $net::time::Instant;
             use $net::wire::{HardwareAddress, IpAddress, IpCidr};
@@ -777,58 +895,7 @@ macro_rules! program {
             /// The row's one setting: the congestion controller.
             pub type Setup = fn(&mut tcp::Socket<'static>);
 
-            /// One interface's end of the emulated link.
-            pub struct Dev {
-                ports: Shared,
-                side: usize,
-            }
-
-            pub struct Rx(Vec<u8>, Shared);
-            pub struct Tx(Shared, usize);
-
-            impl RxToken for Rx {
-                fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-                    let r = f(&self.0);
-                    self.1.borrow_mut().pool.push(self.0);
-                    r
-                }
-            }
-
-            impl TxToken for Tx {
-                fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-                    let mut ports = self.0.borrow_mut();
-                    let mut packet = ports.pool.pop().unwrap_or_default();
-                    packet.clear();
-                    packet.resize(len, 0);
-                    let r = f(&mut packet);
-                    ports.outbox[self.1].push(packet);
-                    r
-                }
-            }
-
-            impl Device for Dev {
-                type RxToken<'a> = Rx;
-                type TxToken<'a> = Tx;
-
-                fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-                    let packet = self.ports.borrow_mut().ready[self.side].pop_front()?;
-                    Some((
-                        Rx(packet, self.ports.clone()),
-                        Tx(self.ports.clone(), self.side),
-                    ))
-                }
-
-                fn transmit(&mut self, _: Instant) -> Option<Tx> {
-                    Some(Tx(self.ports.clone(), self.side))
-                }
-
-                fn capabilities(&self) -> DeviceCapabilities {
-                    let mut caps = DeviceCapabilities::default();
-                    caps.medium = Medium::Ip;
-                    caps.max_transmission_unit = MTU;
-                    caps
-                }
-            }
+            dev!($net);
 
             fn iface(device: &mut Dev, last: u8) -> Interface {
                 let config = Config::fixed(HardwareAddress::Ip);
@@ -863,14 +930,8 @@ macro_rules! program {
             ) -> Outcome {
                 let shared = ports();
                 let mut link = Link::new(scenario);
-                let mut da = Dev {
-                    ports: shared.clone(),
-                    side: 0,
-                };
-                let mut db = Dev {
-                    ports: shared.clone(),
-                    side: 1,
-                };
+                let mut da = dev(shared.clone(), 0);
+                let mut db = dev(shared.clone(), 1);
                 let mut a = iface(&mut da, 1);
                 let mut b = iface(&mut db, 2);
                 let mut sa = SocketSet::new(Vec::with_capacity(scenario.flows));

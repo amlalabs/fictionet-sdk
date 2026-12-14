@@ -105,6 +105,7 @@ pub mod ours {
     >;
 
     const NAME: &str = "fictionet";
+    include!("device_ours.rs");
     include!("host.rs");
     include!("fictionet_services.rs");
 }
@@ -143,6 +144,7 @@ pub mod smol {
     type Interface = net::iface::Interface;
 
     const NAME: &str = "smoltcp";
+    include!("device_smol.rs");
     include!("host.rs");
     include!("smol_services.rs");
 }

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use fictionet_net::iface::{
     Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
 };
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
@@ -22,39 +22,23 @@ struct Pipe {
     rx: Shared,
     tx: Shared,
     medium: Medium,
-}
-
-struct Rx(Vec<u8>);
-struct Tx(Shared);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut packet = vec![0; len];
-        let r = f(&mut packet);
-        self.0.borrow_mut().push_back(packet);
-        r
-    }
+    frame: Vec<u8>,
 }
 
 impl Device for Pipe {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx;
-
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-        let p = self.rx.borrow_mut().pop_front()?;
-        Some((Rx(p), Tx(self.tx.clone())))
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.borrow_mut().pop_front()?;
+        Some(&self.frame)
     }
-
-    fn transmit(&mut self, _: Instant) -> Option<Tx> {
-        Some(Tx(self.tx.clone()))
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
     }
-
+    fn send(&mut self) {
+        let packet = core::mem::take(&mut self.frame);
+        self.tx.borrow_mut().push_back(packet);
+    }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
         caps.medium = self.medium;
@@ -71,11 +55,13 @@ fn pair_pipes(medium: Medium) -> (Pipe, Pipe) {
     let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
     (
         Pipe {
+            frame: Vec::new(),
             rx: x.clone(),
             tx: y.clone(),
             medium,
         },
         Pipe {
+            frame: Vec::new(),
             rx: y,
             tx: x,
             medium,

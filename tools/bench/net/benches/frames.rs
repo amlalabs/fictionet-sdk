@@ -8,6 +8,102 @@
 
 mod support;
 
+/// The device each stack's `phy` asks for, on `Pipe`: smoltcp's tokens, or
+/// Fictionet's lent frame bytes.
+macro_rules! device {
+    (smoltcp) => {
+        use smoltcp::phy::{RxToken, TxToken};
+
+        pub struct Pipe {
+            rx: Shared,
+            tx: Shared,
+            who: char,
+            log: Log,
+        }
+
+        fn pipe(rx: Shared, tx: Shared, who: char, log: Log) -> Pipe {
+            Pipe { rx, tx, who, log }
+        }
+
+        pub struct Rx(Vec<u8>);
+        pub struct Tx(Shared, char, Log);
+        impl RxToken for Rx {
+            fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+                f(&self.0)
+            }
+        }
+        impl TxToken for Tx {
+            fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+                let mut p = vec![0u8; len];
+                let r = f(&mut p);
+                self.2.borrow_mut().push((self.1, p.clone()));
+                self.0.borrow_mut().push_back(p);
+                r
+            }
+        }
+        impl Device for Pipe {
+            type RxToken<'a> = Rx;
+            type TxToken<'a> = Tx;
+            fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+                let p = self.rx.borrow_mut().pop_front()?;
+                Some((Rx(p), Tx(self.tx.clone(), self.who, self.log.clone())))
+            }
+            fn transmit(&mut self, _: Instant) -> Option<Tx> {
+                Some(Tx(self.tx.clone(), self.who, self.log.clone()))
+            }
+            fn capabilities(&self) -> DeviceCapabilities {
+                let mut c = DeviceCapabilities::default();
+                c.medium = Medium::Ethernet;
+                c.max_transmission_unit = 1514;
+                c
+            }
+        }
+    };
+    (fictionet_net) => {
+        /// `frame` is the frame lent to the interface, received or to send.
+        pub struct Pipe {
+            rx: Shared,
+            tx: Shared,
+            who: char,
+            log: Log,
+            frame: Vec<u8>,
+        }
+
+        fn pipe(rx: Shared, tx: Shared, who: char, log: Log) -> Pipe {
+            Pipe {
+                rx,
+                tx,
+                who,
+                log,
+                frame: Vec::new(),
+            }
+        }
+
+        impl Device for Pipe {
+            fn capabilities(&self) -> DeviceCapabilities {
+                let mut c = DeviceCapabilities::default();
+                c.medium = Medium::Ethernet;
+                c.max_transmission_unit = 1514;
+                c
+            }
+            fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+                self.frame = self.rx.borrow_mut().pop_front()?;
+                Some(&self.frame)
+            }
+            fn release(&mut self) {}
+            fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+                self.frame = vec![0u8; len];
+                Some(&mut self.frame)
+            }
+            fn send(&mut self) {
+                let p = std::mem::take(&mut self.frame);
+                self.log.borrow_mut().push((self.who, p.clone()));
+                self.tx.borrow_mut().push_back(p);
+            }
+        }
+    };
+}
+
 macro_rules! program {
     ($name:ident, $net:ident, $v6:expr, $addr:expr) => {
         pub mod $name {
@@ -17,52 +113,14 @@ macro_rules! program {
 
             use super::support::Fixed;
             use $net::iface::{Config, Interface, SocketSet};
-            use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+            use $net::phy::{Device, DeviceCapabilities, Medium};
             use $net::socket::{tcp, udp};
             use $net::time::Instant;
             use $net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
             pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
             type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
-            pub struct Pipe {
-                rx: Shared,
-                tx: Shared,
-                who: char,
-                log: Log,
-            }
-            pub struct Rx(Vec<u8>);
-            pub struct Tx(Shared, char, Log);
-            impl RxToken for Rx {
-                fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-                    f(&self.0)
-                }
-            }
-            impl TxToken for Tx {
-                fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-                    let mut p = vec![0u8; len];
-                    let r = f(&mut p);
-                    self.2.borrow_mut().push((self.1, p.clone()));
-                    self.0.borrow_mut().push_back(p);
-                    r
-                }
-            }
-            impl Device for Pipe {
-                type RxToken<'a> = Rx;
-                type TxToken<'a> = Tx;
-                fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-                    let p = self.rx.borrow_mut().pop_front()?;
-                    Some((Rx(p), Tx(self.tx.clone(), self.who, self.log.clone())))
-                }
-                fn transmit(&mut self, _: Instant) -> Option<Tx> {
-                    Some(Tx(self.tx.clone(), self.who, self.log.clone()))
-                }
-                fn capabilities(&self) -> DeviceCapabilities {
-                    let mut c = DeviceCapabilities::default();
-                    c.medium = Medium::Ethernet;
-                    c.max_transmission_unit = 1514;
-                    c
-                }
-            }
+            device!($net);
 
             fn addr(last: u8) -> IpAddress {
                 $addr(last)
@@ -72,18 +130,8 @@ macro_rules! program {
                 let log: Log = Rc::new(RefCell::new(Vec::new()));
                 let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
                 let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
-                let mut da = Pipe {
-                    rx: x.clone(),
-                    tx: y.clone(),
-                    who: 'a',
-                    log: log.clone(),
-                };
-                let mut db = Pipe {
-                    rx: y,
-                    tx: x,
-                    who: 'b',
-                    log: log.clone(),
-                };
+                let mut da = pipe(x.clone(), y.clone(), 'a', log.clone());
+                let mut db = pipe(y, x, 'b', log.clone());
                 let mk = |d: &mut Pipe, last: u8| {
                     let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
                     let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
