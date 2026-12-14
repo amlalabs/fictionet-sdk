@@ -1405,6 +1405,20 @@ impl Monitor {
             // sets no RCV.NXT and no window (8103519).
             return;
         }
+        let unsent = side.snd_max.is_some_and(|m| seq_lt(m, t.ack));
+        let advertised_edge = if t.has(flag::ACK) && !t.has(flag::SYN) && !unsent {
+            let both = side.syn.as_ref().is_some_and(|o| o.wscale.is_some())
+                && sender_syn.as_ref().is_some_and(|o| o.wscale.is_some());
+            let shift = sender_syn.as_ref().and_then(|o| o.wscale);
+            let edge = t.ack.wrapping_add(scaled(both, shift, t.window));
+            // Keep the last offer independently of the PAWS-filtered window.
+            if side.heard_una.is_none_or(|una| seq_le(una, t.ack)) {
+                side.last_heard_edge = Some(edge);
+            }
+            Some(edge)
+        } else {
+            None
+        };
         if stale_timestamp(side, now, t, sender_syn.as_ref()) {
             // PAWS (RFC 7323 5.3) by the TSecr this side last sent: the
             // receiver's TS.Recent may be older, so it may take the data.
@@ -1452,10 +1466,6 @@ impl Monitor {
                 take(side, now, t.seq, data_end, t.has(flag::FIN));
             }
         }
-        // "If the ACK acknowledges something not yet sent (SEG.ACK >
-        // SND.NXT), then send an ACK, drop the segment, and return" (RFC
-        // 9293 3.10.7.4): such an ACK moves nothing.
-        let unsent = side.snd_max.is_some_and(|m| seq_lt(m, t.ack));
         // Only the first SYN,ACK: a later one (a resend, an old duplicate
         // or a replay) reaches a synchronized receiver, which answers it
         // and moves no window (RFC 9293 3.10.7.4 fourth check).
@@ -1476,11 +1486,7 @@ impl Monitor {
                 side.generation += 1;
             }
         }
-        if t.has(flag::ACK) && !t.has(flag::SYN) && !unsent {
-            let both = side.syn.as_ref().is_some_and(|o| o.wscale.is_some())
-                && sender_syn.as_ref().is_some_and(|o| o.wscale.is_some());
-            let shift = sender_syn.as_ref().and_then(|o| o.wscale);
-            let edge = t.ack.wrapping_add(scaled(both, shift, t.window));
+        if let Some(edge) = advertised_edge {
             side.max_heard_window = side.max_heard_window.max(edge.wrapping_sub(t.ack));
             let widened = side.heard_right_edge.is_none_or(|e| seq_lt(e, edge));
             if widened {
@@ -1548,7 +1554,6 @@ impl Monitor {
                 }
             }
             if una.is_none_or(|u| seq_le(u, t.ack)) {
-                side.last_heard_edge = Some(edge);
                 update_window(
                     side,
                     now,
