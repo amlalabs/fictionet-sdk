@@ -186,9 +186,7 @@ fn initramfs(config: &VmConfig, release: &str) -> io::Result<Vec<u8>> {
     Ok(cpio.out)
 }
 
-fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
-    let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
-    let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
+fn qemu_acceleration() -> (&'static str, &'static str) {
     // KVM when this user can open /dev/kvm; otherwise QEMU's software
     // emulation (TCG), for build servers without hardware virtualization or
     // where /dev/kvm is there but closed to this user (QEMU then fails with
@@ -198,11 +196,17 @@ fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
         .write(true)
         .open("/dev/kvm")
         .is_ok();
-    let (machine, cpu) = if kvm {
+    if kvm {
         ("q35,accel=kvm", "host")
     } else {
         ("q35,accel=tcg", "max")
-    };
+    }
+}
+
+fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
+    let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
+    let (machine, cpu) = qemu_acceleration();
     let mut args: Vec<String> = [
         "-machine",
         machine,
