@@ -1,0 +1,191 @@
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import StorageLaws
+import Library
+
+/-! # TCP reads a local resolution failure
+
+The callback scans the connection rows. A matching row clears its waiter,
+stores the IPv6 soft error and records an ICMP report when enabled. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+variable {M B E R O : Type} (mem : memory.Memory M B E R O)
+
+private abbrev connRows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+private abbrev failureLoop :=
+  Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem
+
+/-- The row update from the local IPv6 failure callback, with the same
+report switch as the ordinary ICMP report. -/
+def failedResolutionRow (row : conn.Conn B E) : conn.Conn B E :=
+  let message := fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
+  let next := { row with
+    changed := true
+    incarnation := { row.incarnation with wait_v6 := 0#u64, soft_error := some message } }
+  match row.settings.reports with
+  | .Off => next
+  | .On => { next with reports := { row.reports with
+      pending := true
+      icmp := { active := true, ipv6 := true, kind := message.kind, code := message.code } } }
+
+theorem conn_resolution_failed_v6_eq (row : conn.Conn B E) :
+    icmp.Conn.resolution_failed_v6 mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (failedResolutionRow row) := by
+  cases report : row.settings.reports <;>
+    simp [icmp.Conn.resolution_failed_v6, icmp.Conn.report_icmp, failedResolutionRow, report]
+
+private def failIfWaiting (token : U64) (row : conn.Conn B E) : conn.Conn B E :=
+  if row.incarnation.wait_v6 = token then failedResolutionRow row else row
+
+def failureOwesReport (t : U64) (rows : R) (i : Usize) : Prop :=
+  ∃ row, (connRows mem).row rows i = ok (some row) ∧
+    row.incarnation.wait_v6 = t ∧ (failedResolutionRow row).reports.pending = true
+
+private theorem failureLoop_rows (rows : Machines.Storage.RowsLawful (connRows mem))
+    (token : U64) (count : Usize) :
+    ∀ (remaining : Nat) (start : Usize) (before : R) (owed : Bool),
+      count.val - start.val = remaining →
+      ∃ after reports, failureLoop mem before owed token count start = ok (after, reports) ∧
+        (connRows mem).count after = (connRows mem).count before ∧
+        (reports = true ↔ owed = true ∨ ∃ i, start.val ≤ i.val ∧ i.val < count.val ∧
+          failureOwesReport mem token before i) ∧
+        ∀ i, (connRows mem).row after i =
+          if start.val ≤ i.val ∧ i.val < count.val then
+            (do
+              let old ← (connRows mem).row before i
+              ok (old.map (failIfWaiting token)))
+          else (connRows mem).row before i := by
+  intro remaining
+  induction remaining with
+  | zero =>
+    intro start before owed done
+    have outside : ¬ start < count := by scalar_tac
+    refine ⟨before, owed, ?_, rfl, ?_, fun i => ?_⟩
+    · unfold failureLoop
+      rw [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop.eq_1,
+        ite_eq_right outside]
+    · have noRows : ¬ ∃ i : Usize, start.val ≤ i.val ∧ i.val < count.val ∧
+          failureOwesReport mem token before i := by
+        rintro ⟨i, afterStart, beforeEnd, _⟩
+        omega
+      simp [noRows]
+    · rw [ite_eq_right (by omega)]
+  | succ remaining ih =>
+    intro start before owed left
+    have inside : start < count := by scalar_tac
+    obtain ⟨next, increment, nextValue⟩ := Library.ok_of_spec
+      (Usize.add_spec (x := start) (y := 1#usize) (by scalar_tac))
+    obtain ⟨slot, back, read, edit⟩ := rows.1 before start
+    let changed := slot.map (failIfWaiting token)
+    let owedHere := owed || slot.any (fun row =>
+      (row.incarnation.wait_v6 == token) && (failedResolutionRow row).reports.pending)
+    have writeCount : (connRows mem).count (back changed) = (connRows mem).count before := by
+      cases slot with
+      | none => rw [show changed = none from rfl, rows.2.2.2 before start back edit]
+      | some row => exact (rows.2.1 before start row back edit _).1
+    have writeRows : ∀ i, (connRows mem).row (back changed) i =
+        if i = start then ok changed else (connRows mem).row before i := by
+      intro i
+      cases slot with
+      | none =>
+        rw [show changed = none from rfl, rows.2.2.2 before start back edit]
+        split
+        · subst i; exact read
+        · rfl
+      | some row => exact (rows.2.1 before start row back edit _).2 i
+    obtain ⟨after, reports, tail, tailCount, tailOwed, tailRows⟩ :=
+      ih next (back changed) owedHere (by scalar_tac)
+    refine ⟨after, reports, ?_, tailCount.trans writeCount, ?_, ?_⟩
+    · unfold failureLoop at *
+      rw [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop.eq_1,
+        ite_eq_left inside, edit, Std.bind_ok, Std.uncurry_apply_pair]
+      cases slot with
+      | none => simpa [changed, owedHere, increment, Std.bind_ok, Std.uncurry_apply_pair] using tail
+      | some row =>
+        by_cases matched : row.incarnation.wait_v6 = token
+        · simpa [changed, owedHere, failIfWaiting, matched, conn_resolution_failed_v6_eq mem,
+            increment, Std.bind_ok, Std.uncurry_apply_pair] using tail
+        · have different : (row.incarnation.wait_v6 == token) = false := beq_eq_false_iff_ne.mpr matched
+          simpa [changed, owedHere, failIfWaiting, matched, different,
+            increment, Std.bind_ok, Std.uncurry_apply_pair] using tail
+    · have current : owedHere = true ↔ owed = true ∨ failureOwesReport mem token before start := by
+        rw [show owedHere = _ from rfl, Bool.or_eq_true]
+        unfold failureOwesReport
+        rw [read]
+        cases slot <;> simp [Bool.and_eq_true]
+      have tailRead : ∀ i, next.val ≤ i.val →
+          (failureOwesReport mem token (back changed) i ↔ failureOwesReport mem token before i) := by
+        intro i later
+        have different : i ≠ start := by
+          intro same
+          subst i
+          scalar_tac
+        unfold failureOwesReport
+        rw [writeRows, ite_eq_right different]
+      rw [tailOwed, current]
+      constructor
+      · rintro ((already | hit) | ⟨i, later, beforeEnd, hit⟩)
+        · exact Or.inl already
+        · exact Or.inr ⟨start, le_rfl, inside, hit⟩
+        · exact Or.inr ⟨i, by scalar_tac, beforeEnd, (tailRead i later).mp hit⟩
+      · rintro (already | ⟨i, afterStart, beforeEnd, hit⟩)
+        · exact Or.inl (Or.inl already)
+        · by_cases here : i = start
+          · subst i
+            exact Or.inl (Or.inr hit)
+          · have different : i.val ≠ start.val := fun equal => here (UScalar.eq_of_val_eq equal)
+            have later : next.val ≤ i.val := by scalar_tac
+            exact Or.inr ⟨i, later, beforeEnd, (tailRead i later).mpr hit⟩
+    · intro i
+      rw [tailRows, writeRows]
+      by_cases here : i = start
+      · subst i
+        have notLater : ¬ (next.val ≤ start.val ∧ start.val < count.val) := by scalar_tac
+        have current : start.val ≤ start.val ∧ start.val < count.val := ⟨le_rfl, inside⟩
+        rw [ite_eq_right notLater, ite_eq_left rfl, ite_eq_left current, read, Std.bind_ok]
+      · have different : i.val ≠ start.val := fun equal => here (UScalar.eq_of_val_eq equal)
+        have within : (next.val ≤ i.val ∧ i.val < count.val) ↔
+            (start.val ≤ i.val ∧ i.val < count.val) := by scalar_tac
+        rw [ite_eq_right here]
+        by_cases present : next.val ≤ i.val ∧ i.val < count.val
+        · rw [ite_eq_left present, ite_eq_left (within.mp present)]
+        · rw [ite_eq_right present, ite_eq_right (fun bound => present (within.mpr bound))]
+
+/-- The callback returns on a lawful TCP table and changes exactly the
+connection rows whose native waiter equals the notice's token. -/
+theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
+    (s : Tcp M B E R O) (now token : U64) {count : Usize}
+    (countRead : (connRows mem).count s.rows = ok count) :
+    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok s' ∧
+      s' = { s with rows := s'.rows, reports_owed := s'.reports_owed } ∧
+      (connRows mem).count s'.rows = ok count ∧
+      (s'.reports_owed = true ↔ s.reports_owed = true ∨
+        ∃ i, i.val < count.val ∧ failureOwesReport mem token s.rows i) ∧
+      ∀ i, (connRows mem).row s'.rows i =
+        (do
+          let row ← (connRows mem).row s.rows i
+          ok (row.map (fun conn =>
+            if conn.incarnation.wait_v6 = token then failedResolutionRow conn else conn))) := by
+  obtain ⟨after, reports, result, sameCount, owed, read⟩ :=
+    failureLoop_rows mem rows token count count.val 0#usize s.rows s.reports_owed (by simp)
+  refine ⟨{ s with rows := after, reports_owed := reports }, ?_, rfl, sameCount.trans countRead, ?_, ?_⟩
+  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    unfold failureLoop at result
+    rw [countRead, Std.bind_ok, result, Std.bind_ok, Std.uncurry_apply_pair]
+  · simpa using owed
+  · intro i
+    by_cases inside : i.val < count.val
+    · have value := read i
+      rw [ite_eq_left ⟨Nat.zero_le _, inside⟩] at value
+      exact value
+    · have outside := Nat.le_of_not_gt inside
+      rw [rows.2.2.1 after count i (sameCount.trans countRead) outside,
+        rows.2.2.1 s.rows count i countRead outside]
+      simp only [Std.bind_ok, Option.map_none]
+
+end TcpEffect

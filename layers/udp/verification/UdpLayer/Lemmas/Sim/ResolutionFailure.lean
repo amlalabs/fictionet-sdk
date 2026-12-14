@@ -1,4 +1,5 @@
 import UdpLayer.Effect.ResolutionFailure
+import UdpLayer.Effect.ResolutionWaiting
 import UdpLayer.Lemmas.Sim.Prepare
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
@@ -10,10 +11,10 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- Marking the waiters preserves the UDP relation up to the subsequent
-refill of the report slot. -/
-theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {after : R} {hop : U64}
+/-- Changes to the wait field leave the existing UDP simulation intact. -/
+private theorem wait_rows_sim {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {after : R}
+    (wait : Usize → Socket M P → WaitV6)
     (law : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after = ok n)
@@ -21,18 +22,18 @@ theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i =
         (do
           let row ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i
-          ok (row.map (markResolutionFailed hop)))) :
+          ok (row.map (fun sock => { sock with wait_v6 := wait i sock })))) :
     Sim mem c { s with rows := after } q ups n := by
   have forwards : ∀ i sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i =
-        ok (some (markResolutionFailed hop sock)) := by
+        ok (some ({ sock with wait_v6 := wait i sock })) := by
     intro i sock at_ old
     rw [read i at_, old, Std.bind_ok, Option.map_some]
   have back : ∀ i sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some sock) →
       ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
-        sock = markResolutionFailed hop old := by
+        sock = { old with wait_v6 := wait i old } := by
     intro i sock at_ marked
     obtain ⟨slot, _, access⟩ := law.agree s.rows i
     rw [read i at_, access.row, Std.bind_ok] at marked
@@ -76,7 +77,7 @@ theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
     rw [sim.ports]
     constructor
     · rintro ⟨i, sock, bound, rfl⟩
-      exact ⟨i, markResolutionFailed hop sock,
+      exact ⟨i, { sock with wait_v6 := wait i sock },
         ⟨bound.lt, forwards i sock bound.lt bound.row, bound.bound⟩, rfl⟩
     · rintro ⟨i, sock, bound, rfl⟩
       obtain ⟨old, row, rfl⟩ := back i sock bound.lt bound.row
@@ -96,7 +97,7 @@ theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
       rw [sim.boot.ports]
       constructor
       · rintro ⟨i, sock, boot, rfl⟩
-        exact ⟨i, markResolutionFailed hop sock,
+        exact ⟨i, { sock with wait_v6 := wait i sock },
           ⟨boot.lt, forwards i sock boot.lt boot.row, boot.bound, boot.acquiring, boot.boot⟩, rfl⟩
       · rintro ⟨i, sock, boot, rfl⟩
         obtain ⟨old, row, rfl⟩ := back i sock boot.lt boot.row
@@ -105,6 +106,52 @@ theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
       obtain ⟨old, oldRow, rfl⟩ := back i sock within row
       have boot := sim.boot.acquiring i old within oldRow permission
       exact ⟨boot.port_ne, boot.address, boot.remote⟩
+
+/-- A resolution notice does not change the existing UDP simulation when
+it marks waiters. Refilling the report slot is a separate effect. -/
+theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {after : R} {hop : U64}
+    (law : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after = ok n)
+    (read : ∀ i, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i =
+        (do
+          let row ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i
+          ok (row.map (markResolutionFailed hop)))) :
+    Sim mem c { s with rows := after } q ups n :=
+  wait_rows_sim mem (fun _ sock => (markResolutionFailed hop sock).wait_v6) law sim count read
+
+/-- Recording the resolution returns and keeps the existing UDP simulation.
+The joined trace can use the row read to record which datagram waited. -/
+theorem waiting_for_v6_sim {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n)
+    (token : U64) :
+    ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
+      ok next ∧ Sim mem c next q ups n := by
+  obtain ⟨next, run, unchanged | ⟨sock, access, fields, count, read⟩⟩ :=
+    waiting_for_v6_effect mem rows s token
+  · exact ⟨next, run, by rw [unchanged]; exact sim⟩
+  · refine ⟨next, run, ?_⟩
+    let wait (i : Usize) (socket : Socket M P) : WaitV6 :=
+      if i = s.chosen then
+        if socket.tx.len = 0#usize then socket.wait_v6 else .Resolving token
+      else socket.wait_v6
+    have h := wait_rows_sim mem wait rows.law sim (count.trans sim.count)
+    rw [fields]
+    apply h
+    intro i _
+    rw [read]
+    by_cases chosen : i = s.chosen
+    · subst i
+      rw [ite_eq_left rfl, access, Std.bind_ok]
+      simp only [Option.map_some, wait, ite_eq_left rfl]
+      split <;> rfl
+    · rw [ite_eq_right chosen]
+      obtain ⟨slot, _, row⟩ := rows.law.agree s.rows i
+      rw [row.row, Std.bind_ok]
+      cases slot <;> simp [wait, chosen]
 
 /-- The report scan returns on simulated UDP state. The selected socket's
 queue view discharges its pop, and the row count bounds the scan. -/

@@ -22,7 +22,8 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
       ∀ t, answer = some t →
         ∃ (address : Std.Array U8 16#usize) (index : Usize) (row : nd.Neighbour6),
           request.next_hop = .V6 address ∧
-          s.nd.cache.val[index.val]? = some row ∧
+          nd.Nd.place Mem s.nd (core.num.U128.from_be_bytes address) = ok index ∧
+          index.val < 8 ∧ s.nd.cache.val[index.val]? = some row ∧
           row.address = core.num.U128.from_be_bytes address ∧
           row.failed = false ∧ row.entry.reach = .Incomplete ∧
           row.resolution = t ∧ t ≠ 0#u64 := by
@@ -51,10 +52,11 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
             intro t equal
             obtain rfl := Option.some.inj equal
             have inside := (List.getElem?_eq_some_iff.mp slot).1
-            obtain ⟨_, found, read, addressEq⟩ := place.found (by simpa [cache_len_8] using inside)
+            have within : index.val < 8 := by simpa [cache_len_8] using inside
+            obtain ⟨_, found, read, addressEq⟩ := place.found within
             have same : found = row := Option.some.inj (read.symm.trans slot)
             subst found
-            exact ⟨address, index, row, rfl, slot, addressEq, failed, reach, rfl, zero⟩
+            exact ⟨address, index, row, rfl, place.run, within, slot, addressEq, failed, reach, rfl, zero⟩
         | Reachable | Stale | Delay | Probe =>
           exact ⟨none, by simp [failed, reach], fun _ impossible => by cases impossible⟩
 
