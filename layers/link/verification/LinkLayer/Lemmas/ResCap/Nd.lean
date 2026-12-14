@@ -27,19 +27,14 @@ set_option hygiene false in
 the input to the final cache write. -/
 local macro "read_finish_state" state:ident : tactic => `(tactic| (
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨serial, resolved⟩, allocation, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
   have allocationState := LinkEffect.resolution_for_state _ allocation
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨reach, isReachable⟩, -, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
   have state_eq : ∃ serial, stamped = { $state with resolution_serial := serial } := by
     split at stamp
     · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
@@ -224,6 +219,16 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
           exact ⟨⟨hcap', hnodup'', by rw [hs'unot, hs3_un]; exact hr1.2.2⟩,
             hs'n.trans (hs3_n.trans arpAfterRouter),
             by rw [hs3_ow, owedLenAfterRouter] at hs'ow; exact hs'ow⟩
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨⟨reach, _⟩, reachRead, h⟩ := result_bind_eq_ok h
+        have reachEq : reach = en.reach := by
+          cases kind : en.reach <;> rw [kind, Result.ok.injEq, Prod.mk.injEq] at reachRead <;>
+            exact reachRead.1.symm
+        simp only [uncurry_apply_pair] at h
+        split at h
+        · rw [ok.injEq] at h
+          subst h
+          exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
         by_cases hcond : ((pl = 8#usize) && (ev.address != 0#u128)) = true
         · rw [ite_eq_left hcond] at h
           have hev_nz : ev.address ≠ 0#u128 := by
@@ -249,13 +254,13 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
               rfl
             read_finish_state s3
             exact hfin_fresh _ _ h (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
-              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl rfl rfl
+              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl (by rw [reachEq]) rfl
         · rw [ite_eq_right hcond] at h
           have hev_z : ev.address = 0#u128 := by
             simp only [hpl8, decide_true, Bool.true_and, bne_iff_ne, not_not] at hcond
             exact hcond
           read_finish_state s1
-          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl rfl rfl
+          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl (by rw [reachEq]) rfl
     · rw [ite_eq_right hpl8] at h
       have hpl_lt8 : pl.val < 8 := by have : pl.val ≠ 8 := fun e => hpl8 (UScalar.eq_of_val_eq e); omega
       obtain ⟨haddr_nz, nb0, hread0, hnb0_a⟩ := hpl_lt hpl_lt8
@@ -264,10 +269,21 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       obtain ⟨_, hread_cur⟩ := slice_index_ok_bounds s1.nd.cache pl cur hcur
       have hcur_eq : cur = nb0 := by rw [hread0, Option.some.injEq] at hread_cur; exact hread_cur.symm
       subst cur
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨⟨reach, _⟩, reachRead, h⟩ := result_bind_eq_ok h
+      have reachEq : reach = en.reach := by
+        cases kind : en.reach <;> rw [kind, Result.ok.injEq, Prod.mk.injEq] at reachRead <;>
+          exact reachRead.1.symm
+      simp only [uncurry_apply_pair] at h
+      split at h
+      · rw [ok.injEq] at h
+        subst h
+        exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
       have hcond_f : ((pl = 8#usize) && (nb0.address != 0#u128)) = false := by simp [hpl8]
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
       read_finish_state s1
       obtain ⟨hs'n, hs'up, hs'ow, _, ⟨p', hc_val, hp'_a, hp'_e, hp'_f⟩, hs'unot⟩ := finish_apply6_cache_update h
+      have entry : p'.entry = en := by rw [hp'_e, reachEq]
       have hnodup' : CacheNodup s' := cacheNodup_set_same_addr hr1.2.1 hread0 hc_val (hp'_a.trans hnb0_a.symm)
       have hcap' : ResolutionCapacity s' := by
         by_cases hinc : en.reach = .Incomplete
@@ -288,7 +304,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             unfold pendingNdCount at h2; omega
         · apply hr1.1.replace_nd hread0 hs'n hc_val
           have hnp : isPendingNd p' = false := by
-            unfold isPendingNd; rw [hp'_e]
+            unfold isPendingNd; rw [entry]
             cases hrch : en.reach <;> simp [hrch] at hinc ⊢
           rw [hs'up, hnp]; simp
       exact ⟨⟨hcap', hnodup', by rw [hs'unot]; exact hr1.2.2⟩, hs'n.trans arpAfterRouter,
