@@ -122,6 +122,28 @@ inductive Apply6Stamp (now reachableMs : U64) (reach : nd.Reach) (before : nd.Ne
   | keep (kept : restamp = false) :
       Apply6Stamp now reachableMs reach before moved restamp before.since before.deadline before.sent
 
+def nextResolution (serial : U64) : U64 :=
+  core.cmp.impls.OrdU64.max (core.num.U64.wrapping_add serial 1#u64) 1#u64
+
+def resolutionAfter (serial : U64) (reach : nd.Reach) (moved : Bool) : U64 :=
+  match reach with
+  | .Incomplete => if moved then nextResolution serial else serial
+  | _ => serial
+
+def rowResolution (serial : U64) (reach : nd.Reach) (moved : Bool) (before : U64) : U64 :=
+  match reach with
+  | .Incomplete => if moved then nextResolution serial else before
+  | _ => 0#u64
+
+theorem resolution_for_eq (s : Link M A N O N6 R6 D6 Ow OU)
+    (reach : nd.Reach) (moved : Bool) (before : U64) :
+    discovery.Link.resolution_for mem s reach moved before =
+      ok (rowResolution s.resolution_serial reach moved before,
+        { s with resolution_serial := resolutionAfter s.resolution_serial reach moved }) := by
+  cases s
+  cases reach <;> cases moved <;>
+    simp [discovery.Link.resolution_for, rowResolution, resolutionAfter, nextResolution, lift, Std.bind_ok]
+
 /-- Writing the entry `en` into row `slot` of `s1` (`fresh` when the cache
 did not hold the address): the old row `before`, the eviction step (`s2`),
 whether the entry kept its state (`same`), the timers, and `finish_apply6`
@@ -137,10 +159,24 @@ structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : 
   stamp : Apply6Stamp now s2.nd.reachable_ms en.reach before (apply6Moved fresh before same)
     (apply6Restamp (apply6Moved fresh before same) confirmed en.reach actions.solicit)
     since deadline sent
-  finish : discovery.Link.finish_apply6 mem s2 now slot
+  finish : discovery.Link.finish_apply6 mem
+    { s2 with
+      resolution_serial := resolutionAfter s2.resolution_serial en.reach (apply6Moved fresh before same) }
+    now slot
     { address, entry := en, since, deadline, sent, failed := false,
+      resolution := rowResolution s2.resolution_serial en.reach (apply6Moved fresh before same) before.resolution,
       want_ns := apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns,
       ns_spaced_from := apply6NsFrom fresh s2.nd.ns_unheld before } = ok s'
+
+private abbrev Apply6Place.withResolution
+    {s1 s2 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {address : U128}
+    {en : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
+    {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
+    {since deadline : U64} {sent : U8}
+    (_ : Apply6Place mem s1 now address en actions confirmed fresh slot sl before s2 same
+      since deadline sent s') : Link M A N O N6 R6 D6 Ow OU :=
+  { s2 with
+    resolution_serial := resolutionAfter s2.resolution_serial en.reach (apply6Moved fresh before same) }
 
 /-- What a run does after the prefix, by whether the step has an entry and
 whether the cache holds the address. -/
@@ -312,6 +348,7 @@ local macro "place_tail_to_run" st:ident : tactic => `(tactic| (
     try simp only [uncurry_apply_pair] at h
     replace h := Library.bind_ok_inv h
     obtain ⟨w1, hw1, h⟩ := h
+    try simp only [resolution_for_eq, Std.bind_ok, uncurry_apply_pair] at h
     replace h := Library.bind_ok_inv h
     obtain ⟨b4, hb4, h⟩ := h
     replace h := Library.bind_ok_inv h
@@ -320,7 +357,7 @@ local macro "place_tail_to_run" st:ident : tactic => `(tactic| (
     replace h := Library.bind_ok_inv h
     obtain ⟨b6, hb6, h⟩ := h
     replace h := Library.bind_ok_inv h
-    obtain ⟨⟨i1, i2, i3⟩, ht, h⟩ := h
+    obtain ⟨⟨resolvedState, i1, i2, i3⟩, ht, h⟩ := h
     try simp only [uncurry_apply_pair] at h
     obtain rfl := ns_of hns
     obtain ⟨rfl, rfl⟩ : w = actions.solicit ∧ b3 = !apply6Solicits actions.solicit := by
@@ -335,35 +372,61 @@ local macro "place_tail_to_run" st:ident : tactic => `(tactic| (
       cases hsol : actions.solicit <;> simp only [hsol, ok.injEq] at hb6 <;> exact hb6.symm
     rw [moved_body, want_ite, ok.injEq] at hw1
     subst hw1
-    have stamp : Apply6Stamp now ($st).nd.reachable_ms en.reach before
+    let serial := resolutionAfter ($st).resolution_serial en.reach
+      (apply6Moved (decide (pl = len)) before same)
+    let updated := { $st with resolution_serial := serial }
+    have result : resolvedState = updated ∧ Apply6Stamp now ($st).nd.reachable_ms en.reach before
         (apply6Moved (decide (pl = len)) before same)
         (apply6Restamp (apply6Moved (decide (pl = len)) before same) confirmed en.reach
           actions.solicit) i1 i2 i3 := by
-      replace ht := ite_ok_cases ht
-      rcases ht with ⟨hc, ht⟩ | ⟨hc, ht⟩
+      rcases ite_ok_cases ht with ⟨hc, ht⟩ | ⟨hc, ht⟩
       · rw [restamp_body] at hc
-        replace ht := Library.bind_ok_inv ht
-        obtain ⟨i4, hi4, ht⟩ := ht
-        replace ht := Library.bind_ok_inv ht
-        obtain ⟨i5, hi5, ht⟩ := ht
-        simp only [ok.injEq, Prod.mk.injEq] at ht
-        obtain ⟨rfl, rfl, rfl⟩ := ht
-        rw [moved_body, ite_ok, ok.injEq] at hi4
-        subst hi4
-        refine .stamp hc ?_
-        cases hre : en.reach <;> simp only [hre, lift, Std.bind_ok, ok.injEq] at hi5
-        · subst hi5
-          exact .incomplete rfl
-        · exact .reachable rfl hi5
-        · subst hi5
-          exact .stale rfl
-        · exact .delay rfl hi5
-        · subst hi5
-          exact .probe rfl
+        obtain ⟨sent, hs, ht⟩ := Library.bind_ok_inv ht
+        obtain ⟨⟨changed, deadline⟩, hd, ht⟩ := Library.bind_ok_inv ht
+        have tuple := Library.ok_inj ht
+        simp only [Prod.mk.injEq] at tuple
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple
+        rw [moved_body, ite_ok, ok.injEq] at hs
+        subst hs
+        cases reach : en.reach with
+        | Incomplete =>
+          rw [reach] at hc
+          simp only [reach] at hd
+          obtain ⟨stateEq, timeEq⟩ := Prod.mk.inj (Library.ok_inj hd)
+          exact ⟨by simpa only [updated, serial, reach, apply6Moved, moved_body] using stateEq.symm,
+            by rw [← timeEq]; exact .stamp hc (.incomplete rfl)⟩
+        | Reachable =>
+          rw [reach] at hc
+          simp only [reach, lift, Std.bind_ok] at hd
+          obtain ⟨timer, call, reply⟩ := Library.bind_ok_inv hd
+          obtain ⟨stateEq, timeEq⟩ := Prod.mk.inj (Library.ok_inj reply)
+          exact ⟨by simpa only [updated, serial, reach, apply6Moved, moved_body] using stateEq.symm,
+            by rw [← timeEq]; exact .stamp hc (.reachable rfl call)⟩
+        | Stale =>
+          rw [reach] at hc
+          simp only [reach] at hd
+          obtain ⟨stateEq, timeEq⟩ := Prod.mk.inj (Library.ok_inj hd)
+          exact ⟨by simpa only [updated, serial, reach, apply6Moved, moved_body] using stateEq.symm,
+            by rw [← timeEq]; exact .stamp hc (.stale rfl)⟩
+        | Delay =>
+          rw [reach] at hc
+          simp only [reach, lift, Std.bind_ok] at hd
+          obtain ⟨timer, call, reply⟩ := Library.bind_ok_inv hd
+          obtain ⟨stateEq, timeEq⟩ := Prod.mk.inj (Library.ok_inj reply)
+          exact ⟨by simpa only [updated, serial, reach, apply6Moved, moved_body] using stateEq.symm,
+            by rw [← timeEq]; exact .stamp hc (.delay rfl call)⟩
+        | Probe =>
+          rw [reach] at hc
+          simp only [reach] at hd
+          obtain ⟨stateEq, timeEq⟩ := Prod.mk.inj (Library.ok_inj hd)
+          exact ⟨by simpa only [updated, serial, reach, apply6Moved, moved_body] using stateEq.symm,
+            by rw [← timeEq]; exact .stamp hc (.probe rfl)⟩
       · rw [restamp_body] at hc
-        simp only [ok.injEq, Prod.mk.injEq] at ht
-        obtain ⟨rfl, rfl, rfl⟩ := ht
-        exact .keep (Bool.eq_false_iff.mpr hc)
+        have tuple := Library.ok_inj ht
+        simp only [Prod.mk.injEq] at tuple
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple
+        exact ⟨rfl, .keep (Bool.eq_false_iff.mpr hc)⟩
+    obtain ⟨rfl, stamp⟩ := result
     have place := Apply6Place.mk (mem := mem) (slice := hsl) (row := hbefore) (evict := evict)
       (sameReach := hsame) (stamp := stamp) (finish := h)))
 
@@ -380,6 +443,7 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
       ⟨apply6WantNs actions.solicit (apply6Moved (decide (pl = len)) before same) before.want_ns, ?_, ?_⟩
     · rw [moved_body]
       exact want_ite _ _ _
+    simp only [resolution_for_eq, Std.bind_ok, uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨LinkLayerNdCore.readConfirmed confirmed, ?_, ?_⟩
     · cases confirmed <;> rfl
     refine Library.bind_eq_ok.mpr ⟨(en.reach, apply6IsReachable en.reach), ?_, ?_⟩
@@ -387,7 +451,7 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
     try simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨!apply6Solicits actions.solicit, ?_, ?_⟩
     · cases hsol : actions.solicit <;> rfl
-    refine Library.bind_eq_ok.mpr ⟨(since, deadline, sent), ?_, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨(place.withResolution, since, deadline, sent), ?_, ?_⟩
     · cases place.stamp with
       | stamp stamped timer =>
         refine ite_intro_pos (by rw [restamp_body]; exact stamped) ?_
@@ -395,13 +459,13 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
           ⟨if apply6Moved (decide (pl = len)) before same = true then 0#u8 else before.sent, ?_, ?_⟩
         · rw [moved_body]
           exact ite_ok _ _ _
-        refine Library.bind_eq_ok.mpr ⟨deadline, ?_, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨(place.withResolution, deadline), ?_, ?_⟩
         · cases timer with
-          | incomplete state => simp only [state]
-          | reachable state timer => simp only [state, lift, Std.bind_ok, timer]
-          | stale state => simp only [state]
-          | delay state timer => simp only [state, lift, Std.bind_ok, timer]
-          | probe state => simp only [state]
+          | incomplete state => simp only [state, Apply6Place.withResolution, apply6Moved, moved_body]
+          | reachable state timer => simp only [state, lift, Std.bind_ok, timer, Apply6Place.withResolution, apply6Moved, moved_body]
+          | stale state => simp only [state, Apply6Place.withResolution, apply6Moved, moved_body]
+          | delay state timer => simp only [state, lift, Std.bind_ok, timer, Apply6Place.withResolution, apply6Moved, moved_body]
+          | probe state => simp only [state, Apply6Place.withResolution, apply6Moved, moved_body]
         rfl
       | keep kept =>
         exact ite_intro_neg (by rw [restamp_body]; exact Bool.eq_false_iff.mp kept) rfl
