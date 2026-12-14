@@ -551,7 +551,7 @@ private theorem identification_ip_wake :
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 7766989271087199884)
+  (pin := 3247080228321143323)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
