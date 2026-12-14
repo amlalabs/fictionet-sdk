@@ -149,7 +149,7 @@ theorem iface_reach_joined_real
   obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
     linkSources deviceMtu s₀.lower.lower startLink
   have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
-  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+  obtain ⟨-, -, Rel₂, -, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
     hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.lower.upper startIp
   rw [ipBackUp_eq_pairBack] at m₂
   obtain ⟨Rel₃, start₃, m₃raw, keeps₃⟩ := TcpLayerTop.tcp_meets_rfc_quiet tcpMem cfgOf secret tolPpm
@@ -510,7 +510,7 @@ theorem iface_reach_joined_open_api
   obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
     linkSources deviceMtu s₀.lower.lower startLink
   have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
-  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+  obtain ⟨-, -, Rel₂, -, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
     hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.lower.upper startIp
   rw [ipBackUp_eq_pairBack] at m₂
   have hmin := LinkEffect.link_new_device_mtu_min arrayLinkMem linkCfg linkArenas medium linkAddr
@@ -667,7 +667,7 @@ theorem stack_reach_joined_open_api
   obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
     linkSources deviceMtu s₀.lower startLink
   have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
-  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+  obtain ⟨-, -, Rel₂, -, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
     hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.upper.lower startIp
   rw [ipBackUp_eq_pairBack] at m₂
   have hmin := LinkEffect.link_new_device_mtu_min arrayLinkMem linkCfg linkArenas medium linkAddr
