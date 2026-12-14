@@ -101,15 +101,37 @@ struct Agreed {
 }
 
 fn agreed(segs: &[Seg]) -> Agreed {
-    let own = segs
+    let own_seg = segs.iter().find(|g| g.out && g.t.has(flag::SYN));
+    let own_syn_ack = segs
         .iter()
-        .rev()
-        .find(|g| g.out && g.t.has(flag::SYN))
-        .map(|g| &g.t.options);
-    let peer = segs
-        .iter()
-        .rev()
-        .find(|g| !g.out && g.t.has(flag::SYN))
+        .find(|g| g.out && g.t.has(flag::SYN) && g.t.has(flag::ACK));
+    let own = own_seg.map(|g| &g.t.options);
+    // Match the handshake peer SYN rather than a later forged SYN or an
+    // earlier SYN-flood probe: for passive open, the SYN whose SEQ + 1 our
+    // SYN,ACK acknowledged; for active open, the peer SYN,ACK acknowledging
+    // our ISN; for simultaneous open, the peer SYN our first ACK answered.
+    let peer = own_syn_ack
+        .and_then(|sa| {
+            segs.iter()
+                .find(|g| !g.out && g.t.has(flag::SYN) && g.t.seq.wrapping_add(1) == sa.t.ack)
+        })
+        .or_else(|| {
+            own_seg.and_then(|os| {
+                segs.iter().find(|g| {
+                    !g.out
+                        && g.t.has(flag::SYN)
+                        && g.t.has(flag::ACK)
+                        && g.t.ack == os.t.seq.wrapping_add(1)
+                })
+            })
+        })
+        .or_else(|| {
+            let first_ack = segs.iter().find(|g| g.out && g.t.has(flag::ACK))?;
+            segs.iter().find(|g| {
+                !g.out && g.t.has(flag::SYN) && g.t.seq.wrapping_add(1) == first_ack.t.ack
+            })
+        })
+        .or_else(|| segs.iter().find(|g| !g.out && g.t.has(flag::SYN)))
         .map(|g| (&g.t.options, g.t.seq));
     let both =
         own.is_some_and(|o| o.wscale.is_some()) && peer.is_some_and(|(o, _)| o.wscale.is_some());
@@ -155,13 +177,15 @@ fn eff_snd_mss_low(s: &Scenario, v6: bool, peer_mss: Option<u16>, options: usize
 }
 
 /// Whether the path's MTU may have fallen below the device MTU on this
-/// run (an MTU event or a Packet Too Big): the stack's Eff.snd.MSS is then
-/// not the device's.
+/// run (an MTU event or a Packet Too Big for any connection on the same
+/// destination IP path, RFC 1191 5.2 / RFC 8201 5.2): the stack's
+/// Eff.snd.MSS is then not the device's.
 fn path_fell(s: &Scenario, out: &Outcome, i: usize) -> bool {
+    let v6 = s.conns[i].v6;
     out.mtu_changes.iter().any(|(_, m)| *m < s.mtu)
         || s.events.iter().any(|e| match e.net {
             Net::Mtu(m) => m < s.mtu,
-            Net::Icmp(k, _, Icmp::TooBig(_)) => k == i,
+            Net::Icmp(k, _, Icmp::TooBig(_)) => s.conns.get(k).is_some_and(|o| o.v6 == v6),
             _ => false,
         })
 }
@@ -498,6 +522,7 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
             continue;
         }
         let end = t.seq.wrapping_add(len);
+        let data_end = t.seq.wrapping_add(t.payload.len() as u32);
         let Some(n) = nxt else { continue };
         if lt(t.seq, n) {
             // A retransmission: recovery's own rules from here on.
@@ -506,7 +531,9 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
         nxt = Some(end);
         smss = smss.max(t.payload.len() as u64);
         let Some(u) = una else { continue };
-        let flight = u64::from(end.wrapping_sub(u));
+        // RFC 5681 2, 3.1: FlightSize and cwnd bound data octets, not the
+        // control sequence number consumed by a FIN.
+        let flight = u64::from(data_end.wrapping_sub(u));
         if acks == 0 {
             first_flight = first_flight.max(flight);
             continue;
@@ -767,10 +794,11 @@ fn syn_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
             continue;
         }
         if t.has(flag::ACK) {
-            // The SYN it answers: the latest whose SEG.SEQ + 1 is its ACK
-            // (a forged SYN's answer carries what that SYN offered;
-            // 19000408).
-            let answered = heard.iter().rev().find(|h| h.seq.wrapping_add(1) == t.ack);
+            // The SYN that opened this SYN-RECEIVED state: the first whose
+            // SEG.SEQ + 1 is its ACK. A forged SYN carries a different SEQ and
+            // still matches; a later duplicate with the same SEQ only triggers
+            // retransmission of the already-negotiated SYN,ACK (RFC 7323 2.2).
+            let answered = heard.iter().find(|h| h.seq.wrapping_add(1) == t.ack);
             if answered.is_some_and(|h| h.options.wscale.is_some()) && t.options.wscale.is_none() {
                 push(
                     found,
@@ -2032,6 +2060,141 @@ mod tests {
         assert!(
             build(65535).contains(&"ipv6-initial-pmtu"),
             "control: large tx_bytes sending <=1280 B bursts still flags"
+        );
+    }
+
+    #[test]
+    fn retransmitted_syn_ack_follows_first_syn_options() {
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        // Peer's first SYN has no Window Scale (stripped by middlebox); subject
+        // opens SYN-RECEIVED without Window Scale. A later duplicate SYN with
+        // the same sequence number carrying Window Scale only triggers a resend
+        // of the already-negotiated SYN,ACK without Window Scale.
+        let ws = [2, 4, 5, 180, 1, 3, 3, 0];
+        let mut ev = vec![
+            seg(&s, 10, false, 1000, 0, S, 7517, 0, Some(1460)),
+            seg(&s, 20, true, 500, 1001, S | A, 16, 0, Some(1460)),
+            seg_opts(&s, 30, false, 1000, 0, S, 7517, 0, &ws),
+            seg(&s, 40, true, 500, 1001, S | A, 16, 0, Some(1460)),
+            seg(&s, 50, false, 1001, 501, A, 7517, 0, None),
+        ];
+        assert!(
+            !found(&s, ev).contains(&"ws-reply"),
+            "retransmitted SYN,ACK keeps the options negotiated on the first SYN"
+        );
+        // Control: when the first SYN carried Window Scale, answering without
+        // Window Scale is still flagged.
+        ev = vec![
+            seg_opts(&s, 10, false, 1000, 0, S, 7517, 0, &ws),
+            seg(&s, 20, true, 500, 1001, S | A, 16, 0, Some(1460)),
+            seg(&s, 50, false, 1001, 501, A, 7517, 0, None),
+        ];
+        assert!(found(&s, ev).contains(&"ws-reply"));
+    }
+
+    #[test]
+    fn packet_too_big_on_sibling_same_family_conn_lowers_path_mtu() {
+        let build = |sibling_v6: bool| {
+            let mut s = plain();
+            let mut second = s.conns[0].clone();
+            second.subject_port += 2;
+            second.peer_port += 2;
+            second.v6 = sibling_v6;
+            s.conns.push(second);
+            s.conns[0].tcp.rx_bytes = 214_364;
+            s.events.push(super::super::plan::Event {
+                at: 500,
+                net: Net::Icmp(1, Direction::Out, Icmp::TooBig(576)),
+            });
+            let mut ev = handshake(&s, Some(1460));
+            // One full 1210 B segment establishes `largest = 1210`, then after
+            // PTB(576) on conn 1 reduces the path MSS to 536 B, conn 0 sends
+            // two 536 B segments back-to-back and advances its receive edge by
+            // 1052 B (>= 536, < 1460).
+            ev.push(seg(&s, 200, true, 1, 1001, A, 53_328, 1210, None));
+            ev.push(seg(&s, 300, false, 1001, 1211, A, 1210, 0, None));
+            ev.push(seg(&s, 600, true, 1211, 1001, A, 53_591, 536, None));
+            ev.push(seg(&s, 600, true, 1747, 1001, A, 53_591, 536, None));
+            let mut out = outcome(ev);
+            out.subject.push(SubjectSide::default());
+            round14_rules(&s, &out)
+                .into_iter()
+                .map(|f| f.rule)
+                .collect::<Vec<_>>()
+        };
+        let same_path = build(false);
+        assert!(
+            !same_path.contains(&"sender-sws") && !same_path.contains(&"receiver-sws"),
+            "PTB on a sibling IPv4 conn lowers the shared IPv4 path MTU: {same_path:?}"
+        );
+        // Control: a PTB on an IPv6 sibling does not lower the IPv4 path MTU.
+        let other_family = build(true);
+        assert!(other_family.contains(&"sender-sws"));
+    }
+
+    #[test]
+    fn forged_syn_does_not_overwrite_agreed_peer_mss() {
+        let build = |peer_mss: Option<u16>| {
+            let mut s = plain();
+            s.conns[0].open = Open::SubjectListens;
+            s.conns[0].tcp.rx_bytes = 301;
+            let ev = vec![
+                seg(&s, 10, false, 1000, 0, S, 65_535, 0, peer_mss),
+                seg(&s, 20, true, 500, 1001, S | A, 301, 0, Some(1460)),
+                seg(&s, 30, false, 1001, 501, A, 40_000, 0, None),
+                // Forged in-window SYN without an MSS option arrives later.
+                seg(&s, 40, false, 1200, 0, S, 1024, 0, None),
+                // Receive 144 octets, then open right edge by 144 octets
+                // (>= 11, < min(301/2, 536) = 150).
+                seg(&s, 50, false, 1001, 501, A, 40_000, 144, None),
+                seg(&s, 60, true, 501, 1145, A, 157, 0, None),
+                seg(&s, 70, true, 501, 1145, A, 301, 0, None),
+            ];
+            found(&s, ev)
+        };
+        assert!(
+            !build(Some(11)).contains(&"receiver-sws"),
+            "forged SYN without MSS must not replace peer's negotiated MSS 11"
+        );
+        assert!(
+            build(None).contains(&"receiver-sws"),
+            "control: when the real peer SYN omitted MSS (default 536), 144 < 150 still flags"
+        );
+    }
+
+    #[test]
+    fn piggybacked_fin_does_not_exceed_cwnd_bound() {
+        let build = |extra_data: usize, fin: bool| {
+            let s = plain();
+            let mut ev = vec![
+                seg(&s, 0, true, 0, 0, S, 9_192, 0, Some(1460)),
+                seg(&s, 10, false, 1000, 1, S | A, 11_746, 0, Some(50)),
+                seg(&s, 20, true, 1, 1001, A, 9_192, 0, None),
+            ];
+            // Initial flight: 4 * 50 = 200 octets.
+            for k in 0..4u32 {
+                ev.push(seg(&s, 20, true, 1 + k * 50, 1001, A, 9_192, 50, None));
+            }
+            // One ACK of new data allows IW(200) + SMSS(50) = 250 data octets.
+            ev.push(seg(&s, 30, false, 1001, 201, A, 11_546, 0, None));
+            for k in 0..4u32 {
+                ev.push(seg(&s, 40, true, 201 + k * 50, 1001, A, 9_192, 50, None));
+            }
+            let last_flags = if fin { A | flag::FIN } else { A };
+            ev.push(seg(&s, 40, true, 401, 1001, last_flags, 9_192, 50, None));
+            if extra_data > 0 {
+                ev.push(seg(&s, 40, true, 451, 1001, A, 9_192, extra_data, None));
+            }
+            found(&s, ev)
+        };
+        assert!(
+            !build(0, true).contains(&"cwnd-growth"),
+            "250 data octets plus piggybacked FIN is within the 250-octet cwnd bound"
+        );
+        assert!(
+            build(1, false).contains(&"cwnd-growth"),
+            "control: 251 data octets still exceeds the 250-octet cwnd bound"
         );
     }
 }

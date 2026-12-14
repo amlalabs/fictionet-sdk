@@ -828,25 +828,27 @@ impl Link {
         ppm > 0 && self.rng.next() % 1_000_000 < u64::from(ppm)
     }
 
+    /// Strips configured SYN options from `frame` if it is a SYN without ACK
+    /// matching a connection's strip rule in direction `d`.
+    fn strip_syn(&self, d: Direction, frame: &mut [u8]) {
+        if let Some((sport, dport, flags)) = tcp_ports(frame)
+            && flags & (flag::SYN | flag::ACK) == flag::SYN
+        {
+            for &(from, to, way, strip) in &self.strips {
+                if way == d && from == sport && to == dport {
+                    strip_options(frame, strip);
+                }
+            }
+        }
+    }
+
     /// Puts `frame` on the link going `d` at `now`; gives whether it was lost.
     #[allow(clippy::too_many_lines, reason = "each thing the link does, in order")]
     fn send(&mut self, d: Direction, now: i64, mut frame: Vec<u8>) -> bool {
         // Only a SYN without ACK: its receiver then sees no offer, and its
         // SYN,ACK offers nothing back (RFC 7323 2.2, 3.2; RFC 2018 2), so
         // both ends agree the options are off.
-        if let Some((sport, dport, flags)) = tcp_ports(&frame)
-            && flags & (flag::SYN | flag::ACK) == flag::SYN
-        {
-            let strips: Vec<Strip> = self
-                .strips
-                .iter()
-                .filter(|(from, to, way, _)| *way == d && *from == sport && *to == dport)
-                .map(|s| s.3)
-                .collect();
-            for s in strips {
-                strip_options(&mut frame, s);
-            }
-        }
+        self.strip_syn(d, &mut frame);
         if d == Direction::In
             && let Some((sport, dport, flags)) = tcp_ports(&frame)
             && flags & (flag::SYN | flag::RST) == 0
@@ -2058,7 +2060,10 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
                 Forge::Replay(back) => {
                     let n = sender.frames.len();
                     let k = (back as usize).min(n);
-                    let old = sender.frames[n - k].clone();
+                    let mut old = sender.frames[n - k].clone();
+                    // A middlebox stripping SYN options strips replayed SYNs too;
+                    // `wire_side` logs frames before `link.send` strips them.
+                    link.strip_syn(d, &mut old);
                     replay_flags = tcp_ports(&old).map(|p| p.2);
                     out.injected_lines
                         .push((now, format!("replay conn {i}: {}", summary(&old))));
@@ -2519,5 +2524,79 @@ mod tests {
             vec![(1, true), (101, false), (201, true), (101, true)]
         );
         assert_eq!(link.ts_strips[0].stripped, 1);
+    }
+
+    #[test]
+    fn replayed_syn_still_loses_stripped_options() {
+        let link = Link {
+            chaos: Chaos {
+                delay_us: 0,
+                jitter_us: 0,
+                loss_ppm: 0,
+                dup_ppm: 0,
+                hold_ppm: 0,
+                hold_us: 0,
+                until: 0,
+            },
+            rng: Rng::new(1),
+            order: 0,
+            queues: [Vec::new(), Vec::new()],
+            outages: Vec::new(),
+            mtu: 1500,
+            strips: vec![(
+                2,
+                1,
+                Direction::In,
+                Strip {
+                    timestamps: false,
+                    wscale: true,
+                    sack: true,
+                },
+            )],
+            owed: Vec::new(),
+            ts_strips: Vec::new(),
+        };
+        let src: IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: IpAddr = "10.0.0.1".parse().unwrap();
+        // MSS(1460) + WS(0) + SACK-permitted + NOPs.
+        let options = vec![2, 4, 5, 180, 1, 3, 3, 0, 4, 2, 1, 1];
+        let seg = Seg {
+            sport: 2,
+            dport: 1,
+            seq: 100,
+            ack: 0,
+            flags: flag::SYN,
+            window: 7517,
+            payload: Vec::new(),
+            options,
+        };
+        let packet = frames::ip_packet(
+            src,
+            dst,
+            6,
+            &frames::tcp(src, dst, &seg),
+            frames::Ip4::default(),
+        );
+        let original = frames::ethernet([2; 6], [1; 6], &packet);
+        let mut replayed = original.clone();
+        link.strip_syn(Direction::In, &mut replayed);
+        let parse_opts = |f: &[u8]| {
+            let Some(wire::Frame {
+                packet: Packet::Ip(ip),
+                ..
+            }) = wire::parse(f)
+            else {
+                panic!("an IP frame");
+            };
+            let Transport::Tcp(t) = ip.transport else {
+                panic!("TCP");
+            };
+            (t.options.wscale, t.options.sack_permitted, t.options.mss)
+        };
+        assert_eq!(parse_opts(&replayed), (None, false, Some(1460)));
+        // Control: without a strip rule in this direction, options remain.
+        let mut unstripped = original;
+        link.strip_syn(Direction::Out, &mut unstripped);
+        assert_eq!(parse_opts(&unstripped), (Some(0), true, Some(1460)));
     }
 }
