@@ -102,7 +102,46 @@ theorem closed_waiting
   · simpa using kept.up
   · simpa using kept.down
 
+/-- A delivered nonzero token cannot mark a closed, untagged row. The
+quiet relation and the empty waiter markers survive the callback. -/
+theorem closed_failed
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
+    {n : Usize} {cap : Nat} {initial : Tcp M Bf Rn Rw Ow}
+    {r : Rfc (TcpProtoSpec.HostCalls.CallsEv Msg) (TcpProtoSpec.HostCalls.CallsBelow Msg)
+      TcpProtoSpec.HostForm.Up TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down}
+    {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
+      TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
+      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
+    (readFailed : ∀ token, rd.failed token = none)
+    {s : Tcp M Bf Rn Rw Ow} {l h} (now token : U64) (nonzero : token ≠ 0#u64)
+    (related : topRel mem lw cap n initial r rd s l h)
+    (zero : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
+      ok (some row) → row.incarnation.wait_v6 = 0#u64) :
+    ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+      ok next ∧ topRel mem lw cap n initial r rd next l (h ++ [.failed token.val]) ∧
+      ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row next.rows i =
+        ok (some row) → row.incarnation.wait_v6 = 0#u64 := by
+  obtain ⟨q, closed, reports, mask, queue, owed, pending, ordered, noConn, clock, kept⟩ := related
+  obtain ⟨next, run, frame, count, read⟩ := TcpEffect.failed_v6_no_waiter mem rows s now token closed.1
+    (fun i row present matched => nonzero (matched.symm.trans (zero i row present)))
+  refine ⟨next, run, ?_, fun i row present => zero i row ((read i).symm.trans present)⟩
+  refine ⟨q, ⟨count, fun i row inside present => closed.2 i row inside ((read i).symm.trans present)⟩,
+    ?_, ?_, queue.frame ?_ ?_ ?_, owed, pending, ordered, noConn, ?_, kept.allowed, ?_, ?_, ?_, ?_⟩
+  · rw [frame]; exact reports
+  · rw [frame]; exact mask
+  · rw [frame]
+  · rw [frame]
+  · rw [frame]
+  · rw [frame]; exact clock
+  · simpa [tookBelow_append, tookBelow, readFailed] using kept.below
+  · simpa [tookAbove_append, tookAbove] using kept.above
+  · simpa using kept.up
+  · simpa using kept.down
+
 #print axioms prepared_reset_of_closed
 #print axioms closed_waiting
+#print axioms closed_failed
 
 end TcpLayerTop

@@ -189,6 +189,35 @@ theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
         rows.2.2.1 s.rows count i countRead outside]
       simp only [Std.bind_ok, Option.map_none]
 
+/-- With no row waiting for the notice, the scan preserves the complete
+host except for an observationally identical row table. -/
+theorem failed_v6_no_waiter (rows : Machines.Storage.RowsLawful (connRows mem))
+    (s : Tcp M B E R O) (now token : U64) {count : Usize}
+    (countRead : (connRows mem).count s.rows = ok count)
+    (noWaiter : ∀ i row, (connRows mem).row s.rows i = ok (some row) →
+      row.incarnation.wait_v6 ≠ token) :
+    ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
+      next = { s with rows := next.rows } ∧
+      (connRows mem).count next.rows = ok count ∧
+      ∀ i, (connRows mem).row next.rows i = (connRows mem).row s.rows i := by
+  obtain ⟨next, failed, frame, nextCount, owes, read⟩ :=
+    failed_v6_effect mem rows s now token countRead
+  have owesIff : next.reports_owed = true ↔ s.reports_owed = true := owes.trans ⟨by
+    rintro (prior | ⟨i, _, row, present, waited, _⟩)
+    · exact prior
+    · exact (noWaiter i row present waited).elim,
+    Or.inl⟩
+  have sameOwes : next.reports_owed = s.reports_owed := by
+    cases nextOwes : next.reports_owed <;> cases priorOwes : s.reports_owed <;>
+      simp [nextOwes, priorOwes] at owesIff ⊢
+  refine ⟨next, failed, ?_, nextCount, fun i => ?_⟩
+  · rw [frame, sameOwes]
+  · obtain ⟨row, _, rowRead, _⟩ := rows.1 s.rows i
+    rw [read, rowRead, bind_ok]
+    cases row with
+    | none => rfl
+    | some row => simp only [Option.map_some, ite_eq_right (noWaiter i row rowRead)]
+
 /-- Mark the selected connection and read back the same table with its
 waiter set to the token that the lower layer returned. -/
 theorem waiting_v6_row (rows : Machines.Storage.RowsLawful (connRows mem))

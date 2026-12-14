@@ -27,24 +27,10 @@ theorem failed_without_waiter_plus
       TcpTopInvPlus mem laws config key cookieKey deviceMtu next log (h ++ [.failed token.val]) := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := related.witness
   obtain ⟨count, countRead, _⟩ := rows.1.count_ok
-  obtain ⟨next, failed, frame, nextCount, owes, read⟩ :=
-    TcpEffect.failed_v6_effect mem laws.rows s now token countRead
-  have owesIff : next.reports_owed = true ↔ s.reports_owed = true := owes.trans ⟨by
-    rintro (prior | ⟨i, _, row, present, waited, _⟩)
-    · exact prior
-    · exact (noWaiter i row present waited).elim,
-    Or.inl⟩
-  have sameOwes : next.reports_owed = s.reports_owed := by
-    cases nextOwes : next.reports_owed <;> cases priorOwes : s.reports_owed <;>
-      simp [nextOwes, priorOwes] at owesIff ⊢
-  have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem next s := by
-    refine ⟨?_, nextCount.trans countRead.symm, fun i => ?_⟩
-    · rw [frame, sameOwes]
-    · obtain ⟨row, _, rowRead, _⟩ := laws.rows.1 s.rows i
-      rw [read, rowRead, bind_ok]
-      cases row with
-      | none => rfl
-      | some row => simp only [Option.map_some, ite_eq_right (noWaiter i row rowRead)]
+  obtain ⟨next, failed, frame, nextCount, read⟩ :=
+    TcpEffect.failed_v6_no_waiter mem laws.rows s now token countRead noWaiter
+  have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem next s :=
+    ⟨by rw [frame], nextCount.trans countRead.symm, read⟩
   obtain ⟨rel, rows', notBefore', due'⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus
       observed related.toRel reads rows notBefore due
