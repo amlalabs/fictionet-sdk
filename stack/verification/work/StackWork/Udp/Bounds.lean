@@ -19,7 +19,7 @@ def setSizesBound (n : Nat) : Nat := 13 * n + 3
 
 /-- `deferred`, `unsent`: a fixed number of steps. -/
 def deferredBound : Nat := 4
-def unsentBound : Nat := 6
+def unsentBound : Nat := 7
 
 /-- The calls that do nothing but answer: `refused`, `held`, `held_refused`,
 `header`, `want`, `wrap`, `release`. -/

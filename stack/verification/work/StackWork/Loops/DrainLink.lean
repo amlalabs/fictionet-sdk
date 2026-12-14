@@ -17,6 +17,7 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
+-- A notice can also read the failure slot, mark the transport and unblock it.
 private abbrev pullLink :=
   fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem
 
@@ -29,7 +30,7 @@ theorem Stack.drain_link_up_loop_work {RA MB : Usize} {U : Type} (UpperInst : Up
       (pullLink l now).run = ok ((p, l'), c) → p ≠ .Nothing →
       valid l' ∧ rank l' < rank l) (holds : valid l) :
     Bounded (Stack.drain_link_up_loop UpperInst l ip upper now done)
-      ((rank l + 1) * (1 + pullWork + deliveryWork + 1)) := by
+      ((rank l + 1) * (1 + pullWork + deliveryWork + 3)) := by
   generalize hk : rank l = k
   induction k using Nat.strong_induction_on generalizing l ip upper done with
   | _ k ih =>
@@ -37,9 +38,9 @@ theorem Stack.drain_link_up_loop_work {RA MB : Usize} {U : Type} (UpperInst : Up
     rw [Stack.drain_link_up_loop]
     bound_ite
     · bound_done
-    · let R := 1 + pullWork + deliveryWork + 1
+    · let R := 1 + pullWork + deliveryWork + 3
       have eq : (rank l + 1) * R =
-          1 + (pullWork + (deliveryWork + 1 + rank l * R)) := by
+          1 + (pullWork + (deliveryWork + 3 + rank l * R)) := by
         rw [Nat.add_mul, Nat.one_mul]
         dsimp only [R]
         omega
@@ -84,7 +85,7 @@ theorem Stack.drain_link_up_work {RA MB : Usize} {U : Type} (UpperInst : Upper U
       valid l' ∧ rank l' < rank l) (holds : valid self.link) :
     Bounded (Stack.drain_link_up UpperInst self upper)
       (1 + ((rank self.link + 1) *
-        (1 + pullWork + deliveryWork + 1) + Stack.sync_link_due.cost)) := by
+        (1 + pullWork + deliveryWork + 3) + Stack.sync_link_due.cost)) := by
   unfold Stack.drain_link_up
   have loop := Stack.drain_link_up_loop_work UpperInst self.link self.ip upper self.last_now false
     valid rank pullWork deliveryWork pullCost deliveryCost decreases holds
@@ -118,7 +119,7 @@ theorem Stack.drain_link_up_top_loop_work {RA MB : Usize} {U : Type} (UpperInst 
     (holds : LinkDriven.TopLinks l) :
     Bounded (Stack.drain_link_up_loop UpperInst l ip upper now done)
       ((LinkDriven.pullsLeft now l + 1) *
-        (1 + pullWork + deliveryWork + 1)) :=
+        (1 + pullWork + deliveryWork + 3)) :=
   Stack.drain_link_up_loop_work UpperInst l ip upper now done LinkDriven.TopLinks (LinkDriven.pullsLeft now)
     pullWork deliveryWork pullCost deliveryCost (top_pull_decreases now) holds
 
@@ -129,7 +130,7 @@ theorem Stack.drain_link_up_top_work {RA MB : Usize} {U : Type} (UpperInst : Upp
     (holds : LinkDriven.TopLinks self.link) :
     Bounded (Stack.drain_link_up UpperInst self upper)
       (1 + ((LinkDriven.pullsLeft self.last_now self.link + 1) *
-        (1 + pullWork + deliveryWork + 1) + Stack.sync_link_due.cost)) :=
+        (1 + pullWork + deliveryWork + 3) + Stack.sync_link_due.cost)) :=
   Stack.drain_link_up_work UpperInst self upper LinkDriven.TopLinks (LinkDriven.pullsLeft self.last_now)
     pullWork deliveryWork pullCost deliveryCost (top_pull_decreases self.last_now) holds
 

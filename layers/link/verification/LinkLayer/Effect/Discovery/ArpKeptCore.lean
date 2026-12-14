@@ -217,6 +217,16 @@ theorem fail_resolution6_arp_unchanged {s s' : ArrayLink} {now : U64} {address :
     (h : discovery.Link.fail_resolution6 Mem s now address = ok s') : ArpCacheUnchanged s s' := by
   unfold discovery.Link.fail_resolution6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨readNd, token, read, h⟩ := bind_pair_ok_elim h
+  have sameNd : readNd = s.nd := by
+    split at read
+    · obtain ⟨_, -, read⟩ := bind_ok_elim read
+      obtain ⟨_, -, read⟩ := bind_ok_elim read
+      exact (Prod.mk.inj (Library.ok_inj read)).1.symm
+    · exact (Prod.mk.inj (Library.ok_inj read)).1.symm
+  subst readNd
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨b, s1, hqu, h⟩ := bind_pair_ok_elim h
   have h1 := queue_up_arp_unchanged' hqu
   cases b with
@@ -225,7 +235,6 @@ theorem fail_resolution6_arp_unchanged {s s' : ArrayLink} {now : U64} {address :
     rw [ite_eq_left rfl] at h
     obtain ⟨s2, hdrop, h⟩ := bind_ok_elim h
     have h2 := h1.trans (drop_owed_na_to_arp_unchanged hdrop)
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨s3, h3, hpass⟩ := bind_ok_elim h
     have h4 := pass_router_arp_unchanged hpass
