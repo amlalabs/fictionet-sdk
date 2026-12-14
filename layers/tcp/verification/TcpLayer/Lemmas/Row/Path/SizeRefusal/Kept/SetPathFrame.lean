@@ -2,13 +2,8 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.Frames
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Checks
 import TcpLayer.Lemmas.ClockFrame
 
-/-! # Writing a row's path MSS alone keeps the host invariants
-
-A step that writes only the path MSS of the row in one slot (`setPath`),
-logs nothing and keeps every other part of the host keeps the row
-invariants, the records, the deadlines, the clock and the host queue,
-given the row's path facts after the write: every other row fact reads no
-path MSS (`Kept/Frames.lean`). -/
+/-! A write to the path MSS or IPv6 wait marker of one row preserves the
+host invariants. The path congestion facts must hold for the updated row. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -16,7 +11,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (RowRecords RecordsInv)
-open TcpLayerSentFrame (setPath)
+open TcpLayerSentFrame (setPath SendFields)
 
 set_option autoImplicit false
 
@@ -29,20 +24,20 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- The host invariants after writing the path MSS of the row in slot `at_`. -/
-theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
+/-- The host invariants after updating the send fields in the selected slot. -/
+theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}
-    {inc : Inc Msg} (pm : U64)
+    {inc : Inc Msg} (fields : SendFields)
     (slot : SlotSome mem s at_ r)
     (atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ =
-      ok (some (setPath pm r)))
+      ok (some (fields.row r)))
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
-    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (setPath pm r) inc)
+    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (fields.row r) inc)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
@@ -61,7 +56,7 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
   have live : r.state ≠ .Closed := by
     intro closed; rw [closed] at four; exact four
   have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s2 cs cs L [] s.clock.val at_ r
-      (setPath pm r) init inc inc :=
+      (fields.row r) init inc inc :=
     { slot := slot
       at_row := atRow
       count := count
@@ -78,14 +73,15 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
       quiet := fun _ member => by simp [toHostLog] at member
       clk_le := le_refl _
       reports_owed := id }
-  have rowShape : setPath pm r = { r with
+  have rowShape : fields.row r = { r with
       owes := r.owes,
       incarnation.agreed := { r.agreed with send_mss := r.agreed.send_mss },
-      incarnation.send_cold := { r.send_cold with path_mss := pm },
+      incarnation.send_cold := { r.send_cold with path_mss := fields.pathMss.getD r.send_cold.path_mss },
+      incarnation.wait_v6 := fields.waitToken.getD r.incarnation.wait_v6,
       incarnation.congestion := { r.congestion with cwnd := r.congestion.cwnd, mss := r.congestion.mss },
       flight := r.flight } := rfl
   have oldActive := TcpLayerTopFrameHost.active_before step live
-  have newSlot : SlotSome mem s2 at_ (setPath pm r) := TcpLayerTopFrameHost.slot_at step
+  have newSlot : SlotSome mem s2 at_ (fields.row r) := TcpLayerTopFrameHost.slot_at step
   -- the clock
   have clock2 : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L := by
     refine clock.frame [.rows] ?_ ?_
@@ -114,8 +110,8 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
   -- the rows
   have connected := (rows.slot_wf at_ r slot).connected four
   have postMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ []) (slotRecordId at_ r)
-      (setPath pm r) inc := by
-    rw [List.append_nil]; exact RowMatchesInc.setPath match0 pm
+      (fields.row r) inc := by
+    rw [List.append_nil]; exact RowMatchesInc.sendFields match0 fields
   have rowChecks := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_row_checks step rows rowShape
     four live ⟨rfl, rfl, rfl⟩ connected.congestion_wf (rows.slot_wf at_ r slot).flight postMatch
   have pairs := TcpLayerTopFrameHost.changedPairs_of_same step rows rfl rfl
@@ -125,12 +121,12 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
   have oldRecords := (records at_ r slot).last inc last
   have records2 : RecordsInv deviceMtu laws s2 cs :=
     TcpLayerTopRowsInvPlus.recordsInv_after step records
-      ⟨RowRecovery.setPath oldRecords.1 pm, RowReads.setPath oldRecords.2.1 pm, pathCong,
-        RowSackCong.setPath oldRecords.2.2.2 pm⟩
-      (orphanDeadlineStep_setPath pm) (fun old => RowRetry.setPath old pm)
+      ⟨RowRecovery.sendFields oldRecords.1 fields, RowReads.sendFields oldRecords.2.1 fields, pathCong,
+        RowSackCong.sendFields oldRecords.2.2.2 fields⟩
+      (orphanDeadlineStep_sendFields fields) (fun old => RowRetry.sendFields old fields)
   -- the deadlines
   have notBeforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws s2 cs (L ++ []) at_
-      (setPath pm r) inc :=
+      (fields.row r) inc :=
     { rto_floor := fun _ => notBefore.rto_floor at_ r inc oldActive
       persist_floor := fun _ => notBefore.persist_floor at_ r inc oldActive
       persist_at_una := fun _ => notBefore.persist_at_una at_ r inc oldActive
@@ -151,5 +147,32 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
     (by rw [List.append_nil]) (by rw [List.append_nil])
   simp only [List.append_nil] at rows2 notBefore2 due2 queue2
   exact ⟨rows2, records2, notBefore2, due2, clock2, queue2⟩
+
+theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
+    {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}
+    {inc : Inc Msg} (pm : U64)
+    (slot : SlotSome mem s at_ r)
+    (atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ =
+      ok (some (setPath pm r)))
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (selected : cs (slotRecordId at_ r) = init ++ [inc])
+    (four : HasFourTuple r.state)
+    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (setPath pm r) inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog L) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
+    (records : RecordsInv deviceMtu laws s cs)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
+    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
+    (queue : HostQueueInv mem laws s L) :
+    let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2 }
+    RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
+      NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
+      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L :=
+  sendFields_frame ⟨some pm, none⟩ slot atRow count other selected four pathCong hR
+    rows records notBefore due clock queue
 
 end TcpLayerSizeRefusal
