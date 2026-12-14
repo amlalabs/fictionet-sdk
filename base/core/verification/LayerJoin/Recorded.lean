@@ -373,9 +373,9 @@ theorem chain_told_recorded
         ChainInv lo up I₁ I₂ s' (H ++ [.above (.call q), .up (.answer a)]) ∧ ci q = true ∧ ai a = true := by
   rintro s H now x ht ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ hv
   obtain ⟨u', q, a, e, i₂', hq, ha⟩ := rec ht i₂ hv
-  refine ⟨{ s with upper := u' }, q, a, ?_, ⟨h₁, _, i₁, i₂', ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩⟩, hq, ha⟩
+  refine ⟨{ s with upper := u' }, q, a, ?_, ⟨h₁, _, i₁, i₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩⟩, hq, ha⟩
   · simp [layer.Chain.Insts.Fictionet_coreLayerTold.told, e]
-  all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh, dk.lower, dk.upper]
+  all_goals simp [lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, dk.lower, dk.upper]
 
 end Chain
 

@@ -50,8 +50,8 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterUpper, eh₂]
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterUpper, stable₂]
     rintro f' ⟨⟩ now hok
-    refine ⟨h₁, _, i₁, n₂ f rfl now hok, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+    refine ⟨h₁, _, i₁, n₂ f rfl now hok, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   | Now inner =>
     obtain ⟨bi, -, k₂, u₂⟩ := k₂ inner rfl
     have pi : inner.least.val ≤ inner.len.val := hpu _ _ _ _ ⟨h₂, i₂⟩ eh₂
@@ -72,8 +72,8 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
       · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, eh₂, eh₁, eg]
       · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, stable₂, stable₁, eg]
       rintro f' ⟨⟩ now hok
-      refine ⟨_, _, n₁ f rfl now hok, j₂ now hok, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+      refine ⟨_, _, n₁ f rfl now hok, j₂ now hok, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
     | Now outer =>
       obtain ⟨bo, bol, k₁, u₁⟩ := k₁ outer rfl
       obtain ⟨il, eil, hil⟩ := usize_add (x := outer.len) (y := inner.least) (by omega)
@@ -132,7 +132,7 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
             rcases hleC with e | ⟨e₁, e₂⟩
             · rw [e]
             · exact pad_eq_of (Or.inr ⟨e₁, by omega⟩)
-          refine ⟨{ s with lower := s₁, upper := s₂ }, out2, ?_, ?_, ?_, ?_, _, _, j₁, j₂, ⟨?_, ?_⟩,
+          refine ⟨{ s with lower := s₁, upper := s₂ }, out2, ?_, ?_, ?_, ?_, _, _, j₁, j₂, ⟨?_, ?_, ?_, ?_⟩,
             ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wrap, layer.wrap_through, afterBoth, stable₂, stable₁,
               eix, ew₂, ew₁]
@@ -140,13 +140,13 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
           · simp only [hlen]
             rw [← List.drop_drop, d1, hd1, ← hunit]
           · rw [hrC, hp2]; exact sd1
-          all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hd1, hlen, hunit,
+          all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hd1, hlen, hunit,
             hp1, hp2, hrC]
         · obtain ⟨g₁, eg₁, j₁⟩ := u₁ f false
           obtain ⟨g, eg, j₂⟩ := u₂ g₁ false
           refine ⟨g, by cases selected <;> exact chain_forward_refusal eg₁ eg, fun now hok => ⟨_, _, j₁ now hok, j₂ now hok,
-            ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-          all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hrC]
+            ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+          all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hrC]
       by_cases c : outer.least.val < il.val
       · refine main { outer with len := len, least := il } ?_ ?_ rfl rfl
           (Or.inr ⟨by simp only; omega, by simp only; omega⟩)
@@ -210,9 +210,11 @@ theorem chain_grown {X P₁ P₂ : Prop} {now : Nat} {H : List (Ev Bl Ab' Rq' Ur
   have g₁ := g₁.grown
   have g₂ := g₂.grown
   have gH' := gH.grown
-  refine ⟨H', gH, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ⟨dl', du'⟩⟩
+  refine ⟨H', gH, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ⟨dl', du'⟩⟩
   · rw [g₁.ups_eq, g₂.came_eq]; exact lk.up
   · rw [g₁.aboves_eq, g₂.downs_eq]; exact lk.down
+  · rw [g₁.failedUps_eq, g₂.faileds_eq]; exact lk.failed
+  · rw [g₁.resolvings_eq, g₂.waitings_eq]; exact lk.waiting
   · rw [gH'.belows_eq, g₁.belows_eq]; exact eb
   · rw [gH'.came_eq, g₁.came_eq]; exact ev
   · rw [gH'.downs_eq, g₁.downs_eq]; exact ed
@@ -343,19 +345,19 @@ theorem chain_lower_out
   · obtain ⟨t₁', out', ee, l', j₁'⟩ := ke out hl'
     obtain ⟨v,eprog,j₂⟩ := progress i₂
     refine ⟨{ s with lower := t₁', upper := v, pending := .Nothing }, out', ?_, l', _, h₂, j₁', j₂,
-      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ee, eprog]
-    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   · obtain ⟨t₁', eu', j₁'⟩ := ku f
     refine ⟨{ s with lower := t₁', upper := u, pending := .Nothing }, ?_, _, h₂, j₁', i₂,
-      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.unsent, layer.unsent_through, eu']
-    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   · obtain ⟨t₁', ed', j₁'⟩ := kd
     refine ⟨{ s with lower := t₁', upper := u, pending := .Nothing }, ?_, _, h₂, j₁', i₂,
-      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, deferreds_grow dk.lower (by simp), deferreds_grow_right dk.upper⟩
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, deferreds_grow dk.lower (by simp), deferreds_grow_right dk.upper⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.deferred, layer.deferred_through, ed']
-    all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+    all_goals simp [lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
@@ -468,7 +470,7 @@ theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
       | Never f =>
         obtain ⟨s₂', eus, j₂'⟩ := ku₂ f
         obtain ⟨o, s', H', ep, eup, gH', inv', k⟩ := after prepared₁ s₂' H₂ ⟨_, _, kn f rfl now ht, j₂',
-          ⟨by simp [lk.up], by simp [Item.asked, lk.down]⟩, by simp [eb], by simp [ev],
+          ⟨by simp [lk.up], by simp [Item.asked, lk.down], by simp [lk.failed], by simp [lk.waiting]⟩, by simp [eb], by simp [ev],
           by simp [ed], by simp [eu], by simp [ea], eh, by simp [dk.lower], by simp [dk.upper]⟩
         refine ⟨o, s', H', ?_, gH.trans (gH'.mono fun p =>
           Or.inr ⟨s₁, ep₁, Or.inr ⟨unit, s₂, ep₂, Or.inr ⟨f, prepared₁, ehd, p.resolve_right id⟩⟩⟩), inv', k⟩
@@ -549,21 +551,21 @@ theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
                 List.drop_of_length_le (by simp [List.length_drop, hl1, hs3]; omega)]
               simp [pad, hs3]
             refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back3 z, ?_, ?_,
-              _, _, j₁', j₂', ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+              _, _, j₁', j₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ei1, ee₂,
                 ei2, ew₁, Slice.len_val, Slice.length, hl2, cf, ei3, ez]
             · simp only [Slice.length]; rw [hfin]; simp [pad, hs3]; omega
-            all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hdrop, hfin]
+            all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hdrop, hfin]
           · have hL : out.val.length = en.val := by omega
             have hfin : (back2 s3).val = pad outer.least.val s3.val := by
               rw [pad_of_le (by omega), hout2, List.drop_of_length_le (by omega)]
               simp
             refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back2 s3, ?_, ?_,
-              _, _, j₁', j₂', ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+              _, _, j₁', j₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ei1, ee₂,
                 ei2, ew₁, Slice.len_val, Slice.length, hl2, hL]
             · simp only [Slice.length]; omega
-            all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hdrop, hfin]
+            all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hdrop, hfin]
         -- The chain's output dropped: the upper layer drops its unit, the lower
         -- layer passes the error up as its SEND's.
         have unsentOk : ∀ f : N, ∃ s'', (chainT up lo tells learns).LayerInst.unsent
@@ -576,18 +578,18 @@ theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
           change lo.LayerInst.forward_refusal prepared₁ f = ok g at eg
           obtain ⟨s₂', eus, j₂'⟩ := ku₂ g
           refine ⟨{ s with lower := prepared₁, upper := s₂', pending := .Nothing }, ?_, _, _, ju now ht, j₂',
-            ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.unsent, layer.unsent_through, eg, eus]
-          all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+          all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         have deferredOk : ∃ s'', (chainT up lo tells learns).LayerInst.deferred
               { s with lower := prepared₁, upper := s₂, pending := .Upper outer.len unit.requested en }
               now = ok s'' ∧
             ChainInv lo up I₁ I₂ s'' (H₂ ++ [.deferred (callTime now)]) := by
           obtain ⟨s₂d, ed₂, j₂d⟩ := kd₂
           refine ⟨{ s with lower := prepared₁, upper := s₂d, pending := .Nothing }, ?_, _, _, ih₁, j₂d,
-            ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, deferreds_grow_right dk.lower, deferreds_grow dk.upper (by simp)⟩
+            ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, deferreds_grow_right dk.lower, deferreds_grow dk.upper (by simp)⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.deferred, layer.deferred_through, ed₂]
-          all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+          all_goals simp [lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         by_cases c : en.val < outer.least.val
         · refine ⟨some { outer with len := outer.least, least := 0#usize },
             { s with lower := prepared₁, upper := s₂, pending := .Upper outer.len unit.requested en }, H₂, ?_,
@@ -721,9 +723,9 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
             obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why okx i₂ e₂ hb
             obtain ⟨s₄,er',j₄⟩ := lessons.compat ht elearn er j₃
             refine ⟨{ s with lower := l', upper := s₄ }, ?_, _, _, il, j₄,
-              ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+              ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er']
-            all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
+            all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
         · obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ j₂
           simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
             e₂] at ea
@@ -742,8 +744,8 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
         obtain ⟨rfl, rfl⟩ := ep
         obtain ⟨s₃, er, j₃⟩ := hau.pulled now ht y' why i₂ e₂ hb
         refine ⟨{ s with lower := s₁, upper := s₃ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er], _, _,
-          (by simpa [pulled] using j₁), j₃, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        all_goals simp [dk.lower, dk.upper, pulled, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
+          (by simpa [pulled] using j₁), j₃, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        all_goals simp [dk.lower, dk.upper, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
       | Taken => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
       | Nothing => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
     | Taken =>
@@ -774,8 +776,8 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
           obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why okx i₂ e₂ hb
           obtain ⟨s₄,er',j₄⟩ := lessons.compat ht elearn er j₃
           refine ⟨{ s with lower := l', upper := s₄ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er'], _, _, il, j₄,
-            ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          all_goals simp [dk.lower, dk.upper, pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
+            ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          all_goals simp [dk.lower, dk.upper, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
       · obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ j₂
         simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂] at ep
 
