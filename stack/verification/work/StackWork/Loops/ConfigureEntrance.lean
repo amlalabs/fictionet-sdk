@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace fictionet_stack.Counted
 
 private abbrev ipMem (RA MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 RA MB
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 RA MB
 
 private noncomputable def deadlineWork : Nat :=
   1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +

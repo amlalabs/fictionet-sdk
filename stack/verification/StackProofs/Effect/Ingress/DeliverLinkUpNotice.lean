@@ -129,7 +129,7 @@ theorem deliver_link_up_notice_unreachable
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
     deliver_link_up_notice ip now (.Unreachable u) = ok (true, afterLowerProgress
@@ -149,7 +149,7 @@ theorem deliver_link_up_notice_unreachable_filter
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
@@ -194,7 +194,7 @@ theorem deliver_link_up_notice_eq
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB)
+      (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB)
       (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (record : fictionet_interface_packets.ToIp (Slice U8)) :
     deliver_link_up_notice ip now record = (do

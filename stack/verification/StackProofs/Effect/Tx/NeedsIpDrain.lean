@@ -44,10 +44,10 @@ theorem needs_ip_drain_eq (self : Stack R MB) :
     tx.Stack.needs_ip_drain self = (do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       self.ip.reasm
   let ident ← fictionet_layer_ip.Host.identification_wake
-    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
     self.ip.host
   let queued := (self.ip.host.icmp.len ||| self.ip.host.routes4_len) ||| self.ip.host.routes6_len
   ok (((queued != 0#usize || (i <= self.last_now)) ||
@@ -94,7 +94,7 @@ variable {R MB : Usize}
 theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
     (∀ w,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip = ok w →
       w.val ≤ s.last_now.val →
       tx.Stack.needs_ip_drain s = ok true) ∧
@@ -110,7 +110,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         ∃ deadline,
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
             s'.ip = ok deadline ∧
           deadline.val = (if s'.ip.host.ident4_wake.val = 0 then U64.max
             else min s'.ip.host.ident4_wake.val (U64.max - 1))) := by
@@ -174,7 +174,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
           simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
     let h0 := { s.ip.host with want_wake := core.num.U64.MAX }
-    let memInst := (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+    let memInst := (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
     have callable : (Machines.callNow s.last_now).val < U64.max := by
       rw [IpLayerHost.callNow_val]
       have positive : 0 < U64.max := by simp [U64.max, U64.numBits]

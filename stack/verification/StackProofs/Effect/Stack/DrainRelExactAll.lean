@@ -87,7 +87,7 @@ def NoticeSpec (now : U64) (item : fictionet_layer_link.OwedUp) (ip : StackIp R 
     else
       ∃ (host : Host (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
           (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
-          (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 2#usize)
+          (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
           (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
         (s2 : StackIp R MB),
         Host.link_parameters (StackEffect.stackMem R MB) ip.host p = ok host ∧

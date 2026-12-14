@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace fictionet_stack.Counted
 
 private abbrev ipMem (R MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
 theorem configured_add4_work {R MB : Usize} (host : AddressHost R MB) (cidr : fictionet_layer_ip.Cidr4) :
     Bounded (fictionet_layer_ip.Counted.Host.add4 (ipMem R MB) host cidr) 43 := by

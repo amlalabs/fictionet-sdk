@@ -227,18 +227,18 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   have hlimEq := (Result.ok_injective hlimits').symm
   obtain ⟨d8, dle, dfit⟩ := data_in_slots_val R data hdata
   -- the values the limits and the layout hold
-  have hQ : fictionet_layer_ip.icmp.QUEUE = 2#usize := by
-    unfold fictionet_layer_ip.icmp.QUEUE; rfl
-  have hmsgv : message.val = MB.val / 2 := by
+  have hQ : fictionet_layer_ip.icmp.QUEUE = 4#usize := by
+    unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS; rfl
+  have hmsgv : message.val = MB.val / 4 := by
     rw [hQ] at hmessage
-    obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := MB) (y := 2#usize) (by decide))
+    obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := MB) (y := 4#usize) (by decide))
     rw [hq, Result.ok.injEq] at hmessage
     subst hmessage
     exact hqv
   have hlimDm : limits.data_max = data := by rw [hlimEq]
   have hlimSl : limits.slots = 4#usize := by
     rw [hlimEq]; unfold fictionet_layer_ip.reasm.SLOTS; rfl
-  have hlimMs : limits.messages = 2#usize := by rw [hlimEq]; exact hQ
+  have hlimMs : limits.messages = 4#usize := by rw [hlimEq]; exact hQ
   have hlimMb : limits.message_bytes = message := by rw [hlimEq]
   have hcap : (IpEffect.cappedDataMax limits).val = data.val := by
     unfold IpEffect.cappedDataMax
@@ -261,7 +261,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   rw [lrun.slotBytesCall, Result.ok.injEq] at hsb
   have hrbv : need.reassembly_bytes.val = 4 * IpLayerReassemble.slotBytesNat data.val := by
     rw [usize_mul_ok_val lrun.reassemblyBytesCall, hlimSl, hsb, hsbv, hdmv]; rfl
-  have hmbv : need.messages_bytes.val = 2 * message.val := by
+  have hmbv : need.messages_bytes.val = 4 * message.val := by
     rw [usize_mul_ok_val lrun.messagesBytesCall, hlimMs, hlimMb]; rfl
   have hmtu_hi : mtu.val ≤ 65535 := by
     have := lok.mtuHi
@@ -328,7 +328,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB)
+      (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB)
       (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { queue := Std.Array.from_slice arenas.messages ms1, bytes := arenas.message_bytes,
       count := need.messages, size := need.message_bytes, start := 0#usize, len := 0#usize }
@@ -350,7 +350,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB)
+      (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB)
       (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     IpEffect.hostNewState cfg owed
       { limit := { tokens := 10#u64, last := 0#u64 }, payloadMax := (p4, p6)

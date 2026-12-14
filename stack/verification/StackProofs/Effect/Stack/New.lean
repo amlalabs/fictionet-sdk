@@ -18,7 +18,7 @@ abbrev StackIpArenas (R MB : Usize) :=
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
+    (Std.Array fictionet_layer_ip.icmp.Message 4#usize)
     (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- Configured zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
@@ -29,7 +29,7 @@ def stackIpArenas (R MB : Usize) : StackIpArenas R MB :=
     routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
     slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
     reassembly := Std.Array.repeat R 0#u8
-    messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
+    messages := Std.Array.repeat 4#usize fictionet_layer_ip.icmp.NO_MESSAGE
     message_bytes := Std.Array.repeat MB 0#u8
     path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
     path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }

@@ -38,16 +38,16 @@ abbrev ArrayLink :=
     (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 /-- The stack of the default configuration, for a 1500-octet link: 7172
-octets of reassembly arena and 3000 of ICMP messages. -/
-abbrev StdStack := Stack 7172#usize 3000#usize
+octets of reassembly arena and 6000 of ICMP messages. -/
+abbrev StdStack := Stack 7172#usize 6000#usize
 
 abbrev ArrayIp :=
-  fictionet_layer_ip.Ip (IpArena 7172#usize 3000#usize) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+  fictionet_layer_ip.Ip (IpArena 7172#usize 6000#usize) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
     (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7172#usize)
-    (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+    (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 6000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- A ChaCha20 stream state for the link's Neighbor Discovery draws, which
 the examples below never read. -/
@@ -132,10 +132,10 @@ def baseIp : ArrayIp :=
         limit := { tokens := 0#u64, last := 0#u64 }
         limit4 := { tokens := 0#u64, last := 0#u64 }
         icmp :=
-          { queue := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
-            bytes := Std.Array.repeat 3000#usize 0#u8
-            count := 2#usize
-            size := 3000#usize
+          { queue := Std.Array.repeat 4#usize fictionet_layer_ip.icmp.NO_MESSAGE
+            bytes := Std.Array.repeat 6000#usize 0#u8
+            count := 4#usize
+            size := 1500#usize
             start := 0#usize
             len := 0#usize }
         payload_max := (1480#u32, 1460#u32)
@@ -499,7 +499,7 @@ private theorem quiet_ip_wake_at (s : StdStack) (quiet : s.ip.host.icmp.len.val 
     (deadline : min (IpEffect.identificationWake s.ip.host.ident4_wake)
       (min s.ip.host.want_wake.val s.ip.reasm.earliest.val) = 1000) :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 3000#usize)
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 6000#usize)
       s.ip = ok 1000#u64 := by
   obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_quiet _ s.ip quiet
   rw [run, Result.ok.injEq]
@@ -522,7 +522,7 @@ def stackWithIdentificationWake : StdStack :=
 
 private theorem identification_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 3000#usize)
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 6000#usize)
       stackWithIdentificationWake.ip = ok 1000#u64 := by
   apply quiet_ip_wake_at stackWithIdentificationWake rfl
   change min (min 1000 (U64.max - 1)) (min core.num.U64.MAX.val core.num.U64.MAX.val) = 1000
@@ -539,7 +539,7 @@ private theorem identification_ip_wake :
   (mutant tx.Stack.needs_ip_drain := fun {R MB} s => do
     let i ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip.reasm
     ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now) ||
       (s.ip.host.want_wake <= s.last_now)))
@@ -558,7 +558,7 @@ private theorem identification_ip_wake :
 #rfc_acceptance StackDifftest.tcp_mss_fits_ip_payload_max_rfc
   (witness := by
     obtain ⟨limits, hlimits, hvalid⟩ := StackDifftest.standard_limits_valid
-    exact ⟨7172#usize, 3000#usize, 1500#usize, 1500#usize, 1480#usize, limits,
+    exact ⟨7172#usize, 6000#usize, 1500#usize, 1500#usize, 1480#usize, limits,
       StackDifftest.standard_message, StackDifftest.standard_data, hlimits, hvalid,
       by unfold FictionetSpec.Ip.ipv6MinMtu; decide, trivial⟩)
   (mutant fictionet_stack.ip_layer := fun R MB mtu => do
@@ -566,10 +566,10 @@ private theorem identification_ip_wake :
     ok (made.map fun ip => { ip with host := { ip.host with payload_max := (1480#u32, 1239#u32) } }))
   (refutes := fun claim => by
     obtain ⟨limits, hlimits, hvalid⟩ := StackDifftest.standard_limits_valid
-    obtain ⟨ip, hip, hfit6, -, -⟩ := claim 7172#usize 3000#usize 1500#usize 1500#usize 1480#usize limits
+    obtain ⟨ip, hip, hfit6, -, -⟩ := claim 7172#usize 6000#usize 1500#usize 1500#usize 1480#usize limits
       StackDifftest.standard_message StackDifftest.standard_data hlimits hvalid
       (by unfold FictionetSpec.Ip.ipv6MinMtu; decide)
-    obtain ⟨made, _, hrun, -, -⟩ := StackDifftest.ip_layer_some_of_limits_valid 7172#usize 3000#usize
+    obtain ⟨made, _, hrun, -, -⟩ := StackDifftest.ip_layer_some_of_limits_valid 7172#usize 6000#usize
       1500#usize 1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
       hlimits hvalid
     simp only [hrun, Std.bind_ok, Option.map_some, Result.ok.injEq, Option.some.injEq] at hip

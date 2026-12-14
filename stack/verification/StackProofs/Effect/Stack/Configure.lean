@@ -26,7 +26,7 @@ theorem configure_eq
       addrs6 { «end» := len6 }
   let b ←
     fictionet_layer_ip.Ip.addrs_valid
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) s s1
   if b
   then
@@ -87,7 +87,7 @@ theorem configure_eq
         } routing
     let i47 ←
       fictionet_layer_ip.Ip.configured
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) { self.ip with host := host1 }
     let s5 ←
       core.array.Array.index (core.ops.index.IndexSlice
@@ -95,7 +95,7 @@ theorem configure_eq
         fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 }
     let i48 ←
       fictionet_layer_ip.Ip.configure6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) i47 self.last_now s5 routing.gateway6
     let self1 ←
       Stack.copied

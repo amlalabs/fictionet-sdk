@@ -5,7 +5,7 @@ import StackProofs.Lemmas.EffectSupport
 
 /-! # A configuration `limits_valid` accepts
 
-The stack's arenas for a 1500-octet link: 7172 octets of reassembly and 3000
+The stack's arenas for a 1500-octet link: 7172 octets of reassembly and 6000
 of ICMP messages (`reassembly_arena(1500)` and `message_arena(1500)`, the
 defaults). `ip_layer` computes from them 1500 octets for each ICMP message and
 1480 data octets for each reassembly slot, and `limits_valid` accepts those
@@ -19,9 +19,9 @@ set_option autoImplicit false
 namespace StackDifftest
 
 theorem standard_message :
-    (3000#usize : Usize) / fictionet_layer_ip.icmp.QUEUE = ok 1500#usize := by
-  unfold fictionet_layer_ip.icmp.QUEUE
-  obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 3000#usize) (y := 2#usize) (by decide))
+    (6000#usize : Usize) / fictionet_layer_ip.icmp.QUEUE = ok 1500#usize := by
+  unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS
+  obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 6000#usize) (y := 4#usize) (by decide))
   rw [hq]; congr 1; scalar_tac
 
 theorem standard_data :
@@ -57,8 +57,8 @@ theorem standard_limits_valid :
   change fictionet_layer_ip.memory.limits_valid limits 1500#usize = ok true
   have hS : fictionet_layer_ip.reasm.SLOTS = 4#usize := by
     unfold fictionet_layer_ip.reasm.SLOTS; rfl
-  have hQ : fictionet_layer_ip.icmp.QUEUE = 2#usize := by
-    unfold fictionet_layer_ip.icmp.QUEUE; rfl
+  have hQ : fictionet_layer_ip.icmp.QUEUE = 4#usize := by
+    unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS; rfl
   have hL : fictionet_layer_ip.LENGTH_MAX = 65535#usize := by
     unfold fictionet_layer_ip.LENGTH_MAX; rfl
   have hhdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
@@ -93,16 +93,16 @@ theorem standard_limits_valid :
     simp only [limits, hS]
     obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1793#usize) (by scalar_tac))
     rw [hm]; congr 1; scalar_tac
-  have hmb : (limits.messages * limits.message_bytes : Result Usize) = ok 3000#usize := by
+  have hmb : (limits.messages * limits.message_bytes : Result Usize) = ok 6000#usize := by
     simp only [limits, hQ]
-    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1500#usize) (by scalar_tac))
+    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1500#usize) (by scalar_tac))
     rw [hm]; congr 1; scalar_tac
   let layout : fictionet_layer_ip.memory.Layout :=
     { addresses4 := limits.addresses4, addresses6 := limits.addresses6,
       routes4 := limits.routes4, routes6 := limits.routes6, slots := limits.slots,
       data_max := 1480#usize, reassembly_bytes := 7172#usize,
       messages := limits.messages, message_bytes := limits.message_bytes,
-      messages_bytes := 3000#usize, path_mtu_entries := limits.path_mtu_entries }
+      messages_bytes := 6000#usize, path_mtu_entries := limits.path_mtu_entries }
   have hlay : fictionet_layer_ip.memory.layout limits = ok layout := by
     rw [IpEffect.layout_effect]
     exact ⟨{ eighths := 185#usize, slotBytes := 1793#usize },
