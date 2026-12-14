@@ -87,7 +87,7 @@ public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
-public import FictionetLayerLink.Groups.discovery_Link_resolution_for
+public import FictionetLayerLink.Groups.discovery_Link_next_resolution_loop0_loop0
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_dest_place
