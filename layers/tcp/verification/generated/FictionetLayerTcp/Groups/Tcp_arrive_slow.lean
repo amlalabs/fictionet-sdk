@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
-public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
@@ -12,7 +11,6 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpReport
-public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.source_syns
@@ -96,86 +94,5 @@ def Tcp.arrive_slow
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
     ok (fictionet_core.layer.Arrival.Done, self1)
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::arrive_with_mtu]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.arrive_with_mtu
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64)
-  (below : fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice
-    fictionet_interface_streams.tcp.TcpRowReport
-    fictionet_interface_streams.tcp.TcpError)
-    (fictionet_interface_datagrams.PortUnreachable
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Tcp M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
-  := do
-  match below with
-  | fictionet_interface_datagrams.Up.Upward u =>
-    match u with
-    | fictionet_interface_datagrams.Upward.Transport protocol d =>
-      match d.endpoints with
-      | fictionet_interface_datagrams.DatagramEndpoints.V4 source destination
-        =>
-        let (dd, b) ←
-          match d.delivery with
-          | fictionet_interface_datagrams.DatagramDelivery.Unicast =>
-            ok (fictionet_interface_datagrams.DatagramDelivery.Unicast, true)
-          | fictionet_interface_datagrams.DatagramDelivery.Broadcast =>
-            ok (fictionet_interface_datagrams.DatagramDelivery.Broadcast,
-              false)
-          | fictionet_interface_datagrams.DatagramDelivery.Multicast =>
-            ok (fictionet_interface_datagrams.DatagramDelivery.Multicast,
-              false)
-        if b
-        then
-          let i ← destination >>> 28#i32
-          if i != 14#u32
-          then
-            if destination != core.num.U32.MAX
-            then
-              let i1 ← lift (d.traffic_class &&& 3#u8)
-              if i1 != 3#u8
-              then
-                let syns ← source_syns d.source_class
-                let s ←
-                  fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-                    { d with delivery := dd }
-                let (_, self1) ←
-                  Tcp.take_with_mtu memoryMemoryInst self
-                    (fictionet_proto_tcp.segment.Network.V4 source destination)
-                    s syns false now mtu
-                ok (fictionet_core.layer.Arrival.Done, self1)
-              else
-                Tcp.arrive_slow memoryMemoryInst self now
-                  (fictionet_interface_datagrams.Up.Upward
-                  (fictionet_interface_datagrams.Upward.Transport protocol
-                  { d with delivery := dd })) mtu
-            else
-              Tcp.arrive_slow memoryMemoryInst self now
-                (fictionet_interface_datagrams.Up.Upward
-                (fictionet_interface_datagrams.Upward.Transport protocol
-                { d with delivery := dd })) mtu
-          else
-            Tcp.arrive_slow memoryMemoryInst self now
-              (fictionet_interface_datagrams.Up.Upward
-              (fictionet_interface_datagrams.Upward.Transport protocol
-              { d with delivery := dd })) mtu
-        else
-          Tcp.arrive_slow memoryMemoryInst self now
-            (fictionet_interface_datagrams.Up.Upward
-            (fictionet_interface_datagrams.Upward.Transport protocol
-            { d with delivery := dd })) mtu
-      | fictionet_interface_datagrams.DatagramEndpoints.V6 _ _ =>
-        Tcp.arrive_slow memoryMemoryInst self now below mtu
-    | fictionet_interface_datagrams.Upward.Error _ _ =>
-      Tcp.arrive_slow memoryMemoryInst self now below mtu
-  | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
-    Tcp.arrive_slow memoryMemoryInst self now below mtu
 
 end fictionet_layer_tcp

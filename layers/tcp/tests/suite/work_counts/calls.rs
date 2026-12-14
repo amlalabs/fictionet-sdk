@@ -155,19 +155,14 @@ fn an_active_open_scans_the_rows_and_the_owed_ring() {
     let run = |sizes: Sizes, mtu: u32| {
         let (n, o) = n_o(sizes);
         let mut h = scanning_host(sizes);
-        let (c, a) = counted(|| {
-            if mtu == 0 {
-                h.host_call(1, open_active())
-            } else {
-                h.host_call_with_mtu(1, open_active(), mtu)
-            }
-        });
+        let (c, a) =
+            counted(|| crate::common::on_device(&mut h, mtu, |h| h.host_call(1, open_active())));
         let _ = named(a);
         (c, host_call_bound(n, o))
     };
     check("host_call (OpenActive)", run(SMALL, 0), run(LARGE, 0));
     check(
-        "host_call_with_mtu (OpenActive)",
+        "host_call (OpenActive, device MTU 1500)",
         run(SMALL, 1500),
         run(LARGE, 1500),
     );

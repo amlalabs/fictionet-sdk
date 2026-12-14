@@ -9,8 +9,7 @@ row holding at most `E` early runs, `R` scoreboard runs and `F` flight
 groups (`StackWork.Tcp.row_step_sizes` gives these of a seated row under the
 invariant), and a segment of at most `L` octets: its counted run takes at
 most `arriveRowBound R E F S V L` steps. The host lane's
-`tcp_arrive_work` and `tcp_arrive_with_mtu_work` read the row step by these
-two lemmas.
+`tcp_arrive_work` reads the row step by these two lemmas.
 
 The twins' bounds (`arrive_row_with_mtu.work`) are stated at sizes with
 room for the step's growth: an arrival adds at most one early run (the text

@@ -418,16 +418,15 @@ def Tcp.host_open_active
               ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                 self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call_with_mtu]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
-def Tcp.host_call_with_mtu
+def Tcp.host_call
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-  (mtu : Std.U32) :
+  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
@@ -436,7 +435,7 @@ def Tcp.host_call_with_mtu
   | fictionet_interface_streams.tcp.TcpHostCall.OpenActive row local_address
     local_port remote_address remote_port =>
     Tcp.host_open_active memoryMemoryInst self1 now1 row (local_address,
-      local_port) (remote_address, remote_port) mtu
+      local_port) (remote_address, remote_port) self.device_mtu
   | fictionet_interface_streams.tcp.TcpHostCall.OpenPassive row local_port
     bound =>
     Tcp.host_open_passive memoryMemoryInst self1 row local_port bound
@@ -456,19 +455,5 @@ def Tcp.host_call_with_mtu
     ok (tha, self1)
   | fictionet_interface_streams.tcp.TcpHostCall.Set «name» setting =>
     Tcp.host_set memoryMemoryInst self1 now1 «name» setting
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.host_call
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
-  Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
-  := do
-  Tcp.host_call_with_mtu memoryMemoryInst self now call self.device_mtu
 
 end fictionet_layer_tcp

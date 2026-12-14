@@ -1,9 +1,16 @@
 import FictionetLayerTcpCounted.user_invalid_remote
-import TcpWork.Calls.TcpHostCallWithMtu
+import TcpWork.Calls.TcpHostOpenActive
+import TcpWork.Calls.TcpHostSet
+import TcpWork.Keeps.TcpStepClock
 
 /-! # The work of `Tcp.host_call`
 
-One step and `Tcp.host_call_with_mtu` at the device MTU (`self.device_mtu`). -/
+The host's clock stepped (`Tcp.step_clock`, which keeps the rows and the
+owed ring), then one request: an active open at the device MTU
+(`Tcp.host_open_active`: a scan of the `n` rows and of the owed ring's `O`
+places), a setting (`Tcp.host_set`), or one of the requests whose work is a
+numeral. The premises read the rows and the owed ring of the state
+`step_clock` gives; `Tcp.step_clock.keeps` gives them from the state's own. -/
 
 open Aeneas Aeneas.Std Result
 

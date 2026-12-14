@@ -17,15 +17,12 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- The specialized IPv4 arrival has the same result as the common typed arrival,
-at the supplied path MTU. -/
-theorem Tcp.arrive_with_mtu_eq
-    {M B E R O : Type _} (mem : memory.Memory M B E R O) (self : Tcp M B E R O)
-    (now : U64) (below : fictionet_interface_datagrams.Up
-      (fictionet_interface_datagrams.Datagram (Slice U8))
-      (fictionet_interface_datagrams.Errored (Slice U8))) (mtu : U32) :
-    Tcp.arrive_with_mtu mem self now below mtu = Tcp.arrive_slow mem self now below mtu := by
-  unfold Tcp.arrive_with_mtu
+/-- `Tcp::arrive` agrees with the typed datagram arrival. -/
+theorem Tcp.takes_arrive_eq
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (below : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice Std.U8)) (fictionet_interface_datagrams.Errored (Slice Std.U8))) :
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below =
+      Tcp.arrive_slow memoryMemoryInst self now below self.device_mtu := by
+  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
   cases below with
   | ProbeDue _ _ => rfl
   | Upward up =>
@@ -54,13 +51,6 @@ theorem Tcp.arrive_with_mtu_eq
             · by_cases ce : traffic &&& 3#u8 = 3#u8
               · simp [g14, gmax, ce]
               · simp [g14, gmax, ce, transport_network]
-
-/-- `Tcp::arrive` agrees with the typed datagram arrival. -/
-theorem Tcp.takes_arrive_eq
-    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (below : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice Std.U8)) (fictionet_interface_datagrams.Errored (Slice Std.U8))) :
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below =
-      Tcp.arrive_slow memoryMemoryInst self now below self.device_mtu :=
-  Tcp.arrive_with_mtu_eq memoryMemoryInst self now below self.device_mtu
 
 /-- A transport datagram's typed delivery class and destination determine
 whether the generated TCP entry takes its bytes or only advances the clock:

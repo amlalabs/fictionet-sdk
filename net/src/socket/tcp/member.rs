@@ -339,7 +339,6 @@ impl<'a> Member<'a> {
                     bound,
                 },
                 e,
-                0,
             ),
             _ => Err(TcpError::InsufficientResources),
         };
@@ -407,9 +406,10 @@ impl<'a> Member<'a> {
             remote_address: remote,
             remote_port,
         };
-        match self.host.host_call_with_mtu(now, call, mtu) {
+        self.host.set_device_mtu(mtu);
+        match self.host.host_call(now, call) {
             TcpHostAnswer::Named(name) => Ok(name),
-            TcpHostAnswer::Refused(e) => self.open_refused(now, call, e, mtu),
+            TcpHostAnswer::Refused(e) => self.open_refused(now, call, e),
             _ => Err(TcpError::InsufficientResources),
         }
     }
@@ -444,10 +444,9 @@ impl<'a> Member<'a> {
         now: u64,
         call: TcpHostCall,
         error: TcpError,
-        mtu: u32,
     ) -> Result<TcpName, TcpError> {
         if matches!(error, TcpError::InsufficientResources) && self.pull_reports(now) {
-            match self.host.host_call_with_mtu(now, call, mtu) {
+            match self.host.host_call(now, call) {
                 TcpHostAnswer::Named(name) => Ok(name),
                 TcpHostAnswer::Refused(e) => Err(e),
                 _ => Err(TcpError::InsufficientResources),

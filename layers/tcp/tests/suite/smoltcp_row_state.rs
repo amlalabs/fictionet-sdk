@@ -20,7 +20,7 @@
 
 use crate::common::{Host, Opens, made, row_send};
 use fictionet_core::Address;
-use fictionet_core::layer::Layer;
+use fictionet_core::layer::{Layer, Takes};
 use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
 use fictionet_layer_tcp::{Bound, Conn, Ends, Run, Sack, Scaling, State};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, Summary, Timestamps};
@@ -243,7 +243,7 @@ impl TestSocket {
     }
 
     /// As [`TestSocket::send`], the segment coming in on a device whose IP
-    /// MTU `mtu` sets this end's MSS (`Tcp::arrive_with_mtu`; 0 for none).
+    /// MTU `mtu` sets this end's MSS (`Tcp::set_device_mtu`; 0 for none).
     fn send_on_device(&mut self, time: u64, repr: &Repr, mtu: u32) {
         let mut packet = vec![0u8; 20];
         packet[0] = 0x45;
@@ -269,9 +269,9 @@ impl TestSocket {
             source_anycast: false,
         };
         let protocol = fictionet_layer_tcp::PROTOCOL;
-        let _ = self
-            .host
-            .arrive_with_mtu(time, Up::Upward(Upward::Transport { protocol, d }), mtu);
+        let _ = crate::common::on_device(&mut self.host, mtu, |h| {
+            Takes::arrive(h, time, Up::Upward(Upward::Transport { protocol, d }))
+        });
         // A SYN taken in LISTEN: this end's ISS seated before the SYN,ACK.
         self.seat_iss();
     }

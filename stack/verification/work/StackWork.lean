@@ -10,8 +10,6 @@ import StackWork.Udp.Call
 import StackWork.Tcp.Bounds
 import StackWork.Tcp.Facts.RowsHeld
 import StackWork.Tcp.Arrive.Bounded
-import StackWork.Tcp.ArriveWithMtu.Bounded
-import StackWork.Tcp.ArriveWithMtu
 import StackWork.Tcp.Arrive
 import StackWork.Tcp.Facts.ArriveSteps
 import StackWork.Tcp.Facts.Rows
@@ -20,7 +18,6 @@ import StackWork.Tcp.Facts.StepClock
 import StackWork.Tcp.New
 import StackWork.Tcp.HostCall.Bounded
 import StackWork.Tcp.HostCall
-import StackWork.Tcp.HostCallWithMtu
 import StackWork.Tcp.Seat
 import StackWork.Tcp.Unseat
 import StackWork.Tcp.SetCookieKey

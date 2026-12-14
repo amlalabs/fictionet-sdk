@@ -74,7 +74,6 @@ import TcpWork.Calls.TcpPersistentListenerSlot
 import TcpWork.Calls.TcpTimeWaitHandoff
 import TcpWork.Calls.CookieTcpOpenCookieListener
 import TcpWork.Calls.TcpArriveSlow
-import TcpWork.Calls.TcpArriveWithMtu
 import TcpWork.Calls.TcpReport
 import TcpWork.Calls.TcpTake
 import TcpWork.Calls.TcpTakeCookieAck
@@ -109,7 +108,6 @@ import TcpWork.Calls.StreamTcpReadRecvAt
 import TcpWork.Calls.StreamTcpWriteSendAt
 import TcpWork.Calls.TcpConnectConflicts
 import TcpWork.Calls.TcpHostCall
-import TcpWork.Calls.TcpHostCallWithMtu
 import TcpWork.Calls.TcpHostOpenActive
 import TcpWork.Calls.TcpHostSet
 import TcpWork.Calls.TcpNew

@@ -393,13 +393,23 @@ pub fn received<M: Memory>(h: &Tcp<M>) -> Vec<u8> {
     (0..r.len).map(|i| storage[(r.start + i) % cap]).collect()
 }
 
+/// `f` run on `h` as on a device of IP MTU `mtu` (`Tcp::set_device_mtu`),
+/// then `h` given back its own device MTU.
+pub fn on_device<M: Memory, R>(h: &mut Tcp<M>, mtu: u32, f: impl FnOnce(&mut Tcp<M>) -> R) -> R {
+    let own = h.device_mtu;
+    h.set_device_mtu(mtu);
+    let r = f(h);
+    h.set_device_mtu(own);
+    r
+}
+
 /// The OPENs the tests make, as host calls (`Tcp::host_call`), at the
 /// clock `now` (a passive OPEN at the host's own clock).
 pub trait Opens {
     /// An active OPEN of the row at `at` to `ends`.
     fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<TcpName, TcpError>;
     /// As [`Opens::connect`], the row opened on a device whose IP MTU `mtu`
-    /// sets this end's MSS (`Tcp::host_call_with_mtu`).
+    /// sets this end's MSS ([`on_device`]).
     fn connect_on_device(
         &mut self,
         at: usize,
@@ -424,17 +434,18 @@ impl<M: Memory> Opens for Tcp<M> {
         mtu: u32,
     ) -> Result<TcpName, TcpError> {
         let (local_address, remote_address) = addresses_of(&ends.network);
-        named(self.host_call_with_mtu(
-            now,
-            TcpHostCall::OpenActive {
-                row: at,
-                local_address,
-                local_port: ends.local_port,
-                remote_address,
-                remote_port: ends.remote_port,
-            },
-            mtu,
-        ))
+        named(on_device(self, mtu, |h| {
+            h.host_call(
+                now,
+                TcpHostCall::OpenActive {
+                    row: at,
+                    local_address,
+                    local_port: ends.local_port,
+                    remote_address,
+                    remote_port: ends.remote_port,
+                },
+            )
+        }))
     }
 
     fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<TcpName, TcpError> {
