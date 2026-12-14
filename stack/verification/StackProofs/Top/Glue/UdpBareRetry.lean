@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.UdpIpWait
 import StackProofs.Top.Glue.UdpRefusal
 import FictionetStack.Groups.tx_Stack_prepare_udp_ip
-import LinkLayer.Effect.Decide
+import StackProofs.Top.Glue.BareNetwork
 
 /-! # Bare-IP UDP preparation when IP cannot send yet -/
 
@@ -16,33 +16,6 @@ open StackDriven.Prepare (ipLayer networkTakes ifacePrepare)
 open StackEffect.Tx (ipMem)
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
-
-private theorem bare_ip_header_eq (s : Stack R MB) (nextTurn : layer.Turn)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
-    (answer : layer.Sending (fictionet_interface_packets.Frame U32)
-      fictionet_interface_datagrams.SendRefusal)
-    (header : (ipLayer R MB).header s.ip request = ok (answer, s.ip))
-    (blocked : ∀ hd, answer ≠ .Now hd) :
-    tx.Stack.tx_ip_header { s with turn := nextTurn } request = ok answer := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) s.ip request = _ at header
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    at header
-  obtain ⟨actual, read, returned⟩ := Library.bind_ok_inv header
-  have same : actual = answer := by simpa using returned
-  subst actual
-  have unitOptions : { request with options := () } = request := by
-    cases request with
-    | mk source destination protocol tos hopLimit dfMode options payload receiverLimit initializing =>
-      cases options
-      rfl
-  unfold ipMem at read
-  unfold tx.Stack.tx_ip_header
-  simp only [LinkEffect.supports_family_eq, bind_ok, unitOptions, read]
-  split <;> cases answer with
-  | Now hd => exact (blocked hd rfl).elim
-  | Later => simp
-  | Never why => simp
 
 /-- The bare-IP preparation and the join report the same IP refusal to UDP
 and leave the same lower state and transport turn. -/
@@ -70,7 +43,7 @@ theorem prepare_udp_ip_refused_eq
         ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, holder⟩, .Nothing⟩) := by
   refine ⟨?_, (prepare_udp_eth_ip_refused_eq tcp udp s t u offered next holder outer
     offer why turn quiet prepared refused unsent).2⟩
-  have header := bare_ip_header_eq s .Second offer.requested (.Never why) refused
+  have header := tx_ip_header_nonready_eq s .Second offer.requested (.Never why) refused
     (fun _ different => by cases different)
   unfold tx.Stack.prepare_udp_ip
   simp only [prepared, header, unsent, bind_ok, uncurry_apply_pair]
@@ -103,7 +76,7 @@ theorem prepare_udp_ip_wait_eq
         ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, holder⟩, .Nothing⟩) := by
   refine ⟨?_, (prepare_udp_eth_ip_wait_eq tcp udp s t ip u offered next holder outer
     offer turn quiet prepared wait want quietNext deferSend).2⟩
-  have header := bare_ip_header_eq s .Second offer.requested .Later wait
+  have header := tx_ip_header_nonready_eq s .Second offer.requested .Later wait
     (fun _ different => by cases different)
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     (ipMem R MB) s.ip s.last_now offer.requested = _ at want

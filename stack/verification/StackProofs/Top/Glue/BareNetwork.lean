@@ -1,5 +1,7 @@
 import StackProofs.Top.Driven.IfaceChain
 import LinkLayer.Lemmas.Arp.Hint.Header
+import FictionetStack.Groups.tx_Stack_tx_ip_header
+import LinkLayer.Effect.Decide
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 
 /-! # The Link/IP chain adds no header on a bare IP device -/
@@ -15,6 +17,34 @@ open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTakes linkTold networkTak
 open StackEffect.Tx (linkMem ipMem)
 
 variable {R MB : Usize}
+
+/-- An IP wait or refusal is also the fast path's answer on either medium. -/
+theorem tx_ip_header_nonready_eq (s : Stack R MB) (nextTurn : layer.Turn)
+    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (answer : layer.Sending (fictionet_interface_packets.Frame U32)
+      fictionet_interface_datagrams.SendRefusal)
+    (header : (ipLayer R MB).header s.ip request = ok (answer, s.ip))
+    (blocked : ∀ hd, answer ≠ .Now hd) :
+    tx.Stack.tx_ip_header { s with turn := nextTurn } request = ok answer := by
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (ipMem R MB) s.ip request = _ at header
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    at header
+  obtain ⟨actual, read, returned⟩ := Library.bind_ok_inv header
+  have same : actual = answer := by simpa using returned
+  subst actual
+  have unitOptions : { request with options := () } = request := by
+    cases request with
+    | mk source destination protocol tos hopLimit dfMode options payload receiverLimit initializing =>
+      cases options
+      rfl
+  unfold ipMem at read
+  unfold tx.Stack.tx_ip_header
+  simp only [LinkEffect.supports_family_eq, bind_ok, unitOptions, read]
+  split <;> cases answer with
+  | Now hd => exact (blocked hd rfl).elim
+  | Later => simp
+  | Never why => simp
 
 private theorem bare_link_header (s : Stack R MB) (frame : fictionet_interface_packets.Frame U32)
     (medium : s.link.medium = .Ip)

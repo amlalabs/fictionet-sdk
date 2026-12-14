@@ -185,6 +185,65 @@ theorem prepare_tcp_eth_ready_eq (s : Stack R MB)
   · exact iface_prepare_tcp_ready tcp udp s t next u uIdle holder inner outer _ _ offer _ total
       tcpReady udpIdle quiet ready totalLength
 
+/-- Both media pass an IP refusal to the selected TCP sender and hand the
+transport turn to UDP. Lower preparation is idle before and after that refusal. -/
+theorem prepare_tcp_ip_refused_eq (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (why : fictionet_interface_datagrams.SendRefusal)
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, .Nothing⟩ s.last_now =
+      ok (none, ⟨s.link, s.ip, .Nothing⟩))
+    (refused : (ipLayer R MB).header s.ip offer.requested = ok (.Never why, s.ip))
+    (unsent : (tcpLayer tcp).unsent offered s.last_now why = ok next) :
+    tx.Stack.prepare_tcp_ip tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
+    tx.Stack.prepare_tcp_eth tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, .Nothing⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (none, ⟨⟨s.link, s.ip, .Nothing⟩, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Nothing⟩) := by
+  have selected := pair_prepare_tcp_ready tcp udp t offered u uIdle s.turn holder s.last_now offer tcpReady udpIdle
+  have header := tx_ip_header_nonready_eq s .First offer.requested (.Never why) refused
+    (fun _ impossible => by cases impossible)
+  have networkRefused :
+      (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, .Nothing⟩ offer.requested =
+        ok (.Never why, ⟨s.link, s.ip, .Nothing⟩) := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, .Nothing⟩ offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [refused, bind_ok]
+    simp only [uncurry_apply_pair, bind_ok]
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    tcp t s.last_now = _ at tcpReady
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+    tcp offered s.last_now why = _ at unsent
+  have unsentPair : (transportsTakes tcp udp).LayerInst.unsent
+      ⟨offered, fictionet_layer_tcp.PROTOCOL, udp_after_preference s.turn u uIdle,
+        fictionet_layer_udp.PROTOCOL, .First, holder⟩ s.last_now why =
+      ok ⟨next, fictionet_layer_tcp.PROTOCOL, udp_after_preference s.turn u uIdle,
+        fictionet_layer_udp.PROTOCOL, .Second, holder⟩ := by
+    unfold transportsTakes
+    dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
+      layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
+    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unsent
+    simp only [unsent, ↓reduceIte, bind_ok]
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [tx.Stack.prepare_tcp_ip, tcpReady, header, unsent, bind_ok, uncurry_apply_pair]
+  · simp only [tx.Stack.prepare_tcp_eth, tcpReady, header, unsent, bind_ok, uncurry_apply_pair]
+  · unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+    rw [quiet, bind_ok, uncurry_apply_pair, selected, bind_ok, uncurry_apply_pair]
+    dsimp only
+    dsimp only [networkTakes, layer.Chain.Insts.Fictionet_coreLayerTakes,
+      layer.Chain.Insts.Fictionet_coreLayerLayer] at networkRefused quiet
+    dsimp only [transportsTakes,
+      layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
+      layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
+      at unsentPair
+    simp only [networkRefused, unsentPair, layer.prepare_lower, quiet, bind_ok, uncurry_apply_pair]
+
+#print axioms prepare_tcp_ip_refused_eq
 #print axioms prepare_tcp_ip_ready_eq
 #print axioms prepare_tcp_eth_ready_eq
 
