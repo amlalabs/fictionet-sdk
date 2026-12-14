@@ -225,7 +225,7 @@ theorem bare_stream_closed (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Law
     (noCongestion : established inc.agreed inc.proto ≠ true →
       congestionNow (entries (sizeNext inc t cap none).log) = none) :
     TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm row (sizeNext inc t cap none) .stream_closed := by
-  show StreamClosed (network (sizeNext inc t cap none).pair) (sizeNext inc t cap none).agreed
+  show StreamClosed deviceMtu (network (sizeNext inc t cap none).pair) (sizeNext inc t cap none).agreed
     (entries (sizeNext inc t cap none).log)
   let suffix : List (Entry Msg) := [.sizeRefusal t cap, .wire (.pathMtuReduced t cap)]
   have noRx : ∀ entry ∈ suffix, ∀ r, entry.event? = some (.received r) →
