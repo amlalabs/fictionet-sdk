@@ -93,7 +93,7 @@ namespace TcpLayerAcceptance
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 791163668471776733)
+  (pin := 14073620210104246894)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc
@@ -111,7 +111,7 @@ namespace TcpLayerAcceptance
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 176433390302079114)
+  (pin := 13252532341813715645)
 
 
 #rfc_acceptance TcpLayerTier1.send_urgent_rfc
@@ -240,7 +240,7 @@ section SeveralListeners
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 14050951463151406245)
+  (pin := 6134376697950251637)
 
 
 /-! ## SYN cookies (RFC 4987 §3.6) -/
@@ -266,7 +266,7 @@ section SeveralListeners
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 10779533294658490021)
+  (pin := 18219719947836530609)
 
 
 
@@ -299,7 +299,7 @@ end SeveralListeners
       (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 1594858445639958654)
+  (pin := 12243691327559310142)
 
 
 #rfc_acceptance TcpLayerTier1.may_hand_off_time_wait_rfc
@@ -336,7 +336,7 @@ end SeveralListeners
       0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
     revert h
     decide)
-  (pin := 17610913265463995398)
+  (pin := 11877842457298121771)
 
 
 #rfc_acceptance TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
@@ -357,7 +357,7 @@ end SeveralListeners
       emptyBuilt built' 0#u64 okFlag hchal syn_unsent_reopen_wit rfl hplan).2.1
     simp [handoffTimeWaitRow, rowT, rowA, ackSegR, TcpProtoSpec.Flags.ofNat,
       show Nat.testBit 16 1 = false by decide] at h)
-  (pin := 617779369626155845)
+  (pin := 1844221831889549668)
 
 
 end TcpLayerAcceptance

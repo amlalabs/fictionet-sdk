@@ -54,7 +54,7 @@ namespace TcpLayerAcceptance
     rw [Result.ok.injEq] at h
     revert h
     decide +kernel)
-  (pin := 1298701296620954343)
+  (pin := 729215280684056763)
 
 
 
@@ -83,7 +83,7 @@ namespace TcpLayerAcceptance
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 15922067326803417529)
+  (pin := 14890195238789132928)
 
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
@@ -95,7 +95,7 @@ namespace TcpLayerAcceptance
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 8354500766428127868)
+  (pin := 14589716817809318730)
 
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
@@ -111,7 +111,7 @@ namespace TcpLayerAcceptance
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 6830186866930015608)
+  (pin := 6434408862902441659)
 
 /-! ## The arrival -/
 
@@ -150,7 +150,7 @@ namespace TcpLayerAcceptance
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 14895041072365651781)
+  (pin := 4301763492499774092)
 
 
 /-! ## The segment out -/
@@ -202,7 +202,7 @@ namespace TcpLayerAcceptance
     have flags := Library.ok_inj read
     revert flags
     decide +kernel)
-  (pin := 8680805221802953468)
+  (pin := 12320168454722370846)
 
 
 /-! ## ICMP errors (`TcpLayerIcmp`) -/
@@ -249,7 +249,7 @@ namespace TcpLayerAcceptance
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 6995278802623806997)
+  (pin := 12968942856596420156)
 
 
 #rfc_acceptance TcpLayerDispatch.closed_rfc
@@ -265,7 +265,7 @@ namespace TcpLayerAcceptance
     have hcl := hnone rfl
     simp [TcpProtoSpec.ClosedOk, TcpProtoSpec.discardsSyn, plainAckArr, emptyAck] at hcl
     exact absurd hcl (by decide))
-  (pin := 1561685410767034253)
+  (pin := 1684862446212402169)
 
 
 #rfc_acceptance TcpLayerDispatch.listen_rfc
@@ -279,7 +279,7 @@ namespace TcpLayerAcceptance
       dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
       ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment rfl).2.1 (by decide) (by decide)
     exact absurd h.1 (by simp))
-  (pin := 10048927283289793383)
+  (pin := 15386292211391335723)
 
 
 #rfc_acceptance TcpLayerDispatch.find_dispatch_rfc
@@ -299,7 +299,7 @@ namespace TcpLayerAcceptance
       have : (TcpProtoSpec.Flags.ofNat 4).rst = true := by decide
       simp [this])
     exact hd.1 (by simp [row]))
-  (pin := 15553126137257057740)
+  (pin := 17949586466894891075)
 
 
 /-! ## SYN-SENT arrival (`TcpLayerSynSent`) -/
@@ -342,7 +342,7 @@ namespace TcpLayerAcceptance
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 9258322656150690373)
+  (pin := 16722539774497477953)
 
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
@@ -385,7 +385,7 @@ namespace TcpLayerAcceptance
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 9925197817201365592)
+  (pin := 6450501571471417996)
 
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
@@ -408,7 +408,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 4436067214466887487)
+  (pin := 12415101441346497859)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
@@ -438,7 +438,7 @@ namespace TcpLayerAcceptance
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 17767241386718568263)
+  (pin := 5700070880023325359)
 
 
 end TcpLayerAcceptance
