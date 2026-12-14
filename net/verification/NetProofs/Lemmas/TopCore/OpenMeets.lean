@@ -91,7 +91,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
           (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
-        (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
+        (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
         (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
@@ -117,7 +117,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     larenas medium address sources (UScalar.cast .U32 mtu) st.link hlink_new).2
   have hmin := LinkEffect.link_new_device_mtu_min LinkMem fictionet_layer_link.memory.Config.DEFAULT
     larenas medium address sources (UScalar.cast .U32 mtu) st.link hlink_new
-  obtain ⟨Rel₂, start₂, m₂, ipShape₂⟩ :=
+  obtain ⟨Rel₂, start₂, m₂, g4, g6, ipEq⟩ :=
     IpLayerTop.ip_meets_rfc_with_changes (IpMem R MB)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
@@ -145,14 +145,17 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   have q₃ := StackTcpQuiet.tcp_learns_quiet (mem := tmem) (laws := ⟨tBuf, tRuns, tRows, tOwed⟩)
     (config := tcfg) (key := key) (cookieKey := cookieKey) (deviceMtu := UScalar.cast .U32 mtu)
     (valid := fun _ => True) (fun _ _ _ _ _ _ => trivial)
-  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, start₄⟩, m₄_raw⟩ :=
+  obtain ⟨c, n, facts, hfacts, sendFacts, -, ⟨q₀, tagged₀, start₄⟩, m₄_raw⟩ :=
     UdpLayerTop.udp_meets_rfc_with_relation umem
       hinit.udp_meta_lawful hinit.udp_payload_lawful hinit.udp_rows_lawful
       ucfg uhost uarenas udp₀ hinit.udp_new
   subst hfacts
   have m₄ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
-    m₄_raw max_payload_le_usize_max_udp udpReading_unit_sized
-  have q₄ := UdpLayerTop.udp_learns_quiet (mem := umem) (c := c) (n := n) (valid := fun _ => True)
+    m₄_raw max_payload_le_usize_max_udp udpResolutionReading_unit_sized
+  have udpRows : UdpLayerSim.RowsOk umem.fictionet_corelayerRowsSelf_RowsSocketInst :=
+    let ⟨agree, write, past, noneBack⟩ := hinit.udp_rows_lawful
+    ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
+  have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := umem) (c := c) (n := n) (valid := fun _ => True)
     (facts := Udp.Host.udpLayerFacts
       (Udp.Host.readOr (fictionet_layer_udp.source4_of umem.AddressListInst uhost.source4 uarenas.addresses)
         uhost.source4)
@@ -161,13 +164,14 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       uhost.size4_max uhost.size6_max ucfg.payload_bytes uhost.ephemeral_key
       (Udp.Host.udpSlotCount umem.fictionet_corelayerRowsSelf_RowsSocketInst uarenas.rows)
       fictionet_layer_udp.ephemeral_draw)
-    (fun _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ => trivial)
   exact Machines.Calls.stack_meets_rfc_below
     (fun g T => StackIpLessons.ip_lessons (IpMem R MB) (okT := fun now => now = T) (valid := fun _ => True)
       (I := Machines.Calls.Within Rel₂ (netIpRfc mtu loopback) (Machines.Calls.middles g) T)
       (Machines.Calls.LearnsQuiet.pair
         (StackJoinParts.LearnsQuiet.within q₃ (fun r => r.with_too_big none) _ _ T)
-        (StackJoinParts.LearnsQuiet.within q₄ (fun ⟨q, r⟩ => ⟨q, r.clear_report umem⟩) _ _ T))
+        (StackJoinParts.LearnsQuiet.within q₄ (fun ⟨q, tagged, related, stable⟩ =>
+          ⟨q, tagged, { related with sim := by cases related.sim; constructor <;> assumption }, stable⟩) _ _ T))
       (StackIpLessons.ip_told_rec_within (valid := fun _ => True) m₂' (Machines.Calls.middles g) T))
     (fun _ _ => Machines.Calls.JoinLessons.of_stutter
       (StackHeadlineJoin.ipTransportsLearn_stutter (IpMem R MB) tmem umem))
@@ -184,7 +188,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     routed_up_total
     (stack_bounds_fit (UScalar.cast .U32 mtu) hmtu)
     (fun _ _ => rfl) (fun _ _ => rfl)
-    start₁ start₂ start₃ ⟨q₀, start₄⟩
+    start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
 
 /-- Parameterized open-API driven-run timeliness theorem (`net_on_time_open_of_link`). -/
 theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
@@ -216,20 +220,21 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
         (tcpCookieTags cookieKey))
       TcpProtoSpec.HostCalls.tcpReading
-      (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
+      (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
       s T D := by
   obtain ⟨Rel, hstart, hm⟩ :=
     net_meets_rfc_open_of_link hlink medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
       tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
-  obtain ⟨Rel₄, start₄, m₄⟩ :=
-    UdpLayerTop.udp_meets_rfc umem
+  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄⟩ :=
+    UdpLayerTop.udp_meets_rfc_with_relation umem
       hinit.udp_meta_lawful hinit.udp_payload_lawful hinit.udp_rows_lawful
       ucfg uhost uarenas udp₀ hinit.udp_new
+  subst hfacts
   exact stackOnTime_of_below hm hstart
     (_root_.Link.Calls.rfc_recoverable_empty _)
     (IpLayerTop.ip_recoverable_empty _ _)
     TcpProtoSpec.HostCalls.tcp_recoverable_empty
-    (udp_recoverable_of_meetsRfc m₄ start₄)
+    (udp_resolution_recoverable_of_meetsRfc m₄ ⟨q₀, tagged₀, start₄⟩)
     run
 
 end NetTopCore

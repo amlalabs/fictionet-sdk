@@ -393,10 +393,10 @@ theorem meetsRfc_sizedDown_of_down
   wake := hm.wake
   progress := hm.progress
 
-theorem udpReading_unit_sized
+theorem udpResolutionReading_unit_sized
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8)
     (o : Udp.Host.ToIp)
-    (h : Udp.Host.udpReading.down (.unit rq octets) o) :
+    (h : Udp.Host.udpResolutionReading.down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
   | send s => exact h.2.2.2.2.2.2.2.2.2.2.2.symm
@@ -415,35 +415,39 @@ theorem tcpReading_unit_sized
     | segment _ _ _ _ => exact h.2.2.2.2.2.2.2.1.symm
     | negativeAdvice => cases h
 
-/-- Initial UDP `Recoverable [] 0` extracted directly from `MeetsRfc` + `Rel s₀ [] []`
-(via `facts.Coherent` in `(Udp.Host.form Msg facts).Allowed []`). -/
-theorem udp_recoverable_of_meetsRfc
+/-- Initial UDP `Recoverable [] 0` with the resolution inputs retained,
+extracted from `MeetsRfc` + `Rel s₀ [] []` (via `facts.Coherent` in
+`(Udp.Host.formWithResolution Msg facts).Allowed []`). -/
+theorem udp_resolution_recoverable_of_meetsRfc
     {S Bl Ab Rd Rf Ur Q A N K : Type}
     {m : fictionet_core.layer.Takes S Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd N K}
     {api : Machines.Calls.Api S Q A}
     {facts : Udp.Host.Facts}
-    {rd : Machines.Reading (Udp.Host.FromIp fictionet_interface_datagrams.IcmpMessage)
+    {rd : Machines.Reading
+      (Sum (Udp.Host.FromIp fictionet_interface_datagrams.IcmpMessage) Udp.Host.ResolutionInput)
       (Udp.Host.Up fictionet_interface_datagrams.IcmpMessage)
       Udp.Host.Call Udp.Host.ToIp
       (Machines.Calls.Took Bl N) (Machines.Calls.Told Ab A N)
       (Machines.Calls.Asked fictionet_core.layer.NoUnit Ur Q)
       (Machines.Calls.Item Rd Rf)}
     {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
-    {Rel : S → List (Udp.Host.Ev fictionet_interface_datagrams.IcmpMessage) →
+    {Rel : S → List (Udp.Host.ResolutionEvent fictionet_interface_datagrams.IcmpMessage) →
       List (Machines.Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Q A N) → Prop}
     {sz : fictionet_core.layer.NoUnit → Nat → Prop} {szD : Rd → Nat → Prop}
     {s₀ : S} {al : Bool} {ev : Option (Bl → Prop)}
     (hm : Machines.Calls.MeetsRfc m api
-      (Udp.Host.form fictionet_interface_datagrams.IcmpMessage facts)
+      (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage facts)
       rd bound back backUp Rel sz szD al ev)
     (hstart : Rel s₀ [] []) :
-    (Udp.Host.form fictionet_interface_datagrams.IcmpMessage facts).Recoverable [] 0 := by
+    (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage facts).Recoverable [] 0 := by
   obtain ⟨q, hruns⟩ := (hm.kept hstart).allowed
-  have hinit : facts.Coherent ∧ q = { host := { ports := [] } } := by
-    generalize hl : ([] : List (Udp.Host.Ev fictionet_interface_datagrams.IcmpMessage)) = l at hruns
+  have hinit : facts.Coherent ∧ q = { udp := { host := { ports := [] } } } := by
+    generalize hl : ([] : List (Udp.Host.ResolutionEvent fictionet_interface_datagrams.IcmpMessage)) = l at hruns
     cases hruns with
     | nil h0 => exact h0
     | snoc _ _ => simp at hl
-  exact Udp.Host.form_recoverable_empty hinit.1
+  exact Machines.Rfc.Recoverable.of_finished
+    (r := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage facts)
+    ⟨{ udp := { host := { ports := [] } } }, Machines.Rfc.Runs.nil ⟨hinit.1, rfl⟩, rfl, rfl⟩ 0
 
 end NetTopCore

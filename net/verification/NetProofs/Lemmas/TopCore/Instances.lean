@@ -131,7 +131,7 @@ noncomputable def netUdpRfc {UX UM UP UR UAD : Type}
   let v6 := Udp.Host.readOr ((fun a => a.val) <$> umem.AddressListInst.ipv6 uarenas.addresses) []
   let s4 := Udp.Host.readOr
     (fictionet_layer_udp.source4_of umem.AddressListInst uhost.source4 uarenas.addresses) uhost.source4
-  Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+  Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
     (Udp.Host.udpLayerFacts s4 uhost.source6 v4 v6
       uhost.size4_max uhost.size6_max ucfg.payload_bytes uhost.ephemeral_key
       (Udp.Host.udpSlotCount umem.fictionet_corelayerRowsSelf_RowsSocketInst uarenas.rows)

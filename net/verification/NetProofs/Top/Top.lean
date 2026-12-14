@@ -39,7 +39,7 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
         (netIpRfc mtu loopback) RfcFormIpReading.ipReading
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
         tcpReadingN
-        (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
+        (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
         (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
@@ -74,7 +74,7 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
       tcpReadingN
-      (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
+      (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
       s T D :=
   net_on_time_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit run
 
@@ -107,7 +107,7 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
           (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
-        (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
+        (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
         (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
@@ -153,7 +153,7 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
         (tcpCookieTags cookieKey))
       TcpProtoSpec.HostCalls.tcpReading
-      (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
+      (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
       s T D :=
   net_on_time_open_of_link LinkLayerNdBridge.link_meets_rfc_shaped
     medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
