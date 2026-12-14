@@ -387,7 +387,7 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
   obtain ⟨d, m, t₁, t₂⟩ := new_parts start
   refine stack_meets_rfc (valid₁ := fun _ => False) (valid₂ := fun _ => False)
     ?_ ?_ ?_ ?_ (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
-    (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple, quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h) (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Top.Insts.Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple, quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h) (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Top.Insts.Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple, quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h)
+    (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h) (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h) (by unfold PadsNothing; intro _ _ _ _ _ h; simp [quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header] at h)
     (fun x => ⟨x.protocol, rfl⟩) (by simp) (fun _ _ => rfl) (fun _ _ => rfl)
     (DiscardExample.rel_start d)
     ⟨rfl, allowed_nil, by simp [m]⟩ ⟨rfl, allowed_nil, by simp [t₁]⟩ ⟨rfl, allowed_nil, by simp [t₂]⟩

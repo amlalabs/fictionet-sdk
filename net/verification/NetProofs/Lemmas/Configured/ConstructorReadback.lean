@@ -443,7 +443,7 @@ theorem stack_new_readback_parts {R MB : Usize}
              link.nd.base_reachable_ms, link.nd.reachable_ms, link.nd.retrans_ms,
              link.nd.cur_hop_limit, link.nd.link_mtu, link.nd.dad_transmits,
              link.nd.solicitations, link.nd.solicit_at,
-             link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told, link.nd.dests, link.nd.enabled,
+             link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told, link.nd.router_next, link.nd.dests, link.nd.enabled,
              link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld,
              link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
              link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
@@ -451,7 +451,7 @@ theorem stack_new_readback_parts {R MB : Usize}
           rw [StackEffect.configure_loop3_eq]
           simp [hl_own]
         obtain ⟨⟨m1, rlim1, dmtu1, a6, a7, i9, a8, ibc1, ibl1, a9, nbu1, nbh1, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
-                 i16, i17, l, i18, i19, i20, i21, i21_rt, a13, e, i22, i23, w1, w2, i24, a14, i25,
+                 i16, i17, l, i18, i19, i20, i21, i21_rt, i21_rn, a13, e, i22, i23, w1, w2, i24, a14, i25,
                  i26, a15, i27, i28, unot1, i29, i30, i31, d3, d4, d5⟩, hc3_call, hconf⟩ :=
           bind_eq_ok_elim hconf
         have hip_gw4_id :
