@@ -15,6 +15,26 @@ open StackDriven.Prepare (ifaceEmit networkTakes)
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
 
+/-- Borrowing the entire prefix returns the input. Writing it back at its
+original length restores precisely the bytes written through that borrow. -/
+private theorem fullPrefix (input : Slice U8) (total : Usize) (full : total = input.len) :
+    ∃ back, core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+      input { «end» := total } = ok (input, back) ∧
+      ∀ updated : Slice U8, updated.length = input.length → back updated = updated := by
+  subst total
+  simp only [core.slice.index.Slice.index_mut,
+    core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, Slice.len_val, le_refl, ↓reduceIte]
+  have whole : Slice.from (input.val.slice 0 input.length) (by
+      simp [List.slice_zero_j, Slice.length]) = input := by
+    apply Slice.ext
+    simp [List.slice_zero_j, Slice.length]
+  rw [whole]
+  refine ⟨_, rfl, ?_⟩
+  intro updated same
+  apply Slice.ext
+  have lengths : updated.val.length = input.val.length := same
+  simp [List.setSlice!, lengths]
+
 /-- The hand emitter and the joined emitter use the same payload slice and
 IP wrapper, write identical bytes, and advance the turn to UDP. -/
 theorem emit_tcp_ip_eq
@@ -57,8 +77,12 @@ theorem emit_tcp_ip_eq
   · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       (StackEffect.Tx.ipMem R MB) s.ip s.last_now plan.request packet = _ at wrapped
     unfold StackEffect.Tx.ipMem at wrapped
+    obtain ⟨putFull, full, restores⟩ := fullPrefix input plan.total grant
+    have wrote : putFull (putPayload body) = putPayload body :=
+      restores _ payloadLen
+    have headerFits : plan.hdr_len ≤ input.len := head.trans room
     unfold tx.Stack.emit_tcp_ip
-    simp only [head, room, decide_true, Bool.and_self, ↓reduceIte, part, emitted,
+    simp only [headerFits, room, ↓reduceIte, full, part, emitted, wrote,
       prefixPacket, wrapped, bind_ok, uncurry_apply_pair]
   · unfold ifaceEmit layer.Chain.Insts.Fictionet_coreLayerLayer.emit layer.emit_through
     dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,

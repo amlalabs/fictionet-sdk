@@ -440,9 +440,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_tcp_ip<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, plan: &IpPlan, out: &mut [u8]) {
         let now = self.last_now;
-        if (plan.hdr_len <= plan.total) & (plan.total <= out.len()) {
-            tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
-            self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
+        if plan.total <= out.len() {
+            let packet = &mut out[..plan.total];
+            if plan.hdr_len <= packet.len() {
+                tcp.emit(now, &mut packet[plan.hdr_len..plan.total]);
+                self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
+            }
         }
         self.turn = Turn::Second;
     }
