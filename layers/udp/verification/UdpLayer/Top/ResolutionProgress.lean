@@ -1,0 +1,148 @@
+import UdpLayer.Inv.CallRel
+import UdpLayer.Step.Recoverable
+
+/-! A UDP run with recorded resolution debt can still finish by its own events. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim
+open Machines Machines.Calls Udp.Host
+
+set_option autoImplicit false
+
+namespace UdpLayerTop
+
+theorem ResolutionCallRel.recoverable {X M P R AD : Type}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sendFacts : facts.sendFacts = sendFactsOf c) (now : Nat) :
+    (formWithResolution Msg facts).Recoverable l now := by
+  let r := formWithResolution Msg facts
+  let measure (state : RunWithResolution) := 2 * state.pending.length + state.udp.errors.length
+  let admissible (packet : PendingSend) :=
+    ∀ host : Udp.Host.State,
+      (∃ out, SendAllowed (sendFactsOf c host.ports host.bootstrap packet.request)
+        packet.request (.sent out packet.reportedSource)) ∨
+      ∃ reason, SendAllowed (sendFactsOf c host.ports host.bootstrap packet.request)
+        packet.request (.refused reason)
+  have finish : ∀ (count : Nat) (state : RunWithResolution) (history : List (ResolutionEvent Msg)),
+      measure state = count →
+      Rfc.Runs (fun state : RunWithResolution =>
+        facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
+        (ResolutionEvent.step facts) history state →
+      state.agrees → state.udp.errors.length ≤ state.udp.host.sent →
+      (∀ packet ∈ state.pending, admissible packet) → r.Recoverable history now := by
+    intro count
+    induction count using Nat.strong_induction_on with
+    | _ count ih =>
+      intro state history measured run agrees enough canSend
+      have extend (event : ResolutionEvent Msg) (next : RunWithResolution)
+          (step : ResolutionEvent.step facts state event next)
+          (own : r.Own event) (shorter : measure next < count)
+          (bound : next.udp.errors.length ≤ next.udp.host.sent)
+          (remains : ∀ packet ∈ next.pending, admissible packet) : r.Recoverable history now := by
+        obtain ⟨events, theirs, _, completed⟩ :=
+          ih (measure next) shorter next (history ++ [event]) rfl
+            (Rfc.Runs.snoc run step) step.2.1 bound remains
+        refine ⟨event :: events, ?_, ?_, ?_⟩
+        · intro e member
+          rcases List.mem_cons.mp member with rfl | later
+          · exact own
+          · exact theirs e later
+        · intro e _ time atTime
+          change none = some time at atTime
+          cases atTime
+        · simpa only [List.append_assoc, List.singleton_append] using completed
+      cases errors : state.udp.errors with
+      | cons reason rest =>
+        let next : RunWithResolution :=
+          { state with udp :=
+            { state.udp with host := { state.udp.host with sent := state.udp.host.sent - 1 }
+                             , errors := rest } }
+        have positive : 0 < state.udp.host.sent := by rw [errors] at enough; simp only [List.length_cons] at enough; omega
+        have delivery : RunStep (Message := Msg) state.udp (.deliverError reason) next.udp :=
+          runStep_deliverError_iff.mpr
+            ⟨⟨[], rest, errors, rfl⟩, ⟨positive, rfl, rfl⟩, rfl, rfl⟩
+        apply extend (.ordinary (.deliverError reason)) next
+          ⟨agrees, agrees, trivial, delivery, rfl⟩ ⟨rfl, rfl⟩
+        · simp only [measure, next, ← measured, errors, List.length_cons]
+          omega
+        · simp only [next]
+          rw [errors, List.length_cons] at enough
+          omega
+        · exact canSend
+      | nil =>
+        cases pending : state.pending with
+        | nil =>
+          exact ⟨[], by simp, by simp [Rfc.From], state, by simpa using run, pending, errors⟩
+        | cons packet rest =>
+          have first : state.udp.sending = packet.requestAndSource :: rest.map PendingSend.requestAndSource := by
+            rw [← agrees, pending, List.map_cons]
+          have later : ∀ queued ∈ rest, admissible queued := by
+            intro queued member
+            exact canSend queued (by rw [pending]; exact List.mem_cons_of_mem _ member)
+          by_cases failed : ∃ token, packet.resolution = .failed token
+          · obtain ⟨token, debt⟩ := failed
+            let next : RunWithResolution :=
+              { udp := { state.udp with
+                  host := { state.udp.host with sent := state.udp.host.sent + 1 }
+                  errors := [.addressUnreachable6]
+                  sending := rest.map PendingSend.requestAndSource }
+                pending := rest }
+            have refill : QueueResolutionError state.udp state.pending next.udp next.pending := by
+              rw [pending]
+              exact QueueResolutionError.queue state.udp packet [] rest token debt errors first
+            apply extend .refill next ⟨agrees, rfl, refill⟩ ⟨rfl, rfl⟩
+            · simp only [measure, next, ← measured, pending, errors, List.length_cons,
+                List.length_nil]
+              omega
+            · simp [next]
+            · exact later
+          · have sendable : packet.resolution.isFailed = false := by
+              cases status : packet.resolution with
+              | ready => rfl
+              | waiting _ => rfl
+              | failed token => exact (failed ⟨token, status⟩).elim
+            have available := canSend packet (by rw [pending]; exact List.mem_cons_self) state.udp.host
+            let f := sendFactsOf c state.udp.host.ports state.udp.host.bootstrap packet.request
+            rcases available with ⟨out, allowed⟩ | ⟨reason, allowed⟩
+            · let event : Ev Msg := .send f packet.request packet.reportedSource out
+              let next : RunWithResolution :=
+                { udp := { state.udp with host := { state.udp.host with sent := state.udp.host.sent + 1 }
+                                          , sending := rest.map PendingSend.requestAndSource }
+                  pending := rest }
+              have factual : event.Factual facts state.udp := by
+                change f = facts.sendFacts _ _ _
+                rw [sendFacts]
+              have sent : RunStep state.udp event next.udp :=
+                runStep_send_iff.mpr ⟨⟨[], _, first, rfl⟩, ⟨allowed, rfl⟩, rfl, rfl⟩
+              apply extend (.ordinary event) next
+                ⟨agrees, rfl, factual, sent, [], packet, rest, pending, rfl, sendable, rfl⟩ ⟨rfl, rfl⟩
+              · simp only [measure, next, ← measured, pending, List.length_cons]
+                omega
+              · exact Nat.le_trans enough (Nat.le_succ _)
+              · exact later
+            · let event : Ev Msg := .failSend f packet.request packet.reportedSource reason
+              let next : RunWithResolution :=
+                { udp := { state.udp with sending := rest.map PendingSend.requestAndSource }, pending := rest }
+              have factual : event.Factual facts state.udp := by
+                change f = facts.sendFacts _ _ _
+                rw [sendFacts]
+              have refused : RunStep state.udp event next.udp :=
+                runStep_failSend_iff.mpr ⟨⟨[], _, first, rfl⟩, ⟨allowed, rfl⟩, rfl, rfl⟩
+              apply extend (.ordinary event) next
+                ⟨agrees, rfl, factual, refused, [], packet, rest, pending, rfl, sendable, rfl⟩ ⟨rfl, rfl⟩
+              · simp only [measure, next, ← measured, pending, List.length_cons]
+                omega
+              · exact enough
+              · exact later
+  refine finish (measure q) q l rfl related.run related.agrees related.sim.sentBound ?_
+  intro packet present
+  have fromQueue : packet.requestAndSource ∈ q.udp.sending := by
+    rw [← related.agrees]
+    exact List.mem_map.mpr ⟨packet, present, rfl⟩
+  exact send_allowed_in_sim rows related.sim packet.requestAndSource fromQueue
+
+#print axioms ResolutionCallRel.recoverable
+
+end UdpLayerTop

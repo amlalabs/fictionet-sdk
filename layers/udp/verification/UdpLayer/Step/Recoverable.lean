@@ -19,6 +19,54 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 variable {mem} in
+/-- Every queued datagram can be sent or refused under the current host facts. -/
+theorem send_allowed_in_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (hs : Sim mem c s q ups n) :
+    ∀ p ∈ q.sending,
+      ∀ st : Udp.Host.State,
+        (∃ o : Udp.Host.IpSend,
+          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.sent o p.2)) ∨
+        ∃ r, Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.refused r) := by
+  intro p hp st
+  obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+  have hmem := hperm.symm.mem_iff.1 hp
+  rw [List.mem_flatMap] at hmem
+  obtain ⟨j, hj, hpg⟩ := hmem
+  rw [List.mem_range] at hj
+  have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
+  let ji : Usize := UScalar.ofNatCore j hjb
+  have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
+  obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows ji
+  have hro := hrowAt.row
+  rcases o with _ | sock
+  · have hnil := (hgn ji (by omega) hro).1
+    rw [hjv] at hnil; rw [hnil] at hpg; cases hpg
+  · obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) hro).tx
+    have hv := htq.view
+    have hfa := htq.sends
+    rw [hjv] at hfa
+    have hex : ∃ m ∈ es, SendOf c pay.val m p := by
+      have hmem : ∀ {l1 l2}, List.Forall₂ (SendOf c pay.val) l1 l2 → p ∈ l2 →
+          ∃ m ∈ l1, SendOf c pay.val m p := by
+        intro l1 l2 hfa' hp'
+        induction hfa' with
+        | nil => cases hp'
+        | cons h _ ih =>
+          rcases List.mem_cons.1 hp' with rfl | hp''
+          · exact ⟨_, List.mem_cons_self, h⟩
+          · obtain ⟨m, hm, hsm⟩ := ih hp''
+            exact ⟨m, List.mem_cons_of_mem _ hm, hsm⟩
+      exact hmem hfa hpg
+    obtain ⟨m, -, hsm⟩ := hex
+    by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap p.1) p.1
+    · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hsf with h | h
+      · exact Or.inl h
+      · exact Or.inr ⟨.sourceNotLocal, h⟩
+    · exact Or.inr ⟨.doesNotFit, hsf⟩
+
+variable {mem} in
 /-- Every reachable `Sim` state in `Udp.Host.form Msg facts` is `Recoverable`
 from any time `t`: every queued send can be drained by `.send` (when it fits
 IP's `MMS_S`) or `.failSend .doesNotFit` (when it no longer fits), and every queued IP SEND error can then be drained by
@@ -32,47 +80,7 @@ theorem recoverable_udp
     (hs : Sim mem c s q ups n)
     (t : Nat) :
     (Udp.Host.form Msg facts).Recoverable l t := by
-  have hallSend : ∀ p ∈ q.sending,
-      ∀ st : Udp.Host.State,
-        (∃ o : Udp.Host.IpSend,
-          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.sent o p.2)) ∨
-        ∃ r, Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.refused r) := by
-    intro p hp st
-    obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-    have hmem := hperm.symm.mem_iff.1 hp
-    rw [List.mem_flatMap] at hmem
-    obtain ⟨j, hj, hpg⟩ := hmem
-    rw [List.mem_range] at hj
-    have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
-    let ji : Usize := UScalar.ofNatCore j hjb
-    have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
-    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows ji
-    have hro := hrowAt.row
-    rcases o with _ | sock
-    · have hnil := (hgn ji (by omega) hro).1
-      rw [hjv] at hnil; rw [hnil] at hpg; cases hpg
-    · obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) hro).tx
-      have hv := htq.view
-      have hfa := htq.sends
-      rw [hjv] at hfa
-      have hex : ∃ m ∈ es, SendOf c pay.val m p := by
-        have hmem : ∀ {l1 l2}, List.Forall₂ (SendOf c pay.val) l1 l2 → p ∈ l2 →
-            ∃ m ∈ l1, SendOf c pay.val m p := by
-          intro l1 l2 hfa' hp'
-          induction hfa' with
-          | nil => cases hp'
-          | cons h _ ih =>
-            rcases List.mem_cons.1 hp' with rfl | hp''
-            · exact ⟨_, List.mem_cons_self, h⟩
-            · obtain ⟨m, hm, hsm⟩ := ih hp''
-              exact ⟨m, List.mem_cons_of_mem _ hm, hsm⟩
-        exact hmem hfa hpg
-      obtain ⟨m, -, hsm⟩ := hex
-      by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap p.1) p.1
-      · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hsf with h | h
-        · exact Or.inl h
-        · exact Or.inr ⟨.sourceNotLocal, h⟩
-      · exact Or.inr ⟨.doesNotFit, hsf⟩
+  have hallSend := send_allowed_in_sim hRows hs
   -- First drain `q.errors` once `q.sending = []`.
   have hdrainErrs : ∀ (es : List StackBoundary.SendRefusal) (l : List (Udp.Host.Ev Msg))
       (q : Udp.Host.Run),
