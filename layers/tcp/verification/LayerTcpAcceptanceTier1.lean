@@ -93,7 +93,7 @@ namespace TcpLayerAcceptance
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 3623077984404547744)
+  (pin := 9250902488788557654)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc
@@ -266,7 +266,7 @@ section SeveralListeners
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 7696670209634359685)
+  (pin := 10779533294658490021)
 
 
 

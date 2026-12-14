@@ -1,5 +1,5 @@
 theorem TcpLayerDispatch.cookie_confirmation_lowest_listener_rfc
-statement 3442431649
+statement 70771430
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
@@ -597,7 +597,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.Settings.read.match_40 41430285280253278
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Settings.read.match_7 4889667563154005711
 
 theorem TcpLayerTier1.karn_rtt_rfc
-statement 1497237549
+statement 76378425
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
