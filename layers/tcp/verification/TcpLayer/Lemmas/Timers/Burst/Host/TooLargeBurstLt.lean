@@ -94,7 +94,8 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
     (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old) s.built (effNow s now) = ok c1 →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 })
+        s.built (effNow s now) = ok c1 →
       RowRetryProgress (effNow s now) old c1 ∧ c1.send.next.val ≤ c1.send.max.val)
     (flightWf : RowFlightWf law old)
     (run : Tcp.too_large_chosen mem s now (.Segment limit) = ok after) :
@@ -182,15 +183,16 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     · have cgEq : cg = { cg with recovery := old.incarnation.congestion.recovery } := by
         rw [← recovery]
       rw [cgEq] at sentRun ⊢
+      let written := segmentWritten old old.incarnation.agreed.send_mss
+        { cg with recovery := old.incarnation.congestion.recovery } pm old.owes
+      let sendRow := rowAtClock (effNow s now) { written with incarnation.wait_v6 := 0#u64 }
       refine ⟨?_, sent_next_le_max _ _ _ _ _
-        (rowAtClock (effNow s now) (segmentWritten old old.incarnation.agreed.send_mss
-          { cg with recovery := old.incarnation.congestion.recovery } pm old.owes))
+        sendRow
         c1 s.built ready.next_max sentRun⟩
       have progress := sent_row_progress mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (effNow s now)
-        (rowAtClock (effNow s now) (segmentWritten old old.incarnation.agreed.send_mss
-          { cg with recovery := old.incarnation.congestion.recovery } pm old.owes))
+        sendRow
         c1 s.built
         (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
         ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok

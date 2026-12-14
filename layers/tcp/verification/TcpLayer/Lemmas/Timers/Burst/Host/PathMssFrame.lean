@@ -122,4 +122,23 @@ theorem plan_path_mss (c : conn.Conn B E) (p : U64) :
   unfold output.Conn.plan
   simp only [plan_open_path_mss, plan_syn_path_mss, plan_syn_received_path_mss, plan_ack_path_mss]
 
+/-- The prepared plan's readiness is independent of the stored resolution token. -/
+theorem build_resolution_fields (c : conn.Conn B E) (token : U64)
+    (soft : Option fictionet_interface_datagrams.IcmpMessage) (changed : Bool) (reports : conn.Reports) (plan : output.Plan) :
+    output.Conn.build iR iM eR eM { c with incarnation.wait_v6 := token, incarnation.soft_error := soft, changed, reports } plan =
+      output.Conn.build iR iM eR eM c plan := by
+  by_cases ack : (plan.flags &&& arrive.ACK != 0#u8) = true
+  · simp only [output.Conn.build, output.Conn.full_header_len, output.Conn.outgoing, lift, ack,
+      ↓reduceIte, bind_ok, bind_tc_ok, Std.bind_assoc, bind_assoc_eq, bind_tc_eq]
+    rfl
+  · simp only [output.Conn.build, output.Conn.full_header_len, output.Conn.outgoing, lift, ack,
+      Bool.false_eq_true, ↓reduceIte, bind_ok, bind_tc_ok, Std.bind_assoc, bind_assoc_eq, bind_tc_eq]
+    rfl
+
+theorem plan_resolution_fields (c : conn.Conn B E) (token : U64)
+    (soft : Option fictionet_interface_datagrams.IcmpMessage) (changed : Bool) (reports : conn.Reports) :
+    output.Conn.plan iR iM eR eM { c with incarnation.wait_v6 := token, incarnation.soft_error := soft, changed, reports } =
+      output.Conn.plan iR iM eR eM c := by
+  rfl
+
 end TcpLayerTopTimersBurstHost

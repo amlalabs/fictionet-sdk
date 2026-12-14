@@ -23,14 +23,14 @@ private abbrev failureLoop :=
 report switch as the ordinary ICMP report. -/
 def failedResolutionRow (row : conn.Conn B E) : conn.Conn B E :=
   let message := fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
-  let next := { row with
+  { row with
     changed := true
-    incarnation := { row.incarnation with wait_v6 := 0#u64, soft_error := some message } }
-  match row.settings.reports with
-  | .Off => next
-  | .On => { next with reports := { row.reports with
-      pending := true
-      icmp := { active := true, ipv6 := true, kind := message.kind, code := message.code } } }
+    incarnation := { row.incarnation with wait_v6 := 0#u64, soft_error := some message }
+    reports := match row.settings.reports with
+      | .Off => row.reports
+      | .On => { row.reports with
+          pending := true
+          icmp := { active := true, ipv6 := true, kind := message.kind, code := message.code } } }
 
 theorem conn_resolution_failed_v6_eq (row : conn.Conn B E) :
     icmp.Conn.resolution_failed_v6 mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Burst.ClearDeferredBurstLt
 import TcpLayer.Lemmas.Timers.Burst.UnsentChosenRetryBurstLt
 import TcpLayer.Lemmas.Timers.Burst.Host.RetransmitTimeoutPreservesWf
-import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Host.PreparedRowReadyPathMss
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
@@ -104,10 +104,10 @@ theorem refused_prepared_row
     (committed : ∀ next,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old) s.built (effNow s now) = ok next →
-      TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s now) old) next ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) s.built (effNow s now) = ok next →
+      TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next ∧
       TcpLayerTopTimersRowEmit.SentFlightPost law mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s now) old) next s.built.plan)
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next s.built.plan)
     (run : Tcp.unsent_chosen mem s now = ok after) :
     retryBurst mem after < retryBurst mem s ∧
     ((∃ row, SlotSome mem after i row ∧ row.agreed.send_mss.val < old.agreed.send_mss.val ∧
@@ -122,10 +122,13 @@ theorem refused_prepared_row
         (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
   obtain ⟨n, counted, bound, observed⟩ := present
   have terminal := unsent_chosen_row_retry_burst_lt mem storage s after now i n old selected
-    counted bound observed
-    (fun next sent => ⟨prepared_sent_row_progress ready sent (committed next sent),
-      sent_next_le_max _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) next s.built
-        ready.next_max sent⟩) run
+    counted bound observed (fun next sent => by
+      refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s now)
+        (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 })
+        next s.built ready.next_max sent⟩
+      cases prepared_sent_row_progress (ready.wait_v6 0#u64) sent (committed next sent) with
+      | ordinary less => exact .ordinary less
+      | repair work mss shrinks => exact .repair work mss shrinks) run
   refine ⟨terminal, Or.inr ?_⟩
   intro occupied
   exact unsent_chosen_row_retransmit_armed mem storage (s := s) (old := old)

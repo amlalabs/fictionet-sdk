@@ -94,7 +94,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
       · -- The send MSS is kept, so `limit_segment` wrote only the path MSS
         -- (`limit_segment_kept`, the SMSS being at most the send MSS): the refusal is
         -- `unsent_chosen` on the row with that path MSS, and `sent` keeps its send MSS
-        -- (`prepared_sent_post_of_run_path_mss`).
+        -- (`prepared_sent_post_of_run_resolution_fields`).
         simp only [lower, ↓reduceIte] at taken
         obtain ⟨_, _, rows', _⟩ := nextRel.toRel.witness
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -113,9 +113,10 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           rw [newRead j]; simp [other]
         obtain ⟨back', c1, hmut', hsent, _, hrows', _, _, _⟩ :=
           unsent_chosen_row_spec mem laws.rows s₂ s' now at_ _ selected read₂ taken
-        obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_path_mss now hd
+        obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd
           rel.toRel hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩
-          (rows'.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds pathMss hsent
+          (rows'.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds pathMss 0#u64
+          c.incarnation.soft_error c.changed c.reports hsent
         let r := unsentAfterSent (planOccupies s₂.built.plan) c1
         have mss : rowMssBudget r ≤ rowMssBudget c :=
           rowMssBudget_le_of_step (after := r) (before := c)
@@ -126,28 +127,68 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           (by rw [hrows', hread at_]; simp)
           (fun j hj => by rw [hrows', hread j]; simp only [hj, ↓reduceIte]; exact others₂ j hj)
         omega
-    · have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
-        change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now
-          f = ok s' at hmove
-        rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
-        cases f with
-        | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
-        | Arguments | NoRoute | LocalNetwork => exact hmove
-      obtain ⟨back, c1, hmut, hsent, _, hrows', _, _, _⟩ :=
-        unsent_chosen_row_spec mem laws.rows s₁ s' now at_ c selected hrow hunsent
-      obtain ⟨_, _, rowsPlus, _, _⟩ := nextRel.witness
-      have flightWf : RowFlightWf (runsLaw laws) c :=
-        (rowsPlus.1.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds
-      obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd rel.toRel
-        hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩ flightWf hsent
-      let r := unsentAfterSent (planOccupies s₁.built.plan) c1
-      have mss : rowMssBudget r ≤ rowMssBudget c :=
-        rowMssBudget_le_of_step (after := r) (before := c)
-          (congrArg conn.Agreed.send_mss core.agreed_eq) core.state_step
-      obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 s₁.rows at_ c back hmut r
-      have upd := mssBudget_update mem (s := s₁) (s' := s') (before := c) (after := r) hcnt1
-        (by rw [hrows']; exact hcntBack.trans hcnt1) hlt hrow
-        (by rw [hrows', hread at_]; simp) (fun j hj => by rw [hrows', hread j]; simp [hj])
-      omega
+    · by_cases unreachable : f = .AddressUnreachable6
+      · subst f
+        obtain ⟨entry, put, read, edit⟩ := laws.rows.1 s₁.rows at_
+        obtain rfl : entry = some c := ok_inj (read.symm.trans hrow)
+        let failed := TcpEffect.failedResolutionRow c
+        let marked : Tcp M Bf Rn Rw Ow :=
+          { s₁ with
+            rows := put (some failed)
+            reports_owed := s₁.reports_owed || failed.reports.pending }
+        have refused : Tcp.unsent_chosen mem marked now = ok s' :=
+          (TcpEffect.Tcp.layer_unsent_unreachable_row mem s₁ now selected edit).symm.trans hmove
+        obtain ⟨countMarked, readMarked⟩ := laws.rows.2.1 s₁.rows at_ c put edit failed
+        have atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row marked.rows at_ =
+            ok (some failed) := by
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some failed)) at_ = _
+          rw [readMarked at_]; simp
+        obtain ⟨back, c1, hmut, hsent, _, hrows', _, _, _⟩ :=
+          unsent_chosen_row_spec mem laws.rows marked s' now at_ failed selected atRow refused
+        obtain ⟨_, _, rowsPlus, _, _⟩ := nextRel.witness
+        obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields
+          now hd rel.toRel hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩
+          (rowsPlus.1.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds
+          c.incarnation.send_cold.path_mss 0#u64 failed.incarnation.soft_error
+          failed.changed failed.reports hsent
+        let r := unsentAfterSent (planOccupies s₁.built.plan) c1
+        have mss : rowMssBudget r ≤ rowMssBudget c :=
+          rowMssBudget_le_of_step (after := r) (before := c)
+            (congrArg conn.Agreed.send_mss core.agreed_eq) core.state_step
+        obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 marked.rows at_ failed back hmut r
+        have upd := mssBudget_update mem (s := s₁) (s' := s') (before := c) (after := r) hcnt1
+          (by rw [hrows']; exact hcntBack.trans (countMarked.trans hcnt1)) hlt hrow
+          (by rw [hrows', hread at_]; simp)
+          (fun j other => by
+            rw [hrows', hread j]
+            change (if j = at_ then ok (some r) else
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some failed)) j) = _
+            rw [ite_eq_right other, readMarked j]; simp [other])
+        omega
+      · have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
+          change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now
+            f = ok s' at hmove
+          rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
+          cases f with
+          | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
+          | AddressUnreachable6 => exact absurd rfl unreachable
+          | Arguments | NoRoute | LocalNetwork => exact hmove
+        obtain ⟨back, c1, hmut, hsent, _, hrows', _, _, _⟩ :=
+          unsent_chosen_row_spec mem laws.rows s₁ s' now at_ c selected hrow hunsent
+        obtain ⟨_, _, rowsPlus, _, _⟩ := nextRel.witness
+        have flightWf : RowFlightWf (runsLaw laws) c :=
+          (rowsPlus.1.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds
+        obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd rel.toRel
+          hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩ flightWf
+          c.incarnation.send_cold.path_mss 0#u64 c.incarnation.soft_error c.changed c.reports hsent
+        let r := unsentAfterSent (planOccupies s₁.built.plan) c1
+        have mss : rowMssBudget r ≤ rowMssBudget c :=
+          rowMssBudget_le_of_step (after := r) (before := c)
+            (congrArg conn.Agreed.send_mss core.agreed_eq) core.state_step
+        obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 s₁.rows at_ c back hmut r
+        have upd := mssBudget_update mem (s := s₁) (s' := s') (before := c) (after := r) hcnt1
+          (by rw [hrows']; exact hcntBack.trans hcnt1) hlt hrow
+          (by rw [hrows', hread at_]; simp) (fun j hj => by rw [hrows', hread j]; simp [hj])
+        omega
 
 end TcpLayerNoHangs

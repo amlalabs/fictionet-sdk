@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
-import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.PreparedSentPostPathMss
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeLoweredBurstLt
@@ -104,12 +104,13 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len →
       ∀ next, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) row) s'.built (effNow s' now) = ok next →
-        TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s' now) row) next ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 }) s'.built (effNow s' now) = ok next →
+        TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 }) next ∧
         TcpLayerTopTimersRowEmit.SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) next s'.built.plan :=
-    fun {at_} {row} selected present _ _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd hRel hprep nextRel
-      selected present (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row present).planning.bounds) sent
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 }) next s'.built.plan :=
+    fun {at_} {row} selected present _ _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd hRel hprep nextRel
+      selected present (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row present).planning.bounds)
+      row.incarnation.send_cold.path_mss 0#u64 row.incarnation.soft_error row.changed row.reports sent
   cases f with
   | Arguments | NoRoute | LocalNetwork =>
     change Tcp.unsent_chosen mem s' now = ok s'' at run
@@ -118,6 +119,50 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset run).burst_lt) bound
     · exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready
         (rowSent selected present ready) run).1 bound
+  | AddressUnreachable6 =>
+    rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
+    · have refused : Tcp.unsent_chosen mem s' now = ok s'' :=
+        (TcpEffect.Tcp.layer_unsent_not_row mem s' now .AddressUnreachable6
+          (fun _ same => by rw [reset] at same; cases same)).symm.trans hunsent
+      exact (retryBurst_lt_of_burst mem
+        (unsent_chosen_reset_progress mem s' s'' now reset refused).burst_lt).trans_le bound
+    · obtain ⟨n, counted, index, observed⟩ := present
+      obtain ⟨entry, put, read, edit⟩ := laws.rows.1 s'.rows at_
+      obtain rfl : entry = some row := TcpLayerScoreboard.ok_inj (read.symm.trans observed)
+      let failed := TcpEffect.failedResolutionRow row
+      let marked : Tcp M Bf Rn Rw Ow :=
+        { s' with
+          rows := put (some failed)
+          reports_owed := s'.reports_owed || failed.reports.pending }
+      have refused : Tcp.unsent_chosen mem marked now = ok s'' :=
+        (TcpEffect.Tcp.layer_unsent_unreachable_row mem s' now selected edit).symm.trans hunsent
+      obtain ⟨countBack, readBack⟩ := laws.rows.2.1 s'.rows at_ row put edit failed
+      have atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row marked.rows at_ =
+          ok (some failed) := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some failed)) at_ = _
+        rw [readBack at_]; simp
+      have otherRows : ∀ j, j ≠ at_ →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row marked.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j := by
+        intro j other
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some failed)) j = _
+        rw [readBack j]; simp [other]
+      have sameBurst : retryBurst mem marked = retryBurst mem s' :=
+        retryBurst_row_same mem (s' := marked) rfl rfl rfl counted (countBack.trans counted)
+          index observed atRow otherRows rfl (fun _ => rfl) rfl rfl rfl rfl
+      have flight : RowFlightWf (runsLaw laws) row := by
+        obtain ⟨_, _, rows', _⟩ := nextRel.witness
+        exact (rows'.slot_wf at_ row ⟨n, counted, index, observed⟩).planning.bounds
+      have failedReady : PreparedRowReady _ _ _ _ failed s'.built hd.len :=
+        ready.resolution_fields 0#u64 failed.incarnation.soft_error failed.changed failed.reports
+      have less := refused_prepared_row laws.rows (s := marked) selected
+        ⟨n, countBack.trans counted, index, atRow⟩ failedReady
+        (fun _ sent =>
+          TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd
+            hRel hprep nextRel selected ⟨n, counted, index, observed⟩ flight
+            row.incarnation.send_cold.path_mss 0#u64 failed.incarnation.soft_error
+            failed.changed failed.reports sent) refused
+      exact less.1.trans_le (sameBurst.trans_le bound)
   | TooLarge limit =>
     change Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' at run
     rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
@@ -126,10 +171,14 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset run).burst_lt) bound
     · obtain ⟨n, counted, index, observed⟩ := present
       exact lt_of_lt_of_le (too_large_row_retry_burst_lt laws.rows selected counted index observed ready
-        (fun next sent => ⟨prepared_sent_row_progress ready sent
-            (rowSent selected ⟨n, counted, index, observed⟩ ready next sent),
-          sent_next_le_max _ _ _ _ (effNow s' now) (rowAtClock (effNow s' now) row) next s'.built
-            ready.next_max sent⟩)
+        (fun next sent => by
+          refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s' now)
+            (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 })
+            next s'.built ready.next_max sent⟩
+          cases prepared_sent_row_progress (ready.wait_v6 0#u64) sent
+              (rowSent selected ⟨n, counted, index, observed⟩ ready next sent) with
+          | ordinary less => exact .ordinary less
+          | repair work mss shrinks => exact .repair work mss shrinks)
         (by obtain ⟨_, _, rows', _⟩ := nextRel.witness
             exact (rows'.slot_wf at_ row ⟨n, counted, index, observed⟩).planning.bounds) run) bound
 

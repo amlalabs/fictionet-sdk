@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Effect.Tcp.ResolutionFailure
 
 /-! # `Tcp::unsent` when `prepare` chose no row
 
@@ -38,5 +39,22 @@ theorem Tcp.layer_unsent_not_row
     cases prepared : s.prepared with
     | Nothing | Reset => rfl
     | Row r => exact absurd prepared (notRow r)
+
+/-- A terminal IPv6 refusal records the failure on the actual selected row
+before sending it down the same refusal path as the other terminal outcomes. -/
+theorem Tcp.layer_unsent_unreachable_row
+    {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (now : U64) {i : Usize} {row : conn.Conn Bf Rn} {put : Option (conn.Conn Bf Rn) → Rw}
+    (selected : s.prepared = .Row i)
+    (edit : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
+      ok (some row, put)) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now
+        .AddressUnreachable6 =
+      Tcp.unsent_chosen mem
+        { s with
+          rows := put (some (failedResolutionRow row))
+          reports_owed := s.reports_owed || (failedResolutionRow row).reports.pending } now := by
+  rw [Tcp.layer_unsent_eq]
+  simp only [selected, edit, conn_resolution_failed_v6_eq, Std.bind_ok, Std.uncurry_apply_pair]
 
 end TcpEffect
