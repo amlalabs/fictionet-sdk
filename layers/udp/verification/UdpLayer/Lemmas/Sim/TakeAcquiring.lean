@@ -1,3 +1,4 @@
+import UdpLayer.Inv.SendQueues
 import UdpLayer.Lemmas.Sim.Arrival
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Options
@@ -46,6 +47,7 @@ structure TakeAcquiringOut (c : Cfg) (q : Udp.Host.Run) (ups : List Up') (n : Us
   take : Udp.take mem s dg = ok (.Done, s')
   /-- `rfc/udp`'s step, and `s'` standing for the reading after it. -/
   run : ∃ r host', AcquiredRun mem c q ups n dg s' r host'
+  sendQueues : SameSendQueues mem s.rows s'.rows
 
 /-- An arrival IP took only for the host's address acquisition
 (`Specific::Acquiring`): handled as `rfc/udp`'s `acquiredArrival`, with the
@@ -112,7 +114,7 @@ theorem take_acquiring_sim
       exact ⟨s,
         { take := UdpEffect.take_of_run (.acquiring_branch hacq
             (.bad_checksum hdec hs0 (UdpEffect.checksum_ok_to_run hchk))),
-          run := ⟨.reject e false false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs he }⟩, fun h => by cases h⟩, rfl⟩, sim := hs }⟩ }⟩
+          run := ⟨.reject e false false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs he }⟩, fun h => by cases h⟩, rfl⟩, sim := hs }⟩, sendQueues := SameSendQueues.refl hRows _ }⟩
     · obtain ⟨sv, hsv, hsvv⟩ := source_invalid_spec src dst dg ctx.addrs hA a.sourceFacts rfl rfl
       have hsvctx : ctx.sourceInvalid = sv := hsvv.symm
       by_cases hst : sv = true
@@ -120,7 +122,7 @@ theorem take_acquiring_sim
         exact ⟨s,
           { take := UdpEffect.take_of_run (.acquiring_branch hacq
               (.bad_source hdec hs0 (UdpEffect.checksum_ok_to_run hchk) (UdpEffect.source_invalid_to_run hsv))),
-            run := ⟨.reject .invalidSource false false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs hsvctx }⟩, fun h => by cases h⟩, rfl⟩, sim := hs }⟩ }⟩
+            run := ⟨.reject .invalidSource false false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs hsvctx }⟩, fun h => by cases h⟩, rfl⟩, sim := hs }⟩, sendQueues := SameSendQueues.refl hRows _ }⟩
       have hsf : sv = false := by simpa using hst
       subst hsf
       have hval := UdpEffect.TakeValid.mk hdec hs0
@@ -253,7 +255,7 @@ theorem take_acquiring_sim
         exact ⟨s,
           { take := UdpEffect.take_of_run (.acquiring_branch hacq
               (.unmatched hval hpts (UdpEffect.find_acquiring_to_run hfind))),
-            run := ⟨.unclaimed false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun h => by cases h⟩ }⟩, by simp⟩, rfl⟩, sim := hs }⟩ }⟩
+            run := ⟨.unclaimed false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun h => by cases h⟩ }⟩, by simp⟩, rfl⟩, sim := hs }⟩, sendQueues := SameSendQueues.refl hRows _ }⟩
       · -- Matched socket `j`.
         obtain ⟨sj, hjat⟩ := hfans.held j rfl
         have hjn := hjat.below
@@ -369,7 +371,8 @@ theorem take_acquiring_sim
           have hrow' := hwrit.rows
           have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sj)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
-          refine ⟨_, { take := htake, run := ⟨.lost p D, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := UdpClause.lost_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, cause := hlost } }⟩, fun h => by cases h⟩, rfl⟩, sim := ?_ }⟩ }⟩
+          refine ⟨_, { take := htake, run := ⟨.lost p D, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := UdpClause.lost_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, cause := hlost } }⟩, fun h => by cases h⟩, rfl⟩, sim := ?_ }⟩,
+                       sendQueues := SameSendQueues.write hRows hsj hrm rfl rfl }⟩
           refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
           sim_rest
           case count => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
@@ -420,7 +423,8 @@ theorem take_acquiring_sim
               si.port ≠ 0#u16 → i ≠ j → portOfSock si ≠ p := by
             intro i si hi hsi hpi e he
             exact hs.apart i j si sj hi hjn hsi hsj hpi hsj0 e (by rw [he]; exact overlaps_refl _)
-          refine ⟨_, { take := htake, run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := UdpClause.deliver_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, options_eq := rfl, tos_eq := Or.inl rfl } }⟩, fun h => by cases h⟩, rfl⟩, sim := ?_ }⟩ }⟩
+          refine ⟨_, { take := htake, run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := UdpClause.deliver_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, options_eq := rfl, tos_eq := Or.inl rfl } }⟩, fun h => by cases h⟩, rfl⟩, sim := ?_ }⟩,
+                       sendQueues := SameSendQueues.write hRows hsj hrm rfl rfl }⟩
           refine sim_frame hs [.rows] [.held] (by sim_same) (by sim_kept) ?_
           sim_rest
           case count => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =
@@ -513,6 +517,6 @@ theorem take_acquiring_sim
     exact ⟨s,
       { take := UdpEffect.take_of_run (.acquiring_branch hacq
           (.bad_header { addrs := hends, datagram := hbin, read := hr })),
-        run := ⟨.reject e' false false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs he' }⟩, fun h => by cases h⟩, rfl⟩, sim := hs }⟩ }⟩
+        run := ⟨.reject e' false false, q.host, { step := ⟨⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := Udp.rejectWithoutLogs he' }⟩, fun h => by cases h⟩, rfl⟩, sim := hs }⟩, sendQueues := SameSendQueues.refl hRows _ }⟩
 
 end UdpLayerSim

@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionForm
 import IpLayer.Lemmas.SpecFields.Coherent
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Sim.Report
@@ -34,6 +35,8 @@ structure ArriveStep (facts : Udp.Host.Facts) (q : Udp.Host.Run) (b : Bl)
     (n : Usize) (ev : Udp.Host.Ev Msg) (q' : Udp.Host.Run) : Prop where
   /-- The event is factual under `facts`. -/
   factual : ev.Factual facts q
+  sending : q'.sending = q.sending
+  pending : ∀ pending, Udp.Host.pendingSendsStep ev pending pending
   /-- The run steps on the event. -/
   step : Udp.Host.RunStep (Message := Msg) q ev q'
   /-- The event takes `b` from below. -/
@@ -61,6 +64,7 @@ structure ArriveOut (s : Udp X M P R AD) (now : U64) (b : Bl)
   hands : Hands backRel b a
   /-- The `rfc/udp` event the arrival is. -/
   event : event
+  sendQueues : SameSendQueues mem s.rows s'.rows
 
 /-- Any arrival from below (`Takes.arrive`) is one `rfc/udp` step, preserves
 `Sim`, and hands back its datagram on refusal. -/
@@ -91,13 +95,14 @@ theorem arrive_sim
               hands := trivial,
               event := ⟨.step (.acquiredArrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
                 { q with host := host' },
-                      { factual := hset.symm,
+                      { sending := rfl, pending := fun _ => rfl, factual := hset.symm,
                         step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
                         below := by simp [belowOf, hsp, Udp.Host.Ev.below],
                         above := rfl,
                         up := .nil,
                         down := .nil,
-                        sim := by simpa using hsim }⟩ }⟩
+                        sim := by simpa using hsim }⟩,
+              sendQueues := hta.sendQueues }⟩
       obtain ⟨a, s', hto⟩ :=
         take_sim mem hM hP hRows hcfg.min_receive_buffer hs dg hsp (received hsp).1 (received hsp).2
       have htake := hto.take
@@ -113,14 +118,15 @@ theorem arrive_sim
             hands := ?_,
             event := ⟨.step (.arrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
               { q with host := host' },
-                    { factual := hset.symm,
+                    { sending := rfl, pending := fun _ => rfl, factual := hset.symm,
                       step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ pu hev hr ctx hctx hnf => by
                           cases hev; cases hr; exact hd8 pu ctx rfl hctx hnf), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
                       below := by rcases hh : dg.specific <;> simp [belowOf, hh, Udp.Host.Ev.below] at hsp ⊢,
                       above := rfl,
                       up := ?_,
                       down := ?_,
-                      sim := ?_ }⟩ }⟩
+                      sim := ?_ }⟩,
+            sendQueues := hto.sendQueues }⟩
       · cases a with
         | Refused pu => exact ⟨proto, by rw [hpu pu rfl]⟩
         | _ => trivial
@@ -157,13 +163,14 @@ theorem arrive_sim
             not_held := (fun h => by subst h; exact hmatch),
             hands := ?_,
             event := ⟨.step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf te)) (.icmp r), q,
-              { factual := ⟨hhosts.symm, htp.symm⟩,
+              { sending := rfl, pending := fun _ => rfl, factual := ⟨hhosts.symm, htp.symm⟩,
                 step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
                 below := rfl,
                 above := rfl,
                 up := ?_,
                 down := ?_,
-                sim := ?_ }⟩ }⟩
+                sim := ?_ }⟩,
+            sendQueues := SameSendQueues.refl hRows s.rows }⟩
       · cases a with
         | Done => trivial
         | Up x => trivial
@@ -199,13 +206,14 @@ theorem arrive_sim
           not_held := (fun h => by cases h),
           hands := trivial,
           event := ⟨.step (.probeDue (pathNoticeOf pn)) (.probe .declined), q,
-                  { factual := trivial,
+                  { sending := rfl, pending := fun _ => rfl, factual := trivial,
                     step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := rfl, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
                     below := rfl,
                     above := rfl,
                     up := .nil,
                     down := .nil,
-                    sim := by simpa using hs }⟩ }⟩
+                    sim := by simpa using hs }⟩,
+          sendQueues := SameSendQueues.refl hRows s.rows }⟩
 
 #print axioms arrive_sim
 
