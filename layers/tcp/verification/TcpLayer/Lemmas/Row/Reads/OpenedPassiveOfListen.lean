@@ -358,7 +358,8 @@ theorem opened_passive_of_listen
     have h1 := hlis_tr
     unfold listening at h1
     simp only [Bool.and_eq_true, beq_iff_eq] at h1
-    unfold openedPassively; rw [h1.1.1.1]; rfl
+    unfold openedPassively
+    exact beq_iff_eq.mpr h1.1.1.1
   have h0 := hm.settings_sync.2.2.2.2.2.2.2.2.2
   rw [hop_pass] at h0
   cases ho : row.opened with

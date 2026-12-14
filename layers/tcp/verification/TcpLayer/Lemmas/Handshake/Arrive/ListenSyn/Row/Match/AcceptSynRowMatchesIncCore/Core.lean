@@ -304,7 +304,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     have h1 := hlis_tr
     unfold listening at h1
     simp only [Bool.and_eq_true, beq_iff_eq] at h1
-    unfold openedPassively; rw [h1.1.1.1]; rfl
+    unfold openedPassively
+    exact beq_iff_eq.mpr h1.1.1.1
   have hr_opened : row.opened = conn.Opened.Passive := by
     have h0 := hrm.settings_sync.2.2.2.2.2.2.2.2.2
     rw [hop_pass] at h0

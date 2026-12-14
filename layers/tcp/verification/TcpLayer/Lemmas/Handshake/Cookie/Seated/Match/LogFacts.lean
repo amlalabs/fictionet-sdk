@@ -153,6 +153,7 @@ theorem openedPassively_of_listening {tr : List (Entry Message)} (h : listening 
     openedPassively tr = true := by
   unfold listening at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
-  unfold openedPassively; rw [h.1.1.1]; rfl
+  unfold openedPassively
+  exact beq_iff_eq.mpr h.1.1.1
 
 end TcpLayerCookieSeatedPremises
