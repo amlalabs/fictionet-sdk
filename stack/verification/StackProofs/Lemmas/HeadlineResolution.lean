@@ -2,6 +2,7 @@ import LayerJoin.ChainResolution
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Pads
 import LinkLayer.Top.Join.ResolutionFailure
+import UdpLayer.Top.Join.Resolution
 
 /-! # Resolution at the Link and IP join -/
 
@@ -152,6 +153,40 @@ theorem link_ip_resolution_is_ipv6
       simp only [noToken, Std.bind_ok, Std.uncurry_apply_pair] at reported
       cases (Prod.mk.inj (Library.ok_inj reported)).1
 
+/-- The network chain's resolution answer identifies the IPv6 packet
+whose prepared UDP socket is marked and deferred. -/
+theorem udp_waiting_on_link_ip
+    {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson X M P R AD : Type}
+    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson)
+    {udpMem : fictionet_layer_udp.memory.Memory X M P R AD}
+    (metadata : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
+      udpMem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (rows : Machines.Storage.RowsLawful udpMem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize} :
+    let lo :=
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
+        LinkLayerState.Mem
+    let ip :=
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        ipMem
+    let udp := fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal udpMem
+    let related := fun s h => ∃ l q tagged, UdpLayerTop.StableCallRel udpMem c facts n s l h q tagged
+    ∀ {net net' s₀ h₀ s h now hd} (token : U64),
+      (chainT ip lo tells learns).LayerInst.resolving_v6 net hd.requested = ok (some token, net') →
+      related s₀ h₀ → udp.prepare s₀ now = ok (some hd, s) → related s h →
+      ∃ marked deferred,
+        udp.waiting_for_v6 s token = ok marked ∧ udp.deferred marked now = ok deferred ∧
+        related deferred (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+  intro lo ip udp related net net' s₀ h₀ s h now hd token read before prepared ready
+  obtain ⟨agree, write, past, noneBack⟩ := rows
+  have rowLaw : UdpLayerSim.RowsOk udpMem.fictionet_corelayerRowsSelf_RowsSocketInst :=
+    ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
+  exact UdpLayerTop.udp_resolution_waiting (UdpLayerRfc.Lawful.of_chain metadata) rowLaw token before prepared
+    (link_ip_resolution_is_ipv6 ipMem tells learns hd.requested read) ready
+
+#print axioms udp_waiting_on_link_ip
 #print axioms link_ip_resolution_is_ipv6
 #print axioms link_ip_resolution
 #print axioms link_ip_take_failed
