@@ -28,22 +28,48 @@ def withMark {M A N O N6 R6 D6 Ow OU : Type} (d : When) (s : Link M A N O N6 R6 
 def markSnd {M A N O N6 R6 D6 Ow OU : Type} {α : Type} (d : When) (p : α × Link M A N O N6 R6 D6 Ow OU) : α × Link M A N O N6 R6 D6 Ow OU :=
   (p.1, withMark d p.2)
 
-/-- The 28 fields of a link, as the translated loops return them. -/
+/-- The 29 fields of a link, as the translated loops return them. -/
 abbrev Row (M A N O N6 R6 D6 Ow OU : Type) : Type :=
-  (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (nd.Nd M A N O N6 R6 D6 Ow OU) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
+  (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (U64) × (nd.Nd M A N O N6 R6 D6 Ow OU) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
 
 /-- The mark `d` in a row. -/
 def markRow {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
-  (t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2.1, t.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, d, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
+  let (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
+      broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
+      unreachableMs, resolutionSerial, nd,
+      owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
+      now, due, arpDue, _, lastDeferral, priorDeferral) := t
+  (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
+      broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
+      unreachableMs, resolutionSerial, nd,
+      owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
+      now, due, arpDue, d, lastDeferral, priorDeferral)
 
-/-- The 51 fields of a link with its ND state's fields inline, as
+/-- The 52 fields of a link with its ND state's fields inline, as
 `timers`'s first loop returns them. -/
 abbrev Row49 (_M A N O N6 R6 D6 Ow OU : Type) : Type :=
-  (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (O) × (Usize) × (N6) × (R6) × (U64) × (U64) × (U64) × (U8) × (U32) × (U8) × (U8) × (U64) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (U64) × (U128) × (Usize) × (D6) × (nd.Enabled) × (U64) × (U64) × (When) × (When) × (Usize) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
+  (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (U64) × (O) × (Usize) × (N6) × (R6) × (U64) × (U64) × (U64) × (U8) × (U32) × (U8) × (U8) × (U64) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (U64) × (U128) × (Usize) × (D6) × (nd.Enabled) × (U64) × (U64) × (When) × (When) × (Usize) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
 
-/-- The mark `d` in a 51-field row. -/
+/-- The mark `d` in a 52-field row. -/
 def markRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row49 M A N O N6 R6 D6 Ow OU) : Row49 M A N O N6 R6 D6 Ow OU :=
-  (t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2.1, t.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, d, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
+  let (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
+      broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
+      unreachableMs, resolutionSerial,
+      own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
+      generation, solicitationCount, solicitationSent, solicitationDue, reachableRandom,
+      solicitationRandom, nsUnheld, routerReport, routerReportLen, destinations, enabled,
+      reachableBase, nextReport, reportDue, routerDue, cacheUsed,
+      owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
+      now, due, arpDue, _, lastDeferral, priorDeferral) := t
+  (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
+      broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
+      unreachableMs, resolutionSerial,
+      own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
+      generation, solicitationCount, solicitationSent, solicitationDue, reachableRandom,
+      solicitationRandom, nsUnheld, routerReport, routerReportLen, destinations, enabled,
+      reachableBase, nextReport, reportDue, routerDue, cacheUsed,
+      owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
+      now, due, arpDue, d, lastDeferral, priorDeferral)
 
 theorem ite_bind {α β : Type} (c : Prop) [Decidable c] (x y : Result α) (f : α → Result β) :
     Std.bind (if c then x else y) f = if c then Std.bind x f else Std.bind y f := by
