@@ -28,9 +28,9 @@ theorem waiter_host_open_active (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     first
     | exact (waiter_flush_row_reset laws (by assumption)).trans (.of_vacant laws (by assumption) rfl)
-    | exact (waiter_flush_row_reset laws (by assumption)).trans
-        (.of_write laws (by assumption) rfl
-          (Or.inr (congrArg Prod.snd ((TcpEffect.open_active_with_mtu_waiter (by assumption)).2 rfl))))
+    | refine (waiter_flush_row_reset laws (by assumption)).trans
+        (.of_write laws (by assumption) rfl (Or.inr ?_))
+      exact congrArg Prod.snd ((TcpEffect.open_active_with_mtu_waiter (by assumption)).2 _ rfl)
     | exact (waiter_flush_row_reset laws (by assumption)).trans
         (.of_write laws (by assumption) rfl (Or.inl (congrArg TcpEffect.waiter
           ((TcpEffect.open_active_with_mtu_waiter (by assumption)).1 _ rfl))))
