@@ -61,7 +61,13 @@ theorem Link.next_arp.work
   · apply Bounded.bind_dep (Link.neighbours_len.bounded memoryMemoryInst self)
     intro count w hrun
     have native := (Link.neighbours_len.erase memoryMemoryInst self count).mpr ⟨w, hrun⟩
-    have hcount := hN count native
-    bound_done
+    apply (Link.next_arp_loop_rounds_le memoryMemoryInst self.medium self.receive_limit
+      self.device_mtu self.address self.addresses self.addresses_len self.ipv4_broadcasts
+      self.broadcasts_capacity self.broadcasts_len self.neighbours self.neighbours_used
+      self.neighbour_hint self.keep_ms self.unreachable_ms self.resolution_serial self.nd
+      self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start self.owed_up_len
+      self.upward_notices self.now self.due self.arp_due self.deferred self.last_deferral
+      self.prior_deferral count core.num.U64.MAX 0#usize).mono
+    exact Nat.mul_le_mul_right _ ((Nat.sub_le _ _).trans (hN count native))
 
 end fictionet_layer_link.Counted

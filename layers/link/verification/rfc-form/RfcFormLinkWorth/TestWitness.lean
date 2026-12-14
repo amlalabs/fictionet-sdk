@@ -197,7 +197,7 @@ theorem step_inv (hc : TestCfg c) {q q' : State} {e : Ev} (hi : Inv c q)
     exact Or.inl (latched hm (pre_of hc hi htime))
   | resolve t a =>
     simp [rfc, Rfc.ofSteps] at htime
-    obtain ⟨-, -, -, -, -, -, -, -, m, hm, hq⟩ := hs
+    obtain ⟨-, -, -, -, -, -, -, -, -, m, hm, hq⟩ := hs
     simp only at hq
     subst hq
     exact Or.inl (latched hm (pre_of hc hi htime))

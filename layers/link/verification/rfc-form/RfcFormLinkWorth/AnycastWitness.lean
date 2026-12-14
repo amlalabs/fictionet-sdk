@@ -146,7 +146,7 @@ theorem step_inv {q q' : State} {e : Ev} (hi : Inv q) (ha : Admissible ka e)
     exact Or.inl (latched hm (pre_of hi htime))
   | resolve t a =>
     simp [rfc, Rfc.ofSteps] at htime
-    obtain ⟨-, -, -, -, -, -, -, -, m, hm, hq⟩ := hs
+    obtain ⟨-, -, -, -, -, -, -, -, -, m, hm, hq⟩ := hs
     simp only at hq
     subst hq
     exact Or.inl (latched hm (pre_of hi htime))

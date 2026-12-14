@@ -56,22 +56,29 @@ theorem wrap_resolved_arp_unchanged {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}
     {out out' : Slice U8}
     (h : Link.wrap_resolved Mem s now req to_ out = ok (s', out')) : ArpCacheUnchanged s s' := by
+  have mediumOnly (m : Medium) : ArpCacheUnchanged s { s with medium := m } := ⟨rfl, rfl, rfl⟩
   unfold Link.wrap_resolved at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨s1, _, hs1, h⟩ := bind_pair_ok_elim h
-    have h1 : ArpCacheUnchanged s s1 := by
-      cases hh : req.next_hop <;> rw [hh] at hs1
-      · rw [ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]; exact ⟨rfl, rfl, rfl⟩
-      · obtain ⟨_, -, hs1⟩ := bind_ok_elim hs1
-        obtain ⟨s2, hs2, hs1⟩ := bind_ok_elim hs1
-        rw [ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]
-        exact arp_of_eq (wrapping6_arp_unchanged hs2)
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact h1
+  cases hm : s.medium with
+  | Ip =>
+    simp only [hm, bind_ok, uncurry_apply_pair, ite_true] at h
+    exact (Library.ok_pair_inj h).1 ▸ mediumOnly .Ip
+  | Ethernet =>
+    simp only [hm, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false] at h
+    cases hop : req.next_hop with
+    | V4 hop4 =>
+      rw [hop] at h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      exact (Library.ok_pair_inj h).1 ▸ mediumOnly .Ethernet
+    | V6 hop6 =>
+      rw [hop] at h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨wrapped, wrap, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      rw [← (Library.ok_pair_inj h).1]
+      exact (mediumOnly .Ethernet).trans (wrapping6_arp_unchanged wrap)
 
 theorem wrap_resolved_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}
