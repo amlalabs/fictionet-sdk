@@ -3,6 +3,9 @@ module
 public import FictionetProtoQpack
 public import QpackProofs.Lemmas.HeldRows
 public import Qpack.Spec.DecodeState
+public import Qpack.Spec.DecodeState.DecoderRules
+public import Qpack.Spec.DecodeState.Encoder
+public import Qpack.Spec.DecodeState.Histories
 public import Qpack.Facts.DecodeTable
 
 @[expose] public section

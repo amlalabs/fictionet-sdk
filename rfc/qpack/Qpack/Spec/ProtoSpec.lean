@@ -1,6 +1,7 @@
 module
 
 public import Huffman.Spec.ProtoSpec
+public import Huffman.Spec.ProtoSpec.Strings
 
 section
 
