@@ -917,6 +917,25 @@ structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
   hpl_live : place.failed = false
   hcooldown_col : NdCooldownInv (s.nd.cache.val.set at1.val place) s.now.val q_col.nd
 
+/-- Removing a neighbour without adding an entry leaves the resolution
+serial unchanged. -/
+theorem apply6_remove_keeps_resolution_serial
+    {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (address : U128) (nonzero : address ≠ 0#u128)
+    (m : Bool) (missed : _root_.Link.Calls.missedAt c q.nd s.now.val m)
+    (due : ∀ row ∈ s.nd.cache.val, row.address = address → row.failed = true → row.deadline.val ≤ s.now.val)
+    (run : discovery.Link.apply6 Mem s s.now address none nd.NO_ACTIONS discovery.Confirmed.No = ok s') :
+    s'.resolution_serial = s.resolution_serial := by
+  obtain ⟨setup⟩ := apply6_step12 inv address none nd.NO_ACTIONS discovery.Confirmed.No m missed nonzero
+    (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
+  obtain ⟨next, _, _, returned, shape, _⟩ :=
+    apply6_none_branch inv address nd.NO_ACTIONS discovery.Confirmed.No m missed nonzero
+      ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩ setup false (fun _ => due)
+  have nextEq := Library.ok_inj (returned.symm.trans run)
+  subst s'
+  have serial := congrArg (fun link : ArrayLink => link.resolution_serial) shape
+  exact serial
+
 private theorem apply6_dl_comp (s : ArrayLink) (en : nd.Entry) :
     ∃ dl_new : U64,
       LinkEffect.Apply6Deadline s.now s.nd.reachable_ms en.reach dl_new ∧

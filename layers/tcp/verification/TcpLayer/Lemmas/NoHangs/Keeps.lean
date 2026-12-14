@@ -19,6 +19,7 @@ import TcpLayer.Effect.Tcp.LayerDeferred
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.LayerEmit
 import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Effect.SendStore.Icmp.LimitSegment
 import TcpLayer.Effect.Tcp.DeferredChosen
@@ -346,6 +347,36 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     | Arguments => exact chosen s s' p e'
     | NoRoute => exact chosen s s' p e'
     | LocalNetwork => exact chosen s s' p e'
+    | AddressUnreachable6 =>
+      cases selected : s.prepared with
+      | Nothing =>
+        simp only [selected, bind_ok, Aeneas.Std.uncurry_apply_pair] at e'
+        exact chosen _ s' (p.of_frame (s' := { s with prepared := .Nothing }) rfl rfl rfl) e'
+      | Reset =>
+        simp only [selected, bind_ok, Aeneas.Std.uncurry_apply_pair] at e'
+        exact chosen _ s' (p.of_frame (s' := { s with prepared := .Reset }) rfl rfl rfl) e'
+      | Row row =>
+        simp only [selected] at e'
+        obtain ⟨⟨rows, prepared, reports⟩, changed, finish⟩ := TcpLayerScoreboard.bind_ok_inv e'
+        obtain ⟨⟨slot, back⟩, edited, changed⟩ := TcpLayerScoreboard.bind_ok_inv changed
+        cases slot with
+        | none =>
+          simp only [bind_ok, Aeneas.Std.uncurry_apply_pair] at changed
+          cases Library.ok_inj changed
+          have preserved : Fixed mem s₁ { s with rows := back none, prepared := .Row row } :=
+            p.of_frame (count_back laws edited none rfl) rfl (ticks_none laws edited)
+          exact chosen _ s' preserved finish
+        | some conn =>
+          simp only [TcpEffect.conn_resolution_failed_v6_eq mem, bind_ok, Aeneas.Std.uncurry_apply_pair] at changed
+          cases Library.ok_inj changed
+          have preserved : Fixed mem s₁
+              { s with rows := back (some (TcpEffect.failedResolutionRow conn)), prepared := .Row row,
+                       reports_owed := s.reports_owed || (TcpEffect.failedResolutionRow conn).reports.pending } :=
+            p.of_frame (count_back laws edited _ rfl) rfl
+              (ticks_some laws edited (by
+                unfold TcpEffect.failedResolutionRow
+                cases conn.settings.reports <;> rfl))
+          exact chosen _ s' preserved finish
   deferred := by
     intro s s' now _ p e
     have e' := (TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans e
