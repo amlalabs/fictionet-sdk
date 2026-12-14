@@ -138,7 +138,9 @@ theorem unsent_chosen_row_burst_lt
     (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok c1 →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (rowAtClock (effNow s now) { c with incarnation := { c.incarnation with wait_v6 := 0#u64 } })
+        s.built (effNow s now) = ok c1 →
       rowBurstLt (effNow s now) c c1 ∧ c1.send.next.val ≤ c1.send.max.val)
     (h : Tcp.unsent_chosen mem s now = ok s'') :
     burst mem s'' < burst mem s := by
