@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.NoHangs.Unsent.PrepareRowQuiet
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
-import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.NotLowered
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
@@ -65,42 +65,39 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have conn0 := (rows.slot_wf at_ c slotC).connected ready.live
   obtain ⟨inc, hgl, _, _⟩ := conn0.matched
   have atClock0 : rowAtClock (effNow s₁ now) c = c := rowAtClock_same (hcnow.trans heff.symm)
-  -- `unsent_chosen` on a row table that reads as the prepare's, but for the chosen row with its
-  -- path MSS set to `pm`, lowers `nhSilent`.
-  have shared : ∀ (pm : U64) (t_ref : Rw),
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t_ref =
+  -- A refusal can change fields of the selected row before the lost send.
+  -- Neither those fields nor the upward report flag affect the silent rank.
+  have shared : ∀ (fields : TcpLayerSentFrame.SendFields) (reportsOwed : Bool) (table : Rw),
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count table =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₁.rows →
-      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_ref j =
-        if j = at_ then ok (some (TcpLayerSentFrame.setPath pm c))
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table j =
+        if j = at_ then ok (some (fields.row c))
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₁.rows j) →
-      Tcp.unsent_chosen mem { s₁ with rows := t_ref } now = ok s' →
+      Tcp.unsent_chosen mem { s₁ with rows := table, reports_owed := reportsOwed } now = ok s' →
       nhSilent mem now s' < nhSilent mem now s₁ := by
-    intro pm t_ref tCount tRow hunsent
-    have hrowT : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_ref at_ =
-        ok (some (TcpLayerSentFrame.setPath pm c)) := by
-      rw [tRow at_, ite_eq_left rfl]
-    obtain ⟨back, c1, hmut, hsent, hclk₀, hrows', howed₀, hmask₀, hat₀⟩ :=
-      unsent_chosen_row_spec mem laws.rows { s₁ with rows := t_ref } s' now at_
-        (TcpLayerSentFrame.setPath pm c) selected hrowT hunsent
+    intro fields reportsOwed table tableCount tableRows refused
+    let prepared : Tcp M Bf Rn Rw Ow := { s₁ with rows := table, reports_owed := reportsOwed }
+    have rowAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row prepared.rows at_ =
+        ok (some (fields.row c)) := (tableRows at_).trans (ite_eq_left rfl)
+    obtain ⟨back, committed, edit, send, hclk₀, hrows', howed₀, hmask₀, hat₀⟩ :=
+      unsent_chosen_row_spec mem laws.rows prepared s' now at_ (fields.row c) selected rowAt refused
     have hclk' : s'.clock = effNow s₁ now := hclk₀
     have howed' : s'.owed_len = s₁.owed_len := howed₀
     have hmask' : s'.deferred_mask = s₁.deferred_mask := hmask₀
     have hat' : s'.deferred_at = s₁.deferred_at := hat₀
-    have atClock : rowAtClock (effNow s₁ now) (TcpLayerSentFrame.setPath pm c) =
-        TcpLayerSentFrame.setPath pm c := rowAtClock_same (hcnow.trans heff.symm)
-    have hsentP : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerSentFrame.setPath pm c) s₁.built
-        (effNow s₁ now) = ok c1 := by
-      rw [← atClock]; exact hsent
-    -- `Conn::sent` does not read the path MSS: on `c` it leaves `c1` with `c`'s path MSS
-    set c0 := TcpLayerSentFrame.setPath c.incarnation.send_cold.path_mss c1
-    have hsent0 : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c s₁.built (effNow s₁ now) = ok c0 :=
-      TcpLayerSentFrame.sent_ok_path (c := TcpLayerSentFrame.setPath pm c)
-        c.incarnation.send_cold.path_mss hsentP
-    let r := unsentAfterSent (planOccupies s₁.built.plan) c1
+    let consumed : TcpLayerSentFrame.SendFields := { fields with waitToken := some 0#u64 }
+    have atClock : rowAtClock (effNow s₁ now) (consumed.row c) =
+        consumed.row c := rowAtClock_same (hcnow.trans heff.symm)
+    change output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s₁ now) (consumed.row c))
+      s₁.built (effNow s₁ now) = ok committed at send
+    rw [atClock, TcpLayerSentFrame.sent_fields] at send
+    rw [map_eq_pure_bind] at send
+    obtain ⟨c0, hsent0, equal⟩ := Library.bind_ok_inv send
+    obtain rfl := ok_inj equal
+    let r := unsentAfterSent (planOccupies s₁.built.plan) (consumed.row c0)
+    let raw := unsentAfterSent (planOccupies s₁.built.plan) c0
     -- The relation after the move.
     obtain ⟨s'', _, hu'', rel'', _⟩ :=
       TcpLayerTopAssemblyDischarges.timer_row_unsent_plus_of_minimal now hd at_ rel hprep selected
@@ -108,14 +105,14 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     have hs'' : s'' = s' := ok_inj (hu''.symm.trans hmove)
     subst hs''
     obtain ⟨_, _, rowsPlus'', _, _⟩ := rel''.witness
-    obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 t_ref at_ (TcpLayerSentFrame.setPath pm c) back hmut r
+    obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 table at_ (fields.row c) back edit r
     have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n := by
-      rw [hrows']; exact hcntBack.trans (tCount.trans hcnt)
+      rw [hrows']; exact hcntBack.trans (tableCount.trans hcnt)
     have hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows at_ = ok (some r) := by
       rw [hrows', hread at_]; simp
     have hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₁.rows j := by
-      intro j hj; rw [hrows', hread j, ite_eq_right hj, tRow j, ite_eq_right hj]
+      intro j hj; rw [hrows', hread j, ite_eq_right hj, tableRows j, ite_eq_right hj]
     -- What `sent` keeps of the row.
     have flightWf : RowFlightWf (runsLaw laws) c := (rows.slot_wf at_ c slotC).planning.bounds
     obtain ⟨core, flightPost⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd rel.toRel
@@ -180,6 +177,9 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
       have := row_unsent_lt (marks := marksAt (effAt now s₁) s₁) ready hsent0 conn0.una_le_next
         span post quiet lostAtMax lostSack shrinks
       rw [← e_eq] at this
+      have sameRank : rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) r =
+          rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) raw := rfl
+      rw [sameRank]
       exact this
     -- The host's sum.
     have upd := sumRows_update mem s₁.rows s''.rows
@@ -227,15 +227,29 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
         c limit checked limited lower congEq
       obtain ⟨tCount, tRow⟩ := laws.rows.2.1 s₁.rows at_ c back mutRead
         (TcpLayerSentFrame.setPath pm c)
-      exact shared pm _ tCount tRow taken
+      exact shared { pathMss := some pm } s₁.reports_owed _ tCount tRow taken
+  by_cases resolution : f = .AddressUnreachable6
+  · subst f
+    obtain ⟨found, back, read, edit⟩ := laws.rows.1 s₁.rows at_
+    obtain rfl : found = some c := ok_inj (read.symm.trans hrow)
+    let marked := TcpEffect.failedResolutionRow c
+    let fields : TcpLayerSentFrame.SendFields := {
+      waitToken := some 0#u64
+      softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
+      reports := some marked.reports
+      markChanged := true }
+    have write := laws.rows.2.1 s₁.rows at_ c back edit marked
+    have run := (TcpEffect.Tcp.layer_unsent_unreachable_row mem s₁ now selected edit).symm.trans hmove
+    exact Or.inl (shared fields _ _ write.1 write.2 run)
   have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
     change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now f =
       ok s' at hmove
     rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
     cases f with
     | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
+    | AddressUnreachable6 => exact absurd rfl resolution
     | Arguments | NoRoute | LocalNetwork => exact hmove
-  refine Or.inl (shared c.incarnation.send_cold.path_mss s₁.rows rfl (fun j => ?_) hunsent)
+  refine Or.inl (shared {} s₁.reports_owed s₁.rows rfl (fun j => ?_) hunsent)
   by_cases hj : j = at_
   · subst hj; rw [ite_eq_left rfl]; exact hrow
   · rw [ite_eq_right hj]
