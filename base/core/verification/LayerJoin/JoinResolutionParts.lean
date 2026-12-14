@@ -49,7 +49,7 @@ theorem JoinResolution.chainUpper
     ⟨_, (chain_failed (tells := tells) (learns := learns) now t i).1,
       (chain_failed (tells := tells) (learns := learns) now t i).2⟩
   resolving := resolving
-  waiting := fun _ t _ _ e i _ _ _ => chain_waiting (tells := tells) (learns := learns) t e i
+  waiting := fun t _ _ e i _ _ _ => chain_waiting (tells := tells) (learns := learns) t e i
 
 end ChainUpper
 
@@ -79,8 +79,8 @@ theorem JoinResolution.pairUpper
   takeFailed := takeFailed
   failed := fun {_ _ now} t ht i => pair_failed_v6 fA fB now t ht i
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l _ _ _ _ _ _ _ _ _} q t _ e _ _ _ _ _ => by
-    rw [noResolution l q] at e
+  waiting := fun {l _ _ _ _ _ _ _ _ hd} t _ e _ _ _ _ _ => by
+    rw [noResolution l hd.requested] at e
     simp at e
 
 /-- `Pair::prepare` offers an output only from the layer whose turn it then
@@ -151,7 +151,8 @@ theorem pair_prepare_turn
 answer a resolution: `Pair::waiting_for_v6` and `Pair::deferred` both go to
 the layer whose turn it is, the one whose `prepare` offered the output
 (`pair_prepare_turn`), so the pair asks each layer to record the output it
-offered as waiting on the resolution and then defer it (`wA`, `wB`), besides
+offered as waiting on the resolution the lower part answered for that
+output's own request and then defer it (`wA`, `wB`), besides
 taking a failure as its own `failed_v6` does. -/
 theorem JoinResolution.pairUpperResolving
     (takeFailed : ∀ {l h}, I₁ l h → ∃ o l',
@@ -164,12 +165,14 @@ theorem JoinResolution.pairUpperResolving
       la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
     (fB : ∀ {b h} (now t : U64), okT now → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
-    (wA : ∀ {a₀ h₀ a h a' now hd} (t : U64), IA a₀ h₀ →
+    (wA : ∀ {l l' g a₀ h₀ a h a' now hd} (t : U64), I₁ l g →
+      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IA a₀ h₀ →
       la.LayerInst.prepare a₀ now = ok (some hd, a) → IA a h →
       la.LayerInst.deferred a now = ok a' → ∃ w d,
         la.LayerInst.waiting_for_v6 a t = ok w ∧ la.LayerInst.deferred w now = ok d ∧
         IA d (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
-    (wB : ∀ {b₀ h₀ b h b' now hd} (t : U64), IB b₀ h₀ →
+    (wB : ∀ {l l' g b₀ h₀ b h b' now hd} (t : U64), I₁ l g →
+      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IB b₀ h₀ →
       lb.LayerInst.prepare b₀ now = ok (some hd, b) → IB b h →
       lb.LayerInst.deferred b now = ok b' → ∃ w d,
         lb.LayerInst.waiting_for_v6 b t = ok w ∧ lb.LayerInst.deferred w now = ok d ∧
@@ -179,7 +182,7 @@ theorem JoinResolution.pairUpperResolving
   failed := fun {_ _ now} t ht i => pair_failed_v6 fA fB now t ht i
   resolving := resolving
   waiting := by
-    intro l l' h u u' k now u₀ k₀ hd q t _ _ ed _ i₀ ep i
+    intro l l' h u u' k now u₀ k₀ hd t i₁ er ed _ i₀ ep i
     obtain ⟨h₁, h₂, ia, ib, mg⟩ := i
     obtain ⟨g₁, g₂, ia₀, ib₀, -⟩ := i₀
     rcases pair_prepare_turn ep with ⟨ht, ep'⟩ | ⟨ht, ep'⟩
@@ -188,7 +191,7 @@ theorem JoinResolution.pairUpperResolving
         cases e : la.LayerInst.deferred u.first now <;>
           simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
             ht, e]
-      obtain ⟨w, d, ew, ed', id⟩ := wA t ia₀ ep' ia ea
+      obtain ⟨w, d, ew, ed', id⟩ := wA t i₁ er ia₀ ep' ia ea
       refine ⟨{ u with first := w }, { u with first := d, turn := .Second }, ?_, ?_,
         _, h₂, id, ib, ?_⟩
       · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
@@ -202,7 +205,7 @@ theorem JoinResolution.pairUpperResolving
         cases e : lb.LayerInst.deferred u.second now <;>
           simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
             ht, e]
-      obtain ⟨w, d, ew, ed', id⟩ := wB t ib₀ ep' ib eb
+      obtain ⟨w, d, ew, ed', id⟩ := wB t i₁ er ib₀ ep' ib eb
       refine ⟨{ u with second := w }, { u with second := d, turn := .First }, ?_, ?_,
         h₁, _, ia, id, ?_⟩
       · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,

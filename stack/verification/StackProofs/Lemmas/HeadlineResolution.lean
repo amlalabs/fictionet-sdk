@@ -39,7 +39,7 @@ theorem link_ip_resolution
     obtain ⟨token, read, after⟩ := related.resolving_v6 request
     exact ⟨token, s, read, l, after⟩
   waiting := by
-    rintro _ _ _ s next _ _ _ _ _ _ token _ _ deferred ⟨l, related⟩ _ _ _
+    rintro _ _ _ s next _ _ _ _ _ token _ _ deferred ⟨l, related⟩ _ _ _
     exact ⟨s, next, rfl, deferred, l, related.record_waiting token.val⟩
 
 /-- At the outer join, taking a failed token from the Link-IP chain

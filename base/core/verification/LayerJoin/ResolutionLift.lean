@@ -47,8 +47,8 @@ theorem JoinResolution.unlessoned (ci : Q → Bool) (ai : A → Bool)
     obtain ⟨o, l', e, i'⟩ := res.resolving q i
     exact ⟨o, l', e, _, i', by simp⟩
   waiting := by
-    rintro l l' h u u' k now u₀ k₀ hd q t ⟨h', i, rfl⟩ e
-    exact res.waiting q t i e
+    rintro l l' h u u' k now u₀ k₀ hd t ⟨h', i, rfl⟩ e
+    exact res.waiting t i e
 
 /-- The lower layer's resolution facts keep what came from below: the
 events they record take no record from below. -/
@@ -71,7 +71,7 @@ theorem JoinResolution.fromBelow {P : Bl → Prop} (res : JoinResolution lo up I
     · exact fb x hx
     · obtain ⟨t, -, rfl⟩ := List.mem_map.mp hx
       trivial
-  waiting := fun q t i e => res.waiting q t i.1 e
+  waiting := fun t i e => res.waiting t i.1 e
 
 end Calls
 end Machines

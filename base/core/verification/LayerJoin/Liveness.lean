@@ -272,7 +272,7 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
           cases o with
           | none => exact ⟨t₂, t₂d, rfl, ed₂, _, _, r₂d.1⟩
           | some tk =>
-            obtain ⟨w, d, ew, ed, idd⟩ := res.waiting unit.requested tk ⟨_, r₁w⟩ eres ed₂ ⟨_, r₂d.1⟩ ⟨_, rel₂⟩ ep₂ ⟨_, r₂'⟩
+            obtain ⟨w, d, ew, ed, idd⟩ := res.waiting (hd := unit) tk ⟨_, r₁w⟩ eres ed₂ ⟨_, r₂d.1⟩ ⟨_, rel₂⟩ ep₂ ⟨_, r₂'⟩
             exact ⟨w, d, ew, ed, _, idd⟩
         obtain ⟨o₁', t₁', es₁', ep₁', r₁'', -, -, -⟩ := m₁.prepare now r₁w
         obtain ⟨w₀, we₀, -⟩ := m₁.wake r₁w

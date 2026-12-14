@@ -621,8 +621,9 @@ recorded as the event it is (RFC 4861 section 7.2.2):
   below (`Ev.failed`);
 * `resolving`: the lower layer answers the resolution a unit waits on
   (`resolving_v6`), recorded as answered (`Ev.resolving`);
-* `waiting`: for a resolution the lower layer answered from a state its
-  invariant holds of, the upper layer, whose `prepare` from a related state
+* `waiting`: for the resolution the lower layer answered, from a state its
+  invariant holds of, for the request the upper layer's output names
+  (`hd.requested`), the upper layer, whose `prepare` from a related state
   `u₀` offered the output (`u`, related to `k`), records the output it defers
   as waiting on it (`waiting_for_v6`), recorded as taken from below
   (`Ev.waiting`), and then defers it as it would have without. The
@@ -642,8 +643,8 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
   resolving : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
     lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val)
-  waiting : ∀ {l l' h u u' k now u₀ k₀ hd} (q : Rq) (t : U64), I₁ l h →
-    lo.LayerInst.resolving_v6 l q = ok (some t, l') →
+  waiting : ∀ {l l' h u u' k now u₀ k₀ hd} (t : U64), I₁ l h →
+    lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') →
     up.LayerInst.deferred u now = ok u' →
     I₂ u' (k ++ [Ev.deferred (callTime now)]) →
     I₂ u₀ k₀ → up.LayerInst.prepare u₀ now = ok (some hd, u) → I₂ u k → ∃ w d,
@@ -664,8 +665,8 @@ theorem JoinResolution.defaults
   takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
   failed := fun {u k now} t _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l l' h u u' k now _ _ _} q t _ e _ _ _ _ _ => by
-    rw [noResolution l q] at e
+  waiting := fun {l l' h u u' k now _ _ hd} t _ e _ _ _ _ _ => by
+    rw [noResolution l hd.requested] at e
     simp at e
 
 /-- A unit the upper layer of a chain holds is the chain's: `Chain`'s
