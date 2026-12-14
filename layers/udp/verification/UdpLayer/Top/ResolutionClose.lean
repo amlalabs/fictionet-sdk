@@ -1,6 +1,9 @@
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Close
+import UdpLayer.Step.Query
+import UdpLayer.Step.Receive
+import UdpLayer.Inv.SendQueues
 
 /-! Closing a receive handle leaves its pending sends and resolution state intact. -/
 
@@ -12,21 +15,6 @@ set_option autoImplicit false
 namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
-
-private def SameSendQueues (mem : memory.Memory X M P R AD) (before after : R) : Prop :=
-  ∀ i, (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok none ∧
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok none) ∨
-    ∃ old new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok (some old) ∧
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some new) ∧
-      new.tx = old.tx ∧ new.wait_v6 = old.wait_v6
-
-private theorem SameSendQueues.refl (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (table : R) : SameSendQueues mem table table := by
-  intro i
-  obtain ⟨slot, _, read⟩ := rows.law.agree table i
-  cases slot with
-  | none => exact Or.inl ⟨read.row, read.row⟩
-  | some sock => exact Or.inr ⟨sock, sock, read.row, read.row, rfl, rfl⟩
 
 private theorem close_keeps_send_queues
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -48,20 +36,11 @@ private theorem close_keeps_send_queues
     have matching := (Prod.mk.inj (Library.ok_inj run)).2
     have nextEq := (Prod.mk.inj matching).1
     subst next
-    have read := (rows.law.write s.rows hd sock put access.row_mut (UdpQueue.closed sock)).2
-    intro i
-    by_cases selected : i = hd
-    · subst i
-      exact Or.inr ⟨sock, UdpQueue.closed sock, access.row, by rw [read, ite_eq_left rfl], rfl, rfl⟩
-    · have kept := (SameSendQueues.refl rows s.rows) i
-      rcases kept with ⟨before, after⟩ | ⟨before, after, readBefore, readAfter, tx, wait⟩
-      · exact Or.inl ⟨before, by rw [read, ite_eq_right selected, after]⟩
-      · exact Or.inr ⟨before, after, readBefore,
-          by rw [read, ite_eq_right selected, readAfter], tx, wait⟩
+    exact SameSendQueues.write rows access.row access.row_mut rfl rfl
 
 /-- A receive-only update can use the new receive simulation together with the
 old socket-indexed SEND witness. Equal request metadata is irrelevant. -/
-private theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n : Usize}
     {s next : Udp X M P R AD} {l h q tagged} {l' h' q'}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
     (queues : SameSendQueues mem s.rows next.rows)
@@ -83,7 +62,7 @@ private theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n 
       exact ⟨old, oldRead, tx, wait⟩
   obtain ⟨_, seen, _, _⟩ := sim.rows
   refine ⟨run, kept, sim, agrees, related.queueMap.trans pending.symm, ?_, ?_,
-    related.tailsReady, ?_⟩
+    related.tailsReady, ?_, ?_⟩
   · intro i sock inside read nonempty
     obtain ⟨old, oldRead, tx, wait⟩ := rowBefore read
     rw [tx] at nonempty
@@ -101,6 +80,68 @@ private theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n 
     · rw [absent] at read
       cases Library.ok_inj read
     · exact ⟨inside, sock, newRead⟩
+  · intro i sock inside slot empty
+    obtain ⟨old, oldRead, tx, wait⟩ := rowBefore slot
+    rw [tx] at empty
+    rw [wait]
+    exact related.emptyReady i old inside oldRead empty
+
+private theorem call_reading {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
+    (request : Qy) (answer : An) :
+    tookAbove udpResolutionReading h [.above (.call request), .up (.answer answer)] =
+      [callOf (ups h) request] :=
+  congrArg List.singleton (udpReading_above_call_eq (ups h) request)
+
+private theorem ResolutionCallRel.host_call {c : Cfg} {facts : Facts} {n : Usize}
+    {s next : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (queues : SameSendQueues mem s.rows next.rows)
+    {request : Qy} {answer : An} {event : Event Msg} {reply : Udp.Host.Result Msg}
+    {after : Run}
+    (effect : HostAnswer mem c q.udp.host event reply after.host answer next after (ups h) n)
+    (fact : (Udp.Host.Ev.step event reply).Factual facts q.udp)
+    (sending : after.sending = q.udp.sending) (errors : after.errors = q.udp.errors)
+    (ephemeral : after.ephemeralBinds =
+      nextEphemeralBinds (Message := Msg) q.udp.ephemeralBinds event reply)
+    (readCall : (Udp.Host.Ev.step event reply).above =
+      tookAbove udpResolutionReading h [.above (.call request), .up (.answer answer)])
+    (reads : (Udp.Host.Ev.step event reply).below = [])
+    (writes : (Udp.Host.Ev.step event reply).down = [])
+    (replies : (Udp.Host.Ev.step event reply).up = [.result reply]) :
+    ResolutionCallRel mem c facts n next (l ++ [.ordinary (.step event reply)])
+      (h ++ [.above (.call request), .up (.answer answer)]) { q with udp := after } tagged := by
+  have ordinary : RunStep (Message := Msg) q.udp (.step event reply) after :=
+    runStep_step_iff.mpr
+      { send_error_room := fun reason eq => by
+          subst event
+          rw [call_reading] at readCall
+          cases readCall
+        unreachable := fun _ _ _ eq => by
+          subst event
+          rw [call_reading] at readCall
+          cases readCall
+        step := effect.step
+        sending
+        errors
+        ephemeral_binds := ephemeral }
+  have agrees : ({ q with udp := after } : RunWithResolution).agrees :=
+    related.agrees.trans sending.symm
+  have step : ResolutionEvent.step facts q (.ordinary (.step event reply)) { q with udp := after } :=
+    ⟨related.agrees, agrees, fact, ordinary, rfl⟩
+  have run := Rfc.Runs.snoc related.run step
+  have kept := extend_kept related.kept ⟨_, run⟩
+    (xs := [.above (.call request), .up (.answer answer)])
+    (by change (Udp.Host.Ev.step event reply).below.map Sum.inl ++ [] = []; rw [reads]; rfl)
+    (by
+      change (Udp.Host.Ev.step event reply).above ++ [] = _
+      rw [List.append_nil, readCall])
+    (by
+      change List.Forall₂ udpResolutionReading.up [.answer answer] ((Udp.Host.Ev.step event reply).up ++ [])
+      rw [replies, List.append_nil]
+      exact .cons ((udpReading_up_iff (.answer answer) (.result reply)).2 effect.answer) .nil)
+    (by change List.Forall₂ udpResolutionReading.down [] ((Udp.Host.Ev.step event reply).down ++ [])
+        rw [writes]; exact .nil)
+  exact related.same_send_queues queues run kept (by rw [ups_append]; exact effect.sim) agrees rfl
 
 theorem ResolutionCallRel.close {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
@@ -112,29 +153,48 @@ theorem ResolutionCallRel.close {c : Cfg} {facts : Facts} {n : Usize}
       ResolutionCallRel mem c facts n next (l ++ events)
         (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) after tagged := by
   obtain ⟨x, next, native⟩ := close_sim mem rows related.sim now hd out
-  obtain ⟨host', effect⟩ := native.after
-  let ev : Ev Msg := .step (.close (handlePort (ups h) hd)) .closed
-  let after : RunWithResolution := { q with udp := { q.udp with host := host' } }
-  have ordinary : RunStep (Message := Msg) q.udp ev after.udp :=
-    runStep_step_iff.mpr
-      { send_error_room := fun _ h => by cases h
-        unreachable := fun _ _ _ h => by cases h
-        step := effect.step
-        sending := rfl
-        errors := rfl
-        ephemeral_binds := rfl }
-  have step : ResolutionEvent.step facts q (.ordinary ev) after :=
-    ⟨related.agrees, related.agrees, trivial, ordinary, rfl⟩
-  have run := Rfc.Runs.snoc related.run step
-  have kept := extend_kept related.kept ⟨after, run⟩
-    (xs := [.above (.call (.Close hd, out)), .up (.answer (x, out))]) rfl
-    (by rfl)
-    (.cons ((udpReading_up_iff _ _).2 effect.answer) .nil) .nil
-  refine ⟨x, next, after, [.ordinary ev], native.returns, related.same_send_queues
-    (close_keeps_send_queues rows native.returns) run kept ?_ related.agrees rfl⟩
-  rw [ups_append]
-  exact effect.sim
+  obtain ⟨host, effect⟩ := native.after
+  exact ⟨x, next, _, _, native.returns, related.host_call
+    (event := .close (handlePort (ups h) hd)) (reply := .closed) (after := { q.udp with host })
+    (close_keeps_send_queues rows native.returns) effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+
+theorem ResolutionCallRel.query {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (cfg : CfgOk c) (view : facts.host = hostViewOf c)
+    (now : U64) (query : fictionet_interface_datagrams.Query fictionet_core.addresses.Address)
+    (out : Slice U8) :
+    ∃ x next after events,
+      Udp.call mem s now (.Query query) out = ok (x, next, out) ∧
+      ResolutionCallRel mem c facts n next (l ++ events)
+        (h ++ [.above (.call (.Query query, out)), .up (.answer (x, out))]) after tagged := by
+  obtain ⟨x, next, native⟩ := query_sim mem cfg related.sim now query out
+  obtain ⟨_, effect⟩ := native.after
+  have called := native.returns
+  unfold Udp.call at called
+  obtain ⟨_, _, recorded⟩ := Library.bind_eq_ok.mp called
+  obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj recorded)).2).1
+  exact ⟨x, s, _, _, native.returns, related.host_call
+    (SameSendQueues.refl rows s.rows) effect view.symm rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+
+theorem ResolutionCallRel.receive {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (now : U64) (hd : Usize) (out : Slice U8) :
+    ∃ x next out' after events,
+      Udp.call mem s now (.Receive hd) out = ok (x, next, out') ∧
+      ResolutionCallRel mem c facts n next (l ++ events)
+        (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) after tagged := by
+  obtain ⟨x, next, out', native⟩ := receive_sim mem rows related.sim now hd out
+  obtain ⟨reply, host, effect, queues⟩ := native.after
+  exact ⟨x, next, out', _, _, native.returns,
+    related.host_call (event := .receive (handlePort (ups h) hd) (some out.length)) (reply := reply)
+      (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
 #print axioms ResolutionCallRel.close
+#print axioms ResolutionCallRel.query
+#print axioms ResolutionCallRel.receive
 
 end UdpLayerTop

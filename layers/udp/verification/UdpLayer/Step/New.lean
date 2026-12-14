@@ -46,7 +46,10 @@ theorem new_sim
             boot := b }
     ∃ n, CfgOk c ∧
       Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n ∧
-      UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad := by
+      UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad ∧
+      ∀ i sock, i.val < n.val →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₀.rows i = ok (some sock) →
+        sock.wait_v6 = .None := by
   dsimp only
   unfold Udp.new at hnew
   split at hnew; · simp at hnew
@@ -184,7 +187,20 @@ theorem new_sim
       simp only [Bind.bind, bind_ok]
     rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
     subst hnew
-    refine ⟨n, hcfgok, ?_, had⟩
+    have ready : ∀ i sock, i.val < n.val →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some sock) →
+        sock.wait_v6 = .None := by
+      intro i sock inside slot
+      obtain ⟨old, _, access⟩ := hRows.law.agree arenas.rows i
+      obtain ⟨absent, reset⟩ := hpost i (by simp) inside
+      cases old with
+      | none =>
+        rw [absent access.row] at slot
+        cases Library.ok_inj slot
+      | some old =>
+        have resetRow := Option.some.inj (Library.ok_inj ((reset old access.row).symm.trans slot))
+        rw [← resetRow]
+    refine ⟨n, hcfgok, ?_, had, ready⟩
     -- `new` builds `Sim` from nothing: no earlier `Sim` to frame from, so every field is given.
     refine
       { config :=

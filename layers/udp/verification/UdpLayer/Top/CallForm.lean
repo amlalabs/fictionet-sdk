@@ -111,7 +111,7 @@ theorem udp_meets_rfc_with_relation
   obtain ⟨hagree, hwrite, hpast, hnone⟩ := hRows
   have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
     { law := RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
-  obtain ⟨n, hcfg, hsim0, hreads⟩ := new_sim mem hRows' config host arenas s₀ hb start
+  obtain ⟨n, hcfg, hsim0, hreads, _⟩ := new_sim mem hRows' config host arenas s₀ hb start
   set ad : UdpEffect.AddressLists :=
     { v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32),
       v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128),
@@ -369,7 +369,7 @@ theorem udp_meets_rfc_with_relation
         obtain ⟨x, s', out', hres⟩ :=
           receive_sim mem hRows' hsim now hd out
         have hcall := hres.returns
-        obtain ⟨r, host', hev⟩ := hres.after
+        obtain ⟨r, host', hev, _⟩ := hres.after
         have hstep := hev.step
         have hans := hev.answer
         have hsim' := hev.sim

@@ -83,7 +83,7 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
     rw [ups_append]
     exact List.append_nil _
   refine ⟨next, after, tagged', run,
-    ⟨log, keep, ?_, committed.2.1, rfl, ?_, ?_, ?_, ?_⟩⟩
+    ⟨log, keep, ?_, committed.2.1, rfl, ?_, ?_, ?_, ?_, ?_⟩⟩
   · rw [sameUp]
     exact sim
   · simpa only [nextHeads] using heads
@@ -118,6 +118,15 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
       exact ⟨_, rfl⟩
     · rw [ite_eq_right chosen]
       exact ⟨old, slot⟩
+  · intro i new inside slot empty
+    rw [read i] at slot
+    by_cases chosen : i = s.chosen
+    · subst i
+      rw [ite_eq_left rfl, ite_eq_right nonempty] at slot
+      obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
+      exact (nonempty empty).elim
+    · rw [ite_eq_right chosen] at slot
+      exact related.emptyReady i new inside slot empty
 
 #print axioms ResolutionCallRel.waiting
 

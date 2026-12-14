@@ -54,7 +54,7 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
     exact List.append_nil _
   have sim := mark_failed_rows_sim mem rows.law related.sim count read
   refine ⟨{ s with rows := marked }, after, tagged', run,
-    ⟨history, kept, ?_, markedAgrees, ?_, ?_, ?_, ?_, ?_⟩⟩
+    ⟨history, kept, ?_, markedAgrees, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · rw [sameUp]
     exact sim
   · simp only [tagged', after, List.map_map, Function.comp_def, recordResolutionFailure,
@@ -93,6 +93,15 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
     refine ⟨inside, markResolutionFailed token socket, ?_⟩
     change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked old.1 = _
     rw [read old.1 inside, slot, bind_ok, Option.map_some]
+  · intro i sock inside slot empty
+    change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked i = ok (some sock) at slot
+    obtain ⟨old, _, access⟩ := rows.law.agree s.rows i
+    rw [read i inside, access.row, bind_ok] at slot
+    cases old with
+    | none => cases Library.ok_inj slot
+    | some old =>
+      obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
+      simp only [markResolutionFailed, related.emptyReady i old inside access.row empty]
 
 /-- The report scan consumes the first packet of the socket that actually
 lost its head. The remaining queue starts with an unmarked packet. -/
@@ -209,7 +218,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
           rw [nextQueue, ite_eq_right selected, ← canonical]
           simpa only [distinct, ↓reduceIte] using row_congr (q' := after.udp) queued rfl rfl
       refine ⟨[.refill], after, tagged',
-        ⟨trace, kept, sim_sending_perm readback.sim reordered, rfl, rfl, ?_, fifo, ?_, ?_⟩, Or.inr rfl⟩
+        ⟨trace, kept, sim_sending_perm readback.sim reordered, rfl, rfl, ?_, fifo, ?_, ?_, ?_⟩, Or.inr rfl⟩
       · intro j new within slot nonempty
         by_cases selected : j = i
         · subst j
@@ -260,6 +269,15 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
           exact ⟨_, rfl⟩
         · rw [ite_eq_right selected]
           exact ⟨old, slot⟩
+      · intro j socket inside slot empty
+        change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) j = _ at slot
+        rw [written.rows j] at slot
+        by_cases selected : j = i
+        · rw [ite_eq_left selected] at slot
+          obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
+          rfl
+        · rw [ite_eq_right selected] at slot
+          exact related.emptyReady j socket inside slot empty
 
 /-- Apply the failure callback, taking a report debt only when the
 existing send-result slot is free. -/

@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendBoot
+import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
@@ -28,21 +29,24 @@ synchronously (`OptionsUnsupported`), oversize sends refuse synchronously
 (`DoesNotFit`), invalid/missing sources refuse synchronously, full or absent
 send queues refuse synchronously (`BufferFull`), and accepted sends are
 `rfc/udp`'s `take` event reporting their resolved source address, keeping `Sim`. -/
-theorem send_sim
+theorem send_sim_from_rows
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (rowView : RowsWithSends mem c s q ups n g)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hmaxp : facts.maxPorts = some c.slotCount) :
     ∃ x s', Returns (Udp.call mem s now (.Send req) out) (x, s', out)
-      (∃ ev q', SendStep mem facts q req x out c s' ups n ev q') := by
+      (∃ ev q', SendStep mem facts q req x out c s' ups n ev q' ∧
+        SendQueueUpdate mem (c := c) s s' q q' (ups ++ [.answer (x, out)]) n g ev) := by
   have hs4 := hs.config.source4
   have hs6 := hs.config.source6
   have hz4 := hs.config.size4_max
   have hz6 := hs.config.size6_max
   have hsA := hs.config.addresses
-  obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+  have ⟨hg, hgn, hperm⟩ := rowView
   set busy : Bool := !q.sending.isEmpty || facts.maxPorts == some 0 with hbusydef
   set stepF : Udp.Host.SendFacts :=
     { sendFactsOf c q.host.ports q.host.bootstrap (sendOf req) with sendQueueBusy := busy } with hstepFdef
@@ -80,7 +84,7 @@ theorem send_sim
                     above := rfl,
                     up := .cons rfl .nil,
                     down := rfl,
-                    sim := sim_ups hs (fun i => by rw [handlePort_append]) }⟩ }⟩
+                    sim := sim_ups hs (fun i => by rw [handlePort_append]) }, ⟨rfl, fun _ => rfl⟩⟩ }⟩
   have hoptT : core.slice.Slice.is_empty req.options = ok true := by
     rw [hopt_empty, decide_eq_true hopt]
   have hopt_nil : (sendOf req).options = [] := by
@@ -137,13 +141,13 @@ theorem send_sim
                     above := rfl,
                     up := .cons rfl .nil,
                     down := rfl,
-                    sim := sim_ups hs (fun i => by rw [handlePort_append]) }⟩ }⟩
+                    sim := sim_ups hs (fun i => by rw [handlePort_append]) }, ⟨rfl, fun _ => rfl⟩⟩ }⟩
   · -- Fits: a send under the bootstrap permission, or one whose source is chosen and checked.
     obtain ⟨racq, hracq, hrN, hrS⟩ := acquiring_of_spec   hRows hs
       req.source req.src_port req.destination
     rcases racq with _ | j
     swap
-    · exact send_boot_sim mem hM hP hRows hs now req out facts
+    · exact send_boot_sim mem hM hP hRows hs now rowView req out facts
         hsendFacts hoptT hopt_nil hdatalen hbfit hbfitv hracq (hrS j rfl)
     have hnb : ∀ a, req.source = some a →
         Udp.Host.InitializationSend (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req))
@@ -174,7 +178,7 @@ theorem send_sim
                       above := rfl,
                       up := .cons rfl .nil,
                       down := rfl,
-                      sim := sim_ups hs (fun i => by rw [handlePort_append]) }⟩ }⟩
+                      sim := sim_ups hs (fun i => by rw [handlePort_append]) }, ⟨rfl, fun _ => rfl⟩⟩ }⟩
     | Ok loc =>
       obtain ⟨hssrc, hsok, hres⟩ := hrcm
       have hsmall_req : (Slice.len req.data).val + 8 ≤ Udp.maxLength := by
@@ -277,7 +281,7 @@ theorem send_sim
                         above := rfl,
                         up := .cons rfl .nil,
                         down := rfl,
-                        sim := ?_ }⟩ }⟩
+                        sim := ?_ }, ⟨rfl, hsame⟩⟩ }⟩
         refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
         sim_rest
         case count => exact hcnt'
@@ -391,6 +395,48 @@ theorem send_sim
             rw [hrow']; by_cases e : i = j
             · subst e; simp only [↓reduceIte]; exact ⟨fun _ => ⟨s0, hjs0⟩, fun _ => ⟨_, rfl⟩⟩
             · simp [e]), hs.slots]
+        have nextRows : RowsWithSends mem c { s with rows := t' }
+            { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] }
+            (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) n
+            (fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i) := by
+          refine ⟨(fun i si hi hsi => ?_), (fun i hi hsi => ?_), ?_⟩
+          · rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hrow'] at hsi
+            by_cases e : i = j
+            · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
+              simp only [↓reduceIte]
+              refine { handle := (by rw [hup]; exact h0.handle), rx := RxQueue.socket h0.rx rfl rfl rfl rfl, tx := ⟨_, met', pay', { view := hv', cap := (by rw [hpaylen']; exact hcap0), sends := ?_ }⟩ }
+              have hkeep_fa : ∀ {l1 : List Meta} {l2 : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
+                  List.Forall₂ (SendOf c pay0.val) l1 l2 →
+                  (∀ e ∈ l1, octetsOf pay'.val e = octetsOf pay0.val e) →
+                  List.Forall₂ (SendOf c pay'.val) l1 l2 := by
+                intro l1 l2 hfa hk
+                induction hfa with
+                | nil => exact .nil
+                | cons h _ ih =>
+                  refine .cons ?_ (ih fun e he => hk e (List.mem_cons_of_mem _ he))
+                  exact { h with data := by rw [hk _ List.mem_cons_self]; exact h.data }
+              have hfa_app : ∀ {l1 l1' : List Meta}
+                  {l2 l2' : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
+                  List.Forall₂ (SendOf c pay'.val) l1 l2 → List.Forall₂ (SendOf c pay'.val) l1' l2' →
+                  List.Forall₂ (SendOf c pay'.val) (l1 ++ l1') (l2 ++ l2') := fun h1 h2 => by
+                induction h1 with
+                | nil => exact h2
+                | cons h _ ih => exact .cons h ih
+              exact hfa_app (hkeep_fa hfa0 hkeep) (List.Forall₂.cons hsendOf .nil)
+            · have hev : i.val ≠ j.val := fun ev => e (UScalar.eq_of_val_eq ev)
+              rw [ite_eq_right e] at hsi
+              simp only [hev, ↓reduceIte]
+              exact row_congr (hg i si hi hsi) rfl (hup i)
+          · rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hrow'] at hsi
+            by_cases e : i = j
+            · rw [ite_eq_left e] at hsi; simp at hsi
+            · have hev : i.val ≠ j.val := fun ev => e (UScalar.eq_of_val_eq ev)
+              rw [ite_eq_right e] at hsi
+              simp only [hev, ↓reduceIte]
+              obtain ⟨h1, h2⟩ := hgn i hi hsi
+              exact ⟨h1, by rw [hup]; exact h2⟩
+          · exact (perm_flatMap_set g n.val j.val (sendOf req, some (toAddress loc)) hjn).trans
+              (hperm.append_right _)
         refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := t' },
             { returns := by simp [Udp.call, hsend],
               after := ⟨.take (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req) (some (toAddress loc)),
@@ -401,7 +447,7 @@ theorem send_sim
                         above := rfl,
                         up := .cons hans .nil,
                         down := rfl,
-                        sim := ?_ }⟩ }⟩
+                        sim := ?_ }, ⟨j, s0, q', hjn, hjs0, hrow', nextRows⟩⟩ }⟩
         refine sim_frame hs [.rows] [.sending] (by sim_same) (by sim_kept) ?_
         sim_rest
         case count => exact by rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hcnt']
@@ -441,46 +487,22 @@ theorem send_sim
               exact hs.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
             · rw [ite_eq_right e2] at hs2
               exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-        case rows =>
-          refine ⟨fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i,
-            fun i si hi hsi => ?_, fun i hi hsi => ?_, ?_⟩
-          · rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hrow'] at hsi
-            by_cases e : i = j
-            · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-              simp only [↓reduceIte]
-              refine { handle := (by rw [hup]; exact h0.handle), rx := RxQueue.socket h0.rx rfl rfl rfl rfl, tx := ⟨_, met', pay', { view := hv', cap := (by rw [hpaylen']; exact hcap0), sends := ?_ }⟩ }
-              have hkeep_fa : ∀ {l1 : List Meta} {l2 : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
-                  List.Forall₂ (SendOf c pay0.val) l1 l2 →
-                  (∀ e ∈ l1, octetsOf pay'.val e = octetsOf pay0.val e) →
-                  List.Forall₂ (SendOf c pay'.val) l1 l2 := by
-                intro l1 l2 hfa hk
-                induction hfa with
-                | nil => exact .nil
-                | cons h _ ih =>
-                  refine .cons ?_ (ih fun e he => hk e (List.mem_cons_of_mem _ he))
-                  exact { h with data := by rw [hk _ List.mem_cons_self]; exact h.data }
-              have hfa_app : ∀ {l1 l1' : List Meta}
-                  {l2 l2' : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
-                  List.Forall₂ (SendOf c pay'.val) l1 l2 → List.Forall₂ (SendOf c pay'.val) l1' l2' →
-                  List.Forall₂ (SendOf c pay'.val) (l1 ++ l1') (l2 ++ l2') := fun h1 h2 => by
-                induction h1 with
-                | nil => exact h2
-                | cons h _ ih => exact .cons h ih
-              exact hfa_app (hkeep_fa hfa0 hkeep) (List.Forall₂.cons hsendOf .nil)
-            · have hev : i.val ≠ j.val := fun ev => e (UScalar.eq_of_val_eq ev)
-              rw [ite_eq_right e] at hsi
-              simp only [hev, ↓reduceIte]
-              exact row_congr (hg i si hi hsi) rfl (hup i)
-          · rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hrow'] at hsi
-            by_cases e : i = j
-            · rw [ite_eq_left e] at hsi; simp at hsi
-            · have hev : i.val ≠ j.val := fun ev => e (UScalar.eq_of_val_eq ev)
-              rw [ite_eq_right e] at hsi
-              simp only [hev, ↓reduceIte]
-              obtain ⟨h1, h2⟩ := hgn i hi hsi
-              exact ⟨h1, by rw [hup]; exact h2⟩
-          · exact (perm_flatMap_set g n.val j.val (sendOf req, some (toAddress loc)) hjn).trans
-              (hperm.append_right _)
+        case rows => exact Exists.intro (fun k => if k = j.val then g k ++ [(sendOf req, some (toAddress loc))] else g k) nextRows
         case boot => exact boot_replace hs.boot rfl j s0 { s0 with tx := q' } hjs0 hrow' rfl rfl rfl rfl
+
+theorem send_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
+    (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8)
+    (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
+    (hmaxp : facts.maxPorts = some c.slotCount) :
+    ∃ x s', Returns (Udp.call mem s now (.Send req) out) (x, s', out)
+      (∃ ev q', SendStep mem facts q req x out c s' ups n ev q') := by
+  obtain ⟨g, rowView⟩ := hs.rows
+  obtain ⟨x, next, sent⟩ :=
+    send_sim_from_rows mem hM hP hRows hcfg hs now rowView req out facts hsendFacts hmaxp
+  obtain ⟨ev, after, step, _⟩ := sent.after
+  exact ⟨x, next, sent.returns, ev, after, step⟩
 
 end UdpLayerSim

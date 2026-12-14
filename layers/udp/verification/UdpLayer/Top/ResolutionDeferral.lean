@@ -32,7 +32,7 @@ private theorem ResolutionCallRel.with_deferral_flags {X M P R AD : Type}
     cases old with
     | none => cases Library.ok_inj slot
     | some sock => exact ⟨sock, access.row, (Option.some.inj (Library.ok_inj slot)).symm⟩
-  refine { related with sim, heads := ?_, fifo := ?_, tagPresent := ?_ }
+  refine { related with sim, heads := ?_, fifo := ?_, tagPresent := ?_, emptyReady := ?_ }
   · intro i sock inside slot waiting
     obtain ⟨before, read, rfl⟩ := original inside slot
     exact related.heads i before inside read waiting
@@ -43,6 +43,9 @@ private theorem ResolutionCallRel.with_deferral_flags {X M P R AD : Type}
     obtain ⟨inside, sock, read⟩ := related.tagPresent entry present
     refine ⟨inside, { sock with deferred := deferred entry.1 sock }, ?_⟩
     rw [sees entry.1 inside, read, bind_ok, Option.map_some]
+  · intro i sock inside slot empty
+    obtain ⟨before, read, rfl⟩ := original inside slot
+    exact related.emptyReady i before inside read empty
 
 theorem ResolutionCallRel.unblocked {X M P R AD : Type}
     {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}

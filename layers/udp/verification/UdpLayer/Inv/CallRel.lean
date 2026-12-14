@@ -81,10 +81,16 @@ structure ResolutionCallRel (c : Cfg) (facts : Facts) (n : Usize) (s : Udp X M P
   tailsReady : ∀ i packet, packet ∈ (pendingAtRow i tagged).drop 1 → packet.resolution = .ready
   tagPresent : ∀ entry ∈ tagged, entry.1.val < n.val ∧
     ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows entry.1 = ok (some sock)
+  emptyReady : ∀ i sock, i.val < n.val →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+    sock.tx.len = 0#usize → sock.wait_v6 = .None
 
 open Udp.Host in
 theorem ResolutionCallRel.initial {c n s} {facts : Facts} (coherent : facts.Coherent)
-    (sim : Sim mem c s { host := { ports := [] } } [] n) :
+    (sim : Sim mem c s { host := { ports := [] } } [] n)
+    (ready : ∀ i sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+      sock.wait_v6 = .None) :
     ResolutionCallRel mem c facts n s [] [] { udp := { host := { ports := [] } } } [] := by
   have start : Rfc.Runs (fun state : RunWithResolution =>
       facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
@@ -94,7 +100,7 @@ theorem ResolutionCallRel.initial {c n s} {facts : Facts} (coherent : facts.Cohe
   have allEmpty : ∀ i < n.val, g i = [] := by
     intro i inside
     exact List.flatMap_eq_nil_iff.mp (List.perm_nil.mp projected) i (List.mem_range.mpr inside)
-  refine ⟨start, ⟨⟨_, start⟩, rfl, rfl, .nil, .nil⟩, sim, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨start, ⟨⟨_, start⟩, rfl, rfl, .nil, .nil⟩, sim, rfl, rfl, ?_, ?_, ?_, ?_, fun i sock inside slot _ => ready i sock inside slot⟩
   · intro i sock inside read nonempty
     have row := present i sock inside read
     rw [allEmpty i.val inside] at row

@@ -154,7 +154,7 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
     ⟨mid, run⟩ rfl rfl (.cons read .nil) .nil
   have history : ResolutionCallRel mem c facts n cleared (l ++ [ev]) delivered mid tagged := by
     refine ⟨run, kept, ?_, related.agrees, related.queueMap, related.heads, ?_, related.tailsReady,
-      related.tagPresent⟩
+      related.tagPresent, related.emptyReady⟩
     · change Sim mem c cleared mid.udp (ups (h ++ [.up (.record report)])) n
       rw [ups_append]
       exact sim
