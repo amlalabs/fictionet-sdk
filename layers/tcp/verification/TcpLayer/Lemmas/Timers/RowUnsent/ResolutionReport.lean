@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Upsert
 
 /-! An IPv6 resolution failure writes the selected TCP row's asynchronous
@@ -84,6 +85,115 @@ theorem resolution_report_on {B E : Type} (row : conn.Conn B E)
   · rw [ite_eq_right here]
     simp [here]
 
+/-- The report queue after recording a refused SEND matches the native
+row table that stores the soft error on the selected connection. -/
+theorem resolution_reports_match
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s after : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (queue : HostQueueInv mem laws s log) (slot : SlotSome mem s i row)
+    (marked : SlotSome mem after i (TcpEffect.failedResolutionRow row))
+    (other : ∀ j r, j ≠ i → (SlotSome mem after j r ↔ SlotSome mem s j r))
+    (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore) :
+    let id := slotRecordId i row
+    let reason := match row.settings.reports with
+      | .Off => IpRefusal.refused .addressUnreachable6
+      | .On => IpRefusal.addressUnreachableReport
+    ∃ pending, pendingReports (log ++ [.unsentSeg id pair tx more reason]) = some pending ∧
+      pending.Nodup ∧
+      (∀ j r, SlotSome mem after j r →
+        (r.reports.pending = true ↔ rowPendingReports r ≠ [])) ∧
+      (∀ n report, (n, report) ∈ pending ↔
+        ∃ j r, SlotSome mem after j r ∧ slotRecordId j r = n ∧ report ∈ rowPendingReports r) := by
+  intro id reason
+  obtain ⟨pending, read, distinct, sound, membership⟩ := queue.pending_reports_match
+  have onlyRow {state : Tcp M Bf Rn Rw Ow} {r c : conn.Conn Bf Rn}
+      (atRow : SlotSome mem state i r) (atConn : SlotSome mem state i c) : r = c :=
+    by
+      obtain ⟨_, _, _, lhs⟩ := atRow
+      obtain ⟨_, _, _, rhs⟩ := atConn
+      exact Option.some.inj (Library.ok_inj (lhs.symm.trans rhs))
+  have atId (report : Report) : (id, report) ∈ pending ↔ report ∈ rowPendingReports row := by
+    rw [membership]
+    constructor
+    · rintro ⟨j, r, held, identifies, inRow⟩
+      have here : j = i := TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff identifies
+      subst j
+      rwa [onlyRow held slot] at inRow
+    · exact fun inRow => ⟨i, row, slot, rfl, inRow⟩
+  let markedRow := TcpEffect.failedResolutionRow row
+  have readMarked {r : conn.Conn Bf Rn} (held : SlotSome mem after i r) : r = markedRow :=
+    onlyRow held marked
+  have markedId : slotRecordId i markedRow = id := rfl
+  let updated := match row.settings.reports with
+    | .Off => pending
+    | .On => upsertReport pending id unreachableReport
+  have updatedRead : pendingReports (log ++ [.unsentSeg id pair tx more reason]) = some updated := by
+    unfold pendingReports at read ⊢
+    rw [pendingReportsFrom_append, read]
+    cases setting : row.settings.reports <;> simp [reason, updated, setting, pendingReportsFrom, reportsStep]
+  have pendingSound : markedRow.reports.pending = true ↔ rowPendingReports markedRow ≠ [] := by
+    cases setting : row.settings.reports with
+    | Off =>
+      have same : markedRow.reports.pending = row.reports.pending := by
+        simp only [markedRow, TcpEffect.failedResolutionRow, setting]
+      rw [same, resolution_report_off row setting]
+      exact sound i row slot
+    | On =>
+      have enabled : markedRow.reports.pending = true := by
+        simp only [markedRow, TcpEffect.failedResolutionRow, setting]
+      have member : unreachableReport ∈ rowPendingReports markedRow :=
+        (rowPendingReports_icmp markedRow true 1 3).mpr (by
+          simp [markedRow, TcpEffect.failedResolutionRow, setting,
+            fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6])
+      exact ⟨fun _ empty => by simp [empty] at member, fun _ => enabled⟩
+  have updatedMembers : updated.Nodup ∧ ∀ n report, (n, report) ∈ updated ↔
+      if n = id then report ∈ rowPendingReports markedRow else (n, report) ∈ pending := by
+    cases setting : row.settings.reports with
+    | Off =>
+      refine ⟨by simpa only [updated, setting] using distinct, fun n report => ?_⟩
+      by_cases here : n = id
+      · subst n
+        simpa [updated, markedRow, setting, resolution_report_off row setting] using atId report
+      · simp only [updated, setting, ite_eq_right here]
+    | On =>
+      simpa only [updated, setting] using resolution_report_on row setting distinct atId
+  refine ⟨updated, updatedRead, updatedMembers.1, ?_, ?_⟩
+  · intro j r held
+    by_cases here : j = i
+    · subst j
+      rw [readMarked held]
+      exact pendingSound
+    · exact sound j r ((other j r here).mp held)
+  · intro n report
+    rw [updatedMembers.2]
+    by_cases here : n = id
+    · subst n
+      rw [ite_eq_left rfl]
+      constructor
+      · exact fun inRow => ⟨i, markedRow, marked, markedId, inRow⟩
+      · rintro ⟨j, r, held, identifies, inRow⟩
+        have atSlot : j = i := TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff identifies
+        subst j
+        rwa [readMarked held] at inRow
+    · rw [ite_eq_right here, membership]
+      constructor
+      · rintro ⟨j, r, held, identifies, inRow⟩
+        have away : j ≠ i := by
+          intro same
+          subst j
+          rw [onlyRow held slot] at identifies
+          exact here identifies.symm
+        exact ⟨j, r, (other j r away).mpr held, identifies, inRow⟩
+      · rintro ⟨j, r, held, identifies, inRow⟩
+        have away : j ≠ i := by
+          intro same
+          subst j
+          rw [readMarked held, markedId] at identifies
+          exact here identifies.symm
+        exact ⟨j, r, (other j r away).mp held, identifies, inRow⟩
+
+#print axioms resolution_reports_match
 #print axioms resolution_report_terminal
 #print axioms resolution_reports_owed
 #print axioms resolution_report_on

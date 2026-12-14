@@ -472,6 +472,11 @@ theorem pendingReportsFrom_perm {ext : List (CallsEv Msg)} {prs₁ prs₂ : List
         obtain ⟨prs₂', hrem2, hp'⟩ := removeReport_of_perm hp hrem
         rw [hrem2]
         exact ih (noDupSlot_remove hnd hrem) hp' hfin
+    | unsentSeg nm _ _ _ reason =>
+      cases reason <;> simp only [reportsStep] at hfin ⊢
+      · exact ih hnd hp hfin
+      · exact ih hnd hp hfin
+      · exact ih (noDupSlot_upsert hnd nm _) (upsertReport_perm hnd hp nm _) hfin
     | _ =>
       simp only [reportsStep] at hfin ⊢
       exact ih hnd hp hfin
@@ -493,6 +498,45 @@ theorem replay_after_pull {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat 
     exact absurd hp.nil_eq (by simp)
   | cons e rest ih =>
     simp only [pendingReportsFrom] at hfin
+    have keep {rest' : List (CallsEv Msg)} {next : List (Nat × Report)}
+        (sub : rest'.Sublist rest) (host : toHostLog rest' = toHostLog rest)
+        (owed : ∀ st, owedFrom st rest' = owedFrom st rest)
+        (defer : ∀ t n, CallsEv.deferred t n ∈ rest → CallsEv.deferred t n ∈ rest')
+        (step : reportsStep prs₂ e = some next) (finish : pendingReportsFrom next rest' = some []) :
+        ∃ ext', ext'.Sublist (e :: rest) ∧ toHostLog ext' = toHostLog (e :: rest) ∧
+          (∀ st, owedFrom st ext' = owedFrom st (e :: rest)) ∧
+          (∀ t n, CallsEv.deferred t n ∈ e :: rest → CallsEv.deferred t n ∈ ext') ∧
+          pendingReportsFrom prs₂ ext' = some [] := by
+      refine ⟨e :: rest', List.Sublist.cons_cons e sub, ?_, ?_, ?_, ?_⟩
+      · change toHostLog ([e] ++ rest') = toHostLog ([e] ++ rest)
+        rw [toHostLog_append, toHostLog_append, host]
+      · intro st
+        change owedFrom st ([e] ++ rest') = owedFrom st ([e] ++ rest)
+        rw [owedFrom_append, owedFrom_append]
+        cases owedFrom st [e] with
+        | none => rfl
+        | some st' => exact owed st'
+      · intro t n member
+        rcases List.mem_cons.mp member with member | member
+        · exact List.mem_cons.mpr (.inl member)
+        · exact List.mem_cons_of_mem _ (defer t n member)
+      · simpa only [pendingReportsFrom, step] using finish
+    have keepUpsert (nm' : Nat) (r' : Report)
+        (step₁ : reportsStep prs₁ e = some (upsertReport prs₁ nm' r'))
+        (step₂ : reportsStep prs₂ e = some (upsertReport prs₂ nm' r')) :
+        ∃ ext', ext'.Sublist (e :: rest) ∧ toHostLog ext' = toHostLog (e :: rest) ∧
+          (∀ st, owedFrom st ext' = owedFrom st (e :: rest)) ∧
+          (∀ t n, CallsEv.deferred t n ∈ e :: rest → CallsEv.deferred t n ∈ ext') ∧
+          pendingReportsFrom prs₂ ext' = some [] := by
+      rw [step₁] at hfin
+      by_cases same : nm' = nm ∧ sameReportSlot r r' = true
+      · obtain ⟨rfl, same⟩ := same
+        exact keep (List.Sublist.refl rest) rfl (fun _ => rfl) (fun _ _ h => h) step₂
+          (pendingReportsFrom_perm (noDupSlot_upsert hnd nm' r')
+            (upsertReport_cons_same hnd hp same) hfin)
+      · obtain ⟨rest', sub, host, owed, defer, finish⟩ :=
+          ih (noDupSlot_upsert hnd nm' r') (upsertReport_cons_diff hnd hp same) hfin
+        exact keep sub host owed defer step₂ finish
     cases e with
     | pullReport t' nm' r' =>
       simp only [reportsStep] at hfin
@@ -530,37 +574,16 @@ theorem replay_after_pull {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat 
             · exact List.mem_cons_of_mem _ (hdef t0 n0 h0)
           · simp only [pendingReportsFrom, reportsStep, hrem2]
             exact hpend
-    | queueReport nm' t' r' =>
-      simp only [reportsStep] at hfin
-      by_cases hsame : nm' = nm ∧ sameReportSlot r r' = true
-      · obtain ⟨rfl, hs⟩ := hsame
-        have hp' := upsertReport_cons_same hnd hp hs
-        refine ⟨.queueReport nm' t' r' :: rest, List.Sublist.refl _, rfl, fun _ => rfl,
-          fun _ _ h => h, ?_⟩
-        simp only [pendingReportsFrom, reportsStep]
-        exact pendingReportsFrom_perm (noDupSlot_upsert hnd nm' r') hp' hfin
-      · have hp' := upsertReport_cons_diff hnd hp hsame
-        obtain ⟨rest', hsub, hhost, howed, hdef, hpend⟩ :=
-          ih (noDupSlot_upsert hnd nm' r') hp' hfin
-        refine ⟨.queueReport nm' t' r' :: rest', List.Sublist.cons_cons _ hsub,
-          by simp [toHostLog, hhost], fun st => by simp [owedFrom, HostCalls.owedStep, howed], ?_, ?_⟩
-        · intro t0 n0 hmem
-          rcases List.mem_cons.mp hmem with h0 | h0
-          · cases h0
-          · exact List.mem_cons_of_mem _ (hdef t0 n0 h0)
-        · simp only [pendingReportsFrom, reportsStep]
-          exact hpend
+    | queueReport nm' _ r' => exact keepUpsert nm' r' rfl rfl
+    | unsentSeg nm' _ _ _ reason =>
+      cases reason with
+      | addressUnreachableReport => exact keepUpsert nm' (.icmp true 1 3) rfl rfl
+      | refused | tooLarge =>
+        obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
+        exact keep sub host owed defer rfl finish
     | _ =>
-      simp only [reportsStep] at hfin
-      obtain ⟨rest', hsub, hhost, howed, hdef, hpend⟩ := ih hnd hp hfin
-      refine ⟨_ :: rest', List.Sublist.cons_cons _ hsub, by simp [toHostLog, hhost],
-        fun st => by simp only [owedFrom]; cases HostCalls.owedStep st _ <;> simp [howed], ?_, ?_⟩
-      · intro t0 n0 hmem
-        rcases List.mem_cons.mp hmem with h0 | h0
-        · rw [h0]; exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (hdef t0 n0 h0)
-      · simp only [pendingReportsFrom, reportsStep]
-        exact hpend
+      obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
+      exact keep sub host owed defer rfl finish
 
 /-- Pulling an existing report `(nm, r)` from a `NoDupSlot` pending-report list
 at time `t ≥ latest l` preserves `Recoverable` (`OnTime`). -/
