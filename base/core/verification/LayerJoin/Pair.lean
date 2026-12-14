@@ -62,6 +62,20 @@ def Ev.lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → R
   | nil => rfl
   | cons e es ih => cases e <;> simp [Ev.lift, ih]
 
+@[simp] theorem faileds_lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf')
+    (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
+    faileds (es.map (Ev.lift fa fr fu ff fq fx)) = faileds es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih => cases e <;> simp [Ev.lift, ih]
+
+@[simp] theorem waitings_lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf')
+    (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
+    waitings (es.map (Ev.lift fa fr fu ff fq fx)) = waitings es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih => cases e <;> simp [Ev.lift, ih]
+
 end Lift
 
 section Pair
@@ -111,23 +125,29 @@ def pairBackUp (u₁ : Ur₁ → Ab₁ → Prop) (u₂ : Ur₂ → Ab₂ → Pro
 and its second layer's `h₂`, each in its own order: each call of the pair
 passed one layer's items, tagged; a record from below went to the first
 layer when its number (`num`) is `n₁`, else to the second when it is `n₂`,
-else it was refused with `Neither`, which holds it. -/
+else it was refused with `Neither`, which holds it. A resolution failure the
+pair took went to both layers; nothing else a layer logged is a resolution
+failure taken (`faileds es = []`). -/
 inductive Merge (num : layer.Routed Bl) (n₁ n₂ : U8) :
     List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N) →
     List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop
   | nil : Merge num n₁ n₂ [] [] []
   | first {H h₁ h₂} (es : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N)) : Merge num n₁ n₂ H h₁ h₂ →
-      (∀ b ∈ arrivals es, num.protocol b = ok n₁) →
+      (∀ b ∈ arrivals es, num.protocol b = ok n₁) → (faileds es = [] := by simp) →
       Merge num n₁ n₂ (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂) (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf) (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂) .First .First .First .Refused .First .First))
         (h₁ ++ es) h₂
   | second {H h₁ h₂} (es : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N)) : Merge num n₁ n₂ H h₁ h₂ →
-      (∀ b ∈ arrivals es, num.protocol b = ok n₂ ∧ n₂ ≠ n₁) →
+      (∀ b ∈ arrivals es, num.protocol b = ok n₂ ∧ n₂ ≠ n₁) → (faileds es = [] := by simp) →
       Merge num n₁ n₂ (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂) (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf) (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂) .Second .Second .Second .Refused .Second .Second))
         h₁ (h₂ ++ es)
   | neither {H h₁ h₂} (b : Bl) (n : U8) : Merge num n₁ n₂ H h₁ h₂ →
       num.protocol b = ok n → n ≠ n₁ → n ≠ n₂ →
       Merge num n₁ n₂ (H ++ [.below b, .down (.refusal (.Neither b))]) h₁ h₂
+  /-- A resolution failure the pair took went to both layers (`Pair::failed_v6`
+  calls the first layer, then the second). -/
+  | failed {H h₁ h₂} (t : Nat) : Merge num n₁ n₂ H h₁ h₂ →
+      Merge num n₁ n₂ (H ++ [.failed t]) (h₁ ++ [.failed t]) (h₂ ++ [.failed t])
 
 /-- A pair's state: each layer keeps its own invariant, and what crossed the
 pair is a merge of what crossed each, by the pair's numbers. -/
@@ -158,11 +178,11 @@ theorem Merge.arrivals_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h�
     arrivals h₁ = (arrivals H).filter (fun x => decide (num.protocol x = ok n₁)) := by
   induction m with
   | nil => rfl
-  | first es _ hn ih =>
+  | first es _ hn _ ih =>
     rw [arrivals_append, arrivals_append, arrivals_lift, List.filter_append, ← ih]
     congr 1
     exact (List.filter_eq_self.mpr fun x hx => by simpa using hn x hx).symm
-  | second es _ hn ih =>
+  | second es _ hn _ ih =>
     rw [arrivals_append, arrivals_lift, List.filter_append, ← ih]
     refine (List.append_right_eq_self.mpr (List.filter_eq_nil_iff.mpr fun x hx => ?_)).symm
     obtain ⟨e₂, ne⟩ := hn x hx
@@ -171,6 +191,9 @@ theorem Merge.arrivals_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h�
   | neither b n _ hn n1 n2 ih =>
     rw [arrivals_append, List.filter_append, ← ih]
     simp [hn, n1]
+  | failed t _ ih =>
+    rw [arrivals_append, arrivals_append, List.filter_append, ← ih]
+    simp
 
 open Classical in
 /-- The second layer of a pair was offered from below exactly the records
@@ -181,19 +204,22 @@ theorem Merge.arrivals_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h
     arrivals h₂ = (arrivals H).filter (fun x => decide (num.protocol x = ok n₂ ∧ n₂ ≠ n₁)) := by
   induction m with
   | nil => rfl
-  | first es _ hn ih =>
+  | first es _ hn _ ih =>
     rw [arrivals_append, arrivals_lift, List.filter_append, ← ih]
     refine (List.append_right_eq_self.mpr (List.filter_eq_nil_iff.mpr fun x hx => ?_)).symm
     have e₁ := hn x hx
     simp only [e₁, ok.injEq, decide_eq_true_eq, not_and, not_not]
     exact fun h => h.symm
-  | second es _ hn ih =>
+  | second es _ hn _ ih =>
     rw [arrivals_append, arrivals_append, arrivals_lift, List.filter_append, ← ih]
     congr 1
     exact (List.filter_eq_self.mpr fun x hx => by simpa using hn x hx).symm
   | neither b n _ hn n1 n2 ih =>
     rw [arrivals_append, List.filter_append, ← ih]
     simp [hn, n2]
+  | failed t _ ih =>
+    rw [arrivals_append, arrivals_append, List.filter_append, ← ih]
+    simp
 
 /-- A pair logs the deferrals its first layer logged at `now`. -/
 theorem Merge.grown_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₁' h₂} {now : Nat}
@@ -214,6 +240,72 @@ theorem Merge.grown_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂
   obtain ⟨k, rfl, o⟩ := g
   refine ⟨_, ⟨k, ?_, o⟩, Merge.second (List.replicate k (.deferred now)) m (by simp)⟩
   simp [List.map_replicate, Ev.lift]
+
+/-- `xs` interleaves `ys` and `zs`: each element of `xs` is the next of `ys`
+or the next of `zs`, in order. -/
+inductive Interleave {α : Type} : List α → List α → List α → Prop
+  | nil : Interleave [] [] []
+  | left {xs ys zs} (x : α) : Interleave xs ys zs → Interleave (x :: xs) (x :: ys) zs
+  | right {xs ys zs} (x : α) : Interleave xs ys zs → Interleave (x :: xs) ys (x :: zs)
+
+theorem Interleave.append {α : Type} {xs ys zs xs' ys' zs' : List α}
+    (a : Interleave xs ys zs) (b : Interleave xs' ys' zs') :
+    Interleave (xs ++ xs') (ys ++ ys') (zs ++ zs') := by
+  induction a with
+  | nil => simpa using b
+  | left x _ ih => exact .left x ih
+  | right x _ ih => exact .right x ih
+
+theorem Interleave.all_left {α : Type} : ∀ (ys : List α), Interleave ys ys []
+  | [] => .nil
+  | y :: ys => .left y (Interleave.all_left ys)
+
+theorem Interleave.all_right {α : Type} : ∀ (zs : List α), Interleave zs [] zs
+  | [] => .nil
+  | z :: zs => .right z (Interleave.all_right zs)
+
+/-- **A resolution failure the pair took, each layer took, in order**: the
+resolution failures taken in what crossed the pair are those taken in what
+crossed its first layer. -/
+theorem Merge.faileds_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
+    (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
+    faileds H = faileds h₁ := by
+  induction m with
+  | nil => rfl
+  | first es _ _ hf ih => simp [ih, hf]
+  | second es _ _ hf ih => simp [ih, hf]
+  | neither b n _ _ _ _ ih => simp [ih]
+  | failed t _ ih => simp [ih]
+
+/-- The resolution failures taken in what crossed the pair are those taken in
+what crossed its second layer. -/
+theorem Merge.faileds_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
+    (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
+    faileds H = faileds h₂ := by
+  induction m with
+  | nil => rfl
+  | first es _ _ hf ih => simp [ih, hf]
+  | second es _ _ hf ih => simp [ih, hf]
+  | neither b n _ _ _ _ ih => simp [ih]
+  | failed t _ ih => simp [ih]
+
+/-- **Each resolution the pair recorded a deferred output waiting on, one of
+its layers recorded**: the pair's waitings interleave its first layer's and
+its second layer's, each in order. -/
+theorem Merge.waitings_interleave {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
+    (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
+    Interleave (waitings H) (waitings h₁) (waitings h₂) := by
+  induction m with
+  | nil => exact .nil
+  | first es _ _ _ ih =>
+    simpa using ih.append (Interleave.all_left (waitings es))
+  | second es _ _ _ ih =>
+    simpa using ih.append (Interleave.all_right (waitings es))
+  | neither b n _ _ _ _ ih => simpa using ih
+  | failed t _ ih => simpa using ih
 
 /-- The size contract of a pair: each branch keeps its own layer's. -/
 def pairSized (s₁ : Rq₁ → Nat → Prop) (s₂ : Rq₂ → Nat → Prop) :
@@ -476,6 +568,70 @@ theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     refine ⟨.Second x, { s with second := t }, by simp [pairApi, e], h₁, _, i₁, j, ?_⟩
     simpa [Ev.lift, Asked.lift, Told.lift] using
       Merge.second [.above (.call q), .up (.answer x)] mg (by simp)
+
+/-- **A pair hands a resolution failure to both layers** (`Pair::failed_v6`):
+each layer recording the failure it took keeps the pair's invariant, the
+failure recorded once in what crossed the pair and once in what crossed each
+layer. -/
+theorem pair_failed_v6
+    (fA : ∀ {a h} (now t : U64), okT now → IA a h → ∃ a',
+      la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
+    (fB : ∀ {b h} (now t : U64), okT now → IB b h → ∃ b',
+      lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
+    {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
+    (now t : U64) (ht : okT now) (inv : PairInv num IA IB s H) :
+    ∃ s', (pairT num lb la).LayerInst.failed_v6 s now t = ok s' ∧
+      PairInv num IA IB s' (H ++ [.failed t.val]) := by
+  obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
+  obtain ⟨a', ea, ja⟩ := fA now t ht i₁
+  obtain ⟨b', eb, jb⟩ := fB now t ht i₂
+  exact ⟨{ s with first := a', second := b' }, by
+    simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.failed_v6,
+      ea, eb],
+    _, _, ja, jb, Merge.failed t.val mg⟩
+
+/-- **A pair records a waiting output in the layer whose turn it is**
+(`Pair::waiting_for_v6`): that layer recording what its deferred output
+waits on keeps the pair's invariant. -/
+theorem pair_waiting_for_v6
+    (wA : ∀ {a h} (t : U64), IA a h → ∃ a',
+      la.LayerInst.waiting_for_v6 a t = ok a' ∧ IA a' (h ++ [.waiting t.val]))
+    (wB : ∀ {b h} (t : U64), IB b h → ∃ b',
+      lb.LayerInst.waiting_for_v6 b t = ok b' ∧ IB b' (h ++ [.waiting t.val]))
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
+    {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
+    (t : U64) (inv : PairInv num IA IB s H) :
+    ∃ s', (pairT num lb la).LayerInst.waiting_for_v6 s t = ok s' ∧
+      PairInv num IA IB s' (H ++ [.waiting t.val]) ∧
+      (s.turn = .First → ∃ h₁ h₂ h₁', IA s'.first h₁' ∧ IB s'.second h₂ ∧
+        Merge num s'.first_number s'.second_number (H ++ [.waiting t.val]) h₁' h₂ ∧
+        waitings h₁' = waitings h₁ ++ [t.val] ∧ Merge num s.first_number s.second_number H h₁ h₂) ∧
+      (s.turn = .Second → ∃ h₁ h₂ h₂', IA s'.first h₁ ∧ IB s'.second h₂' ∧
+        Merge num s'.first_number s'.second_number (H ++ [.waiting t.val]) h₁ h₂' ∧
+        waitings h₂' = waitings h₂ ++ [t.val] ∧ Merge num s.first_number s.second_number H h₁ h₂) := by
+  obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
+  cases e : s.turn with
+  | First =>
+    obtain ⟨a', ea, ja⟩ := wA t i₁
+    have mg' : Merge num s.first_number s.second_number (H ++ [.waiting t.val])
+        (h₁ ++ [.waiting t.val]) h₂ := by
+      simpa [Ev.lift] using Merge.first [.waiting t.val] mg (by simp)
+    exact ⟨{ s with first := a' }, by
+      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
+        e, ea],
+      ⟨_, _, ja, i₂, mg'⟩, fun _ => ⟨h₁, h₂, _, ja, i₂, mg', by simp, mg⟩, fun h => by rw [e] at h; cases h⟩
+  | Second =>
+    obtain ⟨b', eb, jb⟩ := wB t i₂
+    have mg' : Merge num s.first_number s.second_number (H ++ [.waiting t.val])
+        h₁ (h₂ ++ [.waiting t.val]) := by
+      simpa [Ev.lift] using Merge.second [.waiting t.val] mg (by simp)
+    exact ⟨{ s with second := b' }, by
+      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
+        e, eb],
+      ⟨_, _, i₁, jb, mg'⟩, fun h => by rw [e] at h; cases h, fun _ => ⟨h₁, h₂, _, i₁, jb, mg', by simp, mg⟩⟩
 
 /-- `Pair::forward_refusal` is the default, which hands a refusal on as it
 is: it cannot tell which layer's output was refused. So a pair is lawful
