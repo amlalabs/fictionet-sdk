@@ -1,5 +1,5 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 1584700922
+statement 4104272519
 spec StackBoundary StackBoundary.LinkParameters 12093483734618353266
 spec Link.Spec.Interface Link.Nd.Ip6 18048150728350328710
 spec StackBoundary StackBoundary.LinkParameters.mk 16419403229079795972

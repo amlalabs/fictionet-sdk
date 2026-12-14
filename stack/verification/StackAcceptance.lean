@@ -73,6 +73,7 @@ def baseLink : ArrayLink :=
     neighbour_hint := fictionet_layer_link.NeighbourHint.EMPTY
     keep_ms := 60000#u64
     unreachable_ms := 3000#u64
+    resolution_serial := 0#u64
     nd :=
       { own := Std.Array.repeat 4#usize fictionet_layer_link.nd.NO_OWN
         own_len := 0#usize
@@ -175,7 +176,8 @@ def baseIp : ArrayIp :=
         holding := 0#usize
         earliest := core.num.U64.MAX }
     deferred_at := core.num.U64.MAX
-    retry := none }
+    retry := none
+    failed_v6 := 0#u64 }
 
 def baseStack : StdStack :=
   { last_now := 1000#u64
@@ -193,6 +195,7 @@ def baseStack : StdStack :=
 def quietUpper : Upper Unit :=
   { arrive := fun u _ _ => ok (none, u)
     unblocked := fun u => ok u
+    failed_v6 := fun u _ _ => ok u
     too_big_taken := fun u => ok (none, u)
     pull := fun u _ => ok u }
 
@@ -344,12 +347,12 @@ theorem ready_owed_prepares :
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
-  (witness := ⟨_, _, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, stackWithOwedUp,
+  (witness := ⟨_, _, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, fun u _ _ => ⟨u, rfl⟩, stackWithOwedUp,
     by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, by decide, trivial⟩)
   (mutant Stack.drain_link_up := fun _ s upper => ok (s, upper))
   (refutes := fun claim => by
     obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
-      claim quietUpper () (fun u => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
+      claim quietUpper () (fun u => ⟨u, rfl⟩) (fun u _ _ => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
         (by decide) rfl rfl rfl rfl
         (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]) (by decide)
         (by decide)
@@ -357,7 +360,7 @@ theorem ready_owed_prepares :
     obtain ⟨hs, -⟩ := hok
     subst hs
     simp [stackWithOwedUp] at hup0)
-  (pin := 7666914551058636098)
+  (pin := 12126201603568163856)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
