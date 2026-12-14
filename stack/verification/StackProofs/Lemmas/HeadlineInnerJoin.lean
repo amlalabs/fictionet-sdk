@@ -1,4 +1,5 @@
 import StackProofs.Lemmas.HeadlineBridges
+import StackProofs.Lemmas.HeadlineResolution
 
 /-! # The Link-IP join's lessons and Link's retry
 

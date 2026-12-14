@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Top.Deps.Macros
 
 /-! # The token carried by a Link resolution-failure notice -/
 
@@ -39,3 +40,34 @@ theorem resolving_failure_carries_token {c : _root_.Link.Calls.Config} {s : Arra
   exact ⟨address, beforePass, hop, failure.run, by simpa only [tokenEq] using failure.up_ring⟩
 
 end LinkEffect
+
+namespace LinkLayerTop
+
+open Machines.Calls
+
+/-- The link's resolution read keeps the RFC relation and records the
+answer from its live, incomplete neighbour entry. -/
+theorem TopRel.resolving_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {l : List _root_.Link.Calls.Ev} {h : _} (rel : TopRel c s l h)
+    (request : fictionet_interface_packets.Frame U32) :
+    ∃ token,
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+        ok (token, s) ∧
+      TopRel c s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
+  obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
+  refine ⟨token, run, ?_⟩
+  cases token with
+  | none => simpa using rel
+  | some t =>
+    obtain ⟨q, related⟩ := rel
+    refine ⟨q, { related with kept := ?_ }⟩
+    have prior := related.kept
+    refine ⟨prior.allowed, ?_, ?_, ?_, ?_⟩
+    · simpa [tookBelow_append, tookBelow] using prior.below
+    · simpa [tookAbove_append, tookAbove] using prior.above
+    · simpa using prior.up
+    · simpa using prior.down
+
+#print axioms TopRel.resolving_v6
+
+end LinkLayerTop

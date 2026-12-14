@@ -161,7 +161,9 @@ local macro "linkReading!" : term =>
         | .request _ => o = _root_.Link.Calls.Down.deviceRequest
         | .refusal _ => False)
       none
-      (fun _ => some _root_.Link.Calls.Below.later))
+      (fun _ => some _root_.Link.Calls.Below.later)
+      (fun _ => none)
+      (fun _ => none))
 
 local macro "linkApi!" : term =>
   `(Machines.Calls.Api.mk

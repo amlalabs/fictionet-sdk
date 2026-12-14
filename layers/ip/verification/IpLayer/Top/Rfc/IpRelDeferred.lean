@@ -92,5 +92,73 @@ theorem ipInv_lower_progress
   · exact ⟨s, kept, rfl, hinv⟩
   · exact ⟨_, cleared, rfl, ipInv_with_retry hinv _ _⟩
 
+/-- Taking the pending resolution token preserves IP's RFC state. The token
+is recorded on the upward resolution channel and the native slot is cleared. -/
+theorem IpRelHosts.take_failed_v6
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {l : List Whole.Ev} {h : List IpEv} (rel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
+    ∃ token next,
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem s =
+        ok (token, next) ∧
+      IpRelHosts mem H c₀ e4 g4 g6 ct next l
+        (h ++ token.toList.map fun t => Machines.Calls.Ev.failedUp t.val) := by
+  let token := if s.failed_v6 = 0#u64 then none else some s.failed_v6
+  obtain ⟨c, e6, gateway, q, related⟩ := rel
+  refine ⟨token, { s with failed_v6 := 0#u64 }, IpEffect.ip_take_failed_v6_effect mem s,
+    c, e6, gateway, q, { related with inv := ?_, kept := ?_ }⟩
+  · exact IpInvFrame.inv_frame related.inv [] []
+      (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest)
+  · by_cases empty : s.failed_v6 = 0#u64
+    · simpa only [token, empty, ↓reduceIte, Option.toList_none, List.map_nil, List.append_nil]
+        using related.kept
+    · have prior := related.kept
+      refine ⟨prior.allowed, ?_, ?_, ?_, ?_⟩
+      · simpa [token, empty, Machines.Calls.tookBelow_append, Machines.Calls.tookBelow] using prior.below
+      · simpa [token, empty, Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using prior.above
+      · simpa [token, empty] using prior.up
+      · simpa [token, empty] using prior.down
+
+/-- IP ignores a failure notification from below. The joined history
+still records the notification. -/
+theorem IpRelHosts.record_failed
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {l : List Whole.Ev} {h : List IpEv} (rel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h)
+    (token : Nat) :
+    IpRelHosts mem H c₀ e4 g4 g6 ct s l (h ++ [.failed token]) := by
+  obtain ⟨c, e6, gateway, q, related⟩ := rel
+  refine ⟨c, e6, gateway, q, { related with kept := ?_ }⟩
+  have prior := related.kept
+  refine ⟨prior.allowed, ?_, ?_, ?_, ?_⟩
+  · simpa [Machines.Calls.tookBelow_append, Machines.Calls.tookBelow, RfcFormIpReading.ipReading]
+      using prior.below
+  · simpa [Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using prior.above
+  · simpa using prior.up
+  · simpa using prior.down
+
+/-- The waiting event precedes the deferral in the joined history.
+IP reads the deferral as before, since it keeps no transport waiter. -/
+theorem IpRelHosts.record_waiting
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {l : List Whole.Ev} {h : List IpEv} {now : Nat}
+    (rel : IpRelHosts mem H c₀ e4 g4 g6 ct s l (h ++ [.deferred now])) (token : Nat) :
+    IpRelHosts mem H c₀ e4 g4 g6 ct s l (h ++ [.waiting token, .deferred now]) := by
+  obtain ⟨c, e6, gateway, q, related⟩ := rel
+  refine ⟨c, e6, gateway, q, { related with kept := ?_ }⟩
+  have prior := related.kept
+  refine ⟨prior.allowed, ?_, ?_, ?_, ?_⟩
+  · simpa [Machines.Calls.tookBelow_append, Machines.Calls.tookBelow, RfcFormIpReading.ipReading]
+      using prior.below
+  · simpa [Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using prior.above
+  · simpa using prior.up
+  · simpa using prior.down
+
+#print axioms IpRelHosts.take_failed_v6
+
 end IpLayerTop
 

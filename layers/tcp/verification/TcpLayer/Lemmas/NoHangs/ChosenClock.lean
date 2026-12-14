@@ -92,6 +92,10 @@ theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_inter
   cases f with
   | Arguments | NoRoute | LocalNetwork => exact unsent_chosen_clock mem run
   | TooLarge limit => exact too_large_chosen_clock mem (limit := .Segment limit) run
+  | AddressUnreachable6 =>
+    obtain ⟨⟨rows, prepared, reports⟩, _, finish⟩ := Library.bind_ok_inv run
+    exact unsent_chosen_clock mem
+      (s := { s with rows, prepared, reports_owed := reports }) finish
 
 /-- `deferred` leaves the clock at `max clock now`. -/
 theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}

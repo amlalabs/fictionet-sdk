@@ -144,6 +144,40 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
   · have hs' := lower_progress_shape mem hlower
     rw [hs', hs1]
 
+/-- Immediately after IP takes an IPv6 unreachable notice, taking the
+pending failure reads that notice's token and records it on the same history. -/
+theorem notice_unreachable_take_failed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
+    (related : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
+    (gateway : GatewayOf c₀ c) (now : U64)
+    (notice : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    {address : Std.Array U8 16#usize} (hop : notice.next_hop = .V6 address)
+    (nonzero : notice.resolution ≠ 0#u64) :
+    let record := fictionet_interface_packets.ToIp.Unreachable notice
+    let event := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop)
+    ∃ received next,
+      NoticeDone mem H c e4 e6 g4 g6 ct s l h now record event received
+        { q with owed := q.owed.filter (IpLayerDropTo.Keep notice.next_hop) } ∧
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem received =
+        ok (some notice.resolution, next) ∧
+      IpRelHosts mem H c₀ e4 g4 g6 ct next (l ++ [event])
+        ((h ++ .below record :: Machines.Calls.answer .Done) ++
+          [.failedUp notice.resolution.val]) := by
+  dsimp only
+  obtain ⟨received, taken, fields⟩ := notice_unreachable_done mem H timed related now notice
+  have slot : received.failed_v6 = notice.resolution := by
+    simpa only [hop] using congrArg Ip.failed_v6 fields
+  have read := IpEffect.ip_take_failed_v6_effect mem received
+  rw [slot, ite_eq_right nonzero] at read
+  obtain ⟨token, next, found, kept⟩ := (taken.hosts gateway).take_failed_v6
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (read.symm.trans found)
+  exact ⟨received, _, taken, read, kept⟩
+
+#print axioms notice_unreachable_take_failed
+
 /-- The link's parameters naming the default router IP has (`ToIp::Parameters`, RFC 4861 6.3.4;
 `Ip::router6` then changes nothing): IP answers `Done`; the RFC host takes `linkMtu` of the
 parameters, and its IPv6 link MTU becomes `linkMtuAfter` of the configured MTU, the one it had, and

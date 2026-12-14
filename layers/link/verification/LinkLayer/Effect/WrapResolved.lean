@@ -70,26 +70,7 @@ private theorem wrap_resolved_eth4 {s : Link M A N O N6 R6 D6 Ow OU} (eth : s.me
     simp only at eth
     subst eth
     unfold Link.wrap_resolved
-    simp only [Machines.call_time_eq, Std.bind_ok, hop]
-    rfl
-
-/-- The body for an IPv6 hop on Ethernet, as the translation nests it. -/
-private theorem wrap_resolved_eth6_nested {s : Link M A N O N6 R6 D6 Ow OU} (eth : s.medium = .Ethernet)
-    (now : U64) {rq : fictionet_interface_packets.Frame U32} {a : Std.Array U8 16#usize}
-    (hop : rq.next_hop = .V6 a) (dst : Std.Array U8 6#usize) (out : Slice U8) :
-    Link.wrap_resolved mem s now rq dst out = (do
-      let (s1, hop') ← (do
-        let s2 ← Link.wrapping6 mem s (Machines.callNow now) (core.num.U128.from_be_bytes a) out
-        ok (s2, fictionet_core.addresses.Address.V6 a))
-      let k ← ether_type hop'
-      let out1 ← write_header out dst s1.address k
-      ok (s1, out1)) := by
-  cases s with
-  | mk medium =>
-    simp only at eth
-    subst eth
-    unfold Link.wrap_resolved
-    simp only [Machines.call_time_eq, Std.bind_ok, hop, lift]
+    simp only [Std.bind_ok, hop]
     rfl
 
 /-- The body for an IPv6 hop on Ethernet. -/
@@ -101,8 +82,13 @@ private theorem wrap_resolved_eth6 {s : Link M A N O N6 R6 D6 Ow OU} (eth : s.me
       let k ← ether_type (.V6 a)
       let out1 ← write_header out dst s1.address k
       ok (s1, out1)) := by
-  rw [wrap_resolved_eth6_nested mem eth now hop]
-  cases Link.wrapping6 mem s (Machines.callNow now) (core.num.U128.from_be_bytes a) out <;> simp
+  cases s with
+  | mk medium =>
+    simp only at eth
+    subst eth
+    unfold Link.wrap_resolved
+    simp only [Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+      hop, Machines.call_time_eq, lift]
 
 theorem wrap_resolved_to_run {s : Link M A N O N6 R6 D6 Ow OU} {now : U64}
     {rq : fictionet_interface_packets.Frame U32} {dst : Std.Array U8 6#usize} {out : Slice U8}
