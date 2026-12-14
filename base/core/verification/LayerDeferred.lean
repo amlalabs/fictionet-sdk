@@ -180,6 +180,14 @@ theorem outs_eq (g : GrownByDeferrals now h h') : outs h' = outs h := by
   obtain ⟨k, rfl⟩ := g; simp
 theorem losts_eq (g : GrownByDeferrals now h h') : losts h' = losts h := by
   obtain ⟨k, rfl⟩ := g; simp
+theorem failedUps_eq (g : GrownByDeferrals now h h') : failedUps h' = failedUps h := by
+  obtain ⟨k, rfl⟩ := g; simp
+theorem faileds_eq (g : GrownByDeferrals now h h') : faileds h' = faileds h := by
+  obtain ⟨k, rfl⟩ := g; simp
+theorem resolvings_eq (g : GrownByDeferrals now h h') : resolvings h' = resolvings h := by
+  obtain ⟨k, rfl⟩ := g; simp
+theorem waitings_eq (g : GrownByDeferrals now h h') : waitings h' = waitings h := by
+  obtain ⟨k, rfl⟩ := g; simp
 
 end GrownByDeferrals
 

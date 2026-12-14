@@ -278,17 +278,18 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   (`HeldThen.drop`, `Holds::release(now, None)`). -/
   | released
   /-- Handed up: the IPv6 address resolution `t` failed (`take_failed_v6`
-  answered `some t`, RFC 4861 7.2.2). -/
-  | failedUp (t : U64)
+  answered `some t`, RFC 4861 7.2.2). Like `deferred`'s time, the native
+  `u64` token is recorded as its value. -/
+  | failedUp (t : Nat)
   /-- Taken from below: the IPv6 address resolution `t` failed
   (`failed_v6 now t`, RFC 4861 7.2.2). -/
-  | failed (t : U64)
+  | failed (t : Nat)
   /-- Answered to the layer above: the unit it asked to send waits on the
   IPv6 address resolution `t` (`resolving_v6` answered `some t`). -/
-  | resolving (t : U64)
+  | resolving (t : Nat)
   /-- Taken from below: the output just deferred waits on the IPv6 address
   resolution `t` (`waiting_for_v6 t`). -/
-  | waiting (t : U64)
+  | waiting (t : Nat)
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
 state at a time, with its answer, and the calls the layer admits in a state
@@ -341,6 +342,32 @@ def Ev.asAbove : Ev Bl Ab Rq Ur Rd Rf Q A N → Option (Asked Rq Ur Q)
 def Ev.asDown : Ev Bl Ab Rq Ur Rd Rf Q A N → Option (Item Rd Rf)
   | .down d => some d
   | _ => none
+
+/-- The resolution events are none of the items the projections read. -/
+@[simp] theorem Ev.asBelow_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem Ev.asBelow_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem Ev.asBelow_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem Ev.asBelow_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem Ev.asArrival_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem Ev.asArrival_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem Ev.asArrival_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem Ev.asArrival_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem Ev.asOffered_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem Ev.asOffered_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem Ev.asOffered_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem Ev.asOffered_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem Ev.asUp_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem Ev.asUp_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem Ev.asUp_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem Ev.asUp_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem Ev.asAbove_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem Ev.asAbove_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem Ev.asAbove_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem Ev.asAbove_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem Ev.asDown_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem Ev.asDown_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem Ev.asDown_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem Ev.asDown_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
 
 /-- What was taken from below, in order. -/
 def belows (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Bl := h.filterMap Ev.asBelow
@@ -590,6 +617,11 @@ end Lost
 def Ev.asDeferred : Ev Bl Ab Rq Ur Rd Rf Q A N → Option Nat
   | .deferred now => some now
   | _ => none
+
+@[simp] theorem Ev.asDeferred_failedUp (t : Nat) : (Ev.failedUp t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDeferred = none := rfl
+@[simp] theorem Ev.asDeferred_failed (t : Nat) : (Ev.failed t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDeferred = none := rfl
+@[simp] theorem Ev.asDeferred_resolving (t : Nat) : (Ev.resolving t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDeferred = none := rfl
+@[simp] theorem Ev.asDeferred_waiting (t : Nat) : (Ev.waiting t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDeferred = none := rfl
 
 /-- The times of the deferrals in what crossed, in order. -/
 def deferreds (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Nat := h.filterMap Ev.asDeferred

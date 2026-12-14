@@ -50,6 +50,10 @@ def Ev.lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → R
   | .deferred now => .deferred now
   | .lost t => .lost (t.lift fa fx)
   | .released => .released
+  | .failedUp t => .failedUp t
+  | .failed t => .failed t
+  | .resolving t => .resolving t
+  | .waiting t => .waiting t
 
 @[simp] theorem arrivals_lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf')
     (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
