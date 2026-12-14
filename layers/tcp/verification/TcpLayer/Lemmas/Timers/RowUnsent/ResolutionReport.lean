@@ -85,6 +85,74 @@ theorem resolution_report_on {B E : Type} (row : conn.Conn B E)
   · rw [ite_eq_right here]
     simp [here]
 
+/-- Updating the waiter preserves the correspondence between the row's
+pending flag and its populated report slots. -/
+theorem resolution_report_pending {B E : Type} (row : conn.Conn B E)
+    (before : row.reports.pending = true ↔ rowPendingReports row ≠ []) :
+    (TcpEffect.failedResolutionRow row).reports.pending = true ↔
+      rowPendingReports (TcpEffect.failedResolutionRow row) ≠ [] := by
+  cases setting : row.settings.reports with
+  | Off =>
+    have same : (TcpEffect.failedResolutionRow row).reports.pending = row.reports.pending := by
+      simp only [TcpEffect.failedResolutionRow, setting]
+    rw [same, resolution_report_off row setting]
+    exact before
+  | On =>
+    have enabled : (TcpEffect.failedResolutionRow row).reports.pending = true := by
+      simp only [TcpEffect.failedResolutionRow, setting]
+    have member : unreachableReport ∈ rowPendingReports (TcpEffect.failedResolutionRow row) :=
+      (rowPendingReports_icmp _ true 1 3).mpr (by
+        simp [TcpEffect.failedResolutionRow, setting,
+          fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6])
+    exact ⟨fun _ empty => by simp [empty] at member, fun _ => enabled⟩
+
+/-- Coalesce one local unreachable report for each record named by the
+failure callback. -/
+def recordResolutionReports (pending : List (Nat × Report)) (names : List Nat) :
+    List (Nat × Report) :=
+  names.foldl (fun reports nm => upsertReport reports nm unreachableReport) pending
+
+/-- Coalescing the reported names agrees with the row report slots after the
+failure. Other reports, including previously pending ICMP reports at a
+different record, keep their membership. -/
+theorem resolution_report_batch {B E : Type}
+    (names : List Nat) (pending : List (Nat × Report))
+    (rowAt : Nat → Option (conn.Conn B E))
+    (distinct : names.Nodup) (nodup : pending.Nodup)
+    (before : ∀ n r, (n, r) ∈ pending ↔
+      r ∈ (rowAt n).toList.flatMap rowPendingReports)
+    (enabled : ∀ n ∈ names, ∃ row, rowAt n = some row ∧ row.settings.reports = .On) :
+    (recordResolutionReports pending names).Nodup ∧
+    ∀ n r, (n, r) ∈ recordResolutionReports pending names ↔
+      r ∈ (rowAt n).toList.flatMap (fun row =>
+        rowPendingReports (if n ∈ names then TcpEffect.failedResolutionRow row else row)) := by
+  induction names generalizing pending rowAt with
+  | nil =>
+    exact ⟨nodup, by simpa [recordResolutionReports] using before⟩
+  | cons first rest ih =>
+    obtain ⟨row, here, on⟩ := enabled first (by simp)
+    have atFirst (r : Report) : (first, r) ∈ pending ↔ r ∈ rowPendingReports row := by
+      simpa [here] using before first r
+    obtain ⟨noDup, updated⟩ := resolution_report_on row on nodup atFirst
+    let rowAt' := fun n => if n = first then some (TcpEffect.failedResolutionRow row) else rowAt n
+    have observed n r : (n, r) ∈ upsertReport pending first unreachableReport ↔
+        r ∈ (rowAt' n).toList.flatMap rowPendingReports := by
+      by_cases same : n = first
+      · simpa [rowAt', same] using updated n r
+      · simpa [rowAt', same, before n r] using updated n r
+    have enabledRest : ∀ n ∈ rest, ∃ row, rowAt' n = some row ∧ row.settings.reports = .On := by
+      intro n mem
+      have other : n ≠ first := fun same => (List.nodup_cons.mp distinct).1 (same ▸ mem)
+      obtain ⟨prior, read, setting⟩ := enabled n (List.mem_cons_of_mem _ mem)
+      exact ⟨prior, by simpa only [rowAt', ite_eq_right other] using read, setting⟩
+    obtain ⟨noDup', final⟩ := ih _ rowAt' (List.nodup_cons.mp distinct).2 noDup observed enabledRest
+    refine ⟨noDup', fun n r => (final n r).trans ?_⟩
+    by_cases same : n = first
+    · subst n
+      have absent := (List.nodup_cons.mp distinct).1
+      simp [rowAt', here, absent]
+    · simp [rowAt', same]
+
 /-- The report queue after recording a refused SEND matches the native
 row table that stores the soft error on the selected connection. -/
 theorem resolution_reports_match
@@ -135,21 +203,7 @@ theorem resolution_reports_match
     unfold pendingReports at before ⊢
     rw [pendingReportsFrom_append, before]
     cases setting : row.settings.reports <;> simp [reason, updated, setting, pendingReportsFrom, reportsStep]
-  have pendingSound : markedRow.reports.pending = true ↔ rowPendingReports markedRow ≠ [] := by
-    cases setting : row.settings.reports with
-    | Off =>
-      have same : markedRow.reports.pending = row.reports.pending := by
-        simp only [markedRow, TcpEffect.failedResolutionRow, setting]
-      rw [same, resolution_report_off row setting]
-      exact sound i row slot
-    | On =>
-      have enabled : markedRow.reports.pending = true := by
-        simp only [markedRow, TcpEffect.failedResolutionRow, setting]
-      have member : unreachableReport ∈ rowPendingReports markedRow :=
-        (rowPendingReports_icmp markedRow true 1 3).mpr (by
-          simp [markedRow, TcpEffect.failedResolutionRow, setting,
-            fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6])
-      exact ⟨fun _ empty => by simp [empty] at member, fun _ => enabled⟩
+  have pendingSound := resolution_report_pending row (sound i row slot)
   have updatedMembers : updated.Nodup ∧ ∀ n report, (n, report) ∈ updated ↔
       if n = id then report ∈ rowPendingReports markedRow else (n, report) ∈ pending := by
     cases setting : row.settings.reports with

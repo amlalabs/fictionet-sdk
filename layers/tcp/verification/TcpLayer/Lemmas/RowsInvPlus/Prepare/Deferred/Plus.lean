@@ -125,7 +125,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es) h ∧
       r.At (r.clock l now) es ∧
-      OnTime r l es (r.clock l now) (r.clock l now) := by
+      OnTime r l es (r.clock l now) (r.clock l now) ∧
+      CallsEv.deferred (effNow s now).val (slotRecordId at_ row) ∈ es := by
   intro r
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
   obtain ⟨s'', armed, hdef_eq, arm, written, hcnt'', hother'', hs''_clk,
@@ -713,7 +714,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact ⟨hKept_mid_ev, hClk_after, hQ_after,
         ⟨cs', hR_mid_ev, ⟨hRows_after, hRec_after⟩, hnb_after, hdue_after⟩,
         hNoWire_after, hNoWire_after_nrc, hOpen_after⟩
-    refine ⟨s'', [callback, event], hdef_eq, hPlus_after, hAt_ev, fun hrec => ?_⟩
+    refine ⟨s'', [callback, event], hdef_eq, hPlus_after, hAt_ev, (fun hrec => ?_), by simp [callback, tick, nm]⟩
     simpa only [mid, List.append_assoc, List.cons_append, List.nil_append] using hOn_ev (hOn_cb hrec)
   · -- Case 2: `canArmDeferredFirst = false` -> `armed = row`, `marked = deferRow row`, `cs` unchanged!
     have canArmF : canArmDeferredFirst row s.built.plan = false := Bool.eq_false_iff.mpr canArm
@@ -740,7 +741,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       ⟨hRel_mid.kept, hRel_mid.clock_inv, hRel_mid.host_queue,
         ⟨cs, hR_mid, ⟨hRows_mid, hRec''⟩, hnb_mid, hdue_mid⟩,
         hRel_mid.no_wire_close, hRel_mid.no_rtt_cleared, hRel_mid.open_first⟩,
-      hAt_cb, hOn_cb⟩
+      hAt_cb, hOn_cb, by simp [callback, tick, nm]⟩
 
 /-- **100% Unconditional** `timerRowDeferred_plus`: upgrades `timerRowDeferred_live` to `TcpTopInvPlus`
 with zero residual hypotheses. -/
@@ -772,8 +773,10 @@ theorem timerRowDeferred_plus
     exact Option.some.inj (ok_inj (h1.symm.trans h2))
   rw [hrow] at hspan1
   obtain ⟨heffc, htw⟩ := TcpLayerTopTimersRowTwLive.prepare_row_tw_live H.toRel prep selected
-  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at
-    (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
+  obtain ⟨next, trace, run, related, atTime, onTime, _⟩ :=
+    deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at
+      (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
+  exact ⟨next, trace, run, related, atTime, onTime⟩
 
 end RowDeferredPlus
 

@@ -40,7 +40,8 @@ theorem conn_resolution_failed_v6_eq (row : conn.Conn B E) :
   cases report : row.settings.reports <;>
     simp [icmp.Conn.resolution_failed_v6, icmp.Conn.report_icmp, failedResolutionRow, report]
 
-private def failIfWaiting (token : U64) (row : conn.Conn B E) : conn.Conn B E :=
+/-- Apply the local failure only to a row waiting for the delivered token. -/
+def failIfWaiting (token : U64) (row : conn.Conn B E) : conn.Conn B E :=
   if row.incarnation.wait_v6 = token then failedResolutionRow row else row
 
 def failureOwesReport (t : U64) (rows : R) (i : Usize) : Prop :=
