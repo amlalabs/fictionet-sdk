@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 import StorageLaws
 import Library
 
@@ -187,5 +188,30 @@ theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
       rw [rows.2.2.1 after count i (sameCount.trans countRead) outside,
         rows.2.2.1 s.rows count i countRead outside]
       simp only [Std.bind_ok, Option.map_none]
+
+/-- Mark the selected connection and read back the same table with its
+waiter set to the token that the lower layer returned. -/
+theorem waiting_v6_row (rows : Machines.Storage.RowsLawful (connRows mem))
+    (s : Tcp M B E R O) (token : U64) {slot : Usize} {row : conn.Conn B E}
+    (selected : s.prepared = .Row slot)
+    (present : (connRows mem).row s.rows slot = ok (some row)) :
+    ∃ next,
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
+        ok next ∧
+      next = { s with rows := next.rows } ∧
+      (connRows mem).count next.rows = (connRows mem).count s.rows ∧
+      ∀ i, (connRows mem).row next.rows i =
+        if i = slot then ok (some { row with incarnation.wait_v6 := token })
+        else (connRows mem).row s.rows i := by
+  obtain ⟨old, back, read, edit⟩ := rows.1 s.rows slot
+  obtain rfl := Library.ok_inj (present.symm.trans read)
+  have wrote := rows.2.1 s.rows slot row back edit { row with incarnation.wait_v6 := token }
+  refine ⟨{ s with rows := back (some { row with incarnation.wait_v6 := token }) },
+    ?_, rfl, wrote.1, wrote.2⟩
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+  rw [selected]
+  simp only [edit, Std.bind_ok, Std.uncurry_apply_pair]
+
+#print axioms waiting_v6_row
 
 end TcpEffect
