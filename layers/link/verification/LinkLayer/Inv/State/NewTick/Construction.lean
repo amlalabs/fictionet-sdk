@@ -360,6 +360,14 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 intro a
                 change none = ((arrayMutBack arenas.neighbours6 c1).val.find? _).bind _
                 simp [hcv, hno_nb6_addr]
+              resolution_serial_eq := rfl
+              resolution_serial_nonzero := by change (1#u64) ≠ 0#u64; decide
+              cache_tokens := by
+                intro row member nonzero
+                change row ∈ (arrayMutBack arenas.neighbours6 c1).val at member
+                rw [hcv] at member
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+                exact absurd hno_nb6_addr nonzero
               cache_fields := by
                 intro n hn hnz
                 change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn

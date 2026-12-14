@@ -21,13 +21,15 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive CacheFld where
-  | activeCountLt | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
+  | resolutionSerialEq | resolutionSerialNonzero | cacheTokens | activeCountLt | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
   | ndCooldown | owedNsPerm | nsTimesBound | nsUnheldLe | cacheSpacedLeSince
   | retransChangedAtLe
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
 def CacheFld.reads : CacheFld → List Part
+  | .resolutionSerialEq | .resolutionSerialNonzero => [.resolutionSerial]
+  | .cacheTokens => [.ndCache]
   | .activeCountLt => [.ndCache]
   | .cacheNodup => [.ndCache]
   | .cacheNonmcast => [.ndCache]
@@ -43,6 +45,8 @@ def CacheFld.reads : CacheFld → List Part
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def CacheFld.specReads : CacheFld → List SpecPart
+  | .resolutionSerialEq => [.ndResolutionSerial]
+  | .resolutionSerialNonzero | .cacheTokens => []
   | .activeCountLt => []
   | .cacheNodup => []
   | .cacheNonmcast => []
@@ -63,6 +67,10 @@ def CacheFld.Touched (f : CacheFld) (changed : List Part) (specChanged : List Sp
 /-- Each field's exact statement in `StateInv`. -/
 def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
   match f with
+  | .resolutionSerialEq => q.nd.resolutionSerial = s.resolution_serial.val
+  | .resolutionSerialNonzero => s.resolution_serial ≠ 0#u64
+  | .cacheTokens => ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = false →
+      row.entry.reach = .Incomplete → row.resolution ≠ 0#u64
   | .activeCountLt => activeCount s.nd.cache.val ≤ 8
   | .cacheNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
@@ -97,6 +105,9 @@ theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∀ f : CacheFld, f.holds c s q := by
   intro f
   cases f with
+  | resolutionSerialEq => exact h.resolution_serial_eq
+  | resolutionSerialNonzero => exact h.resolution_serial_nonzero
+  | cacheTokens => exact h.cache_tokens
   | activeCountLt => exact h.active_count_le
   | cacheNodup => exact h.cache_nodup
   | cacheNonmcast => exact h.cache_nonmcast
@@ -116,6 +127,16 @@ theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : Arr
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by
   cases f with
+  | resolutionSerialEq =>
+    have native : s'.resolution_serial = s.resolution_serial := ha .resolutionSerial (by decide)
+    have spec : q'.nd.resolutionSerial = q.nd.resolutionSerial := hq .ndResolutionSerial (by decide)
+    simpa only [CacheFld.holds, native, spec] using h
+  | resolutionSerialNonzero =>
+    have native : s'.resolution_serial = s.resolution_serial := ha .resolutionSerial (by decide)
+    simpa only [CacheFld.holds, native] using h
+  | cacheTokens =>
+    have cache : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
+    simpa only [CacheFld.holds, cache] using h
   | activeCountLt =>
     have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
     simp only [CacheFld.holds] at h ⊢

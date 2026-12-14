@@ -825,6 +825,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_nd]; exact inv.active_count_le
         case cacheNodup =>
           rw [hs'_nd]; exact inv.cache_nodup
+        case cacheTokens =>
+          rw [hs'_nd]; exact inv.cache_tokens
         case cacheNonmcast =>
           rw [hs'_nd]; exact inv.cache_nonmcast
         case cacheEq =>

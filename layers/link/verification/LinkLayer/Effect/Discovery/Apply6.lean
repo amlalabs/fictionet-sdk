@@ -59,6 +59,11 @@ private def isIncomplete : nd.Reach → Bool
 def apply6Exhausted (serial : U64) (reach : nd.Reach) (moved : Bool) : Bool :=
   decide (serial = core.num.U64.MAX) && moved && isIncomplete reach
 
+theorem apply6Exhausted_eq_false (serial : U64) (reach : nd.Reach) (moved : Bool) :
+    apply6Exhausted serial reach moved = false ↔
+      (reach = .Incomplete → moved = true → serial ≠ core.num.U64.MAX) := by
+  cases reach <;> cases moved <;> simp [apply6Exhausted, isIncomplete]
+
 /-- The solicitation the row keeps: the step's, else none on a moved row,
 else the one the row had. -/
 def apply6WantNs (solicit : nd.Solicit) (moved : Bool) (kept : nd.Solicit) : nd.Solicit :=

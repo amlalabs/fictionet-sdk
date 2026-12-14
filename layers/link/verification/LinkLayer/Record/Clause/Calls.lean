@@ -481,6 +481,20 @@ theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
   | router =>
     rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Evicting an entry leaves the next resolution serial intact. -/
+theorem Evict.keeps_resolution_serial {c : Config} {q q' : State} {t : Nat}
+    {claim : EvictClaim} {a : Ip6} {m : Bool} (h : Evict c q t claim a m q') :
+    q'.nd.resolutionSerial = q.nd.resolutionSerial := by
+  have body := h.body
+  cases claim with
+  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; simp [NdState.setEntry]
+  | send =>
+    rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;>
+      simp [NdState.setEntry]
+  | router =>
+    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      simp [NdState.setEntry]
+
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
 structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (router : Option Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t

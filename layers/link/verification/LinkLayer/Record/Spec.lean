@@ -18,7 +18,7 @@ fields). -/
 inductive SpecPart where
   | arpTable | arpOwed | arpAsked | arpClock | arpUnanswered
   | addrs4 | dups | failed4
-  | ndCache | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
+  | ndCache | ndResolutionSerial | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
   | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndRs | ndRas
   | ndEnabled | ndOwedUp | ndIpv6Disabled | ndRetransChangedAt | ndDadFinished
   | ndMissedDeadline | ndDadRefused | ndDadNonce | ndDeferrals | ndRouterTold
@@ -36,6 +36,7 @@ def SpecPart.Same : SpecPart → _root_.Link.Calls.State → _root_.Link.Calls.S
   | .dups, q, q' => q'.dups = q.dups
   | .failed4, q, q' => q'.failed4 = q.failed4
   | .ndCache, q, q' => q'.nd.cache = q.nd.cache
+  | .ndResolutionSerial, q, q' => q'.nd.resolutionSerial = q.nd.resolutionSerial
   | .ndFailedUntil, q, q' => q'.nd.failedUntil = q.nd.failedUntil
   | .ndSince, q, q' => q'.nd.since = q.nd.since
   | .ndSent, q, q' => q'.nd.sent = q.nd.sent

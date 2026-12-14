@@ -281,6 +281,18 @@ theorem mem_set_swap {α : Type _} {c : List α} {i : Nat} {x y n : α} (h : n �
     have e2 : (c.set i y)[j]'hj' = c[j]'(by simpa using hj) := List.getElem_set_ne hij _
     rw [e1, ← e2]; exact List.getElem_mem hj'
 
+theorem cacheTokens_set (rows : List nd.Neighbour6) (i : Nat) (written : nd.Neighbour6)
+    (prior : ∀ row ∈ rows, row.address ≠ 0#u128 → row.failed = false →
+      row.entry.reach = .Incomplete → row.resolution ≠ 0#u64)
+    (kept : written.address ≠ 0#u128 → written.failed = false →
+      written.entry.reach = .Incomplete → written.resolution ≠ 0#u64) :
+    ∀ row ∈ rows.set i written, row.address ≠ 0#u128 → row.failed = false →
+      row.entry.reach = .Incomplete → row.resolution ≠ 0#u64 := by
+  intro row member
+  rcases List.mem_or_eq_of_mem_set member with unchanged | rfl
+  · exact prior row unchanged
+  · exact kept
+
 /-- In a cache whose places hold distinct neighbors, the neighbor of place `p`
 is held by no place once `p` is set to an entry that is not for it. -/
 theorem uncached_of_replaced {c : List nd.Neighbour6} {p : Nat} {nb0 n' : nd.Neighbour6}
@@ -710,6 +722,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     o.nonce.val < 2 ^ 48 ∧
     q.nd.dadNonce (ip6Of o.address) = (if o.nonce = 0#u64 then none else some o.nonce.val)
   -- 8. ND Neighbor Cache & NsSpacing
+  resolution_serial_eq : q.nd.resolutionSerial = s.resolution_serial.val
+  resolution_serial_nonzero : s.resolution_serial ≠ 0#u64
+  cache_tokens : ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = false →
+    row.entry.reach = .Incomplete → row.resolution ≠ 0#u64
   active_count_le : activeCount s.nd.cache.val ≤ 8
   cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
