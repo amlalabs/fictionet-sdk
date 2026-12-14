@@ -2532,7 +2532,12 @@ impl<M: Memory> Tcp<M> {
             return FAR - 1;
         }
         if (wake == FAR) & (self.clock >= FAR / 2) {
-            return self.earliest_near_max();
+            let terminal = self.earliest_near_max();
+            // Let a poll settle any remaining work at the clock ceiling.
+            if time_advanced && terminal < FAR {
+                return 0;
+            }
+            return terminal;
         }
         wake
     }
