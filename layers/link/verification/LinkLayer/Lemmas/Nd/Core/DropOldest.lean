@@ -306,6 +306,7 @@ structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLi
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   shapes : (∀ e ∈ es, DestFreeEv e)
   frame : s' = { s with
+      resolution_serial := s'.resolution_serial
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
         generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
