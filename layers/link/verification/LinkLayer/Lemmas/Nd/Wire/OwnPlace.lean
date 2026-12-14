@@ -685,10 +685,7 @@ structure HeaderV6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
 theorem header_v6_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
-    (hhop : rq.next_hop = .V6 a)
-    (serial : q.nd.resolutionSerial = s.resolution_serial.val)
-    (issued : ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = false →
-      row.entry.reach = .Incomplete → row.resolution ≠ 0#u64) :
+    (hhop : rq.next_hop = .V6 a) :
     ∃ o, HeaderV6SpecPost c s q rq a o := by
   have ha16 : a.val.length = 16 := a.property
   have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
@@ -891,7 +888,7 @@ theorem header_v6_spec
                   exact (Option.some.inj atIndex).symm
                 subst row'
                 have reach : row.entry.reach = .Incomplete := rowEntry ▸ incomplete
-                have nonzero := issued row (List.mem_of_getElem? readRow) (rowAddress ▸ hne0) live reach
+                have nonzero := inv.cache_tokens row (List.mem_of_getElem? readRow) (rowAddress ▸ hne0) live reach
                 have resolves := LinkEffect.resolving6_at s addr index row placement.run atIndex live reach nonzero
                 exact False.elim (room (Or.inr ⟨row.resolution, resolves⟩))
             have absent : Link.resolving6 Mem s addr = ok none := by
@@ -908,7 +905,7 @@ theorem header_v6_spec
               | some token => exact False.elim (room (Or.inr ⟨token, call⟩))
             have uncached : q.nd.cache (ip6Of addr) = none := by rw [cacheRead, noEntry]; rfl
             have serialMax : q.nd.resolutionSerial = 2 ^ 64 - 1 := by
-              rw [serial, exhausted, LinkLayerState.u64_max_val, LinkLayerState.u64_max_nat]
+              rw [inv.resolution_serial_eq, exhausted, LinkLayerState.u64_max_val, LinkLayerState.u64_max_nat]
             refine ⟨.Never .LocalNetwork, {
               run := ofRun _ (.v6 hnot_lt within inv.medium hhop (.exhausted usable hdst cooling exhausted absent))
               now := fun _ h => by cases h

@@ -289,6 +289,13 @@ theorem emit_ns_spec
             have hac : activeCount s'.nd.cache.val = activeCount s.nd.cache.val := by
               rw [hc'split, hcsplit]; simp only [activeCount, List.countP_append, List.countP_cons, n']
             rw [hac]; exact inv.active_count_le
+          case cacheTokens =>
+            intro row member nonzero live incomplete
+            rw [hc'split, List.mem_append, List.mem_cons] at member
+            rcases member with first | rfl | last
+            · exact inv.cache_tokens row (by rw [hcsplit]; simp [first]) nonzero live incomplete
+            · exact inv.cache_tokens n (List.mem_of_getElem? hn) nonzero live incomplete
+            · exact inv.cache_tokens row (by rw [hcsplit]; simp [last]) nonzero live incomplete
           case cacheNodup =>
             intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
             dsimp only [s'] at hn1 hn2

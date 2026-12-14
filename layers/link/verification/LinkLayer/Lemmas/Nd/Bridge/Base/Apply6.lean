@@ -350,6 +350,9 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         haddr_nz haddr_nm hafter_lb
         ⟨(fun h => by rw [hsol_none] at h; cases h), (fun h => by rw [hsol_none] at h; cases h)⟩
         hinc_sol hnu (fun h => absurd hsol_none h) hfresh_keep_routers hfull_or_refused true (by simp)
+        (fun en afterEntry incomplete => by
+          obtain ⟨row, member, same, live, reach⟩ := hact_ex en afterEntry (Or.inl incomplete)
+          exact Or.inr ⟨row, member, same, live, reach.trans incomplete⟩)
     have hruns' : Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∨
         LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q' := by
       rw [← hq_base_eq]; exact hruns
@@ -498,13 +501,10 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         intro p hp; cases p with | mk a act =>
           simp only [ite_eq_right_iff, Bool.false_eq_true, imp_false]
           intro ha; subst ha; exact hnot_in_owedNs act hp
-      have hsn_eq : (fun a => if a = ip6Of addr ∧ false = true then s.now.val else q.nd.since a) = q.nd.since := by
-        funext a; simp
-      have hst_eq : (fun a => if a = ip6Of addr ∧ false = true then 0 else q.nd.sent a) = q.nd.sent := by
-        funext a; simp
       cases hnd : q.nd
-      simp only [hnd] at hca_eq hns_eq hsn_eq hst_eq
-      simp only [Option.any, Bool.and_false, Bool.or_self, hca_eq, hns_eq, hsn_eq, hst_eq]
+      simp only [hnd] at hca_eq hns_eq
+      simp only [Option.any, Bool.and_false, Bool.or_self, Bool.false_eq_true, and_false,
+        ↓reduceIte, hca_eq, hns_eq]
     have hsol_nil : (LinkLayerNdRecv.readActions actions).filter (fun x => x == .multicastNs || x == .unicastNs) = [] := by
       unfold LinkLayerNdRecv.readActions
       cases actions.routers <;> cases actions.queued <;> simp [hsol_none]

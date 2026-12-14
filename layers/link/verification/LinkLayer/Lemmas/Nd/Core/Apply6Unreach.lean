@@ -239,7 +239,14 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   exact
     (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache] [.ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwedNa, .ndOwedNs, .ndOwedUp]
       (by frame_same [hs'_eq, hfm.1, hfx])
-      (by frame_same [hqb_ns])
+      (by
+        have serial : q_base.nd.resolutionSerial = q.nd.resolutionSerial := by
+          simp [q_base, _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]
+        intro part kept
+        cases part <;> first
+          | (exfalso; revert kept; decide)
+          | rfl
+          | exact serial)
       (by
         state_frame_rest
         case owedStartLt =>
@@ -271,6 +278,9 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           rw [← hst]; exact hup_eq
         case activeCountLt =>
           exact hact'
+        case cacheTokens =>
+          rw [hcache']
+          exact cacheTokens_set _ _ x inv.cache_tokens (fun _ live => by simp [x] at live)
         case cacheNodup =>
           exact hcache_nodup'
         case cacheNonmcast =>
