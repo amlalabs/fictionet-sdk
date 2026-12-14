@@ -48,6 +48,35 @@ theorem pull_refill_kept {facts : Facts}
     exact forall₂_append kept.down .nil
 
 open Udp.Host in
+/-- The queue of one socket, in the order its datagrams entered UDP. -/
+def pendingAtRow (i : Usize) (tagged : List (Usize × PendingSend)) : List PendingSend :=
+  tagged.filterMap fun entry => if entry.1 = i then some entry.2 else none
+
+open Udp.Host in
+/-- The first packet of a socket comes from its occurrence in the tagged
+history. Equal packets in other sockets cannot select that occurrence. -/
+theorem pendingAtRow_head_position {i : Usize} {tagged : List (Usize × PendingSend)}
+    {packet : PendingSend} (head : (pendingAtRow i tagged).head? = some packet) :
+    ∃ pre post, tagged = pre ++ (i, packet) :: post ∧ pendingAtRow i pre = [] ∧
+      (tagged.map Prod.snd)[pre.length]? = some packet := by
+  unfold pendingAtRow at head
+  rw [List.head?_filterMap, List.findSome?_eq_some_iff] at head
+  obtain ⟨pre, ⟨row, entry⟩, post, split, selected, earlier⟩ := head
+  dsimp only at selected
+  split at selected
+  · rename_i sameRow
+    subst row
+    cases Option.some.inj selected
+    refine ⟨pre, post, split, ?_, ?_⟩
+    · unfold pendingAtRow
+      apply List.filterMap_eq_nil_iff.mpr
+      exact earlier
+    · rw [split, List.map_append, List.getElem?_append_right (by simp), List.length_map,
+        Nat.sub_self]
+      rfl
+  · cases selected
+
+open Udp.Host in
 /-- When the row reading identifies the removed occurrence, the native
 refill appends both RFC steps and only one upward record. The failed
 annotation comes from the selected row even when two requests are equal.
@@ -57,8 +86,8 @@ permutations, so the RFC history can remove the tracked occurrence. -/
 theorem pull_refill_history {X M P R AD : Type}
     (mem : memory.Memory X M P R AD)
     {facts : Facts} {rows : R} {count index : Usize} {sock : Socket M P}
-    {heads : Usize → Option PendingSend}
-    (tracked : ResolutionHeads mem rows count heads)
+    {tagged : List (Usize × PendingSend)}
+    (tracked : ResolutionHeads mem rows count (fun i => (pendingAtRow i tagged).head?))
     (inside : index.val < count.val)
     (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows index = ok (some sock))
     (failed : sock.wait_v6 = .Failed) (nonempty : sock.tx.len ≠ 0#usize)
@@ -74,9 +103,11 @@ theorem pull_refill_history {X M P R AD : Type}
     (delivered : RunStep (Message := Msg) before.udp (.deliverError reason) cleared)
     (room : cleared.errors = [])
     (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post)
-    {occurrence : Nat} (position : before.pending[occurrence]? = heads index)
-    (selectedSend : (heads index).map PendingSend.requestAndSource = some (popped.req, popped.rep))
+    (queueMap : tagged.map Prod.snd = before.pending)
+    (selectedSend : ((pendingAtRow index tagged).head?).map PendingSend.requestAndSource =
+      some (popped.req, popped.rep))
     (read : udpResolutionReading.up (.record x) (.result (.sendError (.passedUp reason)))) :
+    ∃ occurrence, before.pending[occurrence]? = (pendingAtRow index tagged).head? ∧
     let events := [ResolutionEvent.ordinary (.deliverError reason), ResolutionEvent.refill]
     let pending := before.pending.take occurrence ++ before.pending.drop (occurrence + 1)
     let next : RunWithResolution :=
@@ -89,11 +120,17 @@ theorem pull_refill_history {X M P R AD : Type}
       (ResolutionEvent.step facts) (l ++ events) next ∧
     Kept (formWithResolution Msg facts) udpResolutionReading (l ++ events) (h ++ [.up (.record x)]) ∧
     (popped.pre ++ popped.post).Perm next.udp.sending := by
-  intro events pending next
   obtain ⟨packet, head, status⟩ := tracked index sock inside row nonempty
+  change (pendingAtRow index tagged).head? = some packet at head
+  obtain ⟨earlierRows, _, _, _, position⟩ := pendingAtRow_head_position head
+  rw [queueMap] at position
+  refine ⟨earlierRows.length, position.trans head.symm, ?_⟩
+  let occurrence := earlierRows.length
+  change before.pending[occurrence]? = some packet at position
+  intro events pending next
   rw [failed] at status
   obtain ⟨token, debt⟩ := status.failed_token
-  rw [head] at position selectedSend
+  rw [head] at selectedSend
   have selectedPair := Option.some.inj selectedSend
   obtain ⟨within, selected⟩ := List.getElem?_eq_some_iff.mp position
   let pre := before.pending.take occurrence
@@ -119,7 +156,7 @@ theorem pull_refill_history {X M P R AD : Type}
   rw [← sameSending] at reordered
   refine ⟨?_, ?_, reordered⟩
   · simpa only [events, List.append_assoc, List.singleton_append, List.map_append, pending, next,
-      pop, pre, post] using Rfc.Runs.snoc (Rfc.Runs.snoc run delivery) refill
+      pop, pre, post, occurrence] using Rfc.Runs.snoc (Rfc.Runs.snoc run delivery) refill
   · exact pull_refill_kept run kept delivery refill read
 
 #print axioms pull_refill_kept
