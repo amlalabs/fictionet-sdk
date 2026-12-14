@@ -187,13 +187,25 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
       Sim mem c s'
         { q with host := { q.host with sent := q.host.sent + 1 }
                  sending := popped.pre ++ popped.post
-                 errors := [.addressUnreachable6] } ups n := by
+                 errors := [.addressUnreachable6] } ups n ∧
+      ∃ i sock, i.val < n.val ∧
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
+        (sock.wait_v6 = .Failed ∨ sock.wait_v6 = .Resolving hop) ∧ sock.tx.len ≠ 0#usize := by
   obtain ⟨after, read, count, effect⟩ := failed_resolution_effect mem rows s now hop n sim.count
   have marked := mark_failed_rows_sim mem rows.law sim count read
   rw [effect] at run
   rcases queue_failed_resolution_sim mem rows marked run with unchanged | popped
   · exact Or.inl (by rw [unchanged]; exact marked)
-  · exact Or.inr popped
+  · obtain ⟨popped, sending, next, i, sock, within, slot, failed, nonempty⟩ := popped
+    change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some sock) at slot
+    obtain ⟨before, _, access⟩ := rows.law.agree s.rows i
+    rw [read i within, access.row, Std.bind_ok] at slot
+    cases before with
+    | none => cases Library.ok_inj slot
+    | some old =>
+      obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
+      exact Or.inr ⟨popped, sending, next, i, old, within, access.row,
+        markResolutionFailed_eq_failed.mp failed, nonempty⟩
 
 /-- The native resolution callback returns on the UDP simulation. -/
 theorem failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
@@ -264,7 +276,7 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
       mem).pull s now = ok (.Up report, s') := by
     rw [pull_ip_refusal_effect mem s now pending ipReport, refill, Std.bind_ok]
   refine ⟨delivered, s', ?_⟩
-  rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next⟩
+  rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next, _⟩
   · exact ⟨cleared, run, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩
   · refine ⟨_, run, next, Or.inr ⟨popped, split, rfl⟩, ?_⟩
     have sending : q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post := split

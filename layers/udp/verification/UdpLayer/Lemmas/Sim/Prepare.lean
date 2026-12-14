@@ -506,7 +506,10 @@ theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
       Sim mem c s'
         { q with host := { q.host with sent := q.host.sent + 1 }
                  sending := popped.pre ++ popped.post
-                 errors := [.addressUnreachable6] } ups n := by
+                 errors := [.addressUnreachable6] } ups n ∧
+      ∃ i sock, i.val < n.val ∧
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
+        sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize := by
   cases queue_failed_resolution_effect mem s s' n sim.count run with
   | unchanged => exact Or.inl rfl
   | @queued at_ sock popped within read failed nonempty drop =>
@@ -531,7 +534,7 @@ theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
       obtain ⟨removed, result⟩ := sim_tx_pop mem rows sim within read access.row_mut tx.view tail
         s.turn s.chosen (some .AddressUnreachable6) at_ (q.host.sent + 1)
         [.addressUnreachable6] rfl (by simp) (Or.inr (ne_unfit within))
-      exact Or.inr ⟨removed, result.split, result.sim⟩
+      exact Or.inr ⟨removed, result.split, result.sim, at_, sock, within, read, failed, nonempty⟩
 
 
 end UdpLayerSim

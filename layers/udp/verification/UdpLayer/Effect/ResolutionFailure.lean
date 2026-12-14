@@ -17,6 +17,16 @@ def markResolutionFailed (hop : U64) (sock : Socket M P) : Socket M P :=
     | .None => .None
     | .Failed => .Failed }
 
+/-- A failed row after the callback either already owed a report or was
+waiting on this exact resolution identifier. -/
+theorem markResolutionFailed_eq_failed {hop : U64} {sock : Socket M P} :
+    (markResolutionFailed hop sock).wait_v6 = .Failed ↔
+      sock.wait_v6 = .Failed ∨ sock.wait_v6 = .Resolving hop := by
+  cases wait : sock.wait_v6 with
+  | None | Failed => simp [markResolutionFailed, wait]
+  | Resolving waiting =>
+    by_cases matched : waiting = hop <;> simp [markResolutionFailed, wait, matched]
+
 private abbrev markLoop :=
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem
 
