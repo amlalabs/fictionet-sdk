@@ -977,16 +977,21 @@ fn may_be_evicted(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
         if len > data_max || offset > data_max - len {
             continue;
         }
-        if x == id && offset == 0 && mine.is_none() && src.is_ipv6() == v6 {
+        if x == id && mine.is_none() && src.is_ipv6() == v6 {
             mine = Some(key);
         }
         let slot = if let Some(k) = buffers.iter().position(|(kk, _)| *kk == key) {
             k
         } else {
-            if buffers.len() >= fictionet_layer_ip::SLOTS
-                && mine.is_some_and(|m| buffers.iter().any(|(kk, _)| *kk == m))
-            {
-                return true;
+            if buffers.len() >= fictionet_layer_ip::SLOTS {
+                if mine.is_some_and(|m| buffers.iter().any(|(kk, _)| *kk == m)) {
+                    return true;
+                }
+                if let Some((oldest, _)) =
+                    buffers.iter().enumerate().min_by_key(|(_, (_, b))| b.first)
+                {
+                    buffers.remove(oldest);
+                }
             }
             let fresh = Buffer {
                 first: at,
@@ -1194,8 +1199,12 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 // (RFC 791 3.2 frees the buffer on completion; RFC 768:
                 // "delivery and duplicate protection are not guaranteed").
                 let copies = copies(*item);
+                let evicted = delivered == 0
+                    && !out.real_time
+                    && fragments.is_some()
+                    && may_be_evicted(s, out, i, v6);
                 match expect(*item) {
-                    Expect::Once if delivered == 0 || delivered > copies => {
+                    Expect::Once if (delivered == 0 && !evicted) || delivered > copies => {
                         j.findings.push(finding(
                             "udp-delivery",
                             "RFC 768, RFC 791 3.2, RFC 8200 4.5",
@@ -1402,12 +1411,12 @@ struct Told {
 /// same destination, RFC 1191 6.2 says the estimate SHOULD be the route's.
 #[allow(clippy::too_many_lines, reason = "one pass over the frames")]
 fn ptb_rule(out: &Outcome, j: &mut Judged) {
+    type FlightWindow = (Option<u32>, Option<u32>);
     let mut told: Vec<Told> = Vec::new();
     // Per side: [the quoted connection's MUST, another connection's SHOULD].
     let mut flagged = [[false; 2]; 2];
     // Per (sender_is_in, sport, dport): (SND.UNA, SND.NXT) as seen by that
     // sender, used for the RFC 5927 4.1 in-window sequence check on quoted ICMP errors.
-    type FlightWindow = (Option<u32>, Option<u32>);
     let mut flight: std::collections::HashMap<(bool, u16, u16), FlightWindow> =
         std::collections::HashMap::new();
     for e in &out.events {
@@ -1799,6 +1808,15 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 });
                 side_offered && peer_offered
             };
+            // RFC 5961 7: a TCP SHOULD rate-limit challenge ACKs (Linux's
+            // tcp_invalid_ratelimit is 500 ms). A prior forged segment to this
+            // side within 500 ms consumes the rate-limit window, so dropping
+            // the TIME-WAIT SYN challenge ACK is allowed.
+            let rate_limited = out.injected.iter().any(|inj| {
+                matches!(inj.net, Net::Forge(k, dir, _) if k == i && dir == tw.toward)
+                    && inj.at <= at
+                    && at - inj.at < 500_000
+            });
             match answer {
                 _ if reset || ended_early => j.notes.push("time-wait-ended-by-rst"),
                 Some((t_at, _, _, _, t)) if t.has(flag::SYN) => {
@@ -1843,6 +1861,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 // RFC 7323 3.2: "If a non-<RST> segment is received without a
                 // TSopt, a TCP SHOULD silently drop the segment."
                 _ if ts_negotiated && syn_no_ts => j.notes.push("time-wait-syn-dropped-no-ts"),
+                _ if rate_limited => j.notes.push("time-wait-syn-rate-limited"),
                 _ => j.findings.push(finding(
                     "time-wait-syn-unanswered",
                     "RFC 9293 3.10.7.4 (an unacceptable segment: \"an acknowledgment should be sent in reply\"), RFC 5961 4.2; RFC 6191 2 drops only a SYN with an older ISN or timestamp",
@@ -3973,5 +3992,100 @@ mod tests {
         let got = rules(&s, &outcome(&s, inflight_events, EdgeLog::default()));
         assert!(got.contains(&"packet-too-big-ignored"), "{got:?}");
         assert!(got.contains(&"packet-too-big-not-per-route"), "{got:?}");
+    }
+
+    #[test]
+    fn time_wait_syn_after_recent_forge_may_be_rate_limited() {
+        let mut s = plain();
+        s.conns[0].extra.time_wait_syn = Some(super::super::plan::TimeWaitSyn {
+            toward: Direction::In,
+            higher: true,
+            delta: 1,
+            timestamps: true,
+            after_us: 1000,
+        });
+        let o = Direction::Out;
+        let i = Direction::In;
+        let sa = flag::SYN | flag::ACK;
+        let log = EdgeLog {
+            time_wait_syn: Some((200_000, 1200, true, TcpState::TimeWait)),
+            ..EdgeLog::default()
+        };
+        let events = vec![
+            ev_ts(&s, 0, o, true, 99, 0, flag::SYN, 0, (1, 0)),
+            ev_ts(&s, 1, i, false, 1000, 100, sa, 0, (2, 1)),
+            ev_ts(&s, 2, o, true, 100, 1001, flag::ACK, 0, (3, 2)),
+            ev_ts(&s, 200_000, i, false, 1200, 0, flag::SYN, 0, (10, 0)),
+        ];
+        let mut out = outcome(&s, events, log);
+        out.injected.push(Injected {
+            at: 10_000,
+            net: Net::Forge(0, Direction::In, Forge::AckUnsent),
+            receiver_synchronized: true,
+            replay_flags: None,
+            in_window: false,
+        });
+        assert!(
+            !rules(&s, &out).contains(&"time-wait-syn-unanswered"),
+            "RFC 5961 7 rate-limits challenge ACKs within 500 ms of a forged segment"
+        );
+        assert!(
+            judge(&s, &out)
+                .notes
+                .contains(&"time-wait-syn-rate-limited")
+        );
+        // Control: without a recent forged segment, an unanswered SYN still flags.
+        out.injected.clear();
+        assert!(rules(&s, &out).contains(&"time-wait-syn-unanswered"));
+    }
+
+    #[test]
+    fn evicted_fragmented_udp_is_not_udp_delivery_failure() {
+        use super::super::frames::Checksum;
+        use super::super::plan::{Fragments, To, Udp, UdpItem};
+        let mut s = plain();
+        s.udp.push(UdpItem {
+            at: 28,
+            udp: Udp::Inbound {
+                v6: false,
+                to: To::Own,
+                size: 41,
+                open: true,
+                checksum: Checksum::Zero,
+                fragments: Some(Fragments {
+                    size: 16,
+                    order: 1,
+                    duplicate: None,
+                    missing: None,
+                    overlap: None,
+                    late: None,
+                    odd_middle: false,
+                }),
+            },
+        });
+        let src: std::net::IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: std::net::IpAddr = "10.0.0.1".parse().unwrap();
+        let id = udp_fragment_id(&s, 0) & 0xffff;
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.udp.push(super::super::world::UdpSide::default());
+        // First fragment of UDP item 0 arrives out of order (offset 16, before
+        // offset 0), then SLOTS other incomplete IPv4 datagrams arrive and
+        // evict it before offset 0 arrives.
+        out.fragments_in.push((28, src, dst, id, 16, 16, true));
+        for k in 1..=(fictionet_layer_ip::SLOTS as u32) {
+            out.fragments_in
+                .push((123, src, dst, id.wrapping_add(k), 0, 256, true));
+        }
+        out.fragments_in.push((178, src, dst, id, 0, 16, true));
+        assert!(
+            !rules(&s, &out).contains(&"udp-delivery"),
+            "evicted out-of-order fragmented UDP datagram must not flag udp-delivery"
+        );
+        // Control: with no competing fragments, a missing UDP delivery still flags.
+        out.fragments_in = vec![
+            (28, src, dst, id, 16, 16, true),
+            (178, src, dst, id, 0, 16, true),
+        ];
+        assert!(rules(&s, &out).contains(&"udp-delivery"));
     }
 }
