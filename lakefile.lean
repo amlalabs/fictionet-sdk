@@ -644,14 +644,18 @@ input_file protoDhcpAcceptancePins where
     `DnsEncBackDecode, `DnsEncBackPass, `DnsEncBackEmit, `DnsEncBackCursor, `DnsEncOne]
   plugins := #[`@fictionet/FragileLint:shared]
 
+input_file protoDnsAcceptanceFieldsPins where
+  path := "protocols/dns/verification/ProtoDnsAcceptanceFields.pins"
+  text := true
+
 input_file protoDnsAcceptancePins where
   path := "protocols/dns/verification/ProtoDnsAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoDnsAcceptance where
   srcDir := "protocols/dns/verification"
-  roots := #[`ProtoDnsAcceptance]
-  needs := #[libraries, protoDnsAcceptancePins]
+  roots := #[`ProtoDnsAcceptanceFields, `ProtoDnsAcceptance]
+  needs := #[libraries, protoDnsAcceptanceFieldsPins, protoDnsAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoDomainNames where
@@ -864,14 +868,18 @@ input_file protoHuffmanAcceptancePins where
     `Ipv6Encoder, `IcmpExtRecv, `IpExtCodec]
   plugins := #[`@fictionet/FragileLint:shared]
 
+input_file protoIpAcceptanceCorePins where
+  path := "protocols/ip/verification/ProtoIpAcceptanceCore.pins"
+  text := true
+
 input_file protoIpAcceptancePins where
   path := "protocols/ip/verification/ProtoIpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoIpAcceptance where
   srcDir := "protocols/ip/verification"
-  roots := #[`ProtoIpAcceptance]
-  needs := #[libraries, protoIpAcceptancePins]
+  roots := #[`ProtoIpAcceptanceCore, `ProtoIpAcceptance]
+  needs := #[libraries, protoIpAcceptanceCorePins, protoIpAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoJose where
@@ -1144,14 +1152,32 @@ input_file protoTcpAcceptancePins where
   globs := #[.submodules `TlsProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
+input_file protoTlsAcceptanceRecordsPins where
+  path := "protocols/tls/verification/ProtoTlsAcceptanceRecords.pins"
+  text := true
+
+input_file protoTlsAcceptanceExtensionsPins where
+  path := "protocols/tls/verification/ProtoTlsAcceptanceExtensions.pins"
+  text := true
+
+input_file protoTlsAcceptanceBodiesPins where
+  path := "protocols/tls/verification/ProtoTlsAcceptanceBodies.pins"
+  text := true
+
+input_file protoTlsAcceptanceUnparsedPins where
+  path := "protocols/tls/verification/ProtoTlsAcceptanceUnparsed.pins"
+  text := true
+
 input_file protoTlsAcceptancePins where
   path := "protocols/tls/verification/ProtoTlsAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoTlsAcceptance where
   srcDir := "protocols/tls/verification"
-  roots := #[`ProtoTlsAcceptance]
-  needs := #[libraries, protoTlsAcceptancePins]
+  roots := #[`ProtoTlsAcceptanceRecords, `ProtoTlsAcceptanceExtensions,
+    `ProtoTlsAcceptanceBodies, `ProtoTlsAcceptanceUnparsed, `ProtoTlsAcceptance]
+  needs := #[libraries, protoTlsAcceptanceRecordsPins, protoTlsAcceptanceExtensionsPins,
+    protoTlsAcceptanceBodiesPins, protoTlsAcceptanceUnparsedPins, protoTlsAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoUdp where
