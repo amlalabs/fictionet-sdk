@@ -495,14 +495,11 @@ theorem row_deferred_congr
   ⟨hr.handle, RxQueue.socket hr.rx rfl rfl rfl rfl, hr.tx⟩
 
 /-- Refilling the report slot removes the failed socket's head send and owes one
-error to the application. The waiting socket must still have its datagram. -/
+error to the application. -/
 theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
-    (waiting : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      sock.wait_v6 = .Failed → sock.tx.len ≠ 0#usize)
     (run : Udp.queue_failed_v6 mem s = ok s') :
     s' = s ∨ ∃ popped : TxPop,
       q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
@@ -512,7 +509,7 @@ theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
                  errors := [.addressUnreachable6] } ups n := by
   cases queue_failed_resolution_effect mem s s' n sim.count run with
   | unchanged => exact Or.inl rfl
-  | @queued at_ sock popped within read failed drop =>
+  | @queued at_ sock popped within read failed nonempty drop =>
     obtain ⟨queues, socket, _, _⟩ := sim.rows
     obtain ⟨entries, met, pay, tx⟩ := (socket at_ sock within read).tx
     cases entries with
@@ -520,7 +517,7 @@ theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
       have empty : sock.tx.len = 0#usize := by
         apply UScalar.eq_of_val_eq
         simpa using tx.view.len
-      exact False.elim (waiting at_ sock within read failed empty)
+      exact False.elim (nonempty empty)
     | cons head rest =>
       obtain ⟨row, back, access⟩ := rows.law.agree s.rows at_
       have rowEq := Library.ok_inj (access.row.symm.trans read)

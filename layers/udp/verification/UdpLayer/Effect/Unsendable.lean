@@ -185,6 +185,7 @@ inductive QueueFailedResolution (s : Udp X M P R AD) (count : Usize) : Udp X M P
       (within : at_.val < count.val)
       (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
       (failed : sock.wait_v6 = .Failed)
+      (nonempty : sock.tx.len ≠ 0#usize)
       (drop : Udp.refuse mem s at_ = ok popped) :
       QueueFailedResolution s count
         { popped with send_error := some .AddressUnreachable6, send_error_at := at_ }
@@ -240,15 +241,21 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
         exact ih j s' (next j added) tail
       | Failed =>
         simp only [failed, Std.bind_ok, ↓reduceIte] at run
-        obtain ⟨popped, drop, run⟩ := Library.bind_ok_inv run
-        have same : queueFields ({ popped with
-            send_error := some .AddressUnreachable6
-            send_error_at := at_ } : Udp X M P R AD) = queueFields s' := Library.ok_inj run
-        cases popped
-        cases s'
-        simp only [queueFields, Prod.mk.injEq] at same
-        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
-        exact .queued inside read failed drop
+        by_cases empty : sock.tx.len = 0#usize
+        · simp only [empty, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
+          obtain ⟨j, added, tail⟩ := Library.bind_ok_inv run
+          exact ih j s' (next j added) tail
+        · have found : (sock.tx.len != 0#usize) = true := bne_iff_ne.mpr empty
+          simp only [found, ↓reduceIte] at run
+          obtain ⟨popped, drop, run⟩ := Library.bind_ok_inv run
+          have same : queueFields ({ popped with
+              send_error := some .AddressUnreachable6
+              send_error_at := at_ } : Udp X M P R AD) = queueFields s' := Library.ok_inj run
+          cases popped
+          cases s'
+          simp only [queueFields, Prod.mk.injEq] at same
+          obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+          exact .queued inside read failed empty drop
 
 theorem queue_failed_resolution_effect (s s' : Udp X M P R AD) (count : Usize)
     (size : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)

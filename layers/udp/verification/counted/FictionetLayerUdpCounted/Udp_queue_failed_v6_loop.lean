@@ -48,30 +48,36 @@ def Udp.queue_failed_v6_loop
         | WaitV6.Failed => _root_.Counted.C.pure true
       if b
       then
-        let self ←
-          Udp.refuse memoryMemoryInst
-            {
-              rows := t,
-              turn := i,
-              chosen := i1,
-              source4 := i2,
-              source6 := i3,
-              addresses := t1,
-              size4_max := i4,
-              size6_max := i5,
-              send_error := o,
-              send_error_at := i6,
-              ephemeral_key := a,
-              ephemeral_binds := i7,
-              deferred_at := i8,
-              bootstrap := bm,
-              too_big := o1
-            } «at»
-        _root_.Counted.C.pure (self.rows, self.turn, self.chosen, self.source4, self.source6,
-          self.addresses, self.size4_max, self.size6_max, some
-          fictionet_interface_datagrams.SendRefusal.AddressUnreachable6,
-          «at», self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
-          self.bootstrap, self.too_big)
+        if s.tx.len != 0#usize
+        then
+          let self ←
+            Udp.refuse memoryMemoryInst
+              {
+                rows := t,
+                turn := i,
+                chosen := i1,
+                source4 := i2,
+                source6 := i3,
+                addresses := t1,
+                size4_max := i4,
+                size6_max := i5,
+                send_error := o,
+                send_error_at := i6,
+                ephemeral_key := a,
+                ephemeral_binds := i7,
+                deferred_at := i8,
+                bootstrap := bm,
+                too_big := o1
+              } «at»
+          _root_.Counted.C.pure (self.rows, self.turn, self.chosen, self.source4, self.source6,
+            self.addresses, self.size4_max, self.size6_max, some
+            fictionet_interface_datagrams.SendRefusal.AddressUnreachable6,
+            «at», self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
+            self.bootstrap, self.too_big)
+        else
+          let at1 ← _root_.Counted.lift («at» + 1#usize)
+          Udp.queue_failed_v6_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6
+            a i7 i8 bm o1 count at1
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.queue_failed_v6_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a
