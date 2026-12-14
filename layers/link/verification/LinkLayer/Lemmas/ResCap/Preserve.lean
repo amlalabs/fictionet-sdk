@@ -358,24 +358,27 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     | some _ =>
       dsimp only at h
       unfold Link.wrap_resolved at h
-      rw [call_time_eq, Std.bind_ok] at h
+      rw [call_time_eq] at h
       obtain ⟨⟨m1, b1⟩, -, h⟩ := result_bind_eq_ok h
       simp only [uncurry_apply_pair] at h
       split_ifs at h
       · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap_d.frame rfl rfl (le_refl _)
-      · obtain ⟨⟨s1, _⟩, hs1, h⟩ := result_bind_eq_ok h
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-        cases hhop : rq.next_hop with
+      · cases hhop : rq.next_hop with
         | V4 _ =>
-          simp only [hhop, ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]; exact cap_d.frame rfl rfl (le_refl _)
+          simp only [hhop] at h
+          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+          rw [ok.injEq, Prod.mk.injEq] at h
+          rw [← h.1]
+          exact cap_d.frame rfl rfl (le_refl _)
         | V6 a =>
-          simp only [hhop] at hs1
-          obtain ⟨hop, -, hs1⟩ := result_bind_eq_ok hs1
-          obtain ⟨s2, hw6, hs1⟩ := result_bind_eq_ok hs1
-          rw [ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]
+          simp only [hhop, Std.bind_ok] at h
+          obtain ⟨hop, -, h⟩ := result_bind_eq_ok h
+          obtain ⟨s2, hw6, h⟩ := result_bind_eq_ok h
+          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+          rw [ok.injEq, Prod.mk.injEq] at h
+          rw [← h.1]
           unfold Link.wrapping6 at hw6
           rw [advance_spec, callNow_callNow, Std.bind_ok] at hw6
           generalize hnow1 : (if callNow now > sd.now then callNow now else sd.now) = now1 at hw6
