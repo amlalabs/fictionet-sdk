@@ -11,6 +11,7 @@
 //!   configuration copied from IP when it changes (what `sync_sockets_slow`
 //!   does), `pull` until nothing, `arrive` and `pull` for each frame
 //!   received, then `prepare` and `emit` while the device takes frames.
+//!   A transport refusal or deferral also advances egress within the poll.
 //!   The user's calls are the host calls the sockets' API makes (TCP's
 //!   `host_call`, `write_send_at`, `read_recv_at`, `close_at`,
 //!   `abort_at`) and the UDP socket's own `send_slice` and `recv_slice`.
@@ -34,7 +35,9 @@ use std::string::String;
 use std::vec;
 use std::vec::Vec;
 
-use fictionet_core::layer::{Chain, Holds, Layer, Pair, Pulled, Takes};
+use fictionet_core::layer::{
+    Chain, Header, Holds, Layer, Pair, Pulled, Sending, Takes, Turn, prepare_through,
+};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
@@ -57,6 +60,63 @@ use crate::wire::{EthernetAddress, IpEndpoint};
 type IpL = Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>;
 type JUdp<'a> = Udp<JoinUdp<'a>>;
 type Join<'a> = Chain<Chain<Link<LinkArrays>, IpL>, Pair<TcpHost<'static>, JUdp<'a>>>;
+
+/// Observes whether core's prepare took a transport step without emitting
+/// a frame. The single-step join still owns the header and pending frame.
+struct JoinEgress<'b, 'a> {
+    pair: &'b mut Pair<TcpHost<'static>, JUdp<'a>>,
+    retried: bool,
+    recheck_udp: bool,
+}
+
+impl<'a> Layer for JoinEgress<'_, 'a> {
+    type Request = <Pair<TcpHost<'static>, JUdp<'a>> as Layer>::Request;
+    type Requested = <Pair<TcpHost<'static>, JUdp<'a>> as Layer>::Requested;
+    type Unsendable = <Pair<TcpHost<'static>, JUdp<'a>> as Layer>::Unsendable;
+
+    fn header(&mut self, request: &Self::Request) -> Sending<Self::Requested, Self::Unsendable> {
+        self.pair.header(request)
+    }
+
+    fn want(&mut self, now: u64, request: &Self::Request) {
+        self.pair.want(now, request);
+    }
+
+    fn prepare(&mut self, now: u64) -> Option<Header<Self::Requested>> {
+        if core::mem::take(&mut self.recheck_udp) {
+            while !matches!(self.pair.second.pull(now), Pulled::Nothing) {}
+        }
+        self.pair.prepare(now)
+    }
+
+    fn emit(&mut self, now: u64, out: &mut [u8]) {
+        self.pair.emit(now, out);
+    }
+
+    fn unsent(&mut self, now: u64, why: Self::Unsendable) {
+        self.retried = true;
+        self.recheck_udp = matches!(self.pair.turn, Turn::Second);
+        self.pair.unsent(now, why);
+    }
+
+    fn deferred(&mut self, now: u64) {
+        self.retried = true;
+        self.recheck_udp = matches!(self.pair.turn, Turn::Second);
+        self.pair.deferred(now);
+    }
+
+    fn waiting_for_v6(&mut self, resolution: u64) {
+        self.pair.waiting_for_v6(resolution);
+    }
+
+    fn wrap(&mut self, now: u64, request: &Self::Request, out: &mut [u8]) {
+        self.pair.wrap(now, request, out);
+    }
+
+    fn wake(&self) -> u64 {
+        self.pair.wake()
+    }
+}
 
 struct JoinUdp<'a>(core::marker::PhantomData<&'a mut ()>);
 
@@ -539,8 +599,19 @@ impl<'a> JoinSide<'a> {
         }
         let mut out = Vec::new();
         let mut tokens = tokens;
+        let join = self.j();
+        let mut egress = JoinEgress {
+            pair: &mut join.upper,
+            retried: false,
+            recheck_udp: false,
+        };
         for _ in 0..1024 {
-            let Some(h) = Layer::prepare(self.j(), now) else {
+            egress.retried = false;
+            let Some(h) = prepare_through(&mut join.lower, &mut egress, &mut join.pending, now)
+            else {
+                if egress.retried {
+                    continue;
+                }
                 return out;
             };
             if tokens == 0 {
@@ -548,7 +619,13 @@ impl<'a> JoinSide<'a> {
             }
             tokens -= 1;
             let mut frame = vec![0xa5; h.len];
-            Layer::emit(self.j(), now, &mut frame);
+            fictionet_core::layer::emit_through(
+                &mut join.lower,
+                &mut egress,
+                &mut join.pending,
+                now,
+                &mut frame,
+            );
             out.push(frame);
         }
         panic!("the join's prepare never answered None");
