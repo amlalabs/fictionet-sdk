@@ -10,7 +10,9 @@
 
 use crate::common::FireTimers;
 use crate::common::Opens;
+use fictionet_core::layer::Layer;
 use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Effect, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     layout, runs_for,
@@ -142,6 +144,47 @@ fn open_pair(v6: bool, mut a: Host, mut b: Host, timestamps: bool) -> (Host, Hos
     settle(&mut a, &mut b, v6, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     (a, b)
+}
+
+#[test]
+fn late_ipv6_resolution_failure_does_not_report_on_a_reopened_row() {
+    const OLD_WAIT: u64 = 7;
+    for passive in [false, true] {
+        let mut tcp = made(4096, 1000);
+        let old = tcp
+            .connect(0, ends(true), 1)
+            .expect("open first connection");
+        assert!(tcp.prepare(1).is_some(), "prepare the first SYN");
+        tcp.waiting_for_v6(OLD_WAIT);
+        tcp.deferred(1);
+        assert_eq!(tcp.rows[0].incarnation.wait_v6, OLD_WAIT);
+        assert_eq!(
+            tcp.host_call(1, TcpHostCall::Abort { name: old }),
+            TcpHostAnswer::Taken
+        );
+        assert_eq!(tcp.rows[0].incarnation.state, State::Closed);
+
+        let new = if passive {
+            tcp.listen(0, 80, fictionet_layer_tcp::Bound::Any)
+        } else {
+            tcp.connect(0, ends(true), 2)
+        }
+        .expect("open the same row again");
+        assert_ne!(old.generation, new.generation);
+        let state = if passive {
+            State::Listen
+        } else {
+            State::SynSent
+        };
+        assert_eq!(tcp.rows[0].incarnation.state, state);
+
+        tcp.failed_v6(2, OLD_WAIT);
+        let row = &tcp.rows[0];
+        assert_eq!(row.incarnation.state, state);
+        assert_eq!(row.incarnation.soft_error, None);
+        assert!(!row.reports.icmp.active);
+        assert!(!row.reports.pending);
+    }
 }
 
 const PORT_UNREACHABLE_V4: IcmpMessage = IcmpMessage {

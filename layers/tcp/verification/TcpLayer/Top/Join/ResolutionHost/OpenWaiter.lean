@@ -7,13 +7,7 @@ import TcpLayer.Effect.User.ResetSettings
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Arrive.ListenAgain
 
-/-! # An OPEN keeps the row's resolution marker under the new generation
-
-`Conn::open_active_with_mtu` and `Conn::open_passive` (`layers/tcp/src/user.rs`)
-give the row the generation the host names and leave
-`incarnation.wait_v6` as it was: an OPEN of a CLOSED row that still holds the
-marker of its last connection carries that marker into the new one. A
-refused OPEN leaves the row as it was. -/
+/-! # A taken OPEN clears the previous connection's resolution token -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -43,12 +37,12 @@ theorem start_sending_keeps_waiter {row out : conn.Conn B E}
       (started.trans (settledKept.trans seatedKept))
 
 /-- A run of `open_active_with_mtu`: refused, the row as it was; taken, the
-row in `generation` with the resolution marker it had. -/
+row in `generation` with a zero resolution token. -/
 theorem open_active_with_mtu_waiter {row : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
     {mtu : U32} {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.open_active_with_mtu iR iM eR eM row ends now generation mtu = ok answer) :
     (∀ e, answer.1 = .Err e → answer.2 = row) ∧
-      (answer.1 = .Ok () → waiter answer.2 = (generation.val, row.incarnation.wait_v6)) := by
+      (answer.1 = .Ok () → waiter answer.2 = (generation.val, 0#u64)) := by
   cases (open_active_with_mtu_effect iR iM eR eM row ends now generation mtu answer).mp run with
   | refused => exact ⟨(fun _ _ => rfl), (fun h => by simp at h)⟩
   | opened _ resetSettings _ _ _ _ startSending _ refresh =>
@@ -58,12 +52,12 @@ theorem open_active_with_mtu_waiter {row : conn.Conn B E} {ends : conn.Ends} {no
     exact (refresh_cold_mask_keeps_waiter refresh).trans (start_sending_keeps_waiter startSending)
 
 /-- A run of `open_passive`: refused, the row as it was; taken, the row in
-`generation` with the resolution marker it had. -/
+`generation` with a zero resolution token. -/
 theorem open_passive_waiter {row : conn.Conn B E} {port : U16} {bound : conn.Bound} {generation : U64}
     {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok answer) :
     (∀ e, answer.1 = .Err e → answer.2 = row) ∧
-      (answer.1 = .Ok () → waiter answer.2 = (generation.val, row.incarnation.wait_v6)) := by
+      (answer.1 = .Ok () → waiter answer.2 = (generation.val, 0#u64)) := by
   cases (open_passive_effect iR iM eR eM row port bound generation answer).mp run with
   | refused => exact ⟨(fun _ _ => rfl), (fun h => by simp at h)⟩
   | listening _ resetSettings refresh listen =>

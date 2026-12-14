@@ -4,6 +4,7 @@ import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.ResolutionEmit
 import TcpLayer.Top.Join.ResolutionDeferred
+import TcpLayer.Top.Join.ResolutionHost
 
 /-! Lift the existing TCP RFC proof with the native facts about resolution
 waiters. An ordinary call leaves the resolution portion of the RFC log
@@ -30,11 +31,7 @@ theorem tcp_prepare_keeps
   obtain ⟨out, next, events, run, kept, _⟩ := tcp.prepare now related
   exact ⟨out, next, events, run, kept⟩
 
-theorem tcp_meets_open_resolution_of_frames
-    (host : ∀ {s next : Tcp M Bf Rn Rw Ow} {log h waits now q answer},
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h →
-      WaitersAccounted (mem := mem) s waits →
-      inPlaceCall mem s now q = ok (answer, next) → WaitersAccounted (mem := mem) next waits)
+theorem tcp_meets_open_resolution_of_arrival
     (arrive : ∀ {s next : Tcp M Bf Rn Rw Ow} {log h waits now b answer},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h →
       WaitersAccounted (mem := mem) s waits →
@@ -87,7 +84,7 @@ theorem tcp_meets_open_resolution_of_frames
       · rw [clock]; exact nextRel.onTime onTime
   · intro s log h now q admits rel
     obtain ⟨answer, next, es, result, kept, atTime, onTime⟩ := base.call now q admits rel.1
-    have nextRel := rel.of_ordinary kept rfl (fun marks => host rel.1 marks result)
+    have nextRel := rel.of_ordinary kept rfl (fun marks => in_place_call_waiters_accounted laws marks result)
     simp only [clock]
     exact ⟨answer, next, es, result, nextRel, atTime, nextRel.onTime onTime⟩
   · intro s log h now rel
@@ -149,6 +146,6 @@ theorem tcp_meets_open_resolution_of_frames
       fun now hd s out next out' rel => emit now hd s out next out' rel.1,
       fun now hd s why next rel => unsent now hd s why next rel.1⟩
 
-#print axioms tcp_meets_open_resolution_of_frames
+#print axioms tcp_meets_open_resolution_of_arrival
 
 end TcpLayerTopJoin
