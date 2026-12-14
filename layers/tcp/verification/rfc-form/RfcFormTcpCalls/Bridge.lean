@@ -226,7 +226,7 @@ theorem sizeRefusalOk_congr {lcfg : LocalConfig} {cs : Nat → List (Inc Message
   | unsentSeg nm pair _ _ reason =>
     cases reason with
     | tooLarge limit => simp only [sizeRefusalOk, h]
-    | refused _ => exact Iff.rfl
+    | refused _ | addressUnreachableReport => exact Iff.rfl
   | _ => exact Iff.rfl
 
 /-- An event whose one host event is not a connection's is no size refusal. -/

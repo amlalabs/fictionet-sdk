@@ -15,6 +15,17 @@ namespace TcpLayerTopTimersRowUnsentCond
 
 private abbrev unreachableReport : Report := .icmp true 1 3
 
+/-- The local report consumes the terminal SEND refusal and uses the
+ordinary report queue. The endpoint sees the lost send with no ICMP input. -/
+theorem resolution_report_terminal
+    (pending : List (Nat × Report)) (nm : Nat)
+    (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore) :
+    let ev : CallsEv Msg := .unsentSeg nm pair tx more .addressUnreachableReport
+    ev.below = [.sendError .addressUnreachable6] ∧
+    toHostLog [ev] = [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] ∧
+    reportsStep pending ev = some (upsertReport pending nm unreachableReport) :=
+  ⟨rfl, rfl, rfl⟩
+
 theorem resolution_report_off {B E : Type} (row : conn.Conn B E)
     (off : row.settings.reports = .Off) :
     rowPendingReports (TcpEffect.failedResolutionRow row) = rowPendingReports row := by
@@ -73,6 +84,7 @@ theorem resolution_report_on {B E : Type} (row : conn.Conn B E)
   · rw [ite_eq_right here]
     simp [here]
 
+#print axioms resolution_report_terminal
 #print axioms resolution_reports_owed
 #print axioms resolution_report_on
 #print axioms resolution_report_off

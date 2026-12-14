@@ -104,12 +104,16 @@ too large to send whole the transport limit it names (RFC 1191 §6.4, RFC 8201
 inductive IpRefusal where
   | refused (reason : StackBoundary.SendRefusal)
   | tooLarge (limit : Nat)
+  /-- The local IPv6 address-resolution refusal that queues a soft error
+  for a connection with reports enabled. It carries no received quote. -/
+  | addressUnreachableReport
 deriving DecidableEq
 
 /-- The boundary item an `IpRefusal` crosses as. -/
 def IpRefusal.below {Message : Type} : IpRefusal → CallsBelow Message
   | .refused reason => .sendError reason
   | .tooLarge limit => .sizeRefusal limit
+  | .addressUnreachableReport => .sendError .addressUnreachable6
 
 /-- Project a `HostForm.Below` item to `CallsBelow`, unifying matched and
 unmatched ICMP errors under `CallsBelow.icmp` to match stateless `tcpReading`. -/
@@ -419,6 +423,8 @@ def removeReport (nm : Nat) (r : Report) : List (Nat × Report) → Option (List
 /-- Step the pending-report multiset across one call-layer event. -/
 def reportsStep (prs : List (Nat × Report)) : CallsEv Message → Option (List (Nat × Report))
   | .queueReport nm _ r => some (upsertReport prs nm r)
+  | .unsentSeg nm _ _ _ .addressUnreachableReport =>
+    some (upsertReport prs nm (.icmp true 1 3))
   | .pullReport _ nm r => removeReport nm r prs
   | _ => some prs
 
