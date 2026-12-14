@@ -57,6 +57,23 @@ theorem drain_link_up_loop_eq {U : Type} (UpperInst : Upper U)
   ) := by
   exact Stack.drain_link_up_loop.eq_def UpperInst l i upper now done1
 
+/-- Once IP takes a notice, the drain reads its pending resolution failure,
+delivers it, then unblocks the resulting transport state. -/
+theorem drain_link_up_loop_after_notice {U : Type} (upperInst : Upper U)
+    (l l' : DrainLink) (ip ip' : StackIp R MB) (upper : U) (now : U64)
+    (record : fictionet_interface_packets.ToIp (Slice U8))
+    (pulled : linkPull l now = ok (.Up record, l'))
+    (accepted : deliver_link_up_notice ip now record = ok (true, ip')) :
+    Stack.drain_link_up_loop upperInst l ip upper now false = (do
+      let (failure, nextIp) ← takeResolutionFailure ip'
+      let informed ← match failure with
+        | none => ok upper
+        | some hop => upperInst.failed_v6 upper now hop
+      let ready ← upperInst.unblocked informed
+      Stack.drain_link_up_loop upperInst l' nextIp ready now false) := by
+  conv_lhs => rw [drain_link_up_loop_eq]
+  simp [pulled, accepted, massert]
+
 /-- A pull that hands a notice up, which IP takes, and the upper layer told
 of any resolution failure before unblocking, is one step of the drain. -/
 theorem drain_link_up_loop_step_up_notice {U : Type} (UpperInst : Upper U)
@@ -71,8 +88,8 @@ theorem drain_link_up_loop_step_up_notice {U : Type} (UpperInst : Upper U)
     (told : UpperInst.unblocked reported = ok upper1) :
     Stack.drain_link_up_loop UpperInst l ip upper now false =
       Stack.drain_link_up_loop UpperInst l1 ip2 upper1 now false := by
-  conv_lhs => rw [drain_link_up_loop_eq]
-  simp [hpull, receipt, read, handed, told, massert]
+  rw [drain_link_up_loop_after_notice UpperInst l l1 ip ip1 upper now rec hpull receipt]
+  simp [read, handed, told]
 
 /-- **A run of `drain_link_up`'s loop** at `now`, from the link `l`, IP `i`
 and the upper layer `u`, to what it answers: a pull that hands nothing up
