@@ -1,5 +1,6 @@
 import FictionetStackCounted.IpArena
 import StackWork.Loops.AddressWork
+import FictionetStackCounted.IFACE_MAX_ROUTE_COUNT
 
 /-! # Work of the bounded route installation traversals -/
 

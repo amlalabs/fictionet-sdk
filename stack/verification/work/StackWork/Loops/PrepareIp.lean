@@ -1,7 +1,7 @@
-import FictionetStackCounted.tx_Stack_prepare_ip
 import StackProofs.Lemmas.StackMemory
 import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.CountedBound
+import FictionetStackCounted.IpArena
 
 /-! # Work composition for preparing IP output
 

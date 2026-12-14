@@ -1,6 +1,7 @@
 import StackWork.Loops.AddressWork
 import FictionetStackCounted.Stack_first_addresses
 import LinkLayer.Inv.State.Memory
+import FictionetStackCounted.rotl64
 
 /-! # Work of refreshing the stack's copied address view -/
 
