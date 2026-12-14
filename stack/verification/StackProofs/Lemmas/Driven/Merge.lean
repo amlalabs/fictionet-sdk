@@ -27,11 +27,13 @@ theorem Merge.append {num : layer.Routed Bl} {n₁ n₂ : U8}
     Merge num n₁ n₂ (H ++ E) (h₁ ++ e₁) (h₂ ++ e₂) := by
   induction k with
   | nil => simpa using m
-  | first es _ hn ih =>
-    simpa only [List.append_assoc] using Merge.first es ih hn
-  | second es _ hn ih =>
-    simpa only [List.append_assoc] using Merge.second es ih hn
+  | first es _ hn hf ih =>
+    simpa only [List.append_assoc] using Merge.first es ih hn hf
+  | second es _ hn hf ih =>
+    simpa only [List.append_assoc] using Merge.second es ih hn hf
   | neither b n _ hn n1 n2 ih =>
     simpa only [List.append_assoc] using Merge.neither b n ih hn n1 n2
+  | failed t _ ih =>
+    simpa only [List.append_assoc] using Merge.failed t ih
 
 end StackDriven
