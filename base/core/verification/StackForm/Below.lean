@@ -222,7 +222,7 @@ theorem stack_meets_rfc_below
   refine ⟨fun s g H => StackRel num l₁ l₂ u₁ u₂ tell₂ read₂ Rel₁ (recordedRel ci ai P Rel₂) Rel₃ Rel₄ g s H,
     ?_, ?_⟩
   · exact ⟨[], [], start₁, ⟨[], [], ⟨⟨[], start₂, rfl⟩, fromBelow_nil⟩, ⟨[], [], start₃, start₄, .nil⟩,
-      ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩, ⟨rfl, rfl⟩,
+      ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩, ⟨rfl, rfl, rfl, rfl⟩,
       rfl, rfl, rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩
   have lawful : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       Lawful (stackT num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁) (stackApi a₃ a₄) (b₁ + (b₂ + max b₃ b₄)) back
@@ -395,7 +395,7 @@ theorem StackMeetsRfcBelow.joined
   refine ⟨h₁, h₂, h₃, h₄, hI, Hp,
     ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev₂, ← hs, came_unlesson]),
       lk₁.down.trans (by rw [ed₂, ← hs, downs_unlesson])⟩⟩,
-    ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂, mg⟩, eb₁, ev₁, ed₁, ea₁.trans ea₂, eu₁, eu₂,
+    ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂.records, mg⟩, eb₁, ev₁, ed₁, ea₁.trans ea₂, eu₁, eu₂,
     eh₁, eh₂, kd₁.lower,
     by rw [← deferreds_unlesson ci ai h₂, hs]; exact List.Subset.trans kd₂.lower kd₁.upper,
     List.Subset.trans mg.deferreds_first (List.Subset.trans kd₂.upper kd₁.upper),

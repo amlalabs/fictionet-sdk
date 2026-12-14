@@ -46,7 +46,7 @@ structure JoinedPairRecorded {Bl Ab Ab₁ Ab₂ Rq Rq₁ Rq₂ Rd Rf Rf' Ur₁ U
   lower : Kept r rd l h
   first : Kept r₃ rd₃ l₃ h₃
   second : Kept r₄ rd₄ l₄ h₄
-  linked : Linked (unlesson ci ai h) H
+  linked : LinkedRecords (unlesson ci ai h) H
   merge : Merge num n₁ n₂ H h₃ h₄
 
 
@@ -169,12 +169,12 @@ theorem stack_reach_joined_below {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   obtain ⟨-, h₁, hI, ⟨g₁, rel₁⟩, ⟨h₂s, H, ⟨⟨h₂, ⟨g₂, rel₂⟩, hs⟩, -⟩, ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk₂,
       eb, ev, ed, -, -, -⟩, lk₁, -⟩ :=
     hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩,
-        ⟨[], [], ⟨⟨[], ⟨[], start₂⟩, rfl⟩, fromBelow_nil⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩,
+        ⟨[], [], ⟨⟨[], ⟨[], start₂⟩, rfl⟩, fromBelow_nil⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩,
           rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩,
-        ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+        ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev, ← hs, came_unlesson]), lk₁.down.trans (by rw [ed, ← hs, downs_unlesson])⟩⟩,
-    m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂, mg⟩
+    m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂.records, mg⟩
 
 /-- **The four-layer stack, nested right, the network layer's lessons
 recorded.** As `stack_reach_joined_ev`, the network layer `l₂` joined by
@@ -343,11 +343,11 @@ theorem iface_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
   have ha := chain_answers join hC.unlessoned haC.unlessoned hP haP hand.unlessoned
   obtain ⟨_, -, H, ⟨hC', ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩, rfl⟩,
       ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl⟩, rfl, rfl,
-        rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl,
+    hc.reach ha run (h := []) ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl,
+        rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl,
         rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
-    ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁⟩,
+    ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁.records⟩,
     ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, ⟨?_, ?_⟩, mg⟩⟩
   have nl : losts hC' = [] := by
     rcases eh₁ with e | ⟨⟨t, n, b, t', e⟩, -⟩

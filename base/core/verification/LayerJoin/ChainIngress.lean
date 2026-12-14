@@ -412,6 +412,16 @@ def chainApi (api : Api U Q' A') :
     ok (x, { s with upper := u })
   admits s q := api.admits s.upper q
 
+/-- What two parts linked through a join pass as records: the records the
+lower layer handed up are what was offered to the upper layer from below,
+and what the lower layer took from above is what the upper layer handed
+down, refusals included. Parts joined through a chain between them (not
+by one join's calls) are linked this far (`Joined`, `JoinedPair`). -/
+structure LinkedRecords (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
+    (h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)) : Prop where
+  up : ups h₁ = (came h₂).map Took.told
+  down : aboves h₁ = (downs h₂).map Item.asked
+
 /-- Two parts joined by calls: the records the lower layer handed up are
 what was offered to the upper layer from below, taken or not, and what the
 lower layer took from above is what the upper layer handed down, refusals
@@ -427,6 +437,11 @@ structure Linked (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
   the upper layer recorded its deferred output waiting on, in order
   (`resolving_v6`, `waiting_for_v6`). -/
   waiting : resolvings h₁ = waitings h₂
+
+/-- The records two joined parts passed. -/
+theorem Linked.records {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (lk : Linked h₁ h₂) : LinkedRecords h₁ h₂ :=
+  ⟨lk.up, lk.down⟩
 
 /-- Every deferral either part of a join logged is in what crossed the
 join: the lower part's (`lower`) and the upper part's (`upper`). -/
