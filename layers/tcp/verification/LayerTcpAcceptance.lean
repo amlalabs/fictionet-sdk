@@ -1125,7 +1125,7 @@ private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ack
       dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
       ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment rfl).2.1 (by decide) (by decide)
     exact absurd h.1 (by simp))
-  (pin := 4337443643961895016)
+  (pin := 10048927283289793383)
 
 theorem testHost_count : testMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count testHost.rows = ok 1#usize := by
   simp only [testMem, sliceRows, testHost, ok.injEq]
@@ -1260,7 +1260,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 1697203370354500641)
+  (pin := 11885556597569931408)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -2984,7 +2984,7 @@ theorem pair_ring : ∀ places,
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
       rfl pair_reusable pair_ring
     simp [pairMem, pairRows, pairHost, listenRow80] at h)
-  (pin := 5307674016471324508)
+  (pin := 6519172509492532775)
 
 /-- Two rows listening on port 80, any local address. -/
 def twoListeners : Tcp Unit (Slice U8) (Slice assemble.Run)
@@ -4971,7 +4971,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         | rebuilt _ =>
           simp [hxev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
             TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] at hfe)
-  (pin := 12876813788368393178)
+  (pin := 5331905449280647341)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
