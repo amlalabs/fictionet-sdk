@@ -35,17 +35,21 @@ impl TcpMemory for OwnedTcp {
 }
 
 /// UDP memory the set owns.
-pub struct OwnedUdp;
+pub struct OwnedUdp<const ACQUIRE: bool>;
 
-impl fictionet_layer_udp::Memory for OwnedUdp {
+impl<const ACQUIRE: bool> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE> {
     type Meta = Vec<Meta>;
     type Payload = Vec<u8>;
     type Rows = Vec<OwnedUdpRow>;
     type Addresses = UdpAddresses;
-    const BOOTSTRAP: Bootstrap = Bootstrap::Acquiring;
+    const BOOTSTRAP: Bootstrap = if ACQUIRE {
+        Bootstrap::Acquiring
+    } else {
+        Bootstrap::Off
+    };
 }
 
-impl UdpMemory for OwnedUdp {
+impl<const ACQUIRE: bool> UdpMemory for OwnedUdp<ACQUIRE> {
     type Entries = Vec<UdpEntry>;
 
     fn set_addresses(held: &mut UdpAddresses, addresses: UdpAddresses) {
@@ -53,8 +57,18 @@ impl UdpMemory for OwnedUdp {
     }
 }
 
-/// A socket set on memory it owns.
-pub type OwnedSocketSet = fictionet_stack::sockets::SocketSet<OwnedTcp, OwnedUdp>;
+/// A socket set on memory it owns, whose UDP sockets may acquire the
+/// interface's IPv4 address when `ACQUIRE`.
+pub type OwnedSetOn<const ACQUIRE: bool> =
+    fictionet_stack::sockets::SocketSet<OwnedTcp, OwnedUdp<ACQUIRE>>;
+
+/// A socket set on memory it owns. No UDP socket acquires an IPv4 address:
+/// for a program with no DHCP client.
+pub type OwnedSocketSet = OwnedSetOn<false>;
+
+/// A socket set on memory it owns whose UDP sockets may acquire the
+/// interface's IPv4 address: for a program that runs a DHCP client.
+pub type AcquiringOwnedSocketSet = OwnedSetOn<true>;
 
 /// `n` places of `value`.
 fn places<T: Clone>(n: usize, value: T) -> Vec<T> {
@@ -89,7 +103,10 @@ fn tcp_layer(
 }
 
 /// The UDP layer for `cfg` on memory it owns.
-fn udp_layer(cfg: &fictionet_layer_udp::Config, ports: UdpPortSource) -> Option<Udp<OwnedUdp>> {
+fn udp_layer<const ACQUIRE: bool>(
+    cfg: &fictionet_layer_udp::Config,
+    ports: UdpPortSource,
+) -> Option<Udp<OwnedUdp<ACQUIRE>>> {
     let queue = || {
         Queue::new(
             places(cfg.entries, Meta::EMPTY),
@@ -121,6 +138,29 @@ pub fn owned_socket_set<const R: usize, const MB: usize>(
     iface: &InterfaceOf<R, MB>,
     ports: UdpPortSource,
 ) -> Result<OwnedSocketSet, InitError> {
+    owned_on(cfg, iface, ports)
+}
+
+/// The same as [`owned_socket_set`], for a set whose UDP sockets may
+/// acquire the interface's IPv4 address.
+///
+/// # Errors
+///
+/// As [`owned_socket_set`].
+pub fn acquiring_owned_socket_set<const R: usize, const MB: usize>(
+    cfg: &SocketConfig,
+    iface: &InterfaceOf<R, MB>,
+    ports: UdpPortSource,
+) -> Result<AcquiringOwnedSocketSet, InitError> {
+    owned_on(cfg, iface, ports)
+}
+
+/// The owned set of either kind.
+fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
+    cfg: &SocketConfig,
+    iface: &InterfaceOf<R, MB>,
+    ports: UdpPortSource,
+) -> Result<OwnedSetOn<ACQUIRE>, InitError> {
     let need = match socket_layout(cfg) {
         Ok(need) => need,
         Err(e) => return Err(InitError::Layout(e)),
@@ -137,7 +177,7 @@ pub fn owned_socket_set<const R: usize, const MB: usize>(
         udp_entries: cfg.udp.entries,
         udp_payload: cfg.udp.payload_bytes,
     };
-    match OwnedSocketSet::new(
+    match OwnedSetOn::<ACQUIRE>::new(
         cfg.id,
         (tcp, places(need.tcp_entries, TcpEntry::EMPTY)),
         (udp, places(need.udp_entries, UdpEntry::EMPTY)),

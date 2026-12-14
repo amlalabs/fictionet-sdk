@@ -4,14 +4,14 @@
 use fictionet_core::Address;
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
-use fictionet_net::iface::{Interface, OwnedSocketSet, UdpHandle};
+use fictionet_net::iface::{AcquiringOwnedSocketSet, Interface, UdpHandle};
 use fictionet_net::socket::udp_to;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
 
-use super::memory::{owned, sized};
+use super::memory::{acquiring_owned, sized};
 use super::support::{dhcp_fixture, dns_fixture, fixed_pipe::FixedPipe};
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
@@ -37,11 +37,11 @@ fn interface(
 }
 
 /// A set of one UDP socket, its queues of 3 datagrams and 4096 octets.
-fn sockets(id: u32, iface: &Interface) -> OwnedSocketSet {
-    owned(&sized(id, 0, 4096, 1, 3, 4096), iface)
+fn sockets(id: u32, iface: &Interface) -> AcquiringOwnedSocketSet {
+    acquiring_owned(&sized(id, 0, 4096, 1, 3, 4096), iface)
 }
 
-fn udp(sockets: &mut OwnedSocketSet, port: u16) -> UdpHandle {
+fn udp(sockets: &mut AcquiringOwnedSocketSet, port: u16) -> UdpHandle {
     let handle = sockets.add_udp().unwrap();
     sockets.udp_mut().bind(handle, port.into()).unwrap();
     handle

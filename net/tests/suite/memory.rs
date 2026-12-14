@@ -140,6 +140,19 @@ pub fn owned<const R: usize, const MB: usize>(
     owned_socket_set(cfg, iface, UdpPortSource::new([cfg.id as u8; 32])).expect("a set")
 }
 
+/// A set for `cfg` on memory it owns whose UDP sockets may acquire IPv4.
+pub fn acquiring_owned<const R: usize, const MB: usize>(
+    cfg: &SocketConfig,
+    iface: &InterfaceOf<R, MB>,
+) -> fictionet_net::iface::AcquiringOwnedSocketSet {
+    fictionet_net::iface::acquiring_owned_socket_set(
+        cfg,
+        iface,
+        UdpPortSource::new([cfg.id as u8; 32]),
+    )
+    .expect("a set")
+}
+
 /// Changes the settings of the TCP socket `h` with `f`.
 pub fn tcp_options<TM: fictionet_stack::sockets::TcpMemory>(
     tcp: &mut fictionet_net::socket::tcp::TcpSockets<TM>,
@@ -251,4 +264,19 @@ pub fn interface(device: &mut Link, host: u8) -> Interface {
             .expect("room");
     });
     iface
+}
+
+/// A set for `cfg` on `memory` whose UDP sockets may acquire IPv4.
+pub fn acquiring_set<'a>(
+    cfg: &SocketConfig,
+    memory: &'a mut Memory<'a>,
+    iface: &Interface,
+) -> fictionet_net::iface::AcquiringSocketSet<'a> {
+    fictionet_net::iface::acquiring_socket_set(
+        cfg,
+        memory.arenas(),
+        iface,
+        UdpPortSource::new([cfg.id as u8; 32]),
+    )
+    .expect("the arenas fit")
 }

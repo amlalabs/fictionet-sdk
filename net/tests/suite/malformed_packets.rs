@@ -12,7 +12,7 @@ use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
 
-use super::memory::{owned, sized, tcp_only};
+use super::memory::{acquiring_owned, sized, tcp_only};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -148,7 +148,7 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64))
             .unwrap();
     });
-    let mut sockets = owned(&tcp_only(1, 1, 1024), &iface);
+    let mut sockets = acquiring_owned(&tcp_only(1, 1, 1024), &iface);
     let handle = sockets.add_tcp().unwrap();
     sockets.tcp_mut().listen(handle, 80.into()).unwrap();
     let _ = iface.poll(Instant::from_millis(1), &mut device, &mut sockets);
@@ -382,7 +382,7 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
 
         // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
         // octets.
-        let mut sockets = owned(&sized(1, 1, 1024, 2, 4, 2048), &iface);
+        let mut sockets = acquiring_owned(&sized(1, 1, 1024, 2, 4, 2048), &iface);
 
         let tcp_h = sockets.add_tcp().unwrap();
         sockets.tcp_mut().listen(tcp_h, 80.into()).unwrap();

@@ -11,7 +11,7 @@ use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
 
-use super::memory::{Memory, layout, set, sized};
+use super::memory::{Memory, acquiring_set, layout, sized};
 use super::support::fixed_pipe::FixedPipe;
 
 fn count_allocations<R>(f: impl FnOnce() -> R) -> (R, u64) {
@@ -66,8 +66,8 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
     let client_cfg = sized(2, 1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
     let mut server_memory = Memory::new(&layout(&server_cfg));
     let mut client_memory = Memory::new(&layout(&client_cfg));
-    let mut server_set = set(&server_cfg, &mut server_memory, &server_iface);
-    let mut client_set = set(&client_cfg, &mut client_memory, &client_iface);
+    let mut server_set = acquiring_set(&server_cfg, &mut server_memory, &server_iface);
+    let mut client_set = acquiring_set(&client_cfg, &mut client_memory, &client_iface);
     let s_tcp = server_set.add_tcp().unwrap();
     let s_udp = server_set.add_udp().unwrap();
     server_set.tcp_mut().listen(s_tcp, 8080.into()).unwrap();
@@ -169,8 +169,8 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
     let server_cfg = sized(4, 0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
     let mut client_memory = Memory::new(&layout(&client_cfg));
     let mut server_memory = Memory::new(&layout(&server_cfg));
-    let mut client_set = set(&client_cfg, &mut client_memory, &client_iface);
-    let mut server_set = set(&server_cfg, &mut server_memory, &server_iface);
+    let mut client_set = acquiring_set(&client_cfg, &mut client_memory, &client_iface);
+    let mut server_set = acquiring_set(&server_cfg, &mut server_memory, &server_iface);
     let client = client_set.add_udp().unwrap();
     let server = server_set.add_udp().unwrap();
     client_set.udp_mut().bind(client, 68.into()).unwrap();

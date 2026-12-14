@@ -45,8 +45,8 @@ use fictionet_core::Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 pub use arenas::{
-    Arena, BorrowTcp, BorrowUdp, Buf, InitError, Runs, SocketArenas, SocketSet, TcpRow, UdpRow,
-    socket_set, tcp_row, udp_row,
+    AcquiringSocketSet, Arena, BorrowTcp, BorrowUdp, Buf, InitError, Runs, SetOn, SocketArenas,
+    SocketSet, TcpRow, UdpRow, acquiring_socket_set, socket_set, tcp_row, udp_row,
 };
 /// Why a UDP socket could not acquire the interface's IPv4 address.
 pub use fictionet_layer_udp::BootstrapRefusal;
@@ -64,7 +64,10 @@ pub use fictionet_stack::{
     STANDARD_MESSAGES, STANDARD_REASSEMBLY, arena_mtu, message_arena, reassembly_arena,
 };
 #[cfg(feature = "alloc")]
-pub use owned::{OwnedSocketSet, OwnedTcp, OwnedTcpRow, OwnedUdp, OwnedUdpRow, owned_socket_set};
+pub use owned::{
+    AcquiringOwnedSocketSet, OwnedSetOn, OwnedSocketSet, OwnedTcp, OwnedTcpRow, OwnedUdp,
+    OwnedUdpRow, acquiring_owned_socket_set, owned_socket_set,
+};
 
 use crate::phy::Device;
 use crate::time::{Duration, Instant};

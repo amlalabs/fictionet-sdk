@@ -22,7 +22,7 @@ impl Services {
 }
 
 impl ServiceTiming for Services {
-    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: Instant) -> bool {
+    fn poll(&mut self, sockets: &mut AcquiringOwnedSocketSet, now: Instant) -> bool {
         let mut sent = false;
         for client in &mut self.dhcp {
             sent |= client.poll(sockets, now);
@@ -216,7 +216,7 @@ impl DhcpClient {
             .map(|wake| self.start.saturating_add(wake))
     }
 
-    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: Instant) -> bool {
+    fn poll(&mut self, sockets: &mut AcquiringOwnedSocketSet, now: Instant) -> bool {
         use dhcp_engine::{Notice, Output, ProbeResult};
         let elapsed = service_ms(now)
             .saturating_sub(self.start)
@@ -438,7 +438,7 @@ impl Resolver {
         }
     }
 
-    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: u64) -> bool {
+    fn poll(&mut self, sockets: &mut AcquiringOwnedSocketSet, now: u64) -> bool {
         use dns_engine::{Input, Output, Route};
 
         self.take_replies(sockets);
@@ -511,7 +511,7 @@ impl Resolver {
 
     fn query_binding(
         &mut self,
-        sockets: &mut OwnedSocketSet,
+        sockets: &mut AcquiringOwnedSocketSet,
         handle: usize,
         local: dns_engine::Endpoint,
     ) -> UdpHandle {
@@ -534,7 +534,7 @@ impl Resolver {
         socket
     }
 
-    fn take_replies(&mut self, sockets: &mut OwnedSocketSet) {
+    fn take_replies(&mut self, sockets: &mut AcquiringOwnedSocketSet) {
         use dns_engine::{Input, Route, Taken};
         for &(owner, socket, local) in &self.bindings {
             while let Ok((payload, from)) = sockets.udp_mut().recv(socket) {

@@ -9,7 +9,7 @@
 // sizes of the first TCP socket when they differ. Every TCP socket of a
 // host after the first takes the same sizes (each scenario's do).
 
-use net::iface::{Config, OwnedSocketSet, SocketConfig, TcpHandle, UdpHandle, UdpPortSource};
+use net::iface::{Config, AcquiringOwnedSocketSet, SocketConfig, TcpHandle, UdpHandle, UdpPortSource};
 use net::socket::udp::UdpTo;
 
 /// The TCP rows of a host's set: the most sockets a scenario opens on one
@@ -25,7 +25,7 @@ const UDP_ENTRIES: usize = 64;
 const UDP_BYTES: usize = 262_144;
 
 trait ServiceTiming {
-    fn poll(&mut self, sockets: &mut OwnedSocketSet, now: Instant) -> bool;
+    fn poll(&mut self, sockets: &mut AcquiringOwnedSocketSet, now: Instant) -> bool;
     fn wake(&mut self) -> Option<i64>;
 }
 
@@ -39,7 +39,7 @@ enum Socket {
 /// A stack, its device and its sockets.
 pub struct Host {
     iface: Interface,
-    sockets: OwnedSocketSet,
+    sockets: AcquiringOwnedSocketSet,
     /// The receive and send buffer sizes of the set's TCP rows.
     tcp_bytes: (usize, usize),
     /// The id of the set; a set made again takes the next.
@@ -74,10 +74,10 @@ const fn limits(id: u32, (rx, tx): (usize, usize)) -> SocketConfig {
 }
 
 /// A set `id` for sockets on `iface`, its UDP ports drawn from `seed`.
-fn socket_set(iface: &Interface, id: u32, seed: u64, tcp_bytes: (usize, usize)) -> OwnedSocketSet {
+fn socket_set(iface: &Interface, id: u32, seed: u64, tcp_bytes: (usize, usize)) -> AcquiringOwnedSocketSet {
     let mut key = [7; 32];
     key[..8].copy_from_slice(&seed.to_le_bytes());
-    net::iface::owned_socket_set(&limits(id, tcp_bytes), iface, UdpPortSource::new(key))
+    net::iface::acquiring_owned_socket_set(&limits(id, tcp_bytes), iface, UdpPortSource::new(key))
         .expect("the host's socket limits make a set")
 }
 

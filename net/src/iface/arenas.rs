@@ -43,17 +43,21 @@ impl<'a> TcpMemory for BorrowTcp<'a> {
 }
 
 /// UDP memory borrowed for `'a`.
-pub struct BorrowUdp<'a>(PhantomData<&'a mut ()>);
+pub struct BorrowUdp<'a, const ACQUIRE: bool>(PhantomData<&'a mut ()>);
 
-impl<'a> fictionet_layer_udp::Memory for BorrowUdp<'a> {
+impl<'a, const ACQUIRE: bool> fictionet_layer_udp::Memory for BorrowUdp<'a, ACQUIRE> {
     type Meta = &'a mut [Meta];
     type Payload = Buf<'a>;
     type Rows = &'a mut [UdpRow<'a>];
     type Addresses = UdpAddresses;
-    const BOOTSTRAP: Bootstrap = Bootstrap::Acquiring;
+    const BOOTSTRAP: Bootstrap = if ACQUIRE {
+        Bootstrap::Acquiring
+    } else {
+        Bootstrap::Off
+    };
 }
 
-impl<'a> UdpMemory for BorrowUdp<'a> {
+impl<'a, const ACQUIRE: bool> UdpMemory for BorrowUdp<'a, ACQUIRE> {
     type Entries = &'a mut [UdpEntry];
 
     fn set_addresses(held: &mut UdpAddresses, addresses: UdpAddresses) {
@@ -61,8 +65,19 @@ impl<'a> UdpMemory for BorrowUdp<'a> {
     }
 }
 
-/// A socket set on memory borrowed for `'a`.
-pub type SocketSet<'a> = fictionet_stack::sockets::SocketSet<BorrowTcp<'a>, BorrowUdp<'a>>;
+/// A socket set on memory borrowed for `'a`, whose UDP sockets may
+/// acquire the interface's IPv4 address when `ACQUIRE`.
+pub type SetOn<'a, const ACQUIRE: bool> =
+    fictionet_stack::sockets::SocketSet<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>>;
+
+/// A socket set on memory borrowed for `'a`. No UDP socket acquires an
+/// IPv4 address (`permit_ipv4_bootstrap` refuses): for a program with no
+/// DHCP client.
+pub type SocketSet<'a> = SetOn<'a, false>;
+
+/// A socket set on memory borrowed for `'a` whose UDP sockets may acquire
+/// the interface's IPv4 address: for a program that runs a DHCP client.
+pub type AcquiringSocketSet<'a> = SetOn<'a, true>;
 
 /// A TCP row to fill a rows arena with before [`socket_set`] takes it: a
 /// CLOSED row on no buffers, which the constructor replaces.
@@ -240,13 +255,13 @@ fn tcp_layer<'a>(
 }
 
 /// The UDP layer on its arenas, every row on its own two queues.
-fn udp_layer<'a>(
+fn udp_layer<'a, const ACQUIRE: bool>(
     cfg: &fictionet_layer_udp::Config,
     rows: &'a mut [UdpRow<'a>],
     meta: &'a mut [Meta],
     bytes: &'a mut [u8],
     ports: UdpPortSource,
-) -> Option<Udp<BorrowUdp<'a>>> {
+) -> Option<Udp<BorrowUdp<'a, ACQUIRE>>> {
     let (mut meta, mut bytes) = (Cut(meta), Cut(bytes));
     for row in rows.iter_mut() {
         let rx = Queue::new(meta.take(cfg.entries), bytes.take(cfg.payload_bytes));
@@ -277,6 +292,31 @@ pub fn socket_set<'a, const R: usize, const MB: usize>(
     iface: &InterfaceOf<R, MB>,
     ports: UdpPortSource,
 ) -> Result<SocketSet<'a>, InitError> {
+    set_on(cfg, arenas, iface, ports)
+}
+
+/// The same as [`socket_set`], for a set whose UDP sockets may acquire the
+/// interface's IPv4 address.
+///
+/// # Errors
+///
+/// As [`socket_set`].
+pub fn acquiring_socket_set<'a, const R: usize, const MB: usize>(
+    cfg: &SocketConfig,
+    arenas: SocketArenas<'a>,
+    iface: &InterfaceOf<R, MB>,
+    ports: UdpPortSource,
+) -> Result<AcquiringSocketSet<'a>, InitError> {
+    set_on(cfg, arenas, iface, ports)
+}
+
+/// The set of either kind.
+fn set_on<'a, const R: usize, const MB: usize, const ACQUIRE: bool>(
+    cfg: &SocketConfig,
+    arenas: SocketArenas<'a>,
+    iface: &InterfaceOf<R, MB>,
+    ports: UdpPortSource,
+) -> Result<SetOn<'a, ACQUIRE>, InitError> {
     let need = match socket_layout(cfg) {
         Ok(need) => need,
         Err(e) => return Err(InitError::Layout(e)),
@@ -311,7 +351,7 @@ pub fn socket_set<'a, const R: usize, const MB: usize>(
     };
     let tcp_entries = cut(tcp_entries, need.tcp_entries);
     let udp_entries = cut(udp_entries, need.udp_entries);
-    match SocketSet::new(cfg.id, (tcp, tcp_entries), (udp, udp_entries), capacities) {
+    match SetOn::<'a, ACQUIRE>::new(cfg.id, (tcp, tcp_entries), (udp, udp_entries), capacities) {
         Ok(set) => Ok(set),
         Err(_) => Err(InitError::Refused),
     }
