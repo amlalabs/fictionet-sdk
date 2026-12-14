@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Lemmas.Sim.ResolutionFailure
@@ -18,16 +19,18 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {sock : Socket M P}
     (selected : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock))
-    (nonempty : sock.tx.len ≠ 0#usize) (token : U64) :
+    (nonempty : sock.tx.len ≠ 0#usize)
+    {packet : PendingSend} (head : (pendingAtRow s.chosen tagged).head? = some packet)
+    (ipv6 : packet.request.destination.isV4 = false) (token : U64) :
     ∃ next after tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
       ResolutionCallRel mem c facts n next (l ++ [.notice (.waiting token.val)])
-        (h ++ [.waiting token.val]) after tagged' := by
+        (h ++ [.waiting token.val]) after tagged' ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   have within : s.chosen.val < n.val := by
     by_contra outside
     rw [rows.past s.rows n s.chosen related.sim.count (Nat.le_of_not_gt outside)] at selected
     cases Library.ok_inj selected
-  obtain ⟨packet, head, _⟩ := related.heads s.chosen sock within selected nonempty
   obtain ⟨earlier, later, split, noEarlier, _⟩ := pendingAtRow_head_position head
   let marked : PendingSend := { packet with resolution := .waiting token.val }
   let tagged' := earlier ++ (s.chosen, marked) :: later
@@ -35,7 +38,7 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
   have position : q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd := by
     rw [← related.queueMap, split, List.map_append, List.map_cons]
   obtain ⟨next, run, heads, step⟩ := related.heads.waiting_step mem rows related.sim.count
-    selected nonempty related.agrees head position facts token
+    selected nonempty related.agrees head ipv6 position facts token
   obtain ⟨other, ran, sim⟩ := waiting_for_v6_sim mem rows related.sim token
   have sameNext := Library.ok_inj (ran.symm.trans run)
   subst other
@@ -83,7 +86,8 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
     rw [ups_append]
     exact List.append_nil _
   refine ⟨next, after, tagged', run,
-    ⟨log, keep, ?_, committed.2.1, rfl, ?_, ?_, ?_, ?_, ?_⟩⟩
+    ⟨log, keep, ?_, committed.2.1, rfl, ?_, ?_, ?_, ?_, ?_⟩,
+    fun stable => stable.waiting committed⟩
   · rw [sameUp]
     exact sim
   · simpa only [nextHeads] using heads

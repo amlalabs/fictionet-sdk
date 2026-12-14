@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionClose
 import UdpLayer.Step.Arrive
 
@@ -25,7 +26,8 @@ theorem ResolutionCallRel.arrive {c : Cfg} {facts : Facts} {n : Usize}
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem).arrive s now b = ok (a, next) ∧
       a ≠ .Held ∧ Hands udpBack b a ∧
-      ResolutionCallRel mem c facts n next (l ++ events) (h ++ .below b :: answer a) after tagged := by
+      ResolutionCallRel mem c facts n next (l ++ events) (h ++ .below b :: answer a) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨a, next, native⟩ :=
     arrive_sim mem metaLaw payload rows cfg related.sim now b facts settings addresses noPorts evidence
   obtain ⟨ev, udp, result⟩ := native.event
@@ -64,7 +66,8 @@ theorem ResolutionCallRel.arrive {c : Cfg} {facts : Facts} {n : Usize}
       rw [refusals, List.append_nil]
       exact result.down.imp (fun x y read => (udpReading_down_iff x y).2 read))
   refine ⟨a, next, after, [.ordinary ev], native.arrive, native.not_held, native.hands,
-    related.same_send_queues native.sendQueues run kept ?_ agrees rfl⟩
+    related.same_send_queues native.sendQueues run kept ?_ agrees rfl,
+    fun sound => sound.ordinary step result.noDelivery⟩
   rw [ups_append]
   cases a <;> exact result.sim
 

@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Inv.Sim
 import UdpLayer.Lemmas.Sim.ResolutionHeads
 import UdpLayer.Lemmas.Sim.Prepare
@@ -84,6 +85,14 @@ structure ResolutionCallRel (c : Cfg) (facts : Facts) (n : Usize) (s : Udp X M P
   emptyReady : ∀ i sock, i.val < n.val →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
     sock.tx.len = 0#usize → sock.wait_v6 = .None
+
+/-- The public call relation includes the report-slot invariant, after any
+failure refill triggered by a call has completed. -/
+abbrev StableCallRel (c : Cfg) (facts : Udp.Host.Facts) (n : Usize)
+    (s : Udp X M P R AD) (l : List (Udp.Host.ResolutionEvent Msg))
+    (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr))
+    (q : Udp.Host.RunWithResolution) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop :=
+  ResolutionCallRel mem c facts n s l h q tagged ∧ q.ReportSlotSound
 
 open Udp.Host in
 theorem ResolutionCallRel.initial {c n s} {facts : Facts} (coherent : facts.Coherent)

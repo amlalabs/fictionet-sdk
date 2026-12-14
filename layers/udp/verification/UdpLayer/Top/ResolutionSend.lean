@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionClose
 import UdpLayer.Step.Send
 
@@ -41,7 +42,8 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
     ∃ x next after events nextTagged,
       Udp.call mem s now (.Send req) out = ok (x, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))]) after nextTagged := by
+        (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))]) after nextTagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨x, next, result⟩ :=
     send_sim_from_rows mem metaLaw payload rows cfg related.sim now rowView req out facts sendFacts maxPorts
@@ -76,7 +78,8 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
       ⟨related.agrees, related.agrees, send.factual, send.step, rfl⟩
     exact ⟨q, [.ordinary (.step cmd answer)], tagged, result.returns,
       related.same_send_queues (SameSendQueues.of_row_eq rows reads)
-        (Rfc.Runs.snoc related.run step) (extend step) sim related.agrees rfl⟩
+        (Rfc.Runs.snoc related.run step) (extend step) sim related.agrees rfl,
+      fun stable => stable.ordinary step (fun _ impossible => by cases impossible)⟩
   | take f request source =>
     obtain ⟨i, sock, tx, inside, oldRead, reads, nextRows⟩ := changed
     let packet : PendingSend := ⟨request, source, .ready⟩
@@ -107,7 +110,8 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
       · have different : j.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
         simpa only [ite_eq_right selected, ite_eq_right different, canonical] using row
     refine ⟨after, [.ordinary (.take f request source)], tagged', result.returns,
-      ⟨Rfc.Runs.snoc related.run step, extend step, sim, agrees, ?_, ?_, fifo, ?_, ?_, ?_⟩⟩
+      ⟨Rfc.Runs.snoc related.run step, extend step, sim, agrees, ?_, ?_, fifo, ?_, ?_, ?_⟩,
+        fun stable => stable.ordinary step (fun _ impossible => by cases impossible)⟩
     · simp only [tagged', List.map_append, List.map_cons, List.map_nil, related.queueMap, after]
     · intro j new within read nonempty
       change ∃ entry, (pendingAtRow j tagged').head? = some entry ∧ HeadResolution new.wait_v6 entry.resolution

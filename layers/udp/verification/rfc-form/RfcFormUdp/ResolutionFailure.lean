@@ -67,7 +67,8 @@ theorem recordResolutionFailure_keeps_sends (notice : Nat) (pending : List Pendi
 Only its resolution changes. -/
 inductive WaitOnResolution (token : Nat) :
     List PendingSend → List PendingSend → Prop where
-  | wait (before after : List PendingSend) (packet : PendingSend) :
+  | wait (before after : List PendingSend) (packet : PendingSend)
+      (ipv6 : packet.request.destination.isV4 = false) :
       WaitOnResolution token (before ++ packet :: after)
         (before ++ { packet with resolution := .waiting token } :: after)
 

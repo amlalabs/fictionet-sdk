@@ -67,12 +67,12 @@ theorem udp_no_hangs
             (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
-        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+        (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
           (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
             config.payload_bytes host.ephemeral_key
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
             ephemeral_draw))
-        Udp.Host.udpReading
+        Udp.Host.udpResolutionReading
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)

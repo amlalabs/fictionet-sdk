@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionConsumed
 import UdpLayer.Top.ResolutionPrepare
 import UdpLayer.Lemmas.Bridge
@@ -208,7 +209,8 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
     (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
     (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
       mem).pull s now = ok (.Up x, next)) :
-    ∃ events after tagged', ResolutionCallRel mem c facts n next (l ++ events) (h ++ [.up (.record x)]) after tagged' := by
+    ∃ events after tagged', ResolutionCallRel mem c facts n next (l ++ events) (h ++ [.up (.record x)]) after tagged' ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, view⟩ := related.row_witness mem
   obtain ⟨p, result, native⟩ := pull_sim_from_rows mem metaLaw rows related.sim now facts view sendFacts
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (native.returns.symm.trans run))
@@ -254,7 +256,8 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
       rw [ups_append]
       change handlePort (ups h ++ [.record x]) i = _
       rw [handlePort_append]
-    refine ⟨[.ordinary ev], after, earlier ++ later, ?_⟩
+    refine ⟨[.ordinary ev], after, earlier ++ later, ?_,
+      fun stable => stable.ordinary step (fun _ h => by dsimp only [ev] at h; cases h)⟩
     have finished := finish (l ++ [.ordinary ev]) _ handles (by simpa only [after, List.map_append] using advanced) kept
     simpa only [after, List.map_append] using finished
 

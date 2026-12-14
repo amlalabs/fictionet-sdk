@@ -6,7 +6,7 @@ import UdpLayer.Top.Rfc.Take
 import LayerUdpAcceptance.Take
 import LayerUdpAcceptance.Send
 import LayerUdpAcceptance.Bound
-import LayerUdpAcceptance.Runs
+import LayerUdpAcceptance.Resolution
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
 import UdpLayer.Record.Build.BindRequest
@@ -49,7 +49,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 15001056593529025267)
+  (pin := 1464345263759411010)
 
 /-! ## Send -/
 
@@ -177,50 +177,81 @@ theorem net_default_8192_meets_rfc :
     obtain ⟨hb1, ha1, hu1, hd1⟩ := Machines.Calls.Kept.step k0 k1
     obtain ⟨hb2, ha2, hu2, hd2⟩ := Machines.Calls.Kept.step k1 k2
     obtain ⟨hb3, ha3, hu3, hd3⟩ := Machines.Calls.Kept.step k2 k3
-    -- Pin es1 = [e1], es2 = [e2], es3 = [e3].
-    have hu1' : es1.flatMap Udp.Host.Ev.up = [.result (.bind (.bound port53))] := by
+    obtain ⟨read1below, read1above, read1up, read1down⟩ := ordinary_reads es1
+    obtain ⟨read2below, read2above, read2up, read2down⟩ := ordinary_reads es2
+    obtain ⟨read3below, read3above, read3up, read3down⟩ := ordinary_reads es3
+    change es1.flatMap Udp.Host.ResolutionEvent.below = [] at hb1
+    change es2.flatMap Udp.Host.ResolutionEvent.below = [.inl (.arrival (Udp.Host.udpArrivalOf exDg))] at hb2
+    change es3.flatMap Udp.Host.ResolutionEvent.below = [] at hb3
+    have ordinary_below1 := read1below.trans (congrArg (List.filterMap ordinaryInput) hb1)
+    have ordinary_below2 := read2below.trans (congrArg (List.filterMap ordinaryInput) hb2)
+    have ordinary_below3 := read3below.trans (congrArg (List.filterMap ordinaryInput) hb3)
+    change es1.flatMap Udp.Host.ResolutionEvent.above = _ at ha1
+    rw [← read1above] at ha1
+    change List.Forall₂ _ _ (es1.flatMap Udp.Host.ResolutionEvent.up) at hu1
+    rw [← read1up] at hu1
+    change List.Forall₂ _ _ (es1.flatMap Udp.Host.ResolutionEvent.down) at hd1
+    rw [← read1down] at hd1
+    change es2.flatMap Udp.Host.ResolutionEvent.above = _ at ha2
+    rw [← read2above] at ha2
+    change List.Forall₂ _ _ (es2.flatMap Udp.Host.ResolutionEvent.up) at hu2
+    rw [← read2up] at hu2
+    change List.Forall₂ _ _ (es2.flatMap Udp.Host.ResolutionEvent.down) at hd2
+    rw [← read2down] at hd2
+    change es3.flatMap Udp.Host.ResolutionEvent.above = _ at ha3
+    rw [← read3above] at ha3
+    change List.Forall₂ _ _ (es3.flatMap Udp.Host.ResolutionEvent.up) at hu3
+    rw [← read3up] at hu3
+    change List.Forall₂ _ _ (es3.flatMap Udp.Host.ResolutionEvent.down) at hd3
+    rw [← read3down] at hd3
+    -- Each call contributes one ordinary event.
+    have hu1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.up = [.result (.bind (.bound port53))] := by
       obtain ⟨u1, h1, hhead⟩ := forall₂_singleton_left hu1
       have hhead' : u1 = .result (.bind (.bound port53)) := hhead
       exact Eq.trans h1 (congrArg (fun x => [x]) hhead')
-    have hd1' : es1.flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd1
-    have hb1' : es1.flatMap Udp.Host.Ev.below = [] := hb1
-    have ha1' : es1.flatMap Udp.Host.Ev.above = [.bind ⟨none, 53, none⟩] := ha1
+    have hd1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd1
+    have hb1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.below = [] := ordinary_below1
+    have ha1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.above = [.bind ⟨none, 53, none⟩] := ha1
     obtain ⟨e1, he1⟩ := single_above_up hb1' ha1' hu1' hd1' (fun e he => by
       cases e with
       | step ev r => cases ev <;> simp [Udp.Host.Ev.above, Udp.Host.Ev.up] at he ⊢
       | _ => simp [Udp.Host.Ev.above] at he)
-    obtain rfl := he1.one
+    have single1 := he1.one
     have hae1 := he1.above
     have hue1 := he1.up
-    have hb2' : es2.flatMap Udp.Host.Ev.below = [.arrival exArrivalTop] := by
-      have h2 : es2.flatMap Udp.Host.Ev.below = [.arrival (Udp.Host.udpArrivalOf exDg)] := hb2
-      rw [h2, ex_arrival_eq]
-    have ha2' : es2.flatMap Udp.Host.Ev.above = [] := ha2
-    have hu2' : es2.flatMap Udp.Host.Ev.up = [] := forall₂_nil_left hu2
-    have hd2' : es2.flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd2
+    have hb2' : (es2.filterMap ordinaryEvent).flatMap Udp.Host.Ev.below = [.arrival exArrivalTop] := by
+      have h2 := ordinary_below2
+      simpa only [ordinaryInput, List.filterMap_cons, List.filterMap_nil, ex_arrival_eq] using h2
+    have ha2' : (es2.filterMap ordinaryEvent).flatMap Udp.Host.Ev.above = [] := ha2
+    have hu2' : (es2.filterMap ordinaryEvent).flatMap Udp.Host.Ev.up = [] := forall₂_nil_left hu2
+    have hd2' : (es2.filterMap ordinaryEvent).flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd2
     obtain ⟨e2, he2⟩ := single_below hb2' ha2' hu2' hd2'
-    obtain rfl := he2.one
+    have single2 := he2.one
     have hbe2 := he2.below
-    have hu3' : es3.flatMap Udp.Host.Ev.up = [.result (.received none)] := by
+    have hu3' : (es3.filterMap ordinaryEvent).flatMap Udp.Host.Ev.up = [.result (.received none)] := by
       obtain ⟨u3, h3, hhead⟩ := forall₂_singleton_left hu3
       have hhead' : u3 = .result (.received none) := hhead
       exact Eq.trans h3 (congrArg (fun x => [x]) hhead')
-    have hd3' : es3.flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd3
-    have hb3' : es3.flatMap Udp.Host.Ev.below = [] := hb3
-    have ha3' : es3.flatMap Udp.Host.Ev.above = [.receive port53 (some 0)] := by
-      have h3 : es3.flatMap Udp.Host.Ev.above = [.receive port53 (some 0)] := ha3
+    have hd3' : (es3.filterMap ordinaryEvent).flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd3
+    have hb3' : (es3.filterMap ordinaryEvent).flatMap Udp.Host.Ev.below = [] := ordinary_below3
+    have ha3' : (es3.filterMap ordinaryEvent).flatMap Udp.Host.Ev.above = [.receive port53 (some 0)] := by
+      have h3 : (es3.filterMap ordinaryEvent).flatMap Udp.Host.Ev.above = [.receive port53 (some 0)] := ha3
       exact h3
     obtain ⟨e3, he3⟩ := single_above_up hb3' ha3' hu3' hd3' (fun e he => by
       cases e with
       | step ev r => cases ev <;> simp [Udp.Host.Ev.above, Udp.Host.Ev.up] at he ⊢
       | _ => simp [Udp.Host.Ev.above] at he)
-    obtain rfl := he3.one
+    have single3 := he3.one
     have hae3 := he3.above
     have hue3 := he3.up
     -- Invert the 3-step run of `Udp.Host.form`.
     obtain ⟨q3, hrun3⟩ := k3.allowed
-    simp only [List.nil_append] at hrun3
-    obtain ⟨q0, q1, q2, hrun⟩ := runs_triple hrun3
+    have plain := ordinary_run hrun3 (fun notice member => by
+      change Sum.inr notice ∈ (([] ++ es1 ++ es2 ++ es3).flatMap Udp.Host.ResolutionEvent.below) at member
+      simp [List.flatMap_append, hb1, hb2, hb3] at member)
+    simp only [List.filterMap_append, List.nil_append,
+      single1, single2, single3] at plain
+    obtain ⟨q0, q1, q2, hrun⟩ := runs_triple plain
     obtain ⟨-, rfl⟩ := hrun.starts
     have hst1 := hrun.first
     have hst2 := hrun.second
@@ -290,7 +321,7 @@ theorem net_default_8192_meets_rfc :
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 14215215918986259679)
+  (pin := 4381319355144576511)
 
 end UdpLayerAcceptance
 

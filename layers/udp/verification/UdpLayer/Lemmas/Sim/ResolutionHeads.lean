@@ -118,6 +118,7 @@ theorem ResolutionHeads.waiting_step
     (nonempty : sock.tx.len ≠ 0#usize)
     {before : Udp.Host.RunWithResolution} (agrees : before.agrees)
     {packet : Udp.Host.PendingSend} (chosen : heads s.chosen = some packet)
+    (ipv6 : packet.request.destination.isV4 = false)
     {earlier later : List Udp.Host.PendingSend} (position : before.pending = earlier ++ packet :: later)
     (facts : Udp.Host.Facts) (token : U64) :
     let marked := { packet with resolution := .waiting token.val }
@@ -135,7 +136,7 @@ theorem ResolutionHeads.waiting_step
     subst actual
     have step : Udp.Host.ResolutionStep before.pending (.waiting token.val) after.pending := by
       rw [position]
-      exact .waiting (.wait earlier later packet)
+      exact .waiting (.wait earlier later packet ipv6)
     exact ⟨next, run, nextTracked, agrees, step.keeps_requests.trans agrees, rfl, step⟩
 
 /-- Marking matching native waiters records the same report debts on the

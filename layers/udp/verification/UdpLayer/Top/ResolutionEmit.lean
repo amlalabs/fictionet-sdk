@@ -1,7 +1,9 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionConsumed
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Emit
 import UdpLayer.Step.Unsent
+import RfcFormUdp.ResolutionIpv4
 
 /-! The selected socket commits the sameRequest datagram to IP in both native and
 RFC histories. A refusal also records the IP result owed to the user. -/
@@ -75,7 +77,8 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
     ∃ next after events tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now reason = ok next ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.down (.request hd.requested), .unsent reason]) after tagged' := by
+        (h ++ [.down (.request hd.requested), .unsent reason]) after tagged' ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨next, native⟩ := unsent_sim_from_rows mem rows related.sim ready rowView now reason facts sendFacts
   obtain ⟨request, source, unit, udp, proof, consumed⟩ := native.after
@@ -120,10 +123,36 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
       have up : ups (h ++ [.down (.request hd.requested), .unsent reason]) = ups h := by
         rw [ups_append]
         exact List.append_nil _
-      refine ⟨next, after, events, earlier ++ later, native.returns, ?_⟩
+      refine ⟨next, after, events, earlier ++ later, native.returns, ?_, ?_⟩
+      swap
+      · intro sound
+        exact (sound.ordinary send (fun _ h => by dsimp only [sent] at h; cases h)).ordinary
+          refuse (fun _ h => by dsimp only [refused] at h; cases h)
       have finished := finish (l ++ events) _ (fun i => by rw [up])
         (by simpa only [List.map_append, after, newSending] using run) kept
       simpa only [List.map_append, after, newSending] using finished
+
+private theorem ResolutionCallRel.ipv4_marker {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    {i : Usize} {sock : Socket M P} {packet : PendingSend}
+    (inside : i.val < n.val)
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock))
+    (head : (pendingAtRow i tagged).head? = some packet)
+    (ipv4 : packet.request.destination.isV4 = true) : sock.wait_v6 = .None := by
+  by_cases empty : sock.tx.len = 0#usize
+  · exact related.emptyReady i sock inside read empty
+  · obtain ⟨other, selected, status⟩ := related.heads i sock inside read empty
+    obtain rfl := (Option.some.inj (selected.symm.trans head)).symm
+    have member : packet ∈ q.pending := by
+      obtain ⟨earlier, later, split, _, _⟩ := pendingAtRow_head_position head
+      rw [← related.queueMap, split, List.map_append, List.map_cons]
+      exact List.mem_append_right _ List.mem_cons_self
+    have ready := Ipv4SendsReady.of_run related.run packet member ipv4
+    rw [ready] at status
+    generalize sock.wait_v6 = marker at status ⊢
+    cases status
+    rfl
 
 theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged} {hd : fictionet_core.layer.Header Rd}
@@ -131,17 +160,14 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (ready : Ready mem s n hd)
     (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
-    (ipv4Ready : ∀ i sock packet, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      (pendingAtRow i tagged).head? = some packet → packet.request.destination.isV4 = true →
-      sock.wait_v6 = .None)
     (now : U64) (out : Slice U8) (length : out.length = hd.len.val)
     (sendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ next encoded after events tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
         ok (next, encoded) ∧ encoded.length = hd.len.val ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.down (.unit hd.requested encoded.val)]) after tagged' := by
+        (h ++ [.down (.unit hd.requested encoded.val)]) after tagged' ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨next, encoded, native⟩ :=
     emit_sim_from_rows mem rows related.sim ready rowView now out length facts sendFacts
@@ -160,7 +186,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
         rw [queue, List.map_cons] at gAt
         have sameRequest := congrArg Prod.fst (List.cons.inj gAt).1
         change packet.request = request at sameRequest
-        exact ipv4Ready i sock packet inside read (by rw [queue]; rfl) (by rw [sameRequest]; exact ipv4)
+        exact related.ipv4_marker inside read (by rw [queue]; rfl) (by rw [sameRequest]; exact ipv4)
     · rw [ite_eq_right ipv4]
   obtain ⟨earlier, packet, later, position, key, finish⟩ :=
     related.consumed_send canonical consumed proof.sim reset
@@ -178,7 +204,10 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
   have up : ups (h ++ [.down (.unit hd.requested encoded.val)]) = ups h := by
     rw [ups_append]
     exact List.append_nil _
-  refine ⟨next, encoded, after, [.ordinary sent], earlier ++ later, native.returns, proof.length, ?_⟩
+  refine ⟨next, encoded, after, [.ordinary sent], earlier ++ later, native.returns, proof.length, ?_, ?_⟩
+  swap
+  · intro sound
+    exact sound.ordinary send (fun _ h => by dsimp only [sent] at h; cases h)
   have finished := finish (l ++ [.ordinary sent]) _ (fun i => by rw [up]) (by simpa only [List.map_append, after] using run) kept
   simpa only [List.map_append, after] using finished
 

@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Close
@@ -110,7 +111,8 @@ private theorem ResolutionCallRel.host_call {c : Cfg} {facts : Facts} {n : Usize
     (writes : (Udp.Host.Ev.step event reply).down = [])
     (replies : (Udp.Host.Ev.step event reply).up = [.result reply]) :
     ResolutionCallRel mem c facts n next (l ++ [.ordinary (.step event reply)])
-      (h ++ [.above (.call request), .up (.answer answer)]) { q with udp := after } tagged := by
+      (h ++ [.above (.call request), .up (.answer answer)]) { q with udp := after } tagged ∧
+    (q.ReportSlotSound → ({ q with udp := after } : RunWithResolution).ReportSlotSound) := by
   have ordinary : RunStep (Message := Msg) q.udp (.step event reply) after :=
     runStep_step_iff.mpr
       { send_error_room := fun reason eq => by
@@ -142,7 +144,9 @@ private theorem ResolutionCallRel.host_call {c : Cfg} {facts : Facts} {n : Usize
       exact .cons ((udpReading_up_iff (.answer answer) (.result reply)).2 effect.answer) .nil)
     (by change List.Forall₂ udpResolutionReading.down [] ((Udp.Host.Ev.step event reply).down ++ [])
         rw [writes]; exact .nil)
-  exact related.same_send_queues queues run kept (by rw [ups_append]; exact effect.sim) agrees rfl
+  refine ⟨related.same_send_queues queues run kept (by rw [ups_append]; exact effect.sim) agrees rfl, ?_⟩
+  intro stable
+  exact stable.ordinary step (fun _ impossible => by cases impossible)
 
 theorem ResolutionCallRel.close {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
@@ -152,7 +156,8 @@ theorem ResolutionCallRel.close {c : Cfg} {facts : Facts} {n : Usize}
     ∃ x next after events,
       Udp.call mem s now (.Close hd) out = ok (x, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) after tagged := by
+        (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨x, next, native⟩ := close_sim mem rows related.sim now hd out
   obtain ⟨host, effect⟩ := native.after
   exact ⟨x, next, _, _, native.returns, related.host_call
@@ -169,7 +174,8 @@ theorem ResolutionCallRel.query {c : Cfg} {facts : Facts} {n : Usize}
     ∃ x next after events,
       Udp.call mem s now (.Query query) out = ok (x, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.Query query, out)), .up (.answer (x, out))]) after tagged := by
+        (h ++ [.above (.call (.Query query, out)), .up (.answer (x, out))]) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨x, next, native⟩ := query_sim mem cfg related.sim now query out
   obtain ⟨_, effect⟩ := native.after
   have called := native.returns
@@ -187,7 +193,8 @@ theorem ResolutionCallRel.receive {c : Cfg} {facts : Facts} {n : Usize}
     ∃ x next out' after events,
       Udp.call mem s now (.Receive hd) out = ok (x, next, out') ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) after tagged := by
+        (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨x, next, out', native⟩ := receive_sim mem rows related.sim now hd out
   obtain ⟨reply, host, effect, queues⟩ := native.after
   exact ⟨x, next, out', _, _, native.returns,
@@ -202,7 +209,8 @@ theorem ResolutionCallRel.permit_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
     ∃ x next after events,
       Udp.call mem s now (.PermitBootstrap hd) out = ok (x, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) after tagged := by
+        (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨x, next, native⟩ := permit_sim mem rows related.sim now hd out
   obtain ⟨reply, host, effect, queues⟩ := native.after
   exact ⟨x, next, _, _, native.returns, related.host_call
@@ -217,7 +225,8 @@ theorem ResolutionCallRel.end_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
     ∃ x next after events,
       Udp.call mem s now (.EndBootstrap hd) out = ok (x, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))]) after tagged := by
+        (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))]) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨x, next, native⟩ := end_sim mem rows related.sim now hd out
   obtain ⟨host, effect, queues⟩ := native.after
   exact ⟨x, next, _, _, native.returns, related.host_call

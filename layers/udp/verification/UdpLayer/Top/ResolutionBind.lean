@@ -1,3 +1,4 @@
+import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionClose
 import UdpLayer.Step.Bind
 
@@ -26,7 +27,8 @@ theorem ResolutionCallRel.bind {c : Cfg} {facts : Facts} {n : Usize}
     ∃ answer next after events,
       Udp.call mem s now (.Bind req) out = ok (answer, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.Bind req, out)), .up (.answer (answer, out))]) after tagged := by
+        (h ++ [.above (.call (.Bind req, out)), .up (.answer (answer, out))]) after tagged ∧
+      (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨answer, next, native⟩ :=
     bind_sim_from_rows mem metaLaw rows cfg related.sim now rowView req out
@@ -64,7 +66,13 @@ theorem ResolutionCallRel.bind {c : Cfg} {facts : Facts} {n : Usize}
   have sim : Sim mem c next after.udp (ups (h ++ xs)) n := by
     rw [ups_append]
     exact result.sim
-  refine ⟨answer, next, after, [.ordinary event], native.returns, ?_⟩
+  refine ⟨answer, next, after, [.ordinary event], native.returns, ?_, ?_⟩
+  swap
+  · intro stable
+    apply stable.ordinary step
+    intro _ impossible
+    dsimp only [event] at impossible
+    cases impossible
   rcases keptQueues with sameRows | ⟨i, old, new, readOld, read, wait, length, nextRows⟩
   · have frame : SameSendQueues mem s.rows next.rows := by
       rw [sameRows]

@@ -1,3 +1,10 @@
+import UdpLayer.Top.ResolutionArrive
+import UdpLayer.Top.ResolutionBind
+import UdpLayer.Top.ResolutionSend
+import UdpLayer.Top.ResolutionEmit
+import UdpLayer.Top.ResolutionPrepare
+import UdpLayer.Top.ResolutionPull
+import UdpLayer.Top.ResolutionProgress
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Arrive
@@ -23,11 +30,11 @@ import UdpLayer.Lemmas.NoHangs.Measure
 /-! # The UDP layer in the call form
 
 The top theorem of `layers/udp` (`udp_meets_rfc`): the translated UDP layer
-(`FictionetLayerUdp`) meets `rfc/udp` (`Udp.Host.form`) in the call form
+(`FictionetLayerUdp`) meets `rfc/udp` (`Udp.Host.formWithResolution`) in the call form
 (`Machines.Calls.MeetsRfc`), from any state built by the translated constructor
 `Udp.new`, for every lawful storage instance (`Machines.Storage.SliceLawful`,
 `Machines.Storage.RowsLawful`), with an API admitting every call
-(`admits := fun _ _ => True`), the shared reading `Udp.Host.udpReading`,
+(`admits := fun _ _ => True`), the shared reading `Udp.Host.udpResolutionReading`,
 and `backUp := fun _ _ => True` (any upper-layer refusal of an asynchronous
 upcall is handled by `Takes.refused`).
 
@@ -80,7 +87,7 @@ theorem udp_meets_rfc_with_relation
         ephemeral_draw ∧
       facts.sendFacts = sendFactsOf c ∧
       c.slotCount = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows ∧
-      (∃ q, CallRel mem c facts n s₀ [] [] q) ∧
+      (∃ q tagged, StableCallRel mem c facts n s₀ [] [] q tagged) ∧
       MeetsRfc
         (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -92,12 +99,12 @@ theorem udp_meets_rfc_with_relation
             (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
-        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage facts)
-        Udp.Host.udpReading
+        (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage facts)
+        Udp.Host.udpResolutionReading
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
-        (fun s l h => ∃ q, CallRel mem c facts n s l h q)
+        (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)
         (arrivalEvidence := some Udp.Host.udpArrivalEvidence) := by
   have captured := new_configures_bootstrap mem config host arenas s₀ start
   rcases mem with mem
@@ -111,7 +118,7 @@ theorem udp_meets_rfc_with_relation
   obtain ⟨hagree, hwrite, hpast, hnone⟩ := hRows
   have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
     { law := RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
-  obtain ⟨n, hcfg, hsim0, hreads, _⟩ := new_sim mem hRows' config host arenas s₀ hb start
+  obtain ⟨n, hcfg, hsim0, hreads, cleared⟩ := new_sim mem hRows' config host arenas s₀ hb start
   set ad : UdpEffect.AddressLists :=
     { v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32),
       v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128),
@@ -155,500 +162,156 @@ theorem udp_meets_rfc_with_relation
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
       (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralKey k ports req)
   refine ⟨c,n,facts,rfl,hf_send,rfl,?_,?_⟩
-  · refine ⟨{ host := { ports := [] }, sending := [], errors := [] },
-      { run := Rfc.Runs.nil ⟨hcoh, rfl⟩,
-        kept :=
-          { allowed := ⟨_, Rfc.Runs.nil ⟨hcoh, rfl⟩⟩, below := rfl, above := rfl,
-            up := .nil, down := .nil },
-        sim := hsim0 }⟩
+  · exact ⟨_, [], ResolutionCallRel.initial mem hcoh hsim0 cleared,
+      fun _ _ none => by cases none⟩
   · refine
-      { kept := fun ⟨_, r⟩ => r.kept
+      { kept := fun ⟨_, _, r, _⟩ => r.kept
         arrive := ?_
         call := ?_
         pull := ?_
         header := fun rq _ => nomatch rq
         want := fun _ rq _ => nomatch rq
         prepare := ?_
-        unblocked := fun ⟨q, r⟩ => by
-          obtain ⟨s', hunb, hsim'⟩ := unblocked_sim mem hRows' r.sim
-          exact ⟨s', hunb, q, { r with sim := hsim' }⟩
+        unblocked := fun ⟨q, tags, r, stable⟩ => by
+          obtain ⟨s', run, kept⟩ := r.unblocked hRows'
+          exact ⟨s', run, q, tags, kept, stable⟩
         wake := ?_
         progress := ?_ }
-    · -- arrive
-      intro s l h now b ⟨q, { run := hrun, kept := hk, sim := hsim }⟩ received
-      obtain ⟨a, s', hres⟩ :=
-        arrive_sim mem hM' hP' hRows' hcfg hsim now b facts hf_set hf_hosts hf_tp received
-      have harr := hres.arrive
-      have hneHeld := hres.not_held
-      have hhands := hres.hands
-      obtain ⟨ev, q', hev⟩ := hres.event
-      have hfact := hev.factual
-      have hstep := hev.step
-      have hbel := hev.below
-      have habv := hev.above
-      have hup := hev.up
-      have hdn := hev.down
-      have hsim' := hev.sim
-      have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hstep⟩
-      let xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) :=
-        .below b :: answer a
-      have htb : [ev].flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading h xs := by
-        have hta : tookBelow Udp.Host.udpReading (h ++ [.below b]) (answer a) = [] := by
-          cases a <;> rfl
-        simp only [xs, List.flatMap_cons, List.flatMap_nil, List.append_nil, hbel, tookBelow,
-          hta, udpReading_below_eq]
-      have hta : [ev].flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading h xs := by
-        have hta' : tookAbove Udp.Host.udpReading (h ++ [.below b]) (answer a) = [] := by
-          cases a <;> rfl
-        simp only [xs, List.flatMap_cons, List.flatMap_nil, List.append_nil, habv, tookAbove, hta']
-      have hup' : List.Forall₂ Udp.Host.udpReading.up (ups xs) ([ev].flatMap Udp.Host.Ev.up) := by
-        have hu1 : ups xs = (match (generalizing := false) a with | .Up x => [.record x] | _ => []) := by
-          cases a <;> rfl
-        rw [hu1, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-        exact hup.imp (fun x y hxy => (udpReading_up_iff x y).2 hxy)
-      have hdn' : List.Forall₂ Udp.Host.udpReading.down (downs xs) ([ev].flatMap Udp.Host.Ev.down) := by
-        have hd1 : downs xs = (match (generalizing := false) a with | .Refused f => [.refusal f] | _ => []) := by
-          cases a <;> rfl
-        rw [hd1, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-        exact hdn.imp (fun x y hxy => (udpReading_down_iff x y).2 hxy)
-      have hups_eq : ups (h ++ xs) =
-          ups h ++ (match (generalizing := false) a with | .Up x => [.record x] | _ => []) := by
-        rw [ups_append]; congr 1; cases a <;> rfl
-      have hk' := kept_step hrun hk (RunSteps.cons hfact hstep .nil) htb hta hup' hdn'
-      have hsim'' : Sim mem c s' q' (ups (h ++ xs)) n := by
-        rw [hups_eq]; exact hsim'
-      have hhands' : Hands Udp.Host.udpBack b a := hhands
-      refine ⟨a, s', harr, hhands', Or.inl ⟨[ev], fun _ => ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
+    · intro s l h now b ⟨q, tags, rel, stable⟩ received
+      obtain ⟨a, next, after, es, native, notHeld, hands, related, sound⟩ :=
+        rel.arrive hM' hP' hRows' hcfg hf_set hf_hosts hf_tp now b received
+      refine ⟨a, next, native, hands, Or.inl ⟨es, fun _ => ⟨after, tags, related, sound stable⟩,
         (fun _ _ _ ht => nomatch ht),
-        (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
-        (fun hH => absurd hH hneHeld),
+        (fun _ => related.recoverable hRows' hf_send _),
+        (fun hH => (notHeld hH).elim),
         fun x _ why _ => ?_⟩⟩
-      have hfact_ref : (Udp.Host.Ev.upperRefusal : Udp.Host.Ev Msg).Factual facts q' := trivial
-      have hrstep_ref : Udp.Host.RunStep (Message := Msg) q' .upperRefusal q' := rfl
-      have hrun'' := Rfc.Runs.snoc hrun' ⟨hfact_ref, hrstep_ref⟩
-      have hk'' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading
-          ((l ++ [ev]) ++ [.upperRefusal]) ((h ++ xs) ++ [.above (.refusal why)]) :=
-        kept_step hrun' hk' (RunSteps.cons hfact_ref hrstep_ref .nil)
-          rfl rfl .nil .nil
-      have hsim''' : Sim mem c s' q' (ups ((h ++ xs) ++ [.above (.refusal why)])) n := by
-        rw [ups_append, show ups (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit) (Ur := Ur)
-            (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr) [.above (.refusal why)] = [] from rfl,
-          List.append_nil]
-        exact hsim''
-      exact ⟨s', [.upperRefusal], rfl, ⟨q', { run := hrun'', kept := hk'', sim := hsim''' }⟩,
+      exact ⟨next, [.ordinary .upperRefusal], rfl, ⟨after, tags, related.upper_refusal hRows' why, sound stable⟩,
         (fun _ _ _ ht => nomatch ht),
-        (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
-    · -- call
-      intro s l h now qy _ ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
-      rcases qy with ⟨cmd, out⟩
-      have hups_call : ∀ x out',
-          ups (h ++ [.above (.call (cmd, out)), .up (.answer (x, out'))]) =
-            ups h ++ [.answer (x, out')] := fun x out' => by
-        rw [ups_append]; rfl
-      cases cmd with
-      | Bind req =>
-        set d0 : Udp.Ephemeral.Draw := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)
-        obtain ⟨x, s', hres⟩ :=
-          bind_sim mem hM' hRows' hcfg hsim now req out
-        have hcall := hres.returns
-        obtain ⟨r, host', hev⟩ := hres.after
-        have hstep := hev.step
-        have hans := hev.answer
-        have hsim' := hev.sim
-        set ev : Udp.Host.Ev Msg :=
-          .step (.bind (hostAddressesOf c) ephemeralFacts d0 (bindOf req) (some c.slotCount)) (.bind r)
-        set q' : Udp.Host.Run :=
-          { q with host := host',
-                   ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.ephemeralBinds
-                     (.bind (hostAddressesOf c) ephemeralFacts d0 (bindOf req) (some c.slotCount)) (.bind r) }
-        have hfact : ev.Factual facts q :=
-          ⟨hf_hosts.symm, hf_ef.symm, by rw [hf_draw], hf_maxp.symm⟩
-        have hrstep : Udp.Host.RunStep (Message := Msg) q ev q' :=
-          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
-            rfl
-            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
-              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
-            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
-            .nil
-        have hsim'' : Sim mem c s' q'
-            (ups (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-      | Close hd =>
-        obtain ⟨x, s', hres⟩ :=
-          close_sim mem hRows' hsim now hd out
-        have hcall := hres.returns
-        obtain ⟨host', hev⟩ := hres.after
-        have hstep := hev.step
-        have hans := hev.answer
-        have hsim' := hev.sim
-        set ev : Udp.Host.Ev Msg := .step (.close (handlePort (ups h) hd)) .closed
-        have hfact : ev.Factual facts q := trivial
-        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
-            rfl
-            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
-              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
-            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
-            .nil
-        have hsim'' : Sim mem c s' { q with host := host' }
-            (ups (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-      | PermitBootstrap hd =>
-        obtain ⟨x, s', hres⟩ :=
-          permit_sim mem hRows' hsim now hd out
-        have hcall := hres.returns
-        obtain ⟨r, host', hev, _⟩ := hres.after
-        have hstep := hev.step
-        have hans := hev.answer
-        have hsim' := hev.sim
-        set ev : Udp.Host.Ev Msg := .step (.permitBootstrap (handlePort (ups h) hd)) (.bootstrap r)
-        have hfact : ev.Factual facts q := trivial
-        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
-            rfl
-            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
-              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
-            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
-            .nil
-        have hsim'' : Sim mem c s' { q with host := host' }
-            (ups (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-      | EndBootstrap hd =>
-        obtain ⟨x, s', hres⟩ :=
-          end_sim mem hRows' hsim now hd out
-        have hcall := hres.returns
-        obtain ⟨host', hev, _⟩ := hres.after
-        have hstep := hev.step
-        have hans := hev.answer
-        have hsim' := hev.sim
-        set ev : Udp.Host.Ev Msg := .step (.endBootstrap (handlePort (ups h) hd)) (.bootstrap .ended)
-        have hfact : ev.Factual facts q := trivial
-        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
-            rfl
-            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
-              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
-            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
-            .nil
-        have hsim'' : Sim mem c s' { q with host := host' }
-            (ups (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-      | Receive hd =>
-        obtain ⟨x, s', out', hres⟩ :=
-          receive_sim mem hRows' hsim now hd out
-        have hcall := hres.returns
-        obtain ⟨r, host', hev, _⟩ := hres.after
-        have hstep := hev.step
-        have hans := hev.answer
-        have hsim' := hev.sim
-        set ev : Udp.Host.Ev Msg := .step (.receive (handlePort (ups h) hd) (some out.length)) r
-        have hfact : ev.Factual facts q := trivial
-        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
-            rfl
-            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
-              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
-            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
-            .nil
-        have hsim'' : Sim mem c s' { q with host := host' }
-            (ups (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out'), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-      | Query qy =>
-        obtain ⟨x, s', hres⟩ :=
-          query_sim mem hcfg hsim now qy out
-        have hcall := hres.returns
-        obtain ⟨r, hev⟩ := hres.after
-        have hstep := hev.step
-        have hans := hev.answer
-        have hsim' := hev.sim
-        set ev : Udp.Host.Ev Msg := .step (.query (hostViewOf c) (queryOf qy)) (.reply r)
-        have hfact : ev.Factual facts q := hf_view.symm
-        have hrstep : Udp.Host.RunStep (Message := Msg) q ev q :=
-          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
-            rfl
-            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
-              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
-            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
-            .nil
-        have hsim'' : Sim mem c s' q
-            (ups (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨q, { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-      | Send req =>
-        obtain ⟨x, s', hres⟩ :=
-          send_sim mem hM' hP' hRows' hcfg hsim now req out facts hf_send hf_maxp
-        have hcall := hres.returns
-        obtain ⟨ev, q', hev⟩ := hres.after
-        have hfact := hev.factual
-        have hstep := hev.step
-        have hbel := hev.below
-        have habv := hev.above
-        have hup := hev.up
-        have hdn := hev.down
-        have hsim' := hev.sim
-        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hstep⟩
-        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
-            (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))]) :=
-          kept_step hrun hk (RunSteps.cons hfact hstep .nil)
-            (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hbel, tookBelow])
-            (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, habv, tookAbove,
-              udpReading_above_call_eq, callOf])
-            (by
-              have hup0 : ups (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit) (Ur := Ur)
-                  (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr)
-                  [.above (.call (.Send req, out)), .up (.answer (x, out))] =
-                [(x, out)].map Told.answer := rfl
-              rw [hup0, List.forall₂_map_left_iff]
-              simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-              exact hup.imp (fun a u h => (udpReading_up_iff (.answer a) u).2 h))
-            (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hdn, downs]; exact .nil)
-        have hsim'' : Sim mem c s' q'
-            (ups (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))])) n := by
-          rw [hups_call]; exact hsim'
-        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
-          (fun _ _ _ ht => nomatch ht),
-          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
-    · -- pull
-      intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
-      obtain ⟨p, s', hres⟩ :=
-        pull_sim mem hM' hRows' hsim now facts hf_send
-      have hpull := hres.returns
-      obtain ⟨es, q', hev⟩ := hres.after
-      have hfacts := hev.factual
-      have hstep := hev.steps
-      have hbel := hev.below
-      have habv := hev.above
-      have hup := hev.up
-      have hdn := hev.down
-      have hsim' := hev.sim
-      have hsteps : RunSteps facts q es q' := by
-        cases hstep with
-        | none => exact .nil
-        | one e q' hs1 => exact .cons (hfacts e List.mem_cons_self) hs1 .nil
-      have hrun' := runs_of_runSteps hrun hsteps
-      let px : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) := pulled p
-      have htb : es.flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading h px := by
-        rw [hbel]; cases p <;> rfl
-      have hta : es.flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading h px := by
-        rw [habv]; cases p <;> rfl
-      have hup' : List.Forall₂ Udp.Host.udpReading.up (ups px) (es.flatMap Udp.Host.Ev.up) := by
-        have hu1 : ups px = (match (generalizing := false) p with | .Up x => [.record x] | _ => []) := by
-          cases p <;> rfl
-        rw [hu1]
-        exact hup.imp (fun x y hxy => (udpReading_up_iff x y).2 hxy)
-      have hdn' : List.Forall₂ Udp.Host.udpReading.down (downs px) (es.flatMap Udp.Host.Ev.down) := by
-        have hd1 : downs px = [] := by cases p <;> rfl
-        rw [hd1, hdn]; exact .nil
-      have hk' := kept_step hrun hk hsteps htb hta hup' hdn'
-      have hups_eq : ups (h ++ px) =
-          ups h ++ (match (generalizing := false) p with | .Up x => [.record x] | _ => []) := by
-        rw [ups_append]; congr 1; cases p <;> rfl
-      have hsim'' : Sim mem c s' q' (ups (h ++ px)) n := by
-        rw [hups_eq]; exact hsim'
-      refine ⟨p, s', es, hpull, ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
-        (fun _ _ _ ht => nomatch ht),
-        (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
-        fun x hp why _ => ?_⟩
-      subst hp
-      have hfact_ref : (Udp.Host.Ev.upperRefusal : Udp.Host.Ev Msg).Factual facts q' := trivial
-      have hrstep_ref : Udp.Host.RunStep (Message := Msg) q' .upperRefusal q' := rfl
-      have hrun'' := Rfc.Runs.snoc hrun' ⟨hfact_ref, hrstep_ref⟩
-      have hpx_eq : h ++ [.up (.record x), .above (.refusal why)] =
-          (h ++ px) ++ [.above (.refusal why)] := by
-        simp [px, pulled, List.append_assoc]
-      have hk'' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading
-          ((l ++ es) ++ [.upperRefusal]) (h ++ [.up (.record x), .above (.refusal why)]) := by
-        rw [hpx_eq]
-        exact kept_step hrun' hk' (RunSteps.cons hfact_ref hrstep_ref .nil)
-          rfl rfl .nil .nil
-      have hsim''' : Sim mem c s' q'
-          (ups (h ++ [.up (.record x), .above (.refusal why)])) n := by
-        rw [hpx_eq, ups_append,
-          show ups (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit) (Ur := Ur)
-            (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr) [.above (.refusal why)] = [] from rfl,
-          List.append_nil]
-        exact hsim''
-      exact ⟨s', [.upperRefusal], rfl, ⟨q', { run := hrun'', kept := hk'', sim := hsim''' }⟩,
-        (fun _ _ _ ht => nomatch ht),
-        (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
-    · -- prepare
-      intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
-      refine Machines.Calls.prepare_of_plain (Rel := fun s l h => ∃ q, CallRel mem c facts n s l h q) (r := Udp.Host.form Msg facts) (sizedDown := fun _ _ => True) (fun _ h => h) ?_ ?_
-      · intro _ _ _ t hrel'
-        obtain ⟨q', r'⟩ := hrel'
-        have kept' := r'.kept.deferred (fun _ => rfl) (now := t)
-        have sim' := r'.sim
-        rw [← ups_deferred _ t] at sim'
-        exact ⟨q', { r' with kept := kept', sim := sim' }⟩
-      obtain ⟨o, s1, hres⟩ :=
-        prepare_sim mem hM' hRows' hsim now
-      have hprep := hres.prepare
-      have hsim1 := hres.sim
-      have hnone := hres.idle
-      have hsome := hres.ready
-      have hrun1 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-          (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ []) q := by
-        rw [List.append_nil]; exact hrun
-      have hk1 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ []) h := by
-        rw [List.append_nil]; exact hk
-      refine ⟨o, s1, [], hprep, ⟨q, { run := hrun1, kept := hk1, sim := hsim1 }⟩,
-        (fun _ _ _ ht => nomatch ht),
-        fun hdh ho => ?_,
-        fun ho => ⟨fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _,
-          fun hpullN => ⟨fun _ _ _ hdue => hdue, fun w hwake hwmax _ => ?_⟩⟩⟩
-      · obtain ⟨hle, hready⟩ := hsome hdh ho
-        refine ⟨hle, trivial, (fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _),
-          ?_, ?_, ?_⟩
-        · -- emit
-          intro out hout
-          obtain ⟨s2, out', hres⟩ :=
-            emit_sim mem hRows' hsim1 hready now out hout facts hf_send
-          have hemit := hres.returns
-          obtain ⟨ev, q2, hev⟩ := hres.after
-          have hout' := hev.length
-          have hfact := hev.factual
-          have hstep := hev.step
-          have hbe := hev.below
-          have hae := hev.above
-          have hue := hev.up
-          have hde := hev.down
-          have hsim2 := hev.sim
-          have hrun2 := Rfc.Runs.snoc hrun1 ⟨hfact, hstep⟩
-          have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ [ev])
-              (h ++ [.down (.unit hdh.requested out'.val)]) :=
-            kept_step hrun1 hk1 (RunSteps.cons hfact hstep .nil)
-              (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hbe, tookBelow])
-              (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hae, tookAbove])
-              (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hue, ups]; exact .nil)
-              (by
-                simp only [downs, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                exact hde.imp (fun x y hxy => (udpReading_down_iff x y).2 hxy))
-          have hsim2' : Sim mem c s2 q2
-              (ups (h ++ [.down (.unit hdh.requested out'.val)])) n := by
-            rw [ups_append, show ups [.down (.unit hdh.requested out'.val)] = [] from rfl,
-              List.append_nil]
-            exact hsim2
-          refine ⟨s2, out', [ev], hemit, hout',
-            ⟨q2, { run := hrun2, kept := hk2, sim := hsim2' }⟩,
-            (fun _ _ _ ht => nomatch ht),
-            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
-        · -- unsent
-          intro f
-          obtain ⟨s2, hres⟩ :=
-            unsent_sim mem hRows' hsim1 hready now f facts hf_send
-          have hunsent := hres.returns
-          obtain ⟨es', q2, hev⟩ := hres.after
-          have hsteps' := hev.steps
-          have hbu := hev.below
-          have hau := hev.above
-          have huu := hev.up
-          have hdu := hev.down
-          have hsim2 := hev.sim
-          have hrun2 := runs_of_runSteps hrun1 hsteps'
-          have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ es')
-              (h ++ [.down (.request hdh.requested), .unsent f]) :=
-            kept_step hrun1 hk1 hsteps'
-              (by simp only [hbu, tookBelow, udpReading_below_eq, List.nil_append, List.append_nil])
-              (by simp only [hau, tookAbove, List.nil_append, List.append_nil])
-              (by simp only [huu, ups]; exact .nil)
-              (by
-                simp only [downs]
-                exact hdu.imp (fun x y hxy => (udpReading_down_iff x y).2 hxy))
-          have hsim2' : Sim mem c s2 q2
-              (ups (h ++ [.down (.request hdh.requested), .unsent f])) n := by
-            rw [ups_append, show ups [.down (.request hdh.requested), .unsent f] = [] from rfl,
-              List.append_nil]
-            exact hsim2
-          refine ⟨s2, es', hunsent,
-            ⟨q2, { run := hrun2, kept := hk2, sim := hsim2' }⟩,
-            (fun _ _ _ ht => nomatch ht),
-            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
-        · -- deferred: marks the chosen row deferred at `now`, preserving `Sim`
-          obtain ⟨s2, hdef, hsim2, -⟩ :=
-            deferred_sim mem hRows' hsim1 now
-          have hrun2 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-              (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
-              (l ++ [] ++ []) q := by
-            simp only [List.append_nil]; exact hrun
-          have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ []) h := by
-            simp only [List.append_nil]; exact hk
-          exact ⟨s2, [], hdef, ⟨q, { run := hrun2, kept := hk2, sim := hsim2 }⟩,
-            (fun _ _ _ ht => nomatch ht),
-            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2 _)⟩
-      · -- o = none, pull = Nothing, wake = U64.max ⇒ Finished
-        obtain ⟨s'', hpullN⟩ := hpullN
-        obtain ⟨-, herrs, -⟩ := hnone ho s'' hpullN
-        obtain ⟨w', hwo⟩ := wake_sim mem hRows' hsim1
-        have hw' := hwo.call
-        have hiff := hwo.idle
-        have hw0 :
-            Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              { mem with } s1 = ok w := hwake
-        rw [hw0, Result.ok.injEq] at hw'
-        subst hw'
-        have hw_eq : w = core.num.U64.MAX :=
-          UScalar.eq_of_val_eq (by rw [hwmax]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax])
-        exact ⟨q, hrun1, hiff.2 hw_eq, herrs⟩
-    · -- wake
-      intro s l h ⟨q, { run := hrun, sim := hsim, .. }⟩
-      obtain ⟨w, hw⟩ := wake_sim mem hRows' hsim
-      exact ⟨w, hw.call, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
+        (fun _ => (related.upper_refusal hRows' why).recoverable hRows' hf_send _)⟩
+    · intro s l h now command _ ⟨q, tags, rel, stable⟩
+      rcases command with ⟨cmd, out⟩
+      have called : ∃ x next out' after es tagged',
+          Udp.call mem s now cmd out = ok (x, next, out') ∧
+          StableCallRel mem c facts n next (l ++ es)
+            (h ++ [.above (.call (cmd, out)), .up (.answer (x, out'))]) after tagged' := by
+        cases cmd with
+        | Bind req =>
+          obtain ⟨x, next, after, es, run, kept, sound⟩ :=
+            rel.bind hM' hRows' hcfg hf_hosts hf_ef hf_draw hf_maxp now req out
+          exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
+        | Close handle =>
+          obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.close hRows' now handle out
+          exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
+        | Send req =>
+          obtain ⟨x, next, after, es, tagged', run, kept, sound⟩ :=
+            rel.send hM' hP' hRows' hcfg hf_send hf_maxp now req out
+          exact ⟨x, next, out, after, es, tagged', run, kept, sound stable⟩
+        | Receive handle =>
+          obtain ⟨x, next, out', after, es, run, kept, sound⟩ := rel.receive hRows' now handle out
+          exact ⟨x, next, out', after, es, tags, run, kept, sound stable⟩
+        | Query req =>
+          obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.query hRows' hcfg hf_view now req out
+          exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
+        | PermitBootstrap handle =>
+          obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.permit_bootstrap hRows' now handle out
+          exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
+        | EndBootstrap handle =>
+          obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.end_bootstrap hRows' now handle out
+          exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
+      obtain ⟨x, next, out', after, es, tagged', run, kept, sound⟩ := called
+      exact ⟨(x, out'), next, es, (by dsimp only; rw [run]; simp only [bind_ok]; rfl), ⟨after, tagged', kept, sound⟩,
+        (fun _ _ _ ht => nomatch ht), (fun _ => kept.recoverable hRows' hf_send _)⟩
+    · intro s l h now ⟨q, tags, rel, stable⟩
+      have readback : ∃ p next es after tagged',
+          (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+            mem).pull s now = ok (p, next) ∧
+          StableCallRel mem c facts n next (l ++ es) (h ++ pulled p) after tagged' := by
+        cases slot : s.send_error with
+        | some report =>
+          obtain ⟨next, es, after, tagged', native, kept, _, noDebt⟩ :=
+            rel.pull_pending_ip_refusal hRows' slot now
+          refine ⟨_, next, _, after, tagged', native, kept, ?_⟩
+          intro empty
+          apply noDebt
+          cases occupied : next.send_error with
+          | none => rfl
+          | some reason => rw [kept.sim.errs, occupied] at empty; cases empty
+        | none =>
+          obtain ⟨p, next, native⟩ := pull_sim mem hM' hRows' rel.sim now facts hf_send
+          cases p with
+          | Nothing =>
+            exact ⟨.Nothing, next, [], q, tags, native.returns,
+              by simpa only [List.append_nil, pulled] using
+                (rel.pull_nothing hM' hRows' hf_send now native.returns), stable⟩
+          | Taken =>
+            obtain ⟨_, _, proof⟩ := native.after
+            exact (proof.not_taken rfl).elim
+          | Up x =>
+            have noDebt := stable (by rw [rel.sim.errs, slot])
+            obtain ⟨es, after, tagged', kept, sound⟩ :=
+              rel.pull_unfit hM' hRows' hf_send now slot noDebt native.returns
+            exact ⟨.Up x, next, es, after, tagged', native.returns, kept, sound stable⟩
+      obtain ⟨p, next, es, after, tagged', native, kept, sound⟩ := readback
+      refine ⟨p, next, es, native, ⟨after, tagged', kept, sound⟩,
+        (fun _ _ _ ht => nomatch ht), (fun _ => kept.recoverable hRows' hf_send _),
+        fun x up why _ => ?_⟩
+      subst p
+      have refused := kept.upper_refusal hRows' why
+      refine ⟨next, [.ordinary .upperRefusal], rfl, ⟨after, tagged', ?_, sound⟩,
+        (fun _ _ _ ht => nomatch ht), (fun _ => refused.recoverable hRows' hf_send _)⟩
+      simpa only [pulled, List.append_assoc, List.singleton_append] using refused
+    · intro s l h now ⟨q, tagged, rel, stable⟩
+      obtain ⟨o, next, prepared, kept⟩ := rel.prepare hM' hRows' now
+      refine ⟨o, next, [], prepared.prepare, ⟨q, tagged, by simpa only [List.append_nil] using kept, stable⟩,
+        (fun _ _ _ ht => nomatch ht), ?_, ?_⟩
+      · intro header selected
+        obtain ⟨length, ready⟩ := prepared.ready header selected
+        have noDebt := stable (by rw [kept.sim.errs, ready.1])
+        refine ⟨length, trivial, (fun _ => by simpa only [List.append_nil] using rel.recoverable hRows' hf_send _), ?_, ?_, ?_⟩
+        · intro out capacity
+          obtain ⟨next, written, after, es, remaining, run, count, committed, sound⟩ :=
+            kept.emit hRows' ready noDebt now out capacity hf_send
+          exact ⟨next, written, es, run, count,
+            ⟨after, remaining, by simpa only [List.append_nil] using committed, sound stable⟩,
+            (fun _ _ _ ht => nomatch ht), (fun _ => by simpa only [List.append_nil] using committed.recoverable hRows' hf_send _)⟩
+        · intro reason
+          obtain ⟨next, after, es, remaining, run, committed, sound⟩ :=
+            kept.unsent hRows' ready noDebt now reason hf_send
+          exact ⟨next, es, run,
+            ⟨after, remaining, by simpa only [List.append_nil] using committed, sound stable⟩,
+            (fun _ _ _ ht => nomatch ht), (fun _ => by simpa only [List.append_nil] using committed.recoverable hRows' hf_send _)⟩
+        · obtain ⟨next, run, deferred⟩ := kept.deferred hRows' now
+          have nextRel : ∃ after remaining,
+              StableCallRel mem c facts n next ((l ++ []) ++ [])
+                (h ++ [.deferred (callTime now)]) after remaining :=
+            ⟨q, tagged, by simpa only [List.append_nil] using deferred, stable⟩
+          exact ⟨next, [], run, DeferredThen.plain (fun _ h => h) nextRel,
+            (fun _ _ _ ht => nomatch ht), (fun _ => by simpa only [List.append_nil] using deferred.recoverable hRows' hf_send _)⟩
+      · intro nothing
+        refine ⟨(fun _ => by simpa only [List.append_nil] using rel.recoverable hRows' hf_send _), ?_⟩
+        rintro ⟨s', quiet⟩
+        refine ⟨(fun _ _ _ due => due), ?_⟩
+        intro w read maxWake _
+        obtain ⟨_, errors, _⟩ := prepared.idle nothing s' quiet
+        obtain ⟨actual, wake⟩ := wake_sim mem hRows' kept.sim
+        have readWake := Library.ok_inj (wake.call.symm.trans read)
+        have top : w = core.num.U64.MAX := UScalar.eq_of_val_eq (by
+          rw [maxWake]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax])
+        have empty : q.pending = [] :=
+          List.map_eq_nil_iff.mp (kept.agrees.trans (wake.idle.2 (readWake.trans top)))
+        exact ⟨q, by simpa only [List.append_nil] using rel.run, empty, errors⟩
+    · intro s l h ⟨q, tags, rel, stable⟩
+      obtain ⟨w, wake⟩ := wake_sim mem hRows' rel.sim
+      exact ⟨w, wake.call, fun _ t missing => (missing (rel.recoverable hRows' hf_send t)).elim⟩
     · -- progress
       classical
       have hburst_eq : ∀ {s q ups}, Sim mem c s q ups n →
-          UdpLayerNoHangs.burst mem n s = q.sending.length :=
+          UdpLayerNoHangs.burst mem n s  = q.sending.length :=
         fun hs => UdpLayerNoHangs.burst_eq mem hRows' hs
       refine ⟨fun _ => 0, UdpLayerNoHangs.burst mem n, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · -- pull = .Taken is impossible for UDP
-        intro s l h now s' ⟨q, { sim := hsim, .. }⟩ hpull
+        intro s l h now s' ⟨q, _, rel, _⟩ hpull
+        have hsim := rel.sim
         obtain ⟨p, _, hres⟩ :=
           pull_sim mem hM' hRows' hsim now facts hf_send
         have hpull' := hres.returns
@@ -660,7 +323,8 @@ theorem udp_meets_rfc_with_relation
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · -- prepare = none ∧ pull = Nothing ∧ wake ≠ U64.max ⇒ deferred rows unblock at w = U64.max - 1
-        intro s l h now s' s'' w ⟨q, { sim := hsim, .. }⟩ hprep hpull hwake hne hclk
+        intro s l h now s' s'' w ⟨q, _, rel, _⟩ hprep hpull hwake hne hclk
+        have hsim := rel.sim
         obtain ⟨o, s1, hres⟩ :=
           prepare_sim mem hM' hRows' hsim now
         have hprep' := hres.prepare
@@ -697,12 +361,12 @@ theorem udp_meets_rfc_with_relation
           rcases hall i0 sock0 hi0 hsi0 with h0 | ⟨heq, -, -⟩
           · exact absurd h0 htx0
           · exact heq
-        have hlatest0 : ∀ xs : List (Udp.Host.Ev Msg), (Udp.Host.form Msg facts).latest xs = 0 := by
+        have hlatest0 : ∀ xs : List (Udp.Host.ResolutionEvent Msg), (Udp.Host.formWithResolution Msg facts).latest xs = 0 := by
           intro xs
           induction xs with
           | nil => rfl
           | cons _ _ ih => exact ih
-        have hclk_eq : (Udp.Host.form Msg facts).clock l now = now.val := by
+        have hclk_eq : (Udp.Host.formWithResolution Msg facts).clock l now = now.val := by
           have h0 := hclk
           unfold Machines.Rfc.clock Machines.callTime at h0 ⊢
           rw [hlatest0 l] at h0 ⊢
@@ -745,7 +409,7 @@ theorem udp_meets_rfc_with_relation
               · exact absurd hs3_def hne_max
             obtain ⟨w3, hwo3⟩ := wake_sim mem hRows' hsim3
             have hiff3 := hwo3.idle
-            have hqnil : q.sending = [] := by
+            have hqnil : q.udp.sending = [] := by
               obtain ⟨g, hg, hgn, hperm⟩ := hsim3.rows
               have hflat : (List.range n.val).flatMap g = [] := by
                 rw [List.flatMap_eq_nil_iff]
@@ -771,7 +435,8 @@ theorem udp_meets_rfc_with_relation
               exact List.perm_nil.1 hperm.symm
             exact hwne (hiff.1 hqnil)
       · -- emit strictly decreases burst
-        intro s l h now hd s' out s'' out' ⟨q, { sim := hsim, .. }⟩ hprep hout hemit
+        intro s l h now hd s' out s'' out' ⟨q, _, rel, _⟩ hprep hout hemit
+        have hsim := rel.sim
         obtain ⟨o, s1, hres⟩ :=
           prepare_sim mem hM' hRows' hsim now
         have hprep' := hres.prepare
@@ -799,7 +464,8 @@ theorem udp_meets_rfc_with_relation
         rw [hburst_eq hsim2, hburst_eq hsim]
         exact hlt
       · -- unsent strictly decreases burst
-        intro s l h now hd s' f s'' ⟨q, { sim := hsim, .. }⟩ hprep hunsent
+        intro s l h now hd s' f s'' ⟨q, _, rel, _⟩ hprep hunsent
+        have hsim := rel.sim
         obtain ⟨o, s1, hres⟩ :=
           prepare_sim mem hM' hRows' hsim now
         have hprep' := hres.prepare
@@ -858,12 +524,12 @@ theorem udp_meets_rfc_sim
             (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
-        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+        (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
           (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
             config.payload_bytes host.ephemeral_key
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
             ephemeral_draw))
-        Udp.Host.udpReading
+        Udp.Host.udpResolutionReading
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
@@ -876,10 +542,10 @@ theorem udp_meets_rfc_sim
   obtain ⟨c,n,facts,e,send,slots,start',meets⟩ :=
     udp_meets_rfc_with_relation mem hM hP hRows config host arenas s₀ start
   subst facts
-  exact ⟨_, start', meets, c, n, _, send, slots, fun _ _ _ ⟨q,r⟩ => ⟨q,_,r.sim⟩⟩
+  exact ⟨_, start', meets, c, n, _, send, slots, fun _ _ _ ⟨q, _, r, _⟩ => ⟨q.udp, _, r.sim⟩⟩
 
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
-(`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state
+(`Udp.Host.formWithResolution`) in the call form (`Machines.Calls.MeetsRfc`) from any state
 built by `Udp.new`, for every lawful storage instance. The RFC spec's facts
 read the host's other addresses from the configured arena, as `Udp::new` reads
 them through `AddressList`: the IPv4 and IPv6 lists of any length (`v4`,
@@ -911,12 +577,12 @@ theorem udp_meets_rfc
             (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
-        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+        (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
           (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
             config.payload_bytes host.ephemeral_key
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
             ephemeral_draw))
-        Udp.Host.udpReading
+        Udp.Host.udpResolutionReading
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)

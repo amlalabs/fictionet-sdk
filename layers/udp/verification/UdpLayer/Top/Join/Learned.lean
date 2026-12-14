@@ -51,15 +51,15 @@ theorem udp_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usi
 /-- Clearing the Too Big lesson also retains the indexed resolution history. -/
 theorem udp_resolution_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize}
     {valid : fictionet_interface_datagrams.TooBig → Prop}
-    (good : ∀ s l h q tagged, ResolutionCallRel mem c facts n s l h q tagged →
+    (good : ∀ s l h q tagged, StableCallRel mem c facts n s l h q tagged →
       ∀ x, s.too_big = some x → valid x) :
     LearnsQuiet
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
-      (udpLearns mem) (fun s h => ∃ l q tagged, ResolutionCallRel mem c facts n s l h q tagged)
+      (udpLearns mem) (fun s h => ∃ l q tagged, StableCallRel mem c facts n s l h q tagged)
       valid (fun s => s.too_big) (fun s => { s with too_big := none }) where
   learned _ := rfl
-  keeps := fun ⟨l, q, tagged, related⟩ => by
-    refine ⟨l, q, tagged, { related with sim := ?_ }⟩
+  keeps := fun ⟨l, q, tagged, related, stable⟩ => by
+    refine ⟨l, q, tagged, { related with sim := ?_ }, stable⟩
     cases related.sim
     constructor <;> assumption
   valid_of := fun ⟨l, q, tagged, related⟩ read => good _ l _ q tagged related _ read

@@ -1,5 +1,6 @@
 import LayerJoin.ChainResolution
 import IpLayer.Top.Rfc.IpRelDeferred
+import IpLayer.Top.Pads
 import LinkLayer.Top.Join.ResolutionFailure
 
 /-! # Resolution at the Link and IP join -/
@@ -106,6 +107,52 @@ theorem link_ip_outer_resolving
   exact chain_resolving (tells := tells) (learns := learns) ipLawful inside.resolving
     (fun {ip _} _ related => ⟨none, ip, rfl, by simpa using related⟩) request related
 
+/-- A token from the network chain comes from an IPv6 transport request:
+IP preserves the family of a forwarded IPv4 request and Link only reports
+IPv6 resolutions. -/
+theorem link_ip_resolution_is_ipv6
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
+    let lo :=
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
+        LinkLayerState.Mem
+    let up :=
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        mem
+    ∀ {s next token} (request : fictionet_interface_datagrams.IpSend U32 Unit),
+      (chainT up lo tells learns).LayerInst.resolving_v6 s request = ok (some token, next) →
+      ∃ address, request.destination = .V6 address := by
+  intro lo up s next token request reported
+  cases family : request.destination with
+  | V6 address => exact ⟨address, rfl⟩
+  | V4 address =>
+    exfalso
+    change fictionet_core.layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
+      up up.LayerInst lo tells learns s request = _ at reported
+    unfold fictionet_core.layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6 at reported
+    obtain ⟨⟨out, prepared⟩, read, reported⟩ := Library.bind_ok_inv reported
+    simp only [Std.uncurry_apply_pair] at reported
+    cases out with
+    | Never _ => cases (Prod.mk.inj (Library.ok_inj reported)).1
+    | Later =>
+      dsimp only at reported
+      have noToken : up.LayerInst.resolving_v6 prepared request = ok (none, prepared) := rfl
+      simp only [noToken, Std.bind_ok, Std.uncurry_apply_pair] at reported
+      cases (Prod.mk.inj (Library.ok_inj reported)).1
+    | Now hd =>
+      dsimp only at reported
+      obtain ⟨hop, sameHop⟩ := IpLayerPads.ipv4_header_hop mem s.upper prepared request hd family read
+      have noToken : lo.LayerInst.resolving_v6 s.lower hd.requested = ok (none, s.lower) := by
+        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
+          LinkLayerState.Mem s.lower hd.requested = _
+        unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
+        rw [sameHop]
+      simp only [noToken, Std.bind_ok, Std.uncurry_apply_pair] at reported
+      cases (Prod.mk.inj (Library.ok_inj reported)).1
+
+#print axioms link_ip_resolution_is_ipv6
 #print axioms link_ip_resolution
 #print axioms link_ip_take_failed
 #print axioms link_ip_outer_resolving
