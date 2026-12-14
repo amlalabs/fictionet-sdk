@@ -1,5 +1,4 @@
 import StackWork.Tcp.Arrive.Bounded
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Assembly.Discharges.ArriveReturns
 
 /-! # The work of `arrive`
@@ -46,14 +45,7 @@ theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : List (C
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now below).run = ok (out, w) ∧
       w ≤ arriveBound n.val R E F S V (Counted.belowLen below) := by
-  obtain ⟨a, s', hok⟩ : ∃ a s', (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-      mem).arrive s now below = ok (a, s') := by
-    by_cases evidence : tcpArrivalEvidence deviceMtu below
-    swap
-    · exact TcpLayerTopAssemblyDischarges.tcp_arrive_returns_off_device inv now below evidence
-    obtain ⟨a, s', hok, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus
-      (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns hRows hOwed config key).arrive now below inv evidence
-    exact ⟨a, s', hok⟩
+  obtain ⟨a, s', hok⟩ := TcpLayerTopAssemblyDischarges.tcp_arrive_returns inv now below
   obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.erase
     mem s now below (a, s')).mp hok
   exact ⟨(a, s'), w, hw, (tcp_arrive_bounded inv hn hR hE hF S V now below).run_le hw⟩

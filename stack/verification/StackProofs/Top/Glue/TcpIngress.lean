@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.IpUp
 import StackProofs.Top.Glue.EthernetIngress
 import TcpLayer.Effect.Tcp.ArriveAnswer
+import TcpLayer.Effect.Tcp.TakeLesson
+import TcpLayer.Top.Assembly.Discharges.ArriveReturns
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Records.ArriveIcmpPlus
 
 /-! # TCP records handed up by IP
@@ -92,8 +94,38 @@ theorem deliver_tcp_segment_eq
     linkUp ipUp rfl (pair_arrive_tcp_done tcp udp u turn holder s.last_now rfl received)
     (fun _ => ⟨tcpQuiet, udpQuiet⟩)
 
+/-- After Link and IP hand up a TCP segment, TCP's invariant gives the
+returning native call. Taking the segment preserves the path lesson, so
+the ordinary path agrees on both media when both slots start empty. -/
+theorem deliver_tcp_segment_medium_eq
+    {laws : TcpStorageLaws tcp} {config : fictionet_layer_tcp.memory.Config}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+    (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
+    {packet link ip : _} (segment : fictionet_interface_datagrams.Datagram (Slice U8))
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (related : TcpTopInvPlus tcp laws config key cookieKey deviceMtu u.tcp l h)
+    (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
+    (ipUp : (ipTakes R MB).arrive s.ip s.last_now packet =
+      ok (.Up (.Upward (.Transport fictionet_layer_tcp.PROTOCOL segment)), ip))
+    (tcpQuiet : u.tcp.too_big = none) (udpQuiet : u.udp.too_big = none) :
+    (s.link.medium = .Ip →
+      Stack.deliver_frame_ip (upper.Transports.Insts.Fictionet_stackUpper tcp udp) s u frame =
+        joinedDelivery tcp udp s u turn holder inner outer frame) ∧
+    (s.link.medium = .Ethernet →
+      Stack.deliver_frame_eth (upper.Transports.Insts.Fictionet_stackUpper tcp udp) s u frame =
+        joinedDelivery tcp udp s u turn holder inner outer frame) := by
+  obtain ⟨_, _, received⟩ := TcpLayerTopAssemblyDischarges.tcp_arrive_returns related s.last_now
+    (.Upward (.Transport fictionet_layer_tcp.PROTOCOL segment))
+  have keepsLesson := TcpEffect.PathLesson.arrives_transport_keeps_lesson tcp received
+  have equal := deliver_tcp_segment_eq tcp udp s u turn holder inner outer frame segment
+    linkUp ipUp received (keepsLesson.trans tcpQuiet) udpQuiet
+  exact ⟨fun medium => (deliver_frame_ip_eq _ _ _ _ medium).trans equal,
+    fun medium => (deliver_frame_eth_eq _ _ _ _ medium).trans equal⟩
+
 /-- On either medium a group TCP datagram only advances the TCP clock.
-No transport arrival witness or post-arrival lesson premise is needed. -/
+The clock equation supplies the return and preserves the empty input lesson slots. -/
 theorem deliver_tcp_group_eq
     (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
@@ -139,5 +171,9 @@ theorem deliver_tcp_icmp_medium_eq
   have equal := deliver_tcp_icmp_eq tcp udp s u turn holder inner outer frame e related linkUp ipUp
   exact ⟨fun medium => (deliver_frame_ip_eq _ _ _ _ medium).trans equal,
     fun medium => (deliver_frame_eth_eq _ _ _ _ medium).trans equal⟩
+
+#print axioms deliver_tcp_segment_medium_eq
+#print axioms deliver_tcp_group_eq
+#print axioms deliver_tcp_icmp_medium_eq
 
 end StackGlue
