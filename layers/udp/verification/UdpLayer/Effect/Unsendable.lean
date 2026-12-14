@@ -1,4 +1,5 @@
 import FictionetLayerUdp
+import UdpLayer.Effect.First
 import UdpLayer.Effect.FirstCopy
 import Library
 
@@ -336,6 +337,44 @@ theorem queue_failed_resolution_effect (s s' : Udp X M P R AD) (count : Usize)
     (run : Udp.queue_failed_v6 mem s = ok s') :
     QueueFailedResolution mem s count s' :=
   (queue_failed_resolution_readback mem s s' count size run).1
+
+/-- A single-row pull leaves a sendable head untouched if no refusal or
+deferral needs processing. The facade can omit the mutable view in this case. -/
+theorem pull_sendable_single (s : Udp X M P R AD) (now : U64) (socket : Socket M P)
+    (m : Meta)
+    (single : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok 1#usize)
+    (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows 0#usize = ok (some socket))
+    (front : Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst socket.tx = ok (some m))
+    (noRefusal : s.send_error = none) (noDeferral : s.deferred_at = core.num.U64.MAX)
+    (sendable : Udp.queued_is_sendable mem s m = ok true) :
+    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s now = ok (.Nothing, s) := by
+  have nonempty : socket.tx.len > 0#usize := by
+    have notZero : socket.tx.len ≠ 0#usize := by
+      intro zero
+      simp [Queue.front, zero] at front
+    scalar_tac
+  have selected : Udp.next_sender mem s = ok (some 0#usize) := by
+    have start : (if s.turn < 1#usize then ok s.turn else ok 0#usize) = ok 0#usize := by
+      split
+      · congr 1
+        scalar_tac
+      · rfl
+    unfold Udp.next_sender
+    simp only [single, bind_ok, start]
+    rw [Udp.next_sender_loop, ite_eq_left (show (0#usize) < 1#usize by decide)]
+    simp only [row, bind_ok, ite_eq_left nonempty]
+  have head : Udp.first mem s 0#usize = ok (some m) :=
+    (first_effect mem s 0#usize (some m)).2 (.socket row front)
+  unfold Udp.queued_is_sendable at sendable
+  obtain ⟨acquiring, source, sendable⟩ := Library.bind_ok_inv sendable
+  cases acquiring
+  · simp at sendable
+    simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+      noRefusal, noDeferral, selected, head, source, sendable]
+  · simp at sendable
 
 /-- A pull returns the old IP refusal and refills the slot from the failed sockets. -/
 theorem pull_ip_refusal_effect (s : Udp X M P R AD) (now : U64)

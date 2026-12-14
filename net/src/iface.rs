@@ -2210,6 +2210,19 @@ impl<'a> SocketSet<'a> {
         if end.wrapping_sub(start) == 1
             && let Some(slot) = self.tcp.slots_mut().as_mut().get_mut(start)
         {
+            // With no refusal or deferral to process, a sendable head leaves
+            // a single-row pull with nothing to report or write back.
+            if self.udp.send_error.is_none()
+                && self.udp.deferred_at == u64::MAX
+                && let Some(Socket::Udp(socket)) = &slot.socket
+                && let Some(head) = socket.row.tx.front()
+                && self
+                    .udp
+                    .make_ref_view::<false>(core::slice::from_ref(slot), &self.udp_addresses)
+                    .queued_is_sendable(head)
+            {
+                return;
+            }
             let slice = core::slice::from_mut(slot);
             let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
             while !matches!(udp.pull(now), Pulled::Nothing) {}
@@ -2512,11 +2525,15 @@ impl<'a> SocketSet<'a> {
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
-        if !matches!(
-            below,
-            fictionet_interface_datagrams::Up::Upward(
-                fictionet_interface_datagrams::Upward::Transport { ref d, .. }
-            ) if !matches!(d.specific, fictionet_interface_datagrams::Specific::Acquiring)
+        let fictionet_interface_datagrams::Up::Upward(
+            fictionet_interface_datagrams::Upward::Transport { d, .. },
+        ) = below
+        else {
+            return self.arrive_udp_cold::<REV>(now, below);
+        };
+        if matches!(
+            d.specific,
+            fictionet_interface_datagrams::Specific::Acquiring
         ) {
             return self.arrive_udp_cold::<REV>(now, below);
         }
@@ -2529,7 +2546,7 @@ impl<'a> SocketSet<'a> {
         let mut udp = self
             .udp
             .make_tx_view::<REV, ACQUIRING>(slice, &self.udp_addresses, 0);
-        match udp.arrive(now, below) {
+        match udp.take(d) {
             Arrival::Up(_) => {
                 self.arrived_changed = true;
                 None

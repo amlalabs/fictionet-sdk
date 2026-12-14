@@ -5,6 +5,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.source_ok
+public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,5 +52,21 @@ def Udp.sendable
     if b
     then fits_family m.remote m.len self.size4_max self.size6_max
     else ok false
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::queued_is_sendable]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def Udp.queued_is_sendable
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (m : Meta) :
+  Result Bool
+  := do
+  let b ← unspecified_source memoryMemoryInst m self.bootstrap
+  if b
+  then ok false
+  else Udp.sendable memoryMemoryInst self m
 
 end fictionet_layer_udp

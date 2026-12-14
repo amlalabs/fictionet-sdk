@@ -1855,6 +1855,14 @@ impl<M: Memory> Udp<M> {
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
+    /// Whether the queued datagram is immediately sendable without acquiring
+    /// an unspecified source or changing the queue.
+    #[must_use]
+    #[inline]
+    pub const fn queued_is_sendable(&self, m: &Meta) -> bool {
+        !unspecified_source(m, &self.bootstrap) && self.sendable(m)
+    }
+
     /// Whether UDP may send the datagram queued with `m`, which names the
     /// unspecified address under the bootstrap permission
     /// (`SourceCheck::Unspecified`): its port's binding holds the permission
