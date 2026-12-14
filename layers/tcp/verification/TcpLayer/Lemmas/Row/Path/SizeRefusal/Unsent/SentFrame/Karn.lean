@@ -27,6 +27,6 @@ theorem sent_karn_sim {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : 
 
 macro_rules
   | `(tactic| send_call $fields) => `(tactic| exact sent_karn_sim (fields := $fields) rfl)
-  | `(tactic| path_call) => `(tactic| exact sent_karn_sim (fields := ⟨some ?_, none⟩) rfl)
+  | `(tactic| path_call) => `(tactic| exact sent_karn_sim (fields := ⟨some _, none⟩) rfl)
 
 end TcpLayerSentFrame

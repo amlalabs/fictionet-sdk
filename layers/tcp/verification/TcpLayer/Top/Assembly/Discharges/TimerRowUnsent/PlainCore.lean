@@ -200,14 +200,14 @@ theorem plain_unsent_core
           (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down) ∧
       PlainOut mem laws config key cookieKey deviceMtu s'
         { s' with
-          rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
+          rows := back (some (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
             (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after)),
           turn := turn', prepared := .Nothing }
         cs (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) init inc
           [.entry (.sent tx more)])
         L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))
         s'.clock.val at_ row
-        (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+        (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
           after)
         init inc (Inc.appendOwn inc [.entry (.sent tx more)]) tx := by
   let res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu := rowEmitPlusResidual_of_minimal
@@ -248,7 +248,7 @@ theorem plain_unsent_core
   have hs_emit_ro : s_emit.reports_owed = s'.reports_owed := rfl
   have hs_emit_ao : s_emit.advice_owed = s'.advice_owed := rfl
   let row' : conn.Conn Bf Rn :=
-    TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
+    TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hcnt_t_back : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row')) =

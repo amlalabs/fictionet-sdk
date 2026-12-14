@@ -83,14 +83,19 @@ section UnsentEmitEquiv
 
 /-! ## Unsent segment frame equivalences -/
 
+/-- The row written by TCP's native unsent commit. It clears the wait
+marker before committing the send and applies the refusal to that row. -/
+abbrev unsentWithWaitCleared {B E : Type} (occ : Bool) (after : conn.Conn B E) : conn.Conn B E :=
+  { unsentAfterSent occ after with incarnation.wait_v6 := 0#u64 }
+
 /-- The refusal's cursor and persist updates keep the structural frame. -/
 theorem sentCorePreserved_unsentAfterSent {B E : Type} {occ : Bool} {row after : conn.Conn B E}
     (hcore : SentCorePreserved row after) :
-    SentCorePreserved row (unsentAfterSent occ after) :=
+    SentCorePreserved row (unsentWithWaitCleared occ after) :=
   hcore.trans { SentCorePreserved.refl after with }
 
 theorem part_same_unsentAfterSent {B E : Type} {occ : Bool} (after : conn.Conn B E)
-    (p : Part) (next : p ≠ .sendNext) : p.Same after (unsentAfterSent occ after) := by
+    (p : Part) (next : p ≠ .sendNext) : p.Same after (unsentWithWaitCleared occ after) := by
   cases p <;> dsimp only [Part.Same] <;>
     repeat (first | exact rfl | exact le_refl _ | exact (next rfl).elim | apply And.intro)
 

@@ -104,7 +104,7 @@ theorem lost_unsent_step
       ∃ es', TcpTopInvPlus mem laws config key cookieKey deviceMtu
           { s' with
             rows := back (some (TcpLayerSentFrame.setPath pm
-              (TcpLayerTopTimersBurst.unsentAfterSent
+              (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
                 (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after))),
             turn := turn', prepared := .Nothing }
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
@@ -169,7 +169,7 @@ theorem lost_unsent_step
   set t := s'.clock.val with ht
   set L := l ++ es with hL
   set next := TcpLayerSizeRefusal.sizeNext inc t limit.val none with hnext
-  set rowF := TcpLayerTopTimersBurst.unsentAfterSent
+  set rowF := TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
     (TcpLayerTopTimersBurst.planOccupies s'.built.plan) (TcpLayerSentFrame.setPath pm after)
     with hrowF
   set inc2 := Inc.appendOwn next [.entry (.sent tx more)] with hinc2
@@ -182,7 +182,7 @@ theorem lost_unsent_step
   set ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ (TcpLayerSentFrame.setPath pm row))
     next.pair tx more (tcpRefusalOf (.TooLarge limit)) with hev
   set esB := TcpLayerSizeRefusal.sizeCallsLost nm inc.pair t limit.val tx more none with hesB
-  have rowFEq : TcpLayerSentFrame.setPath pm (TcpLayerTopTimersBurst.unsentAfterSent
+  have rowFEq : TcpLayerSentFrame.setPath pm (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
       (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after) = rowF := rfl
   rw [rowFEq]
   have nm1 : slotRecordId at_ (TcpLayerSentFrame.setPath pm row) = nm := out1.recordId

@@ -25,6 +25,6 @@ theorem round_sent_sim {fields : SendFields} {x y : conn.SendCold} {rtt : fictio
 
 macro_rules
   | `(tactic| send_call $fields) => `(tactic| exact round_sent_sim (fields := $fields) rfl)
-  | `(tactic| path_call) => `(tactic| exact round_sent_sim (fields := ⟨some ?_, none⟩) rfl)
+  | `(tactic| path_call) => `(tactic| exact round_sent_sim (fields := ⟨some _, none⟩) rfl)
 
 end TcpLayerSentFrame

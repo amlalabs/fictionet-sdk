@@ -27,6 +27,6 @@ theorem idle_sent_sim {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : 
 
 macro_rules
   | `(tactic| send_call $fields) => `(tactic| exact idle_sent_sim (fields := $fields) rfl)
-  | `(tactic| path_call) => `(tactic| exact idle_sent_sim (fields := ⟨some ?_, none⟩) rfl)
+  | `(tactic| path_call) => `(tactic| exact idle_sent_sim (fields := ⟨some _, none⟩) rfl)
 
 end TcpLayerSentFrame
