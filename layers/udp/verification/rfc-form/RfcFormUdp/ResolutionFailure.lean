@@ -144,4 +144,40 @@ theorem QueueResolutionError.consumes_one {run next : Run} {pending remaining : 
     simp only [pendingSends, List.length_map, List.length_append, List.length_cons]
     omega
 
+/-- The two resolution inputs UDP records from the layer below. -/
+inductive ResolutionInput where
+  | waiting (token : U64)
+  | failed (token : U64)
+
+/-- Waiting attaches the token to the selected occurrence. Failure moves
+every matching occurrence from pending sends to reports owed. The physical
+report slot can be filled by a separate `QueueResolutionError` step. -/
+inductive ResolutionStep : List PendingSend → ResolutionInput → List PendingSend → Prop where
+  | waiting {pending next : List PendingSend} {token : U64}
+      (recorded : WaitOnResolution token pending next) :
+      ResolutionStep pending (.waiting token) next
+  | failed (pending : List PendingSend) (token : U64) :
+      ResolutionStep pending (.failed token) (recordResolutionFailure token pending)
+
+theorem ResolutionStep.keeps_requests {pending next : List PendingSend} {notice : ResolutionInput}
+    (step : ResolutionStep pending notice next) :
+    next.map PendingSend.requestAndSource = pending.map PendingSend.requestAndSource := by
+  cases step with
+  | waiting recorded =>
+    cases recorded
+    simp [PendingSend.requestAndSource]
+  | failed token =>
+    exact recordResolutionFailure_keeps_sends token pending
+
+/-- Each occurrence recorded waiting on a failed token owes one result.
+The result is still owed when a different SEND result occupies the slot. -/
+theorem ResolutionStep.failed_accounts_for_waiters {pending next : List PendingSend} {token : U64}
+    (step : ResolutionStep pending (.failed token) next) :
+    (reportsStillOwed next).length =
+      (reportsStillOwed pending).length + (pending.filter fun packet => packet.resolution.waitsOn token).length ∧
+    (sendsStillPending next).length + (pending.filter fun packet => packet.resolution.waitsOn token).length =
+      (sendsStillPending pending).length := by
+  cases step
+  exact recordResolutionFailure_counts token pending
+
 end Udp.Host
