@@ -2,6 +2,7 @@ import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Lemmas.Sim.Prepare
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
+open Machines.Calls
 
 set_option autoImplicit false
 
@@ -111,9 +112,6 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {now hop : U64}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
-    (waiting : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      (sock.wait_v6 = .Resolving hop ∨ sock.wait_v6 = .Failed) → sock.tx.len ≠ 0#usize)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem s now hop = ok s') :
     Sim mem c s' q ups n ∨ ∃ popped : TxPop,
@@ -125,27 +123,73 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
   obtain ⟨after, read, count, effect⟩ := failed_resolution_effect mem rows s now hop n sim.count
   have marked := mark_failed_rows_sim mem rows.law sim count read
   rw [effect] at run
-  have pending : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some sock) →
-      sock.wait_v6 = .Failed → sock.tx.len ≠ 0#usize := by
-    intro i sock within newRow failed
-    obtain ⟨slot, _, access⟩ := rows.law.agree s.rows i
-    rw [read i within, access.row, Std.bind_ok] at newRow
-    cases slot with
-    | none => simp only [Option.map_none] at newRow; cases Library.ok_inj newRow
-    | some old =>
-      have rowEq := Option.some.inj (Library.ok_inj newRow)
-      subst sock
-      apply waiting i old within access.row
-      cases wait : old.wait_v6 with
-      | None => simp [markResolutionFailed, wait] at failed
-      | Failed => exact Or.inr rfl
-      | Resolving token =>
-        by_cases tokenMatch : token = hop
-        · exact Or.inl (by rw [tokenMatch])
-        · simp [markResolutionFailed, wait, tokenMatch] at failed
-  rcases queue_failed_resolution_sim mem rows marked pending run with unchanged | popped
+  rcases queue_failed_resolution_sim mem rows marked run with unchanged | popped
   · exact Or.inl (by rw [unchanged]; exact marked)
   · exact Or.inr popped
+
+/-- A pending IP report is returned before any refill. A refill is reflected in
+the updated send queue, and the pull reduces the pending-send and report rank. -/
+theorem pull_pending_ip_refusal_sim {c : Cfg} {s s' : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {now : U64} {p : fictionet_core.layer.Pulled Ab}
+    {reason : Nr}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n)
+    (pending : s.send_error = some reason)
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s now = ok (p, s')) :
+    let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
+    let cleared : Udp.Host.Run :=
+      { q with host := { q.host with sent := q.host.sent - 1 }, errors := [] }
+    p = .Up report ∧
+    Udp.Host.RunStep (Message := Msg) q (.deliverError (ipSendRefusalOf reason)) cleared ∧
+    ∃ next, Sim mem c s' next (ups ++ [.record report]) n ∧
+      (next = cleared ∨ ∃ popped : TxPop,
+        cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+        next = { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
+                              sending := popped.pre ++ popped.post
+                              errors := [.addressUnreachable6] }) ∧
+      2 * next.sending.length + next.errors.length < 2 * q.sending.length + q.errors.length := by
+  intro report cleared
+  have errors : q.errors = [ipSendRefusalOf reason] := by rw [sim.errs, pending]
+  have sent : 0 < q.host.sent := by
+    have bound := sim.sentBound
+    rw [errors, List.length_singleton] at bound
+    omega
+  have ipReport : s.send_error_at ≠ UNFIT := by
+    rcases sim.config.send_error with empty | named
+    · rw [pending] at empty; cases empty
+    · exact named
+  rw [pull_ip_refusal_effect mem s now pending ipReport] at run
+  obtain ⟨nextLayer, refill, result⟩ := Library.bind_ok_inv run
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
+  have delivered : Udp.Host.RunStep (Message := Msg) q
+      (.deliverError (ipSendRefusalOf reason)) cleared :=
+    Udp.Host.runStep_deliverError_iff.mpr
+      { held := ⟨[], [], errors, rfl⟩, step := ⟨sent, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl }
+  have after : Sim mem c { s with send_error := none } cleared (ups ++ [.record report]) n := by
+    obtain ⟨queues, someRow, emptyRow, perm⟩ := sim.rows
+    refine sim_frame sim [.sendError] [.sent, .errors, .handles] (by sim_same) (by sim_kept) ?_
+    sim_rest
+    case config => exact { sim.config with send_error := Or.inl rfl }
+    case sentBound => exact Nat.zero_le _
+    case rows =>
+      refine ⟨queues, ?_, ?_, perm⟩
+      · intro i sock within row
+        exact row_congr (someRow i sock within row) rfl (by rw [handlePort_append])
+      · intro i within row
+        rw [handlePort_append]
+        exact emptyRow i within row
+    case far =>
+      intro i outside
+      rw [handlePort_append]
+      exact sim.far i outside
+  refine ⟨rfl, delivered, ?_⟩
+  rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next⟩
+  · exact ⟨cleared, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩
+  · refine ⟨_, next, Or.inr ⟨popped, split, rfl⟩, ?_⟩
+    have sending : q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post := split
+    rw [sending, errors]
+    simp only [List.length_append, List.length_cons]
+    omega
 
 end UdpLayerSim

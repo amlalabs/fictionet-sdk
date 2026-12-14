@@ -109,6 +109,10 @@ fn resolution_failure_does_not_report_an_empty_socket() {
     udp.waiting_for_v6(1);
     udp.failed_v6(0, 1);
     assert!(matches!(udp.pull(0), Pulled::Nothing));
+
+    udp.rows[0].wait_v6 = fictionet_layer_udp::WaitV6::Failed;
+    udp.failed_v6(1, 1);
+    assert!(matches!(udp.pull(1), Pulled::Nothing));
 }
 
 /// The layer takes its arenas once and refuses any smaller than the

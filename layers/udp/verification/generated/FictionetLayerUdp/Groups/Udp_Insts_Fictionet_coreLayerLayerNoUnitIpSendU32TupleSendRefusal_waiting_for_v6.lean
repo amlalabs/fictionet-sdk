@@ -43,7 +43,11 @@ def
   | none => let t := row_mut_back none
             ok { self with rows := t }
   | some s =>
-    let t := row_mut_back (some { s with wait_v6 := (WaitV6.Resolving hop) })
-    ok { self with rows := t }
+    if s.tx.len != 0#usize
+    then
+      let t := row_mut_back (some { s with wait_v6 := (WaitV6.Resolving hop) })
+      ok { self with rows := t }
+    else let t := row_mut_back o
+         ok { self with rows := t }
 
 end fictionet_layer_udp
