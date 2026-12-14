@@ -173,7 +173,7 @@ theorem failed_v6_extends_resolution_trace
         (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
       ∀ nm report, (nm, report) ∈ reports ↔
         ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row := by
-  obtain ⟨next, pending, names, run, slots, old, distinct, matched, noDup, flags, members⟩ :=
+  obtain ⟨next, pending, names, run, slots, old, distinct, matched, noDup, flags, members, _⟩ :=
     failed_v6_report_callback now token countRead queue
   have nonzeroVal : token.val ≠ 0 := fun zero => nonzero (UScalar.eq_of_val_eq zero)
   have valid : (ResolutionEvent.failed token.val names).valid waits := by

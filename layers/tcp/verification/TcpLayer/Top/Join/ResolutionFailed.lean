@@ -249,6 +249,103 @@ theorem failed_report_queue
     have seen := rowByName_some.mpr ⟨i, slot, (sameId i row).symm.trans id⟩
     exact ⟨row, by simpa using seen, (sameReports seen).symm ▸ member⟩
 
+/-- Installing the debts from a local failure preserves the other host
+queues and the existing deferral records. -/
+theorem failed_host_queue
+    {s next : Tcp M Bf Rn Rw Ow} {log afterLog : List (CallsEv Msg)} {token : U64}
+    (before : HostQueueInv mem laws s log)
+    (frame : next = { s with rows := next.rows, reports_owed := next.reports_owed })
+    (slots : ∀ i row, SlotSome mem next i row ↔
+      ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old)
+    (owed : owedState afterLog = owedState log)
+    (deferrals : ∀ t nm, CallsEv.deferred t nm ∈ log → CallsEv.deferred t nm ∈ afterLog)
+    (reportFlag : next.reports_owed = true ↔ s.reports_owed = true ∨
+      ∃ i row, SlotSome mem s i row ∧ row.incarnation.wait_v6 = token ∧
+        (TcpEffect.failedResolutionRow row).reports.pending = true)
+    (reports : ∃ pending, pendingReports afterLog = some pending ∧ pending.Nodup ∧
+      ∀ nm report, (nm, report) ∈ pending ↔
+        ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row) :
+    HostQueueInv mem laws next afterLog := by
+  have unchanged {i : Usize} (r : conn.Conn Bf Rn) :
+      let out := TcpEffect.failIfWaiting token r
+      out.reset = r.reset ∧ out.state = r.state ∧ out.cold_mask = r.cold_mask ∧
+      out.retrans = r.retrans ∧ out.timers = r.timers ∧ slotRecordId i out = slotRecordId i r ∧
+        out.tw_at_far = r.tw_at_far := by
+    unfold TcpEffect.failIfWaiting
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨pending, pendingRead, distinct, members⟩ := reports
+  refine {
+    owed_match := ?_
+    deferred_rows_sync := ?_
+    deferred_row_logged := ?_
+    deferred_tw_live := ?_
+    deferred_owed_imp := ?_
+    deferred_mask_bits := ?_
+    deferred_at_far := ?_
+    reports_owed_sound := ?_
+    advice_owed_sound := ?_
+    pending_reports_match := ⟨pending, pendingRead, distinct, failed_report_slots before slots, members⟩ }
+  · obtain ⟨state, read, lengthRead, ring, noDup, aborts, resetBack⟩ := before.owed_match
+    refine ⟨state, owed.trans read, ?_, ?_, noDup, ?_, ?_⟩
+    · rw [frame]; exact lengthRead
+    · intro k within
+      rw [frame] at within ⊢
+      exact ring k within
+    · intro nm entry queued
+      obtain ⟨i, row, ends, seqNo, tos, hop, tsP, tsV, tsE, slot, id, reset, entryMatch⟩ :=
+        aborts nm entry queued
+      let out := TcpEffect.failIfWaiting token row
+      have shape := unchanged (i := i) row
+      exact ⟨i, out, ends, seqNo, tos, hop, tsP, tsV, tsE, (slots i out).mpr ⟨row, slot, rfl⟩,
+        shape.2.2.2.2.2.1.trans id, shape.1.trans reset, entryMatch⟩
+    · intro i row ends seqNo tos hop tsP tsV tsE present reset
+      obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+      have shape := unchanged (i := i) old
+      rw [shape.2.2.2.2.2.1]
+      exact resetBack i old ends seqNo tos hop tsP tsV tsE slot (shape.1.symm.trans reset)
+  · rintro ⟨i, row, present, live, deferred⟩
+    obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+    obtain ⟨_, state, cold, _, _, _, _⟩ := unchanged (i := i) old
+    rw [frame]
+    exact before.deferred_rows_sync ⟨i, old, slot, state ▸ live, cold ▸ deferred⟩
+  · intro i row present live deferred
+    obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+    obtain ⟨_, state, cold, _, _, id, _⟩ := unchanged (i := i) old
+    rw [id, frame]
+    exact deferrals _ _ (before.deferred_row_logged i old slot (state ▸ live) (cold ▸ deferred))
+  · intro i row present live deferred
+    obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+    obtain ⟨_, state, cold, _, timers, _, far⟩ := unchanged (i := i) old
+    rw [frame]
+    have fact := before.deferred_tw_live i old slot (state ▸ live) (cold ▸ deferred)
+    simpa only [DeferredTwLive, state, timers, far] using fact
+  · rw [frame]; exact before.deferred_owed_imp
+  · rw [frame]; exact before.deferred_mask_bits
+  · rw [frame]; exact before.deferred_at_far
+  · intro off i row present
+    obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+    have priorOff : s.reports_owed = false := by
+      cases prior : s.reports_owed
+      · rfl
+      · have on := reportFlag.mpr (Or.inl prior)
+        rw [off] at on
+        cases on
+    by_cases matched : old.incarnation.wait_v6 = token
+    · change (TcpEffect.failIfWaiting token old).reports.pending = false
+      simp only [TcpEffect.failIfWaiting, matched, ↓reduceIte]
+      cases pending : (TcpEffect.failedResolutionRow old).reports.pending
+      · rfl
+      · have on := reportFlag.mpr (Or.inr ⟨i, old, slot, matched, pending⟩)
+        rw [off] at on
+        cases on
+    · simpa only [TcpEffect.failIfWaiting, ite_eq_right matched] using before.reports_owed_sound priorOff i old slot
+  · intro off i row present
+    obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+    have retrans := (unchanged (i := i) old).2.2.2.1
+    rw [retrans]
+    rw [frame] at off
+    exact before.advice_owed_sound off i old slot
+
 /-- Read the report debts produced by the actual TCP failure callback.
 The name list comes from the retained token on each affected native row. -/
 theorem failed_v6_report_callback
@@ -265,13 +362,26 @@ theorem failed_v6_report_callback
       reports.Nodup ∧
       (∀ i row, SlotSome mem next i row →
         (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
-      ∀ nm report, (nm, report) ∈ reports ↔
-        ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row := by
-  obtain ⟨next, run, _, nextCount, _, reads⟩ :=
+      (∀ nm report, (nm, report) ∈ reports ↔
+        ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row) ∧
+      ∀ afterLog, owedState afterLog = owedState log →
+        (∀ t nm, CallsEv.deferred t nm ∈ log → CallsEv.deferred t nm ∈ afterLog) →
+        pendingReports afterLog = some reports → HostQueueInv mem laws next afterLog := by
+  obtain ⟨next, run, frame, nextCount, owed, reads⟩ :=
     TcpEffect.failed_v6_effect mem laws.rows s now token countRead
   have slots := failed_slots laws.rows (nextCount.trans countRead.symm) reads
   obtain ⟨pending, names, old, distinct, matched, noDup, after⟩ := failed_report_queue countRead queue slots
-  exact ⟨next, pending, names, run, slots, old, distinct, matched, noDup, failed_report_slots queue slots, after⟩
+  refine ⟨next, pending, names, run, slots, old, distinct, matched, noDup, failed_report_slots queue slots,
+    after, fun afterLog keptOwed keptDeferrals reports => ?_⟩
+  refine failed_host_queue queue frame slots keptOwed keptDeferrals (owed.trans ⟨?_, ?_⟩)
+    ⟨_, reports, noDup, after⟩
+  · rintro (prior | ⟨i, inside, row, read, waiting, report⟩)
+    · exact Or.inl prior
+    · exact Or.inr ⟨i, row, ⟨count, countRead, inside, read⟩, waiting, report⟩
+  · rintro (prior | ⟨i, row, ⟨n, counted, inside, read⟩, waiting, report⟩)
+    · exact Or.inl prior
+    · obtain rfl := Library.ok_inj (countRead.symm.trans counted)
+      exact Or.inr ⟨i, inside, row, read, waiting, report⟩
 
 #print axioms failed_v6_report_callback
 
