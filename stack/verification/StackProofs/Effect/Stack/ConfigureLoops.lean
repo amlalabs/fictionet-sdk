@@ -31,7 +31,7 @@ theorem configure_loop0_eq
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
       link.broadcasts_capacity, link.broadcasts_len, link.neighbours,
       link.neighbours_used, link.neighbour_hint, link.keep_ms,
-      link.unreachable_ms, link.nd, link.owed, link.owed_start, link.owed_len,
+      link.unreachable_ms, link.resolution_serial, link.nd, link.owed, link.owed_start, link.owed_len,
       link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices,
       link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
@@ -157,7 +157,7 @@ theorem configure_loop3_eq
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
       link.broadcasts_capacity, link.broadcasts_len, link.neighbours,
       link.neighbours_used, link.neighbour_hint, link.keep_ms,
-      link.unreachable_ms, link.nd.own, link.nd.own_len, link.nd.cache,
+      link.unreachable_ms, link.resolution_serial, link.nd.own, link.nd.own_len, link.nd.cache,
       link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
       link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,

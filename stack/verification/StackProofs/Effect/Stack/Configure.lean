@@ -30,7 +30,7 @@ theorem configure_eq
       R MB) s s1
   if b
   then
-    let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i8, i9,
+    let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, serial, n, a4, i8, i9,
       a5, i10, i11, i12, i13, i14, i15, w, w1, w2) ←
       Stack.configure_loop0 self.link
     let broadcasts := Array.repeat 4#usize 0#u32
@@ -51,6 +51,7 @@ theorem configure_eq
           neighbour_hint := nh,
           keep_ms := i6,
           unreachable_ms := i7,
+          resolution_serial := serial,
           nd := n,
           owed := a4,
           owed_start := i8,
@@ -75,7 +76,7 @@ theorem configure_eq
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         link s2
     let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
-    let (m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
+    let (m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, serial1, a10,
       i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, i34,
       i35, a13, e, i36, i37, w3, w4, i38, a14, i39, i40, a15, i41, i42, i43,
       i44, i45, i46, w5, w6, w7) ←
@@ -117,6 +118,7 @@ theorem configure_eq
                 neighbour_hint := nh1,
                 keep_ms := i22,
                 unreachable_ms := i23,
+                resolution_serial := serial1,
                 nd :=
                   {
                     own := a10,
