@@ -171,9 +171,9 @@ private theorem network_link_refused (s : Stack R MB) (pending : layer.Pending (
   rw [ipReady, bind_ok]
   simp only [called, converts, bind_ok, uncurry_apply_pair]
 
-/-- If the destination and next hop are disabled on the link, the fused
-family check and joined Link refusal report the same local-network error. -/
-theorem prepare_tcp_bare_link_disabled_eq (s : Stack R MB)
+/-- On either medium, if the destination and next hop are disabled on the
+link, the fused check and joined refusal report the same local-network error. -/
+theorem prepare_tcp_link_disabled_eq (s : Stack R MB)
     (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
     (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
     (outer : layer.Pending (IpSend U32 Unit))
@@ -191,6 +191,7 @@ theorem prepare_tcp_bare_link_disabled_eq (s : Stack R MB)
     (lower : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, nextInner⟩ s.last_now =
       ok (lowerOffer, finalNetwork)) :
     tx.Stack.prepare_tcp_ip tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
+    tx.Stack.prepare_tcp_eth tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
     ifacePrepare tcp udp R MB
       ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
         s.turn, holder⟩, outer⟩ s.last_now =
@@ -202,13 +203,15 @@ theorem prepare_tcp_bare_link_disabled_eq (s : Stack R MB)
     exact tx_ip_header_from_ready s offer.requested header false noFamily ipReady
   have joined := network_link_refused s nextInner offer.requested header .LocalNetwork .LocalNetwork
     ipReady (.disabledV6 nextHop) headerBound rfl
-  refine ⟨?_, iface_prepare_tcp_refused tcp udp s t offered next u uIdle holder inner outer offer
-    .LocalNetwork _ _ _ lowerOffer tcpReady udpIdle quiet joined unsent lower⟩
+  have prepared := iface_prepare_tcp_refused tcp udp s t offered next u uIdle holder inner outer offer
+    .LocalNetwork _ _ _ lowerOffer tcpReady udpIdle quiet joined unsent lower
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     tcp t s.last_now = _ at tcpReady
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     tcp offered s.last_now .LocalNetwork = _ at unsent
-  simp only [tx.Stack.prepare_tcp_ip, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair]
+  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
+    by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
+    prepared⟩
 
 /-- If IP admits a packet larger than the Link MTU, the bare IP fast path
 returns an emit plan while the joined header refuses it. A comparison
@@ -239,7 +242,7 @@ theorem prepare_tcp_bare_over_link_mtu (s : Stack R MB)
 
 #print axioms bare_link_ne_later
 #print axioms bare_ip_ready_header
-#print axioms prepare_tcp_bare_link_disabled_eq
+#print axioms prepare_tcp_link_disabled_eq
 #print axioms prepare_tcp_bare_over_link_mtu
 
 end StackGlue
