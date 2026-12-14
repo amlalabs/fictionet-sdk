@@ -67,7 +67,8 @@ theorem ChosenRow.of_prepare {mem : memory.Memory M Bf Rn Rw Ow}
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   have ⟨_, _, _, hr0⟩ := hslot0
   have ⟨_, _, _, hr⟩ := hslot
-  obtain rfl : row0 = row := Option.some.inj (ok_inj (hr0.symm.trans hr))
+  have same : row0 = row := Option.some.inj (ok_inj (hr0.symm.trans hr))
+  subst row0
   obtain ⟨_, _, rows, _, _⟩ := rel'.witness
   exact
     { selected := selected

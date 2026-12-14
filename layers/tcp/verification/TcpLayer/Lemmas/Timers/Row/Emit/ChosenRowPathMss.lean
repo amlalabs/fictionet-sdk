@@ -58,7 +58,8 @@ theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf
     intro c present
     have ⟨_, _, _, read⟩ := present
     have ⟨_, _, _, readRow⟩ := slot
-    obtain rfl : c = setPath p row := Option.some.inj (ok_inj (read.symm.trans readRow))
+    have same : c = setPath p row := Option.some.inj (ok_inj (read.symm.trans readRow))
+    subst c
     rw [clock]
     exact C.twLive row C.slot
 
