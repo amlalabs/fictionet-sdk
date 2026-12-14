@@ -203,11 +203,10 @@ option's value into LinkMTU so long as the value is greater than or equal to
 the minimum link MTU [IPv6] and does not exceed the maximum LinkMTU value
 specified in the link-type-specific document (e.g., [IPv6-ETHER])" (RFC 4861
 6.3.4). `router` is the router the link selects from its Default Router List
-for a destination off the link, `none` while the list is empty: "Next-hop
-determination for a given unicast destination operates as follows. ... If
-the destination is determined to be off-link, the next-hop address will be
-selected from the Default Router List" (RFC 4861 5.2), by the policy of RFC
-4861 6.3.6. -/
+for a destination off the link, `none` while the list is empty: "If the
+destination is on-link, the next-hop address is the same as the packet's
+destination address.  Otherwise, the sender selects a router from the Default
+Router List (following the rules described in Section 6.3.6)" (RFC 4861 5.2). -/
 structure LinkParameters where
   linkMtu : Nat
   curHopLimit : Nat

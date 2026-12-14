@@ -246,9 +246,9 @@ RFC 6724 5:
   Scope(SB) < Scope(D), then prefer SA and otherwise prefer SB.
 
   Rule 3: Avoid deprecated addresses.
-  The addresses SA and SB have the same scope.  If one of the two
-  source addresses is "preferred" and one of them is "deprecated" (in
-  the RFC 4862 sense), then prefer the one that is "preferred".
+  If one of the two source addresses is "preferred" and one of them is
+  "deprecated" (in the RFC 4862 sense), then prefer the one that is
+  "preferred".
 
   Rule 8: Use longest matching prefix.
   If CommonPrefixLen(SA, D) > CommonPrefixLen(SB, D), then prefer SA.

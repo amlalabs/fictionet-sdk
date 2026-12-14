@@ -1637,7 +1637,7 @@ RFC 1812 4.3.2.7:
 /-- When the node must not send an ICMP error about arrival `a`. A host
 applies the RFC 1122 3.2.2 list (`Icmp4ErrorForbidden`). A router's list
 (RFC 1812 4.3.2.7: "An ICMP error message MUST NOT be sent as the result of
-receiving: ... A packet sent as a Link Layer broadcast or multicast")
+receiving:", among them "A packet sent as a Link Layer broadcast or multicast")
 adds link-layer multicast; its other items are already in the host list. -/
 def Icmp4ErrorSuppressed (isRouter : Bool) (srcIsBroadcast : BitVec 32 → Prop)
     (a : Ipv4Arrival) : Prop :=
@@ -3686,9 +3686,10 @@ RFC 4443 2.4:
 /-- RFC 4443 2.4 (e): "An ICMPv6 error message MUST NOT be originated as a result
 of receiving the following: (e.1) An ICMPv6 error message. (e.2) An ICMPv6
 redirect message [IPv6-DISC]. (e.3) A packet destined to an IPv6 multicast address. (There
-are two exceptions to this rule: (1) the Packet Too Big Message ... and (2) the
-Parameter Problem Message, Code 2 ... reporting an unrecognized IPv6 option ...
-that has the Option Type highest-order two bits set to 10). (e.4) A packet sent as
+are two exceptions to this rule: (1) the Packet Too Big Message (Section 3.2) to
+allow Path MTU discovery to work for IPv6 multicast, and (2) the Parameter Problem
+Message, Code 2 (Section 3.4) reporting an unrecognized IPv6 option (see Section
+4.2 of [IPv6]) that has the Option Type highest-order two bits set to 10). (e.4) A packet sent as
 a link-layer multicast (the exceptions from e.3 apply to this case, too). (e.5) A
 packet sent as a link-layer broadcast (the exceptions from e.3 apply to this case,
 too). (e.6) A packet whose source address does not uniquely identify a single

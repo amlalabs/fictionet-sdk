@@ -535,6 +535,9 @@ router whose address resolution failed, wrapping.
         state other than INCOMPLETE) SHOULD be preferred over routers
         whose reachability is unknown or suspect (i.e., in the
         INCOMPLETE state, or for which no Neighbor Cache entry exists).
+        Further implementation hints on default router selection when
+        multiple equivalent routers are available are discussed in
+        [LD-SHRE].
      2) When no routers on the list are known to be reachable or
         probably reachable, routers SHOULD be selected in a round-robin
         fashion, so that subsequent requests for a default router do not
@@ -560,8 +563,9 @@ def NdState.tell (n : NdState) (cap : Option Nat) (d : Option Ip6) : NdState :=
 /-- After a change of the Default Router List, from `n` to `n'`: the default
 router the host selects, `d` (`DefaultRouter`; the event names it, so the log
 determines the state), is handed up with the link's parameters when it is not
-the one IP was told of (RFC 4861 section 5.2: an off-link destination's next
-hop "will be selected from the Default Router List"). -/
+the one IP was told of (RFC 4861 section 5.2: for an off-link destination "the sender
+selects a router from the Default Router List (following the rules described
+in Section 6.3.6)"). -/
 def NdState.RoutersChanged (n : NdState) (cap : Option Nat) (d : Option Ip6) (n' : NdState) : Prop :=
   n.DefaultRouter d ∧ n' = if d = n.routerTold then n else n.tell cap d
 
