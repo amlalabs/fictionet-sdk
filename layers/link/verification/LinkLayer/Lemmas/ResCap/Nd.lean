@@ -219,16 +219,18 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
           exact ⟨⟨hcap', hnodup'', by rw [hs'unot, hs3_un]; exact hr1.2.2⟩,
             hs'n.trans (hs3_n.trans arpAfterRouter),
             by rw [hs3_ow, owedLenAfterRouter] at hs'ow; exact hs'ow⟩
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨⟨reach, _⟩, reachRead, h⟩ := result_bind_eq_ok h
+        obtain ⟨same, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨⟨reach, incomplete⟩, reachRead, h⟩ := result_bind_eq_ok h
         have reachEq : reach = en.reach := by
           cases kind : en.reach <;> rw [kind, Result.ok.injEq, Prod.mk.injEq] at reachRead <;>
             exact reachRead.1.symm
         simp only [uncurry_apply_pair] at h
-        split at h
-        · rw [ok.injEq] at h
+        by_cases exhausted : (decide (s1.resolution_serial = core.num.U64.MAX) &&
+            (decide (pl = 8#usize) || ev.failed || decide (¬ same = true)) && incomplete) = true
+        · rw [ite_eq_left exhausted, ok.injEq] at h
           subst h
           exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
+        rw [ite_eq_right exhausted] at h
         by_cases hcond : ((pl = 8#usize) && (ev.address != 0#u128)) = true
         · rw [ite_eq_left hcond] at h
           have hev_nz : ev.address ≠ 0#u128 := by
@@ -269,16 +271,18 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       obtain ⟨_, hread_cur⟩ := slice_index_ok_bounds s1.nd.cache pl cur hcur
       have hcur_eq : cur = nb0 := by rw [hread0, Option.some.injEq] at hread_cur; exact hread_cur.symm
       subst cur
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨reach, _⟩, reachRead, h⟩ := result_bind_eq_ok h
+      obtain ⟨same, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨⟨reach, incomplete⟩, reachRead, h⟩ := result_bind_eq_ok h
       have reachEq : reach = en.reach := by
         cases kind : en.reach <;> rw [kind, Result.ok.injEq, Prod.mk.injEq] at reachRead <;>
           exact reachRead.1.symm
       simp only [uncurry_apply_pair] at h
-      split at h
-      · rw [ok.injEq] at h
+      by_cases exhausted : (decide (s1.resolution_serial = core.num.U64.MAX) &&
+          (decide (pl = 8#usize) || nb0.failed || decide (¬ same = true)) && incomplete) = true
+      · rw [ite_eq_left exhausted, ok.injEq] at h
         subst h
         exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
+      rw [ite_eq_right exhausted] at h
       have hcond_f : ((pl = 8#usize) && (nb0.address != 0#u128)) = false := by simp [hpl8]
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
       read_finish_state s1

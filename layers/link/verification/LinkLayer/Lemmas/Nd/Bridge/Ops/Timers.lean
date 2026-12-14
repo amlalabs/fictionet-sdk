@@ -14,6 +14,7 @@ import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Discovery.ResolutionSerial
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
@@ -94,11 +95,11 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
       HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
   unfold discovery.Link.timers at htim
   obtain ⟨r0, hr0, htim⟩ := result_bind_eq_ok htim
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, told, rn, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, serial, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, told, rn, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
     broadcasts_capacity := bc, broadcasts_len := bl,
-    neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u,
+    neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u, resolution_serial := serial,
     nd := {
       own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3, reachable_ms := i4,
       retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7, dad_transmits := i8,
@@ -109,11 +110,11 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     last_deferral := ldf0, prior_deferral := pdf0 }
   have hs0_p := timers_loop0_preserves_cache_now x.nd.own_len.val x s0 now 0#usize (Nat.zero_le _) (by simp) hr0
   obtain ⟨r1, hr1, htim⟩ := result_bind_eq_ok htim
-  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, serial1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a3, addresses := t6, addresses_len := i23, ipv4_broadcasts := ab1,
     broadcasts_capacity := bc1, broadcasts_len := bl1,
-    neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1,
+    neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, resolution_serial := serial1,
     nd := n1, owed := t8, owed_start := i25, owed_len := i26, owed_up := a4, owed_up_start := i27, owed_up_len := i28,
     upward_notices := unot1, now := i29, due := i30, arp_due := i31, deferred := dfr,
     last_deferral := ldf, prior_deferral := pdf }
@@ -121,11 +122,11 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     (fun _ => Or.inr (fun j hj => by simp at hj)) hr1
   obtain ⟨out, run2, htim⟩ := result_bind_eq_ok htim
   rcases out with ⟨medium, limit, mtu, address, addresses, addressesLen, broadcasts, broadcastCapacity,
-    broadcastLen, neighbours, neighboursUsed, hint, keep, unreachable, nd', owed, owedStart, owedLen,
+    broadcastLen, neighbours, neighboursUsed, hint, keep, unreachable, serial2, nd', owed, owedStart, owedLen,
     up, upStart, upLen, notices, clock, due, arpDue, deferred, last, prior⟩
   let s2 : ArrayLink := linkOfFields
     (medium, limit, mtu, address, addresses, addressesLen, broadcasts, broadcastCapacity, broadcastLen,
-      neighbours, neighboursUsed, hint, keep, unreachable, nd', owed, owedStart, owedLen, up,
+      neighbours, neighboursUsed, hint, keep, unreachable, serial2, nd', owed, owedStart, owedLen, up,
       upStart, upLen, notices, clock, due, arpDue, deferred, last, prior)
   obtain ⟨cache, retransmit, sameClock⟩ := timers_loop2_keeps_cache_now 2 s1 s2 now 0#usize rfl run2
   obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
@@ -144,8 +145,13 @@ theorem resolve6_now_eq_or_hole_inc {x y : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6_now Mem x now addr = ok y) :
     y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧ y.owed_len = x.owed_len ∧
     ((y.nd.cache = x.nd.cache ∧ y.due = x.due) ∨ HasHole y.nd.cache ∨ HasInc y.nd.cache) := by
+  by_cases exhausted : x.resolution_serial = core.num.U64.MAX
+  · rw [LinkEffect.resolve6_now_exhausted (mem := Mem) x now addr exhausted, ok.injEq] at h
+    subst y
+    exact ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
   unfold discovery.Link.resolve6_now at h
   obtain ⟨b, hb, h⟩ := result_bind_eq_ok h
+  simp only [decide_eq_false exhausted, Bool.false_or] at h
   by_cases hskip : ((decide (addr = 0#u128) || decide (addr = 1#u128)) || b) = true
   · simp only [hskip, ↓reduceIte, ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
   · have hnz : addr ≠ 0#u128 := by intro hz; exact hskip (by simp [hz])
@@ -197,7 +203,7 @@ theorem resolve6_now_eq_or_hole_inc {x y : ArrayLink} {now : U64} {addr : U128}
               rw [hnud, Std.bind_ok] at h
               change discovery.Link.apply6 Mem _ now addr (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                 { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No = ok y at h
-              obtain ⟨hnow1, hret1, hol1, hres⟩ := apply6_some_inc_makes_inc hnz rfl (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) h
+              obtain ⟨hnow1, hret1, hol1, hres⟩ := apply6_some_inc_makes_inc hnz rfl (by exact exhausted) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) h
               exact ⟨hnow1, hret1, hol1, hres.elim (fun heq => Or.inr (Or.inl (heq.1 ▸ hhole_t))) (fun hi => Or.inr (Or.inr hi))⟩
       · rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
     · rw [ite_eq_right hpl8] at h
@@ -227,7 +233,7 @@ theorem resolve6_now_eq_or_hole_inc {x y : ArrayLink} {now : U64} {addr : U128}
               rw [hnud, Std.bind_ok] at h
               change discovery.Link.apply6 Mem x now addr (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                 { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No = ok y at h
-              obtain ⟨hnow1, hret1, hol1, hres⟩ := apply6_some_inc_makes_inc hnz rfl (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) h
+              obtain ⟨hnow1, hret1, hol1, hres⟩ := apply6_some_inc_makes_inc hnz rfl (by exact exhausted) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) h
               exact ⟨hnow1, hret1, hol1, hres.elim (fun heq => Or.inl ⟨heq.1, heq.2.1⟩) (fun hi => Or.inr (Or.inr hi))⟩
 
 private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64}
@@ -237,7 +243,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
       k.val ≤ a.owed_len.val → a.owed_len.val - k.val = m →
       discovery.Link.expire_anycast_owed_loop Mem a now sz k = ok
         (b.medium, b.receive_limit, b.device_mtu, b.address, b.addresses, b.addresses_len, b.ipv4_broadcasts, b.broadcasts_capacity, b.broadcasts_len, b.neighbours, b.neighbours_used, b.neighbour_hint, b.keep_ms,
-         b.unreachable_ms, b.nd, b.owed, b.owed_start, b.owed_len, b.owed_up, b.owed_up_start, b.owed_up_len,
+         b.unreachable_ms, b.resolution_serial, b.nd, b.owed, b.owed_start, b.owed_len, b.owed_up, b.owed_up_start, b.owed_up_len,
          b.upward_notices,
          b.now, b.due, b.arp_due, b.deferred, b.last_deferral, b.prior_deferral) →
       b.nd = a.nd ∧ b.now = a.now ∧ b.due = a.due := by
@@ -273,7 +279,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
   unfold discovery.Link.expire_anycast_owed at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr, ldf, pdf⟩
+  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, serial, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr, ldf, pdf⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop x.owed_len.val x _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -440,7 +446,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
         nb.address = addr → nb.failed = true ∧ nb.deadline.val ≤ x.now.val) →
       ∀ (y : ArrayLink), discovery.Link.timers_loop1 Mem x x.now pl =
         ok (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-            y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+            y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
             y.upward_notices,
             y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       (∀ nb ∈ y.nd.cache.val, nb.address ≠ addr) ∧
@@ -450,7 +456,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
     intro x _ pl hle hm hpre _ y hy
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hy
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     refine ⟨fun nb hnb => ?_, fun hup0 nb hnb => ?_⟩
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
@@ -499,6 +505,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                 apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
                   (by simp) ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
                   (fun _ h => by cases h)
+                  (fun _ same => by cases same)
               have happa := apply6_existing_slot_pure_post.run
               have hplnone := apply6_existing_slot_pure_post.none_slot
               rw [happa, ok.injEq] at hnt; subst hnt
@@ -524,6 +531,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                     apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some { n.entry with reach := .Stale }) nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
                       (fun _ => hfl) ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
                       (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp at h2)
+                      (by intro en same incomplete; cases same; cases incomplete)
                   have happa := apply6_existing_slot_pure_post.run
                   have hpla := apply6_existing_slot_pure_post.some_slot
                   simp only [LinkEffect.no_actions_eq] at happa; rw [happa, ok.injEq] at hnt; subst hnt
@@ -545,6 +553,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                     apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some { n.entry with reach := .Probe }) { nd.NO_ACTIONS with solicit := .Unicast } (by simp [LinkEffect.no_actions_eq])
                       (fun _ => hfl) ⟨fun h => by simp at h, fun _ => ⟨_, rfl, rfl⟩⟩
                       (fun _ _ _ _ => by simp)
+                      (by intro en same incomplete; cases same; cases incomplete)
                   have happa := apply6_existing_slot_pure_post.run
                   have hpla := apply6_existing_slot_pure_post.some_slot
                   simp only [LinkEffect.no_actions_eq] at happa; rw [happa, ok.injEq] at hnt; subst hnt
@@ -566,6 +575,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some n.entry) { nd.NO_ACTIONS with solicit := .Multicast } (by simp [LinkEffect.no_actions_eq])
                         (fun _ => hfl) ⟨fun _ => ⟨n.entry, rfl, hrc⟩, fun h => by simp at h⟩
                         (fun _ _ _ _ => by simp)
+                        (fun _ _ _ => hrc)
                     have happa := apply6_existing_slot_pure_post.run
                     have hpla := apply6_existing_slot_pure_post.some_slot
                     simp only [LinkEffect.no_actions_eq] at happa; rw [happa, ok.injEq] at hnt; subst hnt
@@ -579,6 +589,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none { nd.NO_ACTIONS with queued := .Unreachable } (by simp [LinkEffect.no_actions_eq])
                         (by simp) ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
                         (fun _ h => by cases h)
+                        (fun _ same => by cases same)
                     have happa := apply6_existing_slot_pure_post.run
                     have hup_unr := apply6_existing_slot_pure_post.unreachable_len
                     have hplunr := apply6_existing_slot_pure_post.unreachable_slot
@@ -609,6 +620,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some n.entry) { nd.NO_ACTIONS with solicit := .Unicast } (by simp [LinkEffect.no_actions_eq])
                         (fun _ => hfl) ⟨fun h => by simp at h, fun _ => ⟨n.entry, rfl, hrc⟩⟩
                         (fun _ _ _ _ => by simp)
+                        (by intro en same incomplete; cases same; rw [hrc] at incomplete; cases incomplete)
                     have happa := apply6_existing_slot_pure_post.run
                     have hpla := apply6_existing_slot_pure_post.some_slot
                     simp only [LinkEffect.no_actions_eq] at happa; rw [happa, ok.injEq] at hnt; subst hnt
@@ -622,6 +634,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
                         (by simp) ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
                         (fun _ h => by cases h)
+                        (fun _ same => by cases same)
                     have happa := apply6_existing_slot_pure_post.run
                     have hplnone := apply6_existing_slot_pure_post.none_slot
                     simp only [LinkEffect.no_actions_eq] at happa; rw [happa, ok.injEq] at hnt; subst hnt
