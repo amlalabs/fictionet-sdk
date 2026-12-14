@@ -283,6 +283,9 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
       Sim mem c s' next (ups ++ [.record report]) n ∧
       (next = cleared ∨ ∃ popped : TxPop,
         cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+        (∃ i sock, i.val < n.val ∧
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
+          sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize) ∧
         next = { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
                               sending := popped.pre ++ popped.post
                               errors := [.addressUnreachable6] }) ∧
@@ -323,9 +326,9 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
       mem).pull s now = ok (.Up report, s') := by
     rw [pull_ip_refusal_effect mem s now pending ipReport, refill, Std.bind_ok]
   refine ⟨delivered, s', ?_⟩
-  rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next, _⟩
+  rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next, failed⟩
   · exact ⟨cleared, run, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩
-  · refine ⟨_, run, next, Or.inr ⟨popped, split, rfl⟩, ?_⟩
+  · refine ⟨_, run, next, Or.inr ⟨popped, split, failed, rfl⟩, ?_⟩
     have sending : q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post := split
     rw [sending, errors]
     simp only [List.length_append, List.length_cons]

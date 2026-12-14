@@ -60,4 +60,19 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
         | Reachable | Stale | Delay | Probe =>
           exact ⟨none, by simp [failed, reach], fun _ impossible => by cases impossible⟩
 
+/-- Looking up a live incomplete row with an issued token returns that
+token. The row is identified by its cache position. -/
+theorem resolving6_at (s : ArrayLink) (address : U128) (index : Usize) (row : nd.Neighbour6)
+    (place : nd.Nd.place Mem s.nd address = ok index)
+    (selected : s.nd.cache.val[index.val]? = some row)
+    (live : row.failed = false) (incomplete : row.entry.reach = .Incomplete)
+    (issued : row.resolution ≠ 0#u64) :
+    Link.resolving6 Mem s address = ok (some row.resolution) := by
+  have get : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice nd.Neighbour6)
+      s.nd.cache.to_slice index = ok s.nd.cache.val[index.val]? := by
+    change ok s.nd.cache.to_slice.val[index.val]? = _
+    rw [Array.val_to_slice]
+  have nonzero : row.resolution.val ≠ 0 := fun equal => issued (UScalar.eq_of_val_eq (by simpa using equal))
+  simp [Link.resolving6, place, array_as_ref_eq, get, selected, live, incomplete, nonzero]
+
 end LinkEffect
