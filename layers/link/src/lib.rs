@@ -296,6 +296,7 @@ pub struct Link<M: Memory> {
     /// How long a learned IPv4 address is kept, in milliseconds.
     pub keep_ms: u64,
     unreachable_ms: u64,
+    /// Next unused IPv6 resolution token. MAX means no new episode can start.
     resolution_serial: u64,
     /// IPv6 Neighbor Discovery.
     pub nd: Nd<M>,
@@ -484,7 +485,7 @@ impl<M: Memory> Link<M> {
             neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
-            resolution_serial: 0,
+            resolution_serial: 1,
             nd: Nd::new(
                 nd,
                 dad,
@@ -1452,7 +1453,8 @@ impl<M: Memory> Link<M> {
     /// The decision for an Ethernet next hop `hop` with no link address yet:
     /// never once its resolution failed (RFC 1122 2.3.2.1, RFC 4861 7.2.2)
     /// or when there is no address to ask from (RFC 826, RFC 4861 7.2.2);
-    /// later otherwise, while it is resolved.
+    /// later otherwise, while it is resolved. At token exhaustion, a hop
+    /// without an open resolution gets the same local-network refusal.
     #[cold]
     #[inline(never)]
     fn unresolved(&self, hop: Address) -> Sending<([u8; 6], usize), SendRefusal> {
@@ -1465,13 +1467,30 @@ impl<M: Memory> Link<M> {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }
-            Address::V6(_) => {
+            Address::V6(a) => {
+                if self.resolution_serial == u64::MAX
+                    && self.resolving6(u128::from_be_bytes(a)).is_none()
+                {
+                    return Sending::Never(SendRefusal::LocalNetwork);
+                }
                 if (self.nd.assigned_source() == 0) & !self.nd.has_tentative() {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }
         }
         Sending::Later
+    }
+
+    fn resolving6(&self, address: u128) -> Option<u64> {
+        let at = self.nd.place(address);
+        if let Some(n) = self.nd.cache.as_ref().get(at)
+            && !n.failed
+            && matches!(n.entry.reach, nd::Reach::Incomplete)
+            && n.resolution != 0
+        {
+            return Some(n.resolution);
+        }
+        None
     }
 
     /// Decides the header and remembers its resolved IPv4 neighbour.
@@ -2279,17 +2298,10 @@ impl<M: Memory> Layer for Link<M> {
     }
 
     fn resolving_v6(&mut self, request: &Frame<u32>) -> Option<u64> {
-        if let Address::V6(a) = request.next_hop {
-            let at = self.nd.place(u128::from_be_bytes(a));
-            if let Some(n) = self.nd.cache.as_ref().get(at)
-                && !n.failed
-                && matches!(n.entry.reach, nd::Reach::Incomplete)
-                && n.resolution != 0
-            {
-                return Some(n.resolution);
-            }
+        match request.next_hop {
+            Address::V6(a) => self.resolving6(u128::from_be_bytes(a)),
+            Address::V4(_) => None,
         }
-        None
     }
 
     #[inline]

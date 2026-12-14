@@ -805,9 +805,8 @@ fn a_later_resolution_of_the_same_neighbour_has_its_own_failure() {
 }
 
 #[test]
-fn a_resolution_after_rollover_skips_live_tokens() {
-    use crate::discovery::Confirmed;
-    use crate::nd::{Event, IsRouter, nud_step};
+fn resolution_token_exhaustion_refuses_new_episodes() {
+    use fictionet_interface_datagrams::SendRefusal;
 
     let mut link = Link::new(
         &Config::DEFAULT,
@@ -818,20 +817,34 @@ fn a_resolution_after_rollover_skips_live_tokens() {
         crate::MTU,
     )
     .unwrap();
+    link.nd.dad_transmits = 0;
+    link.request(
+        0,
+        AddressRequest::Install {
+            address: ME6,
+            anycast: false,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
     let request = |next_hop| Frame {
         next_hop: Address::v6(next_hop),
         bytes: 64,
         tos: 0,
     };
-    let (incomplete, solicit) = nud_step(None, Event::Send(IsRouter::No));
-    link.apply6(0, ROUTER, incomplete, solicit, Confirmed::No);
-    link.apply6(0, ROUTER + 1, incomplete, solicit, Confirmed::No);
-    assert_eq!(link.resolving_v6(&request(ROUTER)), Some(1));
-    assert_eq!(link.resolving_v6(&request(ROUTER + 1)), Some(2));
+    let last = request(ROUTER);
+    let another = request(ROUTER + 1);
 
-    link.resolution_serial = u64::MAX;
-    link.apply6(0, ROUTER + 2, incomplete, solicit, Confirmed::No);
-    assert_eq!(link.resolving_v6(&request(ROUTER + 2)), Some(3));
-    assert_eq!(link.resolving_v6(&request(ROUTER)), Some(1));
-    assert_eq!(link.resolving_v6(&request(ROUTER + 1)), Some(2));
+    link.resolution_serial = u64::MAX - 1;
+    assert_eq!(link.send_to(&last), crate::SendTo::Later);
+    link.want(0, &last);
+    assert_eq!(link.send_to(&last), crate::SendTo::Later);
+    assert_eq!(
+        link.send_to(&another),
+        crate::SendTo::Never(SendRefusal::LocalNetwork)
+    );
+    link.want(0, &another);
+    assert_eq!(link.resolving_v6(&another), None);
+    assert_eq!(link.resolving_v6(&last), Some(u64::MAX - 1));
+    assert_eq!(link.resolution_serial, u64::MAX);
 }

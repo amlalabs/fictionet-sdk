@@ -490,13 +490,16 @@ impl<M: Memory> Link<M> {
             }
         }
         let before = self.nd.cache.as_ref()[at];
+        let moved = fresh | before.failed | !same_reach(before.entry.reach, en.reach);
+        if self.resolution_serial == u64::MAX && moved && matches!(en.reach, Reach::Incomplete) {
+            return;
+        }
         if fresh & (before.address != 0) {
             if !self.give_up_place(before) {
                 return;
             }
             self.note_ns_evicted(before.ns_spaced_from);
         }
-        let moved = fresh | before.failed | !same_reach(before.entry.reach, en.reach);
         let unheld = self.nd.ns_unheld;
         let ns_spaced_from = if fresh { unheld } else { before.ns_spaced_from };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
@@ -540,32 +543,9 @@ impl<M: Memory> Link<M> {
         if !moved {
             return previous;
         }
-        self.resolution_serial = self.next_resolution();
-        self.resolution_serial
-    }
-
-    /// Pick a nonzero token outside the cache's incomplete resolutions.
-    #[cold]
-    fn next_resolution(&self) -> u64 {
-        let cache = self.nd.cache.as_ref();
-        let mut token = self.resolution_serial;
-        loop {
-            token = token.wrapping_add(1).max(1);
-            let mut at = 0;
-            while at < cache.len() {
-                let row = &cache[at];
-                if row.resolution == token
-                    && !row.failed
-                    && matches!(row.entry.reach, Reach::Incomplete)
-                {
-                    break;
-                }
-                at += 1;
-            }
-            if at == cache.len() {
-                return token;
-            }
-        }
+        let token = self.resolution_serial;
+        self.resolution_serial = token.saturating_add(1);
+        token
     }
 
     /// What a new entry for `address`, made by a step that sends
@@ -747,7 +727,9 @@ impl<M: Memory> Link<M> {
 
     /// Resolves `address` at `now` assuming due timers have already run.
     fn resolve6_now(&mut self, now: u64, address: u128) {
-        if (address == 0) | (address == 1) | nd::is_multicast(address) {
+        if self.resolution_serial == u64::MAX
+            || (address == 0) | (address == 1) | nd::is_multicast(address)
+        {
             return;
         }
         let place = self.nd.place(address);
