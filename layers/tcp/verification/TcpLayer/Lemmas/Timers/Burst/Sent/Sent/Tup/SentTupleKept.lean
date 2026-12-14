@@ -30,7 +30,7 @@ abbrev SentTup (B E : Type) : Type :=
     conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 ×
     U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
-    conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × Option U64 × fictionet_core.rtt.TcpConfig ×
+    conn.Receiving × congestion.Congestion × U64 × fictionet_core.rtt.Tcp × Option U64 × fictionet_core.rtt.TcpConfig ×
     conn.Opened × conn.Isn × U8 × conn.Answered × Bool ×
     U64 × U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
@@ -46,7 +46,7 @@ abbrev sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E 
    c.incarnation.last_send, c.incarnation.ends, c.incarnation.tx_base_sum, c.incarnation.tx_max_len,
    c.incarnation.agreed, c.incarnation.timers.retransmit, c.incarnation.timers.persist,
    c.incarnation.timers.time_wait, c.incarnation.timers.ack, c.incarnation.timers.idle,
-   c.incarnation.timers.wake, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion,
+   c.incarnation.timers.wake, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion, c.incarnation.wait_v6,
    c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.rtt_config, c.incarnation.opened,
    c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
    c.incarnation.tw_at_far, c.incarnation.last_heard, c.incarnation.keep_alive_from,
@@ -61,7 +61,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
   | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
-    recv, congestion, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
+    recv, congestion, waitV6, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
     lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     nextRttConfig, orphaned, owes, changed, now, bound, listenerPort, reset, generation, reports, reopen, sacked, flight, sendBuffer,
@@ -73,7 +73,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
             last_rx_ack_window := lastRxAckWindow, last_ack_sent := lastAckSent, last_send := lastSend,
             ends, tx_base_sum := txBaseSum, tx_max_len := txMaxLen, agreed,
             timers := { retransmit, persist, time_wait := timeWait, ack, idle := idleTimer, wake },
-            send, recv, congestion, rtt, min_rtt_sample := minRtt, rtt_config := rttConfig, opened, isn,
+            send, recv, congestion, wait_v6 := waitV6, rtt, min_rtt_sample := minRtt, rtt_config := rttConfig, opened, isn,
             probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
             last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
             outstanding_since := outstandingSince,
