@@ -113,6 +113,26 @@ const fn seq_le(a: u32, b: u32) -> bool {
 type Key = (IpAddr, u16, IpAddr, u16);
 
 /// One side of a connection, as the wire shows it.
+/// In-order data delivered to one side and waiting for its ACK.
+#[derive(Clone, Copy)]
+struct OwedAck {
+    at: i64,
+    end: u32,
+    fin: bool,
+    from_ooo: bool,
+}
+
+impl OwedAck {
+    const fn new(at: i64, end: u32, fin: bool, from_ooo: bool) -> Self {
+        Self {
+            at,
+            end,
+            fin,
+            from_ooo,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Side {
     syn: Option<wire::TcpOptions>,
@@ -135,8 +155,8 @@ struct Side {
     ooo: Vec<(u32, u32)>,
     /// Which stack this side is.
     who: Option<Direction>,
-    /// In-order data delivered, waiting for this side's ACK: (time, end).
-    owed_acks: Vec<(i64, u32, bool)>,
+    /// In-order data delivered, waiting for this side's ACK.
+    owed_acks: Vec<OwedAck>,
     /// The sequence number of a FIN delivered, not yet in order.
     heard_fin: Option<u32>,
     /// The right edge this side last offered its peer.
@@ -347,6 +367,9 @@ fn take_bounded(
         side.heard_fin = Some(data_end);
     }
     let before = side.heard_end;
+    let direct = before
+        .filter(|&b| seq_le(start, b) && seq_lt(b, data_end))
+        .map(|_| data_end);
     let mut grew = true;
     while grew {
         grew = false;
@@ -371,14 +394,23 @@ fn take_bounded(
     if side.heard_end != before
         && let Some(h) = side.heard_end
     {
-        side.owed_acks.push((now, h, false));
+        if let Some(d) = direct
+            && seq_lt(d, h)
+        {
+            side.owed_acks.push(OwedAck::new(now, d, false, false));
+            side.owed_acks.push(OwedAck::new(now, h, false, true));
+        } else {
+            side.owed_acks
+                .push(OwedAck::new(now, h, false, direct.is_none()));
+        }
     }
     if let (Some(f), Some(h)) = (side.heard_fin, side.heard_end)
         && f == h
     {
         side.heard_end = Some(h.wrapping_add(1));
         side.heard_fin = None;
-        side.owed_acks.push((now, h.wrapping_add(1), true));
+        side.owed_acks
+            .push(OwedAck::new(now, h.wrapping_add(1), true, !fin));
     }
 }
 
@@ -1129,26 +1161,36 @@ impl Monitor {
     }
 
     /// Data (or a FIN) this side was owed an acknowledgment for, that
-    /// `ack` acknowledges only now: late after 0.5 s.
-    fn late_acks(&mut self, now: i64, who: Direction, key: Key, ack: u32) {
+    /// `t.ack` acknowledges only now: late after 0.5 s. A prompt ACK whose SACK
+    /// blocks report a hole starting at `t.ack` shows the receiver dropped or
+    /// reneged an earlier out-of-order segment (RFC 9293 3.10.7.4 SHOULD hold;
+    /// RFC 2018 3, 8).
+    fn late_acks(&mut self, now: i64, who: Direction, key: Key, t: &Tcp) {
+        let ack = t.ack;
         let side = self.sides.entry(key).or_default();
-        let late: Vec<(i64, u32, bool)> = side
+        if t.options.sack.iter().any(|(l, _)| seq_lt(ack, *l)) {
+            side.owed_acks
+                .retain(|o| !(o.from_ooo && seq_lt(ack, o.end) && now - o.at <= 500_000));
+        }
+        let late: Vec<OwedAck> = side
             .owed_acks
             .iter()
-            .filter(|(at, end, _)| seq_le(*end, ack) && now - at > 500_000)
+            .filter(|o| seq_le(o.end, ack) && now - o.at > 500_000)
             .copied()
             .collect();
-        side.owed_acks.retain(|(_, end, _)| seq_lt(ack, *end));
-        for (at, end, fin) in late {
-            let ms = (now - at) / 1000;
-            if fin {
+        side.owed_acks.retain(|o| seq_lt(ack, o.end));
+        for o in late {
+            let ms = (now - o.at) / 1000;
+            if o.fin {
                 let detail = format!(
-                    "a FIN delivered (in order from {at} us) acknowledged only after {ms} ms, at {end}"
+                    "a FIN delivered (in order from {} us) acknowledged only after {ms} ms, at {}",
+                    o.at, o.end
                 );
                 self.flag("fin-ack-delay", who, now, detail);
             } else {
                 let detail = format!(
-                    "data up to {end} in order from {at} us acknowledged only after {ms} ms (RFC 9293 3.8.6.3: less than 0.5 s, MUST-40)"
+                    "data up to {} in order from {} us acknowledged only after {ms} ms (RFC 9293 3.8.6.3: less than 0.5 s, MUST-40)",
+                    o.end, o.at
                 );
                 self.flag("ack-delay", who, now, detail);
             }
@@ -1200,13 +1242,13 @@ impl Monitor {
             side.last_tsval = Some(val);
         }
         side.who = Some(who);
-        self.late_acks(now, who, key, t.ack);
+        self.late_acks(now, who, key, t);
         if back {
             self.flag(
                 "ack-backward",
                 who,
                 now,
-                format!("ACK {} below an earlier ACK {:?}", t.ack, last),
+                format!("ACK {} below an earlier ACK {last:?}", t.ack),
             );
         }
         if beyond {
@@ -1589,9 +1631,9 @@ impl Monitor {
             if side.reset || side.fin.is_some() {
                 continue;
             }
-            for (at, seq, fin) in &side.owed_acks {
-                if end_us - at > 500_000 {
-                    late.push((*key, side.who.unwrap_or(Direction::Out), *at, *seq, *fin));
+            for o in &side.owed_acks {
+                if end_us - o.at > 500_000 {
+                    late.push((*key, side.who.unwrap_or(Direction::Out), o.at, o.end, o.fin));
                 }
             }
         }
@@ -3186,5 +3228,75 @@ mod tests {
             1,
             "control: non-stale segment still triggers ack-delay"
         );
+    }
+
+    #[test]
+    fn prompt_sack_hole_clears_out_of_order_ack_delay() {
+        let (mut syn, ip) = syn_packet();
+        syn.seq = 100;
+        let peer_base = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            ..syn.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(peer_base.clone()),
+            ..ip
+        };
+        let seg = |base: &Tcp, seq: u32, ack: u32, flags: u8, len: usize, sack: Vec<(u32, u32)>| {
+            let mut t = Tcp {
+                seq,
+                ack,
+                flags,
+                payload: vec![7; len],
+                ..base.clone()
+            };
+            t.options.sack = sack;
+            t
+        };
+        let run = |with_sack_hole: bool| {
+            let mut monitor = Monitor::default();
+            let sa = seg(&peer_base, 500, 101, flag::SYN | flag::ACK, 0, vec![]);
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.delivered(10, &ip, &syn);
+            monitor.sent_tcp(20, Direction::In, &back, &sa);
+            monitor.delivered(30, &back, &sa);
+            let a0 = seg(&syn, 101, 501, flag::ACK, 0, vec![]);
+            monitor.sent_tcp(40, Direction::Out, &ip, &a0);
+            monitor.delivered(50, &ip, &a0);
+            // Out-of-order segments arrive before the gap 501..601 fills.
+            let ooo1 = seg(&peer_base, 601, 101, flag::ACK, 100, vec![]);
+            let ooo2 = seg(&peer_base, 701, 101, flag::ACK, 100, vec![]);
+            let gap = seg(&peer_base, 501, 101, flag::ACK, 100, vec![]);
+            monitor.delivered(100, &back, &ooo1);
+            monitor.delivered(110, &back, &ooo2);
+            monitor.delivered(200, &back, &gap);
+            // Receiver dropped ooo1 (601..701) when its early table was full,
+            // and promptly reports the hole with SACK 701..801.
+            let sack = if with_sack_hole {
+                vec![(701, 801)]
+            } else {
+                vec![]
+            };
+            let a1 = seg(&syn, 101, 601, flag::ACK, 0, sack);
+            monitor.sent_tcp(250, Direction::Out, &ip, &a1);
+            // Peer later retransmits 601..701 after RTO and receiver ACKs 801.
+            monitor.delivered(2_000_000, &back, &ooo1);
+            let a2 = seg(&syn, 101, 801, flag::ACK, 0, vec![]);
+            monitor.sent_tcp(2_000_050, Direction::Out, &ip, &a2);
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "ack-delay")
+                .count()
+        };
+        assert_eq!(
+            run(true),
+            0,
+            "prompt SACK hole shows OOO segment was dropped"
+        );
+        assert_eq!(run(false), 1, "control: without SACK hole, late ACK flags");
     }
 }
