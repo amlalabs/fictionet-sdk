@@ -622,9 +622,12 @@ recorded as the event it is (RFC 4861 section 7.2.2):
 * `resolving`: the lower layer answers the resolution a unit waits on
   (`resolving_v6`), recorded as answered (`Ev.resolving`);
 * `waiting`: for a resolution the lower layer answered from a state its
-  invariant holds of, the upper layer records the output it defers as
-  waiting on it (`waiting_for_v6`), recorded as taken from below
-  (`Ev.waiting`), and then defers it as it would have without.
+  invariant holds of, the upper layer, whose `prepare` from a related state
+  `u₀` offered the output (`u`, related to `k`), records the output it defers
+  as waiting on it (`waiting_for_v6`), recorded as taken from below
+  (`Ev.waiting`), and then defers it as it would have without. The
+  `prepare` it came from tells a pair which of its layers offered it, the one
+  whose turn it is.
 The token is the link's resolution serial, recorded as its value. -/
 structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
     (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU)
@@ -639,10 +642,11 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
   resolving : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
     lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val)
-  waiting : ∀ {l l' h u u' k now} (q : Rq) (t : U64), I₁ l h →
+  waiting : ∀ {l l' h u u' k now u₀ k₀ hd} (q : Rq) (t : U64), I₁ l h →
     lo.LayerInst.resolving_v6 l q = ok (some t, l') →
     up.LayerInst.deferred u now = ok u' →
-    I₂ u' (k ++ [Ev.deferred (callTime now)]) → ∃ w d,
+    I₂ u' (k ++ [Ev.deferred (callTime now)]) →
+    I₂ u₀ k₀ → up.LayerInst.prepare u₀ now = ok (some hd, u) → I₂ u k → ∃ w d,
       up.LayerInst.waiting_for_v6 u t = ok w ∧ up.LayerInst.deferred w now = ok d ∧
       I₂ d (k ++ [Ev.waiting t.val, Ev.deferred (callTime now)])
 
@@ -660,7 +664,7 @@ theorem JoinResolution.defaults
   takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
   failed := fun {u k now} t _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l l' h u u' k now} q t _ e _ _ => by
+  waiting := fun {l l' h u u' k now _ _ _} q t _ e _ _ _ _ _ => by
     rw [noResolution l q] at e
     simp at e
 
