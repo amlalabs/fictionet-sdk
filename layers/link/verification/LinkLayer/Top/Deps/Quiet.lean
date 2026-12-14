@@ -58,7 +58,7 @@ theorem later_not_tookBelow :
     cases e with
     | deferred t => exact absurd List.mem_cons_self (h t)
     | below b => cases b; simp [linkReading]
-    | unsent f => simp [linkReading]
+    | unsent _ | failed _ | waiting _ => simp [linkReading]
     | _ => simp
 
 /-- The events of a call that took no "later" from below record no deferral. -/
