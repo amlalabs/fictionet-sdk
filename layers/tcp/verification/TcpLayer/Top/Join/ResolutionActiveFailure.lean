@@ -16,14 +16,87 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- Retain the order of the lower layer's waits and failures. Record names
-and retirements are visible only to TCP. -/
+private def resolutionInput : CallsBelow Msg → Option ResolutionInput
+  | .resolution input => some input
+  | _ => none
+
+def crossedResolution : LayerEv → Option ResolutionInput
+  | .waiting token => some (.waiting token)
+  | .failed token => some (.failed token)
+  | _ => none
+
+/-- The lower layer sees the order of waits and failures. Only TCP reads
+the record IDs carried by its call log. -/
 def ResolutionHistoryAgrees (history : List ResolutionEvent) (crossed : List LayerEv) : Prop :=
-  history.filterMap ResolutionEvent.input =
-  crossed.filterMap (fun event => match event with
-    | .waiting token => some (.inl token)
-    | .failed token => some (.inr token)
-    | _ => none)
+  history.map ResolutionEvent.input = crossed.filterMap crossedResolution
+
+private theorem resolutionInputs_log (log : List (CallsEv Msg)) :
+    (log.flatMap CallsEv.below).filterMap resolutionInput = (resolutions log).map ResolutionEvent.input := by
+  have plainHost (input : TcpProtoSpec.HostForm.Below Msg) :
+      resolutionInput (hostBelowToCalls input) = none := by
+    unfold hostBelowToCalls
+    split <;> rfl
+  have plainRefusal (reason : IpRefusal) : resolutionInput reason.below = none :=
+    by cases reason <;> rfl
+  induction log with
+  | nil => rfl
+  | cons e rest ih =>
+    have head : e.below.filterMap resolutionInput = (resolutions [e]).map ResolutionEvent.input := by
+      cases e with
+      | host _ => simp [CallsEv.below, resolutions, List.filterMap_map, plainHost]
+      | unsentReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ | unsentSeg _ _ _ _ _ =>
+        simp [CallsEv.below, resolutions, plainRefusal]
+      | _ => simp [CallsEv.below, resolutions, resolutionInput]
+    change (([e] ++ rest).flatMap CallsEv.below).filterMap resolutionInput =
+      (resolutions ([e] ++ rest)).map ResolutionEvent.input
+    rw [List.flatMap_append, List.filterMap_append, ih, resolutions_append, List.map_append]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, head]
+
+private theorem resolutionInputs_crossed (done h : List LayerEv) :
+    (tookBelow tcpReading done h).filterMap resolutionInput = h.filterMap crossedResolution := by
+  induction h generalizing done with
+  | nil => rfl
+  | cons e rest ih =>
+    have head : (tookBelow tcpReading done [e]).filterMap resolutionInput = [e].filterMap crossedResolution := by
+      cases e with
+      | below b =>
+        cases b with
+        | Upward p => cases p <;> rfl
+        | ProbeDue _ _ => rfl
+      | unsent f =>
+        have plain : resolutionInput (tcpRefusalOf f).below = none := by cases tcpRefusalOf f <;> rfl
+        change [((tcpRefusalOf f).below : CallsBelow Msg)].filterMap resolutionInput = []
+        rw [List.filterMap_cons, plain]
+        rfl
+      | _ => rfl
+    change (tookBelow tcpReading done ([e] ++ rest)).filterMap resolutionInput =
+      ([e] ++ rest).filterMap crossedResolution
+    rw [tookBelow_append, List.filterMap_append, ih, List.filterMap_append, head]
+
+theorem ResolutionHistoryAgrees.of_kept
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
+    (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
+    ResolutionHistoryAgrees (resolutions log) h := by
+  have crossing := congrArg (List.filterMap resolutionInput) related.kept.below
+  exact (resolutionInputs_log log).symm.trans (crossing.trans (resolutionInputs_crossed [] h))
+
+/-- Ordinary calls cannot append a resolution operation unless one
+crossed from the lower layer. -/
+theorem resolutions_of_ordinary
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s next : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h crossed : List LayerEv}
+    (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+    (quiet : crossed.filterMap crossedResolution = []) :
+    resolutions es = [] := by
+  have old := ResolutionHistoryAgrees.of_kept before
+  have current := ResolutionHistoryAgrees.of_kept after
+  unfold ResolutionHistoryAgrees at old current
+  rw [resolutions_append, List.map_append, List.filterMap_append, quiet, ← old] at current
+  exact List.map_eq_nil_iff.mp (List.append_cancel_left current)
 
 def WaitersAccounted (s : Tcp M Bf Rn Rw Ow) (waits : Nat → Option Nat) : Prop :=
   ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 ≠ 0#u64 →
@@ -92,7 +165,7 @@ theorem failed_v6_extends_resolution_trace
     exact accounted i row seen (fun zero => nonzero (marker.symm.trans zero))
   have crossed : ResolutionHistoryAgrees (history ++ [.failed token.val names]) (h ++ [.failed token.val]) := by
     unfold ResolutionHistoryAgrees at agrees ⊢
-    simp [ResolutionEvent.input, agrees]
+    simp [ResolutionEvent.input, crossedResolution, agrees]
   have queueAfter := keepQueue (log ++ [.resolution (.failed token.val names)])
     (by unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty log <;> rfl)
     (fun _ _ member => List.mem_append_left _ member)
@@ -214,6 +287,33 @@ theorem open_resolution_kept
     Kept (openResolutionForm config deviceMtu key cookieKey) tcpReading log h := by
   obtain ⟨base, waits, trace, _, _⟩ := related
   exact ⟨⟨base.kept.allowed, waits, trace⟩, base.kept.below, base.kept.above, base.kept.up, base.kept.down⟩
+
+theorem OpenResolutionRel.of_ordinary
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s next : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h crossed : List LayerEv}
+    (before : OpenResolutionRel mem laws config key cookieKey deviceMtu s log h)
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+    (quiet : crossed.filterMap crossedResolution = [])
+    (preserves : ∀ {waits}, WaitersAccounted (mem := mem) s waits →
+      WaitersAccounted (mem := mem) next waits) :
+    OpenResolutionRel mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed) := by
+  obtain ⟨base, waits, trace, _, accounted⟩ := before
+  have noResolution := resolutions_of_ordinary base after quiet
+  refine ⟨after, waits, ?_, ResolutionHistoryAgrees.of_kept after, preserves accounted⟩
+  simpa only [resolutions_append, noResolution, List.append_nil] using trace
+
+theorem OpenResolutionRel.onTime
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h : List LayerEv} {t t' : Nat}
+    (after : OpenResolutionRel mem laws config key cookieKey deviceMtu s (log ++ es) h)
+    (before : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+      log es t t') :
+    OnTime (openResolutionForm config deviceMtu key cookieKey) log es t t' := by
+  obtain ⟨_, waits, trace, _, _⟩ := after
+  rintro ⟨suffix, own, fromNow, finished, _⟩
+  exact recoverable_with_resolution trace (before ⟨suffix, own, fromNow, finished⟩)
 
 /-- The local failure records an untimed event and keeps the TCP log
 finishable at the same call. -/

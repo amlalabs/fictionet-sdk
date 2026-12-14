@@ -510,7 +510,7 @@ theorem pendingReportsFrom_perm {ext : List (CallsEv Msg)} {prs₁ prs₂ : List
       | failed _ names =>
         exact ih (noDupSlot_recordResolutionReports names hnd)
           (recordResolutionReports_perm names hnd hp) hfin
-      | waiting _ _ | retired _ => exact ih hnd hp hfin
+      | waiting _ _ => exact ih hnd hp hfin
     | _ =>
       simp only [reportsStep] at hfin ⊢
       exact ih hnd hp hfin
@@ -617,7 +617,7 @@ theorem replay_after_pull {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat 
         exact keep sub host owed defer rfl finish
     | resolution event =>
       cases event with
-      | waiting _ _ | retired _ =>
+      | waiting _ _ =>
         obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
         exact keep sub host owed defer rfl finish
       | failed _ names =>

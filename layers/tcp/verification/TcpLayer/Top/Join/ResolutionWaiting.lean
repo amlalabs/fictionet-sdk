@@ -138,25 +138,24 @@ theorem tcp_waiting_plus
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s log history →
       ∃ out next trace, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ trace) history)
-    {start offered : Tcp M Bf Rn Rw Ow} {beforeHistory history : List LayerEv} {now : U64}
+    {start offered : Tcp M Bf Rn Rw Ow} {beforeHistory history : List LayerEv} {readyLog : List (CallsEv Msg)} {now : U64}
     {header : fictionet_core.layer.Header Rd} (token : U64)
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu start log beforeHistory)
     (prepared : (tcpTakes mem).LayerInst.prepare start now = ok (some header, offered))
-    (ready : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu offered log history) :
+    (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu offered readyLog history) :
     ∃ marked deferred,
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok deferred ∧
-      ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred log
+      ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (readyLog ++ events)
         (history ++ [.deferred (callTime now)]) ∧
         match offered.prepared with
         | .Row index =>
           (∃ row, SlotSome mem deferred index row ∧ row.incarnation.wait_v6 = token ∧
-            CallsEv.deferred (effNow offered now).val (slotRecordId index row) ∈ log) ∧
+            CallsEv.deferred (effNow offered now).val (slotRecordId index row) ∈ events) ∧
           (∀ i row, i ≠ index → (SlotSome mem deferred i row ↔ SlotSome mem offered i row))
         | .Reset => deferred.rows = offered.rows
         | .Nothing => False := by
   obtain ⟨beforeLog, initial⟩ := before
-  obtain ⟨readyLog, preparedRel⟩ := ready
   cases selected : offered.prepared with
   | Nothing =>
     change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem start now = _ at prepared
@@ -189,8 +188,8 @@ theorem tcp_waiting_plus
           cases selected
   | Reset =>
     obtain ⟨_, _, _, deferred, trace, calls, kept, _⟩ :=
-      TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected preparedRel
-    refine ⟨offered, deferred, ?_, calls, readyLog ++ trace, recordDeferred now kept, ?_⟩
+      TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected ready
+    refine ⟨offered, deferred, ?_, calls, trace, recordDeferred now kept, ?_⟩
     · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token = _
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       rw [selected]
@@ -199,10 +198,8 @@ theorem tcp_waiting_plus
     obtain ⟨out, next, trace, run, planReady⟩ := prepareKeeps now initial
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans prepared)
     obtain ⟨marked, deferred, written, wait, defer, witness, kept, other⟩ :=
-      timerRowWaiting_plus token initial prepared selected planReady preparedRel
-    refine ⟨marked, deferred, wait, defer, readyLog ++ written, kept, ?_⟩
-    obtain ⟨row, slot, tokenRead, event⟩ := witness
-    exact ⟨⟨row, slot, tokenRead, List.mem_append_right _ event⟩, other⟩
+      timerRowWaiting_plus token initial prepared selected planReady ready
+    refine ⟨marked, deferred, wait, defer, written, kept, witness, other⟩
 
 #print axioms timerRowWaiting_plus
 #print axioms tcp_waiting_plus

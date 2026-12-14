@@ -7,27 +7,27 @@ set_option autoImplicit false
 
 namespace TcpProtoSpec.HostCalls
 
-/-- An event of the local IPv6 resolution callbacks. A reset has no
-connection waiter. A row that is replaced or clears its marker retires
-the wait for that incarnation. -/
+inductive ResolutionInput where
+  | waiting (token : Nat)
+  | failed (token : Nat)
+
+/-- Local IPv6 resolution callbacks. A reset has no connection waiter.
+Replacing a row leaves any old witness under its original record ID. -/
 inductive ResolutionEvent where
   | waiting (token : Nat) (record : Option Nat)
-  | retired (record : Nat)
   | failed (token : Nat) (reports : List Nat)
 
 /-- The operation observed at the lower-layer boundary, without the
 connection names used to account for it inside TCP. -/
-def ResolutionEvent.input : ResolutionEvent → Option (Sum Nat Nat)
-  | .waiting token _ => some (.inl token)
-  | .failed token _ => some (.inr token)
-  | .retired _ => none
+def ResolutionEvent.input : ResolutionEvent → ResolutionInput
+  | .waiting token _ => .waiting token
+  | .failed token _ => .failed token
 
 def resolutionWaitStep (before : Nat → Option Nat) :
     ResolutionEvent → Nat → Option Nat
   | .waiting token (some record) => fun nm =>
       if nm = record then some token else before nm
   | .waiting _ none => before
-  | .retired record => fun nm => if nm = record then none else before nm
   | .failed token _ => fun nm =>
       if before nm = some token then none else before nm
 
@@ -36,7 +36,6 @@ delivered token. A failure clears every such wait, including rows whose
 reports are switched off. -/
 def ResolutionEvent.valid (before : Nat → Option Nat) : ResolutionEvent → Prop
   | .waiting token _ => token ≠ 0
-  | .retired _ => True
   | .failed token reports =>
       token ≠ 0 ∧ reports.Nodup ∧ ∀ nm ∈ reports, before nm = some token
 
@@ -65,10 +64,6 @@ theorem ResolutionTrace.wait_recorded {history : List ResolutionEvent} {state : 
           subst marker
           exact List.mem_append_right _ (by simp)
         · exact List.mem_append_left _ (ih (by simpa [resolutionWaitStep, here] using waiting))
-    | retired who =>
-      by_cases here : nm = who
-      · simp [resolutionWaitStep, here] at waiting
-      · exact List.mem_append_left _ (ih (by simpa [resolutionWaitStep, here] using waiting))
     | failed notice _ =>
       by_cases here : state nm = some notice
       · simp [resolutionWaitStep, here] at waiting

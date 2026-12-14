@@ -91,7 +91,7 @@ theorem resolution_clock (log : List (CallsEv Message)) (now : Aeneas.Std.U64) :
   rw [Rfc.clock, Rfc.clock, resolution_latest]
 
 /-- A finishing suffix cannot invent a wait or a failure. Both inputs
-must come from below. It may retire an existing record. -/
+must come from below. -/
 theorem resolutionTrace_own_suffix {log suffix : List (CallsEv Message)} {waits : Nat → Option Nat}
     (trace : ResolutionTrace (resolutions log) waits)
     (own : ∀ e ∈ suffix, (form Message cfgOf secret tolPpm cfg cookies).Own e) :
@@ -103,10 +103,7 @@ theorem resolutionTrace_own_suffix {log suffix : List (CallsEv Message)} {waits 
     have ownLast : e.below = [] := (own e (List.mem_append_right earlier (List.mem_singleton_self e))).1
     rw [← List.append_assoc, resolutions_append]
     cases e with
-    | resolution event =>
-      cases event with
-      | waiting _ _ | failed _ _ => cases ownLast
-      | retired nm => exact ⟨_, before.snoc (event := .retired nm) trivial⟩
+    | resolution _ => cases ownLast
     | _ => exact ⟨prior, by simpa only [resolutions, List.filterMap_cons, List.filterMap_nil,
              List.append_nil] using before⟩
 

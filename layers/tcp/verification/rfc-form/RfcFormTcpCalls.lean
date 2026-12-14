@@ -94,7 +94,7 @@ inductive CallsBelow (Message : Type) where
   | icmp (e : IcmpError Message)
   | pathNotice (source destination : Address) (tos mtu : Nat)
   | sendError (reason : StackBoundary.SendRefusal)
-  | resolution (input : Sum Nat Nat)
+  | resolution (input : ResolutionInput)
   /-- IP refused a SEND larger than it may send whole, naming the most
   transport octets (TCP header and text) it takes for that unit: the path's
   MTU less the network header (RFC 1191 §6.4, RFC 8201 §5.4). -/
@@ -560,7 +560,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .localSetting .. => []
   | .clockTick _ => []
   | .upperRefusal _ => []
-  | .resolution event => (event.input.map CallsBelow.resolution).toList
+  | .resolution event => [.resolution event.input]
 
 def CallsEv.above : CallsEv Message → List Above
   | .host e => e.above

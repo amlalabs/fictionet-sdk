@@ -270,8 +270,8 @@ def tcpReading :
     | .record (.Upward (.Error _ e)) => .icmp (tcpErroredOf e)
     | .record (.ProbeDue _ pn) =>
         .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
-  waiting := fun token => some (.resolution (.inl token))
-  failed := fun token => some (.resolution (.inr token))
+  waiting := fun token => some (.resolution (.waiting token))
+  failed := fun token => some (.resolution (.failed token))
   above := fun _ w =>
     match w with
     | .unit rq _ => nomatch rq

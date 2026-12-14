@@ -1,6 +1,8 @@
 import RfcFormTcpCalls.ResolutionAllowed
 import TcpLayer.Top.Join.ResolutionActiveFailure
 import TcpLayer.Top.Join.ResolutionWaiting
+import TcpLayer.Effect.Output.TickWaiter
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.PullUp
 import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
@@ -71,6 +73,119 @@ theorem WaitersAccounted.of_unblocked
   · obtain rfl := Library.ok_inj run
     exact accounted
 
+theorem tcp_resolution_unblocked
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
+    (related : OpenResolutionRel mem laws config key cookieKey deviceMtu s log h) :
+    ∃ next, (tcpTakes mem).LayerInst.unblocked s = ok next ∧
+      OpenResolutionRel mem laws config key cookieKey deviceMtu next log h := by
+  obtain ⟨base, waits, trace, agrees, accounted⟩ := related
+  obtain ⟨next, run, kept⟩ := TcpLayerTopRowsInvPlusHost.unblocked_step_plus base
+  exact ⟨next, run, kept, waits, trace, agrees, accounted.of_unblocked base run⟩
+
+/-- Pull and upper refusal preserve the resolution markers and their log. -/
+theorem tcp_resolution_pull
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (related : OpenResolutionRel mem laws config key cookieKey deviceMtu s log h) :
+    let m := tcpTakes mem
+    let r := openResolutionForm config deviceMtu key cookieKey
+    let Rel := OpenResolutionRel mem laws config key cookieKey deviceMtu
+    ∃ p next es, m.pull s now = ok (p, next) ∧ Rel next (log ++ es) (h ++ pulled p) ∧
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) ∧
+      ∀ x, p = .Up x → ∀ why, ∃ next' es', m.refused next now why = ok next' ∧
+        Rel next' (log ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
+        r.At (r.clock (log ++ es) now) es' ∧
+        OnTime r (log ++ es) es' (r.clock (log ++ es) now) (r.clock (log ++ es) now) := by
+  intro m r Rel
+  obtain ⟨_, witness⟩ := related.1.witness
+  obtain ⟨p, next, es, run, kept, atTime, onTime, _, rows, refused⟩ :=
+    TcpLayerTopRowsInvPlusHost.pull_step_plus_at now related.1 witness
+  have quiet : (pulled p : List LayerEv).filterMap crossedResolution = [] := by
+    cases p <;> rfl
+  have after := related.of_ordinary kept quiet (fun accounted => accounted.of_pull rows)
+  have clock (prefixLog : List (CallsEv Msg)) :
+      r.clock prefixLog now =
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock prefixLog now :=
+    resolution_clock prefixLog now
+  refine ⟨p, next, es, run, after, ?_, ?_, ?_⟩
+  · rw [clock]
+    exact atTime
+  · rw [clock]
+    exact after.onTime onTime
+  · intro x observed why
+    subst p
+    obtain ⟨next', es', result, kept', atTime', onTime', _, same⟩ := refused x rfl why trivial
+    have kept'' : TcpTopInvPlus mem laws config key cookieKey deviceMtu next'
+        (log ++ es ++ es') ((h ++ pulled (.Up x)) ++ [.above (.refusal why)]) := by
+      simpa only [pulled, List.append_assoc, List.singleton_append] using kept'
+    have after' := after.of_ordinary kept'' rfl
+      (fun accounted => accounted.of_same_rows (congrArg Tcp.rows same))
+    refine ⟨next', es', result, ?_, ?_, ?_⟩
+    · simpa only [pulled, List.append_assoc, List.singleton_append] using after'
+    · rw [clock]
+      exact atTime'
+    · rw [clock]
+      exact after'.onTime onTime'
+
+/-- A row write either clears the marker or leaves it at the same record.
+The storage law supplies the exact readback of the selected and other slots. -/
+theorem WaitersAccounted.of_row_write
+    {laws : TcpStorageLaws mem} {before after : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
+    {at_ : Usize} {old row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (accounted : WaitersAccounted (mem := mem) before waits)
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
+      ok (some old, back))
+    (written : after.rows = back (some row))
+    (marker : row.incarnation.wait_v6 = 0#u64 ∨ TcpEffect.waiter row = TcpEffect.waiter old) :
+    WaitersAccounted (mem := mem) after waits := by
+  obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 before.rows at_ old back select row
+  intro i found ⟨count, counted, inside, read⟩ marked
+  have oldCount := sameCount.symm.trans (written ▸ counted)
+  have read := (congrArg
+    (fun table => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i) written).symm.trans read
+  rw [readBack] at read
+  by_cases chosen : i = at_
+  · subst i
+    rw [ite_eq_left rfl] at read
+    obtain rfl := Option.some.inj (Library.ok_inj read)
+    rcases marker with gone | kept
+    · exact (marked gone).elim
+    · obtain ⟨entry, _, seen, readMut⟩ := laws.rows.1 before.rows at_
+      have entryEq := congrArg Prod.fst (Library.ok_inj (readMut.symm.trans select))
+      change entry = some old at entryEq
+      rw [entryEq] at seen
+      have gen : row.generation.val = old.generation.val := congrArg Prod.fst kept
+      have token : row.incarnation.wait_v6 = old.incarnation.wait_v6 := congrArg Prod.snd kept
+      have nameEq : slotRecordId at_ row = slotRecordId at_ old := by
+        unfold slotRecordId
+        rw [UScalar.eq_of_val_eq gen]
+      rw [token, nameEq]
+      exact accounted at_ old ⟨count, oldCount, inside, seen⟩ (fun gone => marked (token.trans gone))
+  · rw [ite_eq_right chosen] at read
+    exact accounted i found ⟨count, oldCount, inside, read⟩ marked
+
+theorem WaitersAccounted.of_tick_row
+    {laws : TcpStorageLaws mem} {before after : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
+    {at_ : Usize} {now : U64} {closed : Bool}
+    (accounted : WaitersAccounted (mem := mem) before waits)
+    (run : Tcp.tick_row_for_take mem before at_ now = ok (closed, after)) :
+    WaitersAccounted (mem := mem) after waits := by
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem before at_ now closed after).mp run with
+  | vacant slot =>
+    exact accounted.of_same_rows (laws.rows.2.2.2 _ _ _ slot)
+  | live slot tick =>
+    dsimp only [TcpLayerTickRowForTake.TickRun] at tick
+    apply accounted.of_row_write (laws := laws) slot rfl
+    right
+    split at tick
+    · have same := TcpEffect.tick_waiter tick
+      exact same
+    · obtain rfl := tick
+      rfl
+
 private theorem record_waiting
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
@@ -138,44 +253,43 @@ theorem waiting_v6_extends_resolution_trace
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s log crossed →
       ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
-    {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv}
+    {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv} {log : List (CallsEv Msg)}
     {now : U64} {hd : fictionet_core.layer.Header Rd}
-    {history : List ResolutionEvent} {waits : Nat → Option Nat}
     (token : U64) (nonzero : token ≠ 0#u64)
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
-    (related : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu offered log h)
-    (trace : ResolutionTrace history waits) (agrees : ResolutionHistoryAgrees history h)
-    (accounted : WaitersAccounted (mem := mem) offered waits) :
-    ∃ marked next log record,
+    (related : OpenResolutionRel mem laws config key cookieKey deviceMtu offered log h) :
+    ∃ marked next events record,
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
-      (∀ nm, record = some nm → CallsEv.deferred (effNow offered now).val nm ∈ log) ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ [.resolution (.waiting token.val record)])
-        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
-      ResolutionTrace (history ++ [.waiting token.val record])
-        (resolutionWaitStep waits (.waiting token.val record)) ∧
-      ResolutionHistoryAgrees (history ++ [.waiting token.val record])
-        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
-      WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record)) := by
-  obtain ⟨marked, next, waited, deferred, log, kept, effect⟩ :=
-    tcp_waiting_plus prepareKeeps token before prepared related
-  have valid (record) : (ResolutionEvent.waiting token.val record).valid waits :=
-    fun zero => nonzero (UScalar.eq_of_val_eq zero)
-  have crossed record : ResolutionHistoryAgrees (history ++ [.waiting token.val record])
-      (h ++ [.waiting token.val, .deferred (callTime now)]) := by
-    unfold ResolutionHistoryAgrees at agrees ⊢
-    simp [ResolutionEvent.input, agrees]
+      (∀ nm, record = some nm → CallsEv.deferred (effNow offered now).val nm ∈ events) ∧
+      OpenResolutionRel mem laws config key cookieKey deviceMtu next
+        (log ++ events ++ [.resolution (.waiting token.val record)])
+        (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+  obtain ⟨ready, waits, trace, _, accounted⟩ := related
+  obtain ⟨marked, next, waited, deferred, events, kept, effect⟩ :=
+    tcp_waiting_plus prepareKeeps token before prepared ready
+  have noResolution := resolutions_of_ordinary ready kept (quiet := rfl)
+  have recordWait (record : Option Nat)
+      (stillAccounted : WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record))) :
+      OpenResolutionRel mem laws config key cookieKey deviceMtu next
+        (log ++ events ++ [.resolution (.waiting token.val record)])
+        (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+    have extended := record_waiting (token := token.val) record kept
+    refine ⟨extended, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted⟩
+    rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
+    exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
   cases selected : offered.prepared with
   | Nothing => simp [selected] at effect
   | Reset =>
-    exact ⟨marked, next, log, none, waited, deferred, (fun _ eq => by cases eq), record_waiting none kept,
-      trace.snoc (valid none), crossed none, accounted.of_same_rows (by simpa only [selected] using effect)⟩
+    have same : next.rows = offered.rows := by simpa only [selected] using effect
+    exact ⟨marked, next, events, none, waited, deferred, (fun _ eq => by cases eq),
+      recordWait none (accounted.of_same_rows same)⟩
   | Row i =>
     simp only [selected] at effect
     obtain ⟨⟨row, present, stored, event⟩, other⟩ := effect
-    refine ⟨marked, next, log, some (slotRecordId i row), waited, deferred, ?_, record_waiting _ kept,
-      trace.snoc (valid _), crossed _, accounted.marked present stored other⟩
+    refine ⟨marked, next, events, some (slotRecordId i row), waited, deferred, ?_,
+      recordWait _ (accounted.marked present stored other)⟩
     intro _ eq
     cases eq
     exact event
