@@ -7,6 +7,7 @@ import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Effect.Unsendable
 import UdpLayer.Effect.First
 import UdpLayer.Lemmas.Sim.ResolutionFailure
+import RfcFormUdp.ResolutionForm
 
 /-! # Pull keeps `Sim`
 
@@ -36,11 +37,44 @@ inductive PullRun (q : Udp.Host.Run) : List (Udp.Host.Ev Msg) → Udp.Host.Run �
   /-- Handing up an IP error frees the slot for an owed resolution result. -/
   | refill (reason : StackBoundary.SendRefusal) (cleared : Udp.Host.Run) (popped : TxPop)
       (delivered : Udp.Host.RunStep (Message := Msg) q (.deliverError reason) cleared)
+      (room : cleared.errors = [])
       (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post) :
       PullRun q [.deliverError reason]
         { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
                        sending := popped.pre ++ popped.post
                        errors := [.addressUnreachable6] }
+
+/-- Deliver the old result, then fill its slot with the debt of the
+occurrence removed by the native scan. The two projections identify the
+position of that occurrence even when the request and source are equal. -/
+theorem pull_refill_resolution {facts : Udp.Host.Facts}
+    {before : Udp.Host.RunWithResolution} {reason : StackBoundary.SendRefusal}
+    {cleared : Udp.Host.Run} {popped : TxPop}
+    (delivered : Udp.Host.RunStep (Message := Msg) before.udp (.deliverError reason) cleared)
+    (agrees : before.agrees) (room : cleared.errors = [])
+    {pre post : List Udp.Host.PendingSend} {packet : Udp.Host.PendingSend} {token : Nat}
+    (position : before.pending = pre ++ packet :: post)
+    (failed : packet.resolution = .failed token)
+    (earlier : pre.map Udp.Host.PendingSend.requestAndSource = popped.pre)
+    (later : post.map Udp.Host.PendingSend.requestAndSource = popped.post) :
+    let mid : Udp.Host.RunWithResolution := { before with udp := cleared }
+    let next : Udp.Host.RunWithResolution :=
+      { udp := { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
+                              sending := popped.pre ++ popped.post
+                              errors := [.addressUnreachable6] }
+        pending := pre ++ post }
+    Udp.Host.ResolutionEvent.step (Message := Msg) facts before (.ordinary (.deliverError reason)) mid ∧
+      Udp.Host.ResolutionEvent.step (Message := Msg) facts mid .refill next := by
+  intro mid next
+  have kept := (Udp.Host.runStep_deliverError_iff.mp delivered).sending
+  have midAgrees : mid.agrees := agrees.trans kept.symm
+  refine ⟨⟨agrees, midAgrees, trivial, delivered, rfl⟩, midAgrees, ?_, ?_⟩
+  · exact List.map_append.trans (congrArg₂ List.append earlier later)
+  · have sending := midAgrees.symm
+    change cleared.sending = before.pending.map Udp.Host.PendingSend.requestAndSource at sending
+    rw [position] at sending
+    have refill := Udp.Host.QueueResolutionError.queue cleared packet pre post token failed room sending
+    simpa only [mid, next, position, List.map_append, earlier, later] using refill
 
 /-- The events `es` a pull answered with `p` is, from run `q` to `q'`: each
 factual, with a possible silent refill, nothing from below, from above or down,
@@ -100,7 +134,7 @@ theorem pull_sim
         nothing := fun impossible => by cases impossible }⟩⟩
     rcases refill with rfl | ⟨popped, removed, rfl⟩
     · exact .one _ _ delivery
-    · exact .refill _ _ popped delivery removed
+    · exact .refill _ _ popped delivery rfl removed
   | none =>
     obtain ⟨s1, r, hss⟩ :=
       select_sender_spec mem hRows hs now
