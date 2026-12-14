@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.IpRelDeferred
 import StackProofs.Effect.Stack.DrainPull
 import IpLayer.Top.Rfc.NoticeAddress
 import IpLayer.Top.Rfc.NoticeLink
@@ -48,12 +49,14 @@ def NoticeLog (H : Whole.Hosts) (now : U64) :
     List Whole.Ev → List IpLayerTop.IpEv → List (fictionet_interface_packets.ToIp (Slice U8)) →
       List Whole.Ev → List IpLayerTop.IpEv → Prop
   | _, _, [], es, hs => es = [] ∧ hs = []
-  | log, calls, b :: bs, es, hs => ∃ e1 h1 es' hs', es = e1 ++ es' ∧ hs = h1 ++ hs' ∧
+  | log, calls, b :: bs, es, hs => ∃ e1 h1, ∃ failure : Option U64, ∃ es' hs',
+      let read : List IpLayerTop.IpEv := failure.toList.map fun token => Machines.Calls.Ev.failedUp token.val
+      es = e1 ++ es' ∧ hs = (h1 ++ read) ++ hs' ∧
       NoticeCalls H log calls b h1 ∧
       (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) e1 ∧
       Machines.Calls.OnTime (Whole.whole H ipChoices) log e1
         ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
-      NoticeLog H now (log ++ e1) (calls ++ h1) bs es' hs'
+      NoticeLog H now (log ++ e1) (calls ++ (h1 ++ read)) bs es' hs'
 
 /-- IP's table update after an address report: with the IPv6 table
 changed, `Ip.apply6` rebuilds IP's addresses and gateway; either way IP's
@@ -146,9 +149,9 @@ theorem deliver_notice_now (ip : StackIp R MB) (now : U64) (item : fictionet_lay
     refine ⟨ip2, ?_, by rw [host2, clock1]; exact post.now_eq⟩
     change deliver_link_up_notice ip now (.Parameters p) = _
     rw [deliver_parameters_eq, post.run, bind_ok, run1, bind_ok, run2, bind_ok]
-  | Unreachable hop =>
+  | Unreachable hop token =>
     obtain ⟨ip1, run1, clock1, -⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv
-      (.V6 (core.num.U128.to_be_bytes hop))
+      (.V6 (core.num.U128.to_be_bytes hop)) token
     obtain ⟨ip2, run2, host2, -⟩ := lower_progress_frame ip1
     refine ⟨ip2, ?_, by rw [host2]; exact clock1⟩
     change deliver_link_up_notice ip now (.Unreachable _) = _
@@ -156,7 +159,7 @@ theorem deliver_notice_now (ip : StackIp R MB) (now : U64) (item : fictionet_lay
     exact (by rw [run1, bind_ok, run2, bind_ok])
   | Unreachable4 hop =>
     obtain ⟨ip1, run1, clock1, -⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv
-      (.V4 (core.num.U32.to_be_bytes hop))
+      (.V4 (core.num.U32.to_be_bytes hop)) 0#u64
     obtain ⟨ip2, run2, host2, -⟩ := lower_progress_frame ip1
     refine ⟨ip2, ?_, by rw [host2]; exact clock1⟩
     change deliver_link_up_notice ip now (.Unreachable _) = _
@@ -174,7 +177,7 @@ theorem queued_notice_arrives {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4
   cases item with
   | Address r => exact IpLayerTop.notice_address _ H c₀ e4 g4 g6 hH now r hrel
   | Parameters p => exact IpLayerTop.notice_parameters _ H c₀ e4 g4 g6 hH now p hrel
-  | Unreachable hop => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 hH now _ hrel
+  | Unreachable hop token => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 hH now _ hrel
   | Unreachable4 hop => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 hH now _ hrel
 
 /-- One queued notice: IP takes it, keeps its clock, and stays related to the
@@ -224,6 +227,7 @@ queued notices, and changes `router_told` (native test
 the 32-place ring and the drain fails (`pull_owed_up_before_due_with_order`). -/
 theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
     {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hH : IpLayerTop.HostsOf H c₀ e4 g4 g6) :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
@@ -277,29 +281,42 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
     obtain ⟨item, l2, -, hpull, -, hst, hlen2, hclock, harp2, holen, ho, host, hdue, harpEq, hnd, hring, -,
       hcap, huntold⟩ :=
       pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices hnext
-    obtain ⟨ip1, e1, h1, del, clock1, hcalls, at_, onTime, hrel1⟩ := queued_notice_rel hH hrel now item
-    obtain ⟨upper1, told⟩ := hupper upper
-    have step := drain_link_up_loop_step_up_to UpperInst l l2 ip ip1 upper upper1 now _ hpull del told
+    obtain ⟨delivered, e1, h1, del, clock1, hcalls, at_, onTime, hrel1⟩ := queued_notice_rel hH hrel now item
+    let ip1 := { delivered with failed_v6 := 0#u64 }
+    let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
+    have read : StackEffect.takeResolutionFailure delivered = ok (failure, ip1) :=
+      read_notice_failure delivered
+    obtain ⟨token, next, read', related⟩ := hrel1.take_failed_v6
+    have same : (token, next) = (failure, ip1) := Library.ok_inj (read'.symm.trans read)
+    cases same
+    let observed : List IpLayerTop.IpEv := failure.toList.map fun token => Machines.Calls.Ev.failedUp token.val
+    have afterRead : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct
+        ip1 (log ++ e1) (calls ++ (h1 ++ observed)) := by
+      simpa only [observed, List.append_assoc] using related
+    obtain ⟨informed, upper1, handed, told⟩ := dispatch_notice UpperInst hupper hfailed upper now failure
+    have step := StackEffect.drain_link_up_loop_step_up_notice UpperInst l l2 ip delivered ip1
+      upper informed upper1 now failure _ hpull del read handed told
     obtain ⟨l', ip', upper', es', hs', run, hup, hnow', holen', ho', host', hdue', harp', hnd', clock',
       hlog, hrel'⟩ :=
       ih (n + (retried l).length + untoldRouter l2) (by omega) (n + (retried l).length) l2 ip1 upper1 now
-        (log ++ e1) (calls ++ h1) rfl hrel1 hlen2 hst hclock (by rw [hdue]; exact hnow)
+        (log ++ e1) (calls ++ (h1 ++ observed)) rfl afterRead hlen2 hst hclock (by rw [hdue]; exact hnow)
         (by have later := harp2; rw [harpEq] at later ⊢; omega) (by rw [hcap]; exact hnotices) (by rw [hnd]; exact hnext)
     have nd : l'.nd = { l.nd with router_told := l'.nd.router_told } := by
       rw [hnd', hnd]
-    refine ⟨l', ip', upper', e1 ++ es', h1 ++ hs', step.trans run, hup, hnow', holen'.trans holen,
+    refine ⟨l', ip', upper', e1 ++ es', (h1 ++ observed) ++ hs', step.trans run, hup, hnow', holen'.trans holen,
       ho'.trans ho, host'.trans host, hdue'.trans hdue, harp'.trans harpEq, nd,
       clock'.trans clock1, ?_, ?_⟩
     · rw [hlen2] at hring
       rw [← drainRetry_step hlen hcap hnd huntold, ← List.append_assoc, hring, List.cons_append,
         List.map_cons]
-      exact ⟨e1, h1, es', hs', rfl, rfl, hcalls, at_, onTime, hlog⟩
+      exact ⟨e1, h1, failure, es', hs', rfl, rfl, hcalls, at_, onTime, hlog⟩
     · simpa only [List.append_assoc] using hrel'
 
 /-- `drain_link_up_rel` for a link the link's invariant holds of: the
 invariant bounds the ordinary notice limit (`upward_notices_le_of_inv`). -/
 theorem drain_link_up_rel_of_inv {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
     {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hH : IpLayerTop.HostsOf H c₀ e4 g4 g6)
     (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
@@ -318,7 +335,7 @@ theorem drain_link_up_rel_of_inv {U : Type} (UpperInst : Upper U)
           LinkLayerState.queuedNotice)
         es hs ∧
       IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip' (log ++ es) (calls ++ hs) :=
-  drain_link_up_rel UpperInst hupper hH n l ip upper now log calls hrel hlen hstart hlnow hnow harp
+  drain_link_up_rel UpperInst hupper hfailed hH n l ip upper now log calls hrel hlen hstart hlnow hnow harp
     (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink)
 
 end StackDifftest

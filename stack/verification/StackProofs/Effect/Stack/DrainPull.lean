@@ -82,6 +82,33 @@ theorem drain_link_up_loop_step_up_to {U : Type} (UpperInst : Upper U)
   exact StackEffect.drain_link_up_loop_step_up_notice UpperInst l l1 ip ip1 ip1
     upper upper upper1 now none rec hpull receipt noFailure rfl told
 
+/-- Read and clear the IP slot written by a notice. -/
+theorem read_notice_failure (delivered : StackIp R MB) :
+    StackEffect.takeResolutionFailure delivered =
+      ok (if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6,
+        { delivered with failed_v6 := 0#u64 }) :=
+  IpEffect.ip_take_failed_v6_effect (StackEffect.stackMem R MB) delivered
+
+/-- A successful upper layer handles the optional failure before unblocking. -/
+theorem dispatch_notice {U : Type} (UpperInst : Upper U)
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
+    (upper : U) (now : U64) (failure : Option U64) :
+    ∃ informed next,
+      (match (generalizing := false) failure with
+        | none => ok upper
+        | some token => UpperInst.failed_v6 upper now token) = ok informed ∧
+      UpperInst.unblocked informed = ok next := by
+  obtain ⟨informed, handed⟩ : ∃ informed,
+      (match (generalizing := false) failure with
+        | none => ok upper
+        | some token => UpperInst.failed_v6 upper now token) = ok informed := by
+    cases failure with
+    | none => exact ⟨upper, rfl⟩
+    | some token => exact hfailed upper now token
+  obtain ⟨next, told⟩ := hupper informed
+  exact ⟨informed, next, handed, told⟩
+
 /-- A pull before both deadlines hands up the head of the physical FIFO and
 pops it; when the ring held the ordinary limit and the router is untold, it
 queues the router report again (`retried l`). It keeps the outbound queue
@@ -495,15 +522,8 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
         let mid := { delivered with failed_v6 := 0#u64 }
         let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
         have read : StackEffect.takeResolutionFailure delivered = ok (failure, mid) :=
-          IpEffect.ip_take_failed_v6_effect (StackEffect.stackMem R MB) delivered
-        obtain ⟨informed, handed⟩ : ∃ informed,
-            (match (generalizing := false) failure with
-              | none => ok upper
-              | some token => UpperInst.failed_v6 upper now token) = ok informed := by
-          cases failure with
-          | none => exact ⟨upper, rfl⟩
-          | some token => exact hfailed upper now token
-        obtain ⟨upper1, told⟩ := hupper informed
+          read_notice_failure delivered
+        obtain ⟨informed, upper1, handed, told⟩ := dispatch_notice UpperInst hupper hfailed upper now failure
         have midEmpty : mid.host.icmp.len = 0#usize := emptyDelivered
         have midSix : mid.host.six.len = ip.host.six.len := deliveredSix
         have fewer : pendingLinkDrain next < n := by

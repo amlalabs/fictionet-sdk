@@ -20,7 +20,8 @@ variable {R MB : Usize}
 /-- `drain_link_up_due_arp` for an IP the IP relation relates and a link its
 invariant holds of. -/
 theorem drain_link_up_due_arp_of_rel {U : Type} (UpperInst : Upper U) (upper : U)
-    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
     (hlnow : s.link.now.val < s.link.due.val)
     (hnow : s.last_now.val < s.link.due.val)
@@ -54,7 +55,7 @@ theorem drain_link_up_due_arp_of_rel {U : Type} (UpperInst : Upper U) (upper : U
         ∃ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) ∧
           w.val = max s'.last_now.val (min (min (s'.link.now.val + 1) (U64.max - 1))
             (IpEffect.identificationWake s.ip.host.ident4_wake))) :=
-  drain_link_up_due_arp UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
+  drain_link_up_due_arp UpperInst upper hupper hfailed s hstart hlnow hnow harp howed hicmp hreasm hwant
     (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink)
 
 end StackDifftest

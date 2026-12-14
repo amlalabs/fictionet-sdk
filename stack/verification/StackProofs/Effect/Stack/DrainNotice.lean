@@ -1,6 +1,7 @@
 import FictionetStack
 import CallTime
 import IpLayer.Effect.Host.Add6
+import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import StackProofs.Lemmas.EffectSupport
 
@@ -485,5 +486,28 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, keepsQuiet_of_host host2 reasm2⟩
     rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, bind_ok]
     rw [run2, bind_ok]
+
+/-- The token of an IPv6 unreachable notice is in the IP slot after delivery. -/
+theorem deliver_unreachable_v6_slot (ip : StackIp R MB) (now : U64)
+    (hop : U128) (token : U64) (delivered : StackIp R MB)
+    (run : deliver_link_up_notice ip now (.Unreachable {
+      next_hop := .V6 (core.num.U128.to_be_bytes hop)
+      resolution := token
+      packet := fictionet_layer_link.EMPTY_PACKET.to_slice }) = ok (true, delivered)) : delivered.failed_v6 = token := by
+  rw [deliver_unreachable_eq] at run
+  obtain ⟨mid, unreachable, run⟩ := Library.bind_ok_inv run
+  obtain ⟨next, progress, run⟩ := Library.bind_ok_inv run
+  have same : next = delivered := congrArg Prod.snd (Library.ok_inj run)
+  subst next
+  have slot : mid.failed_v6 = token := by
+    unfold Ip.unreachable at unreachable
+    obtain ⟨_, _, unreachable⟩ := Library.bind_ok_inv unreachable
+    simp only [Std.bind_ok, ↓reduceIte] at unreachable
+    exact (congrArg Ip.failed_v6 (Library.ok_inj unreachable)).symm
+  rcases IpEffect.ip_lower_progress_effect (StackEffect.stackMem R MB) mid with unchanged | cleared
+  · rw [unchanged] at progress
+    exact (congrArg Ip.failed_v6 (Library.ok_inj progress)).symm.trans slot
+  · rw [cleared] at progress
+    exact (congrArg Ip.failed_v6 (Library.ok_inj progress)).symm.trans slot
 
 end StackDifftest
