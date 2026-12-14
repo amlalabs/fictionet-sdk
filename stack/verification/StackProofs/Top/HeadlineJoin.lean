@@ -2,6 +2,7 @@ import StackProofs.Lemmas.HeadlineJoinCore
 import LinkLayer.Top.Nd.Bridge
 import LinkLayer.Effect.New
 import TcpLayer.Lemmas.Start.KeyedStart
+import TcpLayer.Top.CallForm.ClosedResolution
 import IpLayer.Top.Join.MeetsRfcJoin
 
 /-! # Headline whole-stack joins over the four real layer theorems
@@ -256,6 +257,7 @@ theorem stack_reach_joined_real
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
       tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.upper.first.rows i = ok (some row) →
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
+    (hTcpUntagged : TcpLayerTop.RowsUntagged tcpMem s₀.upper.upper.first.rows)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.upper.second))
     (run : Reach (stackShapeT ipMem tcpMem udpMem)
@@ -286,7 +288,7 @@ theorem stack_reach_joined_real
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
@@ -295,18 +297,24 @@ theorem stack_reach_joined_real
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ tcpReadingN
-        r₄ Udp.Host.udpReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   intro r₁ r₂ r₃ v4 v6 s4 r₄
   have hmtu := (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr
     linkSources deviceMtu _ startLink).2
-  obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
-    linkSources deviceMtu s₀.lower startLink
+  obtain ⟨Rel₁, start₁, m₁, linkShape⟩ := LinkLayerTop.link_rel_of_deps linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu s₀.lower startLink LinkLayerNdBridge.topDeps
   have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
-  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+  obtain ⟨groups4', groups6', Rel₂, rel₂Eq, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
     hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.upper.lower startIp
   rw [ipBackUp_eq_pairBack] at m₂
-  obtain ⟨Rel₃, start₃, m₃raw, keeps₃⟩ := TcpLayerTop.tcp_meets_rfc_quiet tcpMem cfgOf secret tolPpm
-    tcpCfg s₀.upper.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
+  have networkResolution : JoinResolution linkTakes (ipTakes ipMem) (fun s h => ∃ l, Rel₁ s l h)
+      (fun s h => ∃ l, Rel₂ s l h) (fun _ => True) := by
+    rw [rel₂Eq]
+    exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
+  obtain ⟨Rel₃, start₃, m₃raw, keeps₃, lw, quietRel⟩ :=
+    TcpLayerTop.tcp_meets_rfc_quiet_of_rows tcpMem cfgOf secret tolPpm
+      tcpCfg s₀.upper.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
+      (TcpLayerTop.RowsUntagged tcpMem) hTcpUntagged TcpLayerTop.RowsUntagged.of_reads
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit m₃raw tcpReadingN_down_len
   have q₃ : LearnsQuiet (tcpTakes tcpMem) (TcpLayerTopJoin.tcpLearns tcpMem) (fun s h => ∃ l, Rel₃ s l h)
       (fun _ => True) (fun s => s.too_big) (fun s => { s with too_big := none }) :=
@@ -315,16 +323,58 @@ theorem stack_reach_joined_real
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
     fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) s h x i.1 mem
-  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
-  have q₄ := UdpLayerTop.udp_learns_quiet (mem := udpMem) (c := c) (n := n)
-    (facts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
-      udpCfg.payload_bytes udpHost.ephemeral_key
-      (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
-      fictionet_layer_udp.ephemeral_draw)
-    (valid := fun _ => True) (fun _ _ _ _ _ _ _ => trivial)
+  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+    udpCfg.payload_bytes udpHost.ephemeral_key
+    (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+    fictionet_layer_udp.ephemeral_draw
+  have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
+    (facts := udpFacts) (valid := fun _ => True) (fun _ _ _ _ _ _ _ _ => trivial)
+  obtain ⟨agree, write, past, noneBack⟩ := hURows
+  have udpRows : UdpLayerSim.RowsOk udpMem.fictionet_corelayerRowsSelf_RowsSocketInst :=
+    ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
+  have transportResolution : JoinResolution (ipTakes ipMem) (transportsT tcpMem udpMem)
+      (fun s h => ∃ l, Rel₂ s l h)
+      (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h)
+        (fun s h => ∃ l q tagged, UdpLayerTop.StableCallRel udpMem c udpFacts n s l h q tagged))
+      (fun _ => True) := by
+    apply JoinResolution.pairUpper
+    · rintro _ _ ⟨log, related⟩
+      rw [rel₂Eq] at related
+      obtain ⟨token, next, took, advanced⟩ := related.take_failed_v6
+      exact ⟨token, next, took, log, rel₂Eq.symm ▸ advanced⟩
+    · intro _ _
+      rfl
+    · rintro ip next _ _ _ now token _ taken _ ⟨log, related⟩
+      have read := IpEffect.ip_take_failed_v6_effect ipMem ip
+      change (ipTakes ipMem).LayerInst.take_failed_v6 ip = _ at read
+      rw [read] at taken
+      have answer := (Prod.mk.inj (Library.ok_inj taken)).1
+      have nonzero : token ≠ 0#u64 := by
+        split at answer
+        · cases answer
+        · rename_i live
+          obtain rfl := Option.some.inj answer
+          exact live
+      rw [quietRel] at related ⊢
+      obtain ⟨out, run, keeps⟩ := TcpLayerTop.closed_failed hTcpRows (fun _ => rfl) now token nonzero related
+      exact ⟨out, run, log, keeps⟩
+    · intro _ _ _ _ _ now token _ _ _ related
+      exact UdpLayerTop.udp_resolution_failed udpRows now token related
+  have outerResolution := JoinResolution.chainUpper
+    (tells := ipTold ipMem) (learns := transportsLearn tcpMem udpMem)
+    (lo₀ := linkTakes) (lo := ipTakes ipMem) (up := transportsT tcpMem udpMem)
+    (I₀ := fun s h => ∃ l, Rel₁ s l h)
+    (I₁ := fun s h => Unlessoned ipLessonCall ipLessonAnswer (fun s h => ∃ l, Rel₂ s l h) s h ∧
+      FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
+    (I₂ := PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h)
+      (fun s h => ∃ l q tagged, UdpLayerTop.StableCallRel udpMem c udpFacts n s l h q tagged))
+    (okT := fun _ => True)
+    (fun related => networkResolution.takeFailed related)
+    (fun request related => networkResolution.resolving request related)
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
     stack_reach_joined_below m₁ m₂ m₃ m₄ hand₁ hand₂
       (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
@@ -335,7 +385,7 @@ theorem stack_reach_joined_real
         (I := fun s h => ∃ l, Rel₂ s l h) (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
       (JoinLessons.of_stutter (ipTransportsLearn_stutter ipMem tcpMem udpMem))
       (transports_calls ipMem tcpMem udpMem) (link_ipTransports_calls ipMem tcpMem udpMem)
-      run start₁ start₂ start₃ ⟨q₀, start₄⟩
+      transportResolution outerResolution run start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- **Headline theorem (interface shape, open TCP API).** As
