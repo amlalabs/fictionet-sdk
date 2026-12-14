@@ -2,6 +2,9 @@ module
 
 public import Qpack.Facts.DecodeTable
 public import Qpack.Spec.DecodeState
+public import Qpack.Spec.DecodeState.DecoderRules
+public import Qpack.Spec.DecodeState.Encoder
+public import Qpack.Spec.DecodeState.Histories
 
 section
 

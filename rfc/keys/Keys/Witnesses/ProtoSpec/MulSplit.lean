@@ -1,4 +1,5 @@
 import Keys.Spec.ProtoSpec
+import Keys.Spec.ProtoSpec.Tail7
 
 /-! # Scalar multiplication in pieces
 

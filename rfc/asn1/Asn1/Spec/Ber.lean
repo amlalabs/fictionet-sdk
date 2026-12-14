@@ -1,4 +1,5 @@
 import Asn1.Spec.ProtoSpec
+import Asn1.Spec.ProtoSpec.Tail2
 
 section
 

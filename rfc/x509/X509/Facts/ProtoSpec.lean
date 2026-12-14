@@ -3,6 +3,7 @@ import Charsets.Iso2022
 import Charsets.PrepFacts
 import Charsets.Repertoire
 import X509.Spec.ProtoSpec
+import X509.Spec.ProtoSpec.Tail10
 
 section
 

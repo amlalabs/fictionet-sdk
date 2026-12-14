@@ -1,4 +1,6 @@
 import Http2.Spec.Connection
+import Http2.Spec.Connection.Receiving
+import Http2.Spec.Connection.Transitions
 
 section
 

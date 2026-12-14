@@ -1461,7 +1461,7 @@ input_file protoX509AcceptancePins where
   roots := #[`TcpWireSpec, `TcpProtoSpec, `TcpSerialEquivalence, `TcpProtoSpec.OptionWork,
     `TcpProtoSpec.Endpoint, `TcpProtoSpec.Lookup, `TcpProtoSpec.NewReno, `TcpProtoSpec.HyStart,
     `TcpProtoSpec.SackRecovery,
-    `TcpProtoSpec.Cubic, `TcpProtoSpec.Mathlib, `TcpProtoSpec.Decide, `TcpProtoSpec.Wire,
+    `TcpProtoSpec.Cubic, `TcpProtoSpec.Cubic.Witnesses, `TcpProtoSpec.Mathlib, `TcpProtoSpec.Decide, `TcpProtoSpec.Wire,
     `TcpProtoSpec.Satisfiable, `TcpProtoSpec.ZeroWindow, `TcpProtoSpec.Progress,
     `TcpProtoSpec.EndpointSatisfiable, `TcpProtoSpec.WireRoundTrip, `TcpProtoSpec.ResetProgress,
     `TcpProtoSpec.Replies, `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun,

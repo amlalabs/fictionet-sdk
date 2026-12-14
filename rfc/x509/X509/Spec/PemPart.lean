@@ -1,4 +1,5 @@
 import X509.Spec.ProtoSpec
+import X509.Spec.ProtoSpec.Tail10
 
 section
 

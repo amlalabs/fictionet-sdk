@@ -1,5 +1,6 @@
 import Asn1.Facts.ProtoSpec
 import Keys.Spec.ProtoSpec
+import Keys.Spec.ProtoSpec.Tail7
 
 section
 

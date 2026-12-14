@@ -1,4 +1,5 @@
 import Huffman.Spec.ProtoSpec
+import Huffman.Spec.ProtoSpec.Strings
 
 section
 

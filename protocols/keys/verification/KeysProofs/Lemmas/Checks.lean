@@ -1,5 +1,6 @@
 import KeysProofs.Effect.Frame
 import Keys.Spec.ProtoSpec
+import Keys.Spec.ProtoSpec.Tail7
 import Asn1.Facts.ProtoSpec
 import Keys.Facts.Core
 

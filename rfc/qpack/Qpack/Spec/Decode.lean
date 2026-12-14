@@ -1,6 +1,9 @@
 module
 
 public import Qpack.Spec.DecodeState
+public import Qpack.Spec.DecodeState.DecoderRules
+public import Qpack.Spec.DecodeState.Encoder
+public import Qpack.Spec.DecodeState.Histories
 public import Qpack.Spec.DecodeStreams
 
 /-! # QPACK decoding state (RFC 9204 sections 2 to 5)
