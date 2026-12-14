@@ -1328,8 +1328,8 @@ mod tests {
     fn a_device_mtu_past_what_the_arenas_take_is_refused() {
         const JUMBO_REASSEMBLY: usize = reassembly_arena(9000);
         const M9: usize = message_arena(9000);
-        assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 3000));
-        assert_eq!((JUMBO_REASSEMBLY, M9), (40940, 18000));
+        assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 6000));
+        assert_eq!((JUMBO_REASSEMBLY, M9), (40940, 36000));
         assert_eq!(arena_mtu(STANDARD_REASSEMBLY, STANDARD_MESSAGES), 1500);
         assert_eq!(arena_mtu(JUMBO_REASSEMBLY, M9), 9000);
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {

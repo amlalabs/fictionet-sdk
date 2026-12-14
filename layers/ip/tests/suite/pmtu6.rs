@@ -279,12 +279,14 @@ fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
     let mut ip = build();
     let _ = arrive(&mut ip, 10, &echo_request(1400));
     assert!(taken(&mut ip, 20, &too_big(PEER6, 1300)));
-    let _ = arrive(&mut ip, 30, &echo_request(1200));
+    for _ in 1..ip.host.icmp.count {
+        let _ = arrive(&mut ip, 30, &echo_request(1200));
+    }
     assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
     // The queue is full, but its head outgrew its path: it is dropped, and
     // the new request is answered.
     let _ = arrive(&mut ip, 40, &echo_request(1000));
-    assert_eq!(ip.host.icmp.len, 2);
+    assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
     assert_eq!(
         ip.prepare(50).expect("the 1200-octet echo's reply").len,
         1248
@@ -295,9 +297,11 @@ fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
 fn an_arrival_left_for_a_full_queue_reads_the_paths_at_its_own_time() {
     let mut ip = build();
     let _ = arrive(&mut ip, 10, &echo_request(1400));
-    let _ = arrive(&mut ip, 15, &echo_request(1400));
+    for _ in 1..ip.host.icmp.count {
+        let _ = arrive(&mut ip, 15, &echo_request(1400));
+    }
     assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
-    // A transport reports a path of 1300 octets: both owed replies (1448
+    // A transport reports a path of 1300 octets: all owed replies (1448
     // octets) are over it while the estimate holds.
     let learned_at = 20;
     ip.path_too_big(
@@ -311,7 +315,7 @@ fn an_arrival_left_for_a_full_queue_reads_the_paths_at_its_own_time() {
     let clock = ip.host.now;
     assert_eq!(ip.host.payload_max6(PEER6), 1260);
     // An ICMPv6 arrival once the estimate has expired: settled at the
-    // arrival's time, both replies fit the link again, nothing is dropped,
+    // arrival's time, all replies fit the link again, nothing is dropped,
     // the queue stays full and the arrival is left for later. The host clock
     // does not move, and at it the estimate still holds.
     let later = learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;

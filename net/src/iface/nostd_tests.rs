@@ -1286,6 +1286,9 @@ fn multiple_deferred_ipv6_udp_sockets_settle_in_one_poll_without_immediate_rewak
     let wake = iface.poll_at(t, &sockets);
     assert!(
         wake.is_none_or(|w| w > t),
-        "poll_at must not ask for an immediate re-wake after all queued sockets are blocked by DAD, got {wake:?}"
+        "poll_at must not ask for an immediate re-wake after all queued sockets are blocked by DAD, got {wake:?} (lower wake {}, transport wake {}, deferred rows {:?})",
+        iface.stack.lower_wake(),
+        sockets.wake(),
+        [h0, h1, h2].map(|handle| sockets.get::<udp::Socket<'_>>(handle).row.deferred),
     );
 }

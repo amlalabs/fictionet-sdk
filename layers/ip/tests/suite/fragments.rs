@@ -803,7 +803,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
     echo.extend_from_slice(&counting(8));
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
-    for id in 0..2u16 {
+    for id in 0..u16::try_from(l.host.icmp.count).unwrap() {
         assert!(done(
             l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))
         ));
@@ -813,7 +813,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
     }
     assert_eq!(
         l.host.icmp.len, l.host.icmp.count,
-        "two replies owed, the queue full"
+        "the echo replies fill the queue"
     );
     assert!(done(
         l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &counting(16))))
@@ -1123,10 +1123,10 @@ fn a_reassembly_outlives_the_address_its_first_fragment_was_for() {
 /// at the same reassembly deadline must each elicit an ICMPv4 Time Exceeded
 /// (type 11, code 1) message (RFC 1122 section 3.3.2).
 #[test]
-fn three_ipv4_reassemblies_expiring_together_all_send_time_exceeded() {
+fn four_ipv4_reassemblies_expiring_together_all_send_time_exceeded() {
     let mut l = ip();
     let payload = counting(64);
-    for id in [11u16, 12, 13] {
+    for id in [11u16, 12, 13, 14] {
         assert!(done(
             l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &payload)))
         ));
@@ -1138,7 +1138,7 @@ fn three_ipv4_reassemblies_expiring_together_all_send_time_exceeded() {
         .collect();
     assert_eq!(
         time_exceeded.len(),
-        3,
-        "all three timed-out IPv4 reassemblies must emit ICMP Time Exceeded code 1"
+        4,
+        "all four timed-out IPv4 reassemblies must emit ICMP Time Exceeded code 1"
     );
 }

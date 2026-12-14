@@ -2477,7 +2477,10 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn earliest_deferred(&self) -> u64 {
-        if self.clock != self.deferred_at {
+        // A closed row can leave the aggregate deferred bit set. Only
+        // a reset or a row still waiting makes a later clock immediately due.
+        let time_advanced = self.clock != self.deferred_at;
+        if time_advanced && self.owed_len != 0 {
             return 0;
         }
         let has_deferred_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
@@ -2493,6 +2496,9 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 if has_deferred_rows && (row.incarnation.cold_mask & COLD_DEFERRED) != 0 {
+                    if time_advanced {
+                        return 0;
+                    }
                     let w = if row.incarnation.timers.wake < FAR {
                         if row.incarnation.timers.wake < floor {
                             floor

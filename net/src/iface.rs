@@ -837,11 +837,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames: the
     /// link's and IP's own output first, then the transport whose turn it
     /// is (`Stack::tcp_first`), the other when it has none. A unit the
-    /// layers below cannot send yet, or ever (`Retry`), passes the turn,
-    /// and then only the link's and IP's own output goes before the egress
-    /// ends. The link and IP gain output of their own within a poll only
-    /// from such a unit, so they are asked at the start and after a
-    /// `Retry`. A transport is asked only when it may have output: TCP
+    /// layers below cannot send yet, or ever (`Retry`), passes the turn.
+    /// Drain any link and IP output it made before asking for another
+    /// transport unit. A transport is asked only when it may have output: TCP
     /// when its egress is due, UDP when a socket has a datagram queued and
     /// no send error waits for its pull.
     #[allow(
@@ -909,13 +907,13 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 Went::Sent => changed = true,
                 Went::Retry => {
                     changed = true;
-                    match Self::lower_step(&mut self.stack, timestamp, device) {
-                        Went::Sent => {
-                            if !self.lower_drain(timestamp, device, &mut changed) {
-                                break;
-                            }
-                        }
-                        Went::Nothing | Went::Retry | Went::Full => break,
+                    if !self.lower_drain(timestamp, device, &mut changed) {
+                        break;
+                    }
+                    // A UDP retry gives TCP the turn. Pull the UDP
+                    // refusal or check its new head before preparing again.
+                    if udp_may && self.stack.tcp_first() {
+                        sockets.pull_udp(now);
                     }
                 }
                 Went::Nothing | Went::Full => break,
@@ -1162,6 +1160,19 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.poll_at(timestamp, sockets).map(|at| {
             Duration::from_micros(poll_delay_micros(base.total_micros(), at.total_micros()))
         })
+    }
+}
+
+/// Pull reports and check the queued head selected by UDP. A silent
+/// source deferral passes the socket's turn, so check the next head too.
+/// A deferral that wraps to the same turn has exhausted all eligible
+/// sockets in that round.
+fn pull_udp_heads<M: fictionet_layer_udp::Memory>(udp: &mut Udp<M>, now: u64) {
+    loop {
+        let turn = udp.turn;
+        if matches!(udp.pull(now), Pulled::Nothing) && udp.turn == turn {
+            break;
+        }
     }
 }
 
@@ -2077,11 +2088,11 @@ impl<'a> SocketSet<'a> {
             .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
             let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
-            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            pull_udp_heads(&mut udp, now);
             self.udp.save_full_view(&udp);
         } else {
             let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
-            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            pull_udp_heads(&mut udp, now);
             self.udp.save_full_view(&udp);
         }
     }

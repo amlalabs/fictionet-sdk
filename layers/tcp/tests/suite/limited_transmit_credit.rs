@@ -263,6 +263,7 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
 #[test]
 fn limited_transmit_respects_nagle_and_holds_sub_mss_tail() {
     let (mut a, b) = pair(Opts::PLAIN, 5353);
+    a.rows[0].set_nagle(true);
     assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
     let bseq = b.rows[0].incarnation.send.next;
     let mss = a.rows[0].incarnation.congestion.mss;

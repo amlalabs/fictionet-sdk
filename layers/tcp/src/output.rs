@@ -668,9 +668,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let mss = self.incarnation.congestion.mss;
-        let text = min64(min64(unsent, self.data_mss_cold()), self.ts_byte_room());
+        let data_mss = self.data_mss_cold();
         let limit = min64(send.window, cwnd.saturating_add(2 * mss));
-        if (text == 0) | (text > sub0(limit, flight)) {
+        let usable = sub0(limit, flight);
+        let queued = min64(unsent, usable);
+        // Limited transmit raises the congestion allowance, while fresh
+        // data still follows the ordinary short-segment rule.
+        let short_allowed = (matches!(self.settings.nagle, Nagle::Off) | (flight == 0))
+            & ((unsent <= usable) | (2 * queued >= send.max_window));
+        let text = min64(min64(unsent, data_mss), self.ts_byte_room());
+        if (text == 0) | (text > usable) | ((queued < data_mss) & !short_allowed) {
             return None;
         }
         Some(Plan {

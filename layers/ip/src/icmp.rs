@@ -15,8 +15,9 @@ use crate::{Pmtu6, path_payload6};
 /// The longest message kept by default (`Limits::message_bytes`): one
 /// full datagram of a 1500-octet link.
 pub const MESSAGE_MAX: usize = 1500;
-/// How many messages are kept at once by default (`Limits::messages`).
-pub const QUEUE: usize = 2;
+/// The default ICMP queue has a place for every reassembly that can expire
+/// together, including when the device can send only one reply at a time.
+pub const QUEUE: usize = crate::reasm::SLOTS;
 
 /// One message owed: its length and the next hop. Its octets are in the
 /// place of the same number in the messages' byte arena.
