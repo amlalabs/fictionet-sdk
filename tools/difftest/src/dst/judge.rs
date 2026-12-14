@@ -653,6 +653,45 @@ pub fn copies(item: UdpItem) -> u64 {
     done
 }
 
+/// Whether an overlapping IPv6 fragment arrives while reassembly is still in
+/// progress, before non-overlapping fragments complete the datagram within the
+/// 60 s RFC 8200 4.5 reassembly lifetime.
+fn overlap_before_complete(size: usize, plan: super::plan::Fragments) -> bool {
+    let datagram = vec![0u8; size + 8];
+    let (pieces, mut schedule, _) = super::world::fragment_schedule(&datagram, &plan);
+    schedule.sort_by_key(|&(at, _)| at);
+    let mut first_at: Option<i64> = None;
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    let mut tdl: Option<usize> = None;
+    for &(at, idx) in &schedule {
+        let piece = &pieces[idx];
+        let start = piece.offset;
+        let end = piece.offset + piece.data.len();
+        if piece.offset == 0 && !piece.more {
+            return !ranges.is_empty();
+        }
+        let origin = *first_at.get_or_insert(at);
+        if at - origin >= 60_000_000 {
+            return true;
+        }
+        if ranges.iter().any(|&(lo, hi)| start < hi && lo < end) {
+            return true;
+        }
+        ranges.push((start, end));
+        if !piece.more {
+            tdl = Some(end);
+        }
+        if let Some(total) = tdl
+            && total > 0
+            && ranges.iter().all(|&(_, hi)| hi <= total)
+            && ranges.iter().map(|&(lo, hi)| hi - lo).sum::<usize>() == total
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// How long an IPv6 address stays tentative here: duplicate address
 /// detection sends one Neighbor Solicitation and waits `RetransTimer`
 /// (RFC 4862 5.1: one transmit; RFC 4861 10: 1 s), with margin.
@@ -742,9 +781,15 @@ pub fn expect(item: UdpItem) -> Expect {
         && pieces > 0
     {
         if v6 {
-            return Expect::Never(
-                "fragment-overlap6",
-                "RFC 5722 4 / RFC 8200 4.5 (overlapping fragments: discard the whole datagram)",
+            if overlap_before_complete(size, f) {
+                return Expect::Never(
+                    "fragment-overlap6",
+                    "RFC 5722 4 / RFC 8200 4.5 (overlapping fragments: discard the whole datagram)",
+                );
+            }
+            return Expect::Either(
+                "fragment-overlap6-after-complete",
+                "RFC 5722 4 / RFC 8200 4.5 (non-overlapping fragments completed the datagram before the overlapping fragment arrived)",
             );
         }
         let _ = same;
@@ -1478,7 +1523,7 @@ struct Told {
 /// quoted connection RFC 1191 3 and RFC 8201 4 say MUST; on another to the
 /// same destination, RFC 1191 6.2 says the estimate SHOULD be the route's.
 #[allow(clippy::too_many_lines, reason = "one pass over the frames")]
-fn ptb_rule(out: &Outcome, j: &mut Judged) {
+fn ptb_rule(scenario: &Scenario, out: &Outcome, j: &mut Judged) {
     type FlightWindow = (Option<u32>, Option<u32>);
     let mut told: Vec<Told> = Vec::new();
     // Per side: [the quoted connection's MUST, another connection's SHOULD].
@@ -1550,6 +1595,26 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
                     } else {
                         Direction::In
                     };
+                    // RFC 5927 4.1: a TCP discards an ICMP error quoting a
+                    // connection that is already closed (no TCB exists to
+                    // verify the quoted sequence number).
+                    let closed = who == Direction::Out
+                        && scenario
+                            .conns
+                            .iter()
+                            .zip(&out.subject)
+                            .find(|(c, _)| (c.subject_port, c.peer_port) == ports)
+                            .is_some_and(|(_, side)| {
+                                side.states
+                                    .iter()
+                                    .rfind(|(t, _)| *t <= e.time_us)
+                                    .is_some_and(|(_, st)| {
+                                        matches!(st, TcpState::Closed | TcpState::Listen)
+                                    })
+                            });
+                    if closed {
+                        continue;
+                    }
                     // RFC 5927 4.1: a TCP may discard an ICMP error whose quoted
                     // sequence number is outside [SND.UNA, SND.NXT).
                     if let Some(&(Some(una), Some(nxt))) =
@@ -2328,7 +2393,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     }
     tcp_checks(s, out, &mut j);
     udp_checks(s, out, &mut j);
-    ptb_rule(out, &mut j);
+    ptb_rule(s, out, &mut j);
     let mut reneged = renege_rule(s, out, &mut j);
     reneged.extend(round11_rules(s, out, &mut j));
     round13_rules(s, out, &mut j);
@@ -2614,7 +2679,8 @@ mod tests {
             ..Outcome::default()
         };
         let mut j = Judged::default();
-        ptb_rule(&out, &mut j);
+        let s = plain();
+        ptb_rule(&s, &out, &mut j);
         let rules: Vec<(&str, Level, Who)> = j
             .findings
             .iter()
@@ -4223,5 +4289,100 @@ mod tests {
             !has_rule(&make(Some(acked))),
             "control: all peer data ACKed"
         );
+    }
+
+    #[test]
+    fn packet_too_big_quoting_closed_connection_is_ignored() {
+        let make = |closed_before_ptb: bool| {
+            let mut s = plain();
+            let mut c1 = s.conns[0].clone();
+            c1.subject_port += 2;
+            c1.peer_port += 2;
+            s.conns.push(c1);
+            let (p0, q0) = (s.conns[0].subject_port, s.conns[0].peer_port);
+            let (p1, q1) = (s.conns[1].subject_port, s.conns[1].peer_port);
+            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+            out.subject[1].states = if closed_before_ptb {
+                vec![(0, TcpState::Established), (500_000, TcpState::Closed)]
+            } else {
+                vec![(0, TcpState::Established)]
+            };
+            let send = |sport: u16, dport: u16| {
+                let mut f = peer_segment(sport, dport, flag::ACK, 1460);
+                f[20] |= 0x40;
+                let (src, dst) = ([f[26], f[27], f[28], f[29]], [f[30], f[31], f[32], f[33]]);
+                f[26..30].copy_from_slice(&dst);
+                f[30..34].copy_from_slice(&src);
+                f
+            };
+            let qframe = send(p1, q1);
+            let ptb = super::super::frames::icmp_error(
+                super::super::world::router_ip(false),
+                crate::scenarios::subject_ip(false),
+                (3, 4),
+                1280,
+                &qframe[14..],
+            );
+            let eth = |d, s, p: &[u8]| super::super::frames::ethernet(d, s, p);
+            let mk = |time_us, direction, sent, frame| crate::monitor::Event {
+                time_us,
+                direction,
+                sent,
+                frame,
+                dropped: false,
+            };
+            out.events = vec![
+                mk(100_000, Direction::Out, true, qframe),
+                mk(
+                    5_800_000,
+                    Direction::In,
+                    false,
+                    eth([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 9], &ptb),
+                ),
+                mk(7_000_000, Direction::Out, true, send(p0, q0)),
+            ];
+            let mut j = Judged::default();
+            ptb_rule(&s, &out, &mut j);
+            j.findings
+                .iter()
+                .any(|f| f.rule == "packet-too-big-not-per-route")
+        };
+        assert!(!make(true));
+        assert!(make(false), "control");
+    }
+
+    #[test]
+    fn non_overlapping_completion_before_overlap_allows_delivery() {
+        let mk = |order, late| UdpItem {
+            at: 2_036_234,
+            udp: Udp::Inbound {
+                v6: true,
+                to: To::Own,
+                size: 15,
+                open: true,
+                checksum: Checksum::Right,
+                fragments: Some(Fragments {
+                    size: 8,
+                    order,
+                    duplicate: None,
+                    missing: None,
+                    overlap: Some((2, true)),
+                    late,
+                    odd_middle: false,
+                }),
+            },
+        };
+        // Piece 0 [0..8) and overlap piece 3 [8..23) arrive first and complete
+        // the datagram without overlap before pieces 2 and 1 arrive.
+        assert!(matches!(
+            expect(mk(10_996_662_666_512_687_374, Some((1, 45_000_000)))),
+            Expect::Either("fragment-overlap6-after-complete", _)
+        ));
+        // Control: in-order pieces 0 [0..8), 1 [8..16), then overlap 3 [8..23)
+        // overlap during reassembly and must be discarded.
+        assert!(matches!(
+            expect(mk(0, None)),
+            Expect::Never("fragment-overlap6", _)
+        ));
     }
 }

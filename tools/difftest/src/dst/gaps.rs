@@ -757,7 +757,10 @@ fn ack_rules(
         let answered = segs[k + 1..]
             .iter()
             .take_while(|h| h.at - g.at <= limit)
-            .any(|h| h.out && (h.t.has(flag::ACK) || h.t.has(flag::RST)));
+            .any(|h| {
+                (h.out && (h.t.has(flag::ACK) || h.t.has(flag::RST)))
+                    || (!h.out && h.t.has(flag::RST))
+            });
         // RFC 2018 4: the first SACK block of the ACK an out-of-order
         // arrival draws holds the arrival (MUST); a receiver that sends
         // SACK options sends them whenever permitted (SHOULD).
@@ -2447,5 +2450,22 @@ mod tests {
         };
         assert!(!build(false).contains(&"ack-not-prompt"));
         assert!(build(true).contains(&"ack-not-prompt"), "control");
+    }
+
+    #[test]
+    fn incoming_rst_at_same_instant_is_not_ack_not_prompt() {
+        let build = |with_rst: bool| {
+            let s = plain();
+            let mut ev = handshake(&s, Some(1460));
+            ev.push(seg(&s, 100, false, 1001, 1, A, 60_000, 1460, None));
+            ev.push(seg(&s, 100, false, 2461, 1, A, 60_000, 1460, None));
+            if with_rst {
+                ev.push(seg(&s, 100, false, 3921, 1, flag::RST | A, 60_000, 0, None));
+            }
+            ev.push(seg(&s, 10_000, false, 3921, 1, A, 60_000, 0, None));
+            found(&s, ev)
+        };
+        assert!(!build(true).contains(&"ack-not-prompt"));
+        assert!(build(false).contains(&"ack-not-prompt"), "control");
     }
 }
