@@ -1398,7 +1398,7 @@ mod tests {
     /// is refused, as `Ip::build` refuses it.
     #[test]
     fn a_message_share_past_the_ip_length_is_refused() {
-        const PAST: usize = 2 * 65_536;
+        const PAST: usize = QUEUE * 65_536;
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
             assert!(configured::<STANDARD_REASSEMBLY, PAST>(medium, 1500).is_none());
         }
