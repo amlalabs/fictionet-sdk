@@ -628,6 +628,22 @@ structure JoinLessons (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
 abbrev JoinLessons.Operations (_ : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid) :=
   JoinCalls lo.LayerInst up.LayerInst I₂
 
+/-- A join where the upper layer learns nothing: its `learned` always answers
+`none` and leaves it as it was, so no lesson reaches the lower layer. -/
+theorem JoinLessons.of_stutter
+    {tell : layer.Told L layer.NoLesson} {read : layer.Learns U layer.NoLesson}
+    (stutter : ∀ s, read.learned s = ok (none, s)) :
+    JoinLessons lo up tell read I₁ I₂ backM backU okT (fun _ => False) where
+  learned := fun {s h} kept => ⟨none, s, stutter s, kept, by simp⟩
+  told := fun _ _ impossible => False.elim impossible
+  release := fun _ _ _ _ impossible => False.elim impossible
+  held := fun {s h now} _ held => ⟨none, s, stutter s, held, by simp⟩
+  compat := by
+    intro s s' v o h now why _ learned answer kept
+    rw [stutter] at learned
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective learned)
+    exact ⟨v, answer, kept⟩
+
 /-- A chain takes a refusal of what it handed up when its upper layer does:
 `Chain::refused` gives it to the upper layer, which handed the record up.
 So a chain is a lower layer like any other, and chains nest on either

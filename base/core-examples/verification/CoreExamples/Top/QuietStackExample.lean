@@ -354,26 +354,6 @@ theorem new_parts {port : U16} {s₀ : QuietState}
     · contradiction
     · rfl
 
-private theorem no_lessons
-    {L S Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KS Q A Q' A' : Type}
-    {lower : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
-    {upper : layer.Takes S Ab Ab' Ur Ur' Rq' Rq N KS}
-    {tell : layer.Told L layer.NoLesson} {read : layer.Learns S layer.NoLesson}
-    {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {I₂ : S → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
-    {back : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop} {clock : U64 → Prop}
-    (stutter : ∀ s, read.learned s = ok (none, s)) :
-    JoinLessons lower upper tell read I₁ I₂ back backUp clock (fun _ => False) where
-  learned := fun {s h} kept => ⟨none, s, stutter s, kept, by simp⟩
-  told := fun _ _ impossible => False.elim impossible
-  release := fun _ _ _ _ impossible => False.elim impossible
-  held := fun {s h now} _ held => ⟨none, s, stutter s, held, by simp⟩
-  compat := by
-    intro s s' v o h now why _ learned answer kept
-    rw [stutter] at learned
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective learned)
-    exact ⟨v, answer, kept⟩
-
 theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
     (start : quiet_stack.new DiscardExample.ports port = ok (some s₀))
     (backUp : layer.NoUnit → layer.NoUnit → Prop) :
@@ -392,13 +372,13 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
     (DiscardExample.rel_start d)
     ⟨rfl, allowed_nil, by simp [m]⟩ ⟨rfl, allowed_nil, by simp [t₁]⟩ ⟨rfl, allowed_nil, by simp [t₂]⟩
   · intro g T
-    apply no_lessons
+    apply JoinLessons.of_stutter
     intro s
     cases s
     simp [layer.Pair.Insts.Fictionet_coreLayerLearns.learned,
       quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
   · intro g T
-    apply no_lessons
+    apply JoinLessons.of_stutter
     intro s
     cases s
     simp [layer.Chain.Insts.Fictionet_coreLayerLearns.learned,
