@@ -221,6 +221,8 @@ structure NdState where
   since : Ip6 → Nat
   /-- Solicitations sent for each entry in its present state. -/
   sent : Ip6 → Nat
+  /-- Next unused IPv6 resolution token. At the limit, no new episode can start. -/
+  resolutionSerial : Nat := 1
   /-- The interface's addresses. -/
   own : List OwnAddress
   /-- When each address was installed: its test's start and the join of
@@ -409,6 +411,8 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
     cache := fun x => if x = a then e else n.cache x
     since := fun x => if x = a ∧ (moved || confirmed) = true then t else n.since x
     sent := fun x => if x = a ∧ moved = true then 0 else n.sent x
+    resolutionSerial :=
+      if moved && keepM then min (2 ^ 64 - 1) (n.resolutionSerial + 1) else n.resolutionSerial
     owedNs := n.owedNs.filter fun p =>
       if p.1 = a then (p.2 == .multicastNs && keepM) || (p.2 == .unicastNs && keepU) else true }
 
@@ -949,7 +953,8 @@ def State.ArpRetriesExhausted (q : State) (nextHop : Bytes) : Prop :=
 
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
 `f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
-2.5.3, and RFC 4861 section 7.2.2. -/
+2.5.3, and RFC 4861 section 7.2.2. Exhausting the local token supply
+is a local network error for an IPv6 hop that requires a new episode. -/
 def SendRefusable (c : Config) (q : State) (nextHop : List UInt8) (bytes : Nat)
     (f : StackBoundary.SendRefusal) : Prop :=
   (f = .tooLarge ∧
@@ -967,7 +972,8 @@ def SendRefusable (c : Config) (q : State) (nextHop : List UInt8) (bytes : Nat)
         | none => true) ∧
        (((¬ ∃ a, q.nd.assigned a = true) ∧
          (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d)) ∨
-        (q.nd.cache hop = none ∧ q.nd.CoolingDown hop q.arp.clock)))))
+        (q.nd.cache hop = none ∧
+          (q.nd.CoolingDown hop q.arp.clock ∨ (c.bareIp = false ∧ q.nd.resolutionSerial = 2 ^ 64 - 1)))))))
 
 /-- The state at a timed event at `t`: the clock moved to `t`. -/
 def State.at (q : State) (t : Nat) : State := { q with arp := { q.arp with clock := t } }
@@ -1441,7 +1447,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (q.nd.passesRouter c.resolutionOwedUp a ev = true → (q.nd.passedNud c t a ev).DefaultRouter router) ∧
       q' = { q.at t with nd := { q.nd.afterNud c t a ev router with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
-      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧
+      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧ q.nd.resolutionSerial < 2 ^ 64 - 1 ∧
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)

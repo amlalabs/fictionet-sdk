@@ -1,5 +1,6 @@
-import FictionetLayerLink.Groups.discovery_Link_resolution_for
-import Library
+import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.GiveUpPlace
+import LinkLayer.Lemmas.U64
 
 /-! IPv6 resolution tokens increase for the lifetime of the link. -/
 
@@ -58,7 +59,67 @@ theorem ResolutionHistory.never_reused {serial issued} (history : ResolutionHist
     rw [List.mem_singleton.mp last]
     exact prior.earlier_lt token previous
 
+variable {M A N O N6 R6 D6 Ow OU : Type} {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
+
+private theorem eviction_serial {s beforeWrite : Link M A N O N6 R6 D6 Ow OU}
+    {fresh : Bool} {row : nd.Neighbour6} (evicted : Apply6Evict mem s fresh row beforeWrite) :
+    beforeWrite.resolution_serial = s.resolution_serial := by
+  cases evicted with
+  | keep => rfl
+  | note _ _ gaveUp noted =>
+    unfold discovery.Link.note_ns_evicted at noted
+    obtain ⟨_, _, noteState⟩ := Library.bind_ok_inv noted
+    rw [← Library.ok_inj noteState]
+    cases (give_up_place_effect mem _ _ _ _).mp gaveUp with
+    | idle => rfl
+    | resolving _ _ _ queued =>
+      unfold Link.queue_up at queued
+      split at queued
+      · obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
+        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
+        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
+        obtain ⟨⟨_, _⟩, _, queued⟩ := Library.bind_ok_inv queued
+        simp only [uncurry_apply_pair] at queued
+        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
+        obtain ⟨_, _, queued⟩ := Library.bind_ok_inv queued
+        rw [← (Library.ok_pair_inj queued).2]
+      · rw [← (Library.ok_pair_inj queued).2]
+
+/-- The exact allocation in an admitted cache placement extends the
+allocation history with the token handed to the cache write. -/
+theorem Apply6Place.issue_history
+    {s s₂ resolved next : Link M A N O N6 R6 D6 Ow OU} {now : U64} {address : U128}
+    {entry : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
+    {fresh same : Bool} {slot : Usize} {cache : Slice nd.Neighbour6} {before : nd.Neighbour6}
+    {since deadline token : U64} {sent : U8} {issued : List Nat}
+    (place : Apply6Place mem s now address entry actions confirmed fresh slot cache before s₂ same
+      since deadline sent token resolved next)
+    (incomplete : entry.reach = .Incomplete) (moved : apply6Moved fresh before same = true)
+    (history : ResolutionHistory s.resolution_serial.val issued) :
+    token = s.resolution_serial ∧ ResolutionHistory resolved.resolution_serial.val (issued ++ [token.val]) := by
+  have sameSerial := eviction_serial place.evict
+  have available := place.room
+  rw [incomplete, moved] at available
+  have nonmax : s.resolution_serial ≠ core.num.U64.MAX := by
+    intro exhausted
+    simp [apply6Exhausted, exhausted] at available
+    cases available
+  have room : s.resolution_serial.val < U64.max := by
+    have bounded : s.resolution_serial.val ≤ U64.max := by scalar_tac
+    have different : s.resolution_serial.val ≠ U64.max := by
+      intro equal
+      exact nonmax (UScalar.eq_of_val_eq (equal.trans LinkLayerState.u64_max_val.symm))
+    omega
+  have allocation := place.allocation
+  rw [incomplete, moved] at allocation
+  obtain ⟨expected, run, increment⟩ :=
+    resolution_for_issue mem s₂ before.resolution (by simpa only [sameSerial] using room)
+  obtain ⟨tokenEq, rfl⟩ := Library.ok_pair_inj (allocation.symm.trans run)
+  rw [tokenEq, increment, sameSerial]
+  exact ⟨rfl, history.issue room⟩
+
 #print axioms resolution_for_issue
 #print axioms ResolutionHistory.never_reused
+#print axioms Apply6Place.issue_history
 
 end LinkEffect
