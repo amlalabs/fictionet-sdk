@@ -1,5 +1,6 @@
 import RfcFormTcpCalls
 
+import RfcFormTcpCalls.Bridge
 /-! # `Agreed`-independence of `sndState` core, `sentAcks`, `receiveState`, and `AckDeadlinesOkCalls`
 
 Proves via a 10-line `Nat` division lemma on `SendRules` (`W / 2^k₁ = W / 2^k₂ = v → v * 2^k₁ = v * 2^k₂`)

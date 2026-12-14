@@ -1,6 +1,7 @@
 import TcpSerialEquivalence
 import TcpProtoSpec.SendStream
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser

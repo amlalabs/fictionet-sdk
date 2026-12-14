@@ -1,6 +1,7 @@
 import TcpProtoSpec.WireRoundTrip
 import TcpProtoSpec.Progress
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.AckStay
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser

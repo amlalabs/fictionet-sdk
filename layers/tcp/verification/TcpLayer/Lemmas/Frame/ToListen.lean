@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 
 /-! # `ToListenOk` across a host step

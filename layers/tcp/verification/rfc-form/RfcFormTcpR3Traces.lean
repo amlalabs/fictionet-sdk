@@ -1,4 +1,5 @@
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import RfcFormTcpR3Fixtures
 
 /-! # Reusable `ValidTrace` and `EndpointTrace` proofs for the witnesses -/

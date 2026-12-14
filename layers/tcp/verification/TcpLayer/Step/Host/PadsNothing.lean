@@ -5,6 +5,7 @@ import TcpProtoSpec.Endpoint
 import LayerRfc
 import AddressOctets
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpSerialEquivalence
 import TcpSegment
 import Pool

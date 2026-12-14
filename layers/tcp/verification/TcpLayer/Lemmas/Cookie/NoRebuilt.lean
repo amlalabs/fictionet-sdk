@@ -1,5 +1,6 @@
 import RfcFormTcpHost
 
+import RfcFormTcpHost.Facts4
 /-! # No rebuilt entry without a cookie tag
 
 `Inc.Ok` reads a connection log's endpoint rules with the cookie flag

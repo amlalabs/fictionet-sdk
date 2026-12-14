@@ -1,5 +1,6 @@
 import RfcFormTcp
 
+import RfcFormTcp.Theorems
 /-!
 # The empty protocol log meets the event rules
 

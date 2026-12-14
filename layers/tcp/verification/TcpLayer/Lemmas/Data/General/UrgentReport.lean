@@ -1,5 +1,6 @@
 import RfcFormTcpCalls
 
+import RfcFormTcpCalls.Bridge
 /-! # Queueing an urgent report (`TcpLayerTopDataGeneralUrgentReport`)
 
 `upsertReport_urgent_spec`: queueing `(nm, .urgent n)` into a list of

@@ -1,6 +1,7 @@
 import TcpProtoSpec.ResetProgress
 import RfcFormTcpCalls
 
+import RfcFormTcpCalls.Bridge
 /-! # Phase 1 (`Handshake`), SYN-SENT: the agreed values do not matter before a segment is processed
 
 A connection's `Agreed` (send MSS, window shifts, timestamps) is fixed by the

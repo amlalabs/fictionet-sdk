@@ -1,5 +1,6 @@
 import RfcFormTcpHost
 
+import RfcFormTcpHost.Facts4
 /-! # Fixtures for the TCP `rfc-form` witnesses -/
 
 namespace TcpProtoSpec

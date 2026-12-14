@@ -1,4 +1,5 @@
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment

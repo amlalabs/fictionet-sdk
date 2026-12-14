@@ -1,4 +1,5 @@
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import LayerRfc
 
 /-! # Witness: the TCP form takes a reply dropped at the clock's ceiling

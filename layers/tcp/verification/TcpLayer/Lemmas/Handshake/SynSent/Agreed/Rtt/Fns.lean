@@ -1,5 +1,6 @@
 import TcpProtoSpec.SendStream
 import RfcFormTcpCalls
+import RfcFormTcpCalls.Bridge
 import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common

@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Log.LastCallAppendNoUser
 
 /-! # Whether a log released its name, as a last-call reading

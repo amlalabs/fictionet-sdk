@@ -1,6 +1,7 @@
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Progress
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpProtoSpec.WireRoundTrip
 import FictionetLayerTcp
 import TcpProtoSpec.SackRecovery

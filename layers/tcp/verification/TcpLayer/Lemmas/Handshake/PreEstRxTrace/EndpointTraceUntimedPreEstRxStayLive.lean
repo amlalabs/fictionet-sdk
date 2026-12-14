@@ -1,6 +1,7 @@
 import TcpSerialEquivalence
 import TcpProtoSpec.SendStream
 import RfcFormTcpHost
+import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.Handshake.PreEstRxTrace.EndpointTraceUntimedAndNoPendingPreEstRx
 import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
 

@@ -494,7 +494,9 @@ input_file layerTcpAcceptanceTopPins where
 
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
-  roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls,
+  roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcp.Theorems,
+    `RfcFormTcpHost, `RfcFormTcpHost.Facts1, `RfcFormTcpHost.Facts2, `RfcFormTcpHost.Facts3, `RfcFormTcpHost.Facts4,
+    `RfcFormTcpCalls, `RfcFormTcpCalls.Bridge, `RfcFormTcpCalls.Witnesses,
     `RfcFormTcpUniqProtoRel, `RfcFormTcpUniqAcks, `RfcFormTcpUniqStartPrefix,
     `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,
     `RfcFormTcpUniqDeadlines, `RfcFormTcpUniq,
