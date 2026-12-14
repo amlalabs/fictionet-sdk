@@ -102,9 +102,7 @@ theorem ect_of_ctx :
                 ecnMayMark inc.proto = true := by
   dsimp only [emitTx]
   intro hect
-  obtain ⟨s0, now0, prep⟩ := C.hprep
-  obtain ⟨tos, tosRun, tosEq⟩ :=
-    TcpLayerTopTimersRowEmitResidual.prepare_row_tx_tos now0 hd at_ row C.hRows prep C.hsel C.hslot
+  obtain ⟨tos, tosRun, tosEq⟩ := C.hprep.tos
   rw [tosEq] at hect
   have h2 := TcpLayerTopTimersRowEmitActive.tx_tos_ect_zero_of_ect _ _ _ _ row _ _ _ tos tosRun hect
   obtain ⟨hecn_on, hno_sr, ht_pos, hseq_ge, hwin_pos⟩ :=

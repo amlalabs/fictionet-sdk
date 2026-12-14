@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PreparedRowPlan
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the row-emit residual structures and the four-tuple facts -/
 
@@ -159,8 +160,7 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
       (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h) →
-      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-        (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
+      TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row →
       s'.prepared = .Row at_ →
       (∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) →
       RowEmitPlusStepResidual mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out' seg

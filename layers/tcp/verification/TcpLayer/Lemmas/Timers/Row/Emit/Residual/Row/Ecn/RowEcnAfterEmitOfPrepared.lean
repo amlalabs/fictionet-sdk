@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PreparedRowPlan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,13 +87,12 @@ variable {M Bf Rn Rw Ow : Type}
 theorem row_ecn_after_emit_of_prepared
    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    {out out' : Slice U8} {tx : Tx} {more : SendMore} {end1 now : U64}
+    {out out' : Slice U8} {tx : Tx} {more : SendMore} {end1 : U64}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
+    (prep : PreparedRowPlan mem s' hd row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
@@ -214,7 +214,7 @@ theorem row_ecn_after_emit_of_prepared
       exact Or.inr (dataEnd_covers_text_after_emit cursor post (fun at' fin => beforeFin at' fin (by omega)))
   have monotone := eceDataEnd_mono_after_emit cursor post flags finOk ready.iss_next
     (rows.send_max_le_buf at_ row slot four) (fun bit => finCursor (finBit.trans bit))
-  obtain ⟨tos, tosRun, tosEq⟩ := prepare_row_tx_tos now hd at_ row rows prep selected slot
+  obtain ⟨tos, tosRun, tosEq⟩ := prep.tos
   have actualEct : tx.ect = ((tos.val % 4 == 2) || (tos.val % 4 == 1)) := by
     rw [wireEct, tosEq]
   -- once our FIN is sent a segment ends at or before SND.MAX, or is the SYN
@@ -274,7 +274,7 @@ theorem row_ecn_after_emit_of_prepared
     flags.syn_at_iss afterFin newCount
   obtain ⟨_, _, _, _, timer, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge sent
   exact TcpLayerTopTimersRowEmitActive.ecn_sync_after_emit four matched core cursor
-    (fun ect => prepare_row_tx_ect now hd at_ row rows prep selected slot (wireEct ▸ ect))
+    (fun ect => prep.tx_ect (wireEct ▸ ect))
     (TcpLayerTopTimersRowEmitActive.ect_clears_cwr _ _ _ _ tosRun actualEct synBit newCount probeZero)
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)

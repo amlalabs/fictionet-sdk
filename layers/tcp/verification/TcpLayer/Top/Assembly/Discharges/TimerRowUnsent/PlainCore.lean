@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
 import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Lowered
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.Run
+import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,6 +94,7 @@ open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
+open TcpLayerTopTimersRowEmit (ChosenRow)
 open TcpLayerTopTimersSendEndpoint (endpointTraceUntimed_and_noPending_snoc_sent)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag emitCallsEvs
   prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec changedPairs_of_fourTuple)
@@ -128,9 +130,11 @@ refusal after it leave it, the turn moves on and nothing stays chosen. The
 segment is logged as sent, lost on the way (`unsentSeg`).
 
 `plain_unsent_core` gives every invariant of the state after the step but the
-calls kept (`PlainOut`), for any row table that reads as the prepare's but at
-the chosen slot and any next turn below the row count, against a reading `cs`
-of the log before it. The calls kept and `OnTime` depend on the refusal and
+calls kept (`PlainOut`), from any host that holds a chosen row (`ChosenRow`: the
+host right after `prepare`, `ChosenRow.of_prepare`, or that host with the row's
+path MSS written, `ChosenRow.path_mss`), for any row table that reads as the
+host's but at the chosen slot and any next turn below the row count, against a
+reading `cs` of the log before it. The calls kept and `OnTime` depend on the refusal and
 are assembled in `PlainStep`. -/
 
 namespace TcpLayerTopAssemblyDischarges
@@ -166,14 +170,11 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
 
 /-- The plain step of `Layer.unsent` on a chosen row, but the calls kept. -/
 theorem plain_unsent_core
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    {s' : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
-    (f : Nr) (row : conn.Conn Bf Rn) (hslot : SlotSome mem s' at_ row)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' L h)
+    (f : Nr) (row : conn.Conn Bf Rn) (C : ChosenRow mem s' at_ hd row)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (backCount : ∀ x, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some x)) =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
@@ -184,9 +185,9 @@ theorem plain_unsent_core
       0 < n.val → turn'.val < n.val)
     (cs : Nat → List (Inc Msg))
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
-    (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs (l ++ es))
-    (hNB : NotBeforeInv deviceMtu mem laws s' cs (l ++ es)) (hDue : DueInv deviceMtu mem laws s' cs (l ++ es))
+      (toHostLog L) cs (tcpCookieTags cookieKey))
+    (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs L)
+    (hNB : NotBeforeInv deviceMtu mem laws s' cs L) (hDue : DueInv deviceMtu mem laws s' cs L)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc]) :
     ∃ (after : conn.Conn Bf Rn) (tx : Tx) (more : SendMore),
@@ -204,32 +205,48 @@ theorem plain_unsent_core
           turn := turn', prepared := .Nothing }
         cs (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) init inc
           [.entry (.sent tx more)])
-        (l ++ es) (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))
+        L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))
         s'.clock.val at_ row
         (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
           after)
         init inc (Inc.appendOwn inc [.entry (.sent tx more)]) tx := by
   let res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu := rowEmitPlusResidual_of_minimal
-  have rel := H.toRel
   have rel' := H'.toRel
-  obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
-    tos, _, hsend, htos_div, _⟩ :=
-    prepare_row_origin_spec now hd at_ rel prep selected rel'
+  have hslot := C.slot
+  have ready0 := C.ready
+  have hfinOk0 := C.finOk
+  have hspan0 := C.span
+  have hrow_now0 := C.rowNow
+  obtain ⟨tos, _, hsend, htos_div⟩ := C.send
+  have hRows := hRowsP.1
   let out0 : Slice U8 := Slice.from (List.replicate hd.len.val 0#u8)
     (by rw [List.length_replicate]; scalar_tac)
   have hout0 : out0.length = hd.len.val := by
     show out0.val.length = hd.len.val
     simp [out0]
-  obtain ⟨s_emit, out', row1, after, _, hout'_len, hslot1, hslot_emit, hcnt_emit, hother_emit,
-    hwr, hsent, hcore_after, hs_emit_clk, _, _, _, _, _, _, hs_emit_ro, hs_emit_ao, _, _, _⟩ :=
-    emit_row_exec_spec now hd at_ out0 rel prep selected rel' hout0
-  have ⟨_, _, _, hr0_at⟩ := hslot0
-  have ⟨_, _, _, hr1_at⟩ := hslot1
+  -- the segment's bytes and the row `Conn::sent` leaves, as an emit would put them
+  obtain ⟨out', hwr, hout'_len⟩ := TcpLayerTopTimersRowEmit.write_total_of_ready
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) row s'.built hd.len out0 ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0
+    hout0
+  obtain ⟨after, hsent, hcore_after, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_total_of_slot
+    rel' hslot ready0 hspan0 (hRows.flight_wf at_ row hslot)
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
-  have hrow0_eq : row0 = row := Option.some.inj (ok_inj (hr0_at.symm.trans hr_at))
-  have hrow1_eq : row1 = row := Option.some.inj (ok_inj (hr1_at.symm.trans hr_at))
-  subst row0
-  subst row1
+  let s_emit : Tcp M Bf Rn Rw Ow := { s' with rows := back (some after) }
+  have hcnt_emit : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_emit.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows := backCount after
+  have hslot_emit : SlotSome mem s_emit at_ after := ⟨cnt, hcnt_emit.trans hcnt, hat_lt, by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some after)) at_ = _
+    rw [backRow]; simp⟩
+  have hother_emit : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_emit.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j := by
+    intro j hj
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some after)) j = _
+    rw [backRow]; simp [hj]
+  have hs_emit_clk : s_emit.clock = s'.clock := rfl
+  have hs_emit_ro : s_emit.reports_owed = s'.reports_owed := rfl
+  have hs_emit_ao : s_emit.advice_owed = s'.advice_owed := rfl
   let row' : conn.Conn Bf Rn :=
     TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
   let s'' : Tcp M Bf Rn Rw Ow :=
@@ -255,7 +272,6 @@ theorem plain_unsent_core
     exact turnBound n hn hpos
   have hcore : SentCorePreserved row row' :=
     TcpLayerTopTimersRowUnsentCond.sentCorePreserved_unsentAfterSent hcore_after
-  have hRows := hRowsP.1
   set nm := slotRecordId at_ row
   have hwf_ft := (hRows.slot_wf at_ row hslot).connected ready0.live
   obtain ⟨inc0, hlast0, hrm0, _⟩ := hwf_ft.matched
@@ -263,12 +279,11 @@ theorem plain_unsent_core
   obtain rfl : inc = inc0 := Option.some.inj (hlast_inc.symm.trans hlast0)
   have hpair_eq : endsToPair row.ends = inc.pair := hrm0.pair_eq ready0.live
   obtain ⟨seg, hencs, _, hseq, hack, hdlen, hsyn, hfin, _⟩ :=
-    emit_row_wire_spec now hd at_ row inc.pair out0 out' rel prep selected rel' hslot
-      hpair_eq hout'_len hwr
+    TcpLayerTopTimersRowEmit.row_wire_spec hd at_ row inc.pair out0 out' hRows hslot ready0
+      hspan0 tos hsend htos_div hpair_eq hout'_len hwr
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
-    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨h, rel'⟩ ⟨s, now, prep⟩ selected
-    (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
+    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨h, rel'⟩ C.plan C.selected C.twLive
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
@@ -296,7 +311,7 @@ theorem plain_unsent_core
   set inc2 := Inc.appendOwn inc sfx
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
   have hrm_emit : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
-      ((l ++ es) ++ emitCallsEvs nm inc.pair t tx more emitAuxNil) nm after inc2 :=
+      (L ++ emitCallsEvs nm inc.pair t tx more emitAuxNil) nm after inc2 :=
     rowMatchesInc_after_emit hRows hslot hrm0 hcore_after hstepP.touched_holds
   obtain ⟨hCR_e, hCNB_e, hCDue_e⟩ := hstepP.post_slot hrm_emit
   have hrec_id_after : slotRecordId at_ after = nm := by
@@ -307,7 +322,7 @@ theorem plain_unsent_core
     simp [cs', nm, TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany, inc2]
     cases inc; rfl
   have hrm_emit' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
-      ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+      (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2 := by
     simpa only [hrec_id_after] using hrm_emit
   have sendBounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
@@ -343,22 +358,22 @@ theorem plain_unsent_core
         omega
       · exact flags noFlags
   have hrm_unsent' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
-      ((l ++ es) ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpRefusalOf f)])
+      (L ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpRefusalOf f)])
       (slotRecordId at_ after) row' inc2 :=
     rowMatchesInc_unsent_of_emit hrm_emit' sendBounds cursorPast
-  have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) ((l ++ es) ++ [ev]) nm row' inc2 := by
+  have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ [ev]) nm row' inc2 := by
     simpa only [hrec_id_after] using hrm_unsent'
-  have hC_rows : ChangedRows mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
+  have hC_rows : ChangedRows mem laws config key cookieKey deviceMtu s'' cs' (L ++ [ev]) at_ row' inc2 := by
     have hCR_e' : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
-        ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+        (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCR_e
     have h := changedRows_unsent_of_emit (_old := row) hslot_emit hslot'' hft_after hgl_after
       hrm_emit' hrm_unsent' hCR_e'
     simpa only [hrec_id_after] using h
-  have hC_nb : ChangedNotBefore deviceMtu mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
+  have hC_nb : ChangedNotBefore deviceMtu mem laws s'' cs' (L ++ [ev]) at_ row' inc2 := by
     have hCNB_e' : ChangedNotBefore deviceMtu mem laws s_emit cs'
-        ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+        (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
     have h := changedNotBefore_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
@@ -366,13 +381,13 @@ theorem plain_unsent_core
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
-  have hC_due : ChangedDue deviceMtu mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
+  have hC_due : ChangedDue deviceMtu mem laws s'' cs' (L ++ [ev]) at_ row' inc2 := by
     have hCR_e' : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
-        ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+        (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCR_e
     have hCDue_e' : ChangedDue deviceMtu mem laws s_emit cs'
-        ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+        (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
     have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
@@ -405,8 +420,8 @@ theorem plain_unsent_core
       exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready0.live read
         (show (init ++ [inc])[init.length]? = some inc by simp) hstepP.valid_sent)
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (hostStaleOffer (toHostLog (l ++ es)) cs nm inc)
-      (hostHandedOff (toHostLog (l ++ es)) cs nm inc) := by
+      (hostStaleOffer (toHostLog L) cs nm inc)
+      (hostHandedOff (toHostLog L) cs nm inc) := by
     refine ⟨rowNet row.ends.network, hnet0, fun ev0 hev0 => ?_, ?_⟩
     · have hown_eq : inc2.own = inc.own ++ sfx := by cases inc; rfl
       rw [hown_eq, List.mem_append] at hev0
@@ -434,14 +449,14 @@ theorem plain_unsent_core
     simp [cs', TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany, inc2]
     cases inc; rfl
   have currentFrame (i n : Nat) :
-      (current (cs' n) (subLog n ((toHostLog (l ++ es)).take i)).length).map TcpLayerTopRecoverable.key =
-      (current (cs n) (subLog n ((toHostLog (l ++ es)).take i)).length).map TcpLayerTopRecoverable.key := by
+      (current (cs' n) (subLog n ((toHostLog L).take i)).length).map TcpLayerTopRecoverable.key =
+      (current (cs n) (subLog n ((toHostLog L).take i)).length).map TcpLayerTopRecoverable.key := by
     by_cases named : n = nm
     · subst n
       rw [updated, hcs_nm]
       have ht := congrArg List.length (hR.1 nm hrm0.in_names).ownEvents
       rw [hcs_nm] at ht
-      have tot : (subLog nm (toHostLog (l ++ es))).length =
+      have tot : (subLog nm (toHostLog L)).length =
           TcpLayerTopRecoverable.total init + inc.own.length := by
         simpa [TcpLayerTopRecoverable.total] using ht
       apply TcpLayerTopTimersTickReads.current_key_extendMany inc sfx init
@@ -449,8 +464,8 @@ theorem plain_unsent_core
       exact TcpLayerTopRecoverable.subLog_take_length_le nm _ i
     · simp [cs', TcpLayerTopTimersTickReads.csAppend, named]
   have contextual : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (hostStaleOffer (toHostLog (l ++ es) ++ toHostLog [ev]) cs' nm inc2)
-      (hostHandedOff (toHostLog (l ++ es) ++ toHostLog [ev]) cs' nm inc2) := by
+      (hostStaleOffer (toHostLog L ++ toHostLog [ev]) cs' nm inc2)
+      (hostHandedOff (toHostLog L ++ toHostLog [ev]) cs' nm inc2) := by
     refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := sfx) hcs_nm updated
       (hR.1 nm hrm0.in_names) rfl rfl rfl rfl (by cases inc; rfl) ?_
       hRows.handOffs_complete ?_ currentFrame hinc2_ok
@@ -464,7 +479,7 @@ theorem plain_unsent_core
     have h : HasFourTuple row.state := ready0.live
     rw [closed] at h
     exact h
-  have issChange : TcpLayerTopRecoverable.HandoffIssChange (toHostLog (l ++ es)) cs nm inc inc2 := by
+  have issChange : TcpLayerTopRecoverable.HandoffIssChange (toHostLog L) cs nm inc inc2 := by
     intro i donor x time previous previousLog y close closed before paired selected iss after different
     have oldMissing : (sndState inc.agreed inc.proto).iss = none := by
       cases oldIssued : (sndState inc.agreed inc.proto).iss with
@@ -475,7 +490,7 @@ theorem plain_unsent_core
           TcpProtoSpec.SendStream.iss_stays _ _ oldIssued
         rw [show inc2.agreed = inc.agreed from rfl, hproto_ext, stable] at after
         exact different (oldIssued.trans after)
-    have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
+    have active : ActiveRowInc deviceMtu mem laws s' cs L at_ row inc :=
       ⟨hslot, liveBefore, by rw [hcs_nm]; simp, hrm0⟩
     obtain ⟨oldDonor, oldLog, donorRead, fromTw, floorEq⟩ :=
       hRows.handoff_isn_floor i donor x time at_ row inc y active close closed
@@ -506,9 +521,9 @@ theorem plain_unsent_core
     rw [← floorEq, Option.some.inj newIss]
     exact above
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog ((l ++ es) ++ [ev])) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (L ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
-    change HostReads _ _ _ _ (toHostLog (l ++ es) ++ [.conn nm (emitSentTag inc.pair tx more)]) cs' (tcpCookieTags cookieKey)
+    change HostReads _ _ _ _ (toHostLog L ++ [.conn nm (emitSentTag inc.pair tx more)]) cs' (tcpCookieTags cookieKey)
     have hext_eq :
         TcpLayerTopTimersTickReads.extendMany inc ([emitSentTag inc.pair tx more].map (·.ev)) =
           inc2 := by
@@ -606,7 +621,7 @@ theorem plain_unsent_core
       (by rw [hext_eq]; exact contextual)
       (by rw [hext_eq]; exact hstepP.reopens_ok)
     simpa [emitSentTag] using hhr
-  have hStep : SlotStep deviceMtu mem laws s' s'' cs cs' (l ++ es) [ev] t at_ row row' init inc inc2 :=
+  have hStep : SlotStep deviceMtu mem laws s' s'' cs cs' L [ev] t at_ row row' init inc inc2 :=
     { slot := hslot
       at_row := hr''_at
       count := hcnt_eq
@@ -630,12 +645,12 @@ theorem plain_unsent_core
       reports_owed := fun hr => hr }
   have hev_time : ∀ e ∈ ([ev] : List (CallsEv Msg)), e.time = some t := fun e he => by
     obtain rfl := List.mem_singleton.mp he; rfl
-  have hnd' : NonDecreasing ((l ++ es) ++ [ev]) :=
+  have hnd' : NonDecreasing (L ++ [ev]) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
-  have hlat' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest ((l ++ es) ++ [ev]) = t :=
+  have hlat' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (L ++ [ev]) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' ((l ++ es) ++ [ev]) := by
+  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (L ++ [ev]) := by
     refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -712,7 +727,7 @@ theorem plain_unsent_core
   have retainedReopen : row'.state ≠ .Closed → row'.reopen.from_tw = true →
       row'.reopen.from_tw = row.reopen.from_tw := by
     intro live fromTw
-    have active : ActiveRowInc deviceMtu mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 :=
+    have active : ActiveRowInc deviceMtu mem laws s'' cs' (L ++ [ev]) at_ row' inc2 :=
       ⟨hslot'', live, by rw [recordId_eq hStep, updated]; simp,
         by rw [recordId_eq hStep]; exact hrm'⟩
     exact hcore.fresh_back (Or.inr (hC_rows.reopen_saved_sync active fromTw).1)
@@ -741,12 +756,12 @@ theorem plain_unsent_core
     cases flagEq
     cases floorEq
     rfl
-  have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ [ev]) :=
+  have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' (L ++ [ev]) :=
     TcpLayerTopFrameHostRows.rowsInv_after_handoff hStep hR hRows hR' hClk'' hC_rows hPairs
       liveBefore retainedReopen missingIssReopen ordinary
-  have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ [ev]) :=
+  have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' (L ++ [ev]) :=
     notBefore_after hStep hRows hNB hC_nb
-  have hDue'' : DueInv deviceMtu mem laws s'' cs' ((l ++ es) ++ [ev]) :=
+  have hDue'' : DueInv deviceMtu mem laws s'' cs' (L ++ [ev]) :=
     due_after hStep hRows hDue hC_due
   obtain ⟨hpm_eq, hcm_eq, _⟩ := sent_preserves_path_and_cmss
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -778,8 +793,7 @@ theorem plain_unsent_core
           (by
             obtain ⟨_, reads, _, _⟩ := (hRowsP.2 at_ row hslot).last inc hlast_inc
             exact reads)
-          (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected
-            hslot).1
+          C.plan.flags
           ready0 hfinOk0 hspan0 hsent
           hrm_emit hft_after bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
           hno_rst hseq hdlen hsyn hfin
@@ -787,19 +801,19 @@ theorem plain_unsent_core
             ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
           old)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
-  have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
+  have host' : owedState (L ++ [ev]) = some ost := by
     unfold owedState at host0 ⊢
     rw [owedFrom_append, host0]
     rfl
   obtain ⟨prs, hprs0, hprs_nd, hp2, hp3⟩ := hq.pending_reports_match
-  have hprs' : pendingReports ((l ++ es) ++ [ev]) = some prs := by
+  have hprs' : pendingReports (L ++ [ev]) = some prs := by
     unfold pendingReports at hprs0 ⊢
     rw [pendingReportsFrom_append, hprs0]
     rfl
   have hlive' : row'.state ≠ .Closed := (hcore.ne_closed_listen ready0.live).1
   have hlive0 : row.state ≠ .Closed := by
     intro hc; have hf : HasFourTuple row.state := ready0.live; rw [hc] at hf; exact hf
-  have hQ'' : HostQueueInv mem laws s'' ((l ++ es) ++ [ev]) :=
+  have hQ'' : HostQueueInv mem laws s'' (L ++ [ev]) :=
     { owed_match := by
         refine ⟨ost, host', hq1, hq2, hq3, ?_, ?_⟩
         · intro n entry hmem
@@ -876,7 +890,7 @@ theorem plain_unsent_core
             · exact ⟨j, r0, hs_old, hidr, hr⟩ }
   have hproto_ext : inc2.proto = inc.proto ++ [.sent tx] :=
     (appendOwn_proto inc [.entry (.sent tx more)]).trans rfl
-  have howned : ActiveRowOwns deviceMtu mem laws s'' ((l ++ es) ++ [ev]) nm inc2 :=
+  have howned : ActiveRowOwns deviceMtu mem laws s'' (L ++ [ev]) nm inc2 :=
     ⟨at_, row', hslot'', hlive', recordId_eq hStep, hrm'⟩
   have downOk : List.Forall₂ tcpReading.down
       (downs ([.down (.request hd.requested), .unsent f] : List LayerEv))

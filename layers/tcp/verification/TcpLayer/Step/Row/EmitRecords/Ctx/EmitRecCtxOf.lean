@@ -113,8 +113,7 @@ theorem emitRecCtx_of
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h)
-    (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-      (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
+    (hprepare : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row)
     (hselected : s'.prepared = .Row at_)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     ∃ end1, EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg
@@ -150,8 +149,7 @@ theorem emitRecCtx_of
   have hplan : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by
-    obtain ⟨s0, now0, hp⟩ := hprepare
-    exact prepare_row_plan_facts laws now0 hd at_ row hp hselected hslot
+    exact ⟨hprepare.flags, hprepare.held⟩
   have hrm' := rowMatchesInc_after_emit hRows hslot hrm0 hcore hbase.touched_holds
   exact ⟨end1, rfl, rfl, hR, hRowsP, hNB, hDue, hslot, hslot'', hcnt, hother, hclk, ready, hfinOk,
     hspan, hnow, hwr, hsent, hcore, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn, hfin, hrel,

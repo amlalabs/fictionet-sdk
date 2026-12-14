@@ -126,8 +126,9 @@ theorem plain_unsent_step
   subst row0
   have four : HasFourTuple row.state := ready0.live
   obtain ⟨after, tx, more, hsent, htx, downOk, P⟩ :=
-    plain_unsent_core now hd at_ H prep selected H' f row hslot back backCount backRow turn'
-      turnBound cs hR hRowsP hNB hDue init inc hcs_nm
+    plain_unsent_core hd at_ H' f row
+      (TcpLayerTopTimersRowEmit.ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row hslot)
+      back backCount backRow turn' turnBound cs hR hRowsP hNB hDue init inc hcs_nm
   refine ⟨after, hsent, P.pathMss, ?_⟩
   set nm := slotRecordId at_ row
   set t := s'.clock.val
