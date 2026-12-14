@@ -29,7 +29,7 @@ namespace Http3Acceptance
     simp only [ok.injEq] at h
     revert h
     decide)
-  (pin := 15346280047805902495)
+  (pin := 13846227257721542859)
 
 #rfc_acceptance Http3Rfc.allowed_kind_rfc
   (witness := ⟨0#u64, trivial⟩)
@@ -39,7 +39,7 @@ namespace Http3Acceptance
     simp only [ok.injEq] at h
     revert h
     decide)
-  (pin := 5231550001895240728)
+  (pin := 11879871618010033986)
 
 #rfc_acceptance Http3Rfc.known_kind_rfc
   (witness := ⟨0#u64, trivial⟩)
@@ -49,7 +49,7 @@ namespace Http3Acceptance
     simp only [ok.injEq] at h
     revert h
     decide)
-  (pin := 4284177983831995446)
+  (pin := 3397301890719170785)
 
 /-! ## The stream header (Sections 6.2 and 6.2.2)
 
@@ -82,7 +82,7 @@ type 0x00, which the spec reads as a whole header. -/
     obtain ⟨h, hoh, -⟩ := hm
     rw [ho] at hoh
     cases hoh)
-  (pin := 5835309829050903250)
+  (pin := 5856010863369953013)
 
 /-! ## The frame reader (Sections 7.1, 7.2, 7.2.4, 7.2.4.1)
 
@@ -114,7 +114,7 @@ claim needs an output for it, and that reader gives none. -/
       exact hnext.1.symm
     rw [ho] at hm
     exact hm (by decide) (by decide))
-  (pin := 1442295792755988346)
+  (pin := 13566017004416451682)
 
 /-! ## A stream of frames (Section 7.1)
 
@@ -149,7 +149,7 @@ whole of the stream's split. -/
       exact hnext.1.symm
     rw [ho] at hm
     exact hm (by decide) (by decide))
-  (pin := 3319499589414444080)
+  (pin := 9335898091479939944)
 
 /-! ## The frame reader on `PRIORITY_UPDATE` types (Sections 7.1, 7.2.8, 9)
 
@@ -187,7 +187,7 @@ theorem priorityFrame_split : Http3Spec.splitFrame
     rcases hm _ _ priorityFrame_split (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
-  (pin := 15793560386531262533)
+  (pin := 16359774128720595779)
 
 #rfc_acceptance Http3Rfc.frames_priority_rfc
   (witness := by
@@ -218,7 +218,7 @@ theorem priorityFrame_split : Http3Spec.splitFrame
     rcases hm _ _ _ hsplit (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
-  (pin := 9259680362025189201)
+  (pin := 13560526138184051536)
 
 /-! ## Writing a stream header (Sections 6.2, 6.2.2, 6.2.3)
 
@@ -239,7 +239,7 @@ def control : http3.StreamHeader :=
     obtain ⟨put, hput, -⟩ := claim control ⟨0, by decide, by decide⟩ (fun _ h => nomatch h)
       (by simp [control, Http3Spec.StreamType.push])
     simp at hput)
-  (pin := 958979413150527458)
+  (pin := 3300919824090400262)
 
 /-- The push stream type, 0x01, with no push ID. -/
 def pushBare : http3.StreamHeader :=
@@ -259,7 +259,7 @@ def pushBare : http3.StreamHeader :=
       (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8) 0 (by decide) (by decide)
     rw [hp] at h
     simp at h)
-  (pin := 3746525188991235129)
+  (pin := 7326659936967281189)
 
 /-! ## Writing a frame (Sections 7.1, 7.2, 7.2.4, 7.2.8)
 
@@ -303,7 +303,7 @@ theorem emptyData_max : emptyData.header.length.value.val ≤ Usize.max := by
       emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩ emptyData_max
       ⟨by decide, by decide, rfl, rfl⟩
     simp at hput)
-  (pin := 4574791803494213656)
+  (pin := 17521670027794259001)
 
 /-! ## Everything the frame writer writes (Sections 7.1, 7.2, 7.2.4, 7.2.4.1, 7.2.8, 10.8)
 
@@ -396,7 +396,7 @@ private theorem emit_call_of
     rw [← hemit.1.1] at hn
     simp [he.kind_len, he.len_len, dataOne, show noBytes.val = [] from rfl] at hn hn0
     omega)
-  (pin := 3206128546546009410)
+  (pin := 3995315053921722804)
 
 /-! ## Coverage -/
 
