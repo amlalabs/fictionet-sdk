@@ -32,10 +32,10 @@ variable {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
 variable (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
 variable (history : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N))
 
-theorem tookBelow_resolution_waiting (token : U64) :
+theorem tookBelow_resolution_waiting (token : Nat) :
     tookBelow (withResolution rd) history [.waiting token] = [.inr (.waiting token)] := rfl
 
-theorem tookBelow_resolution_failed (token : U64) :
+theorem tookBelow_resolution_failed (token : Nat) :
     tookBelow (withResolution rd) history [.failed token] = [.inr (.failed token)] := rfl
 
 end Calls

@@ -1,0 +1,182 @@
+import UdpLayer.Effect.ResolutionFailure
+import UdpLayer.Effect.ResolutionWaiting
+import UdpLayer.Effect.Unsendable
+import RfcFormUdp.ResolutionFailure
+
+/-! # UDP resolution evidence on socket heads
+
+The native failed marker forgets the token. The corresponding pending
+packet in the reading keeps it until the report slot takes the result. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
+
+set_option autoImplicit false
+
+namespace UdpLayerSim
+
+/-- The native wait field and the resolution recorded for the same
+pending packet. A failed packet keeps its token in the reading. -/
+inductive HeadResolution : WaitV6 → Udp.Host.SendResolution → Prop where
+  | ready : HeadResolution .None .ready
+  | waiting (token : U64) : HeadResolution (.Resolving token) (.waiting token.val)
+  | failed (token : Nat) : HeadResolution .Failed (.failed token)
+
+theorem HeadResolution.record_failure {M P : Type} {sock : Socket M P}
+    {status : Udp.Host.SendResolution} (matched : HeadResolution sock.wait_v6 status) (token : U64) :
+    HeadResolution (markResolutionFailed token sock).wait_v6 (status.recordFailure token.val) := by
+  cases marked : sock.wait_v6 with
+  | None =>
+    rw [marked] at matched
+    cases matched
+    simpa [markResolutionFailed, marked, Udp.Host.SendResolution.recordFailure] using HeadResolution.ready
+  | Resolving waiting =>
+    rw [marked] at matched
+    cases matched
+    by_cases isMatch : waiting = token
+    · simpa [markResolutionFailed, marked, Udp.Host.SendResolution.recordFailure, isMatch] using
+        HeadResolution.failed token.val
+    · have distinct : waiting.val ≠ token.val := fun equal => isMatch (UScalar.eq_of_val_eq equal)
+      simpa [markResolutionFailed, marked, Udp.Host.SendResolution.recordFailure, isMatch, distinct] using
+        HeadResolution.waiting waiting
+  | Failed =>
+    rw [marked] at matched
+    cases matched with
+    | failed earlier =>
+      simpa [markResolutionFailed, marked, Udp.Host.SendResolution.recordFailure] using
+        HeadResolution.failed earlier
+
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
+/-- The reading identifies the head of each nonempty socket by its row.
+This keeps resolution evidence distinct for equal datagrams in different
+rows. -/
+def ResolutionHeads (table : R) (count : Usize) (heads : Usize → Option Udp.Host.PendingSend) : Prop :=
+  ∀ i sock, i.val < count.val →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row table i = ok (some sock) →
+    sock.tx.len ≠ 0#usize →
+    ∃ packet, heads i = some packet ∧ HeadResolution sock.wait_v6 packet.resolution
+
+/-- The native waiting call records the token for the selected datagram
+in both views. An empty or absent selected socket records no new waiter. -/
+theorem ResolutionHeads.waiting
+    {s : Udp X M P R AD} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
+    (tracked : ResolutionHeads mem s.rows count heads) (token : U64)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (readCount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count) :
+    ∃ next nextHeads,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
+      ResolutionHeads mem next.rows count nextHeads ∧
+      (nextHeads = heads ∨ ∃ packet,
+        heads s.chosen = some packet ∧ nextHeads =
+          fun i => if i = s.chosen then some { packet with resolution := .waiting token.val } else heads i) := by
+  obtain ⟨next, run, unchanged | ⟨sock, selected, _, _, read⟩⟩ :=
+    waiting_for_v6_effect mem rows s token
+  · exact ⟨next, heads, run, by rw [unchanged]; exact tracked, Or.inl rfl⟩
+  · by_cases empty : sock.tx.len = 0#usize
+    · refine ⟨next, heads, run, ?_, Or.inl rfl⟩
+      intro i row within slot nonempty
+      rw [read i] at slot
+      by_cases chosen : i = s.chosen
+      · rw [ite_eq_left chosen, ite_eq_left empty] at slot
+        obtain rfl := Option.some.inj (Library.ok_inj slot)
+        exact False.elim (nonempty empty)
+      · rw [ite_eq_right chosen] at slot
+        exact tracked i row within slot nonempty
+    · have within : s.chosen.val < count.val := by
+        by_contra outside
+        rw [rows.past s.rows count s.chosen readCount (Nat.le_of_not_gt outside)] at selected
+        cases Library.ok_inj selected
+      obtain ⟨packet, head, _⟩ := tracked s.chosen sock within selected empty
+      refine ⟨next, _, run, ?_, Or.inr ⟨packet, head, rfl⟩⟩
+      intro i row inside slot nonempty
+      rw [read i] at slot
+      by_cases chosen : i = s.chosen
+      · rw [ite_eq_left chosen, ite_eq_right empty] at slot
+        obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
+        exact ⟨_, by dsimp only; rw [ite_eq_left chosen], HeadResolution.waiting token⟩
+      · rw [ite_eq_right chosen] at slot
+        obtain ⟨other, headRead, resolution⟩ := tracked i row inside slot nonempty
+        exact ⟨other, by dsimp only; rw [ite_eq_right chosen]; exact headRead, resolution⟩
+
+/-- Marking matching native waiters records the same report debts on the
+associated socket heads. Earlier debts retain their original token. -/
+theorem ResolutionHeads.record_failure
+    {table marked : R} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
+    (tracked : ResolutionHeads mem table count heads) (token : U64)
+    (rows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (read : ∀ i, i.val < count.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked i =
+        (do
+          let slot ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.row table i
+          ok (slot.map (markResolutionFailed token)))) :
+    ResolutionHeads mem marked count
+      (fun i => (heads i).map fun packet =>
+        { packet with resolution := packet.resolution.recordFailure token.val }) := by
+  intro i sock within slot nonempty
+  obtain ⟨old, _, access⟩ := rows.agree table i
+  rw [read i within, access.row, Std.bind_ok] at slot
+  cases old with
+  | none => cases Library.ok_inj slot
+  | some original =>
+    obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
+    obtain ⟨packet, head, status⟩ := tracked i original within access.row nonempty
+    exact ⟨_, by dsimp only; rw [head]; rfl, status.record_failure token⟩
+
+theorem HeadResolution.failed_token {status : Udp.Host.SendResolution}
+    (relation : HeadResolution .Failed status) : ∃ token, status = .failed token := by
+  cases relation with
+  | failed token => exact ⟨token, rfl⟩
+
+/-- When the physical scan fills the result slot, the dropped datagram
+has an outstanding failure recorded for that same row. -/
+theorem queued_resolution_has_debt
+    {s s' : Udp X M P R AD} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
+    (tracked : ResolutionHeads mem s.rows count heads)
+    (readCount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
+    (run : Udp.queue_failed_v6 mem s = ok s') :
+    s' = s ∨ ∃ i packet token, heads i = some packet ∧
+      packet.resolution = .failed token ∧ s'.send_error_at = i ∧
+      s'.send_error = some .AddressUnreachable6 := by
+  cases queue_failed_resolution_effect mem s s' count readCount run with
+  | unchanged => exact Or.inl rfl
+  | @queued i sock popped within slot failed nonempty _ =>
+    obtain ⟨packet, head, relation⟩ := tracked i sock within slot nonempty
+    rw [failed] at relation
+    obtain ⟨token, debt⟩ := relation.failed_token
+    exact Or.inr ⟨i, packet, token, head, debt, rfl, rfl⟩
+
+/-- A report materialized by the callback consumes either an older debt
+or a datagram that was waiting on this notice. The result names the same
+socket row as the abstract packet. -/
+theorem failed_resolution_reports_recorded_debt
+    {s s' : Udp X M P R AD} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (tracked : ResolutionHeads mem s.rows count heads)
+    (readCount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
+    (now token : U64)
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      mem s now token = ok s') :
+    ∃ marked,
+      ResolutionHeads mem marked.rows count
+        (fun i => (heads i).map fun packet =>
+          { packet with resolution := packet.resolution.recordFailure token.val }) ∧
+      (s' = marked ∨ ∃ i packet origin, heads i = some packet ∧
+        (packet.resolution = .failed origin ∨
+          (packet.resolution = .waiting origin ∧ origin = token.val)) ∧
+        s'.send_error_at = i ∧ s'.send_error = some .AddressUnreachable6) := by
+  obtain ⟨after, read, countEq, effect⟩ := failed_resolution_effect mem rows s now token count readCount
+  have marked := tracked.record_failure mem token rows.law read
+  rw [effect] at run
+  refine ⟨{ s with rows := after }, marked, ?_⟩
+  rcases queued_resolution_has_debt mem marked countEq run with unchanged | debt
+  · exact Or.inl unchanged
+  · obtain ⟨i, packet, origin, head, status, handle, error⟩ := debt
+    cases old : heads i with
+    | none => rw [old] at head; cases head
+    | some original =>
+      rw [old] at head
+      obtain rfl := (Option.some.inj head).symm
+      exact Or.inr ⟨i, original, origin, old,
+        Udp.Host.SendResolution.recordFailure_eq_failed.mp status, handle, error⟩
+
+end UdpLayerSim
