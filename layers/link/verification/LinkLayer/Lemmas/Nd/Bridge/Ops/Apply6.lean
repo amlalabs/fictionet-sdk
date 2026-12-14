@@ -76,15 +76,15 @@ private theorem finish_apply6_cache_slot {s s' : ArrayLink} {now : U64} {at' : U
   have hat8 : at'.val < 8 := by
     by_contra hge
     have hfail : s.nd.cache.to_slice.update at'
-        { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from } = fail .arrayOutOfBounds := by
+        { address := p.address, resolution := p.resolution, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from } = fail .arrayOutOfBounds := by
       unfold Slice.update; simp [Array.val_to_slice, hge]
     rw [hfail] at hsl3; simp at hsl3
   obtain ⟨sl3', hsl3', hsl3'v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec s.nd.cache.to_slice at'
-      { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
+      { address := p.address, resolution := p.resolution, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
       (by simp [Slice.length, Array.val_to_slice]; exact hat8))
   rw [hsl3', ok.injEq] at hsl3; subst hsl3
-  let p_new : nd.Neighbour6 := { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
+  let p_new : nd.Neighbour6 := { address := p.address, resolution := p.resolution, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
   have hc_val : (arrayMutBack s.nd.cache sl3').val = s.nd.cache.val.set at'.val p_new := by
     have hb : sl3'.val = s.nd.cache.val.set at'.val p_new := by rw [hsl3'v, slice_set_val, Array.val_to_slice]
     exact (arrayMutBack_val s.nd.cache sl3' (by rw [hb, List.length_set, cache_len_8]; rfl)).trans hb
@@ -151,6 +151,16 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
         (∃ nb0, s.nd.cache.val[p]? = some nb0 ∧ nb0.address ≠ 0#u128) ∧
         ∃ nb', s'.nd.cache.val[p]? = some nb' ∧ nb'.failed = true) := by
   unfold discovery.Link.fail_resolution6 at h
+  obtain ⟨slot, slotRead, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨ndBefore, resolution⟩, hread, h⟩ := result_bind_eq_ok h
+  have readNd : ndBefore = s.nd := by
+    split at hread
+    · obtain ⟨_, _, hread⟩ := result_bind_eq_ok hread
+      obtain ⟨_, _, hread⟩ := result_bind_eq_ok hread
+      exact (congrArg Prod.fst (Library.ok_inj hread)).symm
+    · exact (congrArg Prod.fst (Library.ok_inj hread)).symm
+  simp only [uncurry_apply_pair, readNd] at h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨b, s1⟩, howe, h⟩ := result_bind_eq_ok h
   have ho := queue_up_preserves_nd_now howe
@@ -166,7 +176,11 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
     have hpl := place_post.run
     have hpl_le := place_post.idx_le
     have hpl_lt := place_post.found
-    rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok] at h
+    have slotEq : slot = pl := by
+      rw [hd.1, ho.1, slotRead] at hpl
+      exact Library.ok_inj hpl
+    subst slot
+    rw [cache_len_eq, Std.bind_ok] at h
     obtain ⟨s3, h3, hpass⟩ := result_bind_eq_ok h
     have keeps := pass_router_keeps_cache hpass
     by_cases hlt : pl < 8#usize
@@ -237,9 +251,31 @@ private theorem apply6_none_makes_hole {s s' : ArrayLink} {now : U64} {address :
   change (arrayMutBack s1.nd.cache sl2).val[pl.val]? = some nd.NO_NEIGHBOUR6
   rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl_lt)]
 
+set_option hygiene false in
+local macro "read_incomplete_stamp" : tactic => `(tactic| (
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨_, resolved⟩, allocation, h⟩ := result_bind_eq_ok h
+  have allocationState := LinkEffect.resolution_for_state _ allocation
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
+  have same : stamped = resolved := by
+    split at stamp
+    · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
+      exact (congrArg Prod.fst (Library.ok_inj stamp)).symm
+    · exact (congrArg Prod.fst (Library.ok_inj stamp)).symm
+  have frame := same.trans allocationState
+  have stampNow := congrArg Link.now frame
+  have stampRetrans := congrArg (fun j : ArrayLink => j.nd.retrans_ms) frame
+  have stampOwed := congrArg Link.owed_len frame
+  dsimp only at stampNow stampRetrans stampOwed h))
+
 theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128}
     {en : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     (hnz : address ≠ 0#u128) (hinc : en.reach = .Incomplete)
+    (room : s.resolution_serial ≠ core.num.U64.MAX)
     (hrr : actions.routers = .Keep) (hq : actions.queued = .Keep)
     (h : discovery.Link.apply6 Mem s now address (some en) actions confirmed = ok s') :
     s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.owed_len = s.owed_len ∧
@@ -314,6 +350,10 @@ theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128
         rw [hx, ok.injEq] at hbef; subst hbef
         rw [List.getElem?_eq_getElem (by rw [cache_len_8]; exact hv_lt8)]
         simpa [Array.val_to_slice] using congrArg some hxv.symm
+      rw [same_reach_spec, Std.bind_ok]
+        at h
+      simp only [hinc, Std.bind_ok, decide_eq_false room, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte, uncurry_apply_pair] at h
       by_cases hcond : ((pl = 8#usize) && (before.address != 0#u128)) = true
       · rw [ite_eq_left hcond] at h
         have hbef_nz : before.address ≠ 0#u128 := by
@@ -350,112 +390,101 @@ theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128
           have hs2_p := hgu_post.2 rfl
           obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
           rw [note_ns_evicted_spec, ok.injEq] at hs3; subst hs3
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-          exact finish_inc { s2 with nd := { s2.nd with ns_unheld := whenMax s2.nd.ns_unheld before.ns_spaced_from } }
-            v _ hs2_p.1 hs2_p.2.1 hs2_p.2.2 rfl rfl rfl h
+          read_incomplete_stamp
+          exact finish_inc stamped v _ (stampNow.trans hs2_p.1) (stampRetrans.trans hs2_p.2.1)
+            (stampOwed.trans hs2_p.2.2) rfl (by cases en; simp only at hinc; subst hinc; rfl) rfl h
       · rw [ite_eq_right hcond] at h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-        exact finish_inc s v _ rfl rfl rfl rfl rfl rfl h
+        read_incomplete_stamp
+        exact finish_inc stamped v _ stampNow stampRetrans stampOwed rfl
+          (by cases en; simp only at hinc; subst hinc; rfl) rfl h
   · rw [ite_eq_right hpl8] at h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨before, -, h⟩ := result_bind_eq_ok h
+    rw [same_reach_spec, Std.bind_ok] at h
+    simp only [hinc, Std.bind_ok, decide_eq_false room, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, uncurry_apply_pair] at h
     have hcond_f : ((pl = 8#usize) && (before.address != 0#u128)) = false := by simp [hpl8]
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h; simp only [uncurry_apply_pair] at h
-    exact finish_inc s pl _ rfl rfl rfl rfl rfl rfl h
+    read_incomplete_stamp
+    exact finish_inc stamped pl _ stampNow stampRetrans stampOwed rfl
+      (by cases en; simp only at hinc; subst hinc; rfl) rfl h
 
 private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {address : U128}
     {en : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
-    (hnz : address ≠ 0#u128) (hnu : actions.queued ≠ .Unreachable)
+    (hnz : address ≠ 0#u128) (hnu : actions.queued ≠ .Unreachable) (hrr : actions.routers = .Keep)
     (hin : ∃ k < 8, ∃ nb, s.nd.cache.val[k]? = some nb ∧ nb.address = address)
+    (unchanged : en.reach = .Incomplete → ∀ i row, nd.Nd.place Mem s.nd address = ok i →
+      s.nd.cache.val[i.val]? = some row → 0 < s.nd.retrans_ms.val → ¬ HasHole s.nd.cache → NotExpiredProbe now s.nd.retrans_ms row)
     (hgood : en.reach ≠ .Probe ∨ actions.solicit = .Unicast)
     (h : discovery.Link.apply6 Mem s now address (some en) actions confirmed = ok s') :
     s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms ∧
     ∃ p < 8,
       (∀ j < 8, j ≠ p → s'.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
       (∃ nb0, s.nd.cache.val[p]? = some nb0 ∧ nb0.address ≠ 0#u128) ∧
-      ∃ nb', s'.nd.cache.val[p]? = some nb' ∧ (0 < s.nd.retrans_ms.val → NotExpiredProbe now s.nd.retrans_ms nb') := by
-  unfold discovery.Link.apply6 at h
-  obtain ⟨b, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
-  have hpre := apply6_pre_nd hs1
-  obtain ⟨bq, hbq, h⟩ := result_bind_eq_ok h
-  have hbq_f : bq = false := by
-    cases hq : actions.queued with
-    | Keep | Send => simp only [hq, ok.injEq] at hbq; exact hbq.symm
-    | Unreachable => exact absurd hq hnu
-  subst hbq_f
-  simp only [Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨pl, place_post⟩ := place_spec s1.nd address
-  have hpl := place_post.run
-  have hpl_le := place_post.idx_le
-  have hpl_lt_spec := place_post.found
-  have hpl_ge := place_post.no_dup
-  have hpl_ne8 : pl ≠ 8#usize := by
-    intro heq
-    obtain ⟨k, hk8, nb, hnb, hnba⟩ := hin
-    exact hpl_ge hnz k (by rw [heq]; exact hk8) nb (hpre.1.symm ▸ hnb) hnba
-  have hpl_lt8 : pl.val < 8 := by have : pl.val ≠ 8 := fun heq => hpl_ne8 (UScalar.eq_of_val_eq heq); omega
-  obtain ⟨_, nb0, hnb0_get, hnb0_addr⟩ := hpl_lt_spec hpl_lt8
-  rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_right hpl_ne8] at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨before, -, h⟩ := result_bind_eq_ok h
-  have hcond_f : ((pl = 8#usize) && (before.address != 0#u128)) = false := by simp [hpl_ne8]
-  simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
-  have hs3_p : s1.nd.cache = s1.nd.cache ∧ s1.now = s1.now ∧ s1.nd.retrans_ms = s1.nd.retrans_ms := ⟨rfl, rfl, rfl⟩
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨want_ns, b3⟩, hwn_m, h⟩ := result_bind_eq_ok h
-  obtain ⟨want_ns1, hwn1, h⟩ := result_bind_eq_ok h
-  have hwn1_uni : actions.solicit = .Unicast → want_ns1 = .Unicast := by
-    intro hu; rw [hu] at hwn_m; rw [ok.injEq, Prod.mk.injEq] at hwn_m
-    rcases hwn_m with ⟨rfl, rfl⟩; simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hwn1; exact hwn1.symm
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨r_en, _⟩, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨hf_now, hf_ret, _, hf_oth, p', hp'_get, _, hp'_en, _, hp'_f⟩ := finish_apply6_cache_slot h
-  refine ⟨hf_now.trans (hs3_p.2.1.trans hpre.2.2.1),
-    hf_ret.trans (hs3_p.2.2.trans hpre.2.1),
-    pl.val, hpl_lt8,
-    fun j hj8 hne => (hf_oth j hj8 hne).trans (by rw [hs3_p.1, hpre.1]),
-    ⟨nb0, hpre.1 ▸ hnb0_get, hnb0_addr ▸ hnz⟩,
-    p', hp'_get, ?_⟩
-  intro hret _ _ hpr hwn0 _
-  rcases hgood with hne_p | huni
-  · rw [hp'_en] at hpr; exact absurd hpr hne_p
-  · rcases hp'_f with ⟨hwn_eq, _, _, _⟩ | ⟨hsince_eq, _⟩
-    · rw [hwn1_uni huni] at hwn_eq; rw [hwn0] at hwn_eq; cases hwn_eq
-    · right; rw [hsince_eq]; omega
+      ∃ nb', s'.nd.cache.val[p]? = some nb' ∧ (0 < s.nd.retrans_ms.val → ¬ HasHole s.nd.cache → NotExpiredProbe now s.nd.retrans_ms nb') := by
+  cases (LinkEffect.apply6_effect Mem s now address (some en) actions confirmed s').mp h with
+  | unreachable _ bad _ => exact (hnu bad).elim
+  | @kept s1 pl len settle rest =>
+    have state := settle.routers.eq_of_keep hrr
+    subst s1
+    have lenEq : len = 8#usize := Library.ok_inj (settle.size.symm.trans (cache_len_eq s.nd))
+    subst len
+    obtain ⟨place, known⟩ := place_spec s.nd address
+    have same : place = pl := Library.ok_inj (known.run.symm.trans settle.place)
+    subst place
+    have within : pl.val < 8 := by
+      obtain ⟨i, ib, row, read, addr⟩ := hin
+      by_contra outside
+      exact known.no_dup hnz i (by omega) row read addr
+    obtain ⟨_, before, beforeRead, beforeAddr⟩ := known.found within
+    have present : ∃ row, s.nd.cache.val[pl.val]? = some row ∧ row.address ≠ 0#u128 :=
+      ⟨before, beforeRead, beforeAddr ▸ hnz⟩
+    have found : pl ≠ 8#usize := fun equal => by
+      rw [equal] at within
+      exact (Nat.lt_irrefl 8) within
+    cases rest with
+    | full missing _ _ => exact (found missing).elim
+    | exhaustedFresh missing _ _ _ _ _ _ _ => exact (found missing).elim
+    | evictRefused missing _ _ _ _ _ _ _ _ _ => exact (found missing).elim
+    | fresh missing _ _ _ _ => exact (found missing).elim
+    | @exhaustedUpdate _ sl old same _ _ _ _ exhausted =>
+      have incomplete : en.reach = .Incomplete := by
+        by_contra different
+        have allowed := (LinkEffect.apply6Exhausted_eq_false s.resolution_serial en.reach
+          (LinkEffect.apply6Moved false old same)).2 (fun equal => (different equal).elim)
+        rw [allowed] at exhausted
+        cases exhausted
+      exact ⟨rfl, rfl, pl.val, within, fun _ _ _ => rfl, present, before, beforeRead,
+        unchanged incomplete pl before settle.place beforeRead⟩
+    | update _ place =>
+      have resolvedState := LinkEffect.resolution_for_state _ place.allocation
+      rw [place.evict.eq_of_held] at resolvedState
+      have ⟨clock, retrans, _, other, row, read, _, entry, _, kept⟩ :=
+        finish_apply6_cache_slot place.finish
+      have cache := congrArg (fun j : ArrayLink => j.nd.cache) resolvedState
+      have oldClock := congrArg (fun j : ArrayLink => j.now) resolvedState
+      have oldRetrans := congrArg (fun j : ArrayLink => j.nd.retrans_ms) resolvedState
+      refine ⟨clock.trans oldClock, retrans.trans oldRetrans,
+        pl.val, within, fun j inside neq => (other j inside neq).trans (by rw [cache]),
+        present, row, read, ?_⟩
+      intro _ _ _ _ probe quiet _
+      rcases hgood with notProbe | unicast
+      · exact (notProbe ((congrArg nd.Entry.reach entry).symm.trans probe)).elim
+      · rcases kept with ⟨wants, _, _, _⟩ | ⟨since, _⟩
+        · rw [unicast] at wants
+          simp only [LinkEffect.apply6WantNs, LinkEffect.apply6Solicits, ↓reduceIte] at wants
+          rw [wants] at quiet
+          cases quiet
+        · right
+          rw [since]
+          omega
 
 theorem timers_loop0_preserves_cache_now :
     ∀ (m : Nat) (x y : ArrayLink) (now : U64) (at' : Usize),
       at'.val ≤ x.nd.own_len.val → x.nd.own_len.val - at'.val = m →
       discovery.Link.timers_loop0 Mem x now at' = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
+         y.unreachable_ms, y.resolution_serial, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
          y.nd.reachable_ms, y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu,
          y.nd.dad_transmits, y.nd.solicitations, y.nd.solicit_at,
          y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.router_next, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
@@ -515,7 +544,7 @@ theorem timers_loop1_no_expired :
         HasHole x.nd.cache ∨ ∀ j < pl.val, ∀ n, x.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) →
       discovery.Link.timers_loop1 Mem x now pl = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
@@ -526,7 +555,7 @@ theorem timers_loop1_no_expired :
     intro x y now pl hle hm hinv hl
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hl
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     have hpl8 : pl.val = 8 := by omega
     refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun h j hj => h j (by omega))⟩
@@ -597,7 +626,7 @@ theorem timers_loop1_no_expired :
           · simp only [hrun, ↓reduceIte] at hx1
             have hwn0 : n.want_ns = .Nothing := hb1_eq.mp (Bool.and_eq_true _ _ |>.mp hrun).1
             have hn_eq : ({
-                address := n.address, entry := n.entry, since := n.since, deadline := n.deadline,
+                address := n.address, resolution := n.resolution, entry := n.entry, since := n.since, deadline := n.deadline,
                 sent := n.sent, failed := n.failed, want_ns := s_w, ns_spaced_from := n.ns_spaced_from } : nd.Neighbour6) = n := by
               cases n; simp only [hsw_eq.1]
             rw [hn_eq] at hx1
@@ -627,15 +656,18 @@ theorem timers_loop1_no_expired :
                   rcases hnud_eq with ⟨rfl, rfl⟩
                   simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                    apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inl (by simp)) hx1
+                    apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
+                      (by simp) (Or.inl (by simp)) hx1
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
-                  rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
-                  · left; refine ⟨j, hj8, nj, ?_, hj0⟩
+                  by_cases hole : HasHole x.nd.cache
+                  · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
+                    left; refine ⟨j, hj8, nj, ?_, hj0⟩
                     have hne : j ≠ p := by intro heq; subst heq; rw [hnb0_get, Option.some.injEq] at hnj; subst hnj; exact hnb0_nz hj0
                     rw [hoth j hj8 hne]; exact hnj
-                  · right; intro j hj nb hnb
+                  · have hprev := (hinv hret).resolve_left hole
+                    right; intro j hj nb hnb
                     by_cases hjp : j = p
-                    · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret
+                    · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret hole
                     · rw [hoth j (by omega) hjp] at hnb
                       by_cases hjpl : j = pl.val
                       · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
@@ -657,15 +689,18 @@ theorem timers_loop1_no_expired :
                   rcases hnud_eq with ⟨rfl, rfl⟩
                   simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                    apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inr rfl) hx1
+                    apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
+                        (by simp) (Or.inr rfl) hx1
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
-                  rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
-                  · left; refine ⟨j, hj8, nj, ?_, hj0⟩
+                  by_cases hole : HasHole x.nd.cache
+                  · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
+                    left; refine ⟨j, hj8, nj, ?_, hj0⟩
                     have hne : j ≠ p := by intro heq; subst heq; rw [hnb0_get, Option.some.injEq] at hnj; subst hnj; exact hnb0_nz hj0
                     rw [hoth j hj8 hne]; exact hnj
-                  · right; intro j hj nb hnb
+                  · have hprev := (hinv hret).resolve_left hole
+                    right; intro j hj nb hnb
                     by_cases hjp : j = p
-                    · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret
+                    · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret hole
                     · rw [hoth j (by omega) hjp] at hnb
                       by_cases hjpl : j = pl.val
                       · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
@@ -684,15 +719,33 @@ theorem timers_loop1_no_expired :
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc hlt3)
                     simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                      apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inl (by rw [hrc]; intro h; cases h)) hx1
+                      apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
+                        (by
+                          intro _ index row read slot positive noHole
+                          obtain ⟨first, spec⟩ := place_spec x.nd n.address
+                          have same := Library.ok_inj (spec.run.symm.trans read)
+                          subst first
+                          have le : index.val ≤ pl.val := by
+                            by_contra later
+                            exact spec.no_dup hnz pl.val (by omega) n hn_get rfl
+                          by_cases same : index.val = pl.val
+                          · rw [same, hn_get, Option.some.injEq] at slot
+                            subst row
+                            intro _ _ probe
+                            rw [hrc] at probe
+                            cases probe
+                          · exact ((hinv positive).resolve_left noHole) index.val (by omega) row slot)
+                        (Or.inl (by rw [hrc]; intro h; cases h)) hx1
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
-                    rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
-                    · left; refine ⟨j, hj8, nj, ?_, hj0⟩
+                    by_cases hole : HasHole x.nd.cache
+                    · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
+                      left; refine ⟨j, hj8, nj, ?_, hj0⟩
                       have hne : j ≠ p := by intro heq; subst heq; rw [hnb0_get, Option.some.injEq] at hnj; subst hnj; exact hnb0_nz hj0
                       rw [hoth j hj8 hne]; exact hnj
-                    · right; intro j hj nb hnb
+                    · have hprev := (hinv hret).resolve_left hole
+                      right; intro j hj nb hnb
                       by_cases hjp : j = p
-                      · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret
+                      · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret hole
                       · rw [hoth j (by omega) hjp] at hnb
                         by_cases hjpl : j = pl.val
                         · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
@@ -739,15 +792,18 @@ theorem timers_loop1_no_expired :
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
                     simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
-                      apply6_existing_not_expired_gen hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ (Or.inr rfl) hx1
+                      apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
+                        (fun impossible => by rw [hrc] at impossible; cases impossible) (Or.inr rfl) hx1
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
-                    rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
-                    · left; refine ⟨j, hj8, nj, ?_, hj0⟩
+                    by_cases hole : HasHole x.nd.cache
+                    · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
+                      left; refine ⟨j, hj8, nj, ?_, hj0⟩
                       have hne : j ≠ p := by intro heq; subst heq; rw [hnb0_get, Option.some.injEq] at hnj; subst hnj; exact hnb0_nz hj0
                       rw [hoth j hj8 hne]; exact hnj
-                    · right; intro j hj nb hnb
+                    · have hprev := (hinv hret).resolve_left hole
+                      right; intro j hj nb hnb
                       by_cases hjp : j = p
-                      · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret
+                      · subst hjp; rw [hnb'_get, Option.some.injEq] at hnb; subst hnb; exact hnb'_ok hret hole
                       · rw [hoth j (by omega) hjp] at hnb
                         by_cases hjpl : j = pl.val
                         · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ _ _ _; exact Or.inl hsent3
