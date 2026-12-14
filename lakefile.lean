@@ -1317,7 +1317,7 @@ input_file protoX509AcceptancePins where
   srcDir := "rfc/http1"
   roots := #[`Http1ProtoSpec, `Http1Shared, `Http1Reference, `Http1Decode, `Http1Connection,
     `Http1Tls, `Http1Readers, `Http1Properties]
-  globs := #[.andSubmodules `Http1ProtoSpec, `Http1Shared, `Http1Reference, .andSubmodules `Http1Decode, `Http1Connection,
+  globs := #[.andSubmodules `Http1ProtoSpec, `Http1Shared, `Http1Reference, .andSubmodules `Http1Decode, .andSubmodules `Http1Connection,
     `Http1Tls, `Http1Readers, .submodules `Http1Properties]
   plugins := #[`@fictionet/FragileLint:shared]
 
