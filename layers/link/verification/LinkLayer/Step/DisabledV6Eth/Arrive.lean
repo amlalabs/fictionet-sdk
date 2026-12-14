@@ -397,7 +397,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                     obtain ⟨s2_sh, es_arp, q2_sh, post_arp⟩ :=
                       arp_spec inv1.shadow raw f sub hf_rec hrecog hftag0 hf_pay_arp howed_lt
                     let s2 : ArrayLink := withMtu s.device_mtu s2_sh
-                    obtain ⟨harp_real, hd2, hnd2, hdue2, hnow2, hou2, hous2, houl2, hno_nd2⟩ :=
+                    obtain ⟨harp_real, hd2, hnd2, hdue2, hnow2, hou2, hous2, houl2, hserial2, hno_nd2⟩ :=
                       arp_withMtu s.device_mtu (shadowLink s1) s1.now sub s2_sh post_arp.run
                     have hs1_eq_arp : withMtu s.device_mtu (shadowLink s1) = s1 := withMtu_self inv1.s_link_mtu
                     rw [hs1_eq_arp] at harp_real
@@ -464,7 +464,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                     have hsh_inv2 : StateInv (shadowCfg c) (shadowLink s2) (shadowState q2) := by
                       have hq2_eq : shadowState q2 = { q2_sh with nd := { (shadowState q1).nd with owedUp := q2_sh.nd.owedUp } } := rfl
                       rw [hsh_s2, hq2_eq]
-                      exact stateInv_replace_nd inv1.shadow post_arp.inv hnd2 hnow2
+                      exact stateInv_replace_nd inv1.shadow post_arp.inv hnd2 hnow2 hserial2
                         hne2.owed_no_nd inv1.nd_empty.q_owedNa_nil
                         (LinkLayerProgress.runs_keeps_deferrals post_arp.runs
                           (LinkLayerProgress.no_deferred_of_flatMap_below post_arp.below_out (by simp)))

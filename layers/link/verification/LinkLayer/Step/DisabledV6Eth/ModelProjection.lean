@@ -70,7 +70,7 @@ def unshadowState (mtu : Nat) (q : _root_.Link.Calls.State) : _root_.Link.Calls.
 theorem withMtu_self {s : ArrayLink} (h : s.nd.link_mtu = s.device_mtu) :
     withMtu s.device_mtu s = s := by
   cases s with
-  | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+  | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; simp only [withMtu] at h ⊢; rw [h]
 
 theorem shadowLink_withMtu (mtu : U32) (s : ArrayLink) :
@@ -83,8 +83,8 @@ theorem shadowState_unshadowState {q : _root_.Link.Calls.State} {mtu : Nat}
   cases q with
   | mk arp addrs4 dups nd0 failed4 =>
     cases nd0 with
-    | mk cache failedUntil since sent own started dadTimes routers dest vars
-        owedNa owedNs nsTimes rs ras enabled owedUp ipv6Disabled retransChangedAt
+    | mk cache failedUntil since sent serial own started dadTimes routers dest vars
+        owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
         dadFinished missedDeadline dadRefused =>
       cases vars
       simp only [shadowState, unshadowState] at hdis hmiss hmtu ⊢
@@ -98,8 +98,8 @@ theorem unshadowState_shadowState {q : _root_.Link.Calls.State} {mtu : Nat}
   cases q with
   | mk arp addrs4 dups nd0 failed4 =>
     cases nd0 with
-    | mk cache failedUntil since sent own started dadTimes routers dest vars
-        owedNa owedNs nsTimes rs ras enabled owedUp ipv6Disabled retransChangedAt
+    | mk cache failedUntil since sent serial own started dadTimes routers dest vars
+        owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
         dadFinished missedDeadline dadRefused =>
       cases vars
       simp only [shadowState, unshadowState] at hdis hmiss hmtu ⊢
@@ -280,8 +280,8 @@ theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : ArrayLink}
       cases q with
       | mk arp addrs4 dups nd0 failed4 =>
         cases nd0 with
-        | mk cache failedUntil since sent own started dadTimes routers dest vars
-            owedNa owedNs nsTimes rs ras enabled owedUp ipv6Disabled retransChangedAt
+        | mk cache failedUntil since sent serial own started dadTimes routers dest vars
+            owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
             dadFinished missedDeadline dadRefused =>
           cases vars
           have hdis := inv.q_ipv6_disabled
@@ -305,8 +305,8 @@ theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases q with
     | mk arp addrs4 dups nd0 failed4 =>
       cases nd0 with
-      | mk cache failedUntil since sent own started dadTimes routers dest vars
-          owedNa owedNs nsTimes rs ras enabled owedUp ipv6Disabled retransChangedAt
+      | mk cache failedUntil since sent serial own started dadTimes routers dest vars
+          owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
           dadFinished missedDeadline dadRefused =>
         cases vars
         have hdis := inv.q_ipv6_disabled
@@ -496,8 +496,8 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     obtain ⟨extra, grown, -⟩ := afterNud_owedUp_extra q_a.nd (shadowCfg c) t a ev _
     exact ⟨extra, grown⟩
   | resolve t a =>
-    rcases hst with ⟨-, -, -, -, -, -, -, -, _, -, hq'⟩
-    subst hq'
+    obtain ⟨_, step⟩ := LinkStep.resolve_iff.mp hst
+    obtain rfl := step.next
     let stp := nudStep none (.send (q_a.nd.routers a).isSome)
     rcases act_owedUp_cases (q_a.nd.setEntry t a stp.1 false) a stp.2 none with h1 | h2
     · exact ⟨[], by simpa [_root_.Link.Calls.NdState.setEntry] using h1⟩
@@ -783,7 +783,9 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         rcases hst with ⟨hclk, -, -, -, _, -, hq'⟩; subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl rfl
       | resolve t a =>
-        rcases hst with ⟨hclk, -, -, -, -, -, -, -, _, -, hq'⟩
+        obtain ⟨_, step⟩ := LinkStep.resolve_iff.mp hst
+        have hclk := step.clock_le
+        have hq' := step.next
         have hou_eq : qf.nd.owedUp = qm.nd.owedUp := onlyIPv4 a (by
           rw [hq']
           exact act_owedUp_cases (qm.nd.setEntry t a _ false) a _ none)
@@ -940,6 +942,7 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     {q1 q2 : _root_.Link.Calls.State}
     (inv1 : StateInv c s1 q1) (inv2 : StateInv c s2 q2)
     (hnd : s2.nd = s1.nd) (hnow : s2.now = s1.now)
+    (hserial : s2.resolution_serial = s1.resolution_serial)
     (hno_nd : ∀ out, Owed.Nd out ∉ ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)
     (hona : q1.nd.owedNa = []) (hdef : q2.nd.deferrals = q1.nd.deferrals) :
     StateInv c s2 { q2 with nd := { q1.nd with owedUp := q2.nd.owedUp } } :=
@@ -961,6 +964,7 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     own_nonce_inv := by rw [hnd]; exact inv1.own_nonce_inv
     cache_eq := by rw [hnd]; exact inv1.cache_eq
     cache_fields := by rw [hnd, hnow]; exact inv1.cache_fields
+    resolution_serial_eq := by rw [hserial]; exact inv1.resolution_serial_eq
     nd_cooldown := by rw [hnd, hnow]; exact inv1.nd_cooldown
     owedNs_perm := by rw [hnd]; exact inv1.owedNs_perm
     nsTimes_bound := by rw [hnd]; exact inv1.nsTimes_bound

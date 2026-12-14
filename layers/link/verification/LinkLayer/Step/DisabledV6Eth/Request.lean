@@ -157,7 +157,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               discovery.Link.drop_owed_na_loop Mem s1 addr 8#usize k =
               ok (s1.medium, s1.receive_limit, s1.device_mtu, s1.address, s1.addresses, s1.addresses_len,
                 s1.ipv4_broadcasts, s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours,
-                s1.neighbours_used, s1.neighbour_hint, s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed,
+                s1.neighbours_used, s1.neighbour_hint, s1.keep_ms, s1.unreachable_ms, s1.resolution_serial, s1.nd, s1.owed,
                 s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
                 s1.upward_notices, s1.now, s1.due, s1.arp_due, s1.deferred, s1.last_deferral, s1.prior_deferral) := by
             intro m; induction m with
@@ -586,8 +586,8 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
               rw [h1m_eth] at hwr_sh
               dsimp only at hwr_sh ⊢
               rw [hm_eth]
-              obtain ⟨now1, hnow1, hwr_sh⟩ := bind_ok_elim hwr_sh; rw [hnow1, Std.bind_ok]
-              simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hs1_eth, hs1_sh_eth, hhop, Std.bind_ok] at hwr_sh ⊢
+              simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+                hs1_eth, hs1_sh_eth, hhop] at hwr_sh ⊢
               obtain ⟨et, het, hwr_sh⟩ := bind_ok_elim hwr_sh; rw [het, Std.bind_ok]
               obtain ⟨out1, hout1, hwr_sh⟩ := bind_ok_elim hwr_sh
               have haddr_eq : s1_sh.address = s.address := by

@@ -242,6 +242,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       have hq2_eq : shadowState q2 = { q2_sh with nd := { (shadowState q1).nd with owedUp := q2_sh.nd.owedUp } } := rfl
       rw [hsh_s2, hq2_eq]
       exact stateInv_replace_nd inv1.shadow post_rh.inv hnd2 hnow2
+        (congrArg (·.resolution_serial) post_rh.frame)
         hne2.owed_no_nd inv1.nd_empty.q_owedNa_nil
         (LinkLayerProgress.runs_keeps_deferrals post_rh.runs
           (LinkLayerProgress.no_deferred_of_below_nil fun e he => (post_rh.silent e he).below_nil))
@@ -412,6 +413,8 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           have hq3_eq : shadowState q3 = { q3_sh with nd := { (shadowState q2_fl).nd with owedUp := q3_sh.nd.owedUp } } := rfl
           rw [hsh_s3, hq3_eq]
           exact stateInv_replace_nd inv2.shadow post_wr.inv hnd3 post_wr.now_eq
+            (UScalar.eq_of_val_eq (post_wr.inv.resolution_serial_eq.symm.trans
+              ((congrArg (·.resolutionSerial) hq3_nd).trans inv2.shadow.resolution_serial_eq)))
             hne3.owed_no_nd inv2.nd_empty.q_owedNa_nil
             (LinkLayerProgress.runs_keeps_deferrals post_wr.runs
               (LinkLayerProgress.no_deferred_of_flatMap_below post_wr.below_out (by simp)))

@@ -51,6 +51,7 @@ def x : ArrayLink :=
     neighbour_hint := NeighbourHint.EMPTY
     keep_ms := 60000#u64
     unreachable_ms := 3000#u64
+    resolution_serial := 1#u64
     nd :=
       { own := Std.Array.repeat 4#usize nd.NO_OWN
         own_len := 0#usize
@@ -185,7 +186,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 17839034173886678569)
+  (pin := 4294392790899315010)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
@@ -377,7 +378,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 14031637034147385695)
+  (pin := 17143242638143110766)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc
