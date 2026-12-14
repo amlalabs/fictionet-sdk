@@ -77,7 +77,7 @@ impl Default for ListenEndpoint {
 }
 
 /// Whether two optional addresses are the same.
-const fn same_address(a: Option<Address>, b: Option<Address>) -> bool {
+pub(crate) const fn same_address(a: Option<Address>, b: Option<Address>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(Address::V4(x)), Some(Address::V4(y))) => {

@@ -26,10 +26,9 @@ workspace = true
 [features]
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
-default = ["std", "async", "socket-tcp-cubic"]
+default = ["std", "socket-tcp-cubic"]
 std = ["alloc"]
 alloc = []
-async = []
 # TCP sockets can run CUBIC beside Reno. Off, the CUBIC code and its state in
 # every connection are gone.
 socket-tcp-cubic = ["fictionet-layer-tcp/cubic", "fictionet-stack/cubic"]

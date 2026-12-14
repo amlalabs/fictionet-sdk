@@ -8,13 +8,16 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, Route, SocketSet};
+use fictionet_core::Address;
+use fictionet_net::iface::{Interface, OwnedSocketSet, Route};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{tcp, udp};
+use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
+
+use super::memory::{owned, sized, tcp_options};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -43,17 +46,19 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                _ => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
 const SITE: IpAddress = IpAddress::v4(198, 51, 100, 5);
+const SITE_ADDRESS: Address = Address::V4([198, 51, 100, 5]);
 
 fn iface(device: &mut Pipe, last: u8) -> Interface {
     let hardware = match device.medium {
@@ -72,7 +77,7 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
     iface
 }
 
-fn settle(now: Instant, pairs: &mut [(&mut Interface, &mut Pipe, &mut SocketSet<'static>); 2]) {
+fn settle(now: Instant, pairs: &mut [(&mut Interface, &mut Pipe, &mut OwnedSocketSet); 2]) {
     let mut quiet = 0;
     for _ in 0..100 {
         for (i, d, s) in pairs.iter_mut() {
@@ -111,46 +116,42 @@ fn serve_as_site(medium: Medium) {
         sent: n,
     };
     let mut guest = iface(&mut dg, 1);
-    guest
-        .routes_mut()
-        .add_default_ipv4_route(Ipv4Address::new(10, 0, 0, 2))
-        .unwrap();
+    guest.update_routes(|r| {
+        r.add_default_ipv4_route(Ipv4Address::new(10, 0, 0, 2))
+            .unwrap();
+    });
     let mut server = iface(&mut ds, 2);
     server.set_any_ip(true);
     assert!(server.any_ip());
-    server.routes_mut().update(|routes| {
-        routes
-            .push(Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2)))
-            .unwrap()
+    server.update_routes(|r| {
+        r.update(|routes| {
+            routes
+                .push(Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2)))
+                .unwrap()
+        });
     });
 
-    let tcp_socket = || {
-        let mut s = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 4096]),
-            tcp::SocketBuffer::new(vec![0; 4096]),
-        );
-        s.set_ack_delay(None);
-        s
-    };
-    let udp_socket = |port| {
-        let meta = || vec![udp::PacketMetadata::EMPTY; 4];
-        let mut s = udp::Socket::new(
-            udp::PacketBuffer::new(meta(), vec![0; 2048]),
-            udp::PacketBuffer::new(meta(), vec![0; 2048]),
-        );
-        s.bind(port).unwrap();
-        s
-    };
-    let mut sg = SocketSet::new(vec![]);
-    let mut ss = SocketSet::new(vec![]);
-    let mut listener = tcp_socket();
-    listener.listen(80).unwrap();
-    let listener = ss.add(listener);
-    let mut client = tcp_socket();
-    client.connect(guest.context(), (SITE, 80), 10000).unwrap();
-    let client = sg.add(client);
-    let resolver = ss.add(udp_socket(53));
-    let asker = sg.add(udp_socket(5000));
+    // TCP buffers of 4096 octets; UDP queues of 4 datagrams of 2048
+    // octets.
+    let mut sg = owned(&sized(1, 1, 4096, 1, 4, 2048), &guest);
+    let mut ss = owned(&sized(2, 1, 4096, 1, 4, 2048), &server);
+    let listener = ss.add_tcp().unwrap();
+    tcp_options(ss.tcp_mut(), listener, |o| o.ack_delay = None);
+    ss.tcp_mut().listen(listener, 80.into()).unwrap();
+    let client = sg.add_tcp().unwrap();
+    tcp_options(sg.tcp_mut(), client, |o| o.ack_delay = None);
+    sg.tcp_mut()
+        .connect(
+            client,
+            guest.context(),
+            IpEndpoint::new(SITE, 80).into(),
+            10000.into(),
+        )
+        .unwrap();
+    let resolver = ss.add_udp().unwrap();
+    ss.udp_mut().bind(resolver, 53.into()).unwrap();
+    let asker = sg.add_udp().unwrap();
+    sg.udp_mut().bind(asker, 5000.into()).unwrap();
 
     let mut now = 0;
     for _ in 0..4 {
@@ -162,19 +163,19 @@ fn serve_as_site(medium: Medium) {
             ],
         );
     }
-    let accepted = ss.get::<tcp::Socket<'_>>(listener);
-    assert_eq!(accepted.state(), tcp::State::Established);
-    assert_eq!(accepted.local_endpoint(), Some(IpEndpoint::new(SITE, 80)));
+    let accepted = ss.tcp().status(listener).unwrap();
+    assert_eq!(accepted.state, tcp::State::Established);
+    assert_eq!(accepted.local, Some(IpEndpoint::new(SITE, 80).into()));
     assert_eq!(
-        sg.get::<tcp::Socket<'_>>(client).remote_endpoint(),
-        Some(IpEndpoint::new(SITE, 80))
+        sg.tcp().status(client).unwrap().remote,
+        Some(IpEndpoint::new(SITE, 80).into())
     );
-    ss.get_mut::<tcp::Socket<'_>>(listener)
-        .send_slice(b"hello from the site")
+    ss.tcp_mut()
+        .send_slice(listener, b"hello from the site")
         .unwrap();
 
-    sg.get_mut::<udp::Socket<'_>>(asker)
-        .send_slice(b"query", (SITE, 53))
+    sg.udp_mut()
+        .send_slice(asker, b"query", &IpEndpoint::new(SITE, 53).into())
         .unwrap();
     now += 1;
     settle(
@@ -185,22 +186,16 @@ fn serve_as_site(medium: Medium) {
         ],
     );
     let mut sink = [0; 64];
-    let n = sg
-        .get_mut::<tcp::Socket<'_>>(client)
-        .recv_slice(&mut sink)
-        .unwrap();
+    let n = sg.tcp_mut().recv_slice(client, &mut sink).unwrap();
     assert_eq!(&sink[..n], b"hello from the site");
 
-    let (n, meta) = ss
-        .get_mut::<udp::Socket<'_>>(resolver)
-        .recv_slice(&mut sink)
-        .unwrap();
+    let (n, meta) = ss.udp_mut().recv_slice(resolver, &mut sink).unwrap();
     assert_eq!(&sink[..n], b"query");
-    assert_eq!(meta.local_address, Some(SITE));
+    assert_eq!(meta.local, Some(SITE_ADDRESS));
     let mut reply = meta;
-    reply.local_address = Some(SITE);
-    ss.get_mut::<udp::Socket<'_>>(resolver)
-        .send_slice(b"answer", reply)
+    reply.local = Some(SITE_ADDRESS);
+    ss.udp_mut()
+        .send_slice(resolver, b"answer", &reply)
         .unwrap();
     now += 1;
     settle(
@@ -210,12 +205,9 @@ fn serve_as_site(medium: Medium) {
             (&mut server, &mut ds, &mut ss),
         ],
     );
-    let (n, meta) = sg
-        .get_mut::<udp::Socket<'_>>(asker)
-        .recv_slice(&mut sink)
-        .unwrap();
+    let (n, meta) = sg.udp_mut().recv_slice(asker, &mut sink).unwrap();
     assert_eq!(&sink[..n], b"answer");
-    assert_eq!(meta.endpoint, IpEndpoint::new(SITE, 53));
+    assert_eq!(meta.remote, IpEndpoint::new(SITE, 53).into());
 }
 
 #[test]

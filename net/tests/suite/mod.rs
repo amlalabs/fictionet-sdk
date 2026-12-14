@@ -1,5 +1,27 @@
+mod any_ip;
+mod arp_wait_deferred;
+mod entropy;
+mod ethernet_jumbo;
+mod host_calls;
+#[cfg(feature = "socket-tcp-cubic")]
+mod http1_byte_stream;
+mod link_mss;
+mod malformed_packets;
 mod memory;
+mod no_poll_alloc;
+mod open_stack_init;
+mod pair;
+mod polling_and_wakers;
+mod smoltcp_api;
+mod stack_stress;
+mod support;
+mod tcp_close;
+mod tcp_endpoint_boundaries;
 mod typed_set;
+mod udp_path_mtu;
+mod udp_services;
+mod udp_smoltcp;
+mod v6;
 
 /// Interface settings with `hardware` and every entropy source seeded from
 /// the test number `seed` and its place, so a run repeats.

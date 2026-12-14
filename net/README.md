@@ -3,8 +3,10 @@
 A TCP/IP stack written in Rust, with machine-checked proofs that it follows
 the RFCs.
 
-The TCP and UDP socket APIs follow smoltcp 0.14. Applications run their
-DHCPv4 and DNS engines over ordinary UDP sockets.
+The interface and the `Device` trait follow smoltcp 0.14. Sockets live in a
+typed socket set on memory you hand in once, sized by limits you choose at
+run time. Applications run their DHCPv4 and DNS engines over ordinary UDP
+sockets.
 
 It supports:
 
@@ -38,14 +40,77 @@ generator by itself. You give it each of these:
   random source. Don't reuse them across machines.
   `Config::with_cookie_key` takes an optional sixth, for SYN cookies
   (below).
-- **Memory.** You hand in the buffers for each socket. The stack never
-  grows a table after you create it. With the `alloc` feature, applications
-  can pass owned storage.
+- **Memory.** You set the limits of a socket set at run time and hand it
+  its memory once, when you make it. It allocates nothing after, and no
+  table grows.
 
 The crate documentation (`cargo doc -p fictionet-net --open`) has a full
 example: two interfaces connected in memory, with a TCP server on one and a
-client on the other. The docs of `iface`, `socket::tcp` and `socket::udp`
-list where the behavior differs from smoltcp.
+client on the other.
+
+### The socket set
+
+A `SocketConfig` holds a set's limits: its `id`, the TCP layer's
+`fictionet_layer_tcp::Config` (how many connections, the octets of each
+receive and send buffer, the run tables, the resets held) and the UDP
+layer's `fictionet_layer_udp::Config` (how many sockets, the datagrams and
+octets each queue holds). `socket_layout(&cfg)` gives the length of every
+arena those limits take. It is a `const fn`, so a program can size static
+memory with it.
+
+There are two ways to make a set:
+
+- `socket_set(&cfg, arenas, &iface, ports)` takes a `SocketArenas`: one
+  slice per arena (TCP rows, entries, octets, runs and resets; UDP rows,
+  entries, queue entries and octets), each at least as long as the layout
+  says. The set borrows them for its life. It needs no allocator.
+- `owned_socket_set(&cfg, &iface, ports)`, with the `alloc` feature,
+  allocates the same arenas once and owns them. The set has no lifetime.
+
+`ports` is the `UdpPortSource` of the set's UDP ephemeral ports, a secret
+32-byte value like the others. Give each set a distinct `id`: a handle
+carries its set's `id` and its row's generation, so a handle of another set
+or of a removed socket is refused, never taken for another socket.
+`iface.poll(now, &mut device, &mut sockets)` takes either kind of set.
+
+Sockets are named by typed handles:
+
+- `add_tcp()` and `add_udp()` give a `TcpHandle` or a `UdpHandle`, or
+  `Full` when no row is free. `remove_tcp(h)` aborts an open connection,
+  so the peer gets a reset; `release_tcp(h)` closes it as `close` does and
+  keeps the row until the connection has closed. Either way the handle
+  names nothing after. `remove_udp(h)` frees a UDP row.
+  `tcp_at(row)` and `udp_at(row)` give the handle in a row, to walk the
+  set.
+- The TCP calls are on `sockets.tcp_mut()` (or `sockets.tcp()` to read):
+  `listen(h, 80.into())`, `connect(h, iface.context(), remote.into(),
+  local.into())` (a local port of 0 takes an ephemeral port), `close`,
+  `abort`, `status(h)` (a copy of the state, the readiness answers, the
+  queue lengths and the ends), `options` and `set_options`,
+  `send_slice`, `recv_slice`, `peek` and `peek_slice`, `take_icmp_error`
+  and `take_abandoned`.
+- The UDP calls are on `sockets.udp_mut()` (or `sockets.udp()`):
+  `bind(h, 53.into())`, `close`, `status`, `options` and `set_options`,
+  `send_slice(h, data, &to)`, `recv` (the datagram in place and its
+  addresses), `recv_slice`, `peek`, `peek_slice` and `take_icmp_error`. A
+  `UdpTo` names a datagram's remote end and, when given, its local
+  address: `UdpTo::from(endpoint)`, or `socket::udp_to(remote, Some(local))`.
+- Both have in-place calls that copy nothing. TCP: `send_room(h)` lends
+  the free part of the send buffer and `send_written(h, n)` queues the
+  first `n` octets written there; `readable(h)` lends the octets ready to
+  read and `consume(h, n)` takes `n` of them. UDP: `send_room(h, len, &to)`
+  lends the place of one datagram, and `send_written(h)` queues it; until
+  then nothing is queued. A poll, or another call that changes the socket,
+  gives a lent room up.
+
+Each call answers with its own error: `InvalidHandle` for a handle that
+names no live socket of the set, `InvalidState` for a call the state does
+not take, `WouldBlock` when a buffer or queue has no room or nothing to
+read, `InvalidCount` for an in-place count the room did not hold, and
+`Finished` (TCP) once the peer closed and every octet was read.
+`permit_ipv4_bootstrap(h)` and `end_ipv4_bootstrap(h)` let a UDP socket
+send and receive before the interface has an IPv4 address, for a DHCPv4
+client.
 
 ### Configuring the interface MTU
 
@@ -111,8 +176,7 @@ Limits:
 | Feature | On by default | What it does |
 |---|---|---|
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
-| `alloc` | yes | Lets applications use owned storage for sockets and buffers. |
-| `async` | yes | Adds wakers to sockets, for async code. |
+| `alloc` | yes | Adds `owned_socket_set`, a set that allocates its arenas once, when it is made. |
 | `socket-tcp-cubic` | yes | Adds CUBIC congestion control (RFC 9438) next to Reno. |
 | `small` | no | Makes the code smaller by inlining less. |
 
@@ -193,13 +257,15 @@ theorems rely only on Lean's standard axioms.
 
 - That Charon and Aeneas translate the Rust correctly, and that Lean
   itself is correct.
-- That the memory you hand in behaves like ordinary memory. This is proved
-  for fixed-size arrays. For this crate's own socket tables, bounded Kani
-  checks of individual storage laws have passed: managed slice and run table
-  slice laws, mutable UDP row laws, the supported read-only UDP row laws, and
-  socket row and place laws. The read-only row mutation checks fail as expected.
-  The three combined socket-set harnesses exceed model-checking capacity and
-  are not proved. These bounded results are not a general proof.
+- That the memory you hand in behaves like ordinary memory. The stack is
+  generic over its storage, and its theorems take the storage laws
+  (`SliceLawful`, `RowsLawful`, `PlacesLawful` in
+  `base/core/verification/StorageLaws.lean`) as hypotheses on it. Aeneas's
+  Lean library models `AsRef`/`AsMut` for fixed-size arrays, where the laws
+  are proved. For the slices you hand in (`&mut [T]`) and the vectors an
+  owned set allocates (`Vec<T>`) it has no model, so the laws are the
+  standard library's own behavior, taken as a hypothesis: `as_ref` gives the
+  elements, and `as_mut` gives them to change in place.
 - That the Lean specifications say what the RFCs say. This is checked by
   review and by the test files above, not by a proof.
 

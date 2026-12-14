@@ -9,14 +9,17 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_net::iface::{Interface, OwnedSocketSet, TcpHandle, UdpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::udp::{DfMode, PacketBuffer, PacketMetadata, Socket};
+use fictionet_net::socket::udp::DfMode;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
+
+use super::memory::{owned, sized, tcp_options, udp_options};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -41,10 +44,11 @@ impl Device for Wire {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ip;
-        caps.max_transmission_unit = 1500;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -60,10 +64,10 @@ const REMOTE_PORT: u16 = 5000;
 struct Host {
     iface: Interface,
     wire: Wire,
-    set: SocketSet<'static>,
+    set: OwnedSocketSet,
     inbound: Shared,
     outbound: Shared,
-    socket: SocketHandle,
+    socket: UdpHandle,
 }
 
 impl Host {
@@ -81,14 +85,15 @@ impl Host {
             Instant::from_millis(0),
         );
         iface.update_ip_addrs(|a| a.push(address).unwrap());
-        let meta = || vec![PacketMetadata::EMPTY; 4];
-        let mut socket = Socket::new(
-            PacketBuffer::new(meta(), vec![0; 8192]),
-            PacketBuffer::new(meta(), vec![0; 8192]),
-        );
-        socket.bind(PORT).unwrap();
-        let mut set = SocketSet::new(vec![]);
-        let socket = set.add(socket);
+        // Two TCP connections of 4096-octet buffers; one UDP socket of
+        // queues of 4 datagrams and 8192 octets.
+        let id = match address.address() {
+            IpAddress::Ipv4(a) => a.to_bits(),
+            IpAddress::Ipv6(a) => a.to_bits() as u32,
+        };
+        let mut set = owned(&sized(id, 2, 4096, 1, 4, 8192), &iface);
+        let socket = set.add_udp().unwrap();
+        set.udp_mut().bind(socket, PORT.into()).unwrap();
         let mut host = Self {
             iface,
             wire,
@@ -107,13 +112,54 @@ impl Host {
             .poll(Instant::from_millis(0), &mut self.wire, &mut self.set);
     }
 
-    fn socket(&mut self) -> &mut Socket<'static> {
-        self.set.get_mut::<Socket<'static>>(self.socket)
+    /// Queues `data` to `to` on the UDP socket.
+    fn send_slice(&mut self, data: &[u8], to: impl Into<IpEndpoint>) {
+        let to = to.into().into();
+        self.set
+            .udp_mut()
+            .send_slice(self.socket, data, &to)
+            .unwrap();
+    }
+
+    fn set_df_mode(&mut self, mode: DfMode) {
+        udp_options(self.set.udp_mut(), self.socket, |o| o.df_mode = mode);
+    }
+
+    fn df_mode(&self) -> DfMode {
+        self.set.udp().options(self.socket).unwrap().df_mode
+    }
+
+    fn take_icmp_error(&mut self) -> Option<IcmpMessage> {
+        self.set.udp_mut().take_icmp_error(self.socket).unwrap()
+    }
+
+    fn send_queue(&self) -> usize {
+        self.set.udp().status(self.socket).unwrap().send_queue
+    }
+
+    /// A TCP socket with immediate ACKs listening on `port`.
+    fn listen(&mut self, port: u16) -> TcpHandle {
+        let h = self.set.add_tcp().unwrap();
+        tcp_options(self.set.tcp_mut(), h, |o| o.ack_delay = None);
+        self.set.tcp_mut().listen(h, port.into()).unwrap();
+        h
+    }
+
+    /// A TCP socket with immediate ACKs connecting to `remote` from
+    /// `port`.
+    fn connect(&mut self, remote: IpEndpoint, port: u16) -> TcpHandle {
+        let h = self.set.add_tcp().unwrap();
+        tcp_options(self.set.tcp_mut(), h, |o| o.ack_delay = None);
+        self.set
+            .tcp_mut()
+            .connect(h, self.iface.context(), remote.into(), port.into())
+            .unwrap();
+        h
     }
 
     /// Sends `len` octets to `to` and returns the one packet that left.
     fn send(&mut self, to: IpEndpoint, len: usize) -> Vec<u8> {
-        self.socket().send_slice(&vec![7; len], to).unwrap();
+        self.send_slice(&vec![7; len], to);
         self.poll();
         let mut sent: Vec<Vec<u8>> = self.outbound.borrow_mut().drain(..).collect();
         assert_eq!(sent.len(), 1, "one packet leaves");
@@ -197,7 +243,7 @@ fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
     let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
     let mut all_atomic = true;
     for sent in 0..200_000 {
-        host.socket().send_slice(&[7], to).unwrap();
+        host.send_slice(&[7], to);
         host.poll();
         let mut wire = host.outbound.borrow_mut();
         assert_eq!(wire.len(), 1, "datagram {sent} leaves at the same instant");
@@ -208,13 +254,13 @@ fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
         all_atomic,
         "default datagrams carry DF and identification zero"
     );
-    assert_eq!(host.socket().send_queue(), 0);
+    assert_eq!(host.send_queue(), 0);
 }
 
 #[test]
 fn ipv4_identification_retry_at_poll_deadline_sends_queued_udp() {
     let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
-    host.socket().set_df_mode(DfMode::Dont);
+    host.set_df_mode(DfMode::Dont);
 
     for peer in 2..66 {
         let address = IpAddress::v4(192, 168, 1, peer);
@@ -223,7 +269,7 @@ fn ipv4_identification_retry_at_poll_deadline_sends_queued_udp() {
     }
 
     let peer = IpAddress::v4(192, 168, 1, 66);
-    host.socket().send_slice(&[7], (peer, REMOTE_PORT)).unwrap();
+    host.send_slice(&[7], (peer, REMOTE_PORT));
     host.poll();
     assert!(host.outbound.borrow().is_empty());
     let expires = Instant::from_millis(120_000);
@@ -243,7 +289,7 @@ fn ipv4_identification_retry_at_poll_deadline_sends_queued_udp() {
         .pop_front()
         .expect("queued datagram");
     assert_eq!(&packet[4..8], &[0, 1, 0, 0]);
-    assert_eq!(host.socket().send_queue(), 0);
+    assert_eq!(host.send_queue(), 0);
     assert_eq!(host.iface.poll_at(expires, &host.set), None);
 }
 
@@ -253,20 +299,20 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
     host.iface
         .set_reassembly_timeout(Duration::from_millis(240_000));
-    host.socket().set_df_mode(DfMode::Dont);
+    host.set_df_mode(DfMode::Dont);
     let first = host.send(to, 1);
     assert_eq!(&first[4..8], &[0, 1, 0, 0]);
 
     host.iface
         .set_reassembly_timeout(Duration::from_millis(60_000));
-    host.socket().send_slice(&[7], to).unwrap();
+    host.send_slice(&[7], to);
     let _ = host
         .iface
         .poll(Instant::from_millis(130_000), &mut host.wire, &mut host.set);
     let second = host.outbound.borrow_mut().pop_front().unwrap();
     assert_eq!(&second[4..8], &[0, 2, 0, 0]);
 
-    host.socket().send_slice(&[7], to).unwrap();
+    host.send_slice(&[7], to);
     let _ = host
         .iface
         .poll(Instant::from_millis(250_000), &mut host.wire, &mut host.set);
@@ -278,22 +324,17 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
 fn udp_socket_queues_each_datagram_with_its_current_df_policy() {
     let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
     let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
-    assert_eq!(host.socket().df_mode(), DfMode::Want);
+    assert_eq!(host.df_mode(), DfMode::Want);
     let initial = host.send(to, 1400);
     host.arrive(frag_needed(&initial, 508));
-    assert_eq!(
-        host.socket().take_icmp_error().unwrap().rest[2..4],
-        [1, 252]
-    );
+    assert_eq!(host.take_icmp_error().unwrap().rest[2..4], [1, 252]);
 
     for (index, mode) in [DfMode::Do, DfMode::Dont, DfMode::Want]
         .into_iter()
         .enumerate()
     {
-        host.socket().set_df_mode(mode);
-        host.socket()
-            .send_slice(&[u8::try_from(index).unwrap()], to)
-            .unwrap();
+        host.set_df_mode(mode);
+        host.send_slice(&[u8::try_from(index).unwrap()], to);
     }
     host.poll();
     let wire = host.outbound.borrow();
@@ -313,12 +354,11 @@ fn fragmentation_needed_reaches_the_udp_socket_as_the_mtu_drops() {
         assert_eq!(&sent[16..20], &REMOTE4.octets());
         host.arrive(frag_needed(&sent, mtu));
         let error = host
-            .socket()
             .take_icmp_error()
             .expect("the Fragmentation Needed reaches the socket");
         assert_eq!((error.kind, error.code), (3, 4));
         assert_eq!(error.rest[2..4], mtu.to_be_bytes());
-        assert!(host.socket().take_icmp_error().is_none());
+        assert!(host.take_icmp_error().is_none());
     }
     host.send(to, 500);
 }
@@ -336,12 +376,11 @@ fn packet_too_big_reaches_the_udp_socket_as_the_mtu_drops() {
         assert_eq!(&sent[24..40], &REMOTE6.to_be_bytes());
         host.arrive(too_big(&sent, mtu));
         let error = host
-            .socket()
             .take_icmp_error()
             .expect("the Packet Too Big reaches the socket");
         assert_eq!((error.kind, error.code), (2, 0));
         assert_eq!(error.rest, mtu.to_be_bytes());
-        assert!(host.socket().take_icmp_error().is_none());
+        assert!(host.take_icmp_error().is_none());
     }
     host.send(to, 500);
 }
@@ -378,15 +417,6 @@ fn udp_max_sizes_follows_the_ipv6_destination_path() {
     assert_eq!(host.iface.udp_max_sizes(local, other, 0), before);
 }
 
-fn tcp_socket() -> tcp::Socket<'static> {
-    let mut socket = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 4096]),
-        tcp::SocketBuffer::new(vec![0; 4096]),
-    );
-    socket.set_ack_delay(None);
-    socket
-}
-
 fn exchange_tcp(host: &mut Host, peer: &mut Host) -> Vec<Vec<u8>> {
     let mut sent = Vec::new();
     for _ in 0..100 {
@@ -418,17 +448,11 @@ fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
     let mut peers = [REMOTE6, REMOTE6 + 1].map(|address| {
         let address = IpAddress::Ipv6(Ipv6Address::from_bits(address));
         let mut peer = Host::new(IpCidr::new(address, 64));
-        let mut server = tcp_socket();
-        server.listen(REMOTE_PORT).unwrap();
-        let server = peer.set.add(server);
-        let mut client = tcp_socket();
-        client
-            .connect(host.iface.context(), (address, REMOTE_PORT), 6000)
-            .unwrap();
-        let client = host.set.add(client);
+        let server = peer.listen(REMOTE_PORT);
+        let client = host.connect(IpEndpoint::new(address, REMOTE_PORT), 6000);
         exchange_tcp(&mut host, &mut peer);
         assert_eq!(
-            peer.set.get::<tcp::Socket<'_>>(server).state(),
+            peer.set.tcp().status(server).unwrap().state,
             tcp::State::Established
         );
         (address, peer, client, server)
@@ -438,22 +462,26 @@ fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
     assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1460);
     let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(too_big(&sent, 1280));
-    assert_eq!(
-        host.socket().take_icmp_error().unwrap().rest,
-        1280u32.to_be_bytes()
-    );
+    assert_eq!(host.take_icmp_error().unwrap().rest, 1280u32.to_be_bytes());
     assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1240);
     assert_eq!(host.iface.udp_max_sizes(local, peers[1].0, 0).1, 1460);
 
     let payload = [7; 2048];
     for (expected_max, (_, peer, client, server)) in [1280, 1500].into_iter().zip(&mut peers) {
-        let client = host.set.get_mut::<tcp::Socket<'_>>(*client);
-        assert_eq!(client.send_slice(&payload).unwrap(), payload.len());
+        assert_eq!(
+            host.set.tcp_mut().send_slice(*client, &payload).unwrap(),
+            payload.len()
+        );
         let packets = exchange_tcp(&mut host, peer);
         assert_eq!(packets.iter().map(Vec::len).max(), Some(expected_max));
-        let server = peer.set.get_mut::<tcp::Socket<'_>>(*server);
         let mut received = [0; 2048];
-        assert_eq!(server.recv_slice(&mut received).unwrap(), payload.len());
+        assert_eq!(
+            peer.set
+                .tcp_mut()
+                .recv_slice(*server, &mut received)
+                .unwrap(),
+            payload.len()
+        );
         assert_eq!(received, payload);
     }
 }
@@ -471,17 +499,11 @@ fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
     let mut host = Host::new(IpCidr::new(local, 24));
     let mut peer = Host::new(IpCidr::new(remote, 24));
     let open = |host: &mut Host, peer: &mut Host, port: u16| {
-        let mut server = tcp_socket();
-        server.listen(port).unwrap();
-        let server = peer.set.add(server);
-        let mut client = tcp_socket();
-        client
-            .connect(host.iface.context(), (remote, port), port + 1000)
-            .unwrap();
-        let client = host.set.add(client);
+        let server = peer.listen(port);
+        let client = host.connect(IpEndpoint::new(remote, port), port + 1000);
         exchange_tcp(host, peer);
         assert_eq!(
-            peer.set.get::<tcp::Socket<'_>>(server).state(),
+            peer.set.tcp().status(server).unwrap().state,
             tcp::State::Established
         );
         (client, server)
@@ -495,17 +517,24 @@ fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
 
     let payload = [7; 2048];
     for (client, server) in [before, after] {
-        let client = host.set.get_mut::<tcp::Socket<'_>>(client);
-        assert_eq!(client.send_slice(&payload).unwrap(), payload.len());
+        assert_eq!(
+            host.set.tcp_mut().send_slice(client, &payload).unwrap(),
+            payload.len()
+        );
         let packets = exchange_tcp(&mut host, &mut peer);
         let longest = packets.iter().map(Vec::len).max();
         assert!(
             longest.is_some_and(|n| n <= 1000),
             "longest datagram {longest:?} on a 1000-octet path"
         );
-        let server = peer.set.get_mut::<tcp::Socket<'_>>(server);
         let mut received = [0; 2048];
-        assert_eq!(server.recv_slice(&mut received).unwrap(), payload.len());
+        assert_eq!(
+            peer.set
+                .tcp_mut()
+                .recv_slice(server, &mut received)
+                .unwrap(),
+            payload.len()
+        );
         assert_eq!(received, payload);
     }
 }
@@ -519,17 +548,13 @@ fn a_fragmentation_needed_quoting_a_tcp_sequence_outside_the_window_changes_no_p
     let remote = IpAddress::Ipv4(REMOTE4);
     let mut host = Host::new(IpCidr::new(local, 24));
     let mut peer = Host::new(IpCidr::new(remote, 24));
-    let mut server = tcp_socket();
-    server.listen(7000).unwrap();
-    let _server = peer.set.add(server);
-    let mut client = tcp_socket();
-    client
-        .connect(host.iface.context(), (remote, 7000), 8000)
-        .unwrap();
-    let client = host.set.add(client);
+    let _server = peer.listen(7000);
+    let client = host.connect(IpEndpoint::new(remote, 7000), 8000);
     exchange_tcp(&mut host, &mut peer);
-    let socket = host.set.get_mut::<tcp::Socket<'_>>(client);
-    assert_eq!(socket.send_slice(&[7; 1000]).unwrap(), 1000);
+    assert_eq!(
+        host.set.tcp_mut().send_slice(client, &[7; 1000]).unwrap(),
+        1000
+    );
     host.poll();
     let segment = host
         .outbound

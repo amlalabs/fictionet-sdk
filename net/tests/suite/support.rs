@@ -100,10 +100,11 @@ pub mod fixed_pipe {
         }
 
         fn capabilities(&self) -> DeviceCapabilities {
-            let mut caps = DeviceCapabilities::default();
-            caps.medium = Medium::Ethernet;
-            caps.max_transmission_unit = 1514;
-            caps
+            DeviceCapabilities {
+                medium: Medium::Ethernet,
+                max_transmission_unit: 1514,
+                ..DeviceCapabilities::default()
+            }
         }
     }
 }

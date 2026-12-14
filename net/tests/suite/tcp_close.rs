@@ -6,11 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, InvalidHandle, OwnedSocketSet, TcpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{owned, tcp_only, tcp_options};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -39,13 +41,14 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                _ => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -71,10 +74,10 @@ struct World {
     b: Interface,
     da: Pipe,
     db: Pipe,
-    sa: SocketSet<'static>,
-    sb: SocketSet<'static>,
-    client: SocketHandle,
-    server: SocketHandle,
+    sa: OwnedSocketSet,
+    sb: OwnedSocketSet,
+    client: TcpHandle,
+    server: TcpHandle,
     now: i64,
 }
 
@@ -99,23 +102,17 @@ impl World {
         };
         let mut a = iface(&mut da, 1);
         let b = iface(&mut db, 2);
-        let mut sa = SocketSet::new(vec![]);
-        let mut sb = SocketSet::new(vec![]);
-        let mut s = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 65535]),
-            tcp::SocketBuffer::new(vec![0; 65535]),
-        );
-        s.set_ack_delay(None);
-        s.listen(80).unwrap();
-        let server = sb.add(s);
-        let mut c = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 65535]),
-            tcp::SocketBuffer::new(vec![0; 65535]),
-        );
-        c.set_ack_delay(None);
-        c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+        let mut sa = owned(&tcp_only(1, 2, 65535), &a);
+        let mut sb = owned(&tcp_only(2, 1, 65535), &b);
+        let server = sb.add_tcp().unwrap();
+        tcp_options(sb.tcp_mut(), server, |o| o.ack_delay = None);
+        sb.tcp_mut().listen(server, 80.into()).unwrap();
+        let client = sa.add_tcp().unwrap();
+        tcp_options(sa.tcp_mut(), client, |o| o.ack_delay = None);
+        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+        sa.tcp_mut()
+            .connect(client, a.context(), remote.into(), 10000.into())
             .unwrap();
-        let client = sa.add(c);
         let mut w = World {
             a,
             b,
@@ -155,63 +152,56 @@ impl World {
 fn closed_socket_with_unread_data_does_not_claim_it_can_receive() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
-    {
-        let c = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-        assert_eq!(c.send_slice(&[7; 100]).unwrap(), 100);
-        c.close();
-    }
+    assert_eq!(w.sa.tcp_mut().send_slice(w.client, &[7; 100]).unwrap(), 100);
+    w.sa.tcp_mut().close(w.client).unwrap();
     w.settle();
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(w.server).state(),
+        w.sb.tcp().status(w.server).unwrap().state,
         tcp::State::CloseWait
     );
     w.now += 1;
-    w.sb.get_mut::<tcp::Socket<'_>>(w.server).close();
+    w.sb.tcp_mut().close(w.server).unwrap();
     w.settle();
-    let s = w.sb.get_mut::<tcp::Socket<'_>>(w.server);
-    assert_eq!(s.state(), tcp::State::Closed);
+    let status = w.sb.tcp().status(w.server).unwrap();
+    assert_eq!(status.state, tcp::State::Closed);
     let mut sink = [0u8; 200];
-    let read = s.recv_slice(&mut sink);
+    let read = w.sb.tcp_mut().recv_slice(w.server, &mut sink);
     assert_eq!(
-        s.can_recv(),
+        status.can_recv,
         read.is_ok(),
         "can_recv {} but recv_slice {:?}",
-        s.can_recv(),
+        status.can_recv,
         read
     );
     assert_eq!(
-        s.may_recv(),
+        status.may_recv,
         read.is_ok(),
         "may_recv {} but recv_slice {:?}",
-        s.may_recv(),
+        status.may_recv,
         read
     );
-}
-
-fn spare_tcp_socket() -> tcp::Socket<'static> {
-    tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 128]),
-        tcp::SocketBuffer::new(vec![0; 128]),
-    )
 }
 
 #[test]
 fn release_tcp_sends_fin_and_frees_an_unopened_slot() {
     let mut w = World::new(Medium::Ip);
-    let spare = w.sa.add(spare_tcp_socket());
-    w.sa.release_tcp(spare, Instant::from_millis(w.now));
-    assert_eq!(w.sa.add(spare_tcp_socket()), spare);
+    let spare = w.sa.add_tcp().unwrap();
+    let row = w.sa.tcp_row(spare).unwrap();
+    w.sa.release_tcp(spare).unwrap();
+    let again = w.sa.add_tcp().unwrap();
     assert_eq!(
-        w.sa.get::<tcp::Socket<'_>>(spare).state(),
-        tcp::State::Closed
+        w.sa.tcp_row(again),
+        Ok(row),
+        "the unopened row is free at once"
     );
+    assert_eq!(w.sa.tcp().status(again).unwrap().state, tcp::State::Closed);
 
-    w.sa.release_tcp(w.client, Instant::from_millis(w.now));
-    assert!(!w.sa.iter().any(|(handle, _)| handle == w.client));
-    assert!(w.sa.iter().any(|(handle, _)| handle == spare));
+    w.sa.release_tcp(w.client).unwrap();
+    assert!(matches!(w.sa.tcp().status(w.client), Err(InvalidHandle)));
+    assert!(w.sa.tcp().status(again).is_ok());
     w.settle();
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(w.server).state(),
+        w.sb.tcp().status(w.server).unwrap().state,
         tcp::State::CloseWait
     );
 }
@@ -219,35 +209,33 @@ fn release_tcp_sends_fin_and_frees_an_unopened_slot() {
 #[test]
 fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
     let mut w = World::new(Medium::Ip);
-    w.sa.get_mut::<tcp::Socket<'_>>(w.client).close();
+    let client_row = w.sa.tcp_row(w.client).unwrap();
+    w.sa.tcp_mut().close(w.client).unwrap();
     w.settle();
     assert_eq!(
-        w.sa.get::<tcp::Socket<'_>>(w.client).state(),
+        w.sa.tcp().status(w.client).unwrap().state,
         tcp::State::FinWait2
     );
 
     w.now = 61_000;
-    w.sb.get_mut::<tcp::Socket<'_>>(w.server)
-        .send_slice(&[17])
-        .unwrap();
+    w.sb.tcp_mut().send_slice(w.server, &[17]).unwrap();
     w.settle();
     let mut data = [0];
-    assert_eq!(
-        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-            .recv_slice(&mut data)
-            .unwrap(),
-        1
-    );
+    assert_eq!(w.sa.tcp_mut().recv_slice(w.client, &mut data).unwrap(), 1);
     assert_eq!(data, [17]);
 
-    w.sa.release_tcp(w.client, Instant::from_millis(70_000));
-    assert!(!w.sa.iter().any(|(handle, _)| handle == w.client));
-    assert!(!w.sa.iter_mut().any(|(handle, _)| handle == w.client));
+    // The release takes the moment of the set's last poll.
+    w.now = 70_000;
+    w.settle();
+    w.sa.release_tcp(w.client).unwrap();
+    assert!(matches!(w.sa.tcp().status(w.client), Err(InvalidHandle)));
 
     w.now = 129_999;
     w.settle();
-    assert_ne!(w.sa.add(spare_tcp_socket()), w.client);
+    let spare = w.sa.add_tcp().unwrap();
+    assert_ne!(w.sa.tcp_row(spare), Ok(client_row));
     w.now += 1;
     w.settle();
-    assert_eq!(w.sa.add(spare_tcp_socket()), w.client);
+    let again = w.sa.add_tcp().unwrap();
+    assert_eq!(w.sa.tcp_row(again), Ok(client_row));
 }

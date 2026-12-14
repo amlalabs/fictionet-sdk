@@ -6,8 +6,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{
-    Interface, SocketArenas, SocketConfig, SocketLayout, SocketSet, TcpEntry, TcpRow, UdpEntry,
-    UdpPortSource, UdpRow, socket_layout, socket_set, tcp_row, udp_row,
+    Interface, InterfaceOf, OwnedSocketSet, SocketArenas, SocketConfig, SocketLayout, SocketSet,
+    TcpEntry, TcpRow, UdpEntry, UdpPortSource, UdpRow, owned_socket_set, socket_layout, socket_set,
+    tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
@@ -77,6 +78,88 @@ pub const fn limits(id: u32, connections: usize, sockets: usize) -> SocketConfig
             payload_bytes: 4096,
         },
     }
+}
+
+/// Limits of `connections` TCP connections of `buffer`-octet buffers each
+/// way, and `sockets` UDP sockets of `entries` datagrams and `payload`
+/// octets a queue.
+pub const fn sized(
+    id: u32,
+    connections: usize,
+    buffer: usize,
+    sockets: usize,
+    entries: usize,
+    payload: usize,
+) -> SocketConfig {
+    SocketConfig {
+        id,
+        tcp: fictionet_layer_tcp::Config {
+            connections,
+            receive_bytes: buffer,
+            send_bytes: buffer,
+            runs: fictionet_layer_tcp::runs_for(buffer),
+            early_runs: 8,
+            resets: 4,
+        },
+        udp: fictionet_layer_udp::Config {
+            sockets,
+            entries,
+            payload_bytes: payload,
+        },
+    }
+}
+
+/// Limits of `connections` TCP connections of `buffer`-octet buffers each
+/// way and no UDP socket.
+pub const fn tcp_only(id: u32, connections: usize, buffer: usize) -> SocketConfig {
+    sized(
+        id,
+        connections,
+        buffer,
+        0,
+        1,
+        fictionet_layer_udp::MIN_RECEIVE_BUFFER,
+    )
+}
+
+/// `cfg` with TCP receive buffers of `receive` octets and send buffers of
+/// `send`.
+pub const fn tcp_buffers(cfg: SocketConfig, receive: usize, send: usize) -> SocketConfig {
+    let mut cfg = cfg;
+    cfg.tcp.receive_bytes = receive;
+    cfg.tcp.send_bytes = send;
+    cfg.tcp.runs = fictionet_layer_tcp::runs_for(send);
+    cfg
+}
+
+/// A set for `cfg` on memory it owns, for sockets on `iface`.
+pub fn owned<const R: usize, const MB: usize>(
+    cfg: &SocketConfig,
+    iface: &InterfaceOf<R, MB>,
+) -> OwnedSocketSet {
+    owned_socket_set(cfg, iface, UdpPortSource::new([cfg.id as u8; 32])).expect("a set")
+}
+
+/// Changes the settings of the TCP socket `h` with `f`.
+pub fn tcp_options<TM: fictionet_stack::sockets::TcpMemory>(
+    tcp: &mut fictionet_net::socket::tcp::TcpSockets<TM>,
+    h: fictionet_net::iface::TcpHandle,
+    f: impl FnOnce(&mut fictionet_net::socket::tcp::TcpOptions),
+) {
+    let mut options = tcp.options(h).expect("a live socket");
+    f(&mut options);
+    tcp.set_options(h, &options).expect("settings taken");
+}
+
+/// Changes the settings of the UDP socket `h` with `f`.
+pub fn udp_options<UM: fictionet_stack::sockets::UdpMemory>(
+    udp: &mut fictionet_net::socket::udp::UdpSockets<UM>,
+    h: fictionet_net::iface::UdpHandle,
+    f: impl FnOnce(&mut fictionet_net::socket::udp::UdpOptions),
+) {
+    let mut options = udp.options(h).expect("a live socket");
+    f(&mut options);
+    udp.set_options(h, &options).expect("settings taken");
 }
 
 /// The layout of `cfg`.

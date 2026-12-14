@@ -8,11 +8,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{CookieKey, Interface, SocketSet};
+use fictionet_net::iface::{CookieKey, Interface, OwnedSocketSet, SocketConfig, TcpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{owned, tcp_only, tcp_options};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 type Log = Rc<RefCell<Vec<(u8, Vec<u8>)>>>;
@@ -41,10 +43,11 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(p);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ip;
-        caps.max_transmission_unit = 1500;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -61,13 +64,28 @@ fn iface(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> Interfac
     iface
 }
 
-fn sock() -> tcp::Socket<'static> {
-    let mut s = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 65535]),
-        tcp::SocketBuffer::new(vec![0; 65535]),
-    );
-    s.set_ack_delay(None);
-    s
+/// The limits of each end: TCP buffers of 65535 octets each way.
+const fn limits(id: u32) -> SocketConfig {
+    tcp_only(id, 4, 65535)
+}
+
+/// A socket of `set` with immediate ACKs.
+fn sock(set: &mut OwnedSocketSet) -> TcpHandle {
+    let h = set.add_tcp().unwrap();
+    tcp_options(set.tcp_mut(), h, |o| o.ack_delay = None);
+    h
+}
+
+/// A socket of `set` listening on `port`.
+fn listener(set: &mut OwnedSocketSet, port: u16) -> TcpHandle {
+    let h = sock(set);
+    set.tcp_mut().listen(h, port.into()).unwrap();
+    h
+}
+
+/// The remote end every client connects to.
+fn server_end() -> IpEndpoint {
+    IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80)
 }
 
 struct World {
@@ -75,8 +93,8 @@ struct World {
     b: Interface,
     da: Pipe,
     db: Pipe,
-    sa: SocketSet<'static>,
-    sb: SocketSet<'static>,
+    sa: OwnedSocketSet,
+    sb: OwnedSocketSet,
     log: Log,
 }
 
@@ -105,13 +123,14 @@ impl World {
         };
         let a = iface(&mut da, 1, None);
         let b = iface(&mut db, 2, key);
-        World {
+        let (sa, sb) = (owned(&limits(1), &a), owned(&limits(2), &b));
+        Self {
             a,
             b,
             da,
             db,
-            sa: SocketSet::new(vec![]),
-            sb: SocketSet::new(vec![]),
+            sa,
+            sb,
             log,
         }
     }
@@ -156,23 +175,22 @@ const ACK: u8 = 0x10;
 #[test]
 fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
     let mut w = World::new();
-    let mut s = sock();
-    s.listen(80).unwrap();
-    let _server = w.sb.add(s);
-    let mut c = sock();
-    c.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+    let _server = listener(&mut w.sb, 80);
+    let client = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(client, w.a.context(), server_end().into(), 10000.into())
         .unwrap();
-    let client = w.sa.add(c);
     for t in 0..4 {
         w.settle(t);
     }
-    assert!(w.sa.get::<tcp::Socket<'_>>(client).may_send());
+    assert!(w.sa.tcp().status(client).unwrap().may_send);
     for t in [1_000, 10_000, 30_000, 60_000] {
         w.settle(t);
     }
     let before = w.log.borrow().len();
-    w.sa.get_mut::<tcp::Socket<'_>>(client)
-        .set_keep_alive(Some(Duration::from_millis(5_000)));
+    tcp_options(w.sa.tcp_mut(), client, |o| {
+        o.keep_alive = Some(Duration::from_millis(5_000));
+    });
     let wake = w.a.poll_at(Instant::from_millis(60_000), &w.sa);
     assert!(
         wake.is_some_and(|t| t >= Instant::from_millis(65_000)),
@@ -198,18 +216,16 @@ fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
 fn a_second_connect_with_the_same_ends_is_refused() {
     let mut w = World::new();
     w.settle(0);
-    let mut c1 = sock();
-    c1.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+    let h1 = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(h1, w.a.context(), server_end().into(), 10000.into())
         .unwrap();
-    let _h1 = w.sa.add(c1);
-    let h2 = w.sa.add(sock());
-    let second = w.sa.get_mut::<tcp::Socket<'_>>(h2).connect(
-        w.a.context(),
-        (IpAddress::v4(10, 0, 0, 2), 80),
-        10000,
-    );
+    let h2 = sock(&mut w.sa);
+    let second =
+        w.sa.tcp_mut()
+            .connect(h2, w.a.context(), server_end().into(), 10000.into());
     assert_eq!(second, Err(tcp::ConnectError::InvalidState));
-    assert_eq!(w.sa.get::<tcp::Socket<'_>>(h2).state(), tcp::State::Closed);
+    assert_eq!(w.sa.tcp().status(h2).unwrap().state, tcp::State::Closed);
     w.settle(1);
     let syns: Vec<_> = w
         .segments(1, 0)
@@ -224,34 +240,24 @@ fn a_second_connect_with_the_same_ends_is_refused() {
 #[test]
 fn two_listeners_on_one_port_each_take_a_handshake() {
     let mut w = World::new();
-    let mut l1 = sock();
-    l1.listen(80).unwrap();
-    let s1 = w.sb.add(l1);
-    let mut l2 = sock();
-    l2.listen(80).unwrap();
-    let s2 = w.sb.add(l2);
-    let mut c1 = sock();
-    c1.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+    let s1 = listener(&mut w.sb, 80);
+    let s2 = listener(&mut w.sb, 80);
+    let c1 = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(c1, w.a.context(), server_end().into(), 10000.into())
         .unwrap();
-    let c1 = w.sa.add(c1);
-    let mut c2 = sock();
-    c2.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+    let c2 = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(c2, w.a.context(), server_end().into(), 10001.into())
         .unwrap();
-    let c2 = w.sa.add(c2);
     for t in 0..4 {
         w.settle(t);
     }
     for h in [s1, s2] {
-        assert_eq!(
-            w.sb.get::<tcp::Socket<'_>>(h).state(),
-            tcp::State::Established
-        );
+        assert_eq!(w.sb.tcp().status(h).unwrap().state, tcp::State::Established);
     }
     for h in [c1, c2] {
-        assert_eq!(
-            w.sa.get::<tcp::Socket<'_>>(h).state(),
-            tcp::State::Established
-        );
+        assert_eq!(w.sa.tcp().status(h).unwrap().state, tcp::State::Established);
     }
     assert!(
         w.segments(2, 0).iter().all(|&(_, _, f)| f & RST == 0),
@@ -262,48 +268,43 @@ fn two_listeners_on_one_port_each_take_a_handshake() {
 #[test]
 fn configured_syn_cookie_admits_the_next_live_listener() {
     let mut w = World::with_server_cookie_key(Some(CookieKey::new([19; 32])));
-    let mut first = sock();
-    first.listen(80).unwrap();
-    let first = w.sb.add(first);
-    let mut client = sock();
-    client
-        .connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+    let first = listener(&mut w.sb, 80);
+    let client = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(client, w.a.context(), server_end().into(), 10000.into())
         .unwrap();
-    let client = w.sa.add(client);
     w.settle(0);
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(first).state(),
+        w.sb.tcp().status(first).unwrap().state,
         tcp::State::Established
     );
     assert_eq!(
-        w.sa.get::<tcp::Socket<'_>>(client).state(),
+        w.sa.tcp().status(client).unwrap().state,
         tcp::State::Established
     );
 
-    let mut next = sock();
-    next.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+    let next = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(next, w.a.context(), server_end().into(), 10001.into())
         .unwrap();
-    let next = w.sa.add(next);
     let before = w.log.borrow().len();
     let now = Instant::from_millis(1);
     w.a.poll(now, &mut w.da, &mut w.sa);
     w.b.poll(now, &mut w.db, &mut w.sb);
     assert_eq!(w.segments(2, before), [(80, 10001, SYN | ACK)]);
 
-    let mut listener = sock();
-    listener.listen(80).unwrap();
-    let listener = w.sb.add(listener);
+    let listener = listener(&mut w.sb, 80);
     w.settle(2);
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(first).state(),
+        w.sb.tcp().status(first).unwrap().state,
         tcp::State::Established
     );
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(listener).state(),
+        w.sb.tcp().status(listener).unwrap().state,
         tcp::State::Established
     );
     assert_eq!(
-        w.sa.get::<tcp::Socket<'_>>(next).state(),
+        w.sa.tcp().status(next).unwrap().state,
         tcp::State::Established
     );
 }
@@ -313,23 +314,20 @@ fn configured_syn_cookie_admits_the_next_live_listener() {
 #[test]
 fn removing_an_open_socket_sends_a_reset() {
     let mut w = World::new();
-    let mut s = sock();
-    s.listen(80).unwrap();
-    let server = w.sb.add(s);
-    let mut c = sock();
-    c.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+    let server = listener(&mut w.sb, 80);
+    let client = sock(&mut w.sa);
+    w.sa.tcp_mut()
+        .connect(client, w.a.context(), server_end().into(), 10000.into())
         .unwrap();
-    let client = w.sa.add(c);
     for t in 0..4 {
         w.settle(t);
     }
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(server).state(),
+        w.sb.tcp().status(server).unwrap().state,
         tcp::State::Established
     );
     let before = w.log.borrow().len();
-    let removed = w.sa.remove(client);
-    assert!(matches!(removed, fictionet_net::socket::Socket::Tcp(_)));
+    w.sa.remove_tcp(client).unwrap();
     w.settle(5);
     let resets: Vec<_> = w
         .segments(1, before)
@@ -340,7 +338,7 @@ fn removing_an_open_socket_sends_a_reset() {
     assert_eq!(resets[0].0, 10000);
     assert_eq!(resets[0].2 & !ACK, RST);
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(server).state(),
+        w.sb.tcp().status(server).unwrap().state,
         tcp::State::Closed,
         "the peer took the reset"
     );

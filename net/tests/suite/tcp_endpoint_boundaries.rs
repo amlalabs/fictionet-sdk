@@ -4,7 +4,11 @@ use fictionet_net::iface::Interface;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpListenEndpoint, Ipv4Address};
+use fictionet_net::wire::{
+    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
+};
+
+use super::memory::{owned, tcp_only};
 
 fn active_open(
     addresses: &[(Ipv4Address, u8)],
@@ -24,20 +28,19 @@ fn active_open(
                 .unwrap();
         }
     });
-    let mut socket = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 64]),
-        tcp::SocketBuffer::new(vec![0; 64]),
-    );
-    let result = socket.connect(
-        iface.context(),
-        (IpAddress::Ipv4(remote), 80),
-        IpListenEndpoint {
-            addr: source.map(IpAddress::Ipv4),
-            port: 10000,
-        },
-    );
+    let mut set = owned(&tcp_only(1, 1, 64), &iface);
+    let socket = set.add_tcp().unwrap();
+    let remote = IpEndpoint::new(IpAddress::Ipv4(remote), 80);
+    let local = IpListenEndpoint {
+        addr: source.map(IpAddress::Ipv4),
+        port: 10000,
+    };
+    let result = set
+        .tcp_mut()
+        .connect(socket, iface.context(), remote.into(), local.into());
+    let status = set.tcp().status(socket).unwrap();
     assert_eq!(
-        socket.state(),
+        status.state,
         if result.is_ok() {
             tcp::State::SynSent
         } else {
@@ -45,8 +48,8 @@ fn active_open(
         }
     );
     if result.is_err() {
-        assert_eq!(socket.local_endpoint(), None);
-        assert_eq!(socket.remote_endpoint(), None);
+        assert_eq!(status.local, None);
+        assert_eq!(status.remote, None);
     }
     result
 }

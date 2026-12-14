@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{
-    InterfaceOf, STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketHandle, SocketSet, message_arena,
+    InterfaceOf, OwnedSocketSet, STANDARD_MESSAGES, STANDARD_REASSEMBLY, TcpHandle, message_arena,
     reassembly_arena,
 };
 
@@ -16,9 +16,10 @@ use fictionet_net::iface::{
 const JR: usize = reassembly_arena(9000);
 const JM: usize = message_arena(9000);
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{owned, tcp_only, tcp_options};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -48,10 +49,11 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = self.mtu;
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: self.mtu,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -101,10 +103,10 @@ struct World<const R: usize, const MB: usize> {
     b: InterfaceOf<R, MB>,
     da: Pipe,
     db: Pipe,
-    sa: SocketSet<'static>,
-    sb: SocketSet<'static>,
-    client: SocketHandle,
-    server: SocketHandle,
+    sa: OwnedSocketSet,
+    sb: OwnedSocketSet,
+    client: TcpHandle,
+    server: TcpHandle,
     now: i64,
     fragment: Option<usize>,
     /// The longest TCP segment, header options and data, A sent.
@@ -162,27 +164,26 @@ impl<const R: usize, const MB: usize> World<R, MB> {
         };
         let mut a = iface(&mut da, 1, v6);
         let b = iface(&mut db, 2, v6);
-        let mut sa = SocketSet::new(vec![]);
-        let mut sb = SocketSet::new(vec![]);
-        let mut s = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 65535]),
-            tcp::SocketBuffer::new(vec![0; 65535]),
-        );
-        s.set_ack_delay(None);
-        s.listen(80).unwrap();
-        let server = sb.add(s);
-        let mut c = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 65535]),
-            tcp::SocketBuffer::new(vec![0; 65535]),
-        );
-        c.set_ack_delay(None);
+        let mut sa = owned(&tcp_only(1, 1, 65535), &a);
+        let mut sb = owned(&tcp_only(2, 1, 65535), &b);
+        let server = sb.add_tcp().unwrap();
+        tcp_options(sb.tcp_mut(), server, |o| o.ack_delay = None);
+        sb.tcp_mut().listen(server, 80.into()).unwrap();
+        let client = sa.add_tcp().unwrap();
+        tcp_options(sa.tcp_mut(), client, |o| o.ack_delay = None);
         let server_address = if v6 {
             v6_of(2)
         } else {
             IpAddress::v4(10, 0, 0, 2)
         };
-        c.connect(a.context(), (server_address, 80), 10000).unwrap();
-        let client = sa.add(c);
+        sa.tcp_mut()
+            .connect(
+                client,
+                a.context(),
+                IpEndpoint::new(server_address, 80).into(),
+                10000.into(),
+            )
+            .unwrap();
         Self {
             a,
             b,
@@ -362,16 +363,10 @@ fn carries<const R: usize, const MB: usize>(opts: Opts, len: usize) -> World<R, 
     for _ in 0..1000 {
         w.now += 10;
         if sent < data.len() {
-            sent +=
-                w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-                    .send_slice(&data[sent..])
-                    .unwrap();
+            sent += w.sa.tcp_mut().send_slice(w.client, &data[sent..]).unwrap();
         }
         w.settle();
-        if let Ok(n) =
-            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
-                .recv_slice(&mut sink)
-        {
+        if let Ok(n) = w.sb.tcp_mut().recv_slice(w.server, &mut sink) {
             got.extend_from_slice(&sink[..n]);
         }
         if got.len() == data.len() {

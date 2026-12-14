@@ -5,11 +5,14 @@
 
 use std::collections::VecDeque;
 
-use fictionet_net::iface::{Config, Interface, SocketSet, SocketStorage};
+use fictionet_net::iface::{Config, Interface};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
+};
+
+use super::memory::{owned, tcp_only};
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x10]);
 const SERVER_MAC: [u8; 6] = [0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee];
@@ -41,10 +44,11 @@ impl Device for QueueDevice {
     }
 
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ethernet;
-        caps.max_transmission_unit = 1514;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ethernet,
+            max_transmission_unit: 1514,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -96,14 +100,12 @@ fn first_syn(cfg: Config) -> (u16, u32) {
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24)).unwrap();
     });
-    let mut storage: [SocketStorage<'_>; 1] = Default::default();
-    let mut sockets = SocketSet::new(&mut storage[..]);
-    let rx = tcp::SocketBuffer::new(vec![0u8; 4096]);
-    let tx = tcp::SocketBuffer::new(vec![0u8; 4096]);
-    let handle = sockets.add(tcp::Socket::new(rx, tx));
+    let mut sockets = owned(&tcp_only(1, 1, 4096), &iface);
+    let handle = sockets.add_tcp().unwrap();
+    let remote = IpEndpoint::new(IpAddress::Ipv4(SERVER_IP), 80);
     sockets
-        .get_mut::<tcp::Socket<'_>>(handle)
-        .connect(iface.context(), (IpAddress::Ipv4(SERVER_IP), 80), 0)
+        .tcp_mut()
+        .connect(handle, iface.context(), remote.into(), 0.into())
         .unwrap();
     let now = Instant::from_millis(1000);
     for _ in 0..4 {

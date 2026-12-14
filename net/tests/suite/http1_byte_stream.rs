@@ -2,7 +2,9 @@
 //! by an in-memory Ethernet pipe.
 //!
 //! `engines/http1` runs unchanged directly against `SocketStream`, which drives
-//! `net::socket::tcp::Member` through `TcpSocketFacade`.
+//! a TCP socket of a set through `TcpSocketFacade`, here on the set's in-place
+//! calls: `readable` and `consume` to receive, `send_room` and `send_written`
+//! to send.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
@@ -16,12 +18,16 @@ use fictionet_engine_http1::{
     RequestContext, ResponseContext, Version,
 };
 use fictionet_interface_byte_stream::Event as ByteEvent;
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_interface_byte_stream::socket::{
+    MakeBuffer, RecvOutcome, SendOutcome, SocketStream, TcpSocketFacade,
+};
+use fictionet_net::iface::{Interface, OwnedSocketSet, OwnedTcp, TcpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::byte_stream::{MakeBuffer, SocketStream};
-use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::{RecvError, SendError, State, TcpSockets};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{owned, tcp_only};
 use fictionet_proto_http1::http1 as proto;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
@@ -50,10 +56,11 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ethernet;
-        caps.max_transmission_unit = 1514;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ethernet,
+            max_transmission_unit: 1514,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -71,18 +78,123 @@ fn make_iface(device: &mut Pipe, last: u8) -> Interface {
     iface
 }
 
-struct NetPair<'a> {
+/// The TCP socket `h` of a set, as a byte stream drives it.
+struct Sock<'s> {
+    tcp: &'s mut TcpSockets<OwnedTcp>,
+    h: TcpHandle,
+}
+
+impl<'s> Sock<'s> {
+    fn of(set: &'s mut OwnedSocketSet, h: TcpHandle) -> Self {
+        Self {
+            tcp: set.tcp_mut(),
+            h,
+        }
+    }
+
+    fn state(&self) -> State {
+        self.tcp.status(self.h).map_or(State::Closed, |s| s.state)
+    }
+}
+
+impl TcpSocketFacade for Sock<'_> {
+    fn recv_ready(&self) -> usize {
+        match self.tcp.status(self.h) {
+            Ok(s) if s.can_recv => s.recv_queue,
+            _ => 0,
+        }
+    }
+
+    fn recv_data(&mut self, buf: &mut [u8]) -> RecvOutcome {
+        let n = match self.tcp.readable(self.h) {
+            Ok(run) => {
+                let n = run.len().min(buf.len());
+                buf[..n].copy_from_slice(&run[..n]);
+                n
+            }
+            Err(RecvError::WouldBlock) => return RecvOutcome::Empty,
+            Err(RecvError::Finished) => return RecvOutcome::Finished,
+            Err(_) => {
+                return match self.state() {
+                    State::Closed => RecvOutcome::Reset,
+                    State::CloseWait | State::Closing | State::LastAck | State::TimeWait => {
+                        RecvOutcome::Finished
+                    }
+                    State::Listen
+                    | State::SynSent
+                    | State::SynReceived
+                    | State::Established
+                    | State::FinWait1
+                    | State::FinWait2 => RecvOutcome::Empty,
+                };
+            }
+        };
+        self.tcp.consume(self.h, n).expect("the run held n octets");
+        if n == 0 {
+            RecvOutcome::Empty
+        } else {
+            RecvOutcome::Data(n)
+        }
+    }
+
+    fn send_data(&mut self, data: &[u8]) -> SendOutcome {
+        let n = match self.tcp.send_room(self.h) {
+            Ok(room) => {
+                let n = room.len().min(data.len());
+                room[..n].copy_from_slice(&data[..n]);
+                n
+            }
+            Err(SendError::WouldBlock) => return SendOutcome::Full,
+            Err(_) => {
+                return match self.state() {
+                    State::Listen | State::SynSent | State::SynReceived => SendOutcome::Full,
+                    State::Established
+                    | State::FinWait1
+                    | State::FinWait2
+                    | State::CloseWait
+                    | State::Closing
+                    | State::LastAck
+                    | State::TimeWait
+                    | State::Closed => SendOutcome::Closed,
+                };
+            }
+        };
+        self.tcp
+            .send_written(self.h, n)
+            .expect("the room held n octets");
+        if n == 0 {
+            SendOutcome::Full
+        } else {
+            SendOutcome::Sent(n)
+        }
+    }
+
+    fn close(&mut self) {
+        let _ = self.tcp.close(self.h);
+    }
+
+    fn abort(&mut self) {
+        let _ = self.tcp.abort(self.h);
+    }
+
+    fn is_closed(&self) -> bool {
+        matches!(self.state(), State::Closed)
+    }
+}
+
+struct NetPair {
     client_iface: Interface,
     server_iface: Interface,
     client_dev: Pipe,
     server_dev: Pipe,
-    client_sockets: SocketSet<'a>,
-    server_sockets: SocketSet<'a>,
+    client_sockets: OwnedSocketSet,
+    server_sockets: OwnedSocketSet,
     now_ms: i64,
 }
 
-impl<'a> NetPair<'a> {
-    fn new() -> Self {
+impl NetPair {
+    /// Two ends whose TCP connections have `buffer`-octet buffers.
+    fn new(buffer: usize) -> Self {
         let a_to_b = Rc::new(RefCell::new(VecDeque::new()));
         let b_to_a = Rc::new(RefCell::new(VecDeque::new()));
         let sent = Rc::new(RefCell::new(0));
@@ -100,13 +212,15 @@ impl<'a> NetPair<'a> {
         };
         let client_iface = make_iface(&mut client_dev, 1);
         let server_iface = make_iface(&mut server_dev, 2);
+        let client_sockets = owned(&tcp_only(1, 2, buffer), &client_iface);
+        let server_sockets = owned(&tcp_only(2, 1, buffer), &server_iface);
         Self {
             client_iface,
             server_iface,
             client_dev,
             server_dev,
-            client_sockets: SocketSet::new(Vec::new()),
-            server_sockets: SocketSet::new(Vec::new()),
+            client_sockets,
+            server_sockets,
             now_ms: 0,
         }
     }
@@ -342,7 +456,7 @@ impl Endpoint {
         }
     }
 
-    fn step(&mut self, sock: &mut tcp::Member<'_>, now: Time) {
+    fn step(&mut self, sock: &mut Sock<'_>, now: Time) {
         while self.engine.room_above() {
             let Some(command) = self.pending.pop_front() else {
                 break;
@@ -456,33 +570,38 @@ fn ok_response(body: &[u8], chunk_size: usize, close: bool) -> Vec<Cmd> {
 }
 
 fn connect_pair(
-    net: &mut NetPair<'_>,
-    client_handle: SocketHandle,
-    server_handle: SocketHandle,
+    net: &mut NetPair,
+    client_handle: TcpHandle,
+    server_handle: TcpHandle,
     client_port: u16,
 ) {
     net.server_sockets
-        .get_mut::<tcp::Socket<'_>>(server_handle)
-        .listen(80)
+        .tcp_mut()
+        .listen(server_handle, 80.into())
         .expect("server listen");
     {
         let cx = net.client_iface.context();
+        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
         net.client_sockets
-            .get_mut::<tcp::Socket<'_>>(client_handle)
-            .connect(cx, (IpAddress::v4(10, 0, 0, 2), 80), client_port)
+            .tcp_mut()
+            .connect(client_handle, cx, remote.into(), client_port.into())
             .expect("client connect");
     }
     for _ in 0..64 {
         net.poll_network();
         let c = net
             .client_sockets
-            .get::<tcp::Socket<'_>>(client_handle)
-            .state();
+            .tcp()
+            .status(client_handle)
+            .unwrap()
+            .state;
         let s = net
             .server_sockets
-            .get::<tcp::Socket<'_>>(server_handle)
-            .state();
-        if c == tcp::State::Established && s == tcp::State::Established {
+            .tcp()
+            .status(server_handle)
+            .unwrap()
+            .state;
+        if c == State::Established && s == State::Established {
             return;
         }
     }
@@ -490,23 +609,17 @@ fn connect_pair(
 }
 
 fn drive_both_until(
-    net: &mut NetPair<'_>,
-    client_handle: SocketHandle,
-    server_handle: SocketHandle,
+    net: &mut NetPair,
+    client_handle: TcpHandle,
+    server_handle: TcpHandle,
     client: &mut Endpoint,
     server: &mut Endpoint,
     mut done: impl FnMut(&Endpoint, &Endpoint) -> bool,
 ) {
     for _ in 0..500 {
         let now = net.time();
-        client.step(
-            net.client_sockets.get_mut::<tcp::Socket<'_>>(client_handle),
-            now,
-        );
-        server.step(
-            net.server_sockets.get_mut::<tcp::Socket<'_>>(server_handle),
-            now,
-        );
+        client.step(&mut Sock::of(&mut net.client_sockets, client_handle), now);
+        server.step(&mut Sock::of(&mut net.server_sockets, server_handle), now);
         net.poll_network();
         if done(client, server) {
             return;
@@ -520,15 +633,9 @@ fn drive_both_until(
 
 #[test]
 fn keep_alive_gets_post_connection_close_and_second_connection() {
-    let mut net = NetPair::new();
-    let client_handle = net.client_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 8192]),
-        tcp::SocketBuffer::new(vec![0; 8192]),
-    ));
-    let server_handle = net.server_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 8192]),
-        tcp::SocketBuffer::new(vec![0; 8192]),
-    ));
+    let mut net = NetPair::new(8192);
+    let client_handle = net.client_sockets.add_tcp().unwrap();
+    let server_handle = net.server_sockets.add_tcp().unwrap();
 
     connect_pair(&mut net, client_handle, server_handle, 40001);
 
@@ -647,31 +754,30 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     assert!(server.stream.is_closed());
 
     // 5. Re-listen server socket and serve a second connection cleanly.
-    let client2_handle = net.client_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 8192]),
-        tcp::SocketBuffer::new(vec![0; 8192]),
-    ));
+    let client2_handle = net.client_sockets.add_tcp().unwrap();
     // Wait for server socket to reach Closed (passive close) or abort TIME_WAIT if active.
     for _ in 0..32 {
         net.poll_network();
         if net
             .server_sockets
-            .get::<tcp::Socket<'_>>(server_handle)
-            .state()
-            == tcp::State::Closed
+            .tcp()
+            .status(server_handle)
+            .unwrap()
+            .state
+            == State::Closed
         {
             break;
         }
     }
     if net
         .server_sockets
-        .get::<tcp::Socket<'_>>(server_handle)
-        .state()
-        != tcp::State::Closed
+        .tcp()
+        .status(server_handle)
+        .unwrap()
+        .state
+        != State::Closed
     {
-        net.server_sockets
-            .get_mut::<tcp::Socket<'_>>(server_handle)
-            .abort();
+        net.server_sockets.tcp_mut().abort(server_handle).unwrap();
     }
     connect_pair(&mut net, client2_handle, server_handle, 40002);
 
@@ -712,15 +818,9 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
 
 #[test]
 fn malformed_http1_request_returns_400_and_closes_cleanly() {
-    let mut net = NetPair::new();
-    let client_handle = net.client_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 4096]),
-        tcp::SocketBuffer::new(vec![0; 4096]),
-    ));
-    let server_handle = net.server_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 4096]),
-        tcp::SocketBuffer::new(vec![0; 4096]),
-    ));
+    let mut net = NetPair::new(4096);
+    let client_handle = net.client_sockets.add_tcp().unwrap();
+    let server_handle = net.server_sockets.add_tcp().unwrap();
 
     connect_pair(&mut net, client_handle, server_handle, 40010);
 
@@ -729,9 +829,7 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
     // HTTP/1.1 request without a required Host header.
     let raw = b"GET / HTTP/1.1\r\n\r\n";
     assert_eq!(
-        net.client_sockets
-            .get_mut::<tcp::Socket<'_>>(client_handle)
-            .send_slice(raw),
+        net.client_sockets.tcp_mut().send_slice(client_handle, raw),
         Ok(raw.len())
     );
 
@@ -740,25 +838,22 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
     let mut client_closed = false;
     for _ in 0..200 {
         let now = net.time();
-        server.step(
-            net.server_sockets.get_mut::<tcp::Socket<'_>>(server_handle),
-            now,
-        );
+        server.step(&mut Sock::of(&mut net.server_sockets, server_handle), now);
         net.poll_network();
 
-        let client_sock = net.client_sockets.get_mut::<tcp::Socket<'_>>(client_handle);
+        let client_sock = net.client_sockets.tcp_mut();
         if !peer_finished {
             let mut buf = [0u8; 512];
-            match client_sock.recv_slice(&mut buf) {
+            match client_sock.recv_slice(client_handle, &mut buf) {
                 Ok(n) if n > 0 => response.extend_from_slice(&buf[..n]),
-                Err(tcp::RecvError::Finished) => {
+                Err(RecvError::Finished) => {
                     peer_finished = true;
                 }
                 _ => {}
             }
         }
         if peer_finished && !client_closed {
-            client_sock.close();
+            client_sock.close(client_handle).unwrap();
             client_closed = true;
         }
         if peer_finished && server.seen.closed && server.stream.is_closed() {
@@ -778,29 +873,21 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
 
 #[test]
 fn peer_abort_surfaces_failed_event_through_socket_stream() {
-    let mut net = NetPair::new();
-    let client_handle = net.client_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 2048]),
-        tcp::SocketBuffer::new(vec![0; 2048]),
-    ));
-    let server_handle = net.server_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 2048]),
-        tcp::SocketBuffer::new(vec![0; 2048]),
-    ));
+    let mut net = NetPair::new(2048);
+    let client_handle = net.client_sockets.add_tcp().unwrap();
+    let server_handle = net.server_sockets.add_tcp().unwrap();
 
     connect_pair(&mut net, client_handle, server_handle, 40020);
 
     let mut stream: Stream = Stream::new(4096, 1024, 4096).expect("valid stream");
 
-    net.client_sockets
-        .get_mut::<tcp::Socket<'_>>(client_handle)
-        .abort();
+    net.client_sockets.tcp_mut().abort(client_handle).unwrap();
 
     let mut saw_failed = false;
     for _ in 0..64 {
         net.poll_network();
-        let sock = net.server_sockets.get_mut::<tcp::Socket<'_>>(server_handle);
-        let _ = stream.drive(sock, &mut BufAlloc);
+        let mut sock = Sock::of(&mut net.server_sockets, server_handle);
+        let _ = stream.drive(&mut sock, &mut BufAlloc);
         if matches!(stream.give(), Some(ByteEvent::Failed(_))) {
             saw_failed = true;
             break;
@@ -811,15 +898,9 @@ fn peer_abort_surfaces_failed_event_through_socket_stream() {
 
 #[test]
 fn large_body_backpressure_over_small_tcp_buffers_preserves_every_byte() {
-    let mut net = NetPair::new();
-    let client_handle = net.client_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 512]),
-        tcp::SocketBuffer::new(vec![0; 512]),
-    ));
-    let server_handle = net.server_sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 512]),
-        tcp::SocketBuffer::new(vec![0; 512]),
-    ));
+    let mut net = NetPair::new(512);
+    let client_handle = net.client_sockets.add_tcp().unwrap();
+    let server_handle = net.server_sockets.add_tcp().unwrap();
 
     connect_pair(&mut net, client_handle, server_handle, 40030);
 

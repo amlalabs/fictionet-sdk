@@ -21,6 +21,14 @@ pub struct UdpTo {
     pub local: Option<Address>,
 }
 
+impl PartialEq for UdpTo {
+    fn eq(&self, other: &Self) -> bool {
+        (self.remote == other.remote) && super::same_address(self.local, other.local)
+    }
+}
+
+impl Eq for UdpTo {}
+
 /// A UDP socket as its user reads it: a copy, made at the call.
 #[derive(Clone, Copy, Debug)]
 pub struct UdpStatus {

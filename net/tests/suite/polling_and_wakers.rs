@@ -1,20 +1,28 @@
 //! End-to-end integration tests for bounded polling (`poll_maintenance`, `poll_ingress_single`, `poll_egress`),
-//! `set_hardware_addr`, UDP ICMP error delivery, RFC 6724 source selection,
-//! fixed-slice `SocketSet`, and `core::task::Waker` wakeups across two
-//! interfaces.
+//! `set_hardware_addr`, UDP ICMP error delivery, and a TCP user timeout,
+//! across two interfaces.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{
-    Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
-};
+use fictionet_net::iface::{Interface, PollIngressSingleResult, PollResult, SocketConfig};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{tcp, udp};
+use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{Memory, layout, owned, set, sized, tcp_options};
+
+/// The least octets a UDP queue may hold.
+const MIN: usize = fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+
+/// One TCP connection of 128-octet buffers and one UDP socket of queues of
+/// 2 datagrams and the least octets a UDP queue may hold.
+const fn limits(id: u32) -> SocketConfig {
+    sized(id, 1, 128, 1, 2, MIN)
+}
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -40,13 +48,14 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            Medium::Ip => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                Medium::Ip => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -95,31 +104,33 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
             .unwrap();
     });
 
-    let mut sa_store = [SocketStorage::EMPTY; 2];
-    let mut sb_store = [SocketStorage::EMPTY; 2];
-    let mut sa = SocketSet::new(&mut sa_store[..]);
-    let mut sb = SocketSet::new(&mut sb_store[..]);
+    // Sets on fixed arenas of two UDP sockets, each of queues of 4
+    // datagrams and the least octets a UDP queue may hold.
+    let (ca, cb) = (sized(1, 0, 128, 2, 4, MIN), sized(2, 0, 128, 2, 4, MIN));
+    let (mut ma, mut mb) = (Memory::new(&layout(&ca)), Memory::new(&layout(&cb)));
+    let mut sa = set(&ca, &mut ma, &a);
+    let mut sb = set(&cb, &mut mb, &b);
 
-    let mut ua = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]),
-    );
-    ua.bind(5000).unwrap();
-    let ha = sa.add(ua);
+    let ha = sa.add_udp().unwrap();
+    sa.udp_mut().bind(ha, 5000.into()).unwrap();
 
-    let mut ub = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]),
-    );
-    ub.bind(5001).unwrap();
-    let hb = sb.add(ub);
+    let hb = sb.add_udp().unwrap();
+    sb.udp_mut().bind(hb, 5001.into()).unwrap();
 
     // Queue 2 UDP packets on A. First egress triggers ARP request only.
-    sa.get_mut::<udp::Socket<'_>>(ha)
-        .send_slice(b"first", (IpAddress::v4(10, 0, 0, 2), 5001))
+    sa.udp_mut()
+        .send_slice(
+            ha,
+            b"first",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 5001)).into(),
+        )
         .unwrap();
-    sa.get_mut::<udp::Socket<'_>>(ha)
-        .send_slice(b"second", (IpAddress::v4(10, 0, 0, 2), 5001))
+    sa.udp_mut()
+        .send_slice(
+            ha,
+            b"second",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 5001)).into(),
+        )
         .unwrap();
 
     let t0 = Instant::from_millis(10);
@@ -159,12 +170,9 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
         PollIngressSingleResult::SocketStateChanged
     );
     assert_eq!(db.rx.borrow().len(), 1, "only one frame consumed per call");
-    let (n1, _) = sb
-        .get_mut::<udp::Socket<'_>>(hb)
-        .recv_slice(&mut [0u8; 16])
-        .unwrap();
+    let (n1, _) = sb.udp_mut().recv_slice(hb, &mut [0u8; 16]).unwrap();
     assert_eq!(n1, 5);
-    assert!(!sb.get::<udp::Socket<'_>>(hb).can_recv());
+    assert!(!sb.udp().status(hb).unwrap().can_recv);
 
     assert_eq!(
         b.poll_ingress_single(t0, &mut db, &mut sb),
@@ -172,10 +180,7 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
     );
     assert_eq!(db.rx.borrow().len(), 0);
     let mut buf = [0u8; 16];
-    let (n2, _) = sb
-        .get_mut::<udp::Socket<'_>>(hb)
-        .recv_slice(&mut buf)
-        .unwrap();
+    let (n2, _) = sb.udp_mut().recv_slice(hb, &mut buf).unwrap();
     assert_eq!(&buf[..n2], b"second");
     assert_eq!(
         b.poll_ingress_single(t0, &mut db, &mut sb),
@@ -212,24 +217,20 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
             .unwrap();
     });
 
-    let mut sa = SocketSet::new(vec![]);
-    let mut sb = SocketSet::new(vec![]);
-    let mut ua = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-    );
-    ua.bind(7000).unwrap();
-    let ha = sa.add(ua);
+    let mut sa = owned(&limits(3), &a);
+    let mut sb = owned(&limits(4), &b);
+    let ha = sa.add_udp().unwrap();
+    sa.udp_mut().bind(ha, 7000.into()).unwrap();
 
-    let mut ub = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-    );
-    ub.bind(7001).unwrap();
-    let hb = sb.add(ub);
+    let hb = sb.add_udp().unwrap();
+    sb.udp_mut().bind(hb, 7001.into()).unwrap();
 
-    sa.get_mut::<udp::Socket<'_>>(ha)
-        .send_slice(b"new-mac", (IpAddress::v4(10, 0, 0, 2), 7001))
+    sa.udp_mut()
+        .send_slice(
+            ha,
+            b"new-mac",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 7001)).into(),
+        )
         .unwrap();
 
     let t = Instant::from_millis(1);
@@ -245,10 +246,7 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
         let _ = a.poll(t, &mut da, &mut sa);
     }
     let mut buf = [0u8; 16];
-    let (n, _) = sb
-        .get_mut::<udp::Socket<'_>>(hb)
-        .recv_slice(&mut buf)
-        .unwrap();
+    let (n, _) = sb.udp_mut().recv_slice(hb, &mut buf).unwrap();
     assert_eq!(&buf[..n], b"new-mac");
 }
 
@@ -276,18 +274,18 @@ fn udp_socket_receives_icmp_port_unreachable() {
             .unwrap();
     });
 
-    let mut sa = SocketSet::new(vec![]);
-    let mut sb = SocketSet::new(vec![]);
-    let mut ua = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-    );
-    ua.bind(5555).unwrap();
-    let ha = sa.add(ua);
+    let mut sa = owned(&limits(5), &a);
+    let mut sb = owned(&limits(6), &b);
+    let ha = sa.add_udp().unwrap();
+    sa.udp_mut().bind(ha, 5555.into()).unwrap();
 
     // Send to an unbound UDP port on B -> B replies with ICMP Port Unreachable.
-    sa.get_mut::<udp::Socket<'_>>(ha)
-        .send_slice(b"knock", (IpAddress::v4(10, 0, 0, 2), 9999))
+    sa.udp_mut()
+        .send_slice(
+            ha,
+            b"knock",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9999)).into(),
+        )
         .unwrap();
 
     let mut now = Instant::from_millis(10);
@@ -296,39 +294,19 @@ fn udp_socket_receives_icmp_port_unreachable() {
         let _ = b.poll(now, &mut db, &mut sb);
         now += Duration::from_millis(1);
     }
-    let err = sa.get_mut::<udp::Socket<'_>>(ha).take_icmp_error();
+    let err = sa.udp_mut().take_icmp_error(ha).unwrap();
     assert!(
         err.is_some(),
         "UDP socket should surface ICMP Port Unreachable"
     );
-    assert!(
-        sa.get_mut::<udp::Socket<'_>>(ha)
-            .take_icmp_error()
-            .is_none()
-    );
+    assert!(sa.udp_mut().take_icmp_error(ha).unwrap().is_none());
 }
 
-#[cfg(feature = "async")]
+/// A UDP socket's ICMP error is a socket change `poll_ingress_single`
+/// reports, and a TCP user timeout that expires closes the connection in
+/// `poll_egress`.
 #[test]
-fn async_wakers_wake_on_user_timeout_close_and_udp_icmp() {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::task::{Wake, Waker};
-
-    struct Counter(AtomicUsize);
-    impl Wake for Counter {
-        fn wake(self: Arc<Self>) {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
-        fn wake_by_ref(self: &Arc<Self>) {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
-    }
-    fn waker() -> (Arc<Counter>, Waker) {
-        let c = Arc::new(Counter(AtomicUsize::new(0)));
-        (Arc::clone(&c), Waker::from(c))
-    }
-
+fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
     let (mut da, mut db) = pair_pipes(Medium::Ip);
     let mut a = Interface::new(
         super::config_of(HardwareAddress::Ip, 7),
@@ -351,58 +329,44 @@ fn async_wakers_wake_on_user_timeout_close_and_udp_icmp() {
             .unwrap();
     });
 
-    let mut sa = SocketSet::new(vec![]);
-    let mut sb = SocketSet::new(vec![]);
+    let mut sa = owned(&limits(7), &a);
+    let mut sb = owned(&limits(8), &b);
 
-    // 1. UDP ICMP error wakes registered wakers.
-    let mut ua = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 256]),
-    );
-    ua.bind(5556).unwrap();
-    let hua = sa.add(ua);
-    sa.get_mut::<udp::Socket<'_>>(hua)
-        .send_slice(b"err", (IpAddress::v4(10, 0, 0, 2), 9998))
+    // 1. A UDP ICMP error.
+    let hua = sa.add_udp().unwrap();
+    sa.udp_mut().bind(hua, 5556.into()).unwrap();
+    sa.udp_mut()
+        .send_slice(
+            hua,
+            b"err",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9998)).into(),
+        )
         .unwrap();
     let _ = a.poll_egress(Instant::from_millis(1), &mut da, &mut sa);
     let _ = b.poll(Instant::from_millis(1), &mut db, &mut sb);
-    let (udp_rx_c, udp_rx_w) = waker();
-    sa.get_mut::<udp::Socket<'_>>(hua)
-        .register_recv_waker(&udp_rx_w);
     assert_eq!(
         a.poll_ingress_single(Instant::from_millis(2), &mut da, &mut sa),
         PollIngressSingleResult::SocketStateChanged
     );
-    assert_eq!(udp_rx_c.0.load(Ordering::SeqCst), 1);
-    assert!(
-        sa.get_mut::<udp::Socket<'_>>(hua)
-            .take_icmp_error()
-            .is_some()
-    );
+    assert!(sa.udp_mut().take_icmp_error(hua).unwrap().is_some());
 
-    // 2. TCP user timeout expires silently on poll_egress -> wakes both wakers.
-    let mut c = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 128]),
-        tcp::SocketBuffer::new(vec![0; 128]),
-    );
-    c.set_timeout(Some(Duration::from_secs(2)));
-    c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 8080), 42000)
+    // 2. The TCP user timeout expires silently on poll_egress.
+    let hc = sa.add_tcp().unwrap();
+    tcp_options(sa.tcp_mut(), hc, |o| {
+        o.timeout = Some(Duration::from_secs(2))
+    });
+    sa.tcp_mut()
+        .connect(
+            hc,
+            a.context(),
+            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 8080)).into(),
+            42000.into(),
+        )
         .unwrap();
-    let hc = sa.add(c);
     let _ = a.poll_egress(Instant::from_millis(100), &mut da, &mut sa);
     // Drop the SYN in the pipe (blackhole network).
     db.rx.borrow_mut().clear();
-
-    let (rx_c, rx_w) = waker();
-    let (tx_c, tx_w) = waker();
-    {
-        let sock = sa.get_mut::<tcp::Socket<'_>>(hc);
-        assert_eq!(sock.state(), tcp::State::SynSent);
-        sock.register_recv_waker(&rx_w);
-        sock.register_send_waker(&tx_w);
-    }
+    assert_eq!(sa.tcp().status(hc).unwrap().state, tcp::State::SynSent);
     let _ = a.poll_egress(Instant::from_millis(5000), &mut da, &mut sa);
-    assert_eq!(sa.get::<tcp::Socket<'_>>(hc).state(), tcp::State::Closed);
-    assert_eq!(rx_c.0.load(Ordering::SeqCst), 1);
-    assert_eq!(tx_c.0.load(Ordering::SeqCst), 1);
+    assert_eq!(sa.tcp().status(hc).unwrap().state, tcp::State::Closed);
 }

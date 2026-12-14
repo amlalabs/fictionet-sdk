@@ -1,13 +1,17 @@
 //! Polling and frame handling make zero heap allocations after construction.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::iface::{Interface, SocketSet, SocketStorage};
-use fictionet_net::socket::{tcp, udp};
+use fictionet_core::Address;
+use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+use fictionet_net::iface::Interface;
+use fictionet_net::socket::udp::UdpTo;
+use fictionet_net::socket::udp_to;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
 
+use super::memory::{Memory, layout, set, sized};
 use super::support::fixed_pipe::FixedPipe;
 
 fn count_allocations<R>(f: impl FnOnce() -> R) -> (R, u64) {
@@ -56,70 +60,40 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
     let mut server_iface = make_iface(server_mac, 101, &mut server_dev, Some(server_ip));
     let mut client_iface = make_iface(client_mac, 102, &mut client_dev, Some(client_ip));
 
-    let mut s_tcp_rx = [0u8; 2048];
-    let mut s_tcp_tx = [0u8; 2048];
-    let mut c_tcp_rx = [0u8; 2048];
-    let mut c_tcp_tx = [0u8; 2048];
-
-    let mut s_udp_rm = [udp::PacketMetadata::EMPTY; 4];
-    let mut s_udp_rp = [0u8; 1024];
-    let mut s_udp_tm = [udp::PacketMetadata::EMPTY; 4];
-    let mut s_udp_tp = [0u8; 1024];
-    let mut c_udp_rm = [udp::PacketMetadata::EMPTY; 4];
-    let mut c_udp_rp = [0u8; 1024];
-    let mut c_udp_tm = [udp::PacketMetadata::EMPTY; 4];
-    let mut c_udp_tp = [0u8; 1024];
-
-    let mut server_storage = [SocketStorage::EMPTY; 2];
-    let mut server_set = SocketSet::new(&mut server_storage[..]);
-    let s_tcp = server_set.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut s_tcp_rx[..]),
-        tcp::SocketBuffer::new(&mut s_tcp_tx[..]),
-    ));
-    let s_udp = server_set.add(udp::Socket::new(
-        udp::PacketBuffer::new(&mut s_udp_rm[..], &mut s_udp_rp[..]),
-        udp::PacketBuffer::new(&mut s_udp_tm[..], &mut s_udp_tp[..]),
-    ));
-    server_set
-        .get_mut::<tcp::Socket<'_>>(s_tcp)
-        .listen(8080)
-        .unwrap();
-    server_set
-        .get_mut::<udp::Socket<'_>>(s_udp)
-        .bind(9090)
-        .unwrap();
-
-    let mut client_storage = [SocketStorage::EMPTY; 2];
-    let mut client_set = SocketSet::new(&mut client_storage[..]);
-    let c_tcp = client_set.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut c_tcp_rx[..]),
-        tcp::SocketBuffer::new(&mut c_tcp_tx[..]),
-    ));
-    let c_udp = client_set.add(udp::Socket::new(
-        udp::PacketBuffer::new(&mut c_udp_rm[..], &mut c_udp_rp[..]),
-        udp::PacketBuffer::new(&mut c_udp_tm[..], &mut c_udp_tp[..]),
-    ));
-    client_set
-        .get_mut::<udp::Socket<'_>>(c_udp)
-        .bind(40_000)
-        .unwrap();
+    // TCP buffers of 2048 octets; UDP queues of 4 datagrams and the
+    // least octets a UDP queue may hold.
+    let server_cfg = sized(1, 1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
+    let client_cfg = sized(2, 1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
+    let mut server_memory = Memory::new(&layout(&server_cfg));
+    let mut client_memory = Memory::new(&layout(&client_cfg));
+    let mut server_set = set(&server_cfg, &mut server_memory, &server_iface);
+    let mut client_set = set(&client_cfg, &mut client_memory, &client_iface);
+    let s_tcp = server_set.add_tcp().unwrap();
+    let s_udp = server_set.add_udp().unwrap();
+    server_set.tcp_mut().listen(s_tcp, 8080.into()).unwrap();
+    server_set.udp_mut().bind(s_udp, 9090.into()).unwrap();
+    let c_tcp = client_set.add_tcp().unwrap();
+    let c_udp = client_set.add_udp().unwrap();
+    client_set.udp_mut().bind(c_udp, 40_000.into()).unwrap();
 
     let ((), allocs) = count_allocations(|| {
         let mut now = Instant::from_millis(10);
 
         client_set
-            .get_mut::<udp::Socket<'_>>(c_udp)
+            .udp_mut()
             .send_slice(
+                c_udp,
                 b"udp-ping",
-                IpEndpoint::new(IpAddress::Ipv4(server_ip), 9090),
+                &IpEndpoint::new(IpAddress::Ipv4(server_ip), 9090).into(),
             )
             .unwrap();
         client_set
-            .get_mut::<tcp::Socket<'_>>(c_tcp)
+            .tcp_mut()
             .connect(
+                c_tcp,
                 client_iface.context(),
-                (IpAddress::Ipv4(server_ip), 8080),
-                41_000,
+                IpEndpoint::new(IpAddress::Ipv4(server_ip), 8080).into(),
+                41_000.into(),
             )
             .unwrap();
 
@@ -134,34 +108,34 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
             let _ = client_iface.poll_at(now, &client_set);
             let _ = server_iface.poll_delay(now, &server_set);
 
-            let su = server_set.get_mut::<udp::Socket<'_>>(s_udp);
-            if let Ok((data, meta)) = su.recv() {
+            let su = server_set.udp_mut();
+            if let Ok((data, meta)) = su.recv(s_udp) {
                 let n = data.len();
                 scratch[..n].copy_from_slice(data);
-                su.send_slice(&scratch[..n], meta.endpoint).unwrap();
+                let back = UdpTo::from(IpEndpoint::from(meta.remote));
+                su.send_slice(s_udp, &scratch[..n], &back).unwrap();
             }
-            let cu = client_set.get_mut::<udp::Socket<'_>>(c_udp);
-            if let Ok((data, _)) = cu.recv() {
+            if let Ok((data, _)) = client_set.udp_mut().recv(c_udp) {
                 assert_eq!(data, b"udp-ping");
                 udp_echoed = true;
             }
 
-            let ct = client_set.get_mut::<tcp::Socket<'_>>(c_tcp);
-            if !tcp_sent && ct.can_send() {
-                ct.send_slice(b"tcp-ping").unwrap();
+            let ct = client_set.tcp_mut();
+            if !tcp_sent && ct.status(c_tcp).unwrap().can_send {
+                ct.send_slice(c_tcp, b"tcp-ping").unwrap();
                 tcp_sent = true;
             }
-            let st = server_set.get_mut::<tcp::Socket<'_>>(s_tcp);
-            if st.can_recv() {
-                let n = st.recv_slice(&mut scratch).unwrap();
-                st.send_slice(&scratch[..n]).unwrap();
+            let st = server_set.tcp_mut();
+            if st.status(s_tcp).unwrap().can_recv {
+                let n = st.recv_slice(s_tcp, &mut scratch).unwrap();
+                st.send_slice(s_tcp, &scratch[..n]).unwrap();
             }
-            let ct = client_set.get_mut::<tcp::Socket<'_>>(c_tcp);
-            if ct.can_recv() {
-                let n = ct.recv_slice(&mut scratch).unwrap();
+            let ct = client_set.tcp_mut();
+            if ct.status(c_tcp).unwrap().can_recv {
+                let n = ct.recv_slice(c_tcp, &mut scratch).unwrap();
                 assert_eq!(&scratch[..n], b"tcp-ping");
                 tcp_echoed = true;
-                ct.close();
+                ct.close(c_tcp).unwrap();
             }
 
             if udp_echoed && tcp_echoed {
@@ -190,68 +164,49 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
     let mut server_iface = make_iface(server_mac, 101, &mut server_dev, Some(server_ip));
     let mut client_iface = make_iface(client_mac, 102, &mut client_dev, None);
 
-    let (mut crxm, mut ctxm, mut srxm, mut stxm) = (
-        [udp::PacketMetadata::EMPTY; 1],
-        [udp::PacketMetadata::EMPTY; 1],
-        [udp::PacketMetadata::EMPTY; 1],
-        [udp::PacketMetadata::EMPTY; 1],
-    );
-    let (mut crx, mut ctx, mut srx, mut stx) = ([0; 64], [0; 64], [0; 64], [0; 64]);
-    let mut client = udp::Socket::new(
-        udp::PacketBuffer::new(&mut crxm[..], &mut crx[..]),
-        udp::PacketBuffer::new(&mut ctxm[..], &mut ctx[..]),
-    );
-    let mut server = udp::Socket::new(
-        udp::PacketBuffer::new(&mut srxm[..], &mut srx[..]),
-        udp::PacketBuffer::new(&mut stxm[..], &mut stx[..]),
-    );
-    client.bind(68).unwrap();
-    server.bind(67).unwrap();
-    let mut client_storage = [SocketStorage::EMPTY];
-    let mut server_storage = [SocketStorage::EMPTY];
-    let mut client_set = SocketSet::new(&mut client_storage[..]);
-    let mut server_set = SocketSet::new(&mut server_storage[..]);
-    let client = client_set.add(client);
-    let server = server_set.add(server);
+    // Queues of one datagram and the least octets a UDP queue may hold.
+    let client_cfg = sized(3, 0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
+    let server_cfg = sized(4, 0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
+    let mut client_memory = Memory::new(&layout(&client_cfg));
+    let mut server_memory = Memory::new(&layout(&server_cfg));
+    let mut client_set = set(&client_cfg, &mut client_memory, &client_iface);
+    let mut server_set = set(&server_cfg, &mut server_memory, &server_iface);
+    let client = client_set.add_udp().unwrap();
+    let server = server_set.add_udp().unwrap();
+    client_set.udp_mut().bind(client, 68.into()).unwrap();
+    server_set.udp_mut().bind(server, 67.into()).unwrap();
 
     let ((), allocs) = count_allocations(|| {
         let now = Instant::from_millis(10);
         client_set.permit_ipv4_bootstrap(client).unwrap();
+        let to = udp_to(
+            IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::BROADCAST), 67),
+            Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
+        );
         client_set
-            .get_mut::<udp::Socket<'_>>(client)
-            .send_slice(
-                b"discover",
-                udp::UdpMetadata {
-                    endpoint: IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::BROADCAST), 67),
-                    local_address: Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
-                    meta: Default::default(),
-                },
-            )
+            .udp_mut()
+            .send_slice(client, b"discover", &to)
             .unwrap();
         let _ = client_iface.poll(now, &mut client_dev, &mut client_set);
         let _ = server_iface.poll(now, &mut server_dev, &mut server_set);
 
-        let responder = server_set.get_mut::<udp::Socket<'_>>(server);
-        let (data, metadata) = responder.recv().unwrap();
+        let responder = server_set.udp_mut();
+        let (data, metadata) = responder.recv(server).unwrap();
         assert_eq!(data, b"discover");
         assert_eq!(
-            metadata.endpoint.addr,
+            IpEndpoint::from(metadata.remote).addr,
             IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)
         );
         server_iface.learn_neighbour4(offered_ip, client_mac);
-        responder
-            .send_slice(b"offer", IpEndpoint::new(IpAddress::Ipv4(offered_ip), 68))
-            .unwrap();
+        let to = IpEndpoint::new(IpAddress::Ipv4(offered_ip), 68).into();
+        responder.send_slice(server, b"offer", &to).unwrap();
         let _ = server_iface.poll(now, &mut server_dev, &mut server_set);
         let _ = client_iface.poll(now, &mut client_dev, &mut client_set);
 
-        let (data, meta) = client_set
-            .get_mut::<udp::Socket<'_>>(client)
-            .recv()
-            .unwrap();
+        let (data, meta) = client_set.udp_mut().recv(client).unwrap();
         assert_eq!(data, b"offer");
-        assert_eq!(meta.local_address, Some(IpAddress::Ipv4(offered_ip)));
-        client_set.end_ipv4_bootstrap(client);
+        assert_eq!(meta.local, Some(Address::V4(offered_ip.octets())));
+        client_set.end_ipv4_bootstrap(client).unwrap();
     });
 
     assert_eq!(allocs, 0);

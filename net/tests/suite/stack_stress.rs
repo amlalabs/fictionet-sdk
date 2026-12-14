@@ -9,11 +9,15 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, OwnedSocketSet, SocketConfig, TcpHandle, UdpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{tcp, udp};
+use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address,
+};
+
+use super::memory::{owned, sized, tcp_buffers};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -69,13 +73,14 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                _ => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -113,8 +118,8 @@ struct Stream {
 }
 
 struct Conn {
-    a: SocketHandle,
-    b: SocketHandle,
+    a: TcpHandle,
+    b: TcpHandle,
     // 0: a -> b, 1: b -> a
     dir: [Stream; 2],
 }
@@ -139,15 +144,36 @@ struct World {
     b: Interface,
     da: Pipe,
     db: Pipe,
-    sa: SocketSet<'static>,
-    sb: SocketSet<'static>,
+    sa: OwnedSocketSet,
+    sb: OwnedSocketSet,
     now: i64,
     rng: Rng,
     loss: u64,
 }
 
+/// The limits of the stress runs: `o.conns` connections and `o.udp` UDP
+/// sockets of queues of 16 datagrams and 4096 octets. A set's connections
+/// share one buffer size, so the sizes vary with the seed: A's receive
+/// buffers are 4096 + 700 * (seed % 4) octets and its send buffers 4096 +
+/// 1100 * (seed % 6); B's 4096 + 1000 * (seed % 5) and 4096 + 1500 * (seed
+/// % 3).
+fn stress_limits(o: &Opts) -> (SocketConfig, SocketConfig) {
+    let k = o.seed as usize;
+    let base = |id| sized(id, o.conns, 4096, o.udp, 16, 4096);
+    (
+        tcp_buffers(base(1), 4096 + 700 * (k % 4), 4096 + 1100 * (k % 6)),
+        tcp_buffers(base(2), 4096 + 1000 * (k % 5), 4096 + 1500 * (k % 3)),
+    )
+}
+
 impl World {
     fn new(o: &Opts) -> Self {
+        let (ca, cb) = stress_limits(o);
+        Self::with(o, &ca, &cb)
+    }
+
+    /// A world whose A takes the limits `ca` and B `cb`.
+    fn with(o: &Opts, ca: &SocketConfig, cb: &SocketConfig) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let n = Rc::new(RefCell::new(0));
@@ -175,13 +201,14 @@ impl World {
         };
         let a = iface(&mut da, 1);
         let b = iface(&mut db, 2);
+        let (sa, sb) = (owned(ca, &a), owned(cb, &b));
         World {
             a,
             b,
             da,
             db,
-            sa: SocketSet::new(vec![]),
-            sb: SocketSet::new(vec![]),
+            sa,
+            sb,
             now: 0,
             rng: Rng(o.seed | 1),
             loss: o.loss,
@@ -275,44 +302,32 @@ fn run_from(w: &mut World, o: &Opts) {
         let mut conns = Vec::new();
         for i in 0..o.conns {
             let port = 1000 + i as u16;
-            let mut s = tcp::Socket::new(
-                tcp::SocketBuffer::new(vec![0; 4096 + 1000 * (i % 5)]),
-                tcp::SocketBuffer::new(vec![0; 4096 + 1500 * (i % 3)]),
-            );
-            s.listen(port).unwrap();
-            let b = w.sb.add(s);
-            let mut c = tcp::Socket::new(
-                tcp::SocketBuffer::new(vec![0; 4096 + 700 * (i % 4)]),
-                tcp::SocketBuffer::new(vec![0; 4096 + 1100 * (i % 6)]),
-            );
+            let b = w.sb.add_tcp().unwrap();
+            w.sb.tcp_mut().listen(b, port.into()).unwrap();
             let remote = if i % 2 == 0 { v4(2) } else { v6(2) };
-            c.connect(
-                w.a.context(),
-                (remote, port),
-                20000 + (round * 64 + i) as u16,
-            )
-            .unwrap();
-            let a = w.sa.add(c);
+            let a = w.sa.add_tcp().unwrap();
+            let local = 20000 + (round * 64 + i) as u16;
+            w.sa.tcp_mut()
+                .connect(
+                    a,
+                    w.a.context(),
+                    IpEndpoint::new(remote, port).into(),
+                    local.into(),
+                )
+                .unwrap();
             conns.push(Conn {
                 a,
                 b,
                 dir: [Stream { sent: 0, got: 0 }, Stream { sent: 0, got: 0 }],
             });
         }
-        let meta = || vec![udp::PacketMetadata::EMPTY; 16];
-        let mut udps = Vec::new();
+        let mut udps: Vec<(UdpHandle, UdpHandle, u32, u32)> = Vec::new();
         for i in 0..o.udp {
-            let mut u1 = udp::Socket::new(
-                udp::PacketBuffer::new(meta(), vec![0; 4096]),
-                udp::PacketBuffer::new(meta(), vec![0; 4096]),
-            );
-            u1.bind(5000 + i as u16).unwrap();
-            let mut u2 = udp::Socket::new(
-                udp::PacketBuffer::new(meta(), vec![0; 4096]),
-                udp::PacketBuffer::new(meta(), vec![0; 4096]),
-            );
-            u2.bind(6000 + i as u16).unwrap();
-            udps.push((w.sa.add(u1), w.sb.add(u2), 0u32, 0u32));
+            let u1 = w.sa.add_udp().unwrap();
+            w.sa.udp_mut().bind(u1, (5000 + i as u16).into()).unwrap();
+            let u2 = w.sb.add_udp().unwrap();
+            w.sb.udp_mut().bind(u2, (6000 + i as u16).into()).unwrap();
+            udps.push((u1, u2, 0u32, 0u32));
         }
         w.da.refuse = o.refuse;
         w.db.refuse = o.refuse;
@@ -335,19 +350,19 @@ fn run_from(w: &mut World, o: &Opts) {
                     };
                     let st = &mut c.dir[dir];
                     {
-                        let s = src.get_mut::<tcp::Socket<'_>>(sh);
-                        if s.may_send() && st.sent < o.bytes {
+                        let s = src.tcp_mut();
+                        if s.status(sh).unwrap().may_send && st.sent < o.bytes {
                             let n = (1 + rng.below(3000) as usize).min(o.bytes - st.sent);
                             let data: Vec<u8> =
                                 (0..n).map(|k| pattern(ci, dir, st.sent + k)).collect();
-                            let put = s.send_slice(&data).unwrap();
+                            let put = s.send_slice(sh, &data).unwrap();
                             st.sent += put;
                         }
                     }
-                    let r = dst.get_mut::<tcp::Socket<'_>>(dh);
-                    while r.can_recv() {
+                    let r = dst.tcp_mut();
+                    while r.status(dh).unwrap().can_recv {
                         let want = 1 + rng.below(buf.len() as u64) as usize;
-                        let n = r.recv_slice(&mut buf[..want]).unwrap();
+                        let n = r.recv_slice(dh, &mut buf[..want]).unwrap();
                         for (k, &octet) in buf[..n].iter().enumerate() {
                             assert_eq!(
                                 octet,
@@ -364,17 +379,18 @@ fn run_from(w: &mut World, o: &Opts) {
             }
             for (i, u) in udps.iter_mut().enumerate() {
                 if u.2 < 2000 && rng.chance(30) {
-                    let s = w.sa.get_mut::<udp::Socket<'_>>(u.0);
+                    let s = w.sa.udp_mut();
                     let mut d = vec![0u8; 8 + rng.below(600) as usize];
                     d[..4].copy_from_slice(&u.2.to_be_bytes());
                     d[4..8].copy_from_slice(&(round as u32).to_be_bytes());
                     let to = if i % 2 == 0 { v4(2) } else { v6(2) };
-                    if s.send_slice(&d, (to, 6000 + i as u16)).is_ok() {
+                    let to = IpEndpoint::new(to, 6000 + i as u16).into();
+                    if s.send_slice(u.0, &d, &to).is_ok() {
                         u.2 += 1;
                     }
                 }
-                let r = w.sb.get_mut::<udp::Socket<'_>>(u.1);
-                while let Ok((n, _)) = r.recv_slice(&mut buf) {
+                let r = w.sb.udp_mut();
+                while let Ok((n, _)) = r.recv_slice(u.1, &mut buf) {
                     assert!(n >= 8);
                     let seq = u32::from_be_bytes(buf[..4].try_into().unwrap());
                     if u32::from_be_bytes(buf[4..8].try_into().unwrap()) != round as u32 {
@@ -414,8 +430,8 @@ fn run_from(w: &mut World, o: &Opts) {
                     .iter()
                     .map(|c| {
                         (
-                            w.sa.get::<tcp::Socket<'_>>(c.a).state(),
-                            w.sb.get::<tcp::Socket<'_>>(c.b).state(),
+                            w.sa.tcp().status(c.a).unwrap().state,
+                            w.sb.tcp().status(c.b).unwrap().state,
                             c.dir[0].sent,
                             c.dir[0].got,
                             c.dir[1].sent,
@@ -429,8 +445,7 @@ fn run_from(w: &mut World, o: &Opts) {
                 );
             }
             let readable = conns.iter().any(|c| {
-                w.sa.get::<tcp::Socket<'_>>(c.a).can_recv()
-                    || w.sb.get::<tcp::Socket<'_>>(c.b).can_recv()
+                w.sa.tcp().status(c.a).unwrap().can_recv || w.sb.tcp().status(c.b).unwrap().can_recv
             });
             if readable {
                 // The applications read first; then the stack is asked.
@@ -472,21 +487,21 @@ fn run_from(w: &mut World, o: &Opts) {
 
         // Both ends close; every connection reaches CLOSED or TIME-WAIT.
         for c in &conns {
-            w.sa.get_mut::<tcp::Socket<'_>>(c.a).close();
-            w.sb.get_mut::<tcp::Socket<'_>>(c.b).close();
+            w.sa.tcp_mut().close(c.a).unwrap();
+            w.sb.tcp_mut().close(c.b).unwrap();
         }
         let closing = w.now;
         loop {
             w.poll_both(&o);
             let shut = conns.iter().all(|c| {
-                let a = w.sa.get::<tcp::Socket<'_>>(c.a).state();
-                let b = w.sb.get::<tcp::Socket<'_>>(c.b).state();
+                let a = w.sa.tcp().status(c.a).unwrap().state;
+                let b = w.sb.tcp().status(c.b).unwrap().state;
                 matches!(a, tcp::State::Closed | tcp::State::TimeWait)
                     && matches!(b, tcp::State::Closed | tcp::State::TimeWait)
             });
             let flushed = udps
                 .iter()
-                .all(|u| w.sa.get::<udp::Socket<'_>>(u.0).send_queue() == 0);
+                .all(|u| w.sa.udp().status(u.0).unwrap().send_queue == 0);
             if shut && flushed && !w.in_flight() {
                 break;
             }
@@ -494,8 +509,8 @@ fn run_from(w: &mut World, o: &Opts) {
                 .iter()
                 .map(|c| {
                     (
-                        w.sa.get::<tcp::Socket<'_>>(c.a).state(),
-                        w.sb.get::<tcp::Socket<'_>>(c.b).state(),
+                        w.sa.tcp().status(c.a).unwrap().state,
+                        w.sb.tcp().status(c.b).unwrap().state,
                     )
                 })
                 .collect();
@@ -514,12 +529,12 @@ fn run_from(w: &mut World, o: &Opts) {
             }
         }
         for c in conns {
-            w.sa.remove(c.a);
-            w.sb.remove(c.b);
+            w.sa.remove_tcp(c.a).unwrap();
+            w.sb.remove_tcp(c.b).unwrap();
         }
         for (i, u) in udps.iter_mut().enumerate() {
-            let r = w.sb.get_mut::<udp::Socket<'_>>(u.1);
-            while let Ok((n, _)) = r.recv_slice(&mut buf) {
+            let r = w.sb.udp_mut();
+            while let Ok((n, _)) = r.recv_slice(u.1, &mut buf) {
                 assert!(n >= 8);
                 if u32::from_be_bytes(buf[4..8].try_into().unwrap()) == round as u32 {
                     u.3 = u32::from_be_bytes(buf[..4].try_into().unwrap()) + 1;
@@ -534,16 +549,19 @@ fn run_from(w: &mut World, o: &Opts) {
                 o.medium,
                 o.refuse,
                 o.budget,
-                w.sa.get::<udp::Socket<'_>>(u.0).send_queue(),
+                w.sa.udp().status(u.0).unwrap().send_queue,
                 w.in_flight()
             );
         }
         for u in udps {
-            w.sa.remove(u.0);
-            w.sb.remove(u.1);
+            w.sa.remove_udp(u.0).unwrap();
+            w.sb.remove_udp(u.1).unwrap();
         }
     }
 }
+
+/// The least octets a UDP queue may hold.
+const MIN: usize = fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 
 fn opts(seed: u64) -> Opts {
     Opts {
@@ -657,7 +675,13 @@ fn traffic_at_the_end_of_time() {
 /// The polls until the second's datagram arrives.
 fn udp_wait_behind_a_busy_udp_socket(medium: Medium, budget: usize) -> Option<usize> {
     let o = Opts { medium, ..opts(1) };
-    let mut w = World::new(&o);
+    // UDP sockets of queues of 8 datagrams and 4096 octets: two at A, one
+    // at B.
+    let mut w = World::with(
+        &o,
+        &sized(1, 0, 4096, 2, 8, 4096),
+        &sized(2, 0, 4096, 1, 8, 4096),
+    );
     for _ in 0..3000 {
         w.poll_both(&o);
         match w.next() {
@@ -669,46 +693,40 @@ fn udp_wait_behind_a_busy_udp_socket(medium: Medium, budget: usize) -> Option<us
             break;
         }
     }
-    let meta = || vec![udp::PacketMetadata::EMPTY; 8];
-    let socket = |port| {
-        let mut u = udp::Socket::new(
-            udp::PacketBuffer::new(meta(), vec![0; 4096]),
-            udp::PacketBuffer::new(meta(), vec![0; 4096]),
-        );
-        u.bind(port).unwrap();
+    let socket = |set: &mut OwnedSocketSet, port: u16| {
+        let u = set.add_udp().unwrap();
+        set.udp_mut().bind(u, port.into()).unwrap();
         u
     };
-    let busy = w.sa.add(socket(5000));
-    let quiet = w.sa.add(socket(5001));
-    let sink = w.sb.add(socket(6000));
+    let busy = socket(&mut w.sa, 5000);
+    let quiet = socket(&mut w.sa, 5001);
+    let sink = socket(&mut w.sb, 6000);
     let to = (v4(2), 6000);
     // The peer's address resolved first.
-    w.sa.get_mut::<udp::Socket<'_>>(busy)
-        .send_slice(&[0; 8], to)
+    w.sa.udp_mut()
+        .send_slice(busy, &[0; 8], &IpEndpoint::from(to).into())
         .unwrap();
     for _ in 0..20 {
         w.now += 1;
         w.poll_both(&o);
     }
     let mut buf = [0u8; 64];
-    while w
-        .sb
-        .get_mut::<udp::Socket<'_>>(sink)
-        .recv_slice(&mut buf)
-        .is_ok()
-    {}
-    w.sa.get_mut::<udp::Socket<'_>>(quiet)
-        .send_slice(&[1; 8], to)
+    while w.sb.udp_mut().recv_slice(sink, &mut buf).is_ok() {}
+    w.sa.udp_mut()
+        .send_slice(quiet, &[1; 8], &IpEndpoint::from(to).into())
         .unwrap();
     for polls in 1..2000 {
-        let s = w.sa.get_mut::<udp::Socket<'_>>(busy);
-        while s.send_slice(&[0; 8], to).is_ok() {}
+        let s = w.sa.udp_mut();
+        while s
+            .send_slice(busy, &[0; 8], &IpEndpoint::from(to).into())
+            .is_ok()
+        {}
         w.now += 1;
         w.da.budget = budget;
         w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
         w.db.budget = usize::MAX;
         w.b.poll(Instant::from_millis(w.now), &mut w.db, &mut w.sb);
-        while let Ok((n, _)) = w.sb.get_mut::<udp::Socket<'_>>(sink).recv_slice(&mut buf) {
+        while let Ok((n, _)) = w.sb.udp_mut().recv_slice(sink, &mut buf) {
             if buf[..n] == [1; 8] {
                 return Some(polls);
             }
@@ -734,7 +752,13 @@ fn a_busy_udp_socket_does_not_hold_up_another() {
 /// same interface as a UDP socket with one datagram queued.
 fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
     let o = Opts { medium, ..opts(1) };
-    let mut w = World::new(&o);
+    // A TCP connection of 1 MiB buffers and a UDP socket of queues of 4
+    // datagrams and 2048 octets at each end.
+    let mut w = World::with(
+        &o,
+        &sized(1, 1, 1 << 20, 1, 4, 2048),
+        &sized(2, 1, 1 << 20, 1, 4, 2048),
+    );
     for _ in 0..3000 {
         w.poll_both(&o);
         match w.next() {
@@ -746,44 +770,29 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
             break;
         }
     }
-    let mut s = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 1 << 20]),
-        tcp::SocketBuffer::new(vec![0; 1 << 20]),
-    );
-    s.listen(80).unwrap();
-    let b = w.sb.add(s);
-    let mut c = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 1 << 20]),
-        tcp::SocketBuffer::new(vec![0; 1 << 20]),
-    );
-    c.connect(w.a.context(), (v4(2), 80), 20000).unwrap();
-    let a = w.sa.add(c);
-    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
-    let mut u = udp::Socket::new(
-        udp::PacketBuffer::new(meta(), vec![0; 2048]),
-        udp::PacketBuffer::new(meta(), vec![0; 2048]),
-    );
-    u.bind(5000).unwrap();
-    let ua = w.sa.add(u);
-    let mut u = udp::Socket::new(
-        udp::PacketBuffer::new(meta(), vec![0; 2048]),
-        udp::PacketBuffer::new(meta(), vec![0; 2048]),
-    );
-    u.bind(6000).unwrap();
-    let ub = w.sb.add(u);
+    let b = w.sb.add_tcp().unwrap();
+    w.sb.tcp_mut().listen(b, 80.into()).unwrap();
+    let a = w.sa.add_tcp().unwrap();
+    w.sa.tcp_mut()
+        .connect(
+            a,
+            w.a.context(),
+            IpEndpoint::new(v4(2), 80).into(),
+            20000.into(),
+        )
+        .unwrap();
+    let ua = w.sa.add_udp().unwrap();
+    w.sa.udp_mut().bind(ua, 5000.into()).unwrap();
+    let ub = w.sb.add_udp().unwrap();
+    w.sb.udp_mut().bind(ub, 6000.into()).unwrap();
     for _ in 0..50 {
         w.now += 1;
         w.poll_both(&o);
     }
-    assert_eq!(
-        w.sa.get::<tcp::Socket<'_>>(a).state(),
-        tcp::State::Established
-    );
+    assert_eq!(w.sa.tcp().status(a).unwrap().state, tcp::State::Established);
     let data = vec![7u8; 1 << 20];
     let mut buf = vec![0u8; 1 << 20];
-    w.sa.get_mut::<tcp::Socket<'_>>(a)
-        .send_slice(&data)
-        .unwrap();
+    w.sa.tcp_mut().send_slice(a, &data).unwrap();
     // A few polls so the bulk transfer is under way.
     for _ in 0..20 {
         w.now += 1;
@@ -791,10 +800,10 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
         w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
         w.db.budget = usize::MAX;
         w.b.poll(Instant::from_millis(w.now), &mut w.db, &mut w.sb);
-        let _ = w.sb.get_mut::<tcp::Socket<'_>>(b).recv_slice(&mut buf);
+        let _ = w.sb.tcp_mut().recv_slice(b, &mut buf);
     }
-    w.sa.get_mut::<udp::Socket<'_>>(ua)
-        .send_slice(&[1; 32], (v4(2), 6000))
+    w.sa.udp_mut()
+        .send_slice(ua, &[1; 32], &IpEndpoint::from((v4(2), 6000)).into())
         .unwrap();
     let asked = w.now;
     let mut polls = 0;
@@ -805,13 +814,9 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
         w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
         w.db.budget = usize::MAX;
         w.b.poll(Instant::from_millis(w.now), &mut w.db, &mut w.sb);
-        let _ = w.sb.get_mut::<tcp::Socket<'_>>(b).recv_slice(&mut buf);
-        if w.sb
-            .get_mut::<udp::Socket<'_>>(ub)
-            .recv_slice(&mut buf)
-            .is_ok()
-        {
-            let left = w.sa.get::<tcp::Socket<'_>>(a).send_queue();
+        let _ = w.sb.tcp_mut().recv_slice(b, &mut buf);
+        if w.sb.udp_mut().recv_slice(ub, &mut buf).is_ok() {
+            let left = w.sa.tcp().status(a).unwrap().send_queue;
             return (w.now - asked, left);
         }
         assert!(polls < 1_000_000);
@@ -835,7 +840,9 @@ fn a_udp_datagram_is_not_held_behind_a_bulk_tcp_transfer() {
 fn a_connect_to_a_neighbour_that_never_answers_times_out() {
     for remote in [IpAddress::v4(10, 0, 0, 9), v6(9)] {
         let o = Opts { ..opts(1) };
-        let mut w = World::new(&o);
+        // A TCP connection of 4096-octet buffers.
+        let limits = |id| sized(id, 1, 4096, 0, 1, MIN);
+        let mut w = World::with(&o, &limits(1), &limits(2));
         for _ in 0..3000 {
             w.poll_both(&o);
             match w.next() {
@@ -847,12 +854,15 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
                 break;
             }
         }
-        let mut c = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 4096]),
-            tcp::SocketBuffer::new(vec![0; 4096]),
-        );
-        c.connect(w.a.context(), (remote, 80), 20000).unwrap();
-        let h = w.sa.add(c);
+        let h = w.sa.add_tcp().unwrap();
+        w.sa.tcp_mut()
+            .connect(
+                h,
+                w.a.context(),
+                IpEndpoint::new(remote, 80).into(),
+                20000.into(),
+            )
+            .unwrap();
         let start = w.now;
         let mut wakes = Vec::new();
         while w.now - start < 600_000 {
@@ -868,7 +878,7 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
                 None => break,
             }
         }
-        let state = w.sa.get::<tcp::Socket<'_>>(h).state();
+        let state = w.sa.tcp().status(h).unwrap().state;
         assert_eq!(
             state,
             tcp::State::Closed,
@@ -880,14 +890,15 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
 
 #[test]
 fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
-    let mut w = World::new(&opts(1));
-    let mut socket = udp::Socket::new(
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 128]),
-        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 128]),
-    );
-    socket.bind(5000).unwrap();
-    socket.send_slice(b"broadcast", (v4(255), 6000)).unwrap();
-    w.sa.add(socket);
+    // A UDP socket of queues of 2 datagrams and the least octets a UDP
+    // queue may hold.
+    let limits = |id| sized(id, 0, 128, 1, 2, MIN);
+    let mut w = World::with(&opts(1), &limits(1), &limits(2));
+    let socket = w.sa.add_udp().unwrap();
+    w.sa.udp_mut().bind(socket, 5000.into()).unwrap();
+    w.sa.udp_mut()
+        .send_slice(socket, b"broadcast", &IpEndpoint::new(v4(255), 6000).into())
+        .unwrap();
     w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
 
     let frames = w.db.rx.borrow();
@@ -904,7 +915,9 @@ fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
 fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
     for (dead, live) in [(IpAddress::v4(10, 0, 0, 9), v4(2)), (v6(9), v6(2))] {
         let o = Opts { ..opts(1) };
-        let mut w = World::new(&o);
+        // A UDP socket of queues of 4 datagrams and 2048 octets.
+        let limits = |id| sized(id, 0, 4096, 1, 4, 2048);
+        let mut w = World::with(&o, &limits(1), &limits(2));
         for _ in 0..3000 {
             w.poll_both(&o);
             match w.next() {
@@ -916,29 +929,22 @@ fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
                 break;
             }
         }
-        let meta = || vec![udp::PacketMetadata::EMPTY; 4];
-        let mut u = udp::Socket::new(
-            udp::PacketBuffer::new(meta(), vec![0; 2048]),
-            udp::PacketBuffer::new(meta(), vec![0; 2048]),
-        );
-        u.bind(5000).unwrap();
-        let ua = w.sa.add(u);
-        let mut u = udp::Socket::new(
-            udp::PacketBuffer::new(meta(), vec![0; 2048]),
-            udp::PacketBuffer::new(meta(), vec![0; 2048]),
-        );
-        u.bind(6000).unwrap();
-        let ub = w.sb.add(u);
-        let s = w.sa.get_mut::<udp::Socket<'_>>(ua);
-        s.send_slice(&[1; 16], (dead, 6000)).unwrap();
-        s.send_slice(&[2; 16], (live, 6000)).unwrap();
+        let ua = w.sa.add_udp().unwrap();
+        w.sa.udp_mut().bind(ua, 5000.into()).unwrap();
+        let ub = w.sb.add_udp().unwrap();
+        w.sb.udp_mut().bind(ub, 6000.into()).unwrap();
+        let s = w.sa.udp_mut();
+        s.send_slice(ua, &[1; 16], &IpEndpoint::new(dead, 6000).into())
+            .unwrap();
+        s.send_slice(ua, &[2; 16], &IpEndpoint::new(live, 6000).into())
+            .unwrap();
         let start = w.now;
         let mut got = false;
         let mut wakes = Vec::new();
         while w.now - start < 600_000 {
             w.poll_both(&o);
             let mut buf = [0u8; 64];
-            if let Ok((n, _)) = w.sb.get_mut::<udp::Socket<'_>>(ub).recv_slice(&mut buf) {
+            if let Ok((n, _)) = w.sb.udp_mut().recv_slice(ub, &mut buf) {
                 assert_eq!(&buf[..n], &[2; 16]);
                 got = true;
                 break;
@@ -956,7 +962,7 @@ fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
             got,
             "{dead}: the datagram to {live} never went; wakes {:?}, queue {}",
             &wakes[..wakes.len().min(10)],
-            w.sa.get::<udp::Socket<'_>>(ua).send_queue()
+            w.sa.udp().status(ua).unwrap().send_queue
         );
         eprintln!("{dead}: next datagram arrived after {} ms", w.now - start);
     }

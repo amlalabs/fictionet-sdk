@@ -5,14 +5,17 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{InterfaceOf, SocketHandle, SocketSet, message_arena, reassembly_arena};
+use fictionet_net::iface::{
+    InterfaceOf, OwnedSocketSet, UdpHandle, message_arena, reassembly_arena,
+};
 
 /// An interface configured for a 9000-octet link.
 type Interface = InterfaceOf<{ reassembly_arena(MTU) }, { message_arena(MTU) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{owned, sized};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -40,11 +43,12 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ethernet;
-        // smoltcp's convention: the Ethernet frame without its FCS.
-        caps.max_transmission_unit = MTU + 14;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ethernet,
+            // smoltcp's convention: the Ethernet frame without its FCS.
+            max_transmission_unit: MTU + 14,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -66,10 +70,10 @@ struct World {
     b: Interface,
     da: Pipe,
     db: Pipe,
-    sa: SocketSet<'static>,
-    sb: SocketSet<'static>,
-    ua: SocketHandle,
-    ub: SocketHandle,
+    sa: OwnedSocketSet,
+    sb: OwnedSocketSet,
+    ua: UdpHandle,
+    ub: UdpHandle,
     /// Frames A put on the link, by length.
     a_sent: Vec<usize>,
 }
@@ -90,16 +94,13 @@ impl World {
         };
         let a = iface(&mut da, 1, 1);
         let b = iface(&mut db, 2, 2);
-        let meta = || vec![udp::PacketMetadata::EMPTY; 8];
-        let buffer = || udp::PacketBuffer::new(meta(), vec![0; 4 * MTU]);
-        let mut u1 = udp::Socket::new(buffer(), buffer());
-        u1.bind(5000).unwrap();
-        let mut u2 = udp::Socket::new(buffer(), buffer());
-        u2.bind(5001).unwrap();
-        let mut sa = SocketSet::new(vec![]);
-        let mut sb = SocketSet::new(vec![]);
-        let ua = sa.add(u1);
-        let ub = sb.add(u2);
+        // Queues of 8 datagrams and 4 MTUs of octets.
+        let mut sa = owned(&sized(1, 0, 4096, 1, 8, 4 * MTU), &a);
+        let mut sb = owned(&sized(2, 0, 4096, 1, 8, 4 * MTU), &b);
+        let ua = sa.add_udp().unwrap();
+        sa.udp_mut().bind(ua, 5000.into()).unwrap();
+        let ub = sb.add_udp().unwrap();
+        sb.udp_mut().bind(ub, 5001.into()).unwrap();
         Self {
             a,
             b,
@@ -132,17 +133,14 @@ impl World {
 fn send(len: usize) -> (Option<Vec<u8>>, Vec<usize>) {
     let mut w = World::new();
     let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-        .send_slice(&data, (IpAddress::v4(10, 0, 0, 2), 5001))
+    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001).into();
+    w.sa.udp_mut()
+        .send_slice(w.ua, &data, &to)
         .expect("the socket takes a datagram that fits the device MTU");
     for _ in 0..4 {
         w.settle();
     }
-    let got =
-        w.sb.get_mut::<udp::Socket<'_>>(w.ub)
-            .recv()
-            .ok()
-            .map(|(d, _)| d.to_vec());
+    let got = w.sb.udp_mut().recv(w.ub).ok().map(|(d, _)| d.to_vec());
     assert!(
         got.as_ref().is_none_or(|g| *g == data),
         "the data arrives intact"

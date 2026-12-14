@@ -6,11 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, OwnedSocketSet, TcpHandle, UdpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{tcp, udp};
+use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+
+use super::memory::{owned, sized, tcp_only, tcp_options};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -39,13 +41,14 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                _ => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -71,12 +74,12 @@ struct World {
     b: Interface,
     da: Pipe,
     db: Pipe,
-    sa: SocketSet<'static>,
-    sb: SocketSet<'static>,
-    client: SocketHandle,
-    server: SocketHandle,
-    ua: SocketHandle,
-    ub: SocketHandle,
+    sa: OwnedSocketSet,
+    sb: OwnedSocketSet,
+    client: TcpHandle,
+    server: TcpHandle,
+    ua: UdpHandle,
+    ub: UdpHandle,
     now: i64,
 }
 
@@ -101,36 +104,23 @@ impl World {
         };
         let mut a = iface(&mut da, 1);
         let b = iface(&mut db, 2);
-        let mut sa = SocketSet::new(vec![]);
-        let mut sb = SocketSet::new(vec![]);
-        let mut s = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 65535]),
-            tcp::SocketBuffer::new(vec![0; 65535]),
-        );
-        s.set_ack_delay(None);
-        s.listen(80).unwrap();
-        let server = sb.add(s);
-        let mut c = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 65535]),
-            tcp::SocketBuffer::new(vec![0; 65535]),
-        );
-        c.set_ack_delay(None);
-        c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+        // TCP buffers of 65535 octets; UDP queues of 8 datagrams and 8192
+        // octets.
+        let mut sa = owned(&sized(1, 1, 65535, 1, 8, 8192), &a);
+        let mut sb = owned(&sized(2, 1, 65535, 1, 8, 8192), &b);
+        let server = sb.add_tcp().unwrap();
+        tcp_options(sb.tcp_mut(), server, |o| o.ack_delay = None);
+        sb.tcp_mut().listen(server, 80.into()).unwrap();
+        let client = sa.add_tcp().unwrap();
+        tcp_options(sa.tcp_mut(), client, |o| o.ack_delay = None);
+        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+        sa.tcp_mut()
+            .connect(client, a.context(), remote.into(), 10000.into())
             .unwrap();
-        let client = sa.add(c);
-        let meta = || vec![udp::PacketMetadata::EMPTY; 8];
-        let mut u1 = udp::Socket::new(
-            udp::PacketBuffer::new(meta(), vec![0; 8192]),
-            udp::PacketBuffer::new(meta(), vec![0; 8192]),
-        );
-        u1.bind(5000).unwrap();
-        let mut u2 = udp::Socket::new(
-            udp::PacketBuffer::new(meta(), vec![0; 8192]),
-            udp::PacketBuffer::new(meta(), vec![0; 8192]),
-        );
-        u2.bind(5001).unwrap();
-        let ua = sa.add(u1);
-        let ub = sb.add(u2);
+        let ua = sa.add_udp().unwrap();
+        sa.udp_mut().bind(ua, 5000.into()).unwrap();
+        let ub = sb.add_udp().unwrap();
+        sb.udp_mut().bind(ub, 5001.into()).unwrap();
         let mut w = World {
             a,
             b,
@@ -165,43 +155,33 @@ impl World {
 
 fn exchange(medium: Medium) {
     let mut w = World::new(medium);
-    assert!(
-        w.sa.get::<tcp::Socket<'_>>(w.client).may_send(),
-        "connected"
-    );
+    assert!(w.sa.tcp().status(w.client).unwrap().may_send, "connected");
     assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(w.server).state(),
+        w.sb.tcp().status(w.server).unwrap().state,
         tcp::State::Established
     );
     let mut sink = vec![0; 65535];
     for round in 0..50 {
         w.now += 1;
         let data: Vec<u8> = (0..1000).map(|i| (i + round) as u8).collect();
-        assert_eq!(
-            w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-                .send_slice(&data)
-                .unwrap(),
-            1000
-        );
+        assert_eq!(w.sa.tcp_mut().send_slice(w.client, &data).unwrap(), 1000);
         w.settle();
-        let n =
-            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
-                .recv_slice(&mut sink)
-                .unwrap();
+        let n = w.sb.tcp_mut().recv_slice(w.server, &mut sink).unwrap();
         assert_eq!(&sink[..n], &data[..]);
         w.settle();
     }
     w.now += 1;
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-        .send_slice(&[9; 64], (IpAddress::v4(10, 0, 0, 2), 5001))
+    w.sa.udp_mut()
+        .send_slice(
+            w.ua,
+            &[9; 64],
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 5001)).into(),
+        )
         .unwrap();
     w.settle();
-    let (n, meta) =
-        w.sb.get_mut::<udp::Socket<'_>>(w.ub)
-            .recv_slice(&mut sink)
-            .unwrap();
+    let (n, meta) = w.sb.udp_mut().recv_slice(w.ub, &mut sink).unwrap();
     assert_eq!(n, 64);
-    assert_eq!(meta.endpoint.port, 5000);
+    assert_eq!(meta.remote.port, 5000);
 }
 
 #[test]
@@ -218,8 +198,12 @@ fn over_ethernet() {
 fn a_short_frame_is_padded_with_zeros() {
     let mut w = World::new(Medium::Ethernet);
     w.now += 1;
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-        .send_slice(&[9; 4], (IpAddress::v4(10, 0, 0, 2), 5001))
+    w.sa.udp_mut()
+        .send_slice(
+            w.ua,
+            &[9; 4],
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 5001)).into(),
+        )
         .unwrap();
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     let f =
@@ -240,10 +224,7 @@ fn a_short_frame_is_padded_with_zeros() {
     w.db.rx.borrow_mut().push_front(f);
     w.settle();
     let mut sink = [0; 16];
-    let (n, _) =
-        w.sb.get_mut::<udp::Socket<'_>>(w.ub)
-            .recv_slice(&mut sink)
-            .unwrap();
+    let (n, _) = w.sb.udp_mut().recv_slice(w.ub, &mut sink).unwrap();
     assert_eq!(
         &sink[..n],
         &[9; 4],
@@ -312,12 +293,14 @@ fn a_fragmented_udp_datagram_is_reassembled_end_to_end() {
     w.da.rx.borrow_mut().push_back(first);
     w.settle();
     let mut sink = vec![0; 4096];
-    let (n, meta) =
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-            .recv_slice(&mut sink)
-            .unwrap();
+    let (n, meta) = w.sa.udp_mut().recv_slice(w.ua, &mut sink).unwrap();
     assert_eq!(&sink[..n], &data[..]);
-    assert_eq!(meta.endpoint.port, 5001);
+    assert_eq!(meta.remote.port, 5001);
+}
+
+/// The state of the TCP socket `h` of `set`.
+fn state(set: &OwnedSocketSet, h: TcpHandle) -> tcp::State {
+    set.tcp().status(h).unwrap().state
 }
 
 /// The frames the client's interface sends now, taken off the link before
@@ -330,11 +313,8 @@ fn intercept(w: &mut World) -> Vec<Vec<u8>> {
 #[test]
 fn idle_ethernet_tcp_slot_wakes_after_connect() {
     let mut world = World::new(Medium::Ethernet);
-    let mut sockets = SocketSet::new(vec![]);
-    let handle = sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 256]),
-        tcp::SocketBuffer::new(vec![0; 256]),
-    ));
+    let mut sockets = owned(&tcp_only(3, 1, 256), &world.a);
+    let handle = sockets.add_tcp().unwrap();
     let now = Instant::from_millis(world.now);
     world.a.poll(now, &mut world.da, &mut sockets);
     assert_eq!(
@@ -343,8 +323,13 @@ fn idle_ethernet_tcp_slot_wakes_after_connect() {
     );
 
     sockets
-        .get_mut::<tcp::Socket<'_>>(handle)
-        .connect(world.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+        .tcp_mut()
+        .connect(
+            handle,
+            world.a.context(),
+            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)).into(),
+            10001.into(),
+        )
         .unwrap();
     assert_eq!(world.a.poll_at(now, &sockets), Some(now));
     world.a.poll_egress(now, &mut world.da, &mut sockets);
@@ -373,27 +358,25 @@ fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
 fn soft_icmp_error_does_not_survive_reconnect() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
-    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-        .send_slice(&[1; 100])
-        .unwrap();
+    w.sa.tcp_mut().send_slice(w.client, &[1; 100]).unwrap();
     let sent = intercept(&mut w);
     assert_eq!(sent.len(), 1);
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
-    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-    assert_eq!(client.state(), tcp::State::Established);
-    client.abort();
-    assert_eq!(client.state(), tcp::State::Closed);
+    let client = w.client;
+    assert_eq!(state(&w.sa, client), tcp::State::Established);
+    w.sa.tcp_mut().abort(client).unwrap();
+    assert_eq!(state(&w.sa, client), tcp::State::Closed);
     assert_eq!(intercept(&mut w).len(), 1);
 
-    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-    client
-        .connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    w.sa.tcp_mut()
+        .connect(client, w.a.context(), remote.into(), 10001.into())
         .unwrap();
-    assert_eq!(client.state(), tcp::State::SynSent);
-    assert_eq!(client.take_icmp_error(), None);
+    assert_eq!(state(&w.sa, client), tcp::State::SynSent);
+    assert_eq!(w.sa.tcp_mut().take_icmp_error(client).unwrap(), None);
 
     let sent = intercept(&mut w);
     assert_eq!(sent.len(), 1);
@@ -401,21 +384,20 @@ fn soft_icmp_error_does_not_survive_reconnect() {
         .borrow_mut()
         .push_back(unreachable(0, 0, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
-    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-    let error = client
-        .take_icmp_error()
-        .expect("a soft error on the new SYN");
+    let error =
+        w.sa.tcp_mut()
+            .take_icmp_error(client)
+            .unwrap()
+            .expect("a soft error on the new SYN");
     assert_eq!((error.kind, error.code), (3, 0));
-    assert_eq!(client.state(), tcp::State::SynSent);
+    assert_eq!(state(&w.sa, client), tcp::State::SynSent);
 }
 
 #[test]
 fn icmp_errors_reach_the_tcp_connection_they_quote() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
-    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-        .send_slice(&[1; 100])
-        .unwrap();
+    w.sa.tcp_mut().send_slice(w.client, &[1; 100]).unwrap();
     let sent = intercept(&mut w);
     assert_eq!(sent.len(), 1);
     // A soft error (RFC 1122 4.2.3.9): kept for the application, the
@@ -424,10 +406,13 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
-    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-    let error = client.take_icmp_error().expect("a soft error kept");
+    let error =
+        w.sa.tcp_mut()
+            .take_icmp_error(w.client)
+            .unwrap()
+            .expect("a soft error kept");
     assert_eq!((error.kind, error.code), (3, 1));
-    assert_eq!(client.state(), tcp::State::Established);
+    assert_eq!(state(&w.sa, w.client), tcp::State::Established);
     // Fragmentation needed with an MTU of 576 (RFC 1191): later segments
     // fit it.
     w.da.rx
@@ -435,9 +420,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
         .push_back(unreachable(4, 576, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     let more: Vec<u8> = (0..2000).map(|i| i as u8).collect();
-    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-        .send_slice(&more)
-        .unwrap();
+    w.sa.tcp_mut().send_slice(w.client, &more).unwrap();
     w.now += 2000;
     let frames = intercept(&mut w);
     assert!(!frames.is_empty());
@@ -453,10 +436,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     let mut sink = vec![0; 65535];
     for _ in 0..20 {
         w.settle();
-        let n =
-            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
-                .recv_slice(&mut sink)
-                .unwrap();
+        let n = w.sb.tcp_mut().recv_slice(w.server, &mut sink).unwrap();
         got.extend_from_slice(&sink[..n]);
         w.now += 1000;
     }
@@ -469,10 +449,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
-    assert_eq!(
-        w.sa.get_mut::<tcp::Socket<'_>>(w.client).take_icmp_error(),
-        None
-    );
+    assert_eq!(w.sa.tcp_mut().take_icmp_error(w.client).unwrap(), None);
 }
 
 /// A Fragmentation Needed reporting the smallest IPv4 MTU, 68 (RFC 791
@@ -484,12 +461,7 @@ fn a_fragmentation_needed_at_mtu_68_keeps_a_tcp_connection_going() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
     let data: Vec<u8> = (0..4000u32).map(|i| (i * 7) as u8).collect();
-    assert_eq!(
-        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-            .send_slice(&data)
-            .unwrap(),
-        4000
-    );
+    assert_eq!(w.sa.tcp_mut().send_slice(w.client, &data).unwrap(), 4000);
     // The first segments are lost; one of them is quoted back.
     let sent = intercept(&mut w);
     assert!(!sent.is_empty(), "a sent segments");
@@ -502,10 +474,7 @@ fn a_fragmentation_needed_at_mtu_68_keeps_a_tcp_connection_going() {
     for _ in 0..600 {
         w.now += 100;
         w.settle();
-        let n =
-            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
-                .recv_slice(&mut sink)
-                .unwrap();
+        let n = w.sb.tcp_mut().recv_slice(w.server, &mut sink).unwrap();
         got.extend_from_slice(&sink[..n]);
         if got.len() == data.len() {
             break;
@@ -519,9 +488,7 @@ fn a_fragmentation_needed_at_mtu_68_keeps_a_tcp_connection_going() {
 fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
-    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
-        .send_slice(&[1; 100])
-        .unwrap();
+    w.sa.tcp_mut().send_slice(w.client, &[1; 100]).unwrap();
     let sent = intercept(&mut w);
     assert_eq!(sent.len(), 1);
     let now = Instant::from_millis(w.now);
@@ -530,18 +497,22 @@ fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
             .borrow_mut()
             .push_back(unreachable(1, 0, &sent[0][..20 + quoted_len]));
         w.a.poll(now, &mut w.da, &mut w.sa);
-        let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-        assert_eq!(client.take_icmp_error(), None, "{quoted_len} quoted octets");
-        assert_eq!(client.state(), tcp::State::Established);
+        assert_eq!(
+            w.sa.tcp_mut().take_icmp_error(w.client).unwrap(),
+            None,
+            "{quoted_len} quoted octets"
+        );
+        assert_eq!(state(&w.sa, w.client), tcp::State::Established);
     }
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
     w.a.poll(now, &mut w.da, &mut w.sa);
-    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-    let error = client
-        .take_icmp_error()
-        .expect("a complete quote is delivered");
+    let error =
+        w.sa.tcp_mut()
+            .take_icmp_error(w.client)
+            .unwrap()
+            .expect("a complete quote is delivered");
     assert_eq!((error.kind, error.code), (3, 1));
 }
 
@@ -615,22 +586,22 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     w.da.rx.borrow_mut().push_back(eth46[..45].to_vec());
     w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
     assert!(
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+        w.sa.udp_mut().recv(w.ua).is_err(),
         "truncated 45-byte IPv4 frame must not be padded or delivered"
     );
 
     w.a.set_receive_limit(eth46.len() - 1);
     w.da.rx.borrow_mut().push_back(eth46.clone());
     w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
-    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err());
+    assert!(w.sa.udp_mut().recv(w.ua).is_err());
 
     // The link takes the frame padded to the 60-octet minimum.
     w.a.set_receive_limit(fictionet_layer_link::MIN_FRAME);
     w.da.rx.borrow_mut().push_back(eth46);
     w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
     let (got, _) =
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-            .recv()
+        w.sa.udp_mut()
+            .recv(w.ua)
             .expect("complete 46-byte unpadded IPv4 UDP frame must be delivered");
     assert_eq!(got, payload);
     w.a.set_receive_limit(usize::MAX);
@@ -777,7 +748,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     w.da.rx.borrow_mut().push_back(eth1997);
     w.a.poll(t6, &mut w.da, &mut w.sa);
     assert!(
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+        w.sa.udp_mut().recv(w.ua).is_err(),
         "1997-byte unicast IPv4 frame past ethernet::decode's 1996-byte envelope must be rejected"
     );
 
@@ -795,13 +766,13 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     w.da.rx.borrow_mut().push_back(frame.clone());
     w.a.poll(t6, &mut w.da, &mut w.sa);
     assert!(
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+        w.sa.udp_mut().recv(w.ua).is_err(),
         "a frame longer than the receive limit of {frame_limit} must be dropped"
     );
     frame.resize(frame_limit, 0);
     w.da.rx.borrow_mut().push_back(frame);
     w.a.poll(t6, &mut w.da, &mut w.sa);
-    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_ok());
+    assert!(w.sa.udp_mut().recv(w.ua).is_ok());
 }
 
 #[test]
@@ -809,8 +780,12 @@ fn arp_retry_due_drains_without_busy_poll() {
     let mut w = World::new(Medium::Ethernet);
     w.now += 1;
     let t0 = Instant::from_millis(w.now);
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-        .send_slice(b"probe", (IpAddress::v4(10, 0, 0, 99), 5001))
+    w.sa.udp_mut()
+        .send_slice(
+            w.ua,
+            b"probe",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 99), 5001)).into(),
+        )
         .unwrap();
     w.a.poll(t0, &mut w.da, &mut w.sa);
     let first =
@@ -822,8 +797,12 @@ fn arp_retry_due_drains_without_busy_poll() {
 
     // Queue another send within the 1 s ARP rate limit so arp_due is armed.
     let t1 = Instant::from_millis(w.now + 500);
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-        .send_slice(b"again", (IpAddress::v4(10, 0, 0, 99), 5001))
+    w.sa.udp_mut()
+        .send_slice(
+            w.ua,
+            b"again",
+            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 99), 5001)).into(),
+        )
         .unwrap();
     w.a.poll(t1, &mut w.da, &mut w.sa);
     let wake =

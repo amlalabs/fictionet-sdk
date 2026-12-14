@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_same_address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,6 +49,36 @@ def sockets.udp.UdpTo.Insts.CoreCloneClone : core.clone.Clone sockets.udp.UdpTo
 def sockets.udp.UdpTo.Insts.CoreMarkerCopy : core.marker.Copy sockets.udp.UdpTo
   := {
   cloneInst := sockets.udp.UdpTo.Insts.CoreCloneClone
+}
+
+/-- [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpTo> for fictionet_stack::sockets::udp::UdpTo}::eq]:
+    Source: 'stack/src/sockets/udp.rs'
+    Visibility: public -/
+def sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo.eq
+  (self : sockets.udp.UdpTo) (other : sockets.udp.UdpTo) : Result Bool := do
+  let b ←
+    sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq self.remote other.remote
+  if b
+  then sockets.same_address self.local other.local
+  else ok false
+
+/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpTo> for fictionet_stack::sockets::udp::UdpTo}]
+    Source: 'stack/src/sockets/udp.rs' -/
+@[reducible]
+impl_def sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo : core.cmp.PartialEq
+  sockets.udp.UdpTo sockets.udp.UdpTo := {
+  eq := sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo
+}
+
+/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::Eq for fictionet_stack::sockets::udp::UdpTo}]
+    Source: 'stack/src/sockets/udp.rs' -/
+@[reducible]
+impl_def sockets.udp.UdpTo.Insts.CoreCmpEq : core.cmp.Eq sockets.udp.UdpTo := {
+  partialEqInst := sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    sockets.udp.UdpTo.Insts.CoreCmpEq
 }
 
 end fictionet_stack

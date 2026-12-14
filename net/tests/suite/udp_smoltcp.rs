@@ -13,19 +13,34 @@
 //!   with ICMP Port Unreachable (RFC 1122 section 4.1.3.1), which smoltcp's
 //!   socket test does not see.
 //! - The hop limit is kept but datagrams go with the interface's.
+//! - `test_set_hop_limit_zero`: smoltcp panics on a hop limit of zero; the
+//!   set refuses it with `InvalidOption`.
+//! - The queues: smoltcp's `buffer(n)` holds `n` datagrams of 16 octets
+//!   each; a set's queues hold the same `n` datagrams (one at least) and
+//!   at least `MIN_RECEIVE_BUFFER` octets, the least a UDP queue may hold.
+//!   `test_send_large_packet` fills that many octets, not 64.
+//! - A socket lives in a set from its start, so the tests smoltcp runs on
+//!   a bare socket run on a socket of a host's set.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_core::Address;
+use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+use fictionet_net::iface::{Interface, InvalidHandle, OwnedSocketSet, UdpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{
-    BindError, PacketBuffer, PacketMetadata, RecvError, SendError, Socket, UdpMetadata,
+    BindError, UdpOptionsError, UdpRecvError as RecvError, UdpSendError as SendError, UdpStatus,
+    UdpTo,
 };
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address};
+use fictionet_net::wire::{
+    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
+};
+
+use super::memory::{owned, sized, udp_options};
 
 const LOCAL_PORT: u16 = 53;
 const REMOTE_PORT: u16 = 49500;
@@ -65,33 +80,36 @@ impl Device for Wire {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ip;
-        caps.max_transmission_unit = 1500;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
-/// smoltcp's `buffer`: `packets` entries and 16 octets each.
-fn buffer(packets: usize) -> PacketBuffer<'static> {
-    PacketBuffer::new(
-        (0..packets)
-            .map(|_| PacketMetadata::EMPTY)
-            .collect::<Vec<_>>(),
-        vec![0; 16 * packets],
-    )
+/// A set whose UDP queues hold `packets` datagrams, smoltcp's
+/// `buffer(packets)`, and `MIN_RECEIVE_BUFFER` octets, with room for two UDP
+/// sockets and one TCP connection of 64-octet buffers.
+fn limits(packets: usize) -> fictionet_net::iface::SocketConfig {
+    sized(1, 1, 64, 2, packets.max(1), MIN_RECEIVE_BUFFER)
 }
 
 struct Host {
     iface: Interface,
     wire: Wire,
-    set: SocketSet<'static>,
+    set: OwnedSocketSet,
     inbound: Shared,
     outbound: Shared,
 }
 
 impl Host {
-    fn new(addresses: &[Ipv4Address]) -> Self {
+    /// A host at `addresses` whose set's queues hold `packets` datagrams.
+    fn new(addresses: &[Ipv4Address], packets: usize) -> Self {
+        Self::with(addresses, &limits(packets))
+    }
+
+    fn with(addresses: &[Ipv4Address], cfg: &fictionet_net::iface::SocketConfig) -> Self {
         let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut wire = Wire {
@@ -109,10 +127,11 @@ impl Host {
                 a.push(IpCidr::new(IpAddress::Ipv4(address), 24)).unwrap();
             }
         });
+        let set = owned(cfg, &iface);
         Self {
             iface,
             wire,
-            set: SocketSet::new(vec![]),
+            set,
             inbound,
             outbound,
         }
@@ -131,8 +150,30 @@ impl Host {
         self.poll();
     }
 
-    fn socket(&mut self, handle: SocketHandle) -> &mut Socket<'static> {
-        self.set.get_mut::<Socket<'static>>(handle)
+    /// A new UDP socket.
+    fn socket(&mut self) -> UdpHandle {
+        self.set.add_udp().unwrap()
+    }
+
+    fn bind(&mut self, h: UdpHandle, local: impl Into<IpListenEndpoint>) -> Result<(), BindError> {
+        self.set.udp_mut().bind(h, local.into().into())
+    }
+
+    fn send_slice(
+        &mut self,
+        h: UdpHandle,
+        data: &[u8],
+        to: impl Into<UdpTo>,
+    ) -> Result<(), SendError> {
+        self.set.udp_mut().send_slice(h, data, &to.into())
+    }
+
+    fn recv(&mut self, h: UdpHandle) -> Result<(Vec<u8>, UdpTo), RecvError> {
+        self.set.udp_mut().recv(h).map(|(d, m)| (d.to_vec(), m))
+    }
+
+    fn status(&self, h: UdpHandle) -> UdpStatus {
+        self.set.udp().status(h).unwrap()
     }
 
     fn sent(&self) -> Vec<Vec<u8>> {
@@ -189,45 +230,54 @@ fn ipv4_udp(src: Ipv4Address, dst: Ipv4Address, sport: u16, dport: u16, payload:
     p
 }
 
-/// The local-addressed metadata smoltcp's tests expect of a datagram from
-/// `REMOTE_END` to `LOCAL_ADDR`.
-fn remote_metadata_with_local() -> UdpMetadata {
-    UdpMetadata {
-        local_address: Some(LOCAL_ADDR.into()),
-        ..REMOTE_END.into()
+/// The addresses smoltcp's tests expect of a datagram from `REMOTE_END` to
+/// `LOCAL_ADDR`.
+fn remote_metadata_with_local() -> UdpTo {
+    UdpTo {
+        remote: REMOTE_END.into(),
+        local: Some(Address::V4(LOCAL_ADDR.octets())),
     }
 }
 
 #[test]
 fn test_bind_unaddressable() {
-    let mut socket = Socket::new(buffer(0), buffer(0));
-    assert_eq!(socket.bind(0), Err(BindError::Unaddressable));
+    let mut host = Host::new(&[LOCAL_ADDR], 0);
+    let socket = host.socket();
+    assert_eq!(host.bind(socket, 0), Err(BindError::Unaddressable));
 }
 
 #[test]
 fn test_bind_twice() {
-    let mut socket = Socket::new(buffer(0), buffer(0));
-    assert_eq!(socket.bind(1), Ok(()));
-    assert_eq!(socket.bind(2), Err(BindError::InvalidState));
+    let mut host = Host::new(&[LOCAL_ADDR], 0);
+    let socket = host.socket();
+    assert_eq!(host.bind(socket, 1), Ok(()));
+    assert_eq!(host.bind(socket, 2), Err(BindError::InvalidState));
 }
 
 #[test]
-#[should_panic(expected = "the time-to-live value of a packet must not be zero")]
 fn test_set_hop_limit_zero() {
-    let mut s = Socket::new(buffer(0), buffer(1));
-    s.set_hop_limit(Some(0));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let s = host.socket();
+    let mut options = host.set.udp().options(s).unwrap();
+    options.hop_limit = Some(0);
+    assert_eq!(
+        host.set.udp_mut().set_options(s, &options),
+        Err(UdpOptionsError::InvalidOption)
+    );
 }
 
 #[test]
 fn test_send_unaddressable() {
-    let mut socket = Socket::new(buffer(0), buffer(1));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let socket = host.socket();
     assert_eq!(
-        socket.send_slice(b"abcdef", REMOTE_END),
+        host.send_slice(socket, b"abcdef", REMOTE_END),
         Err(SendError::Unaddressable)
     );
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    assert_eq!(host.bind(socket, LOCAL_PORT), Ok(()));
     assert_eq!(
-        socket.send_slice(
+        host.send_slice(
+            socket,
             b"abcdef",
             IpEndpoint {
                 addr: Ipv4Address::UNSPECIFIED.into(),
@@ -237,7 +287,8 @@ fn test_send_unaddressable() {
         Err(SendError::Unaddressable)
     );
     assert_eq!(
-        socket.send_slice(
+        host.send_slice(
+            socket,
             b"abcdef",
             IpEndpoint {
                 port: 0,
@@ -246,34 +297,34 @@ fn test_send_unaddressable() {
         ),
         Err(SendError::Unaddressable)
     );
-    assert_eq!(socket.send_slice(b"abcdef", REMOTE_END), Ok(()));
+    assert_eq!(host.send_slice(socket, b"abcdef", REMOTE_END), Ok(()));
 }
 
 #[test]
 fn test_send_with_source() {
-    let mut socket = Socket::new(buffer(0), buffer(1));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let socket = host.socket();
+    assert_eq!(host.bind(socket, LOCAL_PORT), Ok(()));
     assert_eq!(
-        socket.send_slice(b"abcdef", remote_metadata_with_local()),
+        host.send_slice(socket, b"abcdef", remote_metadata_with_local()),
         Ok(())
     );
 }
 
 #[test]
 fn test_send_dispatch() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(0), buffer(1));
-    assert_eq!(socket.bind(LOCAL_END), Ok(()));
-    let h = host.set.add(socket);
-    assert!(host.socket(h).can_send());
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_END), Ok(()));
+    assert!(host.status(h).can_send);
     host.poll();
     assert!(host.sent().is_empty());
-    assert_eq!(host.socket(h).send_slice(b"abcdef", REMOTE_END), Ok(()));
+    assert_eq!(host.send_slice(h, b"abcdef", REMOTE_END), Ok(()));
     assert_eq!(
-        host.socket(h).send_slice(b"123456", REMOTE_END),
-        Err(SendError::BufferFull)
+        host.send_slice(h, b"123456", REMOTE_END),
+        Err(SendError::WouldBlock)
     );
-    assert!(!host.socket(h).can_send());
+    assert!(!host.status(h).can_send);
     host.poll();
     let sent = host.sent();
     assert_eq!(sent.len(), 1);
@@ -287,100 +338,96 @@ fn test_send_dispatch() {
         &sent[0][26..28],
         &ipv4_udp(LOCAL_ADDR, REMOTE_ADDR, LOCAL_PORT, REMOTE_PORT, PAYLOAD)[26..28]
     );
-    assert!(host.socket(h).can_send());
+    assert!(host.status(h).can_send);
 }
 
 #[test]
 fn test_recv_process() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
-    assert!(!host.socket(h).can_recv());
-    assert_eq!(host.socket(h).recv(), Err(RecvError::Exhausted));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
+    assert!(!host.status(h).can_recv);
+    assert_eq!(host.recv(h), Err(RecvError::WouldBlock));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
-    assert!(host.socket(h).can_recv());
+    assert!(host.status(h).can_recv);
     // A second does not fit the one entry: dropped.
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
     assert_eq!(
-        host.socket(h).recv(),
-        Ok((&b"abcdef"[..], remote_metadata_with_local()))
+        host.recv(h),
+        Ok((b"abcdef".to_vec(), remote_metadata_with_local()))
     );
-    assert!(!host.socket(h).can_recv());
+    assert!(!host.status(h).can_recv);
 }
 
 #[test]
 fn test_peek_process() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
-    assert_eq!(host.socket(h).peek(), Err(RecvError::Exhausted));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
+    assert_eq!(host.set.udp().peek(h), Err(RecvError::WouldBlock));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
     assert_eq!(
-        host.socket(h).peek(),
-        Ok((&b"abcdef"[..], &remote_metadata_with_local()))
-    );
-    assert_eq!(
-        host.socket(h).recv(),
+        host.set.udp().peek(h),
         Ok((&b"abcdef"[..], remote_metadata_with_local()))
     );
-    assert_eq!(host.socket(h).peek(), Err(RecvError::Exhausted));
+    assert_eq!(
+        host.recv(h),
+        Ok((b"abcdef".to_vec(), remote_metadata_with_local()))
+    );
+    assert_eq!(host.set.udp().peek(h), Err(RecvError::WouldBlock));
 }
 
 #[test]
 fn test_recv_truncated_slice() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
     let mut slice = [0; 4];
     assert_eq!(
-        host.socket(h).recv_slice(&mut slice[..]),
+        host.set.udp_mut().recv_slice(h, &mut slice[..]),
         Err(RecvError::Truncated)
     );
 }
 
 #[test]
 fn test_peek_truncated_slice() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
     let mut slice = [0; 4];
     assert!(matches!(
-        host.socket(h).peek_slice(&mut slice[..]),
+        host.set.udp().peek_slice(h, &mut slice[..]),
         Err(RecvError::Truncated)
     ));
     assert_eq!(
-        host.socket(h).recv_slice(&mut slice[..]),
+        host.set.udp_mut().recv_slice(h, &mut slice[..]),
         Err(RecvError::Truncated)
     );
     assert!(matches!(
-        host.socket(h).peek_slice(&mut slice[..]),
-        Err(RecvError::Exhausted)
+        host.set.udp().peek_slice(h, &mut slice[..]),
+        Err(RecvError::WouldBlock)
     ));
 }
 
 #[test]
 fn test_set_hop_limit() {
-    let mut s = Socket::new(buffer(0), buffer(1));
-    assert_eq!(s.bind(LOCAL_END), Ok(()));
-    s.set_hop_limit(Some(0x2a));
-    assert_eq!(s.hop_limit(), Some(0x2a));
-    assert_eq!(s.send_slice(b"abcdef", REMOTE_END), Ok(()));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let s = host.socket();
+    assert_eq!(host.bind(s, LOCAL_END), Ok(()));
+    udp_options(host.set.udp_mut(), s, |o| o.hop_limit = Some(0x2a));
+    assert_eq!(host.set.udp().options(s).unwrap().hop_limit, Some(0x2a));
+    assert_eq!(host.send_slice(s, b"abcdef", REMOTE_END), Ok(()));
 }
 
 #[test]
 fn test_doesnt_accept_wrong_port() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.deliver(LOCAL_ADDR, LOCAL_PORT + 1, PAYLOAD);
-    assert!(!host.socket(h).can_recv());
+    assert!(!host.status(h).can_recv);
     // IP answers it: ICMP (protocol 1) Destination Unreachable, Port
     // Unreachable (type 3, code 3).
     let sent = host.sent();
@@ -388,92 +435,80 @@ fn test_doesnt_accept_wrong_port() {
     assert_eq!(sent[0][9], 1);
     assert_eq!((sent[0][20], sent[0][21]), (3, 3));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
-    assert!(host.socket(h).can_recv());
+    assert!(host.status(h).can_recv);
 }
 
 #[test]
 fn test_doesnt_accept_wrong_ip() {
-    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
-    let mut port_bound = Socket::new(buffer(1), buffer(0));
-    assert_eq!(port_bound.bind(LOCAL_PORT), Ok(()));
-    let mut ip_bound = Socket::new(buffer(1), buffer(0));
-    assert_eq!(ip_bound.bind(LOCAL_END), Ok(()));
-    let ip = host.set.add(ip_bound);
-    let port = host.set.add(port_bound);
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
+    let ip = host.socket();
+    assert_eq!(host.bind(ip, LOCAL_END), Ok(()));
+    let port = host.socket();
+    assert_eq!(host.bind(port, LOCAL_PORT), Ok(()));
     host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
-    assert!(!host.socket(ip).can_recv());
-    assert!(host.socket(port).can_recv());
+    assert!(!host.status(ip).can_recv);
+    assert!(host.status(port).can_recv);
 }
 
 #[test]
 fn test_send_large_packet() {
-    let mut socket = Socket::new(buffer(0), buffer(4));
-    assert_eq!(socket.bind(LOCAL_END), Ok(()));
-    let too_large = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefx";
+    let mut host = Host::new(&[LOCAL_ADDR], 4);
+    let socket = host.socket();
+    assert_eq!(host.bind(socket, LOCAL_END), Ok(()));
+    let too_large = vec![7; MIN_RECEIVE_BUFFER + 1];
     assert_eq!(
-        socket.send_slice(too_large, REMOTE_END),
-        Err(SendError::BufferFull)
+        host.send_slice(socket, &too_large, REMOTE_END),
+        Err(SendError::WouldBlock)
     );
-    assert_eq!(socket.send_slice(&too_large[..16 * 4], REMOTE_END), Ok(()));
+    assert_eq!(
+        host.send_slice(socket, &too_large[..MIN_RECEIVE_BUFFER], REMOTE_END),
+        Ok(())
+    );
 }
 
 #[test]
 fn test_process_empty_payload() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let meta = Box::leak(Box::new([PacketMetadata::EMPTY]));
-    let recv_buffer = PacketBuffer::new(&mut meta[..], vec![]);
-    let mut socket = Socket::new(recv_buffer, buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, &[]);
-    assert_eq!(
-        host.socket(h).recv(),
-        Ok((&[][..], remote_metadata_with_local()))
-    );
+    assert_eq!(host.recv(h), Ok((Vec::new(), remote_metadata_with_local())));
 }
 
 #[test]
 fn test_closing() {
-    let meta = Box::leak(Box::new([PacketMetadata::EMPTY]));
-    let recv_buffer = PacketBuffer::new(&mut meta[..], vec![]);
-    let mut socket = Socket::new(recv_buffer, buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    assert!(socket.is_open());
-    socket.close();
-    assert!(!socket.is_open());
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let socket = host.socket();
+    assert_eq!(host.bind(socket, LOCAL_PORT), Ok(()));
+    assert!(host.status(socket).is_open);
+    host.set.udp_mut().close(socket).unwrap();
+    assert!(!host.status(socket).is_open);
 }
 
-/// The set's own calls smoltcp's users make: add, iterate in handle
-/// order, remove and add again in the freed place.
+/// The set's own calls smoltcp's users make: add, find each socket by its
+/// row, remove and add again in the freed place, where the new handle is
+/// not the old one.
 #[test]
 fn test_socket_set_iterate_remove_readd() {
-    use fictionet_net::socket::{Socket as Any, tcp};
-    let mut set = SocketSet::new(vec![]);
-    let t = set.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 64]),
-        tcp::SocketBuffer::new(vec![0; 64]),
-    ));
-    let u = set.add(Socket::new(buffer(1), buffer(1)));
-    let handles: Vec<_> = set.iter().map(|(h, _)| h).collect();
-    assert_eq!(handles, vec![t, u]);
-    for (_, socket) in set.iter_mut() {
-        match socket {
-            Any::Tcp(_) => unreachable!("iter_mut gives no TCP socket"),
-            Any::Udp(s) => s.bind(53).unwrap(),
-        }
-    }
-    set.get_mut::<tcp::Socket<'_>>(t).listen(80).unwrap();
-    assert!(set.get::<tcp::Socket<'_>>(t).is_listening());
-    assert!(set.get::<Socket<'_>>(u).is_open());
-    let removed = set.remove(t);
-    assert!(matches!(removed, Any::Tcp(_)));
-    assert_eq!(set.iter().count(), 1);
-    let again = set.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 64]),
-        tcp::SocketBuffer::new(vec![0; 64]),
-    ));
-    assert_eq!(again, t);
-    assert_eq!(set.iter().count(), 2);
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let set = &mut host.set;
+    let t = set.add_tcp().unwrap();
+    let u = set.add_udp().unwrap();
+    assert_eq!(set.tcp_at(0), Some(t));
+    assert_eq!(set.udp_at(0), Some(u));
+    assert_eq!(set.tcp_at(1), None);
+    assert_eq!(set.udp_at(1), None);
+    set.udp_mut().bind(u, 53.into()).unwrap();
+    set.tcp_mut().listen(t, 80.into()).unwrap();
+    assert!(set.tcp().status(t).unwrap().is_listening);
+    assert!(set.udp().status(u).unwrap().is_open);
+    set.remove_tcp(t).unwrap();
+    assert_eq!(set.tcp_at(0), None);
+    assert!(matches!(set.tcp().status(t), Err(InvalidHandle)));
+    let again = set.add_tcp().unwrap();
+    assert_eq!(set.tcp_row(again), Ok(0));
+    assert_ne!(again, t);
+    assert_eq!(set.tcp_at(0), Some(again));
 }
 
 /// `poll_at` and `poll_delay` are the layers' next deadline exactly: a
@@ -481,18 +516,14 @@ fn test_socket_set_iterate_remove_readd() {
 /// (RFC 6298 section 2.1), counted from the poll that sent it.
 #[test]
 fn test_poll_at_is_the_next_deadline() {
-    use fictionet_net::socket::tcp;
     use fictionet_net::time::Duration;
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let h = host.set.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 64]),
-        tcp::SocketBuffer::new(vec![0; 64]),
-    ));
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.set.add_tcp().unwrap();
     assert_eq!(host.iface.poll_at(Instant::from_millis(0), &host.set), None);
     let cx = host.iface.context();
     host.set
-        .get_mut::<tcp::Socket<'_>>(h)
-        .connect(cx, REMOTE_END, 1234)
+        .tcp_mut()
+        .connect(h, cx, REMOTE_END.into(), 1234.into())
         .unwrap();
     let t = Instant::from_millis(5);
     assert_eq!(host.iface.poll_at(t, &host.set), Some(t));
@@ -514,19 +545,15 @@ fn test_poll_at_is_the_next_deadline() {
 /// queued, not dropped.
 #[test]
 fn test_empty_datagram_does_not_block_the_next() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(4), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    let mut host = Host::new(&[LOCAL_ADDR], 4);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, &[]);
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
+    assert_eq!(host.recv(h), Ok((Vec::new(), remote_metadata_with_local())));
     assert_eq!(
-        host.socket(h).recv(),
-        Ok((&[][..], remote_metadata_with_local()))
-    );
-    assert_eq!(
-        host.socket(h).recv(),
-        Ok((&b"abcdef"[..], remote_metadata_with_local()))
+        host.recv(h),
+        Ok((b"abcdef".to_vec(), remote_metadata_with_local()))
     );
 }
 
@@ -534,28 +561,28 @@ fn test_empty_datagram_does_not_block_the_next() {
 /// next `send_slice` report a full buffer.
 #[test]
 fn test_send_after_empty_datagram() {
-    let mut socket = Socket::new(buffer(0), buffer(4));
-    assert_eq!(socket.bind(LOCAL_END), Ok(()));
-    assert_eq!(socket.send_slice(&[], REMOTE_END), Ok(()));
-    assert_eq!(socket.send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    let mut host = Host::new(&[LOCAL_ADDR], 4);
+    let socket = host.socket();
+    assert_eq!(host.bind(socket, LOCAL_END), Ok(()));
+    assert_eq!(host.send_slice(socket, &[], REMOTE_END), Ok(()));
+    assert_eq!(host.send_slice(socket, PAYLOAD, REMOTE_END), Ok(()));
 }
 
 /// An empty datagram left at the front of the receive buffer, once the
 /// datagram before it is read, does not block the next arrival.
 #[test]
 fn test_empty_datagram_behind_read_data() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(4), buffer(0));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    let mut host = Host::new(&[LOCAL_ADDR], 4);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, &[7; 40]);
     host.deliver(LOCAL_ADDR, LOCAL_PORT, &[]);
-    assert_eq!(host.socket(h).recv().map(|(d, _)| d.len()), Ok(40));
+    assert_eq!(host.recv(h).map(|(d, _)| d.len()), Ok(40));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
-    assert_eq!(host.socket(h).recv().map(|(d, _)| d.len()), Ok(0));
+    assert_eq!(host.recv(h).map(|(d, _)| d.len()), Ok(0));
     assert_eq!(
-        host.socket(h).recv(),
-        Ok((&b"abcdef"[..], remote_metadata_with_local()))
+        host.recv(h),
+        Ok((b"abcdef".to_vec(), remote_metadata_with_local()))
     );
 }
 
@@ -563,13 +590,12 @@ fn test_empty_datagram_behind_read_data() {
 /// not yet sent never goes after it.
 #[test]
 fn test_close_drops_queued_datagrams() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(1));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
-    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
-    host.socket(h).close();
-    assert_eq!(host.socket(h).send_queue(), 0);
+    let mut host = Host::new(&[LOCAL_ADDR], 1);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
+    assert_eq!(host.send_slice(h, PAYLOAD, REMOTE_END), Ok(()));
+    host.set.udp_mut().close(h).unwrap();
+    assert_eq!(host.status(h).send_queue, 0);
     host.poll();
     assert!(host.sent().is_empty());
 }
@@ -579,14 +605,13 @@ fn test_close_drops_queued_datagrams() {
 /// section 3.3.4.2: the source is one of the host's addresses).
 #[test]
 fn test_send_from_second_address() {
-    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(1));
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
+    let h = host.socket();
     let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
-    assert_eq!(socket.bind(other_end), Ok(()));
-    let h = host.set.add(socket);
+    assert_eq!(host.bind(h, other_end), Ok(()));
     host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
-    let (_, from) = host.socket(h).recv().map(|(d, m)| (d.to_vec(), m)).unwrap();
-    assert_eq!(host.socket(h).send_slice(PAYLOAD, from), Ok(()));
+    let (_, from) = host.recv(h).unwrap();
+    assert_eq!(host.send_slice(h, PAYLOAD, from), Ok(()));
     host.poll();
     let sent = host.sent();
     assert_eq!(sent.len(), 1);
@@ -600,11 +625,10 @@ fn test_send_from_second_address() {
 /// 4.1.3.3; the quoted source is one of the host's addresses).
 #[test]
 fn test_icmp_error_about_second_address_reaches_socket() {
-    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
-    let mut socket = Socket::new(buffer(1), buffer(1));
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
+    let h = host.socket();
     let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
-    assert_eq!(socket.bind(other_end), Ok(()));
-    let h = host.set.add(socket);
+    assert_eq!(host.bind(h, other_end), Ok(()));
     host.poll();
     let quoted = ipv4_udp(OTHER_ADDR, REMOTE_ADDR, LOCAL_PORT, REMOTE_PORT, PAYLOAD);
     let mut icmp = vec![3u8, 3, 0, 0, 0, 0, 0, 0];
@@ -624,7 +648,7 @@ fn test_icmp_error_about_second_address_reaches_socket() {
     p.extend_from_slice(&icmp);
     host.inbound.borrow_mut().push_back(p);
     host.poll();
-    assert!(host.socket(h).take_icmp_error().is_some());
+    assert!(host.set.udp_mut().take_icmp_error(h).unwrap().is_some());
 }
 
 /// A socket bound to the interface's second address sends from it until
@@ -632,13 +656,12 @@ fn test_icmp_error_about_second_address_reaches_socket() {
 /// sent from the removed address (RFC 1122 section 3.3.4.2).
 #[test]
 fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
-    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
-    let mut socket = Socket::new(buffer(0), buffer(2));
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 2);
+    let h = host.socket();
     let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
-    assert_eq!(socket.bind(other_end), Ok(()));
-    let h = host.set.add(socket);
+    assert_eq!(host.bind(h, other_end), Ok(()));
     host.poll();
-    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    assert_eq!(host.send_slice(h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();
     let sent = host.sent();
     assert_eq!(sent.len(), 1);
@@ -649,11 +672,11 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
         a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24))
             .unwrap();
     });
-    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    assert_eq!(host.send_slice(h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();
     host.poll();
     assert!(host.sent().is_empty());
-    assert_eq!(host.socket(h).send_queue(), 0);
+    assert_eq!(host.status(h).send_queue, 0);
 }
 
 /// A datagram from a source the host does not hold is dropped, never
@@ -661,16 +684,15 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
 /// queued after it.
 #[test]
 fn test_send_from_foreign_address_is_dropped() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let mut socket = Socket::new(buffer(0), buffer(2));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
-    let foreign = UdpMetadata {
-        local_address: Some(OTHER_ADDR.into()),
-        ..REMOTE_END.into()
+    let mut host = Host::new(&[LOCAL_ADDR], 2);
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
+    let foreign = UdpTo {
+        remote: REMOTE_END.into(),
+        local: Some(Address::V4(OTHER_ADDR.octets())),
     };
-    assert_eq!(host.socket(h).send_slice(PAYLOAD, foreign), Ok(()));
-    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    assert_eq!(host.send_slice(h, PAYLOAD, foreign), Ok(()));
+    assert_eq!(host.send_slice(h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();
     host.poll();
     let sent = host.sent();
@@ -684,22 +706,18 @@ fn test_send_from_foreign_address_is_dropped() {
 /// `MMS_S`). One that fits exactly goes.
 #[test]
 fn test_send_larger_than_mtu_is_refused() {
-    let mut host = Host::new(&[LOCAL_ADDR]);
-    let big = |n| PacketBuffer::new(vec![PacketMetadata::EMPTY; n], vec![0; 4096]);
-    let mut socket = Socket::new(big(1), big(2));
-    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
-    let h = host.set.add(socket);
+    // Queues of two datagrams and 4096 octets.
+    let mut host = Host::with(&[LOCAL_ADDR], &sized(1, 0, 64, 1, 2, 4096));
+    let h = host.socket();
+    assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     host.poll();
     let most = 1500 - 20 - 8;
     assert_eq!(
-        host.socket(h).send_slice(&vec![7; most + 1], REMOTE_END),
+        host.send_slice(h, &vec![7; most + 1], REMOTE_END),
         Err(SendError::TooLarge)
     );
-    assert_eq!(host.socket(h).send_queue(), 0);
-    assert_eq!(
-        host.socket(h).send_slice(&vec![7; most], REMOTE_END),
-        Ok(())
-    );
+    assert_eq!(host.status(h).send_queue, 0);
+    assert_eq!(host.send_slice(h, &vec![7; most], REMOTE_END), Ok(()));
     host.poll();
     let sent = host.sent();
     assert_eq!(sent.len(), 1);

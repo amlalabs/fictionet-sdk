@@ -6,11 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketSet};
+use fictionet_net::iface::Interface;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+
+use super::memory::{owned, sized, tcp_only};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -35,10 +37,11 @@ impl Device for Pipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ip;
-        caps.max_transmission_unit = 1500;
-        caps
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -145,20 +148,16 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64))
             .unwrap();
     });
-    let mut sockets = SocketSet::new(vec![]);
-    let mut socket = tcp::Socket::new(
-        tcp::SocketBuffer::new(vec![0; 1024]),
-        tcp::SocketBuffer::new(vec![0; 1024]),
-    );
-    socket.listen(80).unwrap();
-    let handle = sockets.add(socket);
+    let mut sockets = owned(&tcp_only(1, 1, 1024), &iface);
+    let handle = sockets.add_tcp().unwrap();
+    sockets.tcp_mut().listen(handle, 80.into()).unwrap();
     let _ = iface.poll(Instant::from_millis(1), &mut device, &mut sockets);
     tx.borrow_mut().clear();
     rx.borrow_mut().push_back(packet);
     for ms in 2..10 {
         let _ = iface.poll(Instant::from_millis(ms), &mut device, &mut sockets);
     }
-    let state = sockets.get::<tcp::Socket<'_>>(handle).state();
+    let state = sockets.tcp().status(handle).unwrap().state;
     let sent = tx.borrow_mut().drain(..).collect();
     (state, sent)
 }
@@ -236,13 +235,14 @@ impl Device for MediumPipe {
         self.tx.borrow_mut().push_back(packet);
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            Medium::Ip => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                Medium::Ip => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
@@ -354,7 +354,6 @@ fn malformed_corpus(medium: Medium) -> Vec<Vec<u8>> {
 /// UDP and its pre-address receive path.
 #[test]
 fn malformed_frames_never_panic_on_ip_or_ethernet() {
-    use fictionet_net::socket::udp;
     use fictionet_net::wire::EthernetAddress;
 
     for medium in [Medium::Ip, Medium::Ethernet] {
@@ -381,28 +380,18 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
                 .unwrap();
         });
 
-        let mut sockets = SocketSet::new(vec![]);
+        // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
+        // octets.
+        let mut sockets = owned(&sized(1, 1, 1024, 2, 4, 2048), &iface);
 
-        let mut tcp_sock = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 1024]),
-            tcp::SocketBuffer::new(vec![0; 1024]),
-        );
-        tcp_sock.listen(80).unwrap();
-        let _tcp_h = sockets.add(tcp_sock);
+        let tcp_h = sockets.add_tcp().unwrap();
+        sockets.tcp_mut().listen(tcp_h, 80.into()).unwrap();
 
-        let mut udp_sock = udp::Socket::new(
-            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 2048]),
-            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 2048]),
-        );
-        udp_sock.bind(5353).unwrap();
-        let _udp_h = sockets.add(udp_sock);
+        let udp_h = sockets.add_udp().unwrap();
+        sockets.udp_mut().bind(udp_h, 5353.into()).unwrap();
 
-        let mut bootstrap = udp::Socket::new(
-            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 2048]),
-            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 2048]),
-        );
-        bootstrap.bind(68).unwrap();
-        let bootstrap = sockets.add(bootstrap);
+        let bootstrap = sockets.add_udp().unwrap();
+        sockets.udp_mut().bind(bootstrap, 68.into()).unwrap();
         sockets.permit_ipv4_bootstrap(bootstrap).unwrap();
 
         let mut ms = 1i64;
@@ -426,11 +415,11 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
 
         // Extreme timestamps must never overflow or panic.
         for extreme in [
-            Instant::from_micros_const(i64::MIN),
-            Instant::from_micros_const(-1),
+            Instant::from_micros(i64::MIN),
+            Instant::from_micros(-1),
             Instant::ZERO,
-            Instant::from_micros_const(i64::MAX - 10),
-            Instant::from_micros_const(i64::MAX),
+            Instant::from_micros(i64::MAX - 10),
+            Instant::from_micros(i64::MAX),
         ] {
             rx.borrow_mut().push_back(vec![0x45; 20]);
             iface.poll_maintenance(extreme);

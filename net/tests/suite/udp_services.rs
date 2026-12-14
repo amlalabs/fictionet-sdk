@@ -1,15 +1,17 @@
 //! DHCP and DNS engines using ordinary UDP sockets on an Ethernet link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
-use fictionet_net::socket::udp::{PacketBuffer, PacketMetadata, Socket, UdpMetadata};
+use fictionet_net::iface::{Interface, OwnedSocketSet, UdpHandle};
+use fictionet_net::socket::udp_to;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
 
+use super::memory::{owned, sized};
 use super::support::{dhcp_fixture, dns_fixture, fixed_pipe::FixedPipe};
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
@@ -34,12 +36,14 @@ fn interface(
     iface
 }
 
-fn udp(sockets: &mut SocketSet<'static>, port: u16) -> SocketHandle {
-    let handle = sockets.add(Socket::new(
-        PacketBuffer::new(vec![PacketMetadata::EMPTY; 3], vec![0; 4096]),
-        PacketBuffer::new(vec![PacketMetadata::EMPTY; 3], vec![0; 4096]),
-    ));
-    sockets.get_mut::<Socket<'_>>(handle).bind(port).unwrap();
+/// A set of one UDP socket, its queues of 3 datagrams and 4096 octets.
+fn sockets(id: u32, iface: &Interface) -> OwnedSocketSet {
+    owned(&sized(id, 0, 4096, 1, 3, 4096), iface)
+}
+
+fn udp(sockets: &mut OwnedSocketSet, port: u16) -> UdpHandle {
+    let handle = sockets.add_udp().unwrap();
+    sockets.udp_mut().bind(handle, port.into()).unwrap();
     handle
 }
 
@@ -118,8 +122,8 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     let (mut client_device, mut server_device) = FixedPipe::pair();
     let mut client_iface = interface(&mut client_device, CLIENT_MAC, None);
     let mut server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
-    let mut client_sockets = SocketSet::new(Vec::new());
-    let mut server_sockets = SocketSet::new(Vec::new());
+    let mut client_sockets = sockets(1, &client_iface);
+    let mut server_sockets = sockets(2, &server_iface);
     let client_handle = udp(&mut client_sockets, 68);
     let server_handle = udp(&mut server_sockets, 67);
     client_sockets.permit_ipv4_bootstrap(client_handle).unwrap();
@@ -157,24 +161,16 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             .encode(client.config(), client.values(), &mut outgoing)
             .unwrap();
         let dest = endpoint(Ipv4Address::from_bits(send.destination), 67);
+        let to = udp_to(dest, Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)));
         client_sockets
-            .get_mut::<Socket<'_>>(client_handle)
-            .send_slice(
-                &outgoing[..length],
-                UdpMetadata {
-                    local_address: Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
-                    ..dest.into()
-                },
-            )
+            .udp_mut()
+            .send_slice(client_handle, &outgoing[..length], &to)
             .unwrap();
         client_iface.poll(now, &mut client_device, &mut client_sockets);
         server_iface.poll(now, &mut server_device, &mut server_sockets);
 
-        let (request, from) = server_sockets
-            .get_mut::<Socket<'_>>(server_handle)
-            .recv()
-            .unwrap();
-        assert_eq!(from.endpoint, endpoint(Ipv4Address::UNSPECIFIED, 68));
+        let (request, from) = server_sockets.udp_mut().recv(server_handle).unwrap();
+        assert_eq!(from.remote, endpoint(Ipv4Address::UNSPECIFIED, 68).into());
         let result = server.receive(request, SERVER_IP.to_bits(), &mut reply);
         let (length, dest) = match result {
             Outcome::Reply { length, dest } if step == 0 => (length, dest),
@@ -191,18 +187,19 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         assert_eq!(dest.destination, OFFERED_IP.to_bits());
         server_iface.learn_neighbour4(OFFERED_IP, CLIENT_MAC);
         server_sockets
-            .get_mut::<Socket<'_>>(server_handle)
-            .send_slice(&reply[..length], endpoint(OFFERED_IP, dest.port))
+            .udp_mut()
+            .send_slice(
+                server_handle,
+                &reply[..length],
+                &endpoint(OFFERED_IP, dest.port).into(),
+            )
             .unwrap();
         server_iface.poll(now, &mut server_device, &mut server_sockets);
         client_iface.poll(now, &mut client_device, &mut client_sockets);
 
-        let (payload, from) = client_sockets
-            .get_mut::<Socket<'_>>(client_handle)
-            .recv()
-            .unwrap();
-        assert_eq!(from.endpoint, endpoint(SERVER_IP, 67));
-        assert_eq!(from.local_address, Some(IpAddress::Ipv4(OFFERED_IP)));
+        let (payload, from) = client_sockets.udp_mut().recv(client_handle).unwrap();
+        assert_eq!(from.remote, endpoint(SERVER_IP, 67).into());
+        assert_eq!(from.local, Some(Address::V4(OFFERED_IP.octets())));
         let parsed = dhcp::Received::new(payload.to_vec()).unwrap();
         assert!(client.receive(&DhcpDraw, parsed).is_none());
     }
@@ -220,7 +217,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             .push(IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24))
             .unwrap();
     });
-    client_sockets.end_ipv4_bootstrap(client_handle);
+    client_sockets.end_ipv4_bootstrap(client_handle).unwrap();
 }
 
 #[test]
@@ -231,8 +228,8 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     let (mut client_device, mut server_device) = FixedPipe::pair();
     let mut client_iface = interface(&mut client_device, CLIENT_MAC, Some(CLIENT_IP));
     let mut server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
-    let mut client_sockets = SocketSet::new(Vec::new());
-    let mut server_sockets = SocketSet::new(Vec::new());
+    let mut client_sockets = sockets(1, &client_iface);
+    let mut server_sockets = sockets(2, &server_iface);
     let client_handle = udp(&mut client_sockets, 49152);
     let server_handle = udp(&mut server_sockets, 53);
     client_iface.learn_neighbour4(SERVER_IP, SERVER_MAC);
@@ -284,29 +281,36 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     let mut scratch = fictionet_proto_dns::dns_message::Scratch::new();
     let length = dns::query::query_wire(0x1234, &question, None, &mut scratch, &mut query).unwrap();
     client_sockets
-        .get_mut::<Socket<'_>>(client_handle)
-        .send_slice(&query[..length], endpoint(SERVER_IP, 53))
+        .udp_mut()
+        .send_slice(
+            client_handle,
+            &query[..length],
+            &endpoint(SERVER_IP, 53).into(),
+        )
         .unwrap();
     client_iface.poll(Instant::ZERO, &mut client_device, &mut client_sockets);
     server_iface.poll(Instant::ZERO, &mut server_device, &mut server_sockets);
 
-    let socket = server_sockets.get_mut::<Socket<'_>>(server_handle);
-    let (payload, from) = socket.recv().unwrap();
-    assert_eq!(from.endpoint, endpoint(CLIENT_IP, 49152));
+    let (payload, from) = server_sockets.udp_mut().recv(server_handle).unwrap();
+    assert_eq!(from.remote, endpoint(CLIENT_IP, 49152).into());
     let mut answer = [0; 1232];
     let Outcome::Reply { length } = server.answer(Transport::Udp, payload, &mut answer, Ask::Never)
     else {
         panic!("expected a DNS answer");
     };
-    socket.send_slice(&answer[..length], from.endpoint).unwrap();
+    server_sockets
+        .udp_mut()
+        .send_slice(
+            server_handle,
+            &answer[..length],
+            &IpEndpoint::from(from.remote).into(),
+        )
+        .unwrap();
     server_iface.poll(Instant::ZERO, &mut server_device, &mut server_sockets);
     client_iface.poll(Instant::ZERO, &mut client_device, &mut client_sockets);
 
-    let (payload, from) = client_sockets
-        .get_mut::<Socket<'_>>(client_handle)
-        .recv()
-        .unwrap();
-    assert_eq!(from.endpoint, endpoint(SERVER_IP, 53));
+    let (payload, from) = client_sockets.udp_mut().recv(client_handle).unwrap();
+    assert_eq!(from.remote, endpoint(SERVER_IP, 53).into());
     let response = Message::from_vec(payload).unwrap();
     assert_eq!(response.metadata.id, 0x1234);
     assert_eq!(response.metadata.message_type, MessageType::Response);
