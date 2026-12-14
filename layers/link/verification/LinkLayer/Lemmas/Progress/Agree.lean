@@ -268,7 +268,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
             rs_eq := by dsimp only; rw [h.rs_eq]
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
-  | nud t a ev =>
+  | nud t a ev router =>
     replace h1 := LinkStep.nud_iff.mp h1
     obtain ⟨m₁, h1⟩ := h1
     have hm1 := h1.missed
@@ -277,7 +277,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain ⟨m₂, h2⟩ := h2
     have hm2 := h2.missed
     obtain rfl := h2.next
-    have hn := h.applyNud_agree c.resolutionOwedUp c.unreachableMs t a ev
+    have hn := h.afterNud_agree c t a ev router
     exact { hn with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
@@ -382,10 +382,12 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     have hR : StateAgree
         { q₁.at t with nd := { q₁.nd with
           routers := fun x => if x = a then none else q₁.nd.routers x
+          routerPlaces := _root_.Link.Calls.unlistRouter q₁.nd.routerPlaces a
           dest := q₁.nd.dest.dropRouter a
           missedDeadline := m₁ } }
         { q₂.at t with nd := { q₂.nd with
           routers := fun x => if x = a then none else q₂.nd.routers x
+          routerPlaces := _root_.Link.Calls.unlistRouter q₂.nd.routerPlaces a
           dest := q₂.nd.dest.dropRouter a
           missedDeadline := m₂ } } :=
       { h with
@@ -406,10 +408,12 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     have hR : StateAgree
         { q₁.at t with nd := { q₁.nd with
           routers := fun x => if x = a then none else q₁.nd.routers x
+          routerPlaces := _root_.Link.Calls.unlistRouter q₁.nd.routerPlaces a
           dest := q₁.nd.dest.dropRouter a
           missedDeadline := m₁ } }
         { q₂.at t with nd := { q₂.nd with
           routers := fun x => if x = a then none else q₂.nd.routers x
+          routerPlaces := _root_.Link.Calls.unlistRouter q₂.nd.routerPlaces a
           dest := q₂.nd.dest.dropRouter a
           missedDeadline := m₂ } } :=
       { h with
@@ -731,7 +735,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | dadNs t _ _ _ _ _ _ => replace h := LinkStep.dadNs_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | dadEnd t _ => replace h := LinkStep.dadEnd_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
   | rs t _ _ _ _ _ => replace h := LinkStep.rs_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
-  | nud t _ _ => replace h := LinkStep.nud_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
+  | nud t _ _ _ => replace h := LinkStep.nud_iff.mp h; obtain ⟨_, h⟩ := h; obtain ⟨_, _, _, rfl⟩ := h.next_applyNud; rfl
   | resolve t _ => replace h := LinkStep.resolve_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | send6 t _ hop _ _ =>
     replace h := LinkStep.send6_iff.mp h

@@ -442,6 +442,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         cache_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.cache_empty
                         routers_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.routers_empty
                         router_told_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.router_told_zero
+                        router_next_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.router_next_zero
                         enabled_no := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.enabled_no
                         solicit_at_max := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.solicit_at_max
                         owed_no_nd := hno_nd2 inv1.nd_empty.owed_no_nd inv1.shadow.owed_start_lt inv1.shadow.owed_len_le

@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Quiet
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.Core.Places
 import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.SimInv
@@ -379,7 +380,8 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hp := List.find?_some hf
           simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
           rw [List.mem_filterMap]
-          exact ⟨r, hm, by simp [bne_iff_ne.mpr hp.1, hp.2]⟩ }
+          exact ⟨r, hm, by simp [bne_iff_ne.mpr hp.1, hp.2]⟩
+      places_agree := fun x => LinkLayerNdCore.placesAgree_of_inv (q := q) inv x }
 
 /-- Constructive `Recoverable`: any `StateInv` state with no missed deadline, not overdue at `t`,
 `q.arp.clock ≤ t`, and `dropped = []` is `Recoverable` from `t` (zero extra side-conditions). -/

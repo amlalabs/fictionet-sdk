@@ -121,6 +121,8 @@ structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
     ip6At s.icmp 8 = s.target ∧
     (c.answerOnlyKnownNs = true → isUnspecified s.ip.src = false → s.replyMac.isSome = true)
   routers_dom : ∀ a d, q.nd.routers a = some d → a ∈ rdom
+  /-- The places of the Default Router List hold exactly the routers listed. -/
+  places_agree : q.nd.PlacesAgree
 
 theorem SimInv.mem_of_test {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat} (_si : SimInv c dom rdom q cur_t)
@@ -257,7 +259,7 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           mtu_bounds := si.mtu_bounds, own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
           cache_dom := si.cache_dom, cache_link := si.cache_link, sent_le := si.sent_le
           owedNs_nodup := si.owedNs_nodup, owedNs_uniq := si.owedNs_uniq, owedNs_inv := si.owedNs_inv
-          owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom }
+          owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom, places_agree := si.places_agree }
     · change queue.length + _ + (dom.map (simCacheWeight q)).sum +
           (q.nd.owedNa.map (simNaWeight q)).sum < simRank dom q
       unfold simRank
@@ -266,7 +268,7 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       omega
   let popped : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
   by_cases full : c.bareIp = false ∧ c.maxOwedUp = some q.nd.owedUp.length
-  · obtain ⟨router, allowed⟩ := q.nd.exists_defaultRouter
+  · obtain ⟨router, allowed⟩ := q.nd.exists_defaultRouter si.places_agree
     by_cases same : router = q.nd.routerTold
     · have step : _root_.Link.Calls.Step c q (.up u router) popped := by
         refine ⟨[], rest, hu, ?_⟩
@@ -561,7 +563,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           rcases hs' with h | h
           · exact Or.inl h
           · exact Or.inr (List.mem_cons_of_mem _ h)
-        routers_dom := si.routers_dom }
+        routers_dom := si.routers_dom, places_agree := si.places_agree }
   · unfold simRank
     have hna_lt : (q'.nd.owedNa.map (simNaWeight q')).sum < (q.nd.owedNa.map (simNaWeight q)).sum := by
       have hfn : simNaWeight q' = simNaWeight q := rfl
@@ -623,7 +625,7 @@ theorem sim_step_expire_anycast {c : _root_.Link.Calls.Config} {dom rdom : List 
           rcases hs' with h | h
           · exact Or.inl h
           · exact Or.inr (List.mem_cons_of_mem _ h)
-        routers_dom := si.routers_dom }
+        routers_dom := si.routers_dom, places_agree := si.places_agree }
   · unfold simRank
     have hna_lt : (q'.nd.owedNa.map (simNaWeight q')).sum < (q.nd.owedNa.map (simNaWeight q)).sum := by
       have hfn : simNaWeight q' = simNaWeight q := rfl
@@ -654,6 +656,29 @@ theorem SimInv.with_failedUntil {c : _root_.Link.Calls.Config} {dom rdom : List 
     (si : SimInv c dom rdom q cur_t) (f : Ip6 → Option Nat) :
     SimInv c dom rdom { q with nd := { q.nd with failedUntil := f } } cur_t :=
   { si with }
+
+/-- What is owed to IP, the router IP was told of and where selection in turn
+starts are not read by `SimInv`. -/
+theorem SimInv.with_told {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
+    {q : _root_.Link.Calls.State} {cur_t : Nat}
+    (si : SimInv c dom rdom q cur_t) (k : Nat) (o : List _root_.Link.Calls.Up) (r : Option Ip6) :
+    SimInv c dom rdom { q with nd := { q.nd with routerNext := k, owedUp := o, routerTold := r } } cur_t :=
+  { si with }
+
+/-- The rank after only what is owed to IP, the router IP was told of and
+where selection in turn starts change. -/
+theorem simRank_told (dom : List Ip6) (q : _root_.Link.Calls.State) (k : Nat)
+    (o : List _root_.Link.Calls.Up) (r : Option Ip6) :
+    simRank dom { q with nd := { q.nd with routerNext := k, owedUp := o, routerTold := r } } +
+        q.nd.owedUp.length = simRank dom q + o.length := by
+  have cache : simCacheWeight { q with nd := { q.nd with routerNext := k, owedUp := o, routerTold := r } } =
+      simCacheWeight q := rfl
+  have na : simNaWeight { q with nd := { q.nd with routerNext := k, owedUp := o, routerTold := r } } =
+      simNaWeight q := rfl
+  unfold simRank
+  rw [cache, na]
+  dsimp only
+  omega
 
 /-- What `sim_step_resolve` gives about `q'`. -/
 structure SimStepResolvePost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (s : _root_.Link.Calls.Solicited) (q' : _root_.Link.Calls.State) : Prop where
@@ -784,7 +809,7 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           · cases heq
             refine ⟨ha_dom, by rw [hsent']; simp,
               Or.inl ⟨rfl, ⟨.incomplete, none, (q.nd.routers a).isSome⟩, by rw [hcache']; simp, rfl⟩⟩
-        owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom }
+        owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom, places_agree := si.places_agree }
   refine ⟨q', hstep, rfl, ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
@@ -900,7 +925,7 @@ theorem sim_step_nsUnsendable {c : _root_.Link.Calls.Config} {dom rdom : List Ip
           have hne : x ≠ a := fun h => hnot_in' act' (h ▸ hx)
           obtain ⟨hd, hs, hcas⟩ := si.owedNs_inv x act' (List.mem_of_mem_erase hx)
           exact ⟨hd, by simp [q', hne, hs], hcas⟩
-        owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom }
+        owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom, places_agree := si.places_agree }
   refine ⟨q', hstep, rfl, ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
@@ -1085,7 +1110,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         owedNa_inv := fun s' hs' => by
           obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := si.owedNa_inv s' hs'
           exact ⟨Nat.le_trans h1 hle, by rw [hass']; exact h2, h3, h4, h5, h6, h7, h8⟩
-        routers_dom := si.routers_dom }
+        routers_dom := si.routers_dom, places_agree := si.places_agree }
   refine ⟨.dadNs next_t a opts ip icmp r w, q', hstep, rfl, ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he

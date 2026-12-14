@@ -7,6 +7,8 @@ import LinkLayer.Lemmas.Nd.Core.Apply6
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.Nd.Core.DropOldest
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Lemmas.Nd.Core.Install
+import LinkLayer.Lemmas.Nd.Core.Withdraw
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule

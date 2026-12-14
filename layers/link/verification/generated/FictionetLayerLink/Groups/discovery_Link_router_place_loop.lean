@@ -2,8 +2,17 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_routers_len
+public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.discovery_active_at
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
+public import FictionetLayerLink.Groups.Link_schedule
+public import FictionetLayerLink.Groups.Link_up_capacity
+public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
+public import FictionetLayerLink.Groups.discovery_Link_parameters
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,5 +67,75 @@ def discovery.Link.router_place
     memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
       self.nd.routers
   discovery.Link.router_place_loop router routers 0#usize
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::pass_router]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.pass_router
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (router : Std.U128) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := do
+  let count ← nd.Nd.routers_len memoryMemoryInst self.nd
+  let place ← discovery.Link.router_place memoryMemoryInst self router
+  if (router = 0#u128) || (place >= count)
+  then ok self
+  else
+    let i ← place + 1#usize
+    let i1 ← if i = count
+               then ok 0#usize
+               else ok i
+    discovery.Link.routers_changed memoryMemoryInst
+      { self with nd := { self.nd with router_next := i1 } } 1#u64
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::fail_resolution6]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.fail_resolution6
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (address : Std.U128) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := do
+  let i ← Link.up_capacity memoryMemoryInst self
+  let (b, self1) ←
+    Link.queue_up memoryMemoryInst self (OwedUp.Unreachable address) i
+  if b
+  then
+    let self2 ← discovery.Link.drop_owed_na_to memoryMemoryInst self1 address
+    let «at» ← nd.Nd.place memoryMemoryInst self2.nd address
+    let i1 ← nd.Nd.cache_len memoryMemoryInst self2.nd
+    let self3 ←
+      if «at» < i1
+      then
+        do
+        let i2 ← lift (core.num.U64.saturating_add now self2.unreachable_ms)
+        let deadline ← discovery.active_at i2
+        let (s, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+            self2.nd.cache
+        let (failed, index_mut_back) ← Slice.index_mut_usize s «at»
+        let s1 := index_mut_back { failed with deadline, failed := true }
+        let t := as_mut_back s1
+        Link.schedule memoryMemoryInst
+          { self2 with nd := { self2.nd with cache := t } } deadline
+      else ok self2
+    discovery.Link.pass_router memoryMemoryInst self3 address
+  else ok self1
 
 end fictionet_layer_link

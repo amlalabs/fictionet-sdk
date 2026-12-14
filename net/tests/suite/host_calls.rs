@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{CookieKey, Interface, SocketSet};
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
@@ -22,36 +22,23 @@ struct Pipe {
     tx: Shared,
     log: Log,
     who: u8,
-}
-
-struct Rx(Vec<u8>);
-struct Tx(Shared, Log, u8);
-
-impl RxToken for Rx {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(&self.0)
-    }
-}
-
-impl TxToken for Tx {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut p = vec![0; len];
-        let r = f(&mut p);
-        self.1.borrow_mut().push((self.2, p.clone()));
-        self.0.borrow_mut().push_back(p);
-        r
-    }
+    frame: Vec<u8>,
 }
 
 impl Device for Pipe {
-    type RxToken<'a> = Rx;
-    type TxToken<'a> = Tx;
-    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
-        let p = self.rx.borrow_mut().pop_front()?;
-        Some((Rx(p), Tx(self.tx.clone(), self.log.clone(), self.who)))
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.borrow_mut().pop_front()?;
+        Some(&self.frame)
     }
-    fn transmit(&mut self, _: Instant) -> Option<Tx> {
-        Some(Tx(self.tx.clone(), self.log.clone(), self.who))
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        let p = core::mem::take(&mut self.frame);
+        self.log.borrow_mut().push((self.who, p.clone()));
+        self.tx.borrow_mut().push_back(p);
     }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
@@ -103,12 +90,14 @@ impl World {
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut da = Pipe {
+            frame: Vec::new(),
             rx: x.clone(),
             tx: y.clone(),
             log: log.clone(),
             who: 1,
         };
         let mut db = Pipe {
+            frame: Vec::new(),
             rx: y,
             tx: x,
             log: log.clone(),

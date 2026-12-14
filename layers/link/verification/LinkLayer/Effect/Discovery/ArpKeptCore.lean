@@ -32,7 +32,7 @@ def tuple22Arp (r : LinkLayerNdCore.LinkStateFields) :
 
 def tuple43Arp (r : LinkLayerTop.LinkTuple38) :
     Std.Array Neighbour 8#usize × Usize × NeighbourHint :=
-  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
   (nb, used, hint)
 
 theorem arpUnchanged_of_triple {s s' : ArrayLink} (h : arpTriple s' = arpTriple s) :
@@ -120,6 +120,19 @@ theorem routers_changed_arp_unchanged {s s' : ArrayLink} {count : U64}
   · rw [ok.injEq] at h
     rw [← h]
     exact ⟨rfl, rfl, rfl⟩
+
+/-- `pass_router` keeps the ARP cache. -/
+theorem pass_router_arp_unchanged {s s' : ArrayLink} {router : U128}
+    (h : discovery.Link.pass_router Mem s router = ok s') : ArpCacheUnchanged s s' := by
+  unfold discovery.Link.pass_router at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    have kept := routers_changed_arp_unchanged h
+    exact kept
 
 theorem remove_router_arp_unchanged {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.remove_router Mem s router = ok s') : ArpCacheUnchanged s s' := by
@@ -214,13 +227,15 @@ theorem fail_resolution6_arp_unchanged {s s' : ArrayLink} {now : U64} {address :
     have h2 := h1.trans (drop_owed_na_to_arp_unchanged hdrop)
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact h2.trans (arp_of_eq (schedule_arp_unchanged h))
-    · rw [ok.injEq] at h; rw [← h]; exact h2
+    obtain ⟨s3, h3, hpass⟩ := bind_ok_elim h
+    have h4 := pass_router_arp_unchanged hpass
+    split at h3
+    · obtain ⟨_, -, h3⟩ := bind_ok_elim h3
+      obtain ⟨_, -, h3⟩ := bind_ok_elim h3
+      obtain ⟨_, _, -, h3⟩ := bind_pair_ok_elim h3
+      obtain ⟨_, _, -, h3⟩ := bind_pair_ok_elim h3
+      exact (h2.trans (arp_of_eq (schedule_arp_unchanged h3))).trans h4
+    · rw [ok.injEq] at h3; subst h3; exact h2.trans h4
 
 theorem resolve_owed_na_arp_unchanged {s s' : ArrayLink} {now : U64}
     {destination : U128} {en : nd.Entry}

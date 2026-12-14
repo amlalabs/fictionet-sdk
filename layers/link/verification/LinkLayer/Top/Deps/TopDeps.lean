@@ -587,7 +587,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         let next := { q3 with nd := toldOf c.maxOwedUp q3.nd router }
         refine ⟨out, next, router, ?_, ?_, related, ?_⟩
         · rw [LinkEffect.retryAfterPop_ethernet Mem (popped := s3) inv2.medium rfl,
-            ite_eq_left full, default_router_eq, Std.bind_ok]
+            ite_eq_left full, default_router_eq _ inv2.router_next.2, Std.bind_ok]
           exact retry
         · refine ⟨[], _, hq2_up, ?_⟩
           rw [ite_eq_left ⟨inv2.bareIp_false, full_iff.mpr full⟩]

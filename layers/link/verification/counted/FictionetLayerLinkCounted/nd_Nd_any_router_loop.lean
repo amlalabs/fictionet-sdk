@@ -14,18 +14,23 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_link.Counted
 
 def nd.Nd.any_router_loop
-  (routers : Slice nd.Router6) («at» : Std.Usize) :
+  (i : Std.Usize) (routers : Slice nd.Router6) (count : Std.Usize)
+  (step : Std.Usize) :
   C Std.U128
   := counted_do
-  let i := Slice.len routers
-  if «at» < i
+  if step < count
   then
     _root_.Counted.tick.{0}
-    let r ← _root_.Counted.lift (Slice.index_usize routers «at»)
+    let «at» ← _root_.Counted.lift (i + step)
+    let at1 ← if «at» >= count
+                then «at» - count
+                else _root_.Counted.C.pure «at»
+    let r ← _root_.Counted.lift (Slice.index_usize routers at1)
     if r.address != 0#u128
     then _root_.Counted.C.pure r.address
-    else let at1 ← _root_.Counted.lift («at» + 1#usize)
-         nd.Nd.any_router_loop routers at1
+    else
+      let step1 ← _root_.Counted.lift (step + 1#usize)
+      nd.Nd.any_router_loop i routers count step1
   else _root_.Counted.C.pure 0#u128
 partial_fixpoint
 
@@ -45,46 +50,50 @@ def nd.Nd.any_router
   let routers ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
       self.routers)
-  nd.Nd.any_router_loop routers 0#usize
+  let count := Slice.len routers
+  nd.Nd.any_router_loop self.router_next routers count 0#usize
 
 theorem nd.Nd.any_router_loop.up
-  (routers : Slice nd.Router6) («at» : Std.Usize)  :
-    Up (fictionet_layer_link.nd.Nd.any_router_loop routers «at») (nd.Nd.any_router_loop routers «at») := by
+  (i : Std.Usize) (routers : Slice nd.Router6) (count : Std.Usize)
+  (step : Std.Usize)  :
+    Up (fictionet_layer_link.nd.Nd.any_router_loop i routers count step) (nd.Nd.any_router_loop i routers count step) := by
   apply (up_iff_okThen _ _).mpr
-  revert «at»
-  apply fictionet_layer_link.nd.Nd.any_router_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (nd.Nd.any_router_loop routers «at»).run = ok (countedR, countedC)))
+  revert step
+  apply fictionet_layer_link.nd.Nd.any_router_loop.fixpoint_induct (motive := fun countedF => ∀ step,
+    OkThen (countedF step) (fun countedR => ∃ countedC, (nd.Nd.any_router_loop i routers count step).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun «at» => (up_iff_okThen (recF «at») _).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun step => (up_iff_okThen (recF step) _).mpr (recIh step)
+    intro step
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [nd.Nd.any_router_loop] | rw [nd.Nd.any_router_loop.eq_def]
     count_walk
 
 theorem nd.Nd.any_router_loop.down
-  (routers : Slice nd.Router6) («at» : Std.Usize)  :
-    Down (fictionet_layer_link.nd.Nd.any_router_loop routers «at») (nd.Nd.any_router_loop routers «at») := by
+  (i : Std.Usize) (routers : Slice nd.Router6) (count : Std.Usize)
+  (step : Std.Usize)  :
+    Down (fictionet_layer_link.nd.Nd.any_router_loop i routers count step) (nd.Nd.any_router_loop i routers count step) := by
   apply (down_iff_okThen _ _).mpr
-  revert «at»
-  apply nd.Nd.any_router_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_layer_link.nd.Nd.any_router_loop routers «at» = ok countedP.1))
+  revert step
+  apply nd.Nd.any_router_loop.fixpoint_induct (motive := fun countedG => ∀ step,
+    OkThen (countedG step).run (fun countedP => fictionet_layer_link.nd.Nd.any_router_loop i routers count step = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun «at» => (down_iff_okThen _ (recG «at»)).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun step => (down_iff_okThen _ (recG step)).mpr (recIh step)
+    intro step
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_link.nd.Nd.any_router_loop] | rw [fictionet_layer_link.nd.Nd.any_router_loop.eq_def]
     count_walk
 
 theorem nd.Nd.any_router_loop.erase
-  (routers : Slice nd.Router6) («at» : Std.Usize)  :
-    Erases (fictionet_layer_link.nd.Nd.any_router_loop routers «at») (nd.Nd.any_router_loop routers «at») :=
-  Erases.of (nd.Nd.any_router_loop.up routers «at») (nd.Nd.any_router_loop.down routers «at»)
+  (i : Std.Usize) (routers : Slice nd.Router6) (count : Std.Usize)
+  (step : Std.Usize)  :
+    Erases (fictionet_layer_link.nd.Nd.any_router_loop i routers count step) (nd.Nd.any_router_loop i routers count step) :=
+  Erases.of (nd.Nd.any_router_loop.up i routers count step) (nd.Nd.any_router_loop.down i routers count step)
 
 theorem nd.Nd.any_router.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

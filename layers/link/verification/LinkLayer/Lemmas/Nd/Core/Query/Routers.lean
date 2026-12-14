@@ -262,44 +262,98 @@ private theorem reachable_router_loop_exact (n : ArrayNd) (place : Usize)
       rw [ih next (by omega), nextPlace]
       rfl
 
-private theorem any_router_loop_exact (n : ArrayNd) (place : Usize)
-    (remaining : Nat) (distance : 2 - place.val = remaining) :
-    nd.Nd.any_router_loop n.routers.to_slice place =
-      ok (firstRouterAddress (n.routers.val.drop place.val) (·.address != 0#u128)) := by
+/-- The Default Router List read from place `next` on, wrapping. -/
+def routersInTurn (routers : List nd.Router6) (next : Nat) : List nd.Router6 :=
+  routers.drop next ++ routers.take next
+
+theorem routersInTurn_drop (routers : List nd.Router6) (two : routers.length = 2)
+    (next step : Nat) (nextLt : next < 2) (stepLt : step < 2) :
+    (routersInTurn routers next).drop step =
+      routers[(next + step) % 2]'(by rw [two]; omega) :: (routersInTurn routers next).drop (step + 1) := by
+  match routers, two with
+  | [a, b], _ =>
+    rcases next with _ | _ | next <;> rcases step with _ | _ | step <;>
+      first | omega | rfl
+
+private theorem any_router_loop_turn (n : ArrayNd) (next : Usize) (nextLt : next.val < 2)
+    (step : Usize) (remaining : Nat) (distance : 2 - step.val = remaining) :
+    nd.Nd.any_router_loop next n.routers.to_slice (Slice.len n.routers.to_slice) step =
+      ok (firstRouterAddress ((routersInTurn n.routers.val next.val).drop step.val)
+        (·.address != 0#u128)) := by
   have length : Slice.len n.routers.to_slice = 2#usize := by
     apply UScalar.eq_of_val_eq
     simp [Array.val_to_slice]
-  induction remaining generalizing place with
+  have two : n.routers.val.length = 2 := routers_len_2 n
+  rw [length]
+  induction remaining generalizing step with
   | zero =>
-    have outside : ¬ place < 2#usize := by scalar_tac
-    have exhausted : n.routers.val.length ≤ place.val := by rw [routers_len_2]; omega
-    rw [nd.Nd.any_router_loop.eq_1, length, ite_eq_right outside, List.drop_eq_nil_of_le exhausted]
+    have outside : ¬ step < 2#usize := by scalar_tac
+    have exhausted : (routersInTurn n.routers.val next.val).length ≤ step.val := by
+      simp only [routersInTurn, List.length_append, List.length_drop, List.length_take, two]
+      omega
+    rw [nd.Nd.any_router_loop.eq_1, ite_eq_right outside, List.drop_eq_nil_of_le exhausted]
     rfl
   | succ remaining ih =>
-    have inside : place < 2#usize := by scalar_tac
-    have insideVal : place.val < n.routers.val.length := by rw [routers_len_2]; omega
+    have inside : step < 2#usize := by scalar_tac
+    have stepLt : step.val < 2 := by omega
+    have sumBound : next.val + step.val ≤ Usize.max := by
+      have bound := usize_add1_bound (k := next) (by omega)
+      have one : (1#usize).val = 1 := rfl
+      omega
+    obtain ⟨sum, sumRun, sumValue⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := next) (y := step) sumBound)
+    obtain ⟨place, placeRun, placeValue⟩ : ∃ place : Usize,
+        (if sum >= 2#usize then sum - 2#usize else ok sum) = ok place ∧
+          place.val = (next.val + step.val) % 2 := by
+      by_cases wrap : sum >= 2#usize
+      · obtain ⟨d, dRun, dValue⟩ := LinkStationSend.ok_of_spec
+          (Usize.sub_spec (x := sum) (y := 2#usize) (by scalar_tac))
+        refine ⟨d, by rw [ite_eq_left wrap]; exact dRun, ?_⟩
+        have wrapVal : 2 ≤ sum.val := by scalar_tac
+        have two' : (2#usize).val = 2 := rfl
+        rw [dValue.1, two', sumValue]
+        rw [sumValue] at wrapVal
+        omega
+      · refine ⟨sum, by rw [ite_eq_right wrap], ?_⟩
+        have noWrap : sum.val < 2 := by scalar_tac
+        rw [sumValue] at noWrap ⊢
+        omega
+    have placeLt : place.val < n.routers.val.length := by rw [two, placeValue]; omega
     obtain ⟨row, indexed, rowValue⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec n.routers.to_slice place (by simp [Slice.length, Array.val_to_slice]; omega))
-    have rowAt : row = n.routers.val[place.val]'insideVal := by simpa [Array.val_to_slice] using rowValue
-    rw [nd.Nd.any_router_loop.eq_1, length, ite_eq_left inside, indexed, Std.bind_ok]
+    have rowAt : row = n.routers.val[place.val]'placeLt := by simpa [Array.val_to_slice] using rowValue
+    have turn := routersInTurn_drop n.routers.val two next.val step.val nextLt stepLt
+    rw [nd.Nd.any_router_loop.eq_1, ite_eq_left inside, sumRun, Std.bind_ok, placeRun, Std.bind_ok,
+      indexed, Std.bind_ok]
     unfold firstRouterAddress
-    rw [List.drop_eq_getElem_cons insideVal, ← rowAt, List.find?_cons]
+    rw [turn, List.find?_cons]
+    have same : n.routers.val[(next.val + step.val) % 2]'(by rw [two]; omega) = row := by
+      rw [rowAt]; congr 1; exact placeValue.symm
+    rw [same]
     by_cases usable : (row.address != 0#u128) = true
-    · simp [usable]
-    · obtain ⟨next, step, nextValue⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
+    · rw [ite_eq_left usable]
+      simp only [usable]
+      rfl
+    · obtain ⟨step1, stepRun, stepValue⟩ := LinkStationSend.ok_of_spec
+        (Usize.add_spec (x := step) (y := 1#usize) (usize_add1_bound (by omega)))
       have one : (1#usize).val = 1 := rfl
-      have nextPlace : next.val = place.val + 1 := by rw [nextValue, one]
-      simp only [usable, step, Std.bind_ok]
-      rw [ih next (by omega), nextPlace]
+      have stepNext : step1.val = step.val + 1 := by rw [stepValue, one]
+      have skip : (row.address != 0#u128) = false := Bool.eq_false_iff.mpr usable
+      rw [ite_eq_right usable, stepRun, Std.bind_ok]
+      simp only [skip]
+      rw [ih step1 (by omega), stepNext]
       rfl
 
-/-- The first router with a resolved neighbor entry, or the first nonempty router. -/
+/-- The first router with a resolved neighbor entry, or else the first
+nonempty router from place `router_next` on, wrapping. -/
 def selectedRouter (n : ArrayNd) : U128 :=
   let reachable := firstRouterAddress n.routers.val (routerResolved n)
-  if reachable = 0#u128 then firstRouterAddress n.routers.val (·.address != 0#u128) else reachable
+  if reachable = 0#u128 then
+    firstRouterAddress (routersInTurn n.routers.val n.router_next.val) (·.address != 0#u128)
+  else reachable
 
-theorem default_router_eq (n : ArrayNd) : nd.Nd.default_router Mem n = ok (selectedRouter n) := by
+theorem default_router_eq (n : ArrayNd) (next : n.router_next.val < 2) :
+    nd.Nd.default_router Mem n = ok (selectedRouter n) := by
   unfold nd.Nd.default_router nd.Nd.reachable_router selectedRouter
   rw [routers_len_eq, Std.bind_ok, reachable_router_loop_exact n 0#usize 2 rfl, Std.bind_ok]
   have zero : (0#usize).val = 0 := rfl
@@ -308,12 +362,13 @@ theorem default_router_eq (n : ArrayNd) : nd.Nd.default_router Mem n = ok (selec
   · rw [ite_eq_right (fun ne => ne found), ite_eq_left found]
     unfold nd.Nd.any_router
     simp only [array_as_ref_eq, Std.bind_ok]
-    simpa only [zero, List.drop_zero] using any_router_loop_exact n 0#usize 2 rfl
+    simpa only [zero, List.drop_zero] using any_router_loop_turn n n.router_next next 0#usize 2 rfl
   · rw [ite_eq_left found, ite_eq_right found]
 
 /-- Selecting the default router succeeds for the fixed Link tables. -/
-theorem default_router_ok (n : ArrayNd) : ∃ router, nd.Nd.default_router Mem n = ok router :=
-  ⟨_, default_router_eq n⟩
+theorem default_router_ok (n : ArrayNd) (next : n.router_next.val < 2) :
+    ∃ router, nd.Nd.default_router Mem n = ok router :=
+  ⟨_, default_router_eq n next⟩
 
 /-- A router the RFC state lists is a nonzero router of the native list. -/
 theorem listed_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -345,9 +400,46 @@ theorem routerOf_inj {a b : U128} (h : routerOf a = routerOf b) : a = b := by
   · rw [ha, hb]
   · exact ip6Of_inj h
 
+theorem mem_routersInTurn {l : List nd.Router6} {k : Nat} {r : nd.Router6} :
+    r ∈ routersInTurn l k ↔ r ∈ l := by
+  unfold routersInTurn
+  conv_rhs => rw [← List.take_append_drop k l]
+  simp only [List.mem_append]
+  exact or_comm
+
+/-- The first router of a list of native places, as the RFC state's places
+read it. -/
+theorem findSome_routerOf (l : List nd.Router6) :
+    (l.map (fun r => routerOf r.address)).findSome? id =
+      routerOf (firstRouterAddress l (·.address != 0#u128)) := by
+  induction l with
+  | nil => simp [firstRouterAddress, routerOf]
+  | cons r rs ih =>
+    unfold firstRouterAddress at ih ⊢
+    by_cases z : r.address = 0#u128
+    · have skip : (r.address != 0#u128) = false := by simp [z]
+      rw [List.map_cons, List.findSome?_cons, List.find?_cons, skip]
+      simp only [routerOf, z, ↓reduceIte, id] at ih ⊢
+      exact ih
+    · have take : (r.address != 0#u128) = true := by simp [z]
+      rw [List.map_cons, List.findSome?_cons, List.find?_cons, take]
+      simp [routerOf, z]
+
+/-- The RFC state's selection in turn is the native one. -/
+theorem nextInTurn_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) :
+    _root_.Link.Nd.Host.nextInTurn q.nd.routerPlaces q.nd.routerNext =
+      routerOf (firstRouterAddress (routersInTurn s.nd.routers.val s.nd.router_next.val)
+        (·.address != 0#u128)) := by
+  rw [inv.router_places, inv.router_next.1]
+  unfold _root_.Link.Nd.Host.nextInTurn routersInTurn
+  rw [← List.map_drop, ← List.map_take, ← List.map_append]
+  exact findSome_routerOf _
+
 /-- The native default router is one the RFC state's `DefaultRouter`
 allows (RFC 4861 section 6.3.6): the first router with an entry other than
-INCOMPLETE, else the first router, else none. -/
+INCOMPLETE, else the first router from place `router_next` on, wrapping,
+else none. -/
 theorem selectedRouter_default {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     q.nd.DefaultRouter (routerOf (selectedRouter s.nd)) := by
@@ -356,6 +448,7 @@ theorem selectedRouter_default {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rintro ⟨x, en, listed, cached, reach⟩
     obtain ⟨r, member, nonzero, rfl⟩ := (listed_iff inv x).mp listed
     exact ⟨r, member, (resolved_iff inv r nonzero).mpr ⟨en, cached, reach⟩⟩
+  have turn := nextInTurn_eq inv
   unfold selectedRouter firstRouterAddress
   cases found : s.nd.routers.val.find? (routerResolved s.nd) with
   | some r =>
@@ -366,21 +459,25 @@ theorem selectedRouter_default {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [Bool.and_eq_true, bne_iff_ne] at usable
       exact usable.1
     simp only [Option.map_some, Option.getD_some, nonzero, ↓reduceIte, routerOf]
-    exact ⟨(listed_iff inv _).mpr ⟨r, member, nonzero, rfl⟩,
-      fun _ => (resolved_iff inv r nonzero).mp usable⟩
+    have reach := (resolved_iff inv r nonzero).mp usable
+    have listedR := (listed_iff inv (ip6Of r.address)).mpr ⟨r, member, nonzero, rfl⟩
+    exact ⟨listedR, fun _ => reach,
+      fun none => absurd ⟨ip6Of r.address, reach.choose, listedR, reach.choose_spec⟩ none⟩
   | none =>
     have noneResolved : ¬ ∃ r ∈ s.nd.routers.val, routerResolved s.nd r = true := by
       rintro ⟨r, member, usable⟩
       exact (List.find?_eq_none.mp found) r member usable
     simp only [Option.map_none, Option.getD_none, ↓reduceIte]
-    cases listed : s.nd.routers.val.find? (·.address != 0#u128) with
+    unfold firstRouterAddress at turn
+    cases listed : (routersInTurn s.nd.routers.val s.nd.router_next.val).find? (·.address != 0#u128) with
     | some r =>
       have nonzero : r.address ≠ 0#u128 := by
         simpa only [bne_iff_ne] using List.find?_some listed
-      have member := List.mem_of_find?_eq_some listed
-      simp only [Option.map_some, Option.getD_some, routerOf, nonzero, ↓reduceIte]
+      have member := mem_routersInTurn.mp (List.mem_of_find?_eq_some listed)
+      rw [listed] at turn
+      simp only [Option.map_some, Option.getD_some, routerOf, nonzero, ↓reduceIte] at turn ⊢
       exact ⟨(listed_iff inv _).mpr ⟨r, member, nonzero, rfl⟩,
-        fun h => absurd (anyResolved h) noneResolved⟩
+        fun h => absurd (anyResolved h) noneResolved, fun _ => turn⟩
     | none =>
       simp only [Option.map_none, Option.getD_none, routerOf, ↓reduceIte]
       intro a
@@ -389,7 +486,7 @@ theorem selectedRouter_default {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | some _ =>
         obtain ⟨r, member, nonzero, -⟩ := (listed_iff inv a).mp (by simp [h])
         exact absurd (by simpa only [bne_iff_ne] using nonzero)
-          (List.find?_eq_none.mp listed r member)
+          (List.find?_eq_none.mp listed r (mem_routersInTurn.mpr member))
 
 /-- An empty router list selects no router. -/
 theorem selectedRouter_eq_zero {n : ArrayNd} (empty : ∀ r ∈ n.routers.val, r.address = 0#u128) :
@@ -398,10 +495,10 @@ theorem selectedRouter_eq_zero {n : ArrayNd} (empty : ∀ r ∈ n.routers.val, r
     rw [List.find?_eq_none]
     intro r hr
     simp [routerResolved, empty r hr]
-  have none2 : n.routers.val.find? (·.address != 0#u128) = none := by
+  have none2 : (routersInTurn n.routers.val n.router_next.val).find? (·.address != 0#u128) = none := by
     rw [List.find?_eq_none]
     intro r hr
-    simp [empty r hr]
+    simp [empty r (mem_routersInTurn.mp hr)]
   simp [selectedRouter, firstRouterAddress, none1, none2]
 
 /-- The native parameters: the variables and the default router selected. -/
@@ -411,7 +508,7 @@ theorem parameters_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
       readParameters p = q.nd.vars.parameters (routerOf (selectedRouter s.nd)) := by
   refine ⟨{ link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd }, ?_, ?_⟩
   · unfold discovery.Link.parameters
-    rw [default_router_eq, Std.bind_ok]
+    rw [default_router_eq _ inv.router_next.2, Std.bind_ok]
   · rw [readParameters_eq, inv.vars_eq]
     rfl
 
@@ -465,7 +562,8 @@ theorem RoutersChangedPost.len_le_max {s after : ArrayLink} {count : U64}
 /-- A parameter report uses the link's current values and selected router. -/
 theorem owe_parameters_spec (s : ArrayLink)
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) :
+    (limit : s.upward_notices.val ≤ 32)
+    (next : s.nd.router_next.val < 2) :
     let router := selectedRouter s.nd
     let parameters : fictionet_interface_packets.LinkParameters :=
       { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }
@@ -488,7 +586,7 @@ theorem owe_parameters_spec (s : ArrayLink)
   obtain ⟨accepted, queued, post⟩ := owe_up_any_spec s (.Parameters parameters) head length limit
   let out := if accepted then { queued with nd := { queued.nd with router_told := router } } else queued
   refine ⟨out, ?_, ?_, ?_, ?_, ?_⟩
-  · have chosen : nd.Nd.default_router Mem s.nd = ok router := default_router_eq s.nd
+  · have chosen : nd.Nd.default_router Mem s.nd = ok router := default_router_eq s.nd next
     have write := post.run
     dsimp only [parameters] at write
     unfold discovery.Link.owe_parameters discovery.Link.parameters
@@ -520,12 +618,12 @@ theorem owe_parameters_spec (s : ArrayLink)
 router named in that report. -/
 theorem owe_parameters_with_room (s : ArrayLink)
     (head : s.owed_up_start.val < 32) (limit : s.upward_notices.val ≤ 32)
-    (room : s.owed_up_len.val < s.upward_notices.val) :
+    (room : s.owed_up_len.val < s.upward_notices.val) (next : s.nd.router_next.val < 2) :
     ∃ out, discovery.Link.owe_parameters Mem s = ok out ∧
       out.owed_up_len.val = s.owed_up_len.val + 1 ∧
       out.nd.router_told = selectedRouter s.nd := by
   obtain ⟨out, run, _, outBound, told, ring⟩ :=
-    owe_parameters_spec s head (by omega) limit
+    owe_parameters_spec s head (by omega) limit next
   have len := congrArg List.length ring
   have notFull : ¬ s.upward_notices.val ≤ s.owed_up_len.val := by omega
   simp [_root_.Link.Calls.pushOwedUp, ringElems, notFull] at len
@@ -547,6 +645,7 @@ theorem retryAfterPop_frame {before popped out : ArrayLink}
       owed_up_start := popped.owed_up_start, owed_up_len := popped.owed_up_len })
     (length : popped.owed_up_len.val + 1 = before.owed_up_len.val)
     (head : popped.owed_up_start.val < 32) (limit : before.upward_notices.val ≤ 32)
+    (next : before.nd.router_next.val < 2)
     (run : LinkEffect.retryAfterPop Mem before popped = ok out) :
     out = { popped with
       nd := { popped.nd with router_told := out.nd.router_told },
@@ -565,12 +664,13 @@ theorem retryAfterPop_frame {before popped out : ArrayLink}
   | Ethernet =>
     rw [LinkEffect.retryAfterPop_ethernet Mem hmed media] at run
     by_cases full : before.owed_up_len = before.upward_notices
-    · rw [ite_eq_left full, default_router_eq, Std.bind_ok] at run
+    · rw [ite_eq_left full, default_router_eq _ next, Std.bind_ok] at run
       by_cases changed : selectedRouter before.nd ≠ before.nd.router_told
       · have room : popped.owed_up_len.val < popped.upward_notices.val := by
           rw [cap, ← full]; omega
         have bound : popped.upward_notices.val ≤ 32 := by simpa only [cap] using limit
         obtain ⟨written, write, longer, told⟩ := owe_parameters_with_room popped head bound room
+          (by rw [ndEq]; exact next)
         simp [changed, write] at run
         subst out
         have outRouter : selectedRouter written.nd = selectedRouter popped.nd := by
@@ -606,13 +706,13 @@ theorem retryAfterPop_frame {before popped out : ArrayLink}
 /-- Updating the router generation succeeds with a well-formed notice ring. -/
 theorem routers_changed_spec (s : ArrayLink) (count : U64)
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) :
+    (limit : s.upward_notices.val ≤ 32) (next : s.nd.router_next.val < 2) :
     ∃ s', RoutersChangedPost s count s' := by
   let base : ArrayLink := { s with nd := { s.nd with generation := core.num.U64.wrapping_add s.nd.generation count } }
   let router := selectedRouter s.nd
-  have choose : nd.Nd.default_router Mem base.nd = ok router := default_router_eq base.nd
+  have choose : nd.Nd.default_router Mem base.nd = ok router := default_router_eq base.nd next
   by_cases changed : router ≠ s.nd.router_told
-  · obtain ⟨out, wrote, frame, len, told, ring⟩ := owe_parameters_spec base head length limit
+  · obtain ⟨out, wrote, frame, len, told, ring⟩ := owe_parameters_spec base head length limit next
     refine ⟨out, ⟨?_, ?_, len, ?_, ?_⟩⟩
     · have active : (router != s.nd.router_told) = true := bne_iff_ne.mpr changed
       dsimp only [base] at choose
@@ -742,7 +842,7 @@ theorem retry_router_report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · obtain ⟨out, run, frame, len, told, ring⟩ :=
       owe_parameters_spec s inv.owed_up_start_lt inv.owed_up_len_le (by
         have := inv.upward_notices_le
-        omega)
+        omega) inv.router_next.2
     rw [ite_eq_left room] at told
     refine ⟨out, ?_, by simpa only [told] using frame, ?_⟩
     · simpa [changed] using run
@@ -778,7 +878,7 @@ structure VictimLoopSpecPost (n : ArrayNd) (most : U8) (best : Usize) (best_rank
     (best_since : U64) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
   run : nd.Nd.victim_loop Mem n.own n.own_len n.cache n.routers n.base_reachable_ms
     n.reachable_ms n.retrans_ms n.cur_hop_limit n.link_mtu n.dad_transmits
-    n.solicitations n.solicit_at n.random n.nonces n.generation n.router_told n.dests n.enabled n.enabled_at
+    n.solicitations n.solicit_at n.random n.nonces n.generation n.router_told n.router_next n.dests n.enabled n.enabled_at
     n.rs_delay n.last_rs n.ns_unheld n.dest_next 8#usize most n.cache.to_slice
     best best_rank best_since at' = ok idx
   idx_le : idx.val ≤ 8
@@ -845,7 +945,7 @@ theorem victim_loop_spec (n : ArrayNd) (most : U8) :
           link_mtu := n.link_mtu, dad_transmits := n.dad_transmits,
           solicitations := n.solicitations,
           solicit_at := n.solicit_at, random := n.random, nonces := n.nonces, generation := n.generation,
-          router_told := n.router_told, dests := n.dests, enabled := n.enabled, enabled_at := n.enabled_at,
+          router_told := n.router_told, router_next := n.router_next, dests := n.dests, enabled := n.enabled, enabled_at := n.enabled_at,
           rs_delay := n.rs_delay, last_rs := n.last_rs, ns_unheld := n.ns_unheld,
           dest_next := n.dest_next } nb.address = nd.Nd.is_router Mem n nb.address := rfl
     obtain ⟨listed, hlisted⟩ : ∃ listed, nd.Nd.is_router Mem n nb.address = ok listed :=

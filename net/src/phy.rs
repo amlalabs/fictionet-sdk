@@ -1,17 +1,14 @@
-//! The device under an interface, with smoltcp's `phy` traits.
+//! The device under an interface.
 //!
-//! A [`Device`] gives tokens, a [`RxToken`] reads one received packet and a
-//! [`TxToken`] writes one packet to send. Any smoltcp device ports by
-//! changing its imports.
+//! A [`Device`] lends the interface its own frame storage: [`Device::receive`]
+//! borrows the next received frame in place until [`Device::release`], and
+//! [`Device::transmit`] lends `len` octets to fill, which [`Device::send`]
+//! then sends. Neither copies a frame or takes a closure.
 
 #[cfg(feature = "alloc")]
 use alloc::collections::VecDeque;
 #[cfg(feature = "alloc")]
-use alloc::rc::Rc;
-#[cfg(feature = "alloc")]
 use alloc::vec::Vec;
-#[cfg(feature = "alloc")]
-use core::cell::RefCell;
 
 use crate::time::Instant;
 
@@ -25,47 +22,6 @@ pub enum Medium {
     Ip,
 }
 
-/// Which way a checksum is checked or written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Checksum {
-    /// Written on transmit and checked on receive.
-    #[default]
-    Both,
-    /// Written on transmit only.
-    Tx,
-    /// Checked on receive only.
-    Rx,
-    /// Neither.
-    None,
-}
-
-/// What the device does with checksums itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[non_exhaustive]
-pub struct ChecksumCapabilities {
-    /// The IPv4 header checksum.
-    pub ipv4: Checksum,
-    /// The UDP checksum.
-    pub udp: Checksum,
-    /// The TCP checksum.
-    pub tcp: Checksum,
-    /// The `ICMPv4` checksum.
-    pub icmpv4: Checksum,
-}
-
-impl ChecksumCapabilities {
-    /// Checksums neither written nor checked.
-    #[must_use]
-    pub const fn ignored() -> Self {
-        Self {
-            ipv4: Checksum::None,
-            udp: Checksum::None,
-            tcp: Checksum::None,
-            icmpv4: Checksum::None,
-        }
-    }
-}
-
 /// What a device can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
@@ -75,12 +31,6 @@ pub struct DeviceCapabilities {
     /// The largest packet, link header included, the device sends or
     /// receives.
     pub max_transmission_unit: usize,
-    /// The most packets the device sends or receives in one burst.
-    pub max_burst_size: Option<usize>,
-    /// Checksums. The stack underneath always writes and checks every
-    /// checksum: the IP engine and the TCP and UDP layers are written that
-    /// way, so this field is read by nothing.
-    pub checksum: ChecksumCapabilities,
     /// Whether the device carries this host's own transmissions back to it.
     pub loopback: bool,
 }
@@ -101,63 +51,55 @@ impl DeviceCapabilities {
 #[non_exhaustive]
 pub struct PacketMeta {}
 
-/// A device: gives a token for each packet received and for each packet
-/// that may be sent.
+/// A device: lends the bytes of each frame received and of each frame to
+/// send, from its own storage.
+///
+/// Receiving: [`receive`](Device::receive) gives the oldest received frame,
+/// borrowed in place; the interface reads it, then calls
+/// [`release`](Device::release) once, which frees it. `None` means nothing
+/// was received, and no `release` follows.
+///
+/// Sending: [`transmit`](Device::transmit) gives exactly `len` octets of
+/// storage to fill, or `None` when the device cannot take a frame now
+/// (backpressure). A device returns `Some` only once it can certainly send
+/// the frame. The interface fills every octet, then calls
+/// [`send`](Device::send) once, which sends it. A `transmit` not followed by
+/// `send` sends nothing. The octets lent may hold any earlier contents.
 pub trait Device {
-    /// Reads one received packet.
-    type RxToken<'a>: RxToken
-    where
-        Self: 'a;
-    /// Writes one packet to send.
-    type TxToken<'a>: TxToken
-    where
-        Self: 'a;
-
-    /// A received packet, with a token to answer it, or `None`.
-    fn receive(&mut self, timestamp: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)>;
-
-    /// A token to send a packet, or `None` when the device cannot now.
-    fn transmit(&mut self, timestamp: Instant) -> Option<Self::TxToken<'_>>;
-
     /// What the device can do.
     fn capabilities(&self) -> DeviceCapabilities;
-}
 
-/// Reads one received packet.
-pub trait RxToken {
-    /// Calls `f` with the packet.
-    fn consume<R, F>(self, f: F) -> R
-    where
-        F: FnOnce(&[u8]) -> R;
+    /// The oldest received frame, borrowed until [`release`](Device::release),
+    /// or `None`.
+    fn receive(&mut self, timestamp: Instant) -> Option<&[u8]>;
 
-    /// Facts about the packet.
-    fn meta(&self) -> PacketMeta {
-        PacketMeta::default()
-    }
-}
+    /// Frees the frame the last [`receive`](Device::receive) gave.
+    fn release(&mut self);
 
-/// Writes one packet to send.
-pub trait TxToken {
-    /// Calls `f` with `len` octets to fill, then sends them.
-    fn consume<R, F>(self, len: usize, f: F) -> R
-    where
-        F: FnOnce(&mut [u8]) -> R;
+    /// `len` octets to fill with a frame to send, or `None` when the device
+    /// cannot take one now.
+    fn transmit(&mut self, timestamp: Instant, len: usize) -> Option<&mut [u8]>;
 
-    /// Sets facts about the packet.
-    fn set_meta(&mut self, meta: PacketMeta) {
-        let _ = meta;
-    }
+    /// Sends the frame the last [`transmit`](Device::transmit) gave.
+    fn send(&mut self);
 }
 
 /// A device that hands back every packet sent through it, as smoltcp's
-/// `Loopback`. Packet storage given back is kept and used again, so a warm
-/// loopback allocates nothing.
+/// `Loopback`.
+///
+/// Packet storage given back is kept and used again, and each frame's
+/// length is kept apart from its storage, so a warm loopback neither
+/// allocates nor clears storage.
 #[cfg(feature = "alloc")]
 #[derive(Debug)]
 pub struct Loopback {
     mtu: usize,
-    queue: VecDeque<Vec<u8>>,
-    spare: Rc<RefCell<Vec<Vec<u8>>>>,
+    /// Frames sent and not yet released: storage and length.
+    queue: VecDeque<(Vec<u8>, usize)>,
+    spare: Vec<Vec<u8>>,
+    /// The storage [`Device::transmit`] lends, and the length it gave.
+    out: Vec<u8>,
+    out_len: usize,
     medium: Medium,
 }
 
@@ -169,7 +111,9 @@ impl Loopback {
         Self {
             mtu: 65535,
             queue: VecDeque::with_capacity(1024),
-            spare: Rc::new(RefCell::new(Vec::with_capacity(1024))),
+            spare: Vec::with_capacity(1024),
+            out: Vec::new(),
+            out_len: 0,
             medium,
         }
     }
@@ -184,88 +128,43 @@ impl Loopback {
 
 #[cfg(feature = "alloc")]
 impl Device for Loopback {
-    type RxToken<'a> = LoopbackRx<'a>;
-    type TxToken<'a> = LoopbackTx<'a>;
-
-    fn receive(&mut self, _timestamp: Instant) -> Option<(LoopbackRx<'_>, LoopbackTx<'_>)> {
-        let packet = self.queue.pop_front()?;
-        Some((
-            LoopbackRx {
-                packet,
-                spare: Rc::clone(&self.spare),
-                marker: core::marker::PhantomData,
-            },
-            LoopbackTx {
-                queue: &mut self.queue,
-                spare: Rc::clone(&self.spare),
-            },
-        ))
-    }
-
-    fn transmit(&mut self, _timestamp: Instant) -> Option<LoopbackTx<'_>> {
-        Some(LoopbackTx {
-            queue: &mut self.queue,
-            spare: Rc::clone(&self.spare),
-        })
-    }
-
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
             medium: self.medium,
             max_transmission_unit: self.mtu,
-            max_burst_size: None,
-            checksum: ChecksumCapabilities::default(),
             loopback: true,
         }
     }
-}
 
-/// A packet the loopback hands back.
-#[cfg(feature = "alloc")]
-#[derive(Debug)]
-pub struct LoopbackRx<'a> {
-    packet: Vec<u8>,
-    spare: Rc<RefCell<Vec<Vec<u8>>>>,
-    marker: core::marker::PhantomData<&'a ()>,
-}
-
-#[cfg(feature = "alloc")]
-impl RxToken for LoopbackRx<'_> {
-    fn consume<R, F>(self, f: F) -> R
-    where
-        F: FnOnce(&[u8]) -> R,
-    {
-        let result = f(&self.packet);
-        self.spare.borrow_mut().push(self.packet);
-        result
+    fn receive(&mut self, _timestamp: Instant) -> Option<&[u8]> {
+        let (bytes, len) = self.queue.front()?;
+        bytes.get(..*len)
     }
-}
 
-/// A packet sent into the loopback.
-#[cfg(feature = "alloc")]
-#[derive(Debug)]
-pub struct LoopbackTx<'a> {
-    queue: &'a mut VecDeque<Vec<u8>>,
-    spare: Rc<RefCell<Vec<Vec<u8>>>>,
-}
+    fn release(&mut self) {
+        if let Some((bytes, _)) = self.queue.pop_front() {
+            self.spare.push(bytes);
+        }
+    }
 
-#[cfg(feature = "alloc")]
-impl TxToken for LoopbackTx<'_> {
-    fn consume<R, F>(self, len: usize, f: F) -> R
-    where
-        F: FnOnce(&mut [u8]) -> R,
-    {
-        let mut packet = self.spare.borrow_mut().pop().unwrap_or_default();
-        packet.clear();
-        packet.resize(len, 0);
-        let result = f(&mut packet);
-        self.queue.push_back(packet);
-        result
+    fn transmit(&mut self, _timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+        if self.out.len() < len {
+            self.out.resize(len, 0);
+        }
+        self.out_len = len;
+        self.out.get_mut(..len)
+    }
+
+    fn send(&mut self) {
+        let next = self.spare.pop().unwrap_or_default();
+        let bytes = core::mem::replace(&mut self.out, next);
+        self.queue.push_back((bytes, self.out_len));
     }
 }
 
 /// A fixed-capacity, `no_std`, heap-free loopback device holding up to
-/// `PACKETS` frames of at most `MTU` octets each.
+/// `PACKETS` frames of at most `MTU` octets each. A received frame is read
+/// in its slot; a sent frame is written in its slot.
 #[derive(Debug)]
 pub struct FixedLoopback<const PACKETS: usize, const MTU: usize> {
     medium: Medium,
@@ -273,7 +172,6 @@ pub struct FixedLoopback<const PACKETS: usize, const MTU: usize> {
     lens: [usize; PACKETS],
     head: usize,
     len: usize,
-    staging: [u8; MTU],
 }
 
 impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
@@ -292,7 +190,6 @@ impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
             lens: [0; PACKETS],
             head: 0,
             len: 0,
-            staging: [0; MTU],
         }
     }
 
@@ -303,95 +200,48 @@ impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
     }
 }
 
-/// A received packet borrowed from a [`FixedLoopback`].
-#[derive(Debug)]
-pub struct FixedLoopbackRx<'a> {
-    bytes: &'a [u8],
-}
-
-impl RxToken for FixedLoopbackRx<'_> {
-    fn consume<R, F>(self, f: F) -> R
-    where
-        F: FnOnce(&[u8]) -> R,
-    {
-        f(self.bytes)
-    }
-}
-
-/// A transmit token targeting a [`FixedLoopback`].
-#[derive(Debug)]
-pub struct FixedLoopbackTx<'a, const PACKETS: usize, const MTU: usize> {
-    slots: &'a mut [[u8; MTU]; PACKETS],
-    lens: &'a mut [usize; PACKETS],
-    head: usize,
-    len: &'a mut usize,
-}
-
-impl<const PACKETS: usize, const MTU: usize> TxToken for FixedLoopbackTx<'_, PACKETS, MTU> {
-    /// Calls `f` with a `len`-octet transmit slot in the fixed ring and
-    /// enqueues the resulting frame.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `len > MTU`.
-    fn consume<R, F>(self, len: usize, f: F) -> R
-    where
-        F: FnOnce(&mut [u8]) -> R,
-    {
-        assert!(len <= MTU, "frame length exceeds FixedLoopback MTU");
-        let tail = (self.head + *self.len) % PACKETS;
-        let result = f(&mut self.slots[tail][..len]);
-        self.lens[tail] = len;
-        *self.len += 1;
-        result
-    }
-}
-
 impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, MTU> {
-    type RxToken<'a> = FixedLoopbackRx<'a>;
-    type TxToken<'a> = FixedLoopbackTx<'a, PACKETS, MTU>;
-
-    fn receive(&mut self, _timestamp: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
-        if self.len == 0 {
-            return None;
-        }
-        let idx = self.head;
-        let pkt_len = self.lens[idx];
-        self.staging[..pkt_len].copy_from_slice(&self.slots[idx][..pkt_len]);
-        self.head = (self.head + 1) % PACKETS;
-        self.len -= 1;
-        Some((
-            FixedLoopbackRx {
-                bytes: &self.staging[..pkt_len],
-            },
-            FixedLoopbackTx {
-                slots: &mut self.slots,
-                lens: &mut self.lens,
-                head: self.head,
-                len: &mut self.len,
-            },
-        ))
-    }
-
-    fn transmit(&mut self, _timestamp: Instant) -> Option<Self::TxToken<'_>> {
-        if self.len >= PACKETS {
-            return None;
-        }
-        Some(FixedLoopbackTx {
-            slots: &mut self.slots,
-            lens: &mut self.lens,
-            head: self.head,
-            len: &mut self.len,
-        })
-    }
-
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
             medium: self.medium,
             max_transmission_unit: MTU,
-            max_burst_size: Some(PACKETS),
-            checksum: ChecksumCapabilities::default(),
             loopback: true,
+        }
+    }
+
+    fn receive(&mut self, _timestamp: Instant) -> Option<&[u8]> {
+        if self.len == 0 {
+            return None;
+        }
+        Some(&self.slots[self.head][..self.lens[self.head]])
+    }
+
+    fn release(&mut self) {
+        if self.len > 0 {
+            self.head = (self.head + 1) % PACKETS;
+            self.len -= 1;
+        }
+    }
+
+    /// The next free slot's first `len` octets, or `None` when every slot
+    /// holds a frame.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `len > MTU`.
+    fn transmit(&mut self, _timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+        if self.len >= PACKETS {
+            return None;
+        }
+        assert!(len <= MTU, "frame length exceeds FixedLoopback MTU");
+        let tail = (self.head + self.len) % PACKETS;
+        self.lens[tail] = len;
+        Some(&mut self.slots[tail][..len])
+    }
+
+    fn send(&mut self) {
+        if self.len < PACKETS {
+            self.len += 1;
         }
     }
 }

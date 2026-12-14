@@ -231,7 +231,7 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
       IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip log calls →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
-      l.upward_notices.val ≤ 32 →
+      l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
       ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
         l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
@@ -247,7 +247,7 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
       IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip log calls →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
-      l.upward_notices.val ≤ 32 →
+      l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
       ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
         l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
@@ -263,7 +263,7 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
   intro m
   induction m using Nat.strong_induction_on with
   | h m ih =>
-  intro n l ip upper now log calls measure hrel hlen hstart hlnow hnow harp hnotices
+  intro n l ip upper now log calls measure hrel hlen hstart hlnow hnow harp hnotices hnext
   cases n with
   | zero =>
     have hzero : l.owed_up_len = 0#usize := by scalar_tac
@@ -276,7 +276,7 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
   | succ n =>
     obtain ⟨item, l2, -, hpull, -, hst, hlen2, hclock, harp2, holen, ho, host, hdue, harpEq, hnd, hring, -,
       hcap, huntold⟩ :=
-      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices
+      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices hnext
     obtain ⟨ip1, e1, h1, del, clock1, hcalls, at_, onTime, hrel1⟩ := queued_notice_rel hH hrel now item
     obtain ⟨upper1, told⟩ := hupper upper
     have step := drain_link_up_loop_step_up_to UpperInst l l2 ip ip1 upper upper1 now _ hpull del told
@@ -284,7 +284,7 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
       hlog, hrel'⟩ :=
       ih (n + (retried l).length + untoldRouter l2) (by omega) (n + (retried l).length) l2 ip1 upper1 now
         (log ++ e1) (calls ++ h1) rfl hrel1 hlen2 hst hclock (by rw [hdue]; exact hnow)
-        (by have later := harp2; rw [harpEq] at later ⊢; omega) (by rw [hcap]; exact hnotices)
+        (by have later := harp2; rw [harpEq] at later ⊢; omega) (by rw [hcap]; exact hnotices) (by rw [hnd]; exact hnext)
     have nd : l'.nd = { l.nd with router_told := l'.nd.router_told } := by
       rw [hnd', hnd]
     refine ⟨l', ip', upper', e1 ++ es', h1 ++ hs', step.trans run, hup, hnow', holen'.trans holen,
@@ -319,6 +319,6 @@ theorem drain_link_up_rel_of_inv {U : Type} (UpperInst : Upper U)
         es hs ∧
       IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip' (log ++ es) (calls ++ hs) :=
   drain_link_up_rel UpperInst hupper hH n l ip upper now log calls hrel hlen hstart hlnow hnow harp
-    (upward_notices_le_of_inv hlink)
+    (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink)
 
 end StackDifftest

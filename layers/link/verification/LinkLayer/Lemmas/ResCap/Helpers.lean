@@ -387,6 +387,19 @@ theorem routers_changed_preserves_resCapInv {s s' : ArrayLink} {count : U64}
     (h : discovery.Link.routers_changed Mem s count = ok s') (hr : ResCapInv s) : ResCapInv s' :=
   (routers_changed_resCapInv_frame h hr).1
 
+theorem pass_router_preserves_resCapInv {s s' : ArrayLink} {router : U128}
+    (h : discovery.Link.pass_router Mem s router = ok s') (hr : ResCapInv s) : ResCapInv s' := by
+  unfold discovery.Link.pass_router at h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  split at h
+  · rw [ok.injEq] at h
+    subst h
+    exact hr
+  · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+    exact routers_changed_preserves_resCapInv h (resCapInv_frame hr rfl rfl (le_refl _))
+
 theorem router_lifetime_preserves_resCapInv {s s' : ArrayLink} {now : U64} {r : U128} {lt : U16}
     (h : discovery.Link.router_lifetime Mem s now r lt = ok s') (hr : ResCapInv s) :
     ResCapInv s' := by
@@ -903,6 +916,8 @@ theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {add
     rw [show s2.nd = s.nd from hd.2.1, hpl, Std.bind_ok, cache_len_ok, Std.bind_ok] at h
     have hj_u : UScalar.ofNat j (by scalar_tac) < (8#usize) := by scalar_tac
     rw [ite_eq_left hj_u] at h
+    obtain ⟨mid, h, hpass⟩ := result_bind_eq_ok h
+    refine pass_router_preserves_resCapInv hpass ?_
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨dl, -, h⟩ := result_bind_eq_ok h
     simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
@@ -914,10 +929,10 @@ theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {add
     have hen_eq : en = nb := by rw [hread, Option.some.injEq] at hread_en; exact hread_en.symm
     subst en
     have hsch := schedule_fields h_sched
-    have hc_val : s'.nd.cache.val = s.nd.cache.val.set j { nb with deadline := dl, failed := true } := by
+    have hc_val : mid.nd.cache.val = s.nd.cache.val.set j { nb with deadline := dl, failed := true } := by
       rw [hsch.2.1]; change (arrayMutBack s.nd.cache (back _)).val = _
       rw [hback, hidx_v]
-    have hup_s' : s'.owed_up_len.val = s.owed_up_len.val + 1 := by
+    have hup_s' : mid.owed_up_len.val = s.owed_up_len.val + 1 := by
       rw [hsch.2.2.1, hd.2.2.1]; exact hlen1_v
     refine ⟨?_, cacheNodup_set_same_addr hr.2.1 hread hc_val rfl,
       by rw [hsch.2.2.2.2, hd.2.2.2]; exact hr.2.2⟩

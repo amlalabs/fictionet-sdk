@@ -519,7 +519,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         failedUntil := fun x => if x = ip6Of addr then none else q1.nd.failedUntil x } } := by
       dsimp only [q_app, q1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry]
       rw [Option.map_none, hset_id, hsol_nil, hrm_iff, hunr_f]
-      cases actions.routers <;> simp
+      simp [hkeep]
     have hinv_app : StateInv c s1 q_app := by
       rw [hqa_eq]
       exact
@@ -672,7 +672,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     have head := inv.owed_up_start_lt
     have length := inv.owed_up_len_le
     have limit : s.upward_notices.val ≤ 32 := Nat.le_trans inv.upward_notices_le (by decide)
-    obtain ⟨s1, post⟩ := remove_router_spec s addr head length limit
+    obtain ⟨s1, post⟩ := remove_router_spec s addr head length limit inv.router_next.2
     obtain ⟨d, hd, inv1⟩ := remove_router_stateInv inv haddr post
     let q1 : _root_.Link.Calls.State := { q with nd := toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d }
     have hs1 := post.frame
@@ -728,7 +728,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           (LinkLayerNdRecv.readActions actions') = _
       rw [toldOf_setObserved_act _ _ _ _ _ _ _ _ hunr', hremoved]
     refine ⟨d, s', es, q', fun _ => ?_, hrun, ?_, ?_, ?_, ?_, ?_, ?_, h8⟩
-    · refine defaultRouter_congr hd ?_ ?_
+    · refine defaultRouter_congr hd ?_ ?_ ?_ ?_
       · rw [← hremoved]
         simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
           _root_.Link.Calls.NdState.setEntry, routerRemoved, hrm'']
@@ -738,6 +738,12 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         rw [← hremoved]
         simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
           _root_.Link.Calls.NdState.setEntry, routerRemoved, hxa]
+      · rw [← hremoved]
+        simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+          _root_.Link.Calls.NdState.setEntry, hrm'']
+      · rw [← hremoved]
+        simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+          _root_.Link.Calls.NdState.setEntry]
     · rw [h2, hs1]
     · intro hno; rw [hno] at hkr; simp [LinkEffect.no_actions_eq] at hkr
     · simp only [hrm_true, ↓reduceIte]

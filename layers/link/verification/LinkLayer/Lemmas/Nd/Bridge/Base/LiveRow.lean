@@ -355,7 +355,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             want_row := ?_
             failed_clear := (fun h => by rw [hfl] at h; cases h)
             noop := ?_
-            active := (fun _ _ hlt16 heq => by have := a6.unreachable_len rfl hlt16; omega) }⟩
+            active := (fun _ _ hlt16 heq => by have := a6.unreachable_len rfl hlt16; split at this <;> omega) }⟩
           · unfold discovery.Link.neighbour_timer
             simp only [hfl, Bool.false_eq_true, ↓reduceIte, hrc, elapsed_spec, decide_eq_true hel, hnud,
               Std.bind_ok, uncurry_apply_pair]
@@ -785,8 +785,8 @@ theorem timers_loop1_quiescent_pure :
             have hb1_true : (match n.entry.reach with | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false | .Delay => ok false | .Probe => ok true) = ok true := by
               rcases hrc_ip with hr | hr <;> simp [hr]
             have hcp1 : CachePure s1 := by
-              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni⟩ := hcp
-              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_⟩
+              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni, hun, hrn⟩ := hcp
+              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_, hun, hrn⟩
               · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
                 change c_arr.val[i]? = some n1 at hn1; change c_arr.val[j]? = some n2 at hn2
                 rw [hc_val] at hn1 hn2

@@ -54,17 +54,17 @@ def discovery.Link.next_due_loop1
   (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i17 : Std.U64) (i18 : Std.U128) (t6 : Clause0_Destinations6)
-  (e : nd.Enabled) (i19 : Std.U64) (i20 : Std.U64) (w : When) (w1 : When)
-  (i21 : Std.Usize) (t7 : Clause0_Owed) (i22 : Std.Usize) (i23 : Std.Usize)
-  (t8 : Clause0_OwedUp) (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.Usize)
-  (i27 : Std.U64) (i28 : Std.U64) (i29 : Std.U64) (w2 : When) (w3 : When)
-  (w4 : When) (due : Std.U64) (cache : Slice nd.Neighbour6) (place : Std.Usize)
-  :
+  (i17 : Std.U64) (i18 : Std.U128) (i19 : Std.Usize)
+  (t6 : Clause0_Destinations6) (e : nd.Enabled) (i20 : Std.U64) (i21 : Std.U64)
+  (w : When) (w1 : When) (i22 : Std.Usize) (t7 : Clause0_Owed)
+  (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
+  (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
+  (i30 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64)
+  (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   C Std.U64
   := counted_do
-  let i30 := Slice.len cache
-  if place < i30
+  let i31 := Slice.len cache
+  if place < i31
   then
     _root_.Counted.tick.{0}
     let n ← _root_.Counted.lift (Slice.index_usize cache place)
@@ -83,7 +83,7 @@ def discovery.Link.next_due_loop1
         if b
         then _root_.Counted.C.pure due2
         else
-          let i31 ←
+          let i32 ←
             discovery.Link.ns_ready_at memoryMemoryInst
               {
                 medium := m,
@@ -118,38 +118,39 @@ def discovery.Link.next_due_loop1
                     nonces := s1,
                     generation := i17,
                     router_told := i18,
+                    router_next := i19,
                     dests := t6,
                     enabled := e,
-                    enabled_at := i19,
-                    rs_delay := i20,
+                    enabled_at := i20,
+                    rs_delay := i21,
                     last_rs := w,
                     ns_unheld := w1,
-                    dest_next := i21
+                    dest_next := i22
                   },
                 owed := t7,
-                owed_start := i22,
-                owed_len := i23,
+                owed_start := i23,
+                owed_len := i24,
                 owed_up := t8,
-                owed_up_start := i24,
-                owed_up_len := i25,
-                upward_notices := i26,
-                now := i27,
-                due := i28,
-                arp_due := i29,
+                owed_up_start := i25,
+                owed_up_len := i26,
+                upward_notices := i27,
+                now := i28,
+                due := i29,
+                arp_due := i30,
                 deferred := w2,
                 last_deferral := w3,
                 prior_deferral := w4
               } n.ns_spaced_from
-          let ready ← discovery.active_at i31
+          let ready ← discovery.active_at i32
           if ready < due2
           then _root_.Counted.C.pure ready
           else _root_.Counted.C.pure due2
       else _root_.Counted.C.pure due
     let place1 ← _root_.Counted.lift (place + 1#usize)
     discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5
-      nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19
-      i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due1 cache
-      place1
+      nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e
+      i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due1
+      cache place1
   else _root_.Counted.C.pure due
 partial_fixpoint
 
@@ -199,11 +200,12 @@ def discovery.Link.next_due
       self.nd.reachable_ms self.nd.retrans_ms self.nd.cur_hop_limit
       self.nd.link_mtu self.nd.dad_transmits self.nd.solicitations
       self.nd.solicit_at self.nd.random self.nd.nonces self.nd.generation
-      self.nd.router_told self.nd.dests self.nd.enabled self.nd.enabled_at
-      self.nd.rs_delay self.nd.last_rs self.nd.ns_unheld self.nd.dest_next
-      self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start
-      self.owed_up_len self.upward_notices self.now self.due self.arp_due
-      self.deferred self.last_deferral self.prior_deferral due cache 0#usize
+      self.nd.router_told self.nd.router_next self.nd.dests self.nd.enabled
+      self.nd.enabled_at self.nd.rs_delay self.nd.last_rs self.nd.ns_unheld
+      self.nd.dest_next self.owed self.owed_start self.owed_len self.owed_up
+      self.owed_up_start self.owed_up_len self.upward_notices self.now 
+      self.due self.arp_due self.deferred self.last_deferral
+      self.prior_deferral due cache 0#usize
   let routers ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
       self.nd.routers)
@@ -264,20 +266,20 @@ theorem discovery.Link.next_due_loop1.up
   (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i17 : Std.U64) (i18 : Std.U128) (t6 : Clause0_Destinations6)
-  (e : nd.Enabled) (i19 : Std.U64) (i20 : Std.U64) (w : When) (w1 : When)
-  (i21 : Std.Usize) (t7 : Clause0_Owed) (i22 : Std.Usize) (i23 : Std.Usize)
-  (t8 : Clause0_OwedUp) (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.Usize)
-  (i27 : Std.U64) (i28 : Std.U64) (i29 : Std.U64) (w2 : When) (w3 : When)
-  (w4 : When) (due : Std.U64) (cache : Slice nd.Neighbour6) (place : Std.Usize)
-   :
-    Up (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) := by
+  (i17 : Std.U64) (i18 : Std.U128) (i19 : Std.Usize)
+  (t6 : Clause0_Destinations6) (e : nd.Enabled) (i20 : Std.U64) (i21 : Std.U64)
+  (w : When) (w1 : When) (i22 : Std.Usize) (t7 : Clause0_Owed)
+  (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
+  (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
+  (i30 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64)
+  (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
+    Up (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) := by
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.up
   have := @fictionet_layer_link.Counted.discovery.active_at.up
   apply (up_iff_okThen _ _).mpr
   revert due place
   apply fictionet_layer_link.discovery.Link.next_due_loop1.fixpoint_induct (motive := fun countedF => ∀ due place,
-    OkThen (countedF due place) (fun countedR => ∃ countedC, (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place).run = ok (countedR, countedC)))
+    OkThen (countedF due place) (fun countedR => ∃ countedC, (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -304,20 +306,20 @@ theorem discovery.Link.next_due_loop1.down
   (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i17 : Std.U64) (i18 : Std.U128) (t6 : Clause0_Destinations6)
-  (e : nd.Enabled) (i19 : Std.U64) (i20 : Std.U64) (w : When) (w1 : When)
-  (i21 : Std.Usize) (t7 : Clause0_Owed) (i22 : Std.Usize) (i23 : Std.Usize)
-  (t8 : Clause0_OwedUp) (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.Usize)
-  (i27 : Std.U64) (i28 : Std.U64) (i29 : Std.U64) (w2 : When) (w3 : When)
-  (w4 : When) (due : Std.U64) (cache : Slice nd.Neighbour6) (place : Std.Usize)
-   :
-    Down (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) := by
+  (i17 : Std.U64) (i18 : Std.U128) (i19 : Std.Usize)
+  (t6 : Clause0_Destinations6) (e : nd.Enabled) (i20 : Std.U64) (i21 : Std.U64)
+  (w : When) (w1 : When) (i22 : Std.Usize) (t7 : Clause0_Owed)
+  (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
+  (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
+  (i30 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64)
+  (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
+    Down (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) := by
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.down
   have := @fictionet_layer_link.Counted.discovery.active_at.down
   apply (down_iff_okThen _ _).mpr
   revert due place
   apply discovery.Link.next_due_loop1.fixpoint_induct (motive := fun countedG => ∀ due place,
-    OkThen (countedG due place).run (fun countedP => fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place = ok countedP.1))
+    OkThen (countedG due place).run (fun countedP => fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -344,15 +346,15 @@ theorem discovery.Link.next_due_loop1.erase
   (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i17 : Std.U64) (i18 : Std.U128) (t6 : Clause0_Destinations6)
-  (e : nd.Enabled) (i19 : Std.U64) (i20 : Std.U64) (w : When) (w1 : When)
-  (i21 : Std.Usize) (t7 : Clause0_Owed) (i22 : Std.Usize) (i23 : Std.Usize)
-  (t8 : Clause0_OwedUp) (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.Usize)
-  (i27 : Std.U64) (i28 : Std.U64) (i29 : Std.U64) (w2 : When) (w3 : When)
-  (w4 : When) (due : Std.U64) (cache : Slice nd.Neighbour6) (place : Std.Usize)
-   :
-    Erases (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) :=
-  Erases.of (discovery.Link.next_due_loop1.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 t6 e i19 i20 w w1 i21 t7 i22 i23 t8 i24 i25 i26 i27 i28 i29 w2 w3 w4 due cache place)
+  (i17 : Std.U64) (i18 : Std.U128) (i19 : Std.Usize)
+  (t6 : Clause0_Destinations6) (e : nd.Enabled) (i20 : Std.U64) (i21 : Std.U64)
+  (w : When) (w1 : When) (i22 : Std.Usize) (t7 : Clause0_Owed)
+  (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
+  (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
+  (i30 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64)
+  (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
+    Erases (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) :=
+  Erases.of (discovery.Link.next_due_loop1.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place) (discovery.Link.next_due_loop1.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w w1 i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w2 w3 w4 due cache place)
 
 theorem discovery.Link.next_due_loop2.up
   (due : Std.U64) (routers : Slice nd.Router6) (r : Std.Usize)  :

@@ -3116,3 +3116,136 @@ fn a_full_notice_queue_does_not_hide_router_expiry() {
     assert!(!link.nd.is_router(ROUTER));
     assert_eq!(reports.last().map(|report| report.router), Some(0));
 }
+
+/// Fails the address resolution of `router` from `now`: it is wanted, and
+/// none of its solicitations is answered. Returns the routers named by the
+/// parameters handed up meanwhile.
+fn fail_resolution_of(l: &mut Link<Arrays>, router: u128, now: u64) -> Vec<u128> {
+    l.want(now, &hop(router));
+    let mut tried = 0;
+    let mut named = Vec::new();
+    for t in (now..now + 5000).step_by(100) {
+        tried += solicited(drain(l, t))
+            .iter()
+            .filter(|s| **s == router)
+            .count();
+        named.extend(parameters_pulled(l, t).iter().map(|p| p.router));
+    }
+    assert!(tried > 0, "{router:x} is solicited");
+    named
+}
+
+/// RFC 4861 6.3.6: with no router known reachable, "routers SHOULD be
+/// selected in a round-robin fashion". The routers advertise no link
+/// address, so neither has a Neighbor Cache entry; the first listed is the
+/// default router. Each failed resolution passes over the router that
+/// failed: the default router becomes the next listed after it, wrapping,
+/// and IP is handed the parameters naming it.
+#[test]
+fn a_router_whose_resolution_failed_passes_the_default_to_the_next() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 2000);
+    let first = ROUTER;
+    let second = ROUTER + 1;
+    for (router, mac) in [(first, PEER), (second, OTHER)] {
+        let f = icmp6(
+            group_mac(ALL_NODES),
+            mac,
+            router,
+            ALL_NODES,
+            255,
+            &ra(0, 1800, 0, 0, None, None),
+        );
+        l.arrive(3000, Wire { bytes: &f });
+    }
+    assert_eq!(l.nd.entry(first), None);
+    assert_eq!(l.nd.entry(second), None);
+    let named: Vec<u128> = parameters_pulled(&mut l, 3000)
+        .iter()
+        .map(|p| p.router)
+        .collect();
+    assert_eq!(named, vec![first], "the first listed router is the default");
+    assert_eq!(
+        fail_resolution_of(&mut l, first, 3001),
+        vec![second],
+        "the first failed: the second is the default"
+    );
+    assert_eq!(l.nd.default_router(), second);
+    assert_eq!(
+        fail_resolution_of(&mut l, second, 9001),
+        vec![first],
+        "the second failed: wrapping, the first is the default again"
+    );
+    assert_eq!(l.nd.default_router(), first);
+}
+
+/// Fails the address resolution of `router` from `now`, as
+/// `fail_resolution_of` does, and returns, for the step at which its
+/// unreachable notice is queued, how much the upward queue grew in that step
+/// and what is then handed up (`unreach:<router>`, `params:<router>`).
+fn upward_at_failure(l: &mut Link<Arrays>, router: u128, now: u64) -> (usize, Vec<String>) {
+    l.want(now, &hop(router));
+    for t in (now..now + 5000).step_by(100) {
+        let before = l.owed_up_len;
+        drain(l, t);
+        let grown = l.owed_up_len - before;
+        let mut items = Vec::new();
+        while let Pulled::Up(item) = l.pull(t) {
+            items.push(match item {
+                ToIp::Unreachable(u) if u.next_hop == Address::v6(router) => {
+                    format!("unreach:{router:x}")
+                }
+                ToIp::Parameters(p) => format!("params:{:x}", p.router),
+                other => format!("other:{other:?}"),
+            });
+        }
+        if items.iter().any(|i| *i == format!("unreach:{router:x}")) {
+            return (grown, items);
+        }
+    }
+    panic!("the resolution of {router:x} did not fail");
+}
+
+/// RFC 4861 6.3.6 and 7.3.3: a failed address resolution queues one
+/// unreachable notice, and passing the router over queues the parameters as
+/// well exactly when the default router IP was told of changes. The second
+/// listed router failing leaves the first the default: the queue grows by
+/// one. The first failing makes the second the default: it grows by two.
+#[test]
+fn a_failed_router_resolution_queues_parameters_only_when_the_default_changes() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 2000);
+    let first = ROUTER;
+    let second = ROUTER + 1;
+    for (router, mac) in [(first, PEER), (second, OTHER)] {
+        let f = icmp6(
+            group_mac(ALL_NODES),
+            mac,
+            router,
+            ALL_NODES,
+            255,
+            &ra(0, 1800, 0, 0, None, None),
+        );
+        l.arrive(3000, Wire { bytes: &f });
+    }
+    let named: Vec<u128> = parameters_pulled(&mut l, 3000)
+        .iter()
+        .map(|p| p.router)
+        .collect();
+    assert_eq!(named, vec![first], "the first listed router is the default");
+    assert_eq!(
+        upward_at_failure(&mut l, second, 3001),
+        (1, vec![format!("unreach:{second:x}")]),
+        "the second failed: the first stays the default, only the unreachable notice"
+    );
+    assert_eq!(l.nd.default_router(), first);
+    assert_eq!(
+        upward_at_failure(&mut l, first, 9001),
+        (
+            2,
+            vec![format!("unreach:{first:x}"), format!("params:{second:x}")]
+        ),
+        "the first failed: the second is the default, handed up after the unreachable notice"
+    );
+    assert_eq!(l.nd.default_router(), second);
+}

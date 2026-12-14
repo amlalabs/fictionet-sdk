@@ -346,7 +346,7 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept ∧
       swept.owed_up_start.val < 32 ∧ swept.owed_up_len.val ≤ 32 ∧
       s.owed_up_len.val ≤ swept.owed_up_len.val ∧ swept.upward_notices.val ≤ 32 ∧
-      swept.medium = .Ethernet := by
+      swept.medium = .Ethernet ∧ swept.nd.router_next.val < 2 := by
   by_cases due : s.due ≤ s.now
   · obtain ⟨swept, es, q', timers_post⟩ := timers_spec inv due
     have read := timers_post.run
@@ -358,9 +358,9 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have valid := timers_post.inv
     rw [ite_eq_left due]
     exact ⟨swept, read, valid.owed_up_start_lt, valid.owed_up_len_le, keptOwnLen,
-      valid.upward_notices_le.trans (by decide), valid.medium⟩
+      valid.upward_notices_le.trans (by decide), valid.medium, valid.router_next.2⟩
   · exact ⟨s, by rw [ite_eq_right due], inv.owed_up_start_lt, inv.owed_up_len_le, le_refl _,
-      inv.upward_notices_le.trans (by decide), inv.medium⟩
+      inv.upward_notices_le.trans (by decide), inv.medium, inv.router_next.2⟩
 
 /-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
 theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -389,20 +389,21 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [advance_spec, Std.bind_ok]
   have clock : ¬ (callNow now > s.now) := not_callNow_gt hle
   rw [ite_eq_right clock]
-  obtain ⟨swept, read, start, capacity, queue, limit, medium⟩ := pull_timers_read inv
+  obtain ⟨swept, read, start, capacity, queue, limit, medium, sweptNext⟩ := pull_timers_read inv
   rw [read, Std.bind_ok]
-  obtain ⟨scanned, read2, queue2, offset, scanLimit, scanMedium⟩ :
+  obtain ⟨scanned, read2, queue2, offset, scanLimit, scanMedium, scanNext⟩ :
       ∃ scanned,
         (if s.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s.now else ok swept) = ok scanned ∧
         swept.owed_up_len.val ≤ scanned.owed_up_len.val ∧
         scanned.owed_up_start = swept.owed_up_start ∧ scanned.upward_notices.val ≤ 32 ∧
-        scanned.medium = .Ethernet := by
+        scanned.medium = .Ethernet ∧ scanned.nd.router_next.val < 2 := by
     by_cases due : s.now ≥ swept.arp_due
     · obtain ⟨scanned, _, read, trace⟩ := fail_due_arp_read swept s.now start capacity
       rw [ite_eq_left due]
       have kept := arp_scan_keeps_upper_queue trace
-      exact ⟨scanned, read, kept.1, kept.2.1, by rw [trace.frame]; exact limit, by rw [trace.frame]; exact medium⟩
-    · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl, limit, medium⟩
+      exact ⟨scanned, read, kept.1, kept.2.1, by rw [trace.frame]; exact limit, by rw [trace.frame]; exact medium,
+        by rw [trace.frame]; exact sweptNext⟩
+    · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl, limit, medium, sweptNext⟩
   rw [read2, Std.bind_ok]
   have hne3 : scanned.owed_up_len ≠ 0#usize := fun h => by
     have : scanned.owed_up_len.val = 0 := by rw [h]; rfl
@@ -423,7 +424,7 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
       LinkEffect.retryAfterPop Mem scanned popped = ok final := by
     rw [LinkEffect.retryAfterPop_ethernet Mem (popped := popped) scanMedium rfl]
     by_cases full : scanned.owed_up_len = scanned.upward_notices
-    · rw [ite_eq_left full, default_router_eq, Std.bind_ok]
+    · rw [ite_eq_left full, default_router_eq _ scanNext, Std.bind_ok]
       by_cases changed : selectedRouter scanned.nd ≠ scanned.nd.router_told
       · have nextBound : next.val < 32 := by
           rw [nextVal]
@@ -432,7 +433,7 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
           change remaining.val < scanned.upward_notices.val
           rw [← full]
           scalar_tac
-        obtain ⟨out, run, _, _⟩ := owe_parameters_with_room popped nextBound scanLimit room
+        obtain ⟨out, run, _, _⟩ := owe_parameters_with_room popped nextBound scanLimit room scanNext
         exact ⟨out, by simpa [changed] using run⟩
       · exact ⟨popped, by simp [Classical.not_not.mp changed]⟩
     · exact ⟨popped, by rw [ite_eq_right full]⟩

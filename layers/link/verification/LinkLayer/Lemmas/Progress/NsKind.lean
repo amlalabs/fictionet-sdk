@@ -253,10 +253,10 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     kind_same h
-  | nud t a ev =>
+  | nud t a ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     kind_same (nsKind_applyNud h _ _ t a ev)
   | resolve t a =>
     replace hstep := LinkStep.resolve_iff.mp hstep

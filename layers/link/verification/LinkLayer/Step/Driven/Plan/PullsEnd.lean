@@ -159,7 +159,10 @@ theorem pull_up_almost {c : _root_.Link.Calls.Config} {a s2 s3 popped s' : Array
   have limit : s3.upward_notices.val ≤ 32 := by
     rw [frame3]
     exact inv2.upward_notices_le.trans (by decide)
-  obtain ⟨e, consumed⟩ := retryAfterPop_frame pop len head limit retry
+  have routerNext : s3.nd.router_next.val < 2 := by
+    rw [frame3]
+    exact inv2.router_next.2
+  obtain ⟨e, consumed⟩ := retryAfterPop_frame pop len head limit routerNext retry
   have bound : noticesLeft s' ≤ 32 := by
     have le32 : s3.owed_up_len.val ≤ 32 := by unfold ResolutionCapacity at cap3; omega
     have count : noticesLeft s3 ≤ 33 := by unfold noticesLeft; split <;> omega

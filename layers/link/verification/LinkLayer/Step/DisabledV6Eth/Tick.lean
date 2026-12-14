@@ -209,6 +209,7 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
             cache_empty := inv.nd_empty.cache_empty
             routers_empty := inv.nd_empty.routers_empty
             router_told_zero := inv.nd_empty.router_told_zero
+            router_next_zero := inv.nd_empty.router_next_zero
             enabled_no := inv.nd_empty.enabled_no
             solicit_at_max := inv.nd_empty.solicit_at_max
             owed_no_nd := inv.nd_empty.owed_no_nd

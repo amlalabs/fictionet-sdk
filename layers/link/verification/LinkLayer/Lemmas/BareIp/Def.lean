@@ -71,6 +71,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
     ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
   cache_empty : ∀ n ∈ s.nd.cache.val, n.address = 0#u128
   routers_empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128
+  router_next_zero : s.nd.router_next = 0#usize
   enabled_no : s.nd.enabled = .No
   solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
   solicitations_zero : s.nd.solicitations = 0#u8

@@ -115,7 +115,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       fictionet_layer_link.nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
       nd.REACHABLE_TIME_MS routerPlaces deviceMtu) s₀ [] [] := by
   obtain ⟨hmed, hrlim, hdmtu, hdmtu_le, ha4l, host, hol, houst, houl, huple, hnow, hdue, harpd, hkm,
-    hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr⟩ :=
+    hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr, hrnext⟩ :=
     new_ok_bare_ip config arenas address sources deviceMtu s₀ hnew
   refine ⟨_root_.Link.Calls.State.initial _, .nil rfl,
     ⟨⟨_, .nil rfl⟩, rfl, rfl, .nil, .nil⟩, ?_⟩
@@ -167,6 +167,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       own_eq := by rw [hownl]; rfl
       cache_empty := hcache
       routers_empty := hrtr
+      router_next_zero := hrnext
       enabled_no := hen
       solicit_at_max := hsol_at
       solicitations_zero := hsols

@@ -142,11 +142,11 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     obtain rfl := hstep.next
     exact hmiss.mpr (Or.inl hm)
-  | nud t _ ev =>
+  | nud t _ ev _ =>
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     exact hmiss.mpr (Or.inl hm)
   | resolve t _ =>
     replace hstep := LinkStep.resolve_iff.mp hstep
@@ -375,7 +375,7 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
     exact overdue_retarget_forward hst.owed_split hod
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
-  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
+  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ _ | resolve _ _
   | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
@@ -424,7 +424,7 @@ theorem untimed_own_keeps_deferrals {c : _root_.Link.Calls.Config}
     rfl
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
-  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
+  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ _ | resolve _ _
   | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
@@ -566,13 +566,13 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     obtain rfl := hstep.next
     exact hmiss.mpr (Or.inr hod)
-  | nud t _ ev =>
+  | nud t _ ev _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     exact hmiss.mpr (Or.inr hod)
   | resolve t _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime

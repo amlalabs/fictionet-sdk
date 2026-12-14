@@ -756,6 +756,11 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     r.since.val ≤ s.now.val ∧ r.until.val = activeAt (r.since.val + r.lifetime_ms.val)
   /-- The default router IP was last told of. -/
   router_told : q.nd.routerTold = routerOf s.nd.router_told
+  /-- The Default Router List in its order: each native place, its router
+  or `none` when empty. -/
+  router_places : q.nd.routerPlaces = s.nd.routers.val.map (fun r => routerOf r.address)
+  /-- Where selection in turn starts, a place of the list. -/
+  router_next : q.nd.routerNext = s.nd.router_next.val ∧ s.nd.router_next.val < 2
   -- 10. ND Destination Cache
   dests_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ d1 d2, s.nd.dests.val[i]? = some d1 → s.nd.dests.val[j]? = some d2 →

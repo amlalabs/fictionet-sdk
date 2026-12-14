@@ -80,12 +80,13 @@ public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
 public import FictionetLayerLink.Groups.Link_up_capacity
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
-public import FictionetLayerLink.Groups.discovery_Link_give_up_place
-public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.nd_Nd_any_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_parameters
+public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
+public import FictionetLayerLink.Groups.discovery_Link_give_up_place
+public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_dest_place
@@ -94,7 +95,6 @@ public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
 public import FictionetLayerLink.Groups.nd_MAX_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.nd_ra_learn
 public import FictionetLayerLink.Groups.nd_MIN_ADVERTISED_MS
-public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
 public import FictionetLayerLink.Groups.discovery_dad_deadline
 public import FictionetLayerLink.Groups.nd_Nd_own_place

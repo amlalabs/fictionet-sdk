@@ -1035,7 +1035,7 @@ fn udp_rows_reverse_out_of_bounds_returns_none() {
 #[test]
 fn ordinary_udp_bootstrap_binding_is_exclusive_and_revocable() {
     use crate::iface::BootstrapRefusal;
-    use crate::phy::{Device, RxToken};
+    use crate::phy::Device;
     use crate::wire::IpEndpoint;
 
     let mut device = FixedLoopback::<8, 1514>::new(Medium::Ethernet);
@@ -1082,14 +1082,13 @@ fn ordinary_udp_bootstrap_binding_is_exclusive_and_revocable() {
         .send_slice(b"bootstrap", metadata)
         .unwrap();
     let _ = iface.poll_egress(Instant::ZERO, &mut device, &mut sockets);
-    let (rx, _) = device.receive(Instant::ZERO).expect("bootstrap datagram");
-    rx.consume(|frame| {
-        assert_eq!(&frame[26..30], &[0, 0, 0, 0]);
-        assert_eq!(&frame[30..34], &[255, 255, 255, 255]);
-        assert_eq!(&frame[38..40], &17u16.to_be_bytes());
-        assert_eq!(&frame[42..51], b"bootstrap");
-        assert_eq!(&frame[51..], &[0; 9]);
-    });
+    let frame = device.receive(Instant::ZERO).expect("bootstrap datagram");
+    assert_eq!(&frame[26..30], &[0, 0, 0, 0]);
+    assert_eq!(&frame[30..34], &[255, 255, 255, 255]);
+    assert_eq!(&frame[38..40], &17u16.to_be_bytes());
+    assert_eq!(&frame[42..51], b"bootstrap");
+    assert_eq!(&frame[51..], &[0; 9]);
+    device.release();
 
     sockets
         .get_mut::<udp::Socket<'_>>(client)

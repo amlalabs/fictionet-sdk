@@ -95,7 +95,8 @@ theorem incomplete_retrans_allowed :
   obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .incomplete).nd 1000
   exact ⟨_, Nat.zero_le _, Or.inr (Or.inr ⟨rfl, by simp [withEntry], by simp [withEntry, State.initial],
     by simp [withEntry, State.initial]⟩), by simp [TimerAfter, withEntry, State.initial, Checks.x],
-    m, hm, rfl⟩
+    m, hm, fun h => by simp [NdState.passesRouter, nudStep, withEntry, State.initial, maxMulticastSolicit] at h,
+    rfl⟩
 
 private def ndBeforeExhaustion : State :=
   let q := withEntry .incomplete
@@ -106,7 +107,7 @@ private def ndBeforeExhaustion : State :=
 
 private def ndAfterExhaustion (missed : Bool) : State :=
   { ndBeforeExhaustion.at 3000 with nd :=
-      { ndBeforeExhaustion.nd.applyNud Checks.x.maxOwedUp Checks.x.unreachableMs 3000 yLl (.retransTimeout 3) with
+      { ndBeforeExhaustion.nd.afterNud Checks.x 3000 yLl (.retransTimeout 3) none with
         missedDeadline := missed } }
 
 private theorem nd_exhaustion_facts (missed : Bool) :
@@ -114,7 +115,8 @@ private theorem nd_exhaustion_facts (missed : Bool) :
     (ndAfterExhaustion missed).nd.failedUntil yLl = some 6000 ∧
     (ndAfterExhaustion missed).nd.owedUp = [.unreachable yLl.toList] ∧
     (ndAfterExhaustion missed).nd.assigned xLl = true := by
-  simp [ndAfterExhaustion, ndBeforeExhaustion, withEntry, NdState.applyNud, nudStep, maxMulticastSolicit,
+  simp [ndAfterExhaustion, ndBeforeExhaustion, withEntry, NdState.afterNud, NdState.passedNud, NdState.passesRouter,
+    NdState.applyNud, nudStep, maxMulticastSolicit, Config.resolutionOwedUp,
     Checks.x, State.initial, NdState.setEntry, NdState.act, pushOwedUp, NdState.assigned,
     Checks.xOwn]
 
@@ -127,7 +129,8 @@ theorem nd_exhaustion_starts_cooldown :
   obtain ⟨missed, clock⟩ := exists_missedAt Checks.x ndBeforeExhaustion.nd 3000
   obtain ⟨cache, deadline, reports, source⟩ := nd_exhaustion_facts missed
   refine ⟨ndAfterExhaustion missed, ?_, reports, source, ?_⟩
-  · refine ⟨Nat.zero_le _, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, clock, rfl⟩
+  · refine ⟨Nat.zero_le _, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, clock,
+      fun h => by simp [NdState.passesRouter, ndBeforeExhaustion, withEntry, State.initial] at h, rfl⟩
     all_goals simp [ndBeforeExhaustion, withEntry, State.initial, TimerAfter, Checks.x]
   · refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, yLl, rfl, by decide +kernel, ?_⟩)), rfl⟩
     refine Or.inr (Or.inr ⟨by simp [cache], Or.inr ⟨cache, 6000, deadline, ?_⟩⟩)
@@ -240,9 +243,11 @@ theorem aged_reachable_timer_stales :
     ∃ q', Step Checks.x (withEntry .reachable) (.nud 30000 yLl .reachableTimeout) q' ∧
       q'.nd.cache yLl = some ⟨.stale, some Link.HostModel.yMac, false⟩ := by
   obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .reachable).nd 30000
-  refine ⟨_, ⟨Nat.zero_le _, Or.inl rfl, ?_, m, hm, rfl⟩, ?_⟩
+  refine ⟨_, ⟨Nat.zero_le _, Or.inl rfl, ?_, m, hm,
+    fun h => by simp [NdState.passesRouter, nudStep, withEntry, State.initial] at h, rfl⟩, ?_⟩
   · simp [TimerAfter, withEntry, State.initial, Checks.x]
-  · simp [NdState.applyNud, NdState.setEntry, NdState.act, nudStep, withEntry, State.initial, Checks.x]
+  · simp [NdState.afterNud, NdState.passedNud, NdState.passesRouter, NdState.applyNud, NdState.setEntry, NdState.act, nudStep,
+      withEntry, State.initial, Checks.x]
 
 /-- Positive: from the STALE entry the timer left, a send moves the entry to
 DELAY. -/
@@ -698,9 +703,10 @@ theorem resolution_reserve_preserves_fifo :
     failed4 := [(xIp, 6000)]
     nd := { ndDone.nd with owedUp := ndDone.nd.owedUp ++ [Up.unreachable xIp] } }
   refine ⟨ndDone, arpDone, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨by decide, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, deadline, ?_⟩
+  · refine ⟨by decide, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, deadline,
+      fun h => by simp [NdState.passesRouter, beforeReservedFailures, arpProbing, State.initial] at h, ?_⟩
     all_goals simp [ndDone, ndBase, beforeReservedFailures, arpProbing, State.initial, TimerAfter,
-      NdState.applyNud, nudStep, maxMulticastSolicit, Checks.y, resolutionReserve,
+      NdState.afterNud, NdState.passedNud, NdState.passesRouter, NdState.applyNud, nudStep, maxMulticastSolicit, Checks.y, resolutionReserve,
       Config.resolutionOwedUp, ordinaryReports]
   · simp [ndDone, ndBase, NdState.setEntry, NdState.act]
   · have retries : ndDone.ArpRetriesExhausted xIp := by
@@ -850,16 +856,38 @@ private def xRouters3 : Config := { Checks.x with maxRouters := some 3 }
 private def twoLiveRouters : NdState :=
   { (State.initial xRouters2).nd with
     routers := fun a => if a = xLl then some 5000 else if a = yLl then some 6000 else none
+    routerPlaces := [some xLl, some yLl]
     dest := fun d => if d = destD then some r3Ll else none }
 
 private def oneExpiredRouter : NdState :=
   { (State.initial xRouters2).nd with
     cache := fun a => if a = yLl then some ⟨.reachable, some yMac, true⟩ else none
     routers := fun a => if a = xLl then some 5000 else if a = yLl then some 1000 else none
+    routerPlaces := [some xLl, some yLl]
     dest := fun d => if d = destD then some yLl else none }
 
 private theorem rok30000 : ReachableTimeOk (raBaseReachableTime (State.initial xRouters2).nd.vars 0) 30000 := by
   simp [State.initial, xRouters2, Checks.x, ReachableTimeOk, raBaseReachableTime, advertisedTime]
+
+private theorem twoLiveRouters_agree : twoLiveRouters.PlacesAgree := by
+  intro x
+  by_cases hx : x = xLl
+  · subst hx
+    simp [twoLiveRouters]
+  · by_cases hy : x = yLl
+    · subst hy
+      simp [twoLiveRouters, show yLl ≠ xLl by decide]
+    · simp [twoLiveRouters, hx, hy]
+
+private theorem oneExpiredRouter_agree : oneExpiredRouter.PlacesAgree := by
+  intro x
+  by_cases hx : x = xLl
+  · subst hx
+    simp [oneExpiredRouter]
+  · by_cases hy : x = yLl
+    · subst hy
+      simp [oneExpiredRouter, show yLl ≠ xLl by decide]
+    · simp [oneExpiredRouter, hx, hy]
 
 private theorem twoLiveRouters_full2 : routersFull xRouters2 twoLiveRouters 1000 :=
   ⟨2, rfl, Nat.le_refl _, [xLl, yLl], by decide, rfl, fun r hr => by
@@ -905,7 +933,7 @@ theorem ra_full_two_omits_and_keeps_redirect :
       n'.dest destD = some r3Ll ∧ n'.cache r3Ll = some ⟨.stale, some r3Mac, true⟩ ∧
       n'.vars.curHopLimit = 64 ∧ n'.ras = [1000] := by
   refine ⟨_, _, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inl ⟨by simp [twoLiveRouters, raIp, show r3Ll ≠ xLl by decide,
-    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, (NdState.exists_defaultRouter _).choose_spec, rfl⟩⟩⟩, ?_⟩
+    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, (NdState.exists_defaultRouter _ (by exact NdState.placesAgree_of_eq twoLiveRouters_agree rfl rfl)).choose_spec, rfl⟩⟩⟩, ?_⟩
   simp [NdState.observe, twoLiveRouters, raIp, State.initial, NdState.setObservedEntry, NdState.setEntry,
     raLearn, slla, ethLinkAddr, raVariables, r3Mac, show r3Ll ≠ xLl by decide,
     show r3Ll ≠ yLl by decide, show yLl ≠ xLl by decide]
@@ -918,7 +946,12 @@ theorem ra_three_places_adds_and_cannot_omit :
     (∀ d n', Accepts xRouters3 twoLiveRouters 1000 (raIp r3Ll) []
       (.ra none false false 1800 none none) [] n' false d → n'.routers r3Ll ≠ none) := by
   refine ⟨⟨_, _, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inr ⟨fun ⟨_, _, hf⟩ => twoLiveRouters_not_full3 hf,
-      (NdState.exists_defaultRouter _).choose_spec, rfl⟩⟩⟩,
+      (NdState.exists_defaultRouter _ (by
+        exact (NdState.placesAgree_list twoLiveRouters_agree r3Ll (1000 + 1000 * 1800)
+          (by funext x; simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide,
+            show r3Ll ≠ yLl by decide])
+          (by simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide,
+            show r3Ll ≠ yLl by decide])))).choose_spec, rfl⟩⟩⟩,
     by simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]⟩, ?_⟩
   rintro d n' ⟨_, _, -, rfl, -, ⟨-, -, hf, -⟩ | ⟨-, -, rfl⟩⟩
   · exact (twoLiveRouters_not_full3 hf).elim
@@ -946,8 +979,9 @@ theorem ra_expired_slot_adds_and_expiry_drops_dest :
     obtain ⟨d, n', hn'⟩ := NdState.exists_routersChanged
       { oneExpiredRouter with
         routers := fun x => if x = yLl then none else oneExpiredRouter.routers x
+        routerPlaces := unlistRouter oneExpiredRouter.routerPlaces yLl
         dest := oneExpiredRouter.dest.dropRouter yLl
-        missedDeadline := m } xRouters2.maxOwedUp
+        missedDeadline := m } (NdState.placesAgree_unlist oneExpiredRouter_agree yLl rfl rfl) xRouters2.maxOwedUp
     obtain ⟨o, r, he⟩ := hn'.eq
     exact ⟨d, _, ⟨Nat.zero_le _, 1000, by simp [oneExpiredRouter, show yLl ≠ xLl by decide],
       Nat.le_refl _, m, hm, n', hn', rfl⟩, by simp [he], by simp [he, oneExpiredRouter, DestinationCache.dropRouter]⟩
@@ -960,10 +994,15 @@ theorem genuine_router_removal_drops_dest :
       (.na false true true yLl) [] n' false d ∧ n'.routers yLl = none ∧ n'.dest destD = none) := by
   let r := naUpdate false true true (tlla []) (oneExpiredRouter.cache yLl)
   let nNa := (oneExpiredRouter.setObservedEntry 1000 yLl r.1 (r.1.any (·.reach == .reachable))).act yLl r.2
-  obtain ⟨dC, nC, hC⟩ := nNa.exists_routersChanged xRouters2.maxOwedUp
+  obtain ⟨dC, nC, hC⟩ := nNa.exists_routersChanged (NdState.placesAgree_unlist oneExpiredRouter_agree yLl
+    (by simp [nNa, r, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla, oneExpiredRouter])
+    (by simp [nNa, r, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla, oneExpiredRouter])) xRouters2.maxOwedUp
   obtain ⟨o, rt, he⟩ := hC.eq
   refine ⟨⟨_, _, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inr ⟨fun ⟨_, hpos, _⟩ => Nat.lt_irrefl 0 hpos,
-      (NdState.exists_defaultRouter _).choose_spec, rfl⟩⟩⟩,
+      (NdState.exists_defaultRouter _ (by
+        exact (NdState.placesAgree_unlist oneExpiredRouter_agree yLl
+          (by funext x; simp [raIp, routerUpdate, oneExpiredRouter, show yLl ≠ xLl by decide])
+          (by simp [raIp, routerUpdate, oneExpiredRouter, show yLl ≠ xLl by decide])))).choose_spec, rfl⟩⟩⟩,
     by simp [oneExpiredRouter, raIp, routerUpdate, show yLl ≠ xLl by decide],
     by simp [oneExpiredRouter, raIp, routerUpdate, DestinationCache.dropRouter, show yLl ≠ xLl by decide]⟩,
     ⟨dC, nC, ?_, ?_, ?_⟩⟩

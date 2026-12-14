@@ -28,7 +28,7 @@ needs a run builds `(router_advertised_effect mem ..).mpr (.advertised { header 
 Reachable Time and Retrans Timer are taken through `clamp_ms` (at least
 100 ms, Reachable Time at most 3,600,000 ms). Values the body computes
 inline are the definitions `raHop`, `raMtu`, `raReachableChanged`, `raTimingChanged`, `raSolicited` and `raTimes`
-(the 23 fields the translation carries through the Reachable Time step).
+(the 24 fields the translation carries through the Reachable Time step).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -63,12 +63,12 @@ is `u64::MAX`). -/
 def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
   if lifetime != 0#u16 then { s with nd := { s.nd with solicit_at := core.num.U64.MAX } } else s
 
-/-- The 23 fields of `n`, as the translation carries them through the
+/-- The 24 fields of `n`, as the translation carries them through the
 Reachable Time step. -/
 def raTimes (n : nd.Nd M A N O N6 R6 D6 Ow OU) :=
   (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms, n.retrans_ms,
     n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.solicitations, n.solicit_at,
-    n.random, n.nonces, n.generation, n.router_told, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
+    n.random, n.nonces, n.generation, n.router_told, n.router_next, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
     n.ns_unheld, n.dest_next)
 
 /-! ## The relation -/
@@ -226,12 +226,12 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 D6 Ow OU) (hop : U8) (rea
         ok (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms, i,
           n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu, n1.dad_transmits,
           n1.solicitations, n1.solicit_at, n1.random, n1.nonces, n1.generation, n1.router_told,
-          n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay, n1.last_rs, n1.ns_unheld,
+          n1.router_next, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay, n1.last_rs, n1.ns_unheld,
           n1.dest_next)
       else
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms,
           n.retrans_ms, hop, n.link_mtu, n.dad_transmits, n.solicitations,
-          n.solicit_at, n.random, n.nonces, n.generation, n.router_told, n.dests, n.enabled, n.enabled_at, n.rs_delay,
+          n.solicit_at, n.random, n.nonces, n.generation, n.router_told, n.router_next, n.dests, n.enabled, n.enabled_at, n.rs_delay,
           n.last_rs, n.ns_unheld, n.dest_next)) = ok t ↔
       ∃ n1, RaReachable mem n hop reachable n1 ∧ t = raTimes n1 := by
   constructor

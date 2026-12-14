@@ -140,9 +140,9 @@ theorem step_inv {q q' : State} {e : Ev} (hi : Inv q) (ha : Admissible ka e)
     simp [rfc, Rfc.ofSteps] at htime
     obtain ⟨-, -, -, -, -, -, m, hm, rfl⟩ := hs
     exact Or.inl (latched hm (pre_of hi htime))
-  | nud t a ev =>
+  | nud t a ev router =>
     simp [rfc, Rfc.ofSteps] at htime
-    obtain ⟨-, -, -, m, hm, rfl⟩ := hs
+    obtain ⟨-, -, -, m, hm, -, rfl⟩ := hs
     exact Or.inl (latched hm (pre_of hi htime))
   | resolve t a =>
     simp [rfc, Rfc.ofSteps] at htime

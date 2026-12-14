@@ -170,7 +170,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
       IpAt H c e4 e6 g4 g6 ct ip log calls q →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
-      l.upward_notices.val ≤ 32 →
+      l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
       (∀ item ∈ LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n,
         KeepsSix ip.host.six.router item) →
       ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
@@ -188,7 +188,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
       IpAt H c e4 e6 g4 g6 ct ip log calls q →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
-      l.upward_notices.val ≤ 32 →
+      l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
       (∀ item ∈ LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n,
         KeepsSix ip.host.six.router item) →
       ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
@@ -206,7 +206,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
   intro m
   induction m using Nat.strong_induction_on with
   | h m ih =>
-  intro n l ip upper now log calls q measure hrel hlen hstart hlnow hnow harp hnotices hkeeps
+  intro n l ip upper now log calls q measure hrel hlen hstart hlnow hnow harp hnotices hnext hkeeps
   cases n with
   | zero =>
     have hzero : l.owed_up_len = 0#usize := by scalar_tac
@@ -219,7 +219,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
   | succ n =>
     obtain ⟨item, l2, -, hpull, -, hst, hlen2, hclock, harp2, holen, ho, host, hdue, harpEq, hnd, hring, -,
       hcap, huntold⟩ :=
-      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices
+      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices hnext
     have hlist : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 ++ drainRetry l (n + 1) =
         item :: (LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val (n + (retried l).length) 32 ++
           drainRetry l2 (n + (retried l).length)) := by
@@ -234,7 +234,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
       six', hlog, hrel'⟩ :=
       ih (n + (retried l).length + untoldRouter l2) (by omega) (n + (retried l).length) l2 ip1 upper1 now
         (log ++ [ev]) (calls ++ noticeCalls item) _ rfl hrel1 hlen2 hst hclock (by rw [hdue]; exact hnow)
-        (by have later := harp2; rw [harpEq] at later ⊢; omega) (by rw [hcap]; exact hnotices)
+        (by have later := harp2; rw [harpEq] at later ⊢; omega) (by rw [hcap]; exact hnotices) (by rw [hnd]; exact hnext)
         (fun x hx => by rw [six1]; exact hkeeps x (List.mem_cons_of_mem _ hx))
     have nd : l'.nd = { l.nd with router_told := l'.nd.router_told } := by
       rw [hnd', hnd]
@@ -278,6 +278,6 @@ theorem drain_link_up_rel_exact_of_inv {U : Type} (UpperInst : Upper U)
         (afterNotices c.mtu.val q
           (LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n)) :=
   drain_link_up_rel_exact UpperInst hupper timed n l ip upper now log calls q hrel hlen hstart hlnow hnow harp
-    (upward_notices_le_of_inv hlink) hkeeps
+    (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink) hkeeps
 
 end StackDifftest

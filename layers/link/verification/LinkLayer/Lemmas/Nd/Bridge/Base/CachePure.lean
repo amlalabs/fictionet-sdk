@@ -1,0 +1,63 @@
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.Core.PassRouter
+
+/-! # `CachePure`: what every step of `timers_loop1` keeps, needing no RFC state
+
+`cachePure_of_stateInv` reads it off the state relation; `CachePure.pass_router`
+keeps it across `pass_router`. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerArp LinkLayerNdCore
+
+set_option autoImplicit false
+
+namespace LinkLayerNdBridge
+
+/-- Pure invariant preserved by every step of `timers_loop1`, needing no `q : State`. -/
+structure CachePure (s : ArrayLink) : Prop where
+  retrans_pos : 0 < s.nd.retrans_ms.val
+  reachable_pos : 0 < s.nd.reachable_ms.val
+  unreachable_pos : 0 < s.unreachable_ms.val
+  own_len_le : s.nd.own_len.val ≤ 4
+  owed_start_lt : s.owed_start.val < 8
+  owed_len_le : s.owed_len.val ≤ 8
+  owed_up_start_lt : s.owed_up_start.val < 32
+  owed_up_len_le : s.owed_up_len.val ≤ 32
+  cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
+    s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
+    n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
+  cache_deadline_eq : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
+    n.want_ns = .Nothing → n.deadline.val = cacheDeadline s.nd n
+  want_ns_live : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+    n.failed = false ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
+  upward_notices_le : s.upward_notices.val ≤ 32
+  router_next_lt : s.nd.router_next.val < 2
+
+theorem cachePure_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) : CachePure s :=
+  ⟨by have := inv.retrans_bounds.1; omega,
+   by have := inv.reachable_bounds.1; omega,
+   inv.unreachable_pos,
+   inv.own_len_le,
+   inv.owed_start_lt, inv.owed_len_le,
+   inv.owed_up_start_lt, inv.owed_up_len_le,
+   inv.cache_nodup,
+   fun n hn hnz hlive _ => (inv.cache_fields n hn hnz).deadline_eq hlive,
+   fun n hn hnz hwn =>
+     ⟨LinkLayerNdCore.live_of_want inv hn hnz hwn, ((inv.cache_fields n hn hnz).want_ns_sent hwn).2⟩,
+   inv.upward_notices_le.trans (by decide), inv.router_next.2⟩
+
+/-- `pass_router` keeps `CachePure`: it changes no neighbour row, only the
+router generation, where selection in turn starts, the router told of and
+the notices up, within 32. -/
+theorem CachePure.pass_router {s s' : ArrayLink} {router : U128} (h : CachePure s)
+    (post : LinkLayerNdCore.PassRouterPost s router s') : CachePure s' := by
+  have len := post.len_le h.owed_up_len_le
+  have next := post.next_lt h.router_next_lt
+  rw [post.frame]
+  exact ⟨h.retrans_pos, h.reachable_pos, h.unreachable_pos, h.own_len_le, h.owed_start_lt,
+    h.owed_len_le, h.owed_up_start_lt, len, h.cache_nodup, h.cache_deadline_eq, h.want_ns_live,
+    h.upward_notices_le, next⟩
+
+end LinkLayerNdBridge

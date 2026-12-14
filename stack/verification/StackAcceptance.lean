@@ -90,6 +90,7 @@ def baseLink : ArrayLink :=
         nonces := baseRandom
         generation := 0#u64
         router_told := 0#u128
+        router_next := 0#usize
         dests := Std.Array.repeat 8#usize fictionet_layer_link.nd.NO_DEST6
         enabled := .No
         enabled_at := 0#u64
@@ -344,18 +345,19 @@ theorem ready_owed_prepares :
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
   (witness := ⟨_, _, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, stackWithOwedUp,
-    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, trivial⟩)
+    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, by decide, trivial⟩)
   (mutant Stack.drain_link_up := fun _ s upper => ok (s, upper))
   (refutes := fun claim => by
     obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
       claim quietUpper () (fun u => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
         (by decide) rfl rfl rfl rfl
         (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]) (by decide)
+        (by decide)
     simp only [Result.ok.injEq, Prod.mk.injEq] at hok
     obtain ⟨hs, -⟩ := hok
     subst hs
     simp [stackWithOwedUp] at hup0)
-  (pin := 12078886857187578576)
+  (pin := 7666914551058636098)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 

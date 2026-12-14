@@ -89,6 +89,15 @@ theorem overdue_with_missed_iff (c : _root_.Link.Calls.Config)
     ({ n with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
   Iff.rfl
 
+/-- Where selection in turn starts, what is owed to IP and the router IP was
+told of are not read by `Overdue`. -/
+theorem overdue_with_nud_iff (c : _root_.Link.Calls.Config)
+    (n : _root_.Link.Calls.NdState) (k : Nat) (o : List _root_.Link.Calls.Up)
+    (r : Option _root_.Link.Nd.Ip6) (m : Bool) (t : Nat) :
+    ({ n with routerNext := k, owedUp := o, routerTold := r, missedDeadline := m } :
+      _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
+  Iff.rfl
+
 /-- Helper: `Overdue` is unchanged when only `failedUntil` is updated. -/
 theorem overdue_with_failedUntil_iff (c : _root_.Link.Calls.Config)
     (n : _root_.Link.Calls.NdState) (f : _root_.Link.Nd.Ip6 → Option Nat) (t : Nat) :
@@ -663,16 +672,16 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         cases dis with
         | true => simp only [↓reduceIte]; exact hown'_pw.filter _
         | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hown'_pw
-  | nud t' a ev =>
+  | nud t' a ev _ =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hev_cases := hstep.kind
     have hm := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     have hm_f := missedAt_false hm hnm hnod
     refine ⟨hm_f, ?_, ?_⟩
-    · rw [overdue_with_missed_iff]
+    · rw [overdue_with_nud_iff]
       unfold _root_.Link.Calls.NdState.applyNud
       by_cases hcap : ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable &&
           c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) = true

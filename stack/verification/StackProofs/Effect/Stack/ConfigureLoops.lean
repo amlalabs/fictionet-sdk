@@ -162,11 +162,12 @@ theorem configure_loop3_eq
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
       link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
       link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told,
-      link.nd.dests, link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay,
-      link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next, link.owed,
-      link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
-      link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due,
-      link.deferred, link.last_deferral, link.prior_deferral)
+      link.nd.router_next, link.nd.dests, link.nd.enabled, link.nd.enabled_at,
+      link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next,
+      link.owed, link.owed_start, link.owed_len, link.owed_up,
+      link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
+      link.due, link.arp_due, link.deferred, link.last_deferral,
+      link.prior_deferral)
   ) := by
   exact Stack.configure_loop3.eq_def addrs6 now len6 link «at»
 

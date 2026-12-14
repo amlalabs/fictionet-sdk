@@ -174,6 +174,21 @@ theorem host_run_rest :
   · rcases i with _ | _ | i <;> simp
   · intro h; cases h
 
+/-- Selection in turn over a Default Router List of two routers, the
+router of the examples and Z, as the native test
+`a_router_whose_resolution_failed_passes_the_default_to_the_next` runs it:
+the first listed is selected; once it is passed over, the second; once the
+second is passed over, the first again, wrapping. An empty place is
+skipped. -/
+theorem routers_selected_in_turn :
+    nextInTurn [some Examples.routerLl, some zLl] 0 = some Examples.routerLl
+    ∧ passOver [some Examples.routerLl, some zLl] 0 Examples.routerLl = 1
+    ∧ nextInTurn [some Examples.routerLl, some zLl] 1 = some zLl
+    ∧ passOver [some Examples.routerLl, some zLl] 1 zLl = 0
+    ∧ nextInTurn [some Examples.routerLl, some zLl] 0 = some Examples.routerLl
+    ∧ nextInTurn [none, some zLl] 0 = some zLl := by
+  decide +kernel
+
 /-- RFC 4861 section 7.2.2: a node with a packet for an unknown neighbor must
 start address resolution. -/
 theorem must_resolve : ¬ NudAllows none (.send false) (none, []) := by

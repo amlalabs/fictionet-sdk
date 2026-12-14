@@ -500,6 +500,12 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
       refine LinkStep.retargetNa_iff.mpr ⟨pre, post ++ [sol], { known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := by simp [hstep.owed_split, List.append_assoc], specified := hstep.specified, resolved := hstep.resolved, next := ?_ }⟩
       have hq' := hstep.next; subst hq'; simp [List.append_assoc]
 
+/-- `Overdue` reads neither `failedUntil` nor `missedDeadline`. -/
+theorem overdue_after_failed_cleared {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {f : _root_.Link.Nd.Ip6 → Option Nat} {m : Bool}
+    (h : ({ n with failedUntil := f, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
+    n.Overdue c t := h
+
 theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {m : Bool}
     (h : ({ n.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
@@ -756,16 +762,17 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
       q_ev.nd.vars = q.nd.vars ∧ q_ev.nd.owedNa = q.nd.owedNa ∧ q_ev.nd.ras = q.nd.ras ∧
       q_ev.nd.retransChangedAt = q.nd.retransChangedAt ∧ q_ev.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
       q_ev.nd.cache src = q.nd.cache src ∧ q_ev.nd.owedUp = q_mid.nd.owedUp ∧
-      q_ev.nd.missedDeadline = m0 ∧
-      (∀ (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat)
+      q_ev.nd.missedDeadline = m0 ∧ q_ev.nd.routerNext = q.nd.routerNext ∧
+      q_ev.nd.routerPlaces = q.nd.routerPlaces ∧
+      (∀ (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat) (places' : List (Option _root_.Link.Nd.Ip6))
         (dest' : _root_.Link.Nd.Host.DestinationCache) (ras' : List Nat) (rca' : Nat)
         (owedUp' : List _root_.Link.Calls.Up) (m_nd : Bool),
         ({ q_ev with nd := { q_ev.nd.setObservedEntry t src after false with
-            vars := vars', routers := routers', dest := dest',
+            vars := vars', routers := routers', routerPlaces := places', dest := dest',
             ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m_nd } } :
           _root_.Link.Calls.State) =
         { q_mid with nd := { q_mid.nd with
-            vars := vars', routers := routers', dest := dest',
+            vars := vars', routers := routers', routerPlaces := places', dest := dest',
             ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m_nd } }) := by
   replace hstep := LinkStep.evict_iff.mp hstep
   obtain ⟨m_ev, hstep⟩ := hstep
@@ -784,17 +791,17 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
     simp [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, List.mem_filter, hm, hne]
   -- Helper proving the two `setEntry` operations commute up to overwritten RA fields.
   have hcomm_setEntry : ∀ (up_ev : List _root_.Link.Calls.Up)
-      (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat)
+      (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat) (places' : List (Option _root_.Link.Nd.Ip6))
       (dest' : _root_.Link.Nd.Host.DestinationCache) (ras' : List Nat) (rca' : Nat)
       (owedUp' : List _root_.Link.Calls.Up) (m_nd : Bool),
       ({ q with nd := { ({ q.nd.setEntry t v none false with owedUp := up_ev, missedDeadline := m0 }.setObservedEntry t src after false) with
-          vars := vars', routers := routers', dest := dest',
+          vars := vars', routers := routers', routerPlaces := places', dest := dest',
           ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m_nd } } :
         _root_.Link.Calls.State) =
       { q with nd := { (({ q.nd with missedDeadline := m0 }.setObservedEntry t src after false).setEntry t v none false) with
-          vars := vars', routers := routers', dest := dest',
+          vars := vars', routers := routers', routerPlaces := places', dest := dest',
           ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m_nd } } := by
-    intro up_ev vars' routers' dest' ras' rca' owedUp' m_nd
+    intro up_ev vars' routers' places' dest' ras' rca' owedUp' m_nd
     congr 1
     simp only [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
     congr 1
@@ -819,18 +826,18 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
       · by_cases hp2 : p.1 = v
         · subst hp2; simp [hne]
         · simp [hp1, hp2]
-  have hcomm_fu : ∀ (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat)
+  have hcomm_fu : ∀ (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat) (places' : List (Option _root_.Link.Nd.Ip6))
       (dest' : _root_.Link.Nd.Host.DestinationCache) (ras' : List Nat) (rca' : Nat)
       (owedUp' : List _root_.Link.Calls.Up) (m_nd : Bool),
       ({ q with nd := { ({ q.nd with failedUntil := fun x => if x = v then none else q.nd.failedUntil x, missedDeadline := m0 }.setObservedEntry t src after false) with
-          vars := vars', routers := routers', dest := dest',
+          vars := vars', routers := routers', routerPlaces := places', dest := dest',
           ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m_nd } } :
         _root_.Link.Calls.State) =
       { q with nd := { ({ q.nd with missedDeadline := m0 }.setObservedEntry t src after false) with
           failedUntil := fun x => if x = v then none else ({ q.nd with missedDeadline := m0 }.setObservedEntry t src after false).failedUntil x
-          vars := vars', routers := routers', dest := dest',
+          vars := vars', routers := routers', routerPlaces := places', dest := dest',
           ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m_nd } } := by
-    intro vars' routers' dest' ras' rca' owedUp' m_nd
+    intro vars' routers' places' dest' ras' rca' owedUp' m_nd
     congr 1
     simp only [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
     congr 1
@@ -855,8 +862,8 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
       ⟨en, hc, hst, hns_v _ hnm, hns_v _ hnu, by rw [hqat]⟩⟩⟩,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-      by rw [hqmid]; rfl, rfl, fun vars' routers' dest' ras' rca' owedUp' m_nd => by
-        rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' dest' ras' rca' owedUp' m_nd⟩
+      by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
+        rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
   | send =>
     rcases hb with ⟨en, hc, hst, hnm, hnu, hqmid⟩ | ⟨en, hc, hinc, hroom, hqmid⟩
     · rw [hcache_v] at hc; rw [hqapp_at] at hqmid
@@ -866,8 +873,8 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
         Or.inl ⟨en, hc, hst, hns_v _ hnm, hns_v _ hnu, by rw [hqat]⟩⟩⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-        by rw [hqmid]; rfl, rfl, fun vars' routers' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' dest' ras' rca' owedUp' m_nd⟩
+        by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
+          rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
     · rw [hcache_v] at hc; rw [hqapp_at] at hqmid
       let q_ev : _root_.Link.Calls.State :=
         { q with nd := { q.nd.setEntry t v none false with
@@ -876,8 +883,8 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
         Or.inr ⟨en, hc, hinc, hroom, by rw [hqat]; rfl⟩⟩⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-        by rw [hqmid]; rfl, rfl, fun vars' routers' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_setEntry (q.nd.owedUp ++ [.unreachable v.toList]) vars' routers' dest' ras' rca' owedUp' m_nd⟩
+        by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
+          rw [hqmid]; exact hcomm_setEntry (q.nd.owedUp ++ [.unreachable v.toList]) vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
   | router =>
     rcases hb with ⟨en, hc, hinc, hroom, hqmid⟩ | ⟨en, hc, hne_inc, hqmid⟩ | ⟨hc, hfu, hqmid⟩
     · rw [hcache_v] at hc; rw [hqapp_at] at hqmid
@@ -888,8 +895,8 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
         Or.inl ⟨en, hc, hinc, hroom, by rw [hqat]; rfl⟩⟩⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-        by rw [hqmid]; rfl, rfl, fun vars' routers' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_setEntry (q.nd.owedUp ++ [.unreachable v.toList]) vars' routers' dest' ras' rca' owedUp' m_nd⟩
+        by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
+          rw [hqmid]; exact hcomm_setEntry (q.nd.owedUp ++ [.unreachable v.toList]) vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
     · rw [hcache_v] at hc; rw [hqapp_at] at hqmid
       let q_ev : _root_.Link.Calls.State :=
         { q with nd := { q.nd.setEntry t v none false with missedDeadline := m0 } }
@@ -897,8 +904,8 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
         Or.inr (Or.inl ⟨en, hc, hne_inc, by rw [hqat]⟩)⟩⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-        by rw [hqmid]; rfl, rfl, fun vars' routers' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' dest' ras' rca' owedUp' m_nd⟩
+        by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
+          rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
     · rw [hcache_v] at hc; rw [hfu_v] at hfu; rw [hqapp_at] at hqmid
       let q_ev : _root_.Link.Calls.State :=
         { q with nd := { q.nd with
@@ -907,8 +914,8 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
       refine ⟨q_ev, LinkStep.evict_iff.mpr ⟨m0, ⟨by rw [hclk], hstep.enabled, hstep.not_router, claimAllowed, hm0,
         Or.inr (Or.inr ⟨hc, hfu, by rw [hqat]⟩)⟩⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, by rw [hqmid]; rfl, rfl, fun vars' routers' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_fu vars' routers' dest' ras' rca' owedUp' m_nd⟩
+        rfl, by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
+          rw [hqmid]; exact hcomm_fu vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
 
 /-- Lift a run of `nsUnsendable` / `retargetNa` steps at time `t` across RA field
 updates (`vars`, `routers`, `dest`, `ras`, `retransChangedAt`, `owedUp`,
@@ -918,7 +925,7 @@ or `OverdueAnycastNa q₁.nd t`. -/
 theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     {q₁ q₂ : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (vars' : _root_.Link.Nd.Host.Variables)
-    (routers' : _root_.Link.Nd.Ip6 → Option Nat)
+    (routers' : _root_.Link.Nd.Ip6 → Option Nat) (places' : List (Option _root_.Link.Nd.Ip6))
     (dest' : _root_.Link.Nd.Host.DestinationCache)
     (ras' : List Nat) (rca' : Nat) (owedUp' : List _root_.Link.Calls.Up)
     (routerTold' : Option _root_.Link.Nd.Ip6)
@@ -931,11 +938,11 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
       (q₂.nd.Overdue c t → q₂.nd.missedDeadline = true ∨ OverdueAnycastNa q₂.nd t) ∧
       Machines.Rfc.Runs
         (fun x => x = { q₁ with nd := { q₁.nd with
-          vars := vars', routers := routers', dest := dest',
+          vars := vars', routers := routers', routerPlaces := places', dest := dest',
           ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m0 } })
         (_root_.Link.Calls.Step c) es
         { q₂ with nd := { q₂.nd with
-          vars := vars', routers := routers', dest := dest',
+          vars := vars', routers := routers', routerPlaces := places', dest := dest',
           ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m2 } } := by
   induction hrun with
   | nil h => subst h; exact ⟨m0, hm0, hov1, .nil rfl⟩
@@ -947,7 +954,7 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
-        vars := vars', routers := routers', dest := dest',
+        vars := vars', routers := routers', routerPlaces := places', dest := dest',
         ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m1 } }
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
       refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.nsUnsendable_iff.mpr ⟨m2, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := hm2, next := ?_ }⟩)⟩

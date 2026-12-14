@@ -207,7 +207,7 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
          s'.nd.link_mtu, s'.nd.dad_transmits,
          s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
-         s'.nd.generation, s'.nd.router_told, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
+         s'.nd.generation, s'.nd.router_told, s'.nd.router_next, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
          s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
@@ -410,7 +410,7 @@ private theorem ownSum_timers_loop0_le {c : _root_.Link.Calls.Config} (f : nd.Ow
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
          s'.nd.link_mtu, s'.nd.dad_transmits,
          s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
-         s'.nd.generation, s'.nd.router_told, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
+         s'.nd.generation, s'.nd.router_told, s'.nd.router_next, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
          s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →

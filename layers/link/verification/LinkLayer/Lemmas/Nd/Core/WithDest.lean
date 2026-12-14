@@ -340,7 +340,8 @@ theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.St
     {e : _root_.Link.Calls.Ev} (he : DestFreeEv e) (h : _root_.Link.Calls.Step c q e q') :
     q'.nd.dest = q.nd.dest := by
   rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
-  · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next
+  · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h
+    obtain rfl := h.next_of_not_passes (_root_.Link.Calls.NdState.passesRouter_reachableTimeout _ _ _)
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions]
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next
@@ -362,8 +363,11 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     (h : _root_.Link.Calls.Step c q e q') :
     _root_.Link.Calls.Step c (withDest q d) e (withDest q' d) := by
   rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
-  · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.kind; have h3 := h.timer; have hm := h.missed; obtain rfl := h.next
-    refine LinkStep.nud_iff.mpr ⟨m, { clock_le := h1, kind := h2, timer := h3, missed := hm, next := ?_ }⟩
+  · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.kind; have h3 := h.timer; have hm := h.missed
+    obtain rfl := h.next_of_not_passes (_root_.Link.Calls.NdState.passesRouter_reachableTimeout _ _ _)
+    refine LinkStep.nud_iff.mpr ⟨m, { clock_le := h1, kind := h2, timer := h3, missed := hm, selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_reachableTimeout] at hp; cases hp), next := ?_ }⟩
+    rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _
+      (_root_.Link.Calls.NdState.passesRouter_reachableTimeout _ _ _)]
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions, _root_.Link.Calls.State.at]
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have notRouter := h.not_router; have h4 := h.missed; obtain rfl := h.next

@@ -1,11 +1,13 @@
 //! The interface: smoltcp's `Interface`, `Config` and `SocketSet`.
 //!
 //! Thin smoltcp-compatible facade over [`fictionet_stack::Stack`] and
-//! [`fictionet_stack::facade`]: translates smoltcp's configuration, device
-//! tokens, time types, and caller-provided [`SocketStorage`] into calls on
-//! the Aeneas-translated stack core.
+//! [`fictionet_stack::facade`]: translates smoltcp's configuration, time
+//! types, and caller-provided [`SocketStorage`] into calls on the
+//! Aeneas-translated stack core.
 //!
 //! What differs from smoltcp:
+//! - The device lends frame bytes in place ([`Device`]) instead of handing
+//!   out tokens that take closures.
 //! - An IPv6 address on Ethernet is tested for duplicates before it is
 //!   used (RFC 4862 section 5.4): IP holds only the addresses the link
 //!   found unique, and the link's Router Advertisements give the default
@@ -85,7 +87,9 @@ use fictionet_stack::facade::{
     ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
     micros_to_ms, needs_config_sync, poll_at_micros, poll_delay_micros, select_transport_wake,
 };
-use fictionet_stack::{LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
+use fictionet_stack::{
+    EthPlan, IpPlan, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper,
+};
 
 /// What an interface's arenas take: the octets of IP's reassembly and ICMP
 /// message arenas for a link MTU, the standard ones (for a 1500-octet link),
@@ -94,7 +98,7 @@ pub use fictionet_stack::{
     STANDARD_MESSAGES, STANDARD_REASSEMBLY, arena_mtu, message_arena, reassembly_arena,
 };
 
-use crate::phy::{Device, Medium, RxToken, TxToken};
+use crate::phy::{Device, Medium};
 use crate::socket::{AnySocket, Socket, SocketRef};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
@@ -499,7 +503,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         sockets: &mut SocketSet<'_>,
     ) -> PollIngressSingleResult {
         let acquiring = ACQUIRING && self.prepare_sockets_bootstrap(sockets);
-        let Some((rx, _)) = device.receive(timestamp) else {
+        let Some(frame) = device.receive(timestamp) else {
             return PollIngressSingleResult::None;
         };
         let udp_before = sockets.udp_rx_total();
@@ -507,15 +511,16 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let stack = &mut self.stack;
         if ACQUIRING {
             stack.set_acquiring4(acquiring);
-            rx.consume(|frame| stack.deliver_frame(sockets, frame));
+            stack.deliver_frame(sockets, frame);
             stack.set_acquiring4(false);
         } else {
             let mut direct = DirectSockets {
                 sockets,
                 udp_tx_empty: false,
             };
-            rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
+            stack.deliver_frame(&mut direct, frame);
         }
+        device.release();
         let _ = self.pull_phase(sockets);
         let changed = sockets.arrived_changed
             | sockets.finish_poll(self.stack.last_now())
@@ -587,11 +592,49 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         device: &mut D,
         step: &LowerStep,
     ) -> Went {
-        let Some(tx) = device.transmit(timestamp) else {
-            return Went::NoToken;
+        let Some(buf) = device.transmit(timestamp, step.frame_len()) else {
+            return Went::Full;
         };
-        tx.consume(step.frame_len(), |buf| stack.emit_lower(step, buf));
+        stack.emit_lower(step, buf);
+        device.send();
         Went::Sent
+    }
+
+    /// Sends TCP's segment `plan` on a bare-IP medium, or answers `false`
+    /// when the device takes no frame. Out of line, so the poll loop stays
+    /// small.
+    #[inline(never)]
+    fn send_tcp_ip<D: Device + ?Sized>(
+        stack: &mut Stack<R, MB>,
+        host: &mut crate::socket::tcp::Host<'_>,
+        plan: &IpPlan,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
+        let Some(buf) = device.transmit(timestamp, plan.total) else {
+            return false;
+        };
+        stack.emit_tcp_ip(host, plan, buf);
+        device.send();
+        true
+    }
+
+    /// Sends TCP's segment `plan` on Ethernet, or answers `false` when the
+    /// device takes no frame. Out of line, so the poll loop stays small.
+    #[inline(never)]
+    fn send_tcp_eth<D: Device + ?Sized>(
+        stack: &mut Stack<R, MB>,
+        host: &mut crate::socket::tcp::Host<'_>,
+        plan: &EthPlan,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
+        let Some(buf) = device.transmit(timestamp, plan.frame_len) else {
+            return false;
+        };
+        stack.emit_tcp_eth(host, plan, buf);
+        device.send();
+        true
     }
 
     /// TCP's turn: its segments until it has none (`Nothing`, which a
@@ -619,12 +662,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                     TcpIpStep::None => break Went::Nothing,
                     TcpIpStep::Retry => break Went::Retry,
                     TcpIpStep::Emit(plan) => {
-                        let Some(tx) = device.transmit(timestamp) else {
-                            break Went::NoToken;
-                        };
-                        let stack = &mut self.stack;
                         let host = &mut sockets.tcp.host;
-                        tx.consume(plan.total, |buf| stack.emit_tcp_ip(host, &plan, buf));
+                        if !Self::send_tcp_ip(&mut self.stack, host, &plan, timestamp, device) {
+                            break Went::Full;
+                        }
                     }
                 }
             } else {
@@ -632,12 +673,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                     TcpEthStep::None => break Went::Nothing,
                     TcpEthStep::Retry => break Went::Retry,
                     TcpEthStep::Emit(plan) => {
-                        let Some(tx) = device.transmit(timestamp) else {
-                            break Went::NoToken;
-                        };
-                        let stack = &mut self.stack;
                         let host = &mut sockets.tcp.host;
-                        tx.consume(plan.frame_len, |buf| stack.emit_tcp_eth(host, &plan, buf));
+                        if !Self::send_tcp_eth(&mut self.stack, host, &plan, timestamp, device) {
+                            break Went::Full;
+                        }
                     }
                 }
             }
@@ -702,11 +741,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                     UdpIpStep::None => break Went::Nothing,
                     UdpIpStep::Retry => break Went::Retry,
                     UdpIpStep::Emit(plan) => {
-                        let Some(tx) = device.transmit(timestamp) else {
-                            break Went::NoToken;
+                        let Some(buf) = device.transmit(timestamp, plan.total) else {
+                            break Went::Full;
                         };
-                        let stack = &mut self.stack;
-                        tx.consume(plan.total, |buf| stack.emit_udp_ip(&mut udp, &plan, buf));
+                        self.stack.emit_udp_ip(&mut udp, &plan, buf);
+                        device.send();
                     }
                 }
             } else {
@@ -714,13 +753,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                     UdpEthStep::None => break Went::Nothing,
                     UdpEthStep::Retry => break Went::Retry,
                     UdpEthStep::Emit(plan) => {
-                        let Some(tx) = device.transmit(timestamp) else {
-                            break Went::NoToken;
+                        let Some(buf) = device.transmit(timestamp, plan.frame_len) else {
+                            break Went::Full;
                         };
-                        let stack = &mut self.stack;
-                        tx.consume(plan.frame_len, |buf| {
-                            stack.emit_udp_eth(&mut udp, &plan, buf);
-                        });
+                        self.stack.emit_udp_eth(&mut udp, &plan, buf);
+                        device.send();
                     }
                 }
             }
@@ -878,10 +915,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                                 break;
                             }
                         }
-                        Went::Nothing | Went::Retry | Went::NoToken => break,
+                        Went::Nothing | Went::Retry | Went::Full => break,
                     }
                 }
-                Went::Nothing | Went::NoToken => break,
+                Went::Nothing | Went::Full => break,
             }
         }
         changed
@@ -903,7 +940,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         loop {
             match Self::lower_step(&mut self.stack, timestamp, device) {
                 Went::Sent => *changed = true,
-                Went::NoToken => return false,
+                Went::Full => return false,
                 Went::Nothing | Went::Retry => return true,
             }
         }
@@ -1038,23 +1075,22 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         udp_tx_empty: bool,
     ) -> bool {
         let mut received = false;
-        while let Some((rx, _)) = device.receive(timestamp) {
+        while let Some(frame) = device.receive(timestamp) {
             let stack = &mut self.stack;
             if ACQUIRING {
-                rx.consume(|frame| stack.deliver_frame(sockets, frame));
+                stack.deliver_frame(sockets, frame);
             } else {
                 let mut direct = DirectSockets {
                     sockets,
                     udp_tx_empty,
                 };
-                rx.consume(|frame| {
-                    if IS_IP {
-                        stack.deliver_frame_ip(&mut direct, frame);
-                    } else {
-                        stack.deliver_frame_eth(&mut direct, frame);
-                    }
-                });
+                if IS_IP {
+                    stack.deliver_frame_ip(&mut direct, frame);
+                } else {
+                    stack.deliver_frame_eth(&mut direct, frame);
+                }
             }
+            device.release();
             received = true;
         }
         received
@@ -1139,7 +1175,7 @@ enum Went {
     /// It had nothing to send.
     Nothing,
     /// The device took no frame.
-    NoToken,
+    Full,
 }
 
 /// The transports of no socket set: what the layers owe them waits.
@@ -2428,6 +2464,16 @@ impl Upper for SocketSet<'_> {
     }
 }
 
+#[cfg(test)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+mod device_tests;
 #[cfg(all(test, feature = "std"))]
 #[allow(
     clippy::indexing_slicing,

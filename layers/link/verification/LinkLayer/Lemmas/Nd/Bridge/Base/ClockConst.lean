@@ -73,7 +73,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | dadNs t' _ _ _ _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.dadNs_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | dadEnd t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.dadEnd_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | rs t' _ _ _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.rs_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
-  | nud t' _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.nud_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
+  | nud t' _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.nud_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud; exact ht'
   | resolve t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.resolve_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | send6 t' _ _ _ _ =>
     have ht' := hte t' rfl

@@ -50,7 +50,8 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     simp only [hf, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     all_goals rfl
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a .delayTimeout) q' :=
-    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inl rfl), timer := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := by rw [happly] }⟩
+    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inl rfl), timer := hdue, missed := (by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next]), selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_delayTimeout] at hp; cases hp), next := by rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _
+        (_root_.Link.Calls.NdState.passesRouter_delayTimeout _ _ _), happly] }⟩
   have hcache' : ∀ x, q'.nd.cache x = if x = a then some { en with reach := .probe } else q.nd.cache x := by
     intro x; simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   have hsince' : ∀ x, q'.nd.since x = if x = a then next_t else q.nd.since x := by
@@ -159,7 +160,10 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         routers_dom := fun x d hx => by
           have hrt_eq : q'.nd.routers = q.nd.routers := by
             simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
-          rw [hrt_eq] at hx; exact si.routers_dom x d hx }
+          rw [hrt_eq] at hx; exact si.routers_dom x d hx
+        places_agree := _root_.Link.Calls.NdState.placesAgree_of_eq si.places_agree
+          (by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry])
+          (by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]) }
   refine ⟨q', hstep, by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry], ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
@@ -209,11 +213,11 @@ theorem applyNud_retrans_room (n : _root_.Link.Calls.NdState) (cap : Option Nat)
   cases (nudStep (n.cache a) (.retransTimeout k)).2.contains .addressUnreachable <;> rfl
 
 /-- What `sim_step_retrans` gives about `q'`. -/
-structure SimStepRetransPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (a : Ip6) (q' : _root_.Link.Calls.State) : Prop where
-  step : _root_.Link.Calls.Step c q (.nud next_t a (.retransTimeout (q.nd.sent a))) q'
+structure SimStepRetransPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (a : Ip6) (router : Option Ip6) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.nud next_t a (.retransTimeout (q.nd.sent a)) router) q'
   routers_eq : q'.nd.routers = q.nd.routers
-  own : (_root_.Link.Calls.rfc c).Own (.nud next_t a (.retransTimeout (q.nd.sent a)))
-  from_time : (_root_.Link.Calls.rfc c).From next_t [.nud next_t a (.retransTimeout (q.nd.sent a))]
+  own : (_root_.Link.Calls.rfc c).Own (.nud next_t a (.retransTimeout (q.nd.sent a)) router)
+  from_time : (_root_.Link.Calls.rfc c).From next_t [.nud next_t a (.retransTimeout (q.nd.sent a)) router]
   sim_inv : SimInv c dom rdom q' next_t
   rank_lt : simRank dom q' < simRank dom q
 
@@ -227,7 +231,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hnm : (a, .multicastNs) ∉ q.nd.owedNs) (hnu : (a, .unicastNs) ∉ q.nd.owedNs)
     (hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t)
     (hcap : c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) = false) :
-    ∃ q', SimStepRetransPost c dom rdom q next_t a q' := by
+    ∃ router q', SimStepRetransPost c dom rdom q next_t a router q' := by
   have ha_dom : a ∈ dom := si.cache_dom a en hc (by rcases hr with h | h <;> simp [h])
   have hsent_le3 : q.nd.sent a ≤ 3 := si.sent_le a en hc hr
   have hnot_in_ns : ∀ act, (a, act) ∉ q.nd.owedNs := by
@@ -247,8 +251,28 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   have happly : q.nd.applyNud c.resolutionOwedUp c.unreachableMs next_t a ev =
       { n2 with failedUntil := (q.nd.applyNud c.resolutionOwedUp c.unreachableMs next_t a ev).failedUntil } :=
     applyNud_retrans_room q.nd c.resolutionOwedUp c.unreachableMs next_t a (q.nd.sent a) hcap
-  have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev) qf :=
-    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), timer := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := by rw [happly] }⟩
+  -- the default router the timer names when it passes over a listed router
+  obtain ⟨router, hrouter⟩ : ∃ router : Option Ip6, q.nd.passesRouter c.resolutionOwedUp a ev = true →
+      (q.nd.passedNud c next_t a ev).DefaultRouter router := by
+    obtain ⟨d, hd⟩ := (q.nd.passedNud c next_t a ev).exists_defaultRouter
+      (_root_.Link.Calls.NdState.placesAgree_passedNud si.places_agree c next_t a ev)
+    exact ⟨d, fun _ => hd⟩
+  obtain ⟨k, o, rt, hafter⟩ := q.nd.afterNud_eq c next_t a ev router
+  let qfinal : _root_.Link.Calls.State :=
+    { qf with nd := { qf.nd with routerNext := k, owedUp := o, routerTold := rt } }
+  have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev router) qfinal :=
+    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), timer := hdue, missed := (by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next]), selects := hrouter, next := by rw [hafter, happly] }⟩
+  have hafterLen : o.length ≤ q'.nd.owedUp.length + 1 := by
+    have h := q.nd.afterNud_owedUp_length c next_t a ev router
+    rw [hafter, happly] at h
+    exact h
+  have finalRank : simRank dom qfinal ≤ simRank dom q' + 1 := by
+    have h := simRank_told dom qf k o rt
+    have same : simRank dom qf = simRank dom q' := rfl
+    have up : qf.nd.owedUp = q'.nd.owedUp := rfl
+    rw [same, up] at h
+    change simRank dom qfinal + q'.nd.owedUp.length = simRank dom q' + o.length at h
+    omega
   by_cases hlt3 : q.nd.sent a < 3
   · -- Subcase 1: sent a < 3 -> keep entry, add owedNs
     let act : Action := match en.reach with | .incomplete => .multicastNs | _ => .unicastNs
@@ -360,13 +384,16 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := si.owedNa_inv s' hs'
             exact ⟨Nat.le_trans h1 hle, h2, h3, h4, h5, h6, h7, h8⟩
           routers_dom := fun x d hx => by
-            rw [hrouters_eq1] at hx; exact si.routers_dom x d hx }
-    refine ⟨qf, hstep, hrouters_eq1, ⟨rfl, rfl⟩,
+            rw [hrouters_eq1] at hx; exact si.routers_dom x d hx
+          places_agree := _root_.Link.Calls.NdState.placesAgree_of_eq si.places_agree hrouters_eq1
+            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hact_ne_r]) }
+    refine ⟨router, qfinal, hstep, hrouters_eq1, ⟨rfl, rfl⟩,
       fun e he t' ht => by
         simp only [List.mem_singleton] at he; subst he
         simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; omega,
-      hsi'.with_failedUntil _, ?_⟩
-    show simRank dom q' < simRank dom q
+      (hsi'.with_failedUntil _).with_told k o rt, ?_⟩
+    refine Nat.lt_of_le_of_lt finalRank ?_
+    show simRank dom q' + 1 < simRank dom q
     unfold simRank
     have hup_eq : q'.nd.owedUp.length = q.nd.owedUp.length := by rw [howedUp_eq1]
     have hown_eq : (q'.nd.own.map simOwnWeight).sum = (q.nd.own.map simOwnWeight).sum := rfl
@@ -491,14 +518,18 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           routers_dom := fun x d hx => by
             have hr_eq' : q'.nd.routers = q.nd.routers := by
               simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem]
-            rw [hr_eq'] at hx; exact si.routers_dom x d hx }
-    refine ⟨qf, hstep, (show q'.nd.routers = q.nd.routers by
+            rw [hr_eq'] at hx; exact si.routers_dom x d hx
+          places_agree := _root_.Link.Calls.NdState.placesAgree_of_eq si.places_agree
+            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem])
+            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem]) }
+    refine ⟨router, qfinal, hstep, (show q'.nd.routers = q.nd.routers by
         simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem]), ⟨rfl, rfl⟩,
       fun e he t' ht => by
         simp only [List.mem_singleton] at he; subst he
         simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; omega,
-      hsi'.with_failedUntil _, ?_⟩
-    show simRank dom q' < simRank dom q
+      (hsi'.with_failedUntil _).with_told k o rt, ?_⟩
+    refine Nat.lt_of_le_of_lt finalRank ?_
+    show simRank dom q' + 1 < simRank dom q
     unfold simRank
     have hup_le : q'.nd.owedUp.length ≤ q.nd.owedUp.length + 1 := by
       simp only [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
@@ -670,7 +701,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         owedNa_inv := fun s' hs' => by
           obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := si.owedNa_inv s' hs'
           exact ⟨Nat.le_trans h1 hle, h2, h3, h4, h5, h6, h7, h8⟩
-        routers_dom := si.routers_dom }
+        routers_dom := si.routers_dom, places_agree := si.places_agree }
   refine ⟨.ns next_t a act opts ip icmp r w, q', hstep, rfl, ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
@@ -835,14 +866,18 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
     ∃ sel q', SimStepRouterExpiresPost c dom rdom q next_t r sel q' := by
   let removed : _root_.Link.Calls.NdState := { q.nd with
       routers := fun x => if x = r then none else q.nd.routers x
+      routerPlaces := _root_.Link.Calls.unlistRouter q.nd.routerPlaces r
       dest := q.nd.dest.dropRouter r
       missedDeadline := false }
-  obtain ⟨sel, hsel⟩ := removed.exists_defaultRouter
+  have removedAgree : removed.PlacesAgree :=
+    _root_.Link.Calls.NdState.placesAgree_unlist si.places_agree r rfl rfl
+  obtain ⟨sel, hsel⟩ := removed.exists_defaultRouter removedAgree
   obtain ⟨o, rt, he⟩ := _root_.Link.Calls.NdState.eq_of_tellUnless
     (rfl : (if sel = removed.routerTold then removed else removed.tell c.maxOwedUp sel) = _)
   let q' : _root_.Link.Calls.State :=
     { q.at next_t with nd := { q.nd with
       routers := fun x => if x = r then none else q.nd.routers x
+      routerPlaces := _root_.Link.Calls.unlistRouter q.nd.routerPlaces r
       dest := q.nd.dest.dropRouter r
       missedDeadline := false
       owedUp := o
@@ -880,7 +915,8 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
         owedNa_inv := fun s hs => by
           obtain ⟨h1, h2⟩ := si.owedNa_inv s hs
           exact ⟨Nat.le_trans h1 hle, h2⟩
-        routers_dom := fun a dd h => si.routers_dom a dd (hsub a dd h) }
+        routers_dom := fun a dd h => si.routers_dom a dd (hsub a dd h)
+        places_agree := _root_.Link.Calls.NdState.placesAgree_unlist si.places_agree r rfl rfl }
   · unfold simRank
     have e0 : q'.nd.owedUp = o := rfl
     have e1 : (q'.nd.own.map simOwnWeight).sum = (q.nd.own.map simOwnWeight).sum := rfl

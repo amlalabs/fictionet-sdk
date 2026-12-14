@@ -791,6 +791,8 @@ structure Apply6ProtocolFields (before base after : _root_.Link.Calls.State)
   dad_finished : after.nd.dadFinished = before.nd.dadFinished
   missed_deadline : deadline_missed → after.nd.missedDeadline = true
   router_told : after.nd.routerTold = before.nd.routerTold
+  router_places : after.nd.routerPlaces = base.nd.routerPlaces
+  router_next : after.nd.routerNext = before.nd.routerNext
 
 theorem runs_preserve_field {c : _root_.Link.Calls.Config} {q0 q' : _root_.Link.Calls.State}
     {es : List _root_.Link.Calls.Ev} {α : Type} (read : _root_.Link.Calls.State → α)

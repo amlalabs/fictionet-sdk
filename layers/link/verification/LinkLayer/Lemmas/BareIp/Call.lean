@@ -383,7 +383,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
                   solicitations := s1.nd.solicitations,
                   solicit_at := s1.nd.solicit_at, random := s1.nd.random, nonces := s1.nd.nonces, generation := s1.nd.generation,
-                  router_told := s1.nd.router_told,
+                  router_told := s1.nd.router_told, router_next := s1.nd.router_next,
                   dests := s1.nd.dests, enabled := .No, enabled_at := s1.nd.enabled_at,
                   rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
                   dest_next := s1.nd.dest_next },
@@ -736,7 +736,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   | Parameters =>
     dsimp only
     unfold discovery.Link.parameters
-    rw [default_router_eq, Std.bind_ok]
+    rw [default_router_eq _ (by rw [inv1.router_next_zero]; decide), Std.bind_ok]
     let p : fictionet_interface_packets.LinkParameters :=
       ⟨s1.nd.link_mtu, s1.nd.cur_hop_limit, selectedRouter s1.nd⟩
     have hsel : selectedRouter s1.nd = 0#u128 := selectedRouter_eq_zero inv1.routers_empty

@@ -49,7 +49,7 @@ theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
     (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop))
-    (told : UpperInst.unblocked upper = ok upper1) (hnotices : l.upward_notices.val ≤ 32) :
+    (told : UpperInst.unblocked upper = ok upper1) (hnotices : l.upward_notices.val ≤ 32) (hnext : l.nd.router_next.val < 2) :
     let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
     ∃ l2 ip2, Stack.drain_link_up_loop UpperInst l ip upper now false =
         Stack.drain_link_up_loop UpperInst l2 ip2 upper1 now false ∧
@@ -68,7 +68,7 @@ theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
   intro keep
   obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, _, holen, ho, host, hdue, harp, hnd, hring, -, -,
       huntold⟩ :=
-    pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices
+    pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices hnext
   rw [hhead] at hitem
   have he : item = .Unreachable hop := (Result.ok_injective hitem).symm
   subst item
@@ -100,7 +100,7 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
     (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop))
-    (told : UpperInst.unblocked upper = ok upper1) (hnotices : l.upward_notices.val ≤ 32) :
+    (told : UpperInst.unblocked upper = ok upper1) (hnotices : l.upward_notices.val ≤ 32) (hnext : l.nd.router_next.val < 2) :
     let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
     ∃ l2 ip2,
       (retried l = [] → Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l2, ip2, upper1)) ∧
@@ -120,7 +120,7 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
   obtain ⟨l2, ip2, hstep, hlen2, hst, hup, hclock, hdue, harp2, hnd,
     holen, ho, host, hipclock, hinv2, hsurvives, hring, -⟩ :=
       drain_link_up_unreachable_before_due UpperInst l ip upper upper1 now 0 hop hinv hlen hstart hlnow hnow harp
-        hhead told hnotices
+        hhead told hnotices hnext
   have ring : LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 = retried l := by
     have one : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (0 + 1) 32 = [.Unreachable hop] := by
       rw [LinkLayerState.ringElems_pop _ _ 0 32 (by decide), LinkLayerState.ringElems_zero, Nat.mod_eq_of_lt hstart]
@@ -247,16 +247,16 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64),
       ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val →
-      ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val → l.upward_notices.val ≤ 32 →
+      ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val → l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
         l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
         ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val := by
-  intro n l ip upper now empty count hstart hlnow hnow six _ notices
+  intro n l ip upper now empty count hstart hlnow hnow six _ notices next
   obtain ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock, -, -⟩ :=
-    drain_link_up_loop_quiet UpperInst hupper n l ip upper now empty count hstart hlnow hnow six notices
+    drain_link_up_loop_quiet UpperInst hupper n l ip upper now empty count hstart hlnow hnow six notices next
   exact ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock⟩
 
 /-- Draining `Link`'s `owed_up` queue empties `owed_up_len`, refreshes
@@ -292,7 +292,8 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
     (hsix : s.ip.host.six.len.val ≤ 8)
-    (hnotices : s.link.upward_notices.val ≤ 32) :
+    (hnotices : s.link.upward_notices.val ≤ 32)
+    (hnext : s.link.nd.router_next.val < 2) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -310,7 +311,7 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl (by omega) hlnow hnow hsix harp hnotices
+      hicmp rfl (by omega) hlnow hnow hsix harp hnotices hnext
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
   let s' : Stack R MB := { s with link := l', ip := ip', link_due := ld }
   have hsync : Stack.sync_link_due { s with link := l', ip := ip' } = ok s' := by
@@ -468,6 +469,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) :=
   drain_link_up_quiescent_rfc UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
     (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink)
+    (router_next_lt_of_inv hlink)
 end StackDifftest
 
 open Aeneas Aeneas.Std Result ControlFlow Error

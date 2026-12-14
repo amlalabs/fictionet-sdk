@@ -35,7 +35,7 @@ in `Link.Arp`.
 | RFC 4861 6.3.4, 2464 2 | The MTU option is copied into LinkMTU when within 1280 and the link maximum | `raVariables` |
 | RFC 4861 6.3.4, 6.3.5 | Default Router List: create, refresh, time out; retain at least two; removal makes dependent destinations redo next-hop determination | `routerUpdate`, `RouterRetention`, `DestinationCache.dropRouter` |
 | RFC 4861 6.3.4, 7.2, 7.3.3 | An RA's source link-layer address is recorded with IsRouter TRUE; a new or changed entry is STALE; without the option only IsRouter changes | `raLearn` |
-| RFC 4861 6.3.6 | Prefer routers not INCOMPLETE; otherwise round-robin | `SelectsRouter`, `RoundRobin` |
+| RFC 4861 6.3.6 | Prefer routers not INCOMPLETE; otherwise round-robin: in list order from the place after the last router passed over, wrapping | `SelectsRouter`, `RoundRobin`, `nextInTurn`, `passOver` |
 | RFC 4861 6.3.7 | Up to three RS, a random initial delay of at most one second, at least four seconds apart, none after an RA with nonzero lifetime answers one | `RsTimes` |
 | RFC 4861 7.2.1; RFC 4862 5.4.2 | Join all-nodes and every assigned or tentative address's solicited-node group; never leave a group still used | `Memberships` |
 | RFC 4861 7.2.2 | Address resolution creates an INCOMPLETE entry, keeps a queue of at least one packet replacing the oldest, retransmits at most once per RetransTimer, and after MAX_MULTICAST_SOLICIT reports code 3 for every queued packet | `nudStep`, `enqueue`, `QueueCapacity`, `NsSpacing`, `solicitationSource` |
@@ -1392,6 +1392,22 @@ consecutive selections has no repeats). -/
 def RoundRobin (routers : List Ip6) (selections : List Ip6) : Prop :=
   (∀ s ∈ selections, s ∈ routers) ∧
   ∀ i, ((selections.drop i).take routers.length).Nodup
+
+/-- Selection in turn (rule 2) over the Default Router List in its order,
+`places` (`none` for an empty place), starting at place `next`: the first
+router at place `next` or after it, wrapping to the start of the list;
+`none` when the list holds no router. -/
+def nextInTurn (places : List (Option Ip6)) (next : Nat) : Option Ip6 :=
+  (places.drop next ++ places.take next).findSome? id
+
+/-- Where selection in turn starts once router `r` is passed over, as a
+router whose reachability failed is (rule 2: "Cycling through the router
+list in this case ensures that all available routers are actively probed"):
+the place after `r`'s, wrapping; `next` when `r` is not on the list. -/
+def passOver (places : List (Option Ip6)) (next : Nat) (r : Ip6) : Nat :=
+  match places.findIdx? (· = some r) with
+  | some i => (i + 1) % places.length
+  | none => next
 
 /-! ## Router Solicitations (RFC 4861 section 6.3.7) -/
 

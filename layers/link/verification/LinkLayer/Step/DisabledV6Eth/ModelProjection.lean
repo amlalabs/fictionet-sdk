@@ -113,6 +113,7 @@ structure NdEmpty (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   cache_empty : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128
   routers_empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128
   router_told_zero : s.nd.router_told = 0#u128
+  router_next_zero : s.nd.router_next = 0#usize
   enabled_no : s.nd.enabled = .No
   solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
   owed_no_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8
@@ -361,6 +362,37 @@ private theorem applyNud_owedUp_cases (n : _root_.Link.Calls.NdState) (cap : Opt
   · cases ev <;> exact act_owedUp_cases (n.setEntry t a _ false) a _ cap
   · cases ev <;> exact act_owedUp_cases (n.setEntry t a _ false) a _ cap
 
+/-- A neighbor timer owes IP what it owed, then at most the neighbor's
+unreachable notice and the link's parameters. -/
+private theorem afterNud_owedUp_extra (n : _root_.Link.Calls.NdState) (c : _root_.Link.Calls.Config)
+    (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6) :
+    ∃ extra, (n.afterNud c t a ev router).owedUp = n.owedUp ++ extra ∧
+      ∀ u ∈ extra, u = .unreachable a.toList ∨ ∃ p, u = .parameters p := by
+  have passed : (n.passedNud c t a ev).owedUp =
+      (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp := by
+    unfold _root_.Link.Calls.NdState.passedNud
+    dsimp only
+    split <;> rfl
+  have base : ∃ e1, (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp = n.owedUp ++ e1 ∧
+      ∀ u ∈ e1, u = .unreachable a.toList ∨ ∃ p, u = .parameters p := by
+    rcases applyNud_owedUp_cases n c.resolutionOwedUp c.unreachableMs t a ev with h | h
+    · exact ⟨[], by simp [h], by simp⟩
+    · exact ⟨_, h, by simp⟩
+  obtain ⟨e1, h1, k1⟩ := base
+  unfold _root_.Link.Calls.NdState.afterNud
+  dsimp only
+  split
+  · unfold _root_.Link.Calls.NdState.tell
+    split
+    · exact ⟨e1, by rw [passed, h1], k1⟩
+    · refine ⟨e1 ++ [.parameters ((n.passedNud c t a ev).vars.parameters router)],
+        by simp [passed, h1], ?_⟩
+      intro u hu
+      rcases List.mem_append.mp hu with h | h
+      · exact k1 u h
+      · exact Or.inr ⟨_, List.mem_singleton.mp h⟩
+  · exact ⟨e1, by rw [passed, h1], k1⟩
+
 private theorem evict_frame {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {t : Nat} {claim : _root_.Link.Calls.EvictClaim} {a : Ip6}
     (run : _root_.Link.Calls.Step c q (.evict t claim a) q') :
@@ -458,12 +490,11 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
   | rs _ _ _ _ _ _ =>
     rcases hst with ⟨-, -, -, -, -, -, _, -, hq'⟩
     subst hq'; exact ⟨[], by simp⟩
-  | nud t a ev =>
-    rcases hst with ⟨-, -, -, _, -, hq'⟩
+  | nud t a ev _ =>
+    rcases hst with ⟨-, -, -, _, -, -, hq'⟩
     subst hq'
-    rcases applyNud_owedUp_cases q_a.nd (shadowCfg c).resolutionOwedUp (shadowCfg c).unreachableMs t a ev with h1 | h2
-    · exact ⟨[], by simp [h1]⟩
-    · exact ⟨[.unreachable a.toList], h2⟩
+    obtain ⟨extra, grown, -⟩ := afterNud_owedUp_extra q_a.nd (shadowCfg c) t a ev _
+    exact ⟨extra, grown⟩
   | resolve t a =>
     rcases hst with ⟨-, -, -, -, -, -, -, -, _, -, hq'⟩
     subst hq'
@@ -820,11 +851,24 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
               cases hcon
         subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl hou_eq
-      | nud t a ev =>
-        rcases hst with ⟨hclk, -, -, _, -, hq'⟩
-        have hou_eq : qf.nd.owedUp = qm.nd.owedUp := onlyIPv4 a (by
-          rw [hq']
-          exact applyNud_owedUp_cases qm.nd (shadowCfg c).resolutionOwedUp (shadowCfg c).unreachableMs t a ev)
+      | nud t a ev _ =>
+        rcases hst with ⟨hclk, -, -, _, -, -, hq'⟩
+        have hou_eq : qf.nd.owedUp = qm.nd.owedUp := by
+          obtain ⟨extra, grown, kinds⟩ := afterNud_owedUp_extra qm.nd (shadowCfg c) t a ev _
+          have hext : qf.nd.owedUp = qm.nd.owedUp ++ extra := by rw [hq']; exact grown
+          have same : extra = ex_e := List.append_cancel_left (hext.symm.trans hqf_ou)
+          cases extra with
+          | nil => simpa using hext
+          | cons u us =>
+            exfalso
+            obtain ⟨nh, hu, four⟩ := hv4_ex u (by rw [← same]; exact List.mem_cons_self)
+            rcases kinds u List.mem_cons_self with h | ⟨p, h⟩
+            · rw [h] at hu
+              cases hu
+              have sixteen : a.toList.length = 16 := by simp
+              omega
+            · rw [h] at hu
+              cases hu
         subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl hou_eq
       | na _ _ _ _ _ _ _ w =>
@@ -923,6 +967,8 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     retransChangedAt_le := by rw [hnow]; exact inv1.retransChangedAt_le
     router_told := by rw [hnd]; exact inv1.router_told
     routers_eq := by rw [hnd]; exact inv1.routers_eq
+    router_places := by rw [hnd]; exact inv1.router_places
+    router_next := by rw [hnd]; exact inv1.router_next
     dests_eq := by rw [hnd]; exact inv1.dests_eq
     vars_eq := by rw [hnd]; exact inv1.vars_eq
     enabled_eq := by rw [hnd]; exact inv1.enabled_eq

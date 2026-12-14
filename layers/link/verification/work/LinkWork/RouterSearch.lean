@@ -26,17 +26,18 @@ theorem nd.Nd.place_loop_rounds_le (address : U128) (cache : Slice nd.Neighbour6
       bound_done
     · bound_done
 
-theorem nd.Nd.any_router_loop_rounds_le (routers : Slice nd.Router6) (at_ : Usize) :
-    Bounded (nd.Nd.any_router_loop routers at_) ((Slice.len routers).val - at_.val) := by
-  generalize hk : (Slice.len routers).val - at_.val = k
-  induction k using Nat.strong_induction_on generalizing at_ with
+theorem nd.Nd.any_router_loop_rounds_le (i : Usize) (routers : Slice nd.Router6) (count : Usize)
+    (step : Usize) :
+    Bounded (nd.Nd.any_router_loop i routers count step) (count.val - step.val) := by
+  generalize hk : count.val - step.val = k
+  induction k using Nat.strong_induction_on generalizing step with
   | _ k ih =>
     subst hk
     rw [nd.Nd.any_router_loop]
     bound_ite
     · rename_i h
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len routers) (by scalar_tac)
-      have IH : Bounded (nd.Nd.any_router_loop routers nxt) ((Slice.len routers).val - nxt.val) :=
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next step count (by scalar_tac)
+      have IH : Bounded (nd.Nd.any_router_loop i routers count nxt) (count.val - nxt.val) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih
       bound_done

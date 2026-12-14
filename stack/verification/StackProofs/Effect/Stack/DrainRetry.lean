@@ -120,10 +120,12 @@ theorem ring_frame_trans {a b c : ArrayLink}
 clock `t`, the head `st` and the length `ln`; the retry succeeds, keeps all
 but the ring, its length and the router told, appends `retried before` to
 the ring, and lowers the ring length plus `untoldRouter` by one with the
-pop. -/
+pop. The search for a router in turn starts at a place of the two-place
+list (`place`), as the link's invariant keeps it (`router_next_lt`). -/
 theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
     (length : ln.val + 1 = before.owed_up_len.val) (head : st.val < 32)
-    (fits : before.owed_up_len.val = before.upward_notices.val → before.upward_notices.val ≤ 32) :
+    (fits : before.owed_up_len.val = before.upward_notices.val → before.upward_notices.val ≤ 32)
+    (place : before.nd.router_next.val < 2) :
     ∃ out, LinkEffect.retryAfterPop Mem before
         { before with now := t, owed_up_start := st, owed_up_len := ln } = ok out ∧
       out = { before with
@@ -162,7 +164,7 @@ theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
   · -- Ethernet.
     have eth := LinkEffect.retryAfterPop_ethernet Mem (popped := popped) hmed rfl
     by_cases full : before.owed_up_len = before.upward_notices
-    · rw [ite_eq_left full, default_router_eq, Std.bind_ok] at eth
+    · rw [ite_eq_left full, default_router_eq _ place, Std.bind_ok] at eth
       have fullVal : before.owed_up_len.val = before.upward_notices.val := by rw [full]
       by_cases changed : selectedRouter before.nd = before.nd.router_told
       · have none : retried before = [] := by
@@ -184,7 +186,7 @@ theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
         let out : ArrayLink := { queued with nd := { queued.nd with router_told := selectedRouter popped.nd } }
         have run : discovery.Link.owe_parameters Mem popped = ok out := by
           have chosen : nd.Nd.default_router Mem popped.nd = ok (selectedRouter popped.nd) :=
-            default_router_eq popped.nd
+            default_router_eq popped.nd place
           have write := post.run
           unfold routerReport at write
           unfold discovery.Link.owe_parameters discovery.Link.parameters

@@ -87,7 +87,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
         s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
         s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
         s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
-        s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
+        s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
         s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
         s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
         due cache k = ok d ∧
@@ -159,7 +159,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
                   dad_transmits := s.nd.dad_transmits,
                   solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-                  random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, dests := s.nd.dests,
+                  random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, router_next := s.nd.router_next, dests := s.nd.dests,
                   enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -205,7 +205,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
                   dad_transmits := s.nd.dad_transmits,
                   solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-                  random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, dests := s.nd.dests,
+                  random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, router_next := s.nd.router_next, dests := s.nd.dests,
                   enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -488,7 +488,7 @@ structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache
       s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
       s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
-      s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
+      s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
       s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
       s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
       now count cache k = ok idx
@@ -529,7 +529,7 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
               cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
               dad_transmits := s.nd.dad_transmits,
               solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-              random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, dests := s.nd.dests,
+              random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, router_next := s.nd.router_next, dests := s.nd.dests,
               enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
               last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
           owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,

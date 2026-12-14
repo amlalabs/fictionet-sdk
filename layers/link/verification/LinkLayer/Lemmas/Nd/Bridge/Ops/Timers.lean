@@ -94,7 +94,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
       HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
   unfold discovery.Link.timers at htim
   obtain ⟨r0, hr0, htim⟩ := result_bind_eq_ok htim
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, told, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, told, rn, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
     broadcasts_capacity := bc, broadcasts_len := bl,
@@ -102,7 +102,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     nd := {
       own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3, reachable_ms := i4,
       retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7, dad_transmits := i8,
-      solicitations := i9, solicit_at := i10, random := i11, nonces := nc, generation := i12, router_told := told, dests := a1, enabled := e,
+      solicitations := i9, solicit_at := i10, random := i11, nonces := nc, generation := i12, router_told := told, router_next := rn, dests := a1, enabled := e,
       enabled_at := i13, rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 },
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a2, owed_up_start := i18, owed_up_len := i19,
     upward_notices := unot, now := i20, due := i21, arp_due := i22, deferred := dfr0,
@@ -586,7 +586,9 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                     obtain ⟨hroom_c, hfull_c⟩ := hplunr rfl
                     by_cases hroom : x.owed_up_len.val < 32
                     · obtain ⟨dl, _, hslot⟩ := hroom_c hroom
-                      have hup_inc := hup_unr rfl hroom
+                      have hup_inc : x.owed_up_len.val + 1 ≤ xa.owed_up_len.val := by
+                        have grown := hup_unr rfl hroom
+                        split at grown <;> omega
                       rw [hslot, Option.some.injEq] at hnb; subst hnb
                       exact ⟨haddr_ne, fun hup0 => by omega⟩
                     · have hxa_eq := hfull_c hroom; subst hxa_eq
@@ -672,8 +674,8 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
             simp only [hr, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hdl_ns, hpl1,
               Bool.false_and, Bool.false_eq_true] at hy <;>
           ( have hcp1 : CachePure x1 := by
-              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni⟩ := hcp
-              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_⟩
+              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni, hun, hrn⟩ := hcp
+              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_, hun, hrn⟩
               · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
                 change c_arr.val[i]? = some n1 at hn1; change c_arr.val[j]? = some n2 at hn2
                 rw [hc_val] at hn1 hn2

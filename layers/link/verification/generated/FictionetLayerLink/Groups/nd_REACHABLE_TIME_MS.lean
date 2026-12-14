@@ -100,6 +100,7 @@ def nd.Nd.new
       nonces := s,
       generation := 0#u64,
       router_told := 0#u128,
+      router_next := 0#usize,
       dests := dests1,
       enabled := nd.Enabled.No,
       enabled_at := 0#u64,

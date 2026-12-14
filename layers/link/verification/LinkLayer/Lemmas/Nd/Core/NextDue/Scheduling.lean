@@ -121,7 +121,7 @@ structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : 
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
       s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
       s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces
-      s.nd.generation s.nd.router_told s.nd.dests s.nd.enabled s.nd.enabled_at
+      s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at
       s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next
       s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
       s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral due s.nd.cache.to_slice place = ok d
@@ -502,7 +502,7 @@ structure RemoveRouterSpecPost (s : ArrayLink) (router : U128) (s' : ArrayLink) 
 /-- Removing a router updates its slots, invalidates destinations using it, and records any newly selected router. -/
 theorem remove_router_spec (s : ArrayLink) (router : U128)
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) :
+    (limit : s.upward_notices.val ≤ 32) (next : s.nd.router_next.val < 2) :
     ∃ s', RemoveRouterSpecPost s router s' := by
   by_cases hz : router = 0#u128
   · exact ⟨s, { run := (by unfold discovery.Link.remove_router; rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]),
@@ -523,6 +523,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
     have hn1_eq := drop_post.frame
     have hdrop_map := drop_post.dests_map
     obtain ⟨s', changed⟩ := routers_changed_spec { s with nd := n1 } rem' head length limit
+      (by change n1.router_next.val < 2; rw [hn1_eq]; exact next)
     have hn1_r : n1.routers = arrayMutBack s.nd.routers sl' := by rw [hn1_eq]
     have hr_val : s'.nd.routers.val = sl'.val := by
       rw [changed.frame]
@@ -598,6 +599,7 @@ private theorem router_generation_advance_ne (generation : U64) :
 /-- The native lifetime update reports exactly the newly selected router and parameters, subject to ring capacity. -/
 theorem router_lifetime_readback {s after : ArrayLink} {now : U64} {router : U128} {seconds : U16}
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32) (limit : s.upward_notices.val ≤ 32)
+    (next : s.nd.router_next.val < 2)
     (run : discovery.Link.router_lifetime Mem s now router seconds = ok after) : RouterLifetimeReadback s after := by
   have unchanged {rows : Std.Array nd.Router6 2#usize} :
       RouterLifetimeReadback s { s with nd := { s.nd with routers := rows } } := by
@@ -613,13 +615,13 @@ theorem router_lifetime_readback {s after : ArrayLink} {now : U64} {router : U12
       (h : discovery.Link.routers_changed Mem { s with nd := { s.nd with routers := rows, dests := dests } } 1#u64 = ok out) :
       RouterLifetimeReadback s out := by
     let prior : ArrayLink := { s with nd := { s.nd with routers := rows, dests := dests } }
-    obtain ⟨next, report⟩ := routers_changed_spec prior 1#u64 head length limit
+    obtain ⟨notified, report⟩ := routers_changed_spec prior 1#u64 head length limit next
     change discovery.Link.routers_changed Mem prior 1#u64 = ok out at h
     rw [report.run, ok.injEq] at h
     subst out
-    have selectedEq : selectedRouter next.nd = selectedRouter prior.nd := by rw [report.frame]; rfl
-    have genEq : next.nd.generation = core.num.U64.wrapping_add s.nd.generation 1#u64 := by rw [report.frame]
-    have advanced : (next.nd.generation ≠ s.nd.generation) ↔ True := by
+    have selectedEq : selectedRouter notified.nd = selectedRouter prior.nd := by rw [report.frame]; rfl
+    have genEq : notified.nd.generation = core.num.U64.wrapping_add s.nd.generation 1#u64 := by rw [report.frame]
+    have advanced : (notified.nd.generation ≠ s.nd.generation) ↔ True := by
       rw [genEq]
       exact iff_true_intro (router_generation_advance_ne s.nd.generation)
     constructor

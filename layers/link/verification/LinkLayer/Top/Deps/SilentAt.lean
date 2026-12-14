@@ -216,7 +216,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     exact silentAt_step_preserves_not_overdue_nsUnsendable hstep hsil hnm hnod hnd_own hmatch
   | dadEnd t0 a =>
     exact silentAt_step_preserves_not_overdue_dadEnd hstep hsil hnm hnod hnd_own hmatch
-  | nud t0 a ev =>
+  | nud t0 a ev _ =>
     exact silentAt_step_preserves_not_overdue_nud hstep hsil hnm hnod hnd_own hmatch
   | resolve t0 a =>
     exact silentAt_step_preserves_not_overdue_resolve hstep hsil hnm hnod hnd_own hmatch

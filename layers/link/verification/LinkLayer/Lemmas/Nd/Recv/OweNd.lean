@@ -440,7 +440,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               simp only [hs, h0] at hra
               split at hra <;> (cases hra; first | exact Or.inl rfl | exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩))
         obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp hstab
-        have hfinish : ∀ (routers' : _root_.Link.Nd.Ip6 → Option Nat) (dest' : _root_.Link.Nd.Host.DestinationCache)
+        have hfinish : ∀ (routers' : _root_.Link.Nd.Ip6 → Option Nat)
+            (places' : List (Option _root_.Link.Nd.Ip6)) (dest' : _root_.Link.Nd.Host.DestinationCache)
             (o : List _root_.Link.Calls.Up) (r : Option _root_.Link.Nd.Ip6),
             (∀ ra rd, routers' ra = some rd → rd + c.timerSlack < t' →
               q₁.nd.ipv6Disabled = false → False) →
@@ -448,6 +449,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               { q₁.nd.observe t' ip.src (_root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q₁.nd.cache ip.src)) declined with
                 vars := vars'
                 routers := routers'
+                routerPlaces := places'
                 dest := dest'
                 ras := if lifetime = 0 then q₁.nd.ras else q₁.nd.ras ++ [t']
                 retransChangedAt := if vars'.retransTimer ≠ q₁.nd.vars.retransTimer then t' else q₁.nd.retransChangedAt
@@ -455,7 +457,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 routerTold := r }
             (n_ra.missedDeadline || m) = false ∧ ¬ n_ra.Overdue c t' ∧ OwedNsReachCompat n_ra ∧
               NaFresh n_ra t' := by
-          intro routers' dest' o r hrouter
+          intro routers' places' dest' o r hrouter
           refine ⟨by simp [hnm, hmf], ?_, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)⟩
           intro hov
           by_cases hrt_eq : vars'.retransTimer = q₁.nd.vars.retransTimer
@@ -480,8 +482,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           hnod ⟨enabled, Or.inr (Or.inr (Or.inr (Or.inr ⟨ra, rd, hra, late⟩)))⟩
         rcases hbr with ⟨-, -, -, -, hbr⟩ | ⟨-, -, hbr⟩ <;>
           obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.NdState.eq_of_tellIf hbr
-        · exact hfinish q₁.nd.routers q₁.nd.dest _ _ currentRouter
-        · exact hfinish _ _ _ _ fun ra rd hra hrlt hen => by
+        · exact hfinish q₁.nd.routers _ q₁.nd.dest _ _ currentRouter
+        · exact hfinish _ _ _ _ _ fun ra rd hra hrlt hen => by
             dsimp only at hra
             split at hra
             · revert hra; unfold _root_.Link.Nd.Host.routerUpdate
@@ -944,7 +946,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     accepts_na_cache htest_none hass_false hna_eq (fun hrm => by
       have hd : nm.DefaultRouter d := hd_def hrm
       rw [← hnm] at hd
-      exact LinkLayerNdCore.defaultRouter_congr hd rfl (fun _ _ => rfl))
+      exact LinkLayerNdCore.defaultRouter_congr hd rfl (fun _ _ => rfl) rfl rfl)
   have hstep_nd : _root_.Link.Calls.Step c q
       (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false false d) q_app := by
     refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n_nd, hacc_nd, ?_, ?_⟩ }⟩
