@@ -1,4 +1,4 @@
-import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainCore
+import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainOutCalls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.SetPathFrame
 
 /-! # The plain step of `Layer.unsent` on a chosen row, assembled
@@ -27,31 +27,6 @@ set_option autoImplicit false
 variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopAssemblyDischarges
-
-/-- `PathLimitOk` across one event that is a lawful size refusal under every
-reading of the log before it. -/
-theorem pathLimitOk_snoc_read {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} {L : List (CallsEv Msg)} {x : CallsEv Msg}
-    {cookies : Option TcpProtoSpec.Cookie.Tag}
-    (h : PathLimitOk cfgOf secret tolPpm cfg L cookies)
-    (hx : ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog L) cs cookies →
-      sizeRefusalOk (cfgOf secret) cs (toHostLog L) x) :
-    PathLimitOk cfgOf secret tolPpm cfg (L ++ [x]) cookies := by
-  intro i y hi cs hr
-  by_cases hlt : i < L.length
-  · rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
-    exact h i y hi cs hr
-  · rw [List.getElem?_append_right (by omega)] at hi
-    have atLen : i = L.length := by
-      cases hk : i - L.length with
-      | zero => omega
-      | succ k => rw [hk] at hi; simp at hi
-    subst atLen
-    rw [Nat.sub_self] at hi
-    obtain rfl : y = x := by simpa using hi.symm
-    rw [List.take_left' rfl] at hr ⊢
-    exact hx cs hr
 
 variable {cookieKey : Option TcpCookieKey}
 
@@ -140,50 +115,11 @@ theorem plain_unsent_step
       turn := turn', prepared := .Nothing }
   set inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc [.entry (.sent tx more)]
-  have hev_time : ∀ e ∈ ([ev] : List (CallsEv Msg)), e.time = some t := fun e he => by
-    obtain rfl := List.mem_singleton.mp he
-    exact congrArg some htx
-  have hnd' : NonDecreasing ((l ++ es) ++ [ev]) :=
-    TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
-      (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
-  obtain ⟨ost, host0, _⟩ := rel'.host_queue.owed_match
-  have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
-    unfold owedState at host0 ⊢
-    rw [owedFrom_append, host0]
-    rfl
-  obtain ⟨prs, hprs0, _⟩ := rel'.host_queue.pending_reports_match
-  have hprs' : pendingReports ((l ++ es) ++ [ev]) = some prs := by
-    unfold pendingReports at hprs0 ⊢
-    rw [pendingReportsFrom_append, hprs0]
-    rfl
-  have sizedEv : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) ev := by
-    intro cs₀ hr₀
-    exact sized cs₀ tx more hr₀
-  have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (l ++ es) (tcpCookieTags cookieKey) →
-      PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-        ((l ++ es) ++ [ev]) (tcpCookieTags cookieKey) :=
-    fun old => pathLimitOk_snoc_read old sizedEv
-  have hKept'' : Kept r tcpReading ((l ++ es) ++ [ev])
-      (h ++ [.down (.request hd.requested), .unsent f]) := by
-    have hhost2 : r.Allowed ((l ++ es) ++ [ev]) := by
-      refine ⟨⟨cs', P.reads⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
-        TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-        pathOk rel'.kept.allowed.2.2.2.2.2.2⟩
-      exact unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
-        (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; exact fun hc => nomatch hc)
-    refine TcpLayerTopDataKept.kept_step rel'.kept hhost2 ?_ ?_ ?_ downOk
-    · simp [r, tcpHostForm, HostCalls.form, CallsEv.below, tookBelow, tcpReading, ev]
-    · simp [r, tcpHostForm, HostCalls.form, CallsEv.above, tookAbove, ev]
-    · simp [r, ups, Machines.Calls.Ev.asUp, tcpHostForm, HostCalls.form, CallsEv.up, ev]
-  have hnw'' : NoWireClose (toHostLog ((l ++ es) ++ [ev])) :=
-    rel'.no_wire_close.appendCalls (NoWireClose.conn (fun _ hc => by cases hc))
-  have hnw''_nrc : NoRttClearLog (toHostLog ((l ++ es) ++ [ev])) :=
-    rel'.no_rtt_cleared.appendCalls (NoRttClearLog.conn (fun _ hc => by cases hc))
-  have hof'' : OpenFirstLog (toHostLog ((l ++ es) ++ [ev])) :=
-    rel'.open_first.appendCalls (NoActiveOpen.conn (fun _ _ _ _ hc => by cases hc))
+  have hclk_form : r.clock (l ++ es) now = t := by
+    rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
+  obtain ⟨hKept'', hnw'', hnw''_nrc, hof'', hAt, hOnTime⟩ :=
+    plain_out_calls now hd f H' rfl hR hRows P htx (le_refl _) downOk
+      (fun cs₀ hr₀ => sized cs₀ tx more hr₀) hclk_form
   -- the path MSS written before `Conn::sent` ran
   set row' := TcpLayerTopTimersBurst.unsentAfterSent
     (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
@@ -219,30 +155,6 @@ theorem plain_unsent_step
       (h ++ [.down (.request hd.requested), .unsent f]) :=
     ⟨hKept'', clock2, queue2, ⟨cs', P.reads, ⟨rows2, records2⟩, notBefore2, due2⟩,
       hnw'', hnw''_nrc, hof''⟩
-  have hclk_form : r.clock (l ++ es) now = t := by
-    rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
-  have hAt : r.At (r.clock (l ++ es) now) [ev] := by
-    rw [hclk_form]
-    exact TcpLayerTopTimersTickShared.at_of_time_list _ hev_time
-  have hStep := P.step
-  have hOnTime : OnTime r (l ++ es) [ev] (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-    rw [hclk_form]
-    apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step_path hci hR hRows P.clock P.queue
-      P.reads P.rows (le_refl t) (le_refl t) (active_before hStep P.live) hStep.cs_nm
-      hStep.cs'_nm hStep.cs'_other (fun n named => (names_after hStep n).mp named)
-      hStep.agreed_eq ?_
-      (Or.inl ⟨⟨[.sent tx], P.proto,
-        (fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc),
-        (fun e he => by obtain rfl := List.mem_singleton.mp he; exact htx)⟩, P.owns⟩)
-      (fun e he _ _ heq => by obtain rfl := List.mem_singleton.mp he; nomatch heq)
-      pathOk
-    intro j r0 cur hact
-    rcases active_after hStep hRows j r0 cur hact with ⟨hj, hr0, hcur⟩ | ⟨hne_j, hprev⟩
-    · subst j; subst r0; subst cur
-      exact Or.inl ⟨rfl, rfl, ⟨[.sent tx], P.proto,
-        fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc⟩,
-        recordId_eq hStep⟩
-    · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
   exact ⟨[ev], by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
 
 end TcpLayerTopAssemblyDischarges

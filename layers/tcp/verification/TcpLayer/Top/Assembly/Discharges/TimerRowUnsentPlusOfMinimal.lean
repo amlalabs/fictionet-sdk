@@ -22,7 +22,9 @@ refusal but a size refusal is taken as a lost segment (`unsent_chosen`,
   (`size_refusal_send_lowered_step`, logged `pathLimited … false`);
 * a limit that keeps the send MSS writes the path MSS alone and the refusal is
   taken as a lost segment: logged as a plain `unsentSeg` when the limit lowers
-  no path limit of the log, and as `pathLimited … true` when it does. -/
+  no path limit of the log; when it does, IP's refusal, the reduction and the
+  congestion record are logged first, then the segment as a lost segment
+  (`lost_unsent_step`, `sizeCallsLost`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,18 +54,6 @@ theorem timer_row_unsent_plus_of_minimal :
   intro s s' l es h now hd at_
   dsimp only
   intro H prep selected H' f
-  by_cases large : ∃ limit, f = .TooLarge limit
-  · -- NOT PROVED: a size refusal on the prepared row runs `Tcp::too_large_chosen` (lib.rs):
-    -- `limit_segment` lowers the row's path MSS, send MSS, `owes` and congestion state, then
-    -- either drops the prepared segment and steps the clock (send MSS fell) or takes the refusal
-    -- as `unsent_chosen` on the lowered row. `TcpTopInvPlus` after either branch, with the
-    -- refusal's history entry, is not proved here.
-    -- With the send MSS kept, `limit_segment` can still lower the path MSS (native run
-    -- `size_refusal_above_send_mss_lowers_the_path_mss_only`, icmp_paths.rs: peer MSS 536,
-    -- `TooLarge 1000`, path MSS FAR → 980, SND.MAX past the segment). A plain `unsentSeg`
-    -- leaves the log's path limit at 1480, so `RowPathCong.path_sync` after the move reads
-    -- min 980 1460 = 1460: false. That branch needs a path-MTU entry in its history.
-    sorry
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row, hslot, ready0, _, _, _, heff_eq, hrow_now0, _⟩ :=
@@ -223,7 +213,7 @@ theorem timer_row_unsent_plus_of_minimal :
       unfold endsToPair pairVersion rowIpVersion
       cases row.ends.network <;> rfl
     by_cases lowersLimit : limit.val < cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto
-    · -- the limit lowers the path limit: logged `pathLimited … true`
+    · -- the limit lowers the path limit: the reduction, then the lost segment
       obtain ⟨back, hmut, backCount, backRow⟩ := table pm _ tCount tRow
       have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
           fixedHeaderLen + minSendMss ≤ limit.val ∧
@@ -236,13 +226,10 @@ theorem timer_row_unsent_plus_of_minimal :
       obtain ⟨after, hsent, es', hPlus, hAt, hOn⟩ :=
         lost_unsent_step now hd at_ H prep selected H' limit row hslot back backCount backRow _
           turnBound cs hR hRowsP hNB hDue init inc hcs_nm pm pmVal atLeast sendFits lowersAll
-          (fun cs₀ hr₀ => by
-            rw [lowersRead cs₀ hr₀, versionRead]
-            exact decide_eq_true (lowersAll config.receive_bytes key))
       refine ⟨_, es', ?_, hPlus, hAt, hOn⟩
       exact heq.trans (unsent_chosen_row mem
         (s := { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) })
-        selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_path pm hsent)
+        selected clockAt hmut hrow_now0 hsent
         ((backCount _).trans hcnt) hnext)
     · -- the limit lowers no path limit: a plain `unsentSeg … (.tooLarge limit)`
       exact viaTable pm _ tCount tRow heq
