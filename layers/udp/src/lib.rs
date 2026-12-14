@@ -440,9 +440,14 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// Drops the first datagram.
     #[inline]
     pub fn pop(&mut self) {
-        if self.len == 0 {
-            return;
+        if self.len != 0 {
+            self.pop_front();
         }
+    }
+
+    /// Drops the head of a queue known to be nonempty.
+    #[inline]
+    fn pop_front(&mut self) {
         self.len -= 1;
         if self.len == 0 {
             self.start = 0;
@@ -2763,7 +2768,7 @@ impl<M: Memory> Layer for Udp<M> {
         } else {
             out[HEADER..].copy_from_slice(data);
         }
-        s.tx.pop();
+        s.tx.pop_front();
         self.turn = at + 1;
     }
 
