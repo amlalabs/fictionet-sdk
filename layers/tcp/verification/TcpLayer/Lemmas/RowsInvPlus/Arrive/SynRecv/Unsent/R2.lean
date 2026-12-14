@@ -221,7 +221,7 @@ theorem listen_room_or_rst_taken_plus
         host.owed_len.val < ((owedLaw laws).view host.owed).length := fun ⟨noRst, _⟩ =>
       roomOrRst.resolve_right (fun reset => by rw [flags] at noRst; rw [noRst] at reset; cases reset)
     exact TakenOver.plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H fun _ reads0 rows0 nb0 due0 =>
-      (arrive_transport_listen_non_syn_with (v6ev := v6ev) (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded seg
+      (arrive_transport_listen_non_syn_with (v6ev := fun _ => v6ev) (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded seg
         slot row rel network decode syns ignored find selected state nonSyn notFull receivedWire
         header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below
         finishUnicast reads0 rows0 nb0 due0)

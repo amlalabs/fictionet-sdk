@@ -1,10 +1,11 @@
 import StackWork.Tcp.Arrive.Bounded
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Assembly.Discharges.ArriveReturns
 
 /-! # The work of `arrive`
 
-Under the layer's invariant, on a record that meets TCP's arrival evidence
-(`tcpArrivalEvidence`), `arrive` returns (`tcp_meets_rfc_plus`), and its
+Under the layer's invariant `arrive` returns (`tcp_meets_rfc_plus` on a record
+with TCP's arrival evidence, `tcp_arrive_returns_off_device` on one without), and its
 counted run takes at most `arriveBound` steps: `n` rows, each seated row's
 scoreboard, early runs and flight of at most `R`, `E` and `F` places, its
 send and receive buffers of `S` and `V` octets, and `L` the length of the
@@ -32,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
-    (now : U64) (below : Bl) (evidence : tcpArrivalEvidence deviceMtu below) {n : Usize}
+    (now : U64) (below : Bl) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {R E F : Nat}
     (hR : ∀ i row, SlotSome mem s i row →
@@ -45,8 +46,14 @@ theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : List (C
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now below).run = ok (out, w) ∧
       w ≤ arriveBound n.val R E F S V (Counted.belowLen below) := by
-  obtain ⟨a, s', hok, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus
-    (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns hRows hOwed config key).arrive now below inv evidence
+  obtain ⟨a, s', hok⟩ : ∃ a s', (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).arrive s now below = ok (a, s') := by
+    by_cases evidence : tcpArrivalEvidence deviceMtu below
+    swap
+    · exact TcpLayerTopAssemblyDischarges.tcp_arrive_returns_off_device inv now below evidence
+    obtain ⟨a, s', hok, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus
+      (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns hRows hOwed config key).arrive now below inv evidence
+    exact ⟨a, s', hok⟩
   obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.erase
     mem s now below (a, s')).mp hok
   exact ⟨(a, s'), w, hw, (tcp_arrive_bounded inv hn hR hE hF S V now below).run_le hw⟩

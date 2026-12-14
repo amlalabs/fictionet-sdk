@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
+import TcpLayer.Step.Handshake.Arrive.Cookie.SeatsAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -163,7 +164,8 @@ theorem arrive_listen_reset_full_of_guard_with
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
     (hnb : NotBeforeInv deviceMtu mem laws host cs log) (hdue : DueInv deviceMtu mem laws host cs log)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpLayerCookieListenSplit.SeatsAt mem host now proto dg net bytes decoded deviceMtu →
+      TcpEffect.V6Device net deviceMtu) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu host cs s' l')
@@ -281,7 +283,9 @@ theorem arrive_listen_reset_full_of_guard_with
       exact Or.inl (TcpLayerCookieQuiet.open_cookie_listener_quiet mem update.at_row
         (TcpLayerCookieQuiet.quiet_of_syn synSet))
   rotate_left
-  · exact (TcpLayerCookieListenSplit.listen_seated_taken_of_datagram (v6ev := v6ev) rel addresses network data synsRead
+  · exact (TcpLayerCookieListenSplit.listen_seated_taken_of_datagram
+      (v6ev := v6ev ⟨sy, ce, slot, row, eff, start, next, sg, find, selected, state, clock, equiv,
+        tick, segRead, segAdmitted, seated, fun r final run => finish r final (takeEq r final run)⟩) rel addresses network data synsRead
       decode segRead segAdmitted unicast clock equiv find selected state tick seated
       (fun r final run => finish r final (takeEq r final run)) hreads hrows hnb hdue).over
   obtain ⟨legacy, readLegacy, cold, control⟩ :
@@ -404,7 +408,7 @@ theorem arrive_listen_reset_full_of_guard
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
-    (arrive_listen_reset_full_of_guard_with (v6ev := v6ev) now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish
+    (arrive_listen_reset_full_of_guard_with (v6ev := fun _ => v6ev) now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish
       hreads hrows hnb hdue)
 
 #print axioms arrive_listen_reset_full_of_guard_with

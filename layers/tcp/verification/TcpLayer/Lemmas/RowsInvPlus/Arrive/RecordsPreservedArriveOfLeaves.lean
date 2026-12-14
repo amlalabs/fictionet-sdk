@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.TransportIgnoredPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenerZeroMssPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenNonSynPlus
 import TcpLayer.Effect.Conn.V6Arrival
+import TcpLayer.Step.Handshake.Arrive.Cookie.SeatsAt
 
 /-! # `RecordsPreserved.arrive` from the active leaves
 
@@ -213,7 +214,8 @@ theorem arrive_transport_decoded_plus
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → IsClosingState row.state →
       ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpLayerCookieListenSplit.SeatsAt mem host now proto dg net bytes decoded deviceMtu →
+      TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
@@ -560,7 +562,7 @@ theorem recordsPreserved_arrive_of_leaves
         (fun src dst net bytes d addresses network datagram decode unicast => ?_)
       have v6ev : TcpEffect.V6Device net deviceMtu :=
         TcpEffect.v6Device_of_arrival v6ev addresses network
-      exact arrive_transport_decoded_plus (v6ev := v6ev) now proto dg src dst net bytes d H
+      exact arrive_transport_decoded_plus (v6ev := fun _ => v6ev) now proto dg src dst net bytes d H
         addresses network datagram decode unicast
         (prepare now H) (listenerTimestamp H)
         (listenSynUsable now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)

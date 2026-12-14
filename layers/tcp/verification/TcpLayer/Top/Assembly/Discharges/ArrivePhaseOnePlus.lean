@@ -633,7 +633,7 @@ theorem arriveOblPlus_of_matched_leaves
         (fun src dst net bytes d addresses network datagram decode unicast => ?_)
       have v6ev : TcpEffect.V6Device net deviceMtu :=
         TcpEffect.v6Device_of_arrival v6ev addresses network
-      exact arrive_transport_decoded_plus (v6ev := v6ev) now proto dg src dst net bytes d H
+      exact arrive_transport_decoded_plus (v6ev := fun _ => v6ev) now proto dg src dst net bytes d H
         addresses network datagram decode unicast
         (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
           mem now H.toRel pos (prepareTotalPlus now H))
