@@ -187,14 +187,23 @@ def recordFolder : IO (Option System.FilePath) := do
 byte range of the pinned number in it, the pins, the current section and
 what changed. -/
 def record (folder file : System.FilePath) (start stop : Nat) (pinned : UInt64)
-    (current : Section) (f : Finding) : IO Unit := do
+    (current : Section) (f : Finding) (comparison : Option String) : IO Unit := do
   IO.FS.createDirAll folder
   let json := Json.mkObj [
     ("theorem", toJson current.name), ("file", toJson file.toString),
     ("pin_start", toJson start), ("pin_stop", toJson stop),
     ("pinned", toJson pinned.toNat), ("pin", toJson current.pin.toNat),
     ("section", toJson current.text), ("changes", toJson f.lines),
-    ("change", toJson f.change.name)]
+    ("change", toJson f.change.name), ("comparison", toJson comparison)]
   IO.FS.writeFile (folder / s!"{hash current.name}.json") (json.compress ++ "\n")
+
+/-- The raw section is written only after its acceptance check passes. -/
+def recordRefactorBase (folder : System.FilePath) (snapshot : Section) (comparison : String) :
+    IO Unit := do
+  IO.FS.createDirAll folder
+  let json := Json.mkObj [
+    ("theorem", toJson snapshot.name), ("pin", toJson snapshot.pin.toNat),
+    ("section", toJson snapshot.text), ("comparison", toJson comparison)]
+  IO.FS.writeFile (folder / s!"{hash snapshot.name}.json") (json.compress ++ "\n")
 
 end RfcPins

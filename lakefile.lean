@@ -1534,7 +1534,7 @@ input_file stackAcceptancePins where
 
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
-  roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptanceCore, `StackShape, `ShapeReport,
+  roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptanceCore, `RfcRefactorTest, `StackShape, `ShapeReport,
     `RfcAcceptance, `RestsOnFoundations]
   -- A checker, not proofs: it gives each check a heartbeat budget of its own.
   leanOptions := #[⟨`weak.fragile.meta, true⟩]

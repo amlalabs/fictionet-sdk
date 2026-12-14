@@ -20,13 +20,15 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 
 /// The text `--help` prints.
-pub const USAGE: &str = "cargo xtask update-pin <theorem|library>... --reason <ruling:#N|refactor|native>\n\
+pub const USAGE: &str = "cargo xtask update-pin <theorem|library>... --reason <ruling:#N|refactor|native> [--refactor-base <worktree>]\n\
         Set the pins of RFC acceptance theorems again: each theorem named (its full name or its\n\
         last components), or every refused pin of a library's acceptance files, one per root (the library or\n\
         its <library>Acceptance). It builds the package, then, for each refused pin, checks that the\n\
         reason fits what changed since the manifest's section: ruling:#N (an owner ruling, issue\n\
         N) fits any change; native (a fix of the Rust) refuses a change to an RFC spec constant;\n\
-        refactor refuses that and a change to the statement. A pin with no recorded section to\n\
+        refactor refuses that and a change to the statement. With --refactor-base, it also compares\n\
+        compiler-generated match auxiliaries against the accepted pins from a clean, built ancestor\n\
+        using the same checker and toolchain. A pin with no recorded section to\n\
         compare with is refused for all but ruling:#N, unless it is new ((pin := 0)). Only when\n\
         every one fits does it rewrite the pins and the manifests (<Module>.pins beside each\n\
         acceptance file) and commit them, with what changed in the message. For a library, it\n\
@@ -116,14 +118,28 @@ struct Finding {
     section: String,
     changes: Vec<String>,
     change: Change,
+    comparison: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RefactorSnapshot {
+    theorem: String,
+    pin: u64,
+    section: String,
+    comparison: String,
+}
+
+struct PinRequest {
+    targets: Vec<String>,
+    reason: Reason,
+    refactor_base: Option<PathBuf>,
 }
 
 /// The targets and the reason of the command line.
-fn arguments(
-    arguments: impl Iterator<Item = OsString>,
-) -> io::Result<Option<(Vec<String>, Reason)>> {
+fn arguments(arguments: impl Iterator<Item = OsString>) -> io::Result<Option<PinRequest>> {
     let mut targets = Vec::new();
     let mut reason = None;
+    let mut refactor_base = None;
     let mut arguments = arguments;
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -136,6 +152,12 @@ fn arguments(
                         "--reason {text}: expected ruling:#N, refactor or native"
                     ))
                 })?);
+            }
+            Some("--refactor-base") if refactor_base.is_none() => {
+                refactor_base =
+                    Some(PathBuf::from(arguments.next().ok_or_else(|| {
+                        Error::other("--refactor-base requires a worktree path")
+                    })?));
             }
             Some(target) if !target.starts_with('-') => targets.push(target.to_owned()),
             _ => {
@@ -153,12 +175,24 @@ fn arguments(
             "name a theorem or a library; use --help for usage",
         ));
     }
-    Ok(Some((targets, reason)))
+    if refactor_base.is_some() && !matches!(reason, Reason::Refactor) {
+        return Err(Error::other("--refactor-base requires --reason refactor"));
+    }
+    Ok(Some(PinRequest {
+        targets,
+        reason,
+        refactor_base,
+    }))
 }
 
 /// `cargo xtask update-pin`, with the arguments after the subcommand.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
-    let Some((targets, reason)) = self::arguments(arguments)? else {
+    let Some(PinRequest {
+        targets,
+        reason,
+        refactor_base,
+    }) = self::arguments(arguments)?
+    else {
         return writeln!(io::stdout().lock(), "{USAGE}");
     };
     if !crate::git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
@@ -167,11 +201,10 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         ));
     }
     let root = fs::canonicalize(root)?;
-    let folder = crate::target()?.join("update-pin");
-    match fs::remove_dir_all(&folder) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    let baseline = refactor_base
+        .map(|path| RefactorBase::new(&root, &path))
+        .transpose()?;
+    let folder = fresh_records_dir()?;
     // Lean stops a file at 100 errors, so a file with more refused pins
     // takes more than one round; each round sets what the last one found.
     let mut done: Vec<Finding> = Vec::new();
@@ -181,7 +214,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     for round in 1.. {
         let records = folder.join(format!("records-{round}"));
         let log = folder.join(format!("lake-build-{round}.log"));
-        build(&root, &records, &log)?;
+        build(&root, &records, &log, baseline.is_some())?;
         choose_stale(
             &root,
             &targets,
@@ -189,9 +222,15 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             &mut matched,
             &mut stale,
         )?;
-        let found = choose(&root, &targets, read_findings(&records)?, &mut matched)?;
+        let mut found = choose(&root, &targets, read_findings(&records)?, &mut matched)?;
         if found.is_empty() {
             break;
+        }
+        if let Some(base) = &baseline
+            && let Err(error) = base.compare(&root, &folder, &mut found)
+        {
+            restore(&root, &written)?;
+            return Err(error);
         }
         if let Some(failure) = refusal(&reason, &found, &done, &log) {
             restore(&root, &written)?;
@@ -217,6 +256,14 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     }
     written.extend(drop_stale(&root, &stale)?);
     commit(&root, &targets, &reason, &done, &stale, &written)
+}
+
+fn fresh_records_dir() -> io::Result<PathBuf> {
+    let folder = crate::target()?.join("update-pin");
+    match fs::remove_dir_all(&folder) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(folder),
+    }
 }
 
 /// The manifest sections the build found stale, by acceptance file (real
@@ -302,6 +349,117 @@ fn drop_stale(root: &Path, stale: &Stale) -> io::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
+/// The pinned terms must be read from the old Lean environment. A raw
+/// manifest hash cannot supply the normalized form of an old term.
+struct RefactorBase {
+    path: PathBuf,
+    revision: String,
+}
+
+impl RefactorBase {
+    fn new(root: &Path, path: &Path) -> io::Result<Self> {
+        let path = fs::canonicalize(path)?;
+        let revision = crate::git(&path, &["rev-parse", "HEAD"])?;
+        crate::git(root, &["merge-base", "--is-ancestor", &revision, "HEAD"])?;
+        if !crate::git(
+            root,
+            &[
+                "diff",
+                "--name-only",
+                &revision,
+                "HEAD",
+                "--",
+                "tools/lean/acceptance",
+                "lean-toolchain",
+                "lake-manifest.json",
+            ],
+        )?
+        .is_empty()
+        {
+            return Err(Error::other(
+                "the refactor base must use the same checker and Lean dependencies",
+            ));
+        }
+        let base = Self { path, revision };
+        base.check()?;
+        Ok(base)
+    }
+
+    fn check(&self) -> io::Result<()> {
+        if crate::git(&self.path, &["rev-parse", "HEAD"])? != self.revision
+            || !crate::git(
+                &self.path,
+                &["status", "--porcelain", "--untracked-files=no"],
+            )?
+            .is_empty()
+        {
+            return Err(Error::other(
+                "the refactor base must stay at its clean commit",
+            ));
+        }
+        Ok(())
+    }
+
+    fn compare(&self, root: &Path, folder: &Path, found: &mut [Finding]) -> io::Result<()> {
+        let files = found
+            .iter()
+            .filter(|item| matches!(item.change, Change::Spec))
+            .map(|item| item.file.as_path())
+            .collect::<BTreeSet<_>>();
+        if files.is_empty() {
+            return Ok(());
+        }
+        self.check()?;
+        let snapshots_dir = folder.join("refactor-base");
+        for file in files {
+            let relative = file.strip_prefix(root).map_err(Error::other)?;
+            let output = Command::new(crate::lake())
+                .current_dir(&self.path)
+                .args(["env", "lean"])
+                .arg(relative)
+                .env_remove("RFC_ACCEPTANCE_RECORD")
+                .env_remove("RFC_ACCEPTANCE_REFACTOR_COMPARE")
+                .env("RFC_ACCEPTANCE_REFACTOR_BASE", &snapshots_dir)
+                .output()?;
+            if !output.status.success() {
+                let log = folder.join("refactor-base.log");
+                let mut writer = fs::File::create(&log)?;
+                writer.write_all(&output.stdout)?;
+                writer.write_all(&output.stderr)?;
+                return Err(Error::other(format!(
+                    "refactor base failed to check {} (see {})",
+                    relative.display(),
+                    log.display()
+                )));
+            }
+        }
+        self.check()?;
+        let mut snapshots = BTreeMap::new();
+        for entry in fs::read_dir(snapshots_dir)? {
+            let snapshot: RefactorSnapshot =
+                serde_json::from_slice(&fs::read(entry?.path())?).map_err(Error::other)?;
+            snapshots.insert(snapshot.theorem.clone(), snapshot);
+        }
+        for item in found
+            .iter_mut()
+            .filter(|item| matches!(item.change, Change::Spec))
+        {
+            let Some(old) = snapshots.get(&item.theorem) else {
+                continue;
+            };
+            let recorded = read_manifest(&item.file.with_extension("pins"))?;
+            if old.pin == item.pinned
+                && recorded.get(&item.theorem) == Some(&old.section)
+                && item.comparison.as_ref() == Some(&old.comparison)
+            {
+                item.change = Change::Other;
+                item.changes.insert(0, "refactor: statement and meaning agree after unfolding generated match auxiliaries".to_owned());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Why the pins found in a round cannot be set: one was set in an earlier
 /// round and is refused again, or the reason does not fit a change.
 fn refusal(reason: &Reason, found: &[Finding], done: &[Finding], log: &Path) -> Option<String> {
@@ -339,7 +497,7 @@ fn refusal(reason: &Reason, found: &[Finding], done: &[Finding], log: &Path) -> 
 /// `lake build` with `RFC_ACCEPTANCE_RECORD` set to `records`, its output to
 /// `log`. The build fails while a pin is refused; what matters is what it
 /// records.
-fn build(root: &Path, records: &Path, log: &Path) -> io::Result<()> {
+fn build(root: &Path, records: &Path, log: &Path, compare: bool) -> io::Result<()> {
     fs::create_dir_all(records)?;
     writeln!(
         io::stdout().lock(),
@@ -347,10 +505,17 @@ fn build(root: &Path, records: &Path, log: &Path) -> io::Result<()> {
         log.display()
     )?;
     let file = fs::File::create(log)?;
-    Command::new(crate::lake())
+    let mut command = Command::new(crate::lake());
+    command
         .current_dir(root)
         .arg("build")
         .env("RFC_ACCEPTANCE_RECORD", records)
+        .env_remove("RFC_ACCEPTANCE_REFACTOR_BASE")
+        .env_remove("RFC_ACCEPTANCE_REFACTOR_COMPARE");
+    if compare {
+        command.env("RFC_ACCEPTANCE_REFACTOR_COMPARE", "1");
+    }
+    command
         .stdin(Stdio::null())
         .stdout(file.try_clone()?)
         .stderr(file)

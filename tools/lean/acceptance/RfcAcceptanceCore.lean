@@ -493,6 +493,35 @@ partial def pinClosure (ctx : Context) (todo : List Name) (seen : NameSet) : Cor
 def meaningHash (env : Environment) (c : Name) : UInt64 :=
   (meaning env c).foldl (fun h e => mixHash h e.hash) 7
 
+/-- Matchers and sparse case eliminators are deduplicated within a module.
+Moving a declaration can change which such constant its term names. -/
+def matchAux (env : Environment) (c : Name) : Bool :=
+  isMatcherCore env c || isSparseCasesOn env c
+
+/-- Unfold compiler-generated match auxiliaries, preserving all written
+constants and the universe instantiations at each occurrence. -/
+partial def unfoldMatchAux (env : Environment) (e : Expr) : Expr :=
+  e.replace fun
+    | .const c levels => do
+      guard (matchAux env c)
+      let .defnInfo d ← env.find? c | none
+      return unfoldMatchAux env (d.value.instantiateLevelParams d.levelParams levels)
+    | _ => none
+
+/-- Comparison data for refactors. Both the statement and every retained
+constant are compared after unfolding match auxiliaries into their users.
+The recorded section still carries the exact raw statement hash and pin. -/
+def refactorText (env : Environment) (snapshot : RfcPins.Section) (type : Expr) : String :=
+  let entries := snapshot.entries.filterMap fun entry =>
+    let c := entry.constant.toName
+    if matchAux env c then none
+    else
+      let hash := if (env.find? c).isSome then
+          (meaning env c).foldl (fun h e => mixHash h (unfoldMatchAux env e).hash) 7
+        else entry.hash
+      some { entry with module := "", hash }
+  s!"{snapshot.statement}\n" ++ { snapshot with statement := (unfoldMatchAux env type).hash, entries }.text
+
 /-- How a pin's manifest names where a constant lives. -/
 def pinGroup : Source → String
   | .rfc _ => "spec"
@@ -596,11 +625,17 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
     if let some folder ← RfcPins.recordFolder then
       let some start := pinned.raw.getPos? | throwError "#rfc_acceptance: the pin has no position"
       let some stop := pinned.raw.getTailPos? | throwError "#rfc_acceptance: the pin has no position"
-      RfcPins.record folder (← real file) start.byteIdx stop.byteIdx pinned.getNat.toUInt64 current finding
+      let comparison ← if (← IO.getEnv "RFC_ACCEPTANCE_REFACTOR_COMPARE").isSome then
+          pure (some (refactorText (← getEnv) current type))
+        else pure none
+      RfcPins.record folder (← real file) start.byteIdx stop.byteIdx pinned.getNat.toUInt64
+        current finding comparison
     fail "pin (the statement and what it depends on are unchanged)"
       s!"pin {pin}, pinned {pinned.getNat}, against {(RfcPins.manifestOf file).fileName.getD ""}:\n\
         {"\n".intercalate finding.lines.toList}\n\
         If the change is meant, run `cargo xtask update-pin {thm} --reason <ruling:#N|refactor|native>`."
+  if let some folder ← IO.getEnv "RFC_ACCEPTANCE_REFACTOR_BASE" then
+    RfcPins.recordRefactorBase folder current (refactorText (← getEnv) current type)
   modifyEnv (acceptedExt.addEntry · thm)
   let names (xs : Array Name) : String :=
     if xs.isEmpty then "none" else ", ".intercalate (xs.toList.map toString)
