@@ -267,4 +267,16 @@ theorem queue_failed_resolution_effect (s s' : Udp X M P R AD) (count : Usize)
     obtain rfl := Library.ok_inj result
     exact queueLoop_effect mem s count _ _ _ rfl loop
 
+/-- A pull returns the old IP refusal and refills the slot from the failed sockets. -/
+theorem pull_ip_refusal_effect (s : Udp X M P R AD) (now : U64)
+    {reason : fictionet_interface_datagrams.SendRefusal}
+    (pending : s.send_error = some reason) (ipReport : s.send_error_at ≠ UNFIT) :
+    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s now =
+      (do
+        let next ← Udp.queue_failed_v6 mem { s with send_error := none }
+        ok (.Up (.IpResult (some s.send_error_at) (.Refused reason)), next)) := by
+  simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+    pending, ipReport]
+
 end UdpLayerSim
