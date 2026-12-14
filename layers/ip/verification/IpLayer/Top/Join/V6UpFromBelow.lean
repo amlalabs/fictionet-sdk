@@ -91,7 +91,7 @@ theorem mem_tookBelow_ipv6 :
       rcases hm with hm | hm
       · simp [RfcFormIpReading.ipReading] at hm
       · exact tail hm
-    | deferred t =>
+    | deferred _ | failed _ | waiting _ =>
       simp only [Machines.Calls.tookBelow, List.mem_append] at hm
       rcases hm with hm | hm
       · simp [RfcFormIpReading.ipReading] at hm
