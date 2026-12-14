@@ -55,7 +55,7 @@ def sentTupStep {B E : Type}
           eM
           self5
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, minRtt, tc1, o2, i40,
+        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, waitV6, t1, minRtt, tc1, o2, i40,
         i41, a3, b11, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
         isnChosenAt, rexB, s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, fl1, r15, r16, r17,
         tc_in2) ←
@@ -185,26 +185,10 @@ def sentTupStep {B E : Type}
             else ok («at», tc_in2)
           ok (i50, s5, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, minRtt, tc1, o2, i40, i41,
+        a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, waitV6, t1, minRtt, tc1, o2, i40, i41,
         a3, b11, i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB,
         s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, fl1, r15, r16, r17, b15)
     else ok (sentTupOfConn self5 tc_in)
-
-/-- The settings a tuple of `sent` carries. -/
-def tupSettings {B E : Type} : SentTup B E → conn.Settings
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, settings, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) => settings
-
-/-- `tupSettings` reads the settings' place. -/
-theorem tupSettings_mk {B E : Type} (t : SentTup B E) :
-    tupSettings t = t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
-  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-  rfl
-
-/-- The row a tuple answers has the tuple's settings. -/
-theorem tupToConn_settings {B E : Type} (t : SentTup B E) :
-    (tupToConn t).settings = tupSettings t := by
-  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-  rfl
 
 theorem sent_tup_settings {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -232,13 +216,11 @@ theorem sent_tup_settings {B E : Type}
         rw [← ok_inj htup2]
         exact h6s
       · rw [← ok_inj htup2]; rfl
-    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
-    rw [← ok_inj htup, tupToConn_settings, tupSettings_mk]
-    rw [tupToConn_settings, tupSettings_mk] at h2
-    dsimp only at h2 ⊢
-    rw [h2]
+    rw [← ok_inj htup]
+    exact h2
   · rw [← ok_inj htup]; rfl
 
 theorem sent_tup_facts_with_timer {B E : Type}
@@ -352,7 +334,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl, rfl⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _,
+      i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
@@ -748,7 +730,7 @@ theorem sent_tup_cursor {B E : Type}
         obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, fun _ => rfl, (ite_eq_right (fun hc => hnpos' hc.1)).symm⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
