@@ -24,33 +24,36 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- The host invariants after updating the send fields in the selected slot. -/
-theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
+/-- The selected-row write preserves protocol state and deadlines.
+Callers supply the report queue check for the row they write. -/
+theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}
-    {inc : Inc Msg} (pathMss waitToken : Option U64)
+    {inc : Inc Msg} (fields : SendFields) (reportsOwed : Bool)
+    (reportsOwedKept : s.reports_owed = true → reportsOwed = true)
+    (reportShape : (fields.row r).reports = { r.reports with
+      pending := (fields.row r).reports.pending, icmp := (fields.row r).reports.icmp })
     (slot : SlotSome mem s at_ r)
     (atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ =
-      ok (some ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r)))
+      ok (some (fields.row r)))
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
-    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r) inc)
+    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (fields.row r) inc)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
     (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
-    (queue : HostQueueInv mem laws s L) :
-    let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2 }
+    (queue : HostQueueInv mem laws { s with rows := t2, reports_owed := reportsOwed } L) :
+    let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2, reports_owed := reportsOwed }
     RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
       NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
       ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
   intro s2
-  let fields : SendFields := { pathMss, waitToken }
   have last : (cs (slotRecordId at_ r)).getLast? = some inc := by rw [selected]; simp
   obtain ⟨inc0, last0, match0, _⟩ := ((rows.slot_wf at_ r slot).connected four).matched
   obtain rfl : inc = inc0 := Option.some.inj (last.symm.trans last0)
@@ -73,14 +76,19 @@ theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (I
       match0 := match0
       quiet := fun _ member => by simp [toHostLog] at member
       clk_le := le_refl _
-      reports_owed := id }
+      reports_owed := reportsOwedKept }
   have rowShape : fields.row r = { r with
       owes := r.owes,
       incarnation.agreed := { r.agreed with send_mss := r.agreed.send_mss },
       incarnation.send_cold := { r.send_cold with path_mss := fields.pathMss.getD r.send_cold.path_mss },
       incarnation.wait_v6 := fields.waitToken.getD r.incarnation.wait_v6,
+      incarnation.soft_error := fields.softError.or r.incarnation.soft_error,
+      changed := (fields.row r).changed,
+      reports := { r.reports with pending := (fields.row r).reports.pending, icmp := (fields.row r).reports.icmp },
       incarnation.congestion := { r.congestion with cwnd := r.congestion.cwnd, mss := r.congestion.mss },
-      flight := r.flight } := rfl
+      flight := r.flight } := by
+    unfold SendFields.row SendFields.incarnation
+    rw [← reportShape]
   have oldActive := TcpLayerTopFrameHost.active_before step live
   have newSlot : SlotSome mem s2 at_ (fields.row r) := TcpLayerTopFrameHost.slot_at step
   -- the clock
@@ -142,12 +150,70 @@ theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (I
   have dueChecks := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks (L' := L ++ []) step due oldActive
     slot rowShape id rfl rfl (fun _ _ received needs unanswered => ⟨received, needs, unanswered⟩)
   have due2 := TcpLayerTopFrameHostDue.due_after step rows due dueChecks
-  -- the host queue
+  simp only [List.append_nil] at rows2 notBefore2 due2
+  exact ⟨rows2, records2, notBefore2, due2, clock2, queue⟩
+
+/-- The host invariants after updating the send fields in the selected slot. -/
+theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
+    {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}
+    {inc : Inc Msg} (pathMss waitToken : Option U64)
+    (slot : SlotSome mem s at_ r)
+    (atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ =
+      ok (some ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r)))
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (selected : cs (slotRecordId at_ r) = init ++ [inc])
+    (four : HasFourTuple r.state)
+    (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r) inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog L) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
+    (records : RecordsInv deviceMtu laws s cs)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
+    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
+    (queue : HostQueueInv mem laws s L) :
+    let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2 }
+    RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
+      NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
+      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
+  intro s2
+  let fields : SendFields := { pathMss, waitToken }
+  have last : (cs (slotRecordId at_ r)).getLast? = some inc := by rw [selected]; simp
+  obtain ⟨inc0, last0, match0, _⟩ := ((rows.slot_wf at_ r slot).connected four).matched
+  obtain rfl : inc = inc0 := Option.some.inj (last.symm.trans last0)
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s2 cs cs L [] s.clock.val at_ r
+      (fields.row r) init inc inc :=
+    { slot := slot
+      at_row := atRow
+      count := count
+      other := other
+      generation_eq := rfl
+      cs_nm := selected
+      cs'_nm := selected
+      cs'_other := fun _ _ => rfl
+      start_eq := rfl
+      pair_eq := rfl
+      carried_eq := rfl
+      agreed_eq := rfl
+      match0 := match0
+      quiet := fun _ member => by simp [toHostLog] at member
+      clk_le := le_refl _
+      reports_owed := id }
+  have shape : fields.row r = { r with
+      owes := r.owes,
+      incarnation.agreed := { r.agreed with send_mss := r.agreed.send_mss },
+      incarnation.send_cold := { r.send_cold with path_mss := fields.pathMss.getD r.send_cold.path_mss },
+      incarnation.wait_v6 := fields.waitToken.getD r.incarnation.wait_v6,
+      incarnation.congestion := { r.congestion with cwnd := r.congestion.cwnd, mss := r.congestion.mss },
+      flight := r.flight } := rfl
   have queue2 := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_queue (calls := [])
-    queue step slot newSlot (fun _ _ => Iff.rfl) rowShape rfl rfl rfl rfl rfl rfl id
-    (by rw [List.append_nil]) (by rw [List.append_nil])
-  simp only [List.append_nil] at rows2 notBefore2 due2 queue2
-  exact ⟨rows2, records2, notBefore2, due2, clock2, queue2⟩
+    queue step slot (TcpLayerTopFrameHost.slot_at step) (fun _ _ => Iff.rfl)
+    shape rfl rfl rfl rfl rfl rfl id (by rw [List.append_nil]) (by rw [List.append_nil])
+  simp only [List.append_nil] at queue2
+  exact sendFields_frame_with_queue fields s.reports_owed id rfl slot atRow count other selected
+    four pathCong hR rows records notBefore due clock queue2
 
 theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}

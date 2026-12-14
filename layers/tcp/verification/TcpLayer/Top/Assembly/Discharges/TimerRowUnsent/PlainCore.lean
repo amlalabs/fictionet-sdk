@@ -149,7 +149,8 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : Aeneas.Std.U32) (s' s'' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (L : List (CallsEv Msg))
     (ev : CallsEv Msg) (t : Nat) (at_ : Usize) (row row' : conn.Conn Bf Rn)
-    (init : List (Inc Msg)) (inc inc2 : Inc Msg) (tx : Tx) : Prop where
+    (init : List (Inc Msg)) (inc inc2 : Inc Msg) (tx : Tx)
+    (queueEv : CallsEv Msg := ev) : Prop where
   reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (L ++ [ev])) cs' (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey deviceMtu s'' cs' (L ++ [ev])
@@ -157,7 +158,7 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
   notBefore : NotBeforeInv deviceMtu mem laws s'' cs' (L ++ [ev])
   due : DueInv deviceMtu mem laws s'' cs' (L ++ [ev])
   clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (L ++ [ev])
-  queue : HostQueueInv mem laws s'' (L ++ [ev])
+  queue : HostQueueInv mem laws s'' (L ++ [queueEv])
   step : SlotStep deviceMtu mem laws s' s'' cs cs' L [ev] t at_ row row' init inc inc2
   matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ [ev]) (slotRecordId at_ row) row' inc2
   owns : ActiveRowOwns deviceMtu mem laws s'' (L ++ [ev]) (slotRecordId at_ row) inc2
@@ -174,7 +175,7 @@ theorem plain_unsent_core
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' L h)
-    (f : Nr) (row : conn.Conn Bf Rn) (C : ChosenRow mem s' at_ hd row)
+    (f : Nr) (reason : IpRefusal) (row : conn.Conn Bf Rn) (C : ChosenRow mem s' at_ hd row)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (backCount : ∀ x, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some x)) =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
@@ -196,7 +197,7 @@ theorem plain_unsent_core
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok after ∧
       tx.t = s'.clock.val ∧
       List.Forall₂ tcpReading.down (downs ([.down (.request hd.requested), .unsent f] : List LayerEv))
-        ([CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f)].flatMap
+        ([CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason].flatMap
           (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down) ∧
       PlainOut mem laws config key cookieKey deviceMtu s'
         { s' with
@@ -205,11 +206,12 @@ theorem plain_unsent_core
           turn := turn', prepared := .Nothing }
         cs (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) init inc
           [.entry (.sent tx more)])
-        L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))
+        L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason)
         s'.clock.val at_ row
         (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
           after)
-        init inc (Inc.appendOwn inc [.entry (.sent tx more)]) tx := by
+        init inc (Inc.appendOwn inc [.entry (.sent tx more)]) tx
+        (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f)) := by
   let res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu := rowEmitPlusResidual_of_minimal
   have rel' := H'.toRel
   have hslot := C.slot
@@ -306,7 +308,8 @@ theorem plain_unsent_core
       dontFragment := true
       loc := loc
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-  let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f)
+  let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more reason
+  let queueEv : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f)
   set sfx : List (Ev Msg) := [.entry (.sent tx more)]
   set inc2 := Inc.appendOwn inc sfx
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
@@ -358,7 +361,7 @@ theorem plain_unsent_core
         omega
       · exact flags noFlags
   have hrm_unsent' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
-      (L ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpRefusalOf f)])
+      (L ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more reason])
       (slotRecordId at_ after) row' inc2 :=
     rowMatchesInc_unsent_of_emit hrm_emit' sendBounds cursorPast
   have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ [ev]) nm row' inc2 := by
@@ -377,7 +380,7 @@ theorem plain_unsent_core
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
     have h := changedNotBefore_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
-      (s'' := s'') (refusal := tcpRefusalOf f)
+      (s'' := s'') (refusal := reason)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
@@ -391,7 +394,7 @@ theorem plain_unsent_core
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
     have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
-      (s'' := s'') (refusal := tcpRefusalOf f)
+      (s'' := s'') (refusal := reason)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCR_e' hCDue_e' cursorPast
     simpa only [hrec_id_after] using h
@@ -801,19 +804,19 @@ theorem plain_unsent_core
             ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
           old)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
-  have host' : owedState (L ++ [ev]) = some ost := by
+  have host' : owedState (L ++ [queueEv]) = some ost := by
     unfold owedState at host0 ⊢
     rw [owedFrom_append, host0]
     rfl
   obtain ⟨prs, hprs0, hprs_nd, hp2, hp3⟩ := hq.pending_reports_match
-  have hprs' : pendingReports (L ++ [ev]) = some prs := by
+  have hprs' : pendingReports (L ++ [queueEv]) = some prs := by
     unfold pendingReports at hprs0 ⊢
     rw [pendingReportsFrom_append, hprs0]
-    rfl
+    cases f <;> rfl
   have hlive' : row'.state ≠ .Closed := (hcore.ne_closed_listen ready0.live).1
   have hlive0 : row.state ≠ .Closed := by
     intro hc; have hf : HasFourTuple row.state := ready0.live; rw [hc] at hf; exact hf
-  have hQ'' : HostQueueInv mem laws s'' (L ++ [ev]) :=
+  have hQ'' : HostQueueInv mem laws s'' (L ++ [queueEv]) :=
     { owed_match := by
         refine ⟨ost, host', hq1, hq2, hq3, ?_, ?_⟩
         · intro n entry hmem

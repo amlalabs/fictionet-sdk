@@ -8,12 +8,14 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.LowersPath
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.PathCong
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
 import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Lemmas.Timers.RowUnsent.ResolutionReport
 
 /-! # `Layer.unsent` on a chosen row keeps `TcpTopInvPlus`
 
 IP refused the SEND of the segment `prepare` chose from row `at_`. Every
-refusal but a size refusal is taken as a lost segment (`unsent_chosen`,
-`plain_unsent_step`). A size refusal goes to `too_large_chosen`, which runs
+refusal but a size refusal is taken as a lost segment (`unsent_chosen`).
+An IPv6 resolution refusal also marks the selected row's soft error and
+queues its report if enabled. A size refusal goes to `too_large_chosen`, which runs
 `limit_segment` on the row first:
 
 * a limit that leaves no room for a segment changes nothing, and the refusal
@@ -30,6 +32,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
+open TcpLayerTopFrame (Inc.appendOwn)
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
@@ -246,12 +249,132 @@ theorem timer_row_unsent_plus_of_minimal :
             (slotRecordId at_ row) inc.pair limit.val = false
           rw [lowersRead cs₀ hr₀, versionRead]
           exact decide_eq_false (fun lowers => lowersLimit lowers.2))
-  -- every other refusal, and a size refusal that leaves no room for a segment,
-  -- is taken as a lost segment
+  -- A terminal IPv6 refusal marks the chosen row before the lost send.
+  -- The remaining refusals use the ordinary lost-send path.
   have smallLimit : ∀ limit, f = .TooLarge limit → limit.val - 20 < 48 := by
     intro limit hf
     by_contra hc
     exact big ⟨limit, hf, hc⟩
+  by_cases unreachable : f = .AddressUnreachable6
+  · subst f
+    let reason := match row.settings.reports with
+      | .Off => IpRefusal.refused .addressUnreachable6
+      | .On => IpRefusal.addressUnreachableReport
+    have reasonRead : reason.below (Message := Msg) =
+        (tcpRefusalOf .AddressUnreachable6).below := by
+      cases enabled : row.settings.reports <;>
+        simp only [reason, enabled, IpRefusal.below, tcpRefusalOf, tcpIpRefusalOf]
+    obtain ⟨old, back, read, edit⟩ := laws.rows.1 s'.rows at_
+    obtain rfl := ok_inj (read.symm.trans hr_at)
+    have writes := laws.rows.2.1 s'.rows at_ row back edit
+    let turn := if next < cnt then next else 0#usize
+    have chosen := TcpLayerTopTimersRowEmit.ChosenRow.of_prepare now hd at_ rel prep selected rel' row hslot
+    obtain ⟨after, tx, more, sent, txTime, down, plain⟩ :=
+      plain_unsent_core hd at_ H' .AddressUnreachable6 reason row chosen back
+        (fun r => (writes r).1) (fun r => (writes r).2) turn turnBound cs hR hRowsP hNB hDue
+        init inc hcs_nm
+    let id := slotRecordId at_ row
+    let ev : CallsEv Msg := .unsentSeg id inc.pair tx more reason
+    let inc' := Inc.appendOwn inc [.entry (.sent tx more)]
+    let cs' := TcpLayerTopTimersTickReads.csAppend cs id init inc [.entry (.sent tx more)]
+    let plainRow := TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
+      (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
+    let ordinary : Tcp M Bf Rn Rw Ow :=
+      { s' with rows := back (some plainRow), turn := turn, prepared := .Nothing }
+    let marked := TcpEffect.failedResolutionRow plainRow
+    have oldReports : plainRow.reports = row.reports := plain.core.reports_eq
+    have oldSettings : plainRow.settings = row.settings := plain.core.settings_eq
+    have reportRead : marked.reports = (TcpEffect.failedResolutionRow row).reports := by
+      simp only [marked, TcpEffect.failedResolutionRow, oldReports, oldSettings]
+    obtain ⟨out, run, outFields, outCount, outRows⟩ := unsent_unreachable_row mem laws.rows
+      selected clockAt hr_at hrow_now0 hcnt hnext sent plain.core.reports_eq
+      (congrArg conn.Settings.reports plain.core.settings_eq)
+    let actual : Tcp M Bf Rn Rw Ow := { ordinary with
+      rows := out.rows
+      reports_owed := ordinary.reports_owed || marked.reports.pending }
+    have actualEq : out = actual := by simpa only [actual, ordinary, reportRead] using outFields
+    have oldSlot : SlotSome mem ordinary at_ plainRow := TcpLayerTopFrameHost.slot_at plain.step
+    have newRowRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        actual.rows at_ = ok (some marked) := (outRows at_).trans (ite_eq_left rfl)
+    have newSlot : SlotSome mem actual at_ marked := ⟨cnt, outCount, hat_lt, newRowRead⟩
+    have countSame : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count actual.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ordinary.rows :=
+      outCount.trans (((writes plainRow).1.trans hcnt).symm)
+    have otherRow : ∀ j, j ≠ at_ →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row actual.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ordinary.rows j := by
+      intro j different
+      exact ((outRows j).trans (ite_eq_right different)).trans
+        (((writes plainRow).2 j).trans (ite_eq_right different)).symm
+    have otherSlot : ∀ j r, j ≠ at_ → (SlotSome mem actual j r ↔ SlotSome mem ordinary j r) := by
+      intro j r different
+      unfold SlotSome
+      rw [countSame, otherRow j different]
+    have idAfter : slotRecordId at_ plainRow = id := TcpLayerTopFrameHost.recordId_eq plain.step
+    have oldQueue : HostQueueInv mem laws ordinary ((l ++ es) ++
+        [.unsentSeg (slotRecordId at_ plainRow) inc.pair tx more (.refused .addressUnreachable6)]) := by
+      rw [idAfter]
+      exact plain.queue
+    have queue := TcpLayerTopTimersRowUnsentCond.resolution_reports_queue inc.pair tx more
+      oldQueue oldSlot newSlot otherSlot rfl
+    have queue' : HostQueueInv mem laws actual ((l ++ es) ++ [ev]) := by
+      change HostQueueInv mem laws actual ((l ++ es) ++ [.unsentSeg
+        (slotRecordId at_ plainRow) inc.pair tx more (match plainRow.settings.reports with
+          | .Off => .refused .addressUnreachable6
+          | .On => .addressUnreachableReport)]) at queue
+      rw [idAfter, oldSettings] at queue
+      exact queue
+    let fields : TcpLayerSentFrame.SendFields := {
+      waitToken := some 0#u64
+      softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
+      reports := some marked.reports
+      markChanged := true }
+    have markedEq : fields.row plainRow = marked := rfl
+    have formReport : (fields.row plainRow).reports = { plainRow.reports with
+        pending := (fields.row plainRow).reports.pending, icmp := (fields.row plainRow).reports.icmp } := by
+      change marked.reports = { plainRow.reports with
+        pending := marked.reports.pending, icmp := marked.reports.icmp }
+      cases enabled : plainRow.settings.reports <;>
+        simp only [marked, TcpEffect.failedResolutionRow, enabled]
+    have selectedAfter : cs' (slotRecordId at_ plainRow) = init ++ [inc'] := by
+      rw [TcpLayerTopFrameHost.recordId_eq plain.step]
+      exact plain.step.cs'_nm
+    have fourAfter : HasFourTuple plainRow.state := plain.core.hasFourTuple_iff.mpr four
+    have last : (cs' (slotRecordId at_ plainRow)).getLast? = some inc' := by rw [selectedAfter]; simp
+    have path := ((plain.records at_ plainRow oldSlot).last inc' last).2.2.1
+    have pathAfter : RowPathCong deviceMtu (fields.row plainRow) inc' := by
+      cases path
+      constructor <;> assumption
+    obtain ⟨rows', records', notBefore', due', clock', _⟩ :=
+      TcpLayerSizeRefusal.sendFields_frame_with_queue (s := ordinary) (t2 := actual.rows)
+        fields actual.reports_owed (fun owed => by simp [actual, owed]) formReport oldSlot
+        (by rw [markedEq]; exact newRowRead) countSame otherRow selectedAfter fourAfter pathAfter
+        plain.reads plain.rows plain.records plain.notBefore plain.due plain.clock queue'
+    have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s' actual cs cs' (l ++ es)
+        [ev] s'.clock.val at_ row marked init inc inc' :=
+      { plain.step with
+        at_row := newRowRead
+        count := countSame.trans plain.step.count
+        other := fun j different => (otherRow j different).trans (plain.step.other j different)
+        reports_owed := fun owed => by simp [actual, ordinary, owed] }
+    have matchAfter := TcpLayerSizeRefusal.RowMatchesInc.sendFields plain.matched fields
+    have owns : ActiveRowOwns deviceMtu mem laws actual ((l ++ es) ++ [ev]) id inc' :=
+      ⟨at_, marked, newSlot, plain.live', TcpLayerTopFrameHost.recordId_eq step, matchAfter⟩
+    have callClock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock
+        (l ++ es) now = s'.clock.val := by
+      rw [← TcpLayerTopTimersReset.effNow_eq_clock now rel'.clock_inv, heff_eq]
+    obtain ⟨kept, noClose, noRtt, first, atTime, onTime⟩ :=
+      plain_out_calls now hd .AddressUnreachable6 reason reasonRead H' rfl hR hRows step
+        plain.reads rows' clock' queue' plain.live plain.proto owns txTime (le_refl _) down
+        (fun _ _ => sizeRefusalOk_of_quiet (by
+          cases enabled : row.settings.reports <;> simp [reason, enabled, CallsEv.sizeQuiet]))
+        callClock
+    refine ⟨actual, [ev], run.trans (congrArg ok actualEq), ?_, atTime, onTime⟩
+    have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
+        (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
+      ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,
+        noClose, noRtt, first⟩
+    exact related
   obtain ⟨t_ref, tCount, tRow, heq⟩ : ∃ t : Rw,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
@@ -273,6 +396,7 @@ theorem timer_row_unsent_plus_of_minimal :
       simp only [hmut₀, bind_ok, uncurry_apply_pair,
         TcpLayerSizeRefusal.limit_segment_small _ _ _ _ row limit 0#u16 0#u16 (smallLimit limit rfl),
         lt_self_iff_false, ↓reduceIte]
+    | AddressUnreachable6 => exact absurd rfl unreachable
     | _ =>
       refine ⟨s'.rows, rfl, fun j => ?_, rfl⟩
       by_cases hj : j = at_

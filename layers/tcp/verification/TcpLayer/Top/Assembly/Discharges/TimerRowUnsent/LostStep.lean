@@ -130,7 +130,7 @@ theorem lost_unsent_step
     row hslot
   -- the segment on the prepare's host, read as the request Part 1 answers
   obtain ⟨after, tx0, more0, hsent, _, downOk0, _⟩ :=
-    plain_unsent_core hd at_ H' (.TooLarge limit) row chosen back backCount backRow turn'
+    plain_unsent_core hd at_ H' (.TooLarge limit) (.tooLarge limit.val) row chosen back backCount backRow turn'
       turnBound cs hR hRowsP hNB hDue init inc hcs_nm
   -- the prepare's host with the chosen row's path MSS set
   obtain ⟨t₀, h₀⟩ := TcpLayerPrepareFrame.rowsPath_set mem lawful at_ pm s.rows
@@ -156,7 +156,7 @@ theorem lost_unsent_step
       init ++ [TcpLayerSizeRefusal.sizeNext inc s'.clock.val limit.val none] := by
     rw [out1.recordId]; exact out1.cs_nm
   obtain ⟨after₁, tx, more, hsent₁, htx, downOk, P⟩ :=
-    plain_unsent_core hd at_ HP1 (.TooLarge limit) (TcpLayerSentFrame.setPath pm row) chosen₁ back
+    plain_unsent_core hd at_ HP1 (.TooLarge limit) (.tooLarge limit.val) (TcpLayerSentFrame.setPath pm row) chosen₁ back
       backCountP backRowP turn'
       (fun n counted => turnBound n (hP.count.symm.trans counted)) _ out1.reads out1.rows
       out1.notBefore out1.due init _ cs1_nm

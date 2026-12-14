@@ -101,7 +101,7 @@ theorem plain_unsent_step
   subst row0
   have four : HasFourTuple row.state := ready0.live
   obtain ⟨after, tx, more, hsent, htx, downOk, P⟩ :=
-    plain_unsent_core hd at_ H' f row
+    plain_unsent_core hd at_ H' f (tcpRefusalOf f) row
       (TcpLayerTopTimersRowEmit.ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row hslot)
       back backCount backRow turn' turnBound cs hR hRowsP hNB hDue init inc hcs_nm
   refine ⟨after, hsent, P.pathMss, ?_⟩
@@ -118,7 +118,8 @@ theorem plain_unsent_step
   have hclk_form : r.clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
   obtain ⟨hKept'', hnw'', hnw''_nrc, hof'', hAt, hOnTime⟩ :=
-    plain_out_calls now hd f H' rfl hR hRows P htx (le_refl _) downOk
+    plain_out_calls now hd f (tcpRefusalOf f) rfl H' rfl hR hRows P.step P.reads P.rows P.clock P.queue
+      P.live P.proto P.owns htx (le_refl _) downOk
       (fun cs₀ hr₀ => sized cs₀ tx more hr₀) hclk_form
   -- the path MSS written before `Conn::sent` ran
   set row' := TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared

@@ -60,29 +60,39 @@ theorem plain_out_calls
     {cs cs' : Nat → List (Inc Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg} {tx : Tx} {more : SendMore} {nm : Nat}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (f : Nr)
+    (f : Nr) (reason : IpRefusal)
+    (refusalRead : reason.below (Message := Msg) = (tcpRefusalOf f).below)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu sX L h)
     (sameId : slotRecordId at_ row = nm)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu sX cs L)
-    (P : PlainOut mem laws config key cookieKey deviceMtu sX s'' cs cs' L
-      (CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f))
-      sX.clock.val at_ row row' init inc inc2 tx)
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sX s'' cs cs' L
+      [.unsentSeg nm inc.pair tx more reason] sX.clock.val at_ row row' init inc inc2)
+    (readsAfter : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (L ++ [.unsentSeg nm inc.pair tx more reason])) cs' (tcpCookieTags cookieKey))
+    (rowsAfter : RowsInv mem laws config key cookieKey deviceMtu s'' cs'
+      (L ++ [.unsentSeg nm inc.pair tx more reason]))
+    (clockInvAfter : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s''
+      (L ++ [.unsentSeg nm inc.pair tx more reason]))
+    (queueAfter : HostQueueInv mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason]))
+    (live : row.state ≠ .Closed)
+    (proto : inc2.proto = inc.proto ++ [.sent tx])
+    (owns : ActiveRowOwns deviceMtu mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason]) nm inc2)
     (htx : tx.t = sX.clock.val)
     (clockAfter : s''.clock.val ≤ sX.clock.val)
     (downOk : List.Forall₂ tcpReading.down
       (downs ([.down (.request hd.requested), .unsent f] : List LayerEv))
-      ([CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f)].flatMap
+      ([CallsEv.unsentSeg nm inc.pair tx more reason].flatMap
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down))
     (sized : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
         tcpEndpointConfig (toHostLog L) cs₀ (tcpCookieTags cookieKey) →
       sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog L)
-        (.unsentSeg nm inc.pair tx more (tcpRefusalOf f)))
+        (.unsentSeg nm inc.pair tx more reason))
     (hclk : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock L now =
       sX.clock.val) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    let ev : CallsEv Msg := .unsentSeg nm inc.pair tx more (tcpRefusalOf f)
+    let ev : CallsEv Msg := .unsentSeg nm inc.pair tx more reason
     Kept r tcpReading (L ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
       NoWireClose (toHostLog (L ++ [ev])) ∧ NoRttClearLog (toHostLog (L ++ [ev])) ∧
       OpenFirstLog (toHostLog (L ++ [ev])) ∧
@@ -103,11 +113,7 @@ theorem plain_out_calls
     unfold owedState at host0 ⊢
     rw [owedFrom_append, host0]
     rfl
-  obtain ⟨prs, hprs0, _⟩ := rel'.host_queue.pending_reports_match
-  have hprs' : pendingReports (L ++ [ev]) = some prs := by
-    unfold pendingReports at hprs0 ⊢
-    rw [pendingReportsFrom_append, hprs0]
-    rfl
+  obtain ⟨prs, hprs', _⟩ := queueAfter.pending_reports_match
   have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       L (tcpCookieTags cookieKey) →
       PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -116,13 +122,13 @@ theorem plain_out_calls
   have hKept'' : Kept r tcpReading (L ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) := by
     have hhost2 : r.Allowed (L ++ [ev]) := by
-      refine ⟨⟨cs', P.reads⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
+      refine ⟨⟨cs', readsAfter⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
         pathOk rel'.kept.allowed.2.2.2.2.2.2⟩
       exact unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
         (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; exact fun hc => nomatch hc)
     refine TcpLayerTopDataKept.kept_step rel'.kept hhost2 ?_ ?_ ?_ downOk
-    · simp [r, tcpHostForm, HostCalls.form, CallsEv.below, tookBelow, tcpReading, ev]
+    · simp [r, tcpHostForm, HostCalls.form, CallsEv.below, tookBelow, tcpReading, ev, refusalRead]
     · simp [r, tcpHostForm, HostCalls.form, CallsEv.above, tookAbove, ev]
     · simp [r, ups, Machines.Calls.Ev.asUp, tcpHostForm, HostCalls.form, CallsEv.up, ev]
   have hnw'' : NoWireClose (toHostLog (L ++ [ev])) :=
@@ -134,22 +140,22 @@ theorem plain_out_calls
   have hAt : r.At (r.clock L now) [ev] := by
     rw [hclk]
     exact TcpLayerTopTimersTickShared.at_of_time_list _ hev_time
-  have hStep := P.step
+  have hStep := step
   have hOnTime : OnTime r L [ev] (r.clock L now) (r.clock L now) := by
     rw [hclk]
-    apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step_path hci hR hRows P.clock P.queue
-      P.reads P.rows (le_refl t) clockAfter (active_before hStep P.live) hStep.cs_nm
+    apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step_path hci hR hRows clockInvAfter queueAfter
+      readsAfter rowsAfter (le_refl t) clockAfter (active_before hStep live) hStep.cs_nm
       hStep.cs'_nm hStep.cs'_other (fun n named => (names_after hStep n).mp named)
       hStep.agreed_eq ?_
-      (Or.inl ⟨⟨[.sent tx], P.proto,
+      (Or.inl ⟨⟨[.sent tx], proto,
         (fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc),
-        (fun e he => by obtain rfl := List.mem_singleton.mp he; exact htx)⟩, P.owns⟩)
+        (fun e he => by obtain rfl := List.mem_singleton.mp he; exact htx)⟩, owns⟩)
       (fun e he _ _ heq => by obtain rfl := List.mem_singleton.mp he; nomatch heq)
       pathOk
     intro j r0 cur hact
     rcases active_after hStep hRows j r0 cur hact with ⟨hj, hr0, hcur⟩ | ⟨hne_j, hprev⟩
     · subst j; subst r0; subst cur
-      exact Or.inl ⟨rfl, rfl, ⟨[.sent tx], P.proto,
+      exact Or.inl ⟨rfl, rfl, ⟨[.sent tx], proto,
         fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc⟩,
         recordId_eq hStep⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
