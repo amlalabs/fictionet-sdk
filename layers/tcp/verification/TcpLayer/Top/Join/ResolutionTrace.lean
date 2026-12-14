@@ -17,6 +17,18 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
+/-- Retain the order of the lower layer's waits and failures. Record names
+and retirements are visible only to TCP. -/
+def ResolutionHistoryAgrees (history : List ResolutionEvent) (crossed : List LayerEv) : Prop :=
+  history.filterMap (fun event => match event with
+    | .waiting token _ => some (Sum.inl token : Sum Nat Nat)
+    | .failed token _ => some (.inr token)
+    | .retired _ => none) =
+  crossed.filterMap (fun event => match event with
+    | .waiting token => some (.inl token)
+    | .failed token => some (.inr token)
+    | _ => none)
+
 def WaitersAccounted (s : Tcp M Bf Rn Rw Ow) (waits : Nat → Option Nat) : Prop :=
   ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 ≠ 0#u64 →
     waits (slotRecordId i row) = some row.incarnation.wait_v6.val
@@ -103,7 +115,8 @@ theorem waiting_v6_extends_resolution_trace
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
     (related : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu offered log h)
-    (trace : ResolutionTrace history waits) (accounted : WaitersAccounted (mem := mem) offered waits) :
+    (trace : ResolutionTrace history waits) (agrees : ResolutionHistoryAgrees history h)
+    (accounted : WaitersAccounted (mem := mem) offered waits) :
     ∃ marked next log record,
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
@@ -112,21 +125,27 @@ theorem waiting_v6_extends_resolution_trace
         (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
       ResolutionTrace (history ++ [.waiting token.val record])
         (resolutionWaitStep waits (.waiting token.val record)) ∧
+      ResolutionHistoryAgrees (history ++ [.waiting token.val record])
+        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
       WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record)) := by
   obtain ⟨marked, next, waited, deferred, log, kept, effect⟩ :=
     tcp_waiting_plus prepareKeeps token before prepared related
   have valid (record) : (ResolutionEvent.waiting token.val record).valid waits :=
     fun zero => nonzero (UScalar.eq_of_val_eq zero)
+  have crossed record : ResolutionHistoryAgrees (history ++ [.waiting token.val record])
+      (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+    unfold ResolutionHistoryAgrees at agrees ⊢
+    simp [agrees]
   cases selected : offered.prepared with
   | Nothing => simp [selected] at effect
   | Reset =>
     exact ⟨marked, next, log, none, waited, deferred, (fun _ eq => by cases eq), kept,
-      trace.snoc (valid none), accounted.of_same_rows (by simpa only [selected] using effect)⟩
+      trace.snoc (valid none), crossed none, accounted.of_same_rows (by simpa only [selected] using effect)⟩
   | Row i =>
     simp only [selected] at effect
     obtain ⟨⟨row, present, stored, event⟩, other⟩ := effect
     refine ⟨marked, next, log, some (slotRecordId i row), waited, deferred, ?_, kept,
-      trace.snoc (valid _), accounted.marked present stored other⟩
+      trace.snoc (valid _), crossed _, accounted.marked present stored other⟩
     intro _ eq
     cases eq
     exact event
@@ -136,15 +155,17 @@ names, then consume the delivered token without losing the origin of
 any remaining marker. -/
 theorem failed_v6_extends_resolution_trace
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
-    {history : List ResolutionEvent} {waits : Nat → Option Nat} {count : Usize}
+    {history : List ResolutionEvent} {h : List LayerEv} {waits : Nat → Option Nat} {count : Usize}
     (now token : U64) (nonzero : token ≠ 0#u64)
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (queue : HostQueueInv mem laws s log)
-    (trace : ResolutionTrace history waits) (accounted : WaitersAccounted (mem := mem) s waits) :
+    (trace : ResolutionTrace history waits) (agrees : ResolutionHistoryAgrees history h)
+    (accounted : WaitersAccounted (mem := mem) s waits) :
     ∃ next pending names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
       pendingReports log = some pending ∧
       ResolutionTrace (history ++ [.failed token.val names])
         (resolutionWaitStep waits (.failed token.val names)) ∧
+      ResolutionHistoryAgrees (history ++ [.failed token.val names]) (h ++ [.failed token.val]) ∧
       WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.failed token.val names)) ∧
       let reports := TcpLayerTopTimersRowUnsentCond.recordResolutionReports pending names
       reports.Nodup ∧
@@ -160,7 +181,10 @@ theorem failed_v6_extends_resolution_trace
     obtain ⟨i, row, seen, id, marker, _⟩ := (matched nm).mp listed
     rw [← id, ← marker]
     exact accounted i row seen (fun zero => nonzero (marker.symm.trans zero))
-  refine ⟨next, pending, names, run, old, trace.snoc valid, ?_, noDup, flags, members⟩
+  have crossed : ResolutionHistoryAgrees (history ++ [.failed token.val names]) (h ++ [.failed token.val]) := by
+    unfold ResolutionHistoryAgrees at agrees ⊢
+    simp [agrees]
+  refine ⟨next, pending, names, run, old, trace.snoc valid, crossed, ?_, noDup, flags, members⟩
   intro i row present marked
   obtain ⟨prior, seen, rfl⟩ := (slots i row).mp present
   by_cases matched : prior.incarnation.wait_v6 = token
