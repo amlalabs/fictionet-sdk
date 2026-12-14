@@ -24,6 +24,14 @@ theorem Tcp.layer_unsent_not_row
   rw [Tcp.layer_unsent_eq]
   cases why with
   | Arguments | NoRoute | LocalNetwork => rfl
+  | AddressUnreachable6 =>
+    cases prepared : s.prepared with
+    | Nothing | Reset =>
+      cases s
+      simp only at prepared
+      subst_vars
+      simp only [Std.bind_ok, Std.uncurry_apply_pair]
+    | Row r => exact absurd prepared (notRow r)
   | TooLarge limit =>
     show Tcp.too_large_chosen mem s now (.Segment limit) = _
     rw [Tcp.too_large_chosen_eq]

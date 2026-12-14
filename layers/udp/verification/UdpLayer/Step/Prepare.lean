@@ -83,14 +83,16 @@ theorem prepare_sim
                    refine sim_frame hs [.chosen] [] (by sim_same) (by sim_kept) ?_
                    sim_rest),
           clears_deferral := (fun h => by rw [hse] at h; cases h),
-          idle := fun _ s'' hpull => by
+          idle := (fun _ s'' hpull => by
             have hU : s.send_error_at ≠ UNFIT := by
               rcases hs.config.send_error with h | h
               · rw [hse] at h; cases h
               · exact h
             simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
               Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-              hse, hU] at hpull,
+              hse, hU] at hpull
+            obtain ⟨_, _, report⟩ := Library.bind_ok_inv hpull
+            cases (congrArg Prod.fst (Library.ok_inj report))),
           ready := (fun _ h => by cases h),
           kept := Or.inl ⟨rfl, rfl⟩,
           send_error := rfl,
@@ -187,13 +189,13 @@ theorem prepare_sim
                     { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
                 have hb' : Udp.sendable_unspecified mem { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
                 obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                  { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
-                obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q' })) at'
+                  { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
+                obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q', wait_v6 := .None })) at'
                 have hr2 := hrowAt.row
                 have hrm2 := hrowAt.row_mut
-                have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' =
-                    ok (some { sock with tx := q' }) := by
-                  have hwrit := hRows.law.write s0.rows at' sock back hrm { sock with tx := q' }
+                have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q', wait_v6 := .None })) at' =
+                    ok (some { sock with tx := q', wait_v6 := .None }) := by
+                  have hwrit := hRows.law.write s0.rows at' sock back hrm { sock with tx := q', wait_v6 := .None }
                   have hrows := hwrit.rows
                   rw [hrows]; simp
                 rw [hr2', Result.ok.injEq] at hr2; subst hr2
@@ -314,12 +316,12 @@ theorem prepare_sim
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
                 awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
-              obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q' })) at'
+                { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
+              obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q', wait_v6 := .None })) at'
               have hr2 := hrowAt.row
               have hrm2 := hrowAt.row_mut
-              have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = ok (some { sock with tx := q' }) := by
-                have hwrit := hRows.law.write s0.rows at' sock back hrm { sock with tx := q' }
+              have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q', wait_v6 := .None })) at' = ok (some { sock with tx := q', wait_v6 := .None }) := by
+                have hwrit := hRows.law.write s0.rows at' sock back hrm { sock with tx := q', wait_v6 := .None }
                 have hrows := hwrit.rows
                 rw [hrows]; simp
               rw [hr2', Result.ok.injEq] at hr2; subst hr2
