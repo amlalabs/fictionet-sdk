@@ -72,6 +72,13 @@ theorem stack_meets_rfc_ev
           (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
+    (rsi : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+        (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)) (fun now => now = T))
+    (rso : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))) (fun now => now = T))
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     {ev₃ ev₄ : Option (Ab' → Prop)}
@@ -118,8 +125,15 @@ theorem stack_meets_rfc_ev
         FromBelow (fun _ : Ab => True) h)
       (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
     rw [Eo]; exact ro g T
+  have rso' : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁)
+          (fun s h => Unlessoned (fun _ => false) (fun _ => false) (Within Rel₂ r₂ (middles g) T) s h ∧
+            FromBelow (fun _ : Ab => True) h)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))) (fun now => now = T) :=
+    fun g T => by rw [Eo]; exact rso g T
   obtain ⟨Rel, st, hm⟩ := stack_meets_rfc_below (ci := fun _ => false) (ai := fun _ => false)
-    (P := fun _ => True) inner' outer' ri ro' m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => trivial)
+    (P := fun _ => True) inner' outer' ri ro' rsi rso' m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => trivial)
     (fun s h x i mem => hand₂ s h x i.1 mem) p₂ p₃ p₄ total hb fwd₃ fwd₄ start₁ start₂ start₃ start₄
   exact ⟨Rel, st, hm.toStackMeetsRfc⟩
 
@@ -138,6 +152,13 @@ theorem stack_meets_rfc
           (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
+    (rsi : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+        (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)) (fun now => now = T))
+    (rso : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))) (fun now => now = T))
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
@@ -154,7 +175,7 @@ theorem stack_meets_rfc
     ∃ Rel, Rel s₀ [] [] ∧
       StackMeetsRfc num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back bk₁
         bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ :=
-  stack_meets_rfc_ev inner outer ri ro m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ total hb
+  stack_meets_rfc_ev inner outer ri ro rsi rso m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ total hb
     fwd₃ fwd₄ start₁ start₂ start₃ start₄
 
 end Meets
@@ -322,6 +343,13 @@ theorem stack_on_time
           (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)))
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
+    (rsi : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+        (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T)) (fun now => now = T))
+    (rso : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
+      JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ tell₂ read₂) (Within Rel₁ r₁ (bottoms g) T)
+        (ChainInv l₂ (pairT num u₂ u₁) (Within Rel₂ r₂ (middles g) T)
+          (PairInv num (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))) (fun now => now = T))
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
@@ -348,7 +376,7 @@ theorem stack_on_time
       deferreds h₄ ⊆ D ∧
       OnTimeAt r₁ g₁ T ∧ OnTimeAt r₂ g₂ T ∧ OnTimeAt r₃ g₃ T ∧ OnTimeAt r₄ g₄ T := by
   obtain ⟨Rel, st, hm⟩ := stack_meets_rfc (u₃ := u₃) (u₄ := u₄) (sz₀ := sz₀) (sz₁ := sz₁)
-    (sz₂ := sz₂) (sz₃ := sz₃) (sz₄ := sz₄) inner outer ri ro m₁ m₂ m₃ m₄ p₂ p₃ p₄ total hb fwd₃ fwd₄ start₁ start₂ start₃ start₄
+    (sz₂ := sz₂) (sz₃ := sz₃) (sz₄ := sz₄) inner outer ri ro rsi rso m₁ m₂ m₃ m₄ p₂ p₃ p₄ total hb fwd₃ fwd₄ start₁ start₂ start₃ start₄
   obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := hm.on_time st fin₁ fin₂ fin₃ fin₄ run
   obtain ⟨h₁, h₂, h₃, h₄, -, Hp, j, jp, eb, ec, ed, ea, -, -, -, -, d₁, d₂, d₃, d₄⟩ := hm.joined rel
   exact ⟨_, h₁, _, h₂, _, h₃, _, h₄, Hp, H, j, jp, eb, ec, ed, ea, dH, List.Subset.trans d₁ dH, List.Subset.trans d₂ dH,

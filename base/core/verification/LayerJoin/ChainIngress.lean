@@ -439,6 +439,11 @@ structure Linked (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
   join (`Chain::resolving_v6`) with no upper output waiting on it. -/
   waiting : waitings h₂ ⊆ resolvings h₁
 
+/-- Two parts that passed nothing are joined. -/
+theorem Linked.nil : Linked ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
+    ([] : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)) :=
+  ⟨rfl, rfl, rfl, List.nil_subset _⟩
+
 /-- The records two joined parts passed. -/
 theorem Linked.records {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (lk : Linked h₁ h₂) : LinkedRecords h₁ h₂ :=
@@ -459,6 +464,13 @@ structure KeepsDeferrals {Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁ Bl�
   upper : deferreds h₂ ⊆ deferreds H
   resolving : resolvings H ⊆ resolvings h₁ ++ resolvings h₂
   failed : failedUps H = failedUps h₂
+
+/-- A join that logged nothing keeps what its parts logged, which is nothing. -/
+theorem KeepsDeferrals.nil {Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁ Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂
+    Bl Ab Rq Ur Rd Rf Q A N : Type} :
+    KeepsDeferrals ([] : List (Ev Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁))
+      ([] : List (Ev Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂)) ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :=
+  ⟨List.Subset.refl _, List.Subset.refl _, List.nil_subset _, rfl⟩
 
 @[simp] theorem keepsDeferrals_iff {Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁ Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂
     Bl Ab Rq Ur Rd Rf Q A N : Type}
@@ -609,9 +621,10 @@ recorded as the event it is (RFC 4861 section 7.2.2):
   below (`Ev.failed`);
 * `resolving`: the lower layer answers the resolution a unit waits on
   (`resolving_v6`), recorded as answered (`Ev.resolving`);
-* `waiting`: the upper layer records the output it defers as waiting on it
-  (`waiting_for_v6`), recorded as taken from below (`Ev.waiting`), and then
-  defers it as it would have without.
+* `waiting`: for a resolution the lower layer answered from a state its
+  invariant holds of, the upper layer records the output it defers as
+  waiting on it (`waiting_for_v6`), recorded as taken from below
+  (`Ev.waiting`), and then defers it as it would have without.
 The token is the link's resolution serial, recorded as its value. -/
 structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
     (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU)
@@ -626,29 +639,30 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
   resolving : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
     lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val)
-  waiting : ∀ {u u' k now} (t : U64), up.LayerInst.deferred u now = ok u' →
+  waiting : ∀ {l l' h u u' k now} (q : Rq) (t : U64), I₁ l h →
+    lo.LayerInst.resolving_v6 l q = ok (some t, l') →
+    up.LayerInst.deferred u now = ok u' →
     I₂ u' (k ++ [Ev.deferred (callTime now)]) → ∃ w d,
       up.LayerInst.waiting_for_v6 u t = ok w ∧ up.LayerInst.deferred w now = ok d ∧
       I₂ d (k ++ [Ev.waiting t.val, Ev.deferred (callTime now)])
 
 /-- Layers that keep the defaults of `base/core/src/layer.rs` for the four
 calls (the lower layer owes no failure and answers no resolution, the upper
-layer's `failed_v6` and `waiting_for_v6` do nothing) meet `JoinResolution`
-when the upper layer's invariant admits the two recorded events it ignores. -/
+layer's `failed_v6` does nothing) meet `JoinResolution` when the upper
+layer's invariant admits the failure it ignores. With no resolution
+answered, no output waits on one. -/
 theorem JoinResolution.defaults
     (noFailure : ∀ l, lo.LayerInst.take_failed_v6 l = ok (none, l))
     (noResolution : ∀ l q, lo.LayerInst.resolving_v6 l q = ok (none, l))
     (failedNoOp : ∀ u now t, up.LayerInst.failed_v6 u now t = ok u)
-    (waitingNoOp : ∀ u t, up.LayerInst.waiting_for_v6 u t = ok u)
-    (failedKept : ∀ {u k} (t : Nat), I₂ u k → I₂ u (k ++ [Ev.failed t]))
-    (waitingKept : ∀ {u k} (t d : Nat), I₂ u (k ++ [Ev.deferred d]) →
-      I₂ u (k ++ [Ev.waiting t, Ev.deferred d])) :
+    (failedKept : ∀ {u k} (t : Nat), I₂ u k → I₂ u (k ++ [Ev.failed t])) :
     JoinResolution lo up I₁ I₂ okT where
   takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
   failed := fun {u k now} t _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {u u' k now} t e i =>
-    ⟨u, u', waitingNoOp u t, e, waitingKept _ _ i⟩
+  waiting := fun {l l' h u u' k now} q t _ e _ _ => by
+    rw [noResolution l q] at e
+    simp at e
 
 /-- A unit the upper layer of a chain holds is the chain's: `Chain`'s
 `held`, `held_refused` and `release` are the upper layer's. -/

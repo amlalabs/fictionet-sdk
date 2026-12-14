@@ -314,18 +314,20 @@ theorem chain_reach_joined {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (fun s h => ∃ l, Rel₂ s l h)
       backM backU (fun _ => True) v)
     (retries : join.Operations)
+    (res : JoinResolution lo up (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
+      (fun _ => True))
     {s₀ s : layer.Chain L U Rq' Rq N}
     (run : Reach (chainT up lo t rx) (chainApi (L := L) api₂) backU
       s₀ szU s)
     (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper [] []) :
     ∃ l₁ h₁ l₂ h₂, Rel₁ s.lower l₁ h₁ ∧ Rel₂ s.upper l₂ h₂ ∧
       Joined r₁ rd₁ r₂ rd₂ l₁ h₁ l₂ h₂ := by
-  have hc := chain_lawful join.toHeldLessons retries m₁.lawful m₁.answers m₂.lawful p₂.ofRel hb
+  have hc := chain_lawful join.toHeldLessons retries res m₁.lawful m₁.answers m₂.lawful p₂.ofRel hb
     (fun _ _ _ _ _ => trivial)
-  have ha := chain_answers join m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
+  have ha := chain_answers join res m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   obtain ⟨H, h₁, h₂, ⟨l₁, rel₁⟩, ⟨l₂, rel₂⟩, lk, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl,
-      rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+    hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, Linked.nil, rfl, rfl, rfl, rfl,
+      rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   exact ⟨l₁, h₁, l₂, h₂, rel₁, rel₂, m₁.kept rel₁, m₂.kept rel₂, lk.records⟩
 
 variable {A₀ B₀ Ab₁ Ab₂ Rq₁ Rq₂ Rf' Ur₁ Ur₂ Q₃ X₃ Q₄ X₄ KA KB : Type}
@@ -367,6 +369,8 @@ theorem chain_pair_reach_joined
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (pairBack backT) (pairBackUp u₃ u₄) (fun _ => True) v)
     (retries : join.Operations)
+    (res : JoinResolution lo (pairT num lb la) (fun s h => ∃ l, Rel s l h)
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (pairT num lb la) lo t rx)
       (chainApi (L := L) (pairApi a₃ a₄))
@@ -377,14 +381,14 @@ theorem chain_pair_reach_joined
       JoinedPair r rd r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         l h l₃ h₃ l₄ h₄ H := by
   have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
-  have hc := chain_lawful join.toHeldLessons retries m.lawful m.answers hp (pair_padsNothing p₃.ofRel p₄.ofRel) hb
+  have hc := chain_lawful join.toHeldLessons retries res m.lawful m.answers hp (pair_padsNothing p₃.ofRel p₄.ofRel) hb
     (fun _ _ _ _ _ => ⟨trivial, trivial⟩)
-  have ha := chain_answers join m.lawful m.answers hp
+  have ha := chain_answers join res m.lawful m.answers hp
     (pair_answers m₃.lawful m₄.lawful m₃.answers m₄.answers total) (fun _ _ _ _ _ => ⟨trivial, trivial⟩)
   obtain ⟨-, h, H, ⟨l, rel⟩, ⟨h₃, h₄, ⟨l₃, rel₃⟩, ⟨l₄, rel₄⟩, mg⟩, lk, -⟩ :=
     hc.reach ha run (h := [])
-      ⟨[], [], ⟨[], start⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl,
-        rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+      ⟨[], [], ⟨[], start⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl,
+        rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   exact ⟨l, h, l₃, h₃, l₄, h₄, H, rel, rel₃, rel₄, m.kept rel, m₃.kept rel₃, m₄.kept rel₄, lk.records, mg⟩
 
 variable {L₂ Ab' Rq₀ Q₂ A₂ KL₂ : Type}
@@ -450,6 +454,11 @@ theorem stack_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (ChainInv l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h) (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
       bk₁ (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h)
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
+    (res : JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h)
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (chainT (pairT num u₂ u₁) l₂ ti rix) l₁ t rx)
       (chainApi (L := L)
@@ -466,18 +475,18 @@ theorem stack_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have hap := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
   have pp := pair_padsNothing (num := num) p₃.ofRel p₄.ofRel
-  have hi := chain_lawful joini.toHeldLessons insideRetry m₂.lawful m₂.answers hp pp (by omega)
+  have hi := chain_lawful joini.toHeldLessons insideRetry resi m₂.lawful m₂.answers hp pp (by omega)
     hand₂
-  have hai := chain_answers joini m₂.lawful m₂.answers hp hap hand₂
-  have hc := chain_lawful join.toHeldLessons retries m₁.lawful m₁.answers hi
+  have hai := chain_answers joini resi m₂.lawful m₂.answers hp hap hand₂
+  have hc := chain_lawful join.toHeldLessons retries res m₁.lawful m₁.answers hi
     (chain_padsNothing m₂.lawful hp (by omega) p₂.ofRel pp) hb (fun _ _ _ _ _ => trivial)
-  have ha := chain_answers join m₁.lawful m₁.answers hi hai (fun _ _ _ _ _ => trivial)
+  have ha := chain_answers join res m₁.lawful m₁.answers hi hai (fun _ _ _ _ _ => trivial)
   obtain ⟨-, h₁, hI, ⟨g₁, rel₁⟩, ⟨h₂, H, ⟨g₂, rel₂⟩, ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk₂,
       eb, ev, ed, -, -, -⟩, lk₁, -⟩ :=
     hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩,
-        ⟨[], [], ⟨[], start₂⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl,
-          rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩,
-        ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+        ⟨[], [], ⟨[], start₂⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, Linked.nil, rfl, rfl,
+          rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩,
+        Linked.nil, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev]), lk₁.down.trans (by rw [ed])⟩⟩,
     m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, lk₂.records, mg⟩
@@ -537,6 +546,11 @@ theorem stack_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (ChainInv l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h) (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
       bk₁ (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h)
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
+    (res : JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h)
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (chainT (pairT num u₂ u₁) l₂ ti rix) l₁ t rx)
       (chainApi (L := L)
@@ -550,7 +564,7 @@ theorem stack_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.upper.first_number s.upper.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  stack_reach_joined_ev m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ total hb fwd₃ fwd₄ joini join insideRetry retries run start₁ start₂ start₃ start₄
+  stack_reach_joined_ev m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ total hb fwd₃ fwd₄ joini join insideRetry retries resi res run start₁ start₂ start₃ start₄
 
 /-- `iface_reach_joined_ev` with the handoff fact stated over the network
 chain `Chain l₁ l₂`: every record the chain hands up, in every state the
@@ -606,6 +620,11 @@ theorem iface_reach_joined_chain_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (pairBack bk₂) (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
+      (fun _ => True))
+    (res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
+      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
       (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
@@ -618,19 +637,19 @@ theorem iface_reach_joined_chain_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  have hC := chain_lawful joini.toHeldLessons insideRetry m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
+  have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
     (fun _ _ _ _ _ => trivial)
-  have haC := chain_answers joini m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
+  have haC := chain_answers joini resi m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have hc := chain_lawful join.toHeldLessons retries hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
+  have hc := chain_lawful join.toHeldLessons retries res hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
     hand
-  have ha := chain_answers join hC haC hP haP hand
+  have ha := chain_answers join res hC haC hP haP hand
   obtain ⟨_, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩,
       ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl,
-        rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl,
-        rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+    hc.reach ha run (h := []) ⟨[], [], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, Linked.nil, rfl, rfl,
+        rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
+        rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁.records⟩,
     ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, ⟨?_, ea.symm.trans lk.down⟩, mg⟩⟩
@@ -703,6 +722,11 @@ theorem iface_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (pairBack bk₂) (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
+      (fun _ => True))
+    (res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
+      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
       (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
@@ -716,7 +740,7 @@ theorem iface_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_chain_ev m₁ m₂ m₃ m₄ (ChainInv.handsOff hand₂) p₂ p₃ p₄ nh₁ total hb fwd₃ fwd₄
-    joini join insideRetry retries run start₁ start₂ start₃ start₄
+    joini join insideRetry retries resi res run start₁ start₂ start₃ start₄
 
 /-- **The four-layer stack as the interface builds it.** The same four
 layers stacked as `Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape
@@ -775,6 +799,11 @@ theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (pairBack bk₂) (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
+      (fun _ => True))
+    (res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
+      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
       (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
@@ -787,7 +816,7 @@ theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  iface_reach_joined_ev m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ nh₁ total hb fwd₃ fwd₄ joini join insideRetry retries run start₁ start₂ start₃ start₄
+  iface_reach_joined_ev m₁ m₂ m₃ m₄ (fun _ _ _ _ _ => ⟨trivial, trivial⟩) p₂ p₃ p₄ nh₁ total hb fwd₃ fwd₄ joini join insideRetry retries resi res run start₁ start₂ start₃ start₄
 
 /-! ## Compositional liveness: wake deadlines, quiet `Finished`, and `pull` progress -/
 
@@ -999,6 +1028,9 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (m₁ : MeetsRfc lo api₁ r₁ rd₁ b₁ back backM Rel₁ szM szD)
     (m₂ : MeetsRfc up api₂ r₂ rd₂ b₂ backM backU Rel₂ szU szM)
     (retries : JoinCalls lo.LayerInst up.LayerInst (fun s h => ∃ l, Rel₂ s l h))
+    (res : JoinResolution lo up (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
+      (fun _ => True))
+    (hread : ∀ l q o l', lo.LayerInst.resolving_v6 l q = ok (o, l') → l' = l)
     {Lesson : Type} {t : layer.Told L Lesson} {rx : layer.Learns U Lesson}
     {s s' s'' : layer.Chain L U Rq' Rq N}
     {now w : U64} {l₁ h₁ l₂ h₂}
@@ -1034,6 +1066,17 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       | Never f => exact absurd ehd (hnoNever t₁ unit t₂ ep₁ ep₂ f prepared₁)
       | Later =>
         obtain ⟨t₁w, esw, ewant, r₁w, -, -⟩ := m₁.want now unit.requested r₁p
+        obtain ⟨o, l₂', eres, -⟩ := res.resolving unit.requested ⟨_, r₁w⟩
+        obtain rfl : t₁w = l₂' := (hread _ _ _ _ eres).symm
+        obtain ⟨uw, u₂, hsw, hg, hh, hi⟩ : ∃ uw u₂, (match o with
+            | none => ok t₂
+            | some tk => up.LayerInst.waiting_for_v6 t₂ tk) = ok uw ∧
+            up.LayerInst.deferred uw now = ok u₂ ∧ ∃ hh, ∃ l, Rel₂ u₂ l hh := by
+          cases o with
+          | none => exact ⟨t₂, t₂d, rfl, ed₂, _, _, r₂d.1⟩
+          | some tk =>
+            obtain ⟨w, d, ew, ed, idd⟩ := res.waiting unit.requested tk ⟨_, r₁w⟩ eres ed₂ ⟨_, r₂d.1⟩
+            exact ⟨w, d, ew, ed, _, idd⟩
         obtain ⟨o₁', t₁', es₁', ep₁', r₁'', -, -, -⟩ := m₁.prepare now r₁w
         obtain ⟨w₀, we₀, -⟩ := m₁.wake r₁w
         obtain ⟨_, er⟩ := retries.want ewant we₀
@@ -1044,7 +1087,7 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
           | none => exact ⟨.Nothing,by simp [layer.prepare_lower,ep₁']⟩
           | some x => exact ⟨.Lower,by simp [layer.prepare_lower,ep₁']⟩
         obtain ⟨p,prep⟩ := ready
-        obtain ⟨v,run,log,j⟩ := retries.later ep₁ ep₂ ehd er prep we₃ ed₂ ⟨_,r₂d.1⟩
+        obtain ⟨v,run,log,j⟩ := retries.later ep₁ ep₂ ehd er hsw eres prep we₃ hg hi
         simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare,run] at prepared
         obtain ⟨rfl,rfl⟩ := prepared
         have hbusy := (hlater rfl now t₁w ewant (Or.inl ⟨s.lower, ep₁⟩)).2 t₁' ep₁'

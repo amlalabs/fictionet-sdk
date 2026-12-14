@@ -2,6 +2,7 @@ module
 public import LayerJoin.Reach
 public import LayerJoin.Recorded
 public import LayerJoin.FromBelow
+public import LayerJoin.ResolutionLift
 @[expose] public section
 
 /-! # The four-layer stack with the network layer's lessons recorded
@@ -134,6 +135,12 @@ theorem stack_reach_joined_below {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
       bk₁ (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h)
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
+    (res : JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁)
+        (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow P h)
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (chainT (pairT num u₂ u₁) l₂ ti rix) l₁ t rx)
       (chainApi (L := L)
@@ -161,17 +168,18 @@ theorem stack_reach_joined_below {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have hap := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
   have pp := pair_padsNothing (num := num) p₃.ofRel p₄.ofRel
-  have hi := chain_lawful joini.fromBelow.toHeldLessons insideRetry hl₂ ha₂ hp pp (by omega) hand₂'
-  have hai := chain_answers joini.fromBelow hl₂ ha₂ hp hap hand₂'
-  have hc := chain_lawful join.toHeldLessons retries m₁.lawful m₁.answers hi
+  have resi' := (resi.unlessoned ci ai).fromBelow (P := P)
+  have hi := chain_lawful joini.fromBelow.toHeldLessons insideRetry resi' hl₂ ha₂ hp pp (by omega) hand₂'
+  have hai := chain_answers joini.fromBelow resi' hl₂ ha₂ hp hap hand₂'
+  have hc := chain_lawful join.toHeldLessons retries res m₁.lawful m₁.answers hi
     (chain_padsNothing hl₂ hp (by omega) p₂' pp) hb hand₁'
-  have ha := chain_answers join m₁.lawful m₁.answers hi hai hand₁'
+  have ha := chain_answers join res m₁.lawful m₁.answers hi hai hand₁'
   obtain ⟨-, h₁, hI, ⟨g₁, rel₁⟩, ⟨h₂s, H, ⟨⟨h₂, ⟨g₂, rel₂⟩, hs⟩, -⟩, ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk₂,
       eb, ev, ed, -, -, -⟩, lk₁, -⟩ :=
     hc.reach ha run (h := []) ⟨[], [], ⟨[], start₁⟩,
-        ⟨[], [], ⟨⟨[], ⟨[], start₂⟩, rfl⟩, fromBelow_nil⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩,
-          rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩,
-        ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+        ⟨[], [], ⟨⟨[], ⟨[], start₂⟩, rfl⟩, fromBelow_nil⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, Linked.nil,
+          rfl, rfl, rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩,
+        Linked.nil, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev, ← hs, came_unlesson]), lk₁.down.trans (by rw [ed, ← hs, downs_unlesson])⟩⟩,
     m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, hs ▸ lk₂.records, mg⟩
@@ -230,6 +238,11 @@ theorem stack_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       (ChainInv l₂ (pairT num u₂ u₁) (Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h)) (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
       bk₁ (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₂ (pairT num u₂ u₁) (fun s h => ∃ l, Rel₂ s l h)
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
+    (res : JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁) (Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h))
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (chainT (pairT num u₂ u₁) l₂ ti rix) l₁ t rx)
       (chainApi (L := L)
@@ -258,9 +271,14 @@ theorem stack_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow (fun _ : Ab => True) h)
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
     rw [E]; exact retries
+  have res' : JoinResolution l₁ (chainT (pairT num u₂ u₁) l₂ ti rix) (fun s h => ∃ l, Rel₁ s l h)
+      (ChainInv l₂ (pairT num u₂ u₁)
+        (fun s h => Unlessoned ci ai (fun s h => ∃ l, Rel₂ s l h) s h ∧ FromBelow (fun _ : Ab => True) h)
+        (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))) (fun _ => True) := by
+    rw [E]; exact res
   exact stack_reach_joined_below m₁ m₂ m₃ m₄ (P := fun _ => True) (fun _ _ _ _ _ => trivial)
     (fun s h x i mem => hand₂ s h x i.1 mem) p₂ p₃ p₄ total hb fwd₃ fwd₄ joini join'
-    insideRetry retries' run start₁ start₂ start₃ start₄
+    insideRetry retries' resi res' run start₁ start₂ start₃ start₄
 
 /-- **The four-layer stack as the interface builds it, the network layer's
 lessons recorded.** As `iface_reach_joined_chain_ev`, `Chain (Chain l₁ l₂)
@@ -321,6 +339,11 @@ theorem iface_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (pairBack bk₂) (pairBackUp u₃ u₄) (fun _ => True) v)
     (insideRetry : joini.Operations) (retries : join.Operations)
+    (resi : JoinResolution l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
+      (fun _ => True))
+    (res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
+      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
       (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
@@ -333,19 +356,19 @@ theorem iface_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ci ai r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  have hC := chain_lawful joini.toHeldLessons insideRetry m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
+  have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
     (fun _ _ _ _ _ => trivial)
-  have haC := chain_answers joini m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
+  have haC := chain_answers joini resi m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have hc := chain_lawful join.toHeldLessons retries hC.unlessoned haC.unlessoned hP
+  have hc := chain_lawful join.toHeldLessons retries (res.unlessoned ci ai) hC.unlessoned haC.unlessoned hP
     (pair_padsNothing p₃.ofRel p₄.ofRel) hb hand.unlessoned
-  have ha := chain_answers join hC.unlessoned haC.unlessoned hP haP hand.unlessoned
+  have ha := chain_answers join (res.unlessoned ci ai) hC.unlessoned haC.unlessoned hP haP hand.unlessoned
   obtain ⟨_, -, H, ⟨hC', ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩, rfl⟩,
       ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl,
-        rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl,
-        rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+    hc.reach ha run (h := []) ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, Linked.nil, rfl, rfl,
+        rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
+        rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁.records⟩,
     ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, ⟨?_, ?_⟩, mg⟩⟩
