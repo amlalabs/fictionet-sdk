@@ -13,6 +13,7 @@ TIME-WAIT row there is live. `ChosenRow.of_prepare` gives them after `prepare`. 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerScoreboard (ok_inj)

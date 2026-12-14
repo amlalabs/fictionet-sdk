@@ -12,6 +12,7 @@ passed (`prepare_resend_gate`), and the TOS byte the IP header carries
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 
 set_option autoImplicit false

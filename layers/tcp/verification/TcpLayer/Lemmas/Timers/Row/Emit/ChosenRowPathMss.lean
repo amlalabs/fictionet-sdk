@@ -12,6 +12,7 @@ fields). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerSentFrame (setPath)
 open TcpLayerScoreboard (ok_inj)
