@@ -297,6 +297,7 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         send := c.incarnation.send,
         recv := c.incarnation.recv,
         congestion := c.incarnation.congestion,
+        wait_v6 := c.incarnation.wait_v6,
         rtt := c.incarnation.rtt,
         min_rtt_sample := c.incarnation.min_rtt_sample,
         rtt_config := c.incarnation.rtt_config,
