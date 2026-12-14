@@ -341,7 +341,9 @@ theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (hat : at'.val < n.val) :
     ∃ t', Tcp.offer mem s at' now = ok (none, { s with rows := t' }) ∧
-      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   simp only [TcpEffect.Tcp.offer_eq]
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at'
   rw [hmut, bind_ok]
@@ -350,22 +352,24 @@ theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
   | none =>
     have hb := hRows.2.2.2 s.rows at' back hmut
     rw [hb]
-    exact ⟨s.rows, rfl, hcl⟩
+    exact ⟨s.rows, rfl, hcl, fun _ => rfl⟩
   | some row =>
     dsimp only
     obtain ⟨hst, howes, hwake⟩ := hcl.2 at' row hat ho
     simp only [TcpLayerTier1.offerWakeActive, hst, hwake, lt_irrefl, decide_false,
       Bool.and_false, Bool.or_false, ↓reduceIte, bind_ok, uncurry_apply_pair, howes, Bool.false_eq_true]
     obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at' row back hmut row
-    refine ⟨back (some row), rfl, ?_, ?_⟩
-    · rw [hcnt', hcl.1]
-    · intro j r' hj hr'
-      rw [hrow' j] at hr'
-      by_cases hji : j = at'
-      · subst hji; simp only [↓reduceIte, ok.injEq, Option.some.injEq] at hr'; subst hr'
-        exact ⟨hst, howes, hwake⟩
-      · simp only [hji, ↓reduceIte] at hr'
-        exact hcl.2 j r' hj hr'
+    have readBack : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+      intro j
+      rw [hrow' j]
+      by_cases selected : j = at'
+      · subst j
+        rw [ite_eq_left rfl]
+        exact ho.symm
+      · rw [ite_eq_right selected]
+    exact ⟨back (some row), rfl, ⟨hcnt'.trans hcl.1,
+      fun j r' inside read => hcl.2 j r' inside ((readBack j).symm.trans read)⟩, readBack⟩
 
 theorem earliest_near_max_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

@@ -52,9 +52,11 @@ theorem prepare_closed_held {mem : memory.Memory M Bf Rn Rw Ow}
         ok (none, { (if TcpLayerStepClock.clockAt now > s.clock then
             { s with clock := TcpLayerStepClock.clockAt now } else s) with
           rows := t', prepared := .Nothing }) ∧
-      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
-  obtain ⟨t', hclen, hcl'⟩ := choose_len_closed_owed_held hRows s n now hcl hpos hdm hat hbelow
-  exact ⟨t', by simp only [TcpEffect.Tcp.layer_prepare_eq, hclen, bind_ok, uncurry], hcl'⟩
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
+  obtain ⟨t', hclen, hcl', reads⟩ := choose_len_closed_owed_held hRows s n now hcl hpos hdm hat hbelow
+  exact ⟨t', by simp only [TcpEffect.Tcp.layer_prepare_eq, hclen, bind_ok, uncurry], hcl', reads⟩
 
 /-- `unblocked` clears a deferred owed reply. -/
 theorem unblocked_owed {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw Ow)

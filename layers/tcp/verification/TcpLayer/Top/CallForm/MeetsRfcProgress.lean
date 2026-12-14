@@ -118,7 +118,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
       have hnotpos : ¬ (s.owed_len > 0#usize) := by rw [hlen0]; decide
       have hdef0 : s.deferred_mask = 0#u8 :=
         hdef_s.resolve_right (fun ⟨_, h⟩ => by rw [hlen0] at h; simp at h)
-      obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed_or_empty hRows' n (TcpLayerStepClock.clockAt now) s hcl
+      obtain ⟨t', hloop, hcl', -⟩ := choose_len_loop1_closed_or_empty hRows' n (TcpLayerStepClock.clockAt now) s hcl
       have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
         simp only [TcpEffect.Tcp.choose_len_eq]
         rw [TcpLayerStepClock.clock_at_eq, bind_ok]
@@ -164,7 +164,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
       by_cases hheld : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ∧ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val < seq.FAR.val - 1
       · -- held: `prepare` answers nothing, the wake is `FAR - 1`, and there the head goes
         obtain ⟨hdmo, hat, hbelow⟩ := hheld
-        obtain ⟨t', hprepN, hcl'⟩ := prepare_closed_held hRows' s n now hcl hpos hdmo hat hbelow
+        obtain ⟨t', hprepN, hcl', -⟩ := prepare_closed_held hRows' s n now hcl hpos hdmo hat hbelow
         have hprep0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             mem s now = ok (none, s') := hprep
         rw [hprepN] at hprep0
@@ -190,7 +190,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
         have hF2 := seq.FAR_val
         refine ⟨by omega, ?_⟩
         have ho1 : Slice.index_usize (lw.view s1.owed) s1.owed_start = ok o := ho
-        obtain ⟨t2, dm2, da2, hclen2, -, -⟩ :=
+        obtain ⟨t2, dm2, da2, hclen2, -, -, -⟩ :=
           choose_len_closed_owed hRows' lw s1 n w o hcl' hpos1 ho1 (Or.inr hdm1)
             (fun _ _ => by
               have heff := TcpLayerStepClock.effNow_val s1 w
@@ -198,7 +198,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
               omega) hmss
         exact ⟨_, _, prepare_of_choose_len_reset lw hclen2 rfl (by split <;> exact ho1) hrq,
           Or.inl rfl⟩
-      obtain ⟨t', dm', da', hclen, -, -⟩ :=
+      obtain ⟨t', dm', da', hclen, -, -, -⟩ :=
         choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left) (fun h1 h2 => Classical.byContradiction fun hc => hheld ⟨h1, h2, Nat.lt_of_not_le hc⟩) hmss
       have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
           mem s now = ok (some { len := owedLen o, requested := rq, least := 0#usize },
@@ -252,14 +252,14 @@ theorem tcp_meets_rfc_progress {Secret : Type}
       have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
         simpa [hsClk_owed, hsClk_start] using ho
       by_cases hheld : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ∧ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val < seq.FAR.val - 1
-      · obtain ⟨t'', hprepN, -⟩ :=
+      · obtain ⟨t'', hprepN, -, -⟩ :=
           prepare_closed_held hRows' s n now hcl hpos hheld.1 hheld.2.1 hheld.2.2
         have hprep0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             mem s now = ok (some hd, s') := hprep
         rw [hprepN] at hprep0
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep0
         cases hprep0.1
-      obtain ⟨t', dm', da', hclen, -, -⟩ :=
+      obtain ⟨t', dm', da', hclen, -, -, -⟩ :=
         choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left) (fun h1 h2 => Classical.byContradiction fun hc => hheld ⟨h1, h2, Nat.lt_of_not_le hc⟩) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
       obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
       let s1 : Tcp M Bf Rn Rw Ow :=
@@ -352,14 +352,14 @@ theorem tcp_meets_rfc_progress {Secret : Type}
       have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
         simpa [hsClk_owed, hsClk_start] using ho
       by_cases hheld : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ∧ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val < seq.FAR.val - 1
-      · obtain ⟨t'', hprepN, -⟩ :=
+      · obtain ⟨t'', hprepN, -, -⟩ :=
           prepare_closed_held hRows' s n now hcl hpos hheld.1 hheld.2.1 hheld.2.2
         have hprep0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             mem s now = ok (some hd, s') := hprep
         rw [hprepN] at hprep0
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep0
         cases hprep0.1
-      obtain ⟨t', dm', da', hclen, -, -⟩ :=
+      obtain ⟨t', dm', da', hclen, -, -, -⟩ :=
         choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left) (fun h1 h2 => Classical.byContradiction fun hc => hheld ⟨h1, h2, Nat.lt_of_not_le hc⟩) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
       obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
       let s1 : Tcp M Bf Rn Rw Ow :=

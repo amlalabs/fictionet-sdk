@@ -145,7 +145,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     have hnotpos : ¬ (s.owed_len > 0#usize) := by rw [hlen0]; decide
     have hdef0 : s.deferred_mask = 0#u8 :=
       hdef_s.resolve_right (fun ⟨_, h⟩ => by rw [hlen0] at h; simp at h)
-    obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed_or_empty hRows' n (TcpLayerStepClock.clockAt now) s hcl
+    obtain ⟨t', hloop, hcl', -⟩ := choose_len_loop1_closed_or_empty hRows' n (TcpLayerStepClock.clockAt now) s hcl
     have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
       simp only [TcpEffect.Tcp.choose_len_eq]
       rw [TcpLayerStepClock.clock_at_eq, bind_ok]
@@ -218,7 +218,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     by_cases hheld : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ∧ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val < seq.FAR.val - 1
     · -- held: the deferred head waits; `prepare` answers nothing
       obtain ⟨hdmo, hat, hbelow⟩ := hheld
-      obtain ⟨t', hprep, hcl'⟩ := prepare_closed_held hRows' s n now hcl hpos hdmo hat hbelow
+      obtain ⟨t', hprep, hcl', -⟩ := prepare_closed_held hRows' s n now hcl hpos hdmo hat hbelow
       let s1 : Tcp M Bf Rn Rw Ow := { sClk with rows := t', prepared := .Nothing }
       have hprep1 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
           mem s now = ok (none, s1) := hprep
@@ -249,7 +249,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
         have hF := seq.FAR_val_max
         have hF2 := seq.FAR_val
         omega
-    obtain ⟨t', dm', da', hclen, hcl', hdm'⟩ :=
+    obtain ⟨t', dm', da', hclen, hcl', hdm', -⟩ :=
       choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm (fun h1 h2 => Classical.byContradiction fun hc => hheld ⟨h1, h2, Nat.lt_of_not_le hc⟩) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
     obtain ⟨rq, hrq, hrq_src, hrq_dst, hrq_proto, hrq_len⟩ := send_of_owed_facts o
     have h0' := hqm_clk.entry 0 (by simp)

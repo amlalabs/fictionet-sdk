@@ -527,13 +527,13 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
                     right
                     let s1 : Tcp M Bf Rn Rw Ow := { s with deferred_mask := 0#u8, deferred_at := seq.FAR }
                     have hne0' : ¬ ((0#u8 : U8) = DEFERRED_OWED) := by rewrite [DEFERRED_OWED_eq]; decide
-                    obtain ⟨t', dm', da', hclen, -, -⟩ :=
+                    obtain ⟨t', dm', da', hclen, -, -, -⟩ :=
                       choose_len_closed_owed hRows' lw s1 n now o hcl hpos ho_s (Or.inl rfl)
                         (fun h => absurd h hne0') hmss
                     exact ⟨s1, unblocked_owed s hheld.1,
                       ⟨_, _, prepare_of_choose_len_reset lw hclen rfl (by split <;> exact ho_s) hrq⟩⟩
                   · left
-                    obtain ⟨t', dm', da', hclen, -, -⟩ :=
+                    obtain ⟨t', dm', da', hclen, -, -, -⟩ :=
                       choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm (fun h1 h2 => Classical.byContradiction fun hc => hheld ⟨h1, h2, Nat.lt_of_not_le hc⟩) hmss
                     exact ⟨_, _, prepare_of_choose_len_reset lw hclen rfl (by split <;> exact ho_s) hrq⟩
                 obtain ⟨cArr, harr⟩ := htake_arr .Untaken sClk unicast (htwc.trans htg)

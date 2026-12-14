@@ -14,24 +14,28 @@ namespace TcpLayerTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-theorem prepared_reset_of_closed
+/-- Preparing with closed rows preserves every row read and can only offer an owed reset. -/
+theorem prepare_closed_effect
     (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     {s offered : Tcp M Bf Rn Rw Ow} {n : Usize} {cap : Nat} {queue : List TcpProtoSpec.HostCalls.QueuedReply}
-    {now : U64} {hd : fictionet_core.layer.Header Rd}
+    {now : U64} {reply : Option (fictionet_core.layer.Header Rd)}
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (onlyOwed : s.deferred_mask = 0#u8 ∨ (s.deferred_mask = DEFERRED_OWED ∧ 0 < s.owed_len.val))
     (queued : QueueMatch lw cap s queue)
     (prepared : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      mem s now = ok (some hd, offered)) : offered.prepared = .Reset := by
+      mem s now = ok (reply, offered)) :
+    (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row offered.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    (∀ hd, reply = some hd → offered.prepared = .Reset) := by
   cases queue with
   | nil =>
     have empty : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by simpa using queued.q_len)
     have free : s.deferred_mask = 0#u8 := onlyOwed.resolve_right (fun ⟨_, positive⟩ => by
       rw [empty] at positive
       exact (Nat.lt_irrefl 0 positive))
-    obtain ⟨table, loop, _⟩ := choose_len_loop1_closed_or_empty rows n (TcpLayerStepClock.clockAt now) s closed
+    obtain ⟨table, loop, _, reads⟩ := choose_len_loop1_closed_or_empty rows n (TcpLayerStepClock.clockAt now) s closed
     have noSend : Tcp.choose_len mem s now = ok (none, { s with rows := table, prepared := .Nothing }) := by
       rw [TcpEffect.Tcp.choose_len_eq, TcpLayerStepClock.clock_at_eq, bind_ok]
       have test : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false := by
@@ -40,7 +44,9 @@ theorem prepared_reset_of_closed
       simp only [test, Bool.false_eq_true, ↓reduceIte, closed.1, bind_ok]
       exact loop
     rw [TcpEffect.Tcp.layer_prepare_eq, noSend, bind_ok, uncurry_apply_pair] at prepared
-    cases (Library.ok_pair_inj prepared).1
+    obtain ⟨output, state⟩ := Library.ok_pair_inj prepared
+    exact ⟨by rw [← state]; exact reads,
+      fun _ offeredReply => by cases output.trans offeredReply⟩
   | cons head tail =>
     have positive : s.owed_len > 0#usize := by have length := queued.q_len; simp at length; scalar_tac
     have start : s.owed_start.val < (lw.view s.owed).length := by
@@ -49,11 +55,13 @@ theorem prepared_reset_of_closed
     obtain ⟨reply, read, _⟩ := TcpLayerScoreboard.ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start start)
     let instant := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     by_cases held : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = instant ∧ instant.val < seq.FAR.val - 1
-    · obtain ⟨table, noSend, _⟩ := prepare_closed_held rows s n now closed positive held.1 held.2.1 held.2.2
+    · obtain ⟨table, noSend, _, reads⟩ := prepare_closed_held rows s n now closed positive held.1 held.2.1 held.2.2
       rw [noSend] at prepared
-      cases (Library.ok_pair_inj prepared).1
+      obtain ⟨output, state⟩ := Library.ok_pair_inj prepared
+      exact ⟨by rw [← state]; exact reads,
+        fun _ offeredReply => by cases output.trans offeredReply⟩
     have reset := queued.head_syn_mss (by scalar_tac) read
-    obtain ⟨table, mask, deadline, chosen, _, _⟩ :=
+    obtain ⟨table, mask, deadline, chosen, _, _, reads⟩ :=
       choose_len_closed_owed rows lw s n now reply closed positive read (onlyOwed.imp id And.left)
         (fun mask clock => Nat.le_of_not_gt (fun before => held ⟨mask, clock, before⟩)) reset
     rw [TcpEffect.Tcp.layer_prepare_eq, chosen, bind_ok, uncurry_apply_pair] at prepared
@@ -62,6 +70,7 @@ theorem prepared_reset_of_closed
     obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
     obtain ⟨_, _, returned⟩ := Library.bind_ok_inv prepared
     rw [← (Library.ok_pair_inj returned).2]
+    exact ⟨reads, fun _ _ => rfl⟩
 
 /-- An offered reset can be marked and deferred with its exact native
 state and with the waiting event recorded in the joined history. -/
@@ -91,7 +100,7 @@ theorem closed_waiting
         ok next ∧
       ∃ l, topRel mem lw cap n initial r rd next l (h ++ [.waiting token.val, .deferred (callTime now)]) := by
   obtain ⟨_, _, closed, _, onlyOwed, queued, _⟩ := initialRel
-  have reset := prepared_reset_of_closed rows lw closed onlyOwed queued prepared
+  have reset := (prepare_closed_effect rows lw closed onlyOwed queued prepared).2 hd rfl
   obtain ⟨log, q, closed', reports, mask, queue, owed, pending, ordered, noConn, clock, kept⟩ := deferredRel
   refine ⟨offered, deferred, ?_, defer, log, q, closed', reports, mask, queue, owed, pending, ordered,
     noConn, clock, kept.allowed, ?_, ?_, ?_, ?_⟩
@@ -140,7 +149,7 @@ theorem closed_failed
   · simpa using kept.up
   · simpa using kept.down
 
-#print axioms prepared_reset_of_closed
+#print axioms prepare_closed_effect
 #print axioms closed_waiting
 #print axioms closed_failed
 
