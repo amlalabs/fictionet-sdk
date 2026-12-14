@@ -44,7 +44,8 @@ def sockets.udp.UdpSockets.new
       count := 0#usize,
       queue_entries,
       queue_bytes,
-      epoch := 0#u64,
+      payload4_max := core.num.Usize.MAX,
+      payload6_max := core.num.Usize.MAX,
       place_given := false
     }
 

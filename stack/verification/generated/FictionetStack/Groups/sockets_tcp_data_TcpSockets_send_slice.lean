@@ -6,7 +6,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_names
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_SendError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 @[expose] public section
@@ -46,7 +46,9 @@ def sockets.tcp_data.TcpSockets.send_slice
   match r with
   | core.result.Result.Ok «at» =>
     let self1 ←
-      sockets.tcp_calls.TcpSockets.drop_room TcpMemoryInst self «at»
+      if self.room_given
+      then sockets.tcp_calls.TcpSockets.drop_room TcpMemoryInst self «at»
+      else ok self
     let (r1, t) ←
       fictionet_layer_tcp.stream.Tcp.write_send_at
         TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»

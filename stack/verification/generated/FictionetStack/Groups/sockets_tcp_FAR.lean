@@ -52,6 +52,7 @@ def sockets.tcp.Settings.NEW : sockets.tcp.Settings :=
 @[global_simps, irreducible]
 def sockets.TcpEntry.EMPTY : sockets.TcpEntry :=
   {
+    tag := 0#u64,
     generation := 0#u32,
     state := sockets.Use.Free,
     opened := none,

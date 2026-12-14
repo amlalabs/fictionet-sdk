@@ -33,7 +33,8 @@ structure sockets.udp.UdpSockets (UM : Type _) (Clause0_Entries : Type _)
   count : Std.Usize
   queue_entries : Std.Usize
   queue_bytes : Std.Usize
-  epoch : Std.U64
+  payload4_max : Std.Usize
+  payload6_max : Std.Usize
   place_given : Bool
 
 /-- [fictionet_stack::sockets::SocketSet]

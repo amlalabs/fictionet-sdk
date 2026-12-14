@@ -15,8 +15,8 @@ use fictionet_interface_streams::tcp::{
 use fictionet_layer_tcp::Tcp;
 
 use super::{
-    Endpoint, Full, InvalidHandle, ListenEndpoint, TcpEntry, TcpHandle, TcpMemory, Use, names,
-    row_u32,
+    Endpoint, Full, InvalidHandle, ListenEndpoint, TcpEntry, TcpHandle, TcpMemory, Use, row_u32,
+    tag_of,
 };
 use crate::time::Duration;
 
@@ -595,15 +595,13 @@ impl<TM: TcpMemory> TcpSockets<TM> {
                 if matches!(state, Use::Free) && (e.generation < u32::MAX) {
                     let generation = e.generation + 1;
                     *e = TcpEntry::EMPTY;
+                    let tag = tag_of(set, generation);
                     e.generation = generation;
+                    e.tag = tag;
                     e.state = Use::Named;
                     self.count += 1;
                     if let Some(row) = row_u32(at) {
-                        return Ok(TcpHandle {
-                            set,
-                            row,
-                            generation,
-                        });
+                        return Ok(TcpHandle { tag, row });
                     }
                 }
             }
@@ -621,23 +619,18 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     pub(crate) fn row_of(&self, h: TcpHandle) -> Result<usize, InvalidHandle> {
         let at = h.row as usize;
         match self.entries.as_ref().get(at) {
-            Some(e) if names(self.set, h.set, h.generation, e.generation, e.state) => Ok(at),
+            Some(e) if e.tag == h.tag => Ok(at),
             _ => Err(InvalidHandle),
         }
     }
 
     /// The handle naming row `at`, if one does.
     pub(crate) fn handle_at(&self, at: usize) -> Option<TcpHandle> {
-        let set = self.set;
         match self.entries.as_ref().get(at) {
             Some(e) => {
                 let state = e.state;
                 match (state, row_u32(at)) {
-                    (Use::Named, Some(row)) => Some(TcpHandle {
-                        set,
-                        row,
-                        generation: e.generation,
-                    }),
+                    (Use::Named, Some(row)) => Some(TcpHandle { tag: e.tag, row }),
                     _ => None,
                 }
             }
@@ -669,6 +662,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     fn leave(&mut self, at: usize) {
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.state = Use::Leaving;
+            e.tag = 0;
             e.opened = None;
             e.room = 0;
         }

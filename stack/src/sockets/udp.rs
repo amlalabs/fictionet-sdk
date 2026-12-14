@@ -7,8 +7,8 @@ use fictionet_interface_datagrams::{DfMode, IcmpMessage};
 use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp, WaitV6};
 
 use super::{
-    Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, names,
-    row_u32,
+    Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32,
+    tag_of,
 };
 
 /// The addresses of a datagram: its remote end and, when given, the local
@@ -86,7 +86,8 @@ pub enum UdpSendError {
     WouldBlock,
     /// The datagram is larger than the interface sends.
     TooLarge,
-    /// No datagram was placed since the last poll or change of the socket.
+    /// No datagram was placed since the last send or close of the socket,
+    /// or the queue moved its place since.
     InvalidCount,
 }
 
@@ -120,7 +121,7 @@ pub enum UdpOptionsError {
 }
 
 /// The datagram `send_room` placed and not yet said written: its
-/// addresses and entry, its length, and the poll count it was placed at.
+/// addresses and entry, where it lies, and its length.
 #[derive(Clone, Copy, Debug)]
 pub struct Pending {
     pub(crate) local: Address,
@@ -129,7 +130,6 @@ pub struct Pending {
     pub(crate) source: SourceCheck,
     pub(crate) place: usize,
     pub(crate) len: usize,
-    pub(crate) epoch: u64,
 }
 
 impl Pending {
@@ -141,7 +141,6 @@ impl Pending {
         source: SourceCheck::Unchecked,
         place: 0,
         len: usize::MAX,
-        epoch: 0,
     };
 }
 
@@ -178,10 +177,11 @@ pub struct UdpSockets<UM: UdpMemory> {
     pub(crate) count: usize,
     pub(crate) queue_entries: usize,
     pub(crate) queue_bytes: usize,
-    /// Polls that ended with a place given, for the datagram `send_room`
-    /// placed.
-    pub(crate) epoch: u64,
-    /// `send_room` placed a datagram since the last poll ended.
+    /// The most data octets a datagram to an IPv4 destination carries.
+    pub(crate) payload4_max: usize,
+    /// The same to an IPv6 destination.
+    pub(crate) payload6_max: usize,
+    /// `send_room` placed a datagram not yet said written.
     pub(crate) place_given: bool,
 }
 
@@ -200,7 +200,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             count: 0,
             queue_entries,
             queue_bytes,
-            epoch: 0,
+            payload4_max: usize::MAX,
+            payload6_max: usize::MAX,
             place_given: false,
         }
     }
@@ -236,15 +237,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 if matches!(state, Use::Free) && (e.generation < u32::MAX) {
                     let generation = e.generation + 1;
                     *e = UdpEntry::EMPTY;
+                    let tag = tag_of(set, generation);
                     e.generation = generation;
+                    e.tag = tag;
                     e.state = Use::Named;
                     self.count += 1;
                     if let Some(row) = row_u32(at) {
-                        return Ok(UdpHandle {
-                            set,
-                            row,
-                            generation,
-                        });
+                        return Ok(UdpHandle { tag, row });
                     }
                 }
             }
@@ -262,23 +261,18 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     pub(crate) fn row_of(&self, h: UdpHandle) -> Result<usize, InvalidHandle> {
         let at = h.row as usize;
         match self.entries.as_ref().get(at) {
-            Some(e) if names(self.set, h.set, h.generation, e.generation, e.state) => Ok(at),
+            Some(e) if e.tag == h.tag => Ok(at),
             _ => Err(InvalidHandle),
         }
     }
 
     /// The handle naming row `at`, if one does.
     pub(crate) fn handle_at(&self, at: usize) -> Option<UdpHandle> {
-        let set = self.set;
         match self.entries.as_ref().get(at) {
             Some(e) => {
                 let state = e.state;
                 match (state, row_u32(at)) {
-                    (Use::Named, Some(row)) => Some(UdpHandle {
-                        set,
-                        row,
-                        generation: e.generation,
-                    }),
+                    (Use::Named, Some(row)) => Some(UdpHandle { tag: e.tag, row }),
                     _ => None,
                 }
             }
@@ -305,6 +299,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         self.clear_row(at);
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.state = Use::Free;
+            e.tag = 0;
         }
         self.count = self.count.saturating_sub(1);
     }
@@ -446,6 +441,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             let _ = pull_once(&mut self.udp, now);
         }
         self.udp.set_sizes(size4_max, size6_max);
+        self.payload4_max = payload_max(size4_max, fictionet_layer_udp::LENGTH4_MAX);
+        self.payload6_max = payload_max(size6_max, fictionet_layer_udp::LENGTH6_MAX);
         while self.udp.send_error.is_some() {
             let _ = pull_once(&mut self.udp, now);
         }

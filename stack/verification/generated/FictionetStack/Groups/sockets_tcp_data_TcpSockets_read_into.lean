@@ -9,8 +9,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_names
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_RecvError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -119,25 +118,18 @@ def sockets.tcp_data.TcpSockets.recv_slice
   let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self h
   match r with
   | core.result.Result.Ok «at» =>
-    let o ← sockets.tcp.TcpSockets.name_at TcpMemoryInst self «at»
-    let b := core.option.Option.is_none o
+    let b ←
+      fictionet_layer_tcp.stream.Tcp.row_ready
+        TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
     if b
-    then
-      ok (core.result.Result.Err sockets.tcp.RecvError.InvalidState, self, out)
+    then sockets.tcp_data.TcpSockets.read_into TcpMemoryInst self «at» out
     else
       let b1 ←
-        fictionet_layer_tcp.stream.Tcp.row_ready
+        fictionet_layer_tcp.stream.Tcp.row_may_recv
           TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
       if b1
-      then sockets.tcp_data.TcpSockets.read_into TcpMemoryInst self «at» out
-      else
-        let b2 ←
-          fictionet_layer_tcp.stream.Tcp.row_may_recv
-            TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
-        if b2
-        then ok (core.result.Result.Ok 0#usize, self, out)
-        else
-          sockets.tcp_data.TcpSockets.recv_none TcpMemoryInst self «at» out
+      then ok (core.result.Result.Ok 0#usize, self, out)
+      else sockets.tcp_data.TcpSockets.recv_none TcpMemoryInst self «at» out
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.tcp.RecvError.InvalidHandle, self, out)
 

@@ -10,7 +10,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_tcp_FAR
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_names
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_is_cubic
 public import FictionetStack.Groups.sockets_tcp_TcpOptions

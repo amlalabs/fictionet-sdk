@@ -157,13 +157,6 @@ def sockets.upper.SocketSet.finish_egress_poll
       let i1 ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
       ok (i1, false)
     else ok (self.tcp.epoch, self.tcp.room_given)
-  let (i1, b1) ←
-    if self.udp.place_given
-    then
-      do
-      let i2 ← lift (core.num.U64.wrapping_add self.udp.epoch 1#u64)
-      ok (i2, false)
-    else ok (self.udp.epoch, self.udp.place_given)
   if self.tcp.touched
   then
     if self.tcp.pending
@@ -179,12 +172,7 @@ def sockets.upper.SocketSet.finish_egress_poll
               epoch := i,
               room_given := b
           }
-      ok (self.tcp.called || self.tcp.reported,
-        {
-          self
-            with
-            tcp := ts, udp := { self.udp with epoch := i1, place_given := b1 }
-        })
+      ok (self.tcp.called || self.tcp.reported, { self with tcp := ts })
     else
       ok (self.tcp.called || self.tcp.reported,
         {
@@ -199,16 +187,10 @@ def sockets.upper.SocketSet.finish_egress_poll
                   reported := false,
                   epoch := i,
                   room_given := b
-              },
-            udp := { self.udp with epoch := i1, place_given := b1 }
+              }
         })
   else
     ok (false,
-      {
-        self
-          with
-          tcp := { self.tcp with epoch := i, room_given := b },
-          udp := { self.udp with epoch := i1, place_given := b1 }
-      })
+      { self with tcp := { self.tcp with epoch := i, room_given := b } })
 
 end fictionet_stack

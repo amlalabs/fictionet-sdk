@@ -83,8 +83,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     }
 
     /// The end of a poll: whether a host call changed a connection since
-    /// the last poll or a report came. The room and datagram places a
-    /// user call gave before now are given up.
+    /// the last poll or a report came. The room `send_room` gave before
+    /// now is given up: the poll may have moved it.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -94,10 +94,6 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         if self.tcp.room_given {
             self.tcp.room_given = false;
             self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
-        }
-        if self.udp.place_given {
-            self.udp.place_given = false;
-            self.udp.epoch = self.udp.epoch.wrapping_add(1);
         }
         let mut changed = false;
         if self.tcp.touched {

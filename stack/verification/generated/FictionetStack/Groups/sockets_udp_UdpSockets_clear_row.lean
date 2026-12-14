@@ -112,7 +112,8 @@ def sockets.udp.UdpSockets.remove
     | none => let s1 := get_mut_back none
               ok (as_mut_back s1)
     | some e =>
-      let s1 := get_mut_back (some { e with state := sockets.Use.Free })
+      let s1 :=
+        get_mut_back (some { e with tag := 0#u64, state := sockets.Use.Free })
       ok (as_mut_back s1)
   let i ← lift (core.num.Usize.saturating_sub self1.count 1#usize)
   ok { self1 with entries := t, count := i }

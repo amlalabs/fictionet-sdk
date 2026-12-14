@@ -9,7 +9,6 @@ use fictionet_layer_udp::{Entry, Meta, SourceCheck, WaitV6};
 
 use super::udp::{
     BindError, Pending, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpStatus, UdpTo,
-    payload_max,
 };
 use super::{Endpoint, InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
 
@@ -188,50 +187,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// The local and remote addresses and the source check of a datagram
-    /// of `size` octets to `to` from the socket at `at`.
-    fn addresses_for(
-        &self,
-        at: usize,
-        to: &UdpTo,
-        size: usize,
-    ) -> Result<(Address, Address, SourceCheck), UdpSendError> {
-        let Some(row) = self.udp.rows.row(at) else {
-            return Err(UdpSendError::InvalidHandle);
-        };
-        if (row.port == 0) | (to.remote.port == 0) | unspecified(to.remote.address) {
-            return Err(UdpSendError::Unaddressable);
-        }
-        let (max, unset, checked) = match to.remote.address {
-            Address::V4(_) => (
-                payload_max(self.udp.size4_max, fictionet_layer_udp::LENGTH4_MAX),
-                Address::V4([0; 4]),
-                row.checked4,
-            ),
-            Address::V6(_) => (
-                payload_max(self.udp.size6_max, fictionet_layer_udp::LENGTH6_MAX),
-                Address::V6([0; 16]),
-                row.checked6,
-            ),
-        };
-        if size > max {
-            return Err(UdpSendError::TooLarge);
-        }
-        if let Some(local) = to.local {
-            if !same_family(local, to.remote.address) {
-                return Err(UdpSendError::Unaddressable);
-            }
-            return Ok((local, to.remote.address, row.source_of(&local)));
-        }
-        match row.address {
-            Some(local) if same_family(local, to.remote.address) => {
-                Ok((local, to.remote.address, checked))
-            }
-            Some(_) => Err(UdpSendError::Unaddressable),
-            None => Ok((unset, to.remote.address, checked)),
-        }
-    }
-
     /// The entry a datagram the socket at `at` queues carries.
     fn outbound(&self, at: usize, source: SourceCheck) -> Entry {
         let (port, hop_limit, df_mode) =
@@ -269,13 +224,27 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = self.addresses_for(at, to, data.len())?;
-        let entry = self.outbound(at, source);
-        if let Some(e) = self.entries.as_mut().get_mut(at) {
-            e.pending = Pending::NONE;
-        }
+        let place_given = self.place_given;
+        let (hop_limit, df_mode) = match self.entries.as_mut().get_mut(at) {
+            Some(e) => {
+                if place_given {
+                    e.pending = Pending::NONE;
+                }
+                (e.hop_limit, e.df_mode)
+            }
+            None => return Err(UdpSendError::InvalidHandle),
+        };
+        let limits = (self.payload4_max, self.payload6_max);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
+        };
+        let (local, remote, source) = ends_of(row, to, data.len(), limits)?;
+        let entry = Entry::Outbound {
+            source_port: row.port,
+            tos: 0,
+            hop_limit,
+            df_mode,
+            source,
         };
         if row.tx.push(local, remote, to.remote.port, entry, data) {
             Ok(())
@@ -286,8 +255,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 
     /// The `len` octets of the send queue the next datagram to `to` is to
     /// fill. Nothing is queued until [`Self::send_written`] says the
-    /// datagram is written; a poll, or another send or close of the socket,
-    /// before then gives the place up.
+    /// datagram is written; another send or close of the socket before then
+    /// gives the place up.
     ///
     /// # Errors
     ///
@@ -301,13 +270,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = match self.addresses_for(at, to, len) {
-            Ok(ends) => ends,
-            Err(e) => return Err(e),
-        };
-        let epoch = self.epoch;
+        let limits = (self.payload4_max, self.payload6_max);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
+        };
+        let (local, remote, source) = match ends_of(row, to, len, limits) {
+            Ok(ends) => ends,
+            Err(e) => return Err(e),
         };
         let Some(place) = row.tx.place(len) else {
             return Err(UdpSendError::WouldBlock);
@@ -320,7 +289,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 source,
                 place,
                 len,
-                epoch,
             };
         }
         self.place_given = true;
@@ -333,8 +301,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     ///
     /// # Errors
     ///
-    /// `InvalidCount` when no datagram was placed since the last poll or
-    /// change of the socket; `WouldBlock` when its place was taken.
+    /// `InvalidCount` when no datagram was placed since the last send or
+    /// close of the socket, or the queue moved the place since.
     pub fn send_written(&mut self, h: UdpHandle) -> Result<(), UdpSendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
@@ -347,7 +315,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             }
             None => Pending::NONE,
         };
-        if (pending.len == usize::MAX) | (pending.epoch != self.epoch) {
+        if pending.len == usize::MAX {
             return Err(UdpSendError::InvalidCount);
         }
         let entry = self.outbound(at, pending.source);
@@ -475,4 +443,43 @@ const fn same_family(a: Address, b: Address) -> bool {
         (a, b),
         (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_))
     )
+}
+
+/// The local and remote addresses and the source check of a datagram of
+/// `size` octets to `to` from `row`, under the payload limits `limits` (IPv4,
+/// IPv6).
+#[allow(
+    clippy::inline_always,
+    reason = "keeps the send fused in the caller's loop"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>(
+    row: &fictionet_layer_udp::Socket<M, P>,
+    to: &UdpTo,
+    size: usize,
+    limits: (usize, usize),
+) -> Result<(Address, Address, SourceCheck), UdpSendError> {
+    if (row.port == 0) | (to.remote.port == 0) | unspecified(to.remote.address) {
+        return Err(UdpSendError::Unaddressable);
+    }
+    let (max, unset, checked) = match to.remote.address {
+        Address::V4(_) => (limits.0, Address::V4([0; 4]), row.checked4),
+        Address::V6(_) => (limits.1, Address::V6([0; 16]), row.checked6),
+    };
+    if size > max {
+        return Err(UdpSendError::TooLarge);
+    }
+    if let Some(local) = to.local {
+        if !same_family(local, to.remote.address) {
+            return Err(UdpSendError::Unaddressable);
+        }
+        return Ok((local, to.remote.address, row.source_of(&local)));
+    }
+    match row.address {
+        Some(local) if same_family(local, to.remote.address) => {
+            Ok((local, to.remote.address, checked))
+        }
+        Some(_) => Err(UdpSendError::Unaddressable),
+        None => Ok((unset, to.remote.address, checked)),
+    }
 }

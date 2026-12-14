@@ -175,7 +175,9 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let Ok(at) = self.row_of(h) else {
             return Err(SendError::InvalidHandle);
         };
-        self.drop_room(at);
+        if self.room_given {
+            self.drop_room(at);
+        }
         match self.host.write_send_at(at, data) {
             Ok(count) => {
                 if count > 0 {
@@ -203,9 +205,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
         };
-        if self.name_at(at).is_none() {
-            return Err(RecvError::InvalidState);
-        }
+        // The row is this socket's alone: a CLOSED row answers InvalidState.
         if !self.host.row_ready(at) {
             // Open to receive with nothing ready (ESTABLISHED, FIN-WAIT-1 or
             // FIN-WAIT-2, the peer's FIN not come): zero, as RECEIVE answers.

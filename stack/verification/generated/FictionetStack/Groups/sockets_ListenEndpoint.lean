@@ -39,6 +39,7 @@ structure sockets.ListenEndpoint where
     Source: 'stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.TcpEntry where
+  tag : Std.U64
   generation : Std.U32
   state : sockets.Use
   opened : Option Std.U64

@@ -6,7 +6,6 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_names
 public import FictionetStack.Groups.sockets_udp_UdpSockets_clear_row
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,8 +47,7 @@ def sockets.udp.UdpSockets.row_of
   match o with
   | none => ok (core.result.Result.Err ())
   | some e =>
-    let b ← sockets.names self.set h.set h.generation e.generation e.state
-    if b
+    if e.tag = h.tag
     then ok (core.result.Result.Ok «at»)
     else ok (core.result.Result.Err ())
 

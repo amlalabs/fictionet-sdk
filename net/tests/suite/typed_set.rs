@@ -187,13 +187,12 @@ fn a_placed_datagram_goes_only_once_written() {
         ib.poll(Instant::from_millis(ms), &mut b, &mut sb);
     }
     assert_eq!(a.sent, 0, "nothing queued, nothing sent");
+    sa.udp_mut().send_written(ua).unwrap();
     assert_eq!(
         sa.udp_mut().send_written(ua),
-        Err(UdpSendError::InvalidCount)
+        Err(UdpSendError::InvalidCount),
+        "one placed datagram is written once"
     );
-    let place = sa.udp_mut().send_room(ua, 4, &to).unwrap();
-    place.copy_from_slice(b"ping");
-    sa.udp_mut().send_written(ua).unwrap();
     for ms in 50..100 {
         ia.poll(Instant::from_millis(ms), &mut a, &mut sa);
         ib.poll(Instant::from_millis(ms), &mut b, &mut sb);

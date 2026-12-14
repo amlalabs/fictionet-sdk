@@ -122,6 +122,8 @@ pub(crate) enum Use {
 /// What the set keeps for one TCP row besides the layer's row.
 #[derive(Clone, Copy, Debug)]
 pub struct TcpEntry {
+    /// The tag of the handle naming it, zero when none does.
+    pub(crate) tag: u64,
     pub(crate) generation: u32,
     pub(crate) state: Use,
     /// The OPEN count of the row's current connection, for its reports.
@@ -139,6 +141,7 @@ pub struct TcpEntry {
 impl TcpEntry {
     /// An entry no handle has named yet.
     pub const EMPTY: Self = Self {
+        tag: 0,
         generation: 0,
         state: Use::Free,
         opened: None,
@@ -157,6 +160,8 @@ impl TcpEntry {
 /// What the set keeps for one UDP row besides the layer's row.
 #[derive(Clone, Copy, Debug)]
 pub struct UdpEntry {
+    /// The tag of the handle naming it, zero when none does.
+    pub(crate) tag: u64,
     pub(crate) generation: u32,
     pub(crate) state: Use,
     pub(crate) icmp: Option<fictionet_interface_datagrams::IcmpMessage>,
@@ -170,6 +175,7 @@ pub struct UdpEntry {
 impl UdpEntry {
     /// An entry no handle has named yet.
     pub const EMPTY: Self = Self {
+        tag: 0,
         generation: 0,
         state: Use::Free,
         icmp: None,
@@ -182,17 +188,17 @@ impl UdpEntry {
 /// A TCP socket of a set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TcpHandle {
-    set: u32,
+    /// The set's identity in the high half, the row's generation in the low.
+    tag: u64,
     row: u32,
-    generation: u32,
 }
 
 /// A UDP socket of a set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UdpHandle {
-    set: u32,
+    /// The set's identity in the high half, the row's generation in the low.
+    tag: u64,
     row: u32,
-    generation: u32,
 }
 
 /// The handle names no live socket of this set.
@@ -447,10 +453,10 @@ pub struct Capacities {
     pub udp_payload: usize,
 }
 
-/// Whether `h`'s fields name entry `e` of set `set` at a row a handle
-/// names.
-const fn names(set: u32, h_set: u32, generation: u32, e_generation: u32, state: Use) -> bool {
-    (set == h_set) & (generation == e_generation) & matches!(state, Use::Named)
+/// The tag of the handle naming generation `generation` of a row of set
+/// `set`: never zero, since a named generation is at least one.
+pub(crate) const fn tag_of(set: u32, generation: u32) -> u64 {
+    ((set as u64) << 32) | (generation as u64)
 }
 
 #[cfg(test)]

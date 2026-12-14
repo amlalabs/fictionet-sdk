@@ -54,7 +54,10 @@ def sockets.tcp.TcpSockets.leave
           {
             e
               with
-              state := sockets.Use.Leaving, opened := none, room := 0#usize
+              tag := 0#u64,
+              state := sockets.Use.Leaving,
+              opened := none,
+              room := 0#usize
           })
       ok (as_mut_back s1)
   let i ← lift (core.num.Usize.saturating_sub self.count 1#usize)

@@ -14,7 +14,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_names
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_State
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at

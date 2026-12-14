@@ -35,6 +35,7 @@ inductive sockets.Use where
     Source: 'stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.UdpEntry where
+  tag : Std.U64
   generation : Std.U32
   state : sockets.Use
   icmp : Option fictionet_interface_datagrams.IcmpMessage

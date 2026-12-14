@@ -35,8 +35,7 @@ def sockets.udp.Pending.NONE : sockets.udp.Pending :=
     port := 0#u16,
     source := fictionet_layer_udp.SourceCheck.Unchecked,
     place := 0#usize,
-    len := core.num.Usize.MAX,
-    epoch := 0#u64
+    len := core.num.Usize.MAX
   }
 
 /-- [fictionet_stack::sockets::{fictionet_stack::sockets::UdpEntry}::EMPTY]
@@ -45,6 +44,7 @@ def sockets.udp.Pending.NONE : sockets.udp.Pending :=
 @[global_simps, irreducible]
 def sockets.UdpEntry.EMPTY : sockets.UdpEntry :=
   {
+    tag := 0#u64,
     generation := 0#u32,
     state := sockets.Use.Free,
     icmp := none,

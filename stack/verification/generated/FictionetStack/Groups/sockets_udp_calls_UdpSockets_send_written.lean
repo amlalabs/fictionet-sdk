@@ -60,7 +60,7 @@ def sockets.udp_calls.UdpSockets.send_written
         let s2 :=
           get_mut_back (some { e with pending := sockets.udp.Pending.NONE })
         ok (e.pending, s2)
-    if (pending.len = core.num.Usize.MAX) || (pending.epoch != self.epoch)
+    if pending.len = core.num.Usize.MAX
     then
       let t := as_mut_back s1
       ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidCount,

@@ -6,8 +6,11 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
+public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 public import FictionetStack.Groups.sockets_tcp_FAR
+public import FictionetStack.Groups.sockets_udp_Pending_NONE
 public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_Full
 public import FictionetStack.Groups.sockets_row_u32
 @[expose] public section
@@ -27,6 +30,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
+/-- [fictionet_stack::sockets::tag_of]:
+    Source: 'stack/src/sockets/mod.rs' -/
+def sockets.tag_of
+  (set : Std.U32) (generation : Std.U32) : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U64 set)
+  let i1 ← i <<< 32#i32
+  let i2 ← lift (UScalar.cast .U64 generation)
+  ok (i1 ||| i2)
+
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::add]: loop 0:
     Source: 'stack/src/sockets/tcp.rs' -/
 @[rust_loop]
@@ -64,6 +76,7 @@ def sockets.tcp.TcpSockets.add_loop
         if e.generation < core.num.U32.MAX
         then
           let generation ← e.generation + 1#u32
+          let tag ← sockets.tag_of set generation
           let i1 ← i + 1#usize
           let o1 ← sockets.row_u32 «at»
           match o1 with
@@ -74,7 +87,7 @@ def sockets.tcp.TcpSockets.add_loop
                 {
                   sockets.TcpEntry.EMPTY
                     with
-                    generation, state := sockets.Use.Named
+                    tag, generation, state := sockets.Use.Named
                 })
             let t1 := as_mut_back s1
             sockets.tcp.TcpSockets.add_loop TcpMemoryInst t1 i1 set rows at1
@@ -84,10 +97,10 @@ def sockets.tcp.TcpSockets.add_loop
                 {
                   sockets.TcpEntry.EMPTY
                     with
-                    generation, state := sockets.Use.Named
+                    tag, generation, state := sockets.Use.Named
                 })
             let t1 := as_mut_back s1
-            ok (core.result.Result.Ok { set, row, generation }, t1, i1)
+            ok (core.result.Result.Ok { tag, row }, t1, i1)
         else
           let at1 ← «at» + 1#usize
           let s1 := get_mut_back o
@@ -147,5 +160,127 @@ def sockets.SocketSet.add_tcp
   := do
   let (r, ts) ← sockets.tcp.TcpSockets.add TcpMemoryInst self.tcp
   ok (r, { self with tcp := ts })
+
+/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::add]: loop 0:
+    Source: 'stack/src/sockets/udp.rs' -/
+@[rust_loop]
+def sockets.udp.UdpSockets.add_loop
+  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
+  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
+  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
+  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (t : Clause0_Entries)
+  (i : Std.Usize) (set : Std.U32) (rows : Std.Usize) («at» : Std.Usize) :
+  Result ((core.result.Result sockets.UdpHandle sockets.Full) ×
+    Clause0_Entries × Std.Usize)
+  := do
+  if «at» < rows
+  then
+    let (s, as_mut_back) ←
+      UdpMemoryInst.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut t
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+        sockets.UdpEntry) s «at»
+    match o with
+    | none =>
+      let at1 ← «at» + 1#usize
+      let s1 := get_mut_back none
+      let t1 := as_mut_back s1
+      sockets.udp.UdpSockets.add_loop UdpMemoryInst t1 i set rows at1
+    | some e =>
+      let b ←
+        match e.state with
+        | sockets.Use.Free => ok true
+        | sockets.Use.Named => ok false
+        | sockets.Use.Leaving => ok false
+      if b
+      then
+        if e.generation < core.num.U32.MAX
+        then
+          let generation ← e.generation + 1#u32
+          let tag ← sockets.tag_of set generation
+          let i1 ← i + 1#usize
+          let o1 ← sockets.row_u32 «at»
+          match o1 with
+          | none =>
+            let at1 ← «at» + 1#usize
+            let s1 :=
+              get_mut_back (some
+                {
+                  sockets.UdpEntry.EMPTY
+                    with
+                    tag, generation, state := sockets.Use.Named
+                })
+            let t1 := as_mut_back s1
+            sockets.udp.UdpSockets.add_loop UdpMemoryInst t1 i1 set rows at1
+          | some row =>
+            let s1 :=
+              get_mut_back (some
+                {
+                  sockets.UdpEntry.EMPTY
+                    with
+                    tag, generation, state := sockets.Use.Named
+                })
+            let t1 := as_mut_back s1
+            ok (core.result.Result.Ok { tag, row }, t1, i1)
+        else
+          let at1 ← «at» + 1#usize
+          let s1 := get_mut_back o
+          let t1 := as_mut_back s1
+          sockets.udp.UdpSockets.add_loop UdpMemoryInst t1 i set rows at1
+      else
+        let at1 ← «at» + 1#usize
+        let s1 := get_mut_back o
+        let t1 := as_mut_back s1
+        sockets.udp.UdpSockets.add_loop UdpMemoryInst t1 i set rows at1
+  else ok (core.result.Result.Err (), t, i)
+partial_fixpoint
+
+/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::add]:
+    Source: 'stack/src/sockets/udp.rs' -/
+def sockets.udp.UdpSockets.add
+  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
+  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
+  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
+  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses) :
+  Result ((core.result.Result sockets.UdpHandle sockets.Full) ×
+    (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+    Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses))
+  := do
+  let rows ← sockets.udp.UdpSockets.rows UdpMemoryInst self
+  let (r, t, i) ←
+    sockets.udp.UdpSockets.add_loop UdpMemoryInst self.entries self.count
+      self.set rows 0#usize
+  ok (r, { self with entries := t, count := i })
+
+/-- [fictionet_stack::sockets::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::add_udp]:
+    Source: 'stack/src/sockets/mod.rs'
+    Visibility: public -/
+def sockets.SocketSet.add_udp
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed) (UdpMemoryInst : sockets.UdpMemory
+  UM Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
+  Result ((core.result.Result sockets.UdpHandle sockets.Full) ×
+    (sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+    Clause1_Clause0_Rows Clause1_Clause0_Addresses))
+  := do
+  let (r, us) ← sockets.udp.UdpSockets.add UdpMemoryInst self.udp
+  ok (r, { self with udp := us })
 
 end fictionet_stack

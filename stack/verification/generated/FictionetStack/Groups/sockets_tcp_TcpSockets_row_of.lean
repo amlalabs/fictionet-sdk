@@ -25,20 +25,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::sockets::names]:
-    Source: 'stack/src/sockets/mod.rs' -/
-def sockets.names
-  (set : Std.U32) (h_set : Std.U32) (generation : Std.U32)
-  (e_generation : Std.U32) (state : sockets.Use) :
-  Result Bool
-  := do
-  let b ←
-    match state with
-    | sockets.Use.Free => ok false
-    | sockets.Use.Named => ok true
-    | sockets.Use.Leaving => ok false
-  ok (((set = h_set) && (generation = e_generation)) && b)
-
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::row_of]:
     Source: 'stack/src/sockets/tcp.rs' -/
 def sockets.tcp.TcpSockets.row_of
@@ -62,8 +48,7 @@ def sockets.tcp.TcpSockets.row_of
   match o with
   | none => ok (core.result.Result.Err ())
   | some e =>
-    let b ← sockets.names self.set h.set h.generation e.generation e.state
-    if b
+    if e.tag = h.tag
     then ok (core.result.Result.Ok «at»)
     else ok (core.result.Result.Err ())
 

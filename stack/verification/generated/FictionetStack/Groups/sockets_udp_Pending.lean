@@ -30,6 +30,5 @@ structure sockets.udp.Pending where
   source : fictionet_layer_udp.SourceCheck
   place : Std.Usize
   len : Std.Usize
-  epoch : Std.U64
 
 end fictionet_stack

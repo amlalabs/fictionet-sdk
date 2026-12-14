@@ -52,8 +52,7 @@ def sockets.tcp.TcpSockets.handle_at
     | sockets.Use.Named =>
       match o1 with
       | none => ok none
-      | some row =>
-        ok (some { set := self.set, row, generation := e.generation })
+      | some row => ok (some { tag := e.tag, row })
     | sockets.Use.Leaving => ok none
 
 /-- [fictionet_stack::sockets::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::tcp_at]:

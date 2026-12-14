@@ -22,9 +22,8 @@ namespace fictionet_stack
     Source: 'stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.TcpHandle where
-  set : Std.U32
+  tag : Std.U64
   row : Std.U32
-  generation : Std.U32
 
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::TcpHandle}::clone]:
     Source: 'stack/src/sockets/mod.rs'
@@ -61,11 +60,8 @@ def sockets.TcpHandle.Insts.CoreMarkerStructuralPartialEq :
     Visibility: public -/
 def sockets.TcpHandle.Insts.CoreCmpPartialEqTcpHandle.eq
   (self : sockets.TcpHandle) (other : sockets.TcpHandle) : Result Bool := do
-  if self.set = other.set
-  then
-    if self.row = other.row
-    then ok (self.generation = other.generation)
-    else ok false
+  if self.tag = other.tag
+  then ok (self.row = other.row)
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::TcpHandle> for fictionet_stack::sockets::TcpHandle}]
