@@ -536,7 +536,7 @@ theorem statusRequest_decode : ∀ (b : Slice U8),
     obtain ⟨x, he, -⟩ := h _ rfl
     rw [nil_take] at he
     cases x <;> simp [Tls.statusRequestCH, Tls.u8] at he)
-  (pin := 4601970281408631478)
+  (pin := 9744091268921719376)
 
 /-- An OCSP request with no responder IDs and no extensions: `1, 0 0, 0 0`. -/
 def statusRequestS : Slice U8 := sl [1#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
@@ -581,7 +581,7 @@ theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestC
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 13274705236433039945)
+  (pin := 13553162693764391592)
 
 #rfc_coverage (spec := Tls.Spec.Presentation, Tls.Spec.VersionAndTypes, Tls.Spec.ExtensionTypes,
     Tls.Spec.AlertCodes, Tls.Spec.AlertErrorCodes, Tls.Spec.CipherSuites, Tls.Spec.NamedGroups,

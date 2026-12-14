@@ -162,7 +162,7 @@ mod kani_proofs {
     const SLOTS: usize = 2;
 
     /// What a slot shows the rows and places: its kind (none, a TCP socket
-    /// with its row kept, seated or none, a UDP socket, another), where its
+    /// with its row kept, seated or none, a UDP socket), where its
     /// row is, and a UDP row's port.
     fn slot(s: &SocketStorage<'_>) -> (u8, usize, u16) {
         match &s.socket {
@@ -175,7 +175,6 @@ mod kani_proofs {
             Some(Socket::Udp(socket)) => {
                 (4, core::ptr::from_ref(&socket.row).addr(), socket.row.port)
             }
-            Some(_) => (5, 0, 0),
         }
     }
 
@@ -278,7 +277,7 @@ mod kani_proofs {
     /// kind of socket, and Kani cannot bound the loops of the kinds never
     /// made.
     macro_rules! each_socket_rows {
-        ($rows:ident => $body:block) => {
+        ($rows:pat => $body:block) => {
             for k0 in 0..KINDS {
                 for k1 in 0..KINDS {
                     let end: usize = kani::any_where(|end: &usize| {
@@ -288,7 +287,7 @@ mod kani_proofs {
                     let mut b1 = Bufs::NEW;
                     let mut storage =
                         ManuallyDrop::new([slot_of(k0, &mut b0), slot_of(k1, &mut b1)]);
-                    let mut $rows = SocketRows {
+                    let $rows = SocketRows {
                         storage: ManagedSlice::from(&mut storage[..]),
                         end,
                     };
@@ -301,7 +300,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_rows_row_mut_reads_row() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 rows_row_mut_reads_row(&mut rows, at);
             });
         });
@@ -310,7 +309,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_rows_write_back_reads_back() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 let mut rx = [0u8; 1];
                 let mut tx = [0u8; 1];
                 let new = any_row(&mut rx, &mut tx);
@@ -329,7 +328,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_rows_empty_write_back_keeps() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 rows_empty_write_back_keeps(&mut rows, at);
             });
         });
@@ -338,7 +337,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_places_place_into_empty_reads_back() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 let mut rx = [0u8; 1];
                 let mut tx = [0u8; 1];
                 let row = any_row(&mut rx, &mut tx);
@@ -350,7 +349,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_places_refused_place_keeps() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 let mut rx = [0u8; 1];
                 let mut tx = [0u8; 1];
                 let row = any_row(&mut rx, &mut tx);
@@ -362,7 +361,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_places_take_was_there() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 places_take_was_there(&mut rows, at, kani::any(), no_key);
             });
         });
@@ -371,7 +370,7 @@ mod kani_proofs {
     #[kani::proof]
     fn socket_rows_slots2_places_empty_take_keeps() {
         each_index!(at => {
-            each_socket_rows!(rows => {
+            each_socket_rows!(mut rows => {
                 places_empty_take_keeps(&mut rows, at);
             });
         });
