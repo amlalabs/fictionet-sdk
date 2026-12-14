@@ -121,6 +121,8 @@ struct ConnEdge {
 #[derive(Debug)]
 pub struct Edge {
     conns: Vec<ConnEdge>,
+    /// The link MTU in IP octets; carried packets must fit within it.
+    mtu: usize,
     /// The next IP identification of a fragmented segment.
     next_id: u32,
 }
@@ -374,6 +376,7 @@ impl Edge {
                     log: EdgeLog::default(),
                 })
                 .collect(),
+            mtu: usize::from(s.mtu),
             next_id: 0xc000,
         }
     }
@@ -840,6 +843,12 @@ impl Edge {
             }
             _ => return vec![frame],
         };
+        // A link cannot deliver an IP packet larger than its MTU (RFC 8200
+        // section 5, RFC 1122 section 3.3.2); do not inflate a full-MTU
+        // packet past what the receiving link can accept.
+        if packets.iter().any(|q| q.len() > self.mtu) {
+            return vec![frame];
+        }
         self.next_id = self.next_id.wrapping_add(1);
         let c = &mut self.conns[k];
         c.log.carried.0 += 1;
@@ -1353,5 +1362,58 @@ mod tests {
             })
             .collect();
         assert_eq!(windows, vec![0, 0, 0, 4000, 4000]);
+    }
+
+    #[test]
+    fn carry_in_does_not_inflate_packets_past_link_mtu() {
+        for (src_s, dst_s, carry) in [
+            ("10.0.0.2", "10.0.0.1", Carry::RouterAlert),
+            ("10.0.0.2", "10.0.0.1", Carry::V4Options(4, false)),
+            ("fd00::2", "fd00::1", Carry::RouterAlert),
+        ] {
+            let src: std::net::IpAddr = src_s.parse().unwrap();
+            let dst: std::net::IpAddr = dst_s.parse().unwrap();
+            let v6 = src.is_ipv6();
+            let mtu = 1500u16;
+            let ip_hdr = if v6 { 40 } else { 20 };
+            let full_payload = usize::from(mtu) - ip_hdr - 20;
+            let make_frame = |payload_len: usize| {
+                let seg = frames::Seg {
+                    sport: 2,
+                    dport: 1,
+                    seq: 7,
+                    ack: 9,
+                    flags: flag::ACK,
+                    window: 100,
+                    payload: vec![1; payload_len],
+                    ..frames::Seg::default()
+                };
+                let tcp = frames::tcp(src, dst, &seg);
+                let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+                frames::ethernet([2; 6], [1; 6], &packet)
+            };
+            let mut s = crate::dst::plan::generate(1, 0);
+            s.mtu = mtu;
+            s.conns.truncate(1);
+            s.conns[0].v6 = v6;
+            s.conns[0].subject_port = 1;
+            s.conns[0].peer_port = 2;
+            s.conns[0].extra.carry = Some(Carried { carry, every: 1 });
+            let mut edge = Edge::new(&s);
+            let full = make_frame(full_payload);
+            let carried_full = edge.carry_in(0, full.clone());
+            assert_eq!(carried_full.len(), 1);
+            assert!(
+                frames::ip_of(&carried_full[0]).len() <= usize::from(mtu),
+                "carry {carry:?} must not exceed link MTU {mtu}"
+            );
+            assert_eq!(carried_full[0], full);
+            // Control: a smaller segment with room for the header is still carried.
+            let small = make_frame(200);
+            let carried_small = edge.carry_in(1, small.clone());
+            assert_eq!(carried_small.len(), 1);
+            assert!(frames::ip_of(&carried_small[0]).len() > frames::ip_of(&small).len());
+            assert!(frames::ip_of(&carried_small[0]).len() <= usize::from(mtu));
+        }
     }
 }

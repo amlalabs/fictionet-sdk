@@ -1405,12 +1405,35 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
     let mut told: Vec<Told> = Vec::new();
     // Per side: [the quoted connection's MUST, another connection's SHOULD].
     let mut flagged = [[false; 2]; 2];
+    // Per (sender_is_in, sport, dport): (SND.UNA, SND.NXT) as seen by that
+    // sender, used for the RFC 5927 4.1 in-window sequence check on quoted ICMP errors.
+    type FlightWindow = (Option<u32>, Option<u32>);
+    let mut flight: std::collections::HashMap<(bool, u16, u16), FlightWindow> =
+        std::collections::HashMap::new();
     for e in &out.events {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
         };
         let Packet::Ip(ip) = &f.packet else { continue };
         if !e.sent {
+            if let Transport::Tcp(t) = &ip.transport {
+                if t.has(flag::ACK) {
+                    let receiver = super::world::other(e.direction);
+                    let key = (receiver == Direction::In, t.dport, t.sport);
+                    let entry = flight.entry(key).or_insert((None, None));
+                    let unsent = entry
+                        .1
+                        .is_some_and(|nxt| rel(t.ack, nxt).is_some_and(|d| d > 0));
+                    if !unsent
+                        && entry
+                            .0
+                            .is_none_or(|una| rel(t.ack, una).is_some_and(|d| d > 0))
+                    {
+                        entry.0 = Some(t.ack);
+                    }
+                }
+                continue;
+            }
             if let Transport::Icmp {
                 kind, code, body, ..
             } = &ip.transport
@@ -1432,7 +1455,7 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
                     } else {
                         usize::from(u16::from_be_bytes([quoted[2], quoted[3]]))
                     };
-                    let Some(p) = quoted.get(v.header..v.header + 4) else {
+                    let Some(p) = quoted.get(v.header..v.header + 8) else {
                         continue;
                     };
                     if quoted_len <= mtu || v.protocol != 6 {
@@ -1442,6 +1465,7 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
                         u16::from_be_bytes([p[0], p[1]]),
                         u16::from_be_bytes([p[2], p[3]]),
                     );
+                    let quoted_seq = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
                     // The receiver of the delivered frame: `In` reaches the
                     // stack under test, which sends `Out`.
                     let who = if e.direction == Direction::In {
@@ -1449,6 +1473,17 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
                     } else {
                         Direction::In
                     };
+                    // RFC 5927 4.1: a TCP may discard an ICMP error whose quoted
+                    // sequence number is outside [SND.UNA, SND.NXT).
+                    if let Some(&(Some(una), Some(nxt))) =
+                        flight.get(&(who == Direction::In, ports.0, ports.1))
+                    {
+                        let in_flight = rel(quoted_seq, una).is_some()
+                            && rel(nxt, quoted_seq).is_some_and(|d| d > 0);
+                        if !in_flight {
+                            continue;
+                        }
+                    }
                     let floor = if v6 { 1280 } else { 576 };
                     told.push(Told {
                         who,
@@ -1464,6 +1499,22 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
         let Transport::Tcp(t) = &ip.transport else {
             continue;
         };
+        let key = (e.direction == Direction::In, t.sport, t.dport);
+        let entry = flight.entry(key).or_insert((None, None));
+        let len = t.len();
+        if len > 0 {
+            if t.has(flag::SYN) || entry.0.is_none() {
+                entry.0 = Some(t.seq);
+            }
+            let end = t.seq.wrapping_add(len);
+            if t.has(flag::SYN)
+                || entry
+                    .1
+                    .is_none_or(|nxt| rel(end, nxt).is_some_and(|d| d > 0))
+            {
+                entry.1 = Some(end);
+            }
+        }
         let df = ip.src.is_ipv6() || ip.dont_fragment;
         let side = usize::from(e.direction == Direction::In);
         if !df || flagged[side] == [true, true] {
@@ -1726,6 +1777,28 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 });
             let ended_early =
                 answer.is_none() && ended.is_some_and(|m| segs[m].0 <= at + round_trip);
+            // RFC 7323 3.2: once TSopt has been negotiated on the connection,
+            // a non-RST segment without TSopt SHOULD be silently dropped.
+            let syn_no_ts = syn_at.is_some_and(|k| segs[k].4.options.timestamps.is_none());
+            let ts_negotiated = {
+                let side_offered = segs.iter().enumerate().any(|(n, (t_at, d, sent, _, t))| {
+                    *sent
+                        && *d == side
+                        && (*t_at < at || syn_at.is_some_and(|k| n < k))
+                        && (t.sport, t.dport) == sp
+                        && t.has(flag::SYN)
+                        && t.options.timestamps.is_some()
+                });
+                let peer_offered = segs.iter().enumerate().any(|(n, (t_at, d, sent, _, t))| {
+                    !*sent
+                        && *d == tw.toward
+                        && (*t_at < at || syn_at.is_some_and(|k| n < k))
+                        && (t.dport, t.sport) == sp
+                        && t.has(flag::SYN)
+                        && t.options.timestamps.is_some()
+                });
+                side_offered && peer_offered
+            };
             match answer {
                 _ if reset || ended_early => j.notes.push("time-wait-ended-by-rst"),
                 Some((t_at, _, _, _, t)) if t.has(flag::SYN) => {
@@ -1767,6 +1840,9 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 // segment, thus leaving the previous incarnation of the
                 // connection in the TIME-WAIT state."
                 _ if !tw.higher && !newer => j.notes.push("time-wait-syn-dropped"),
+                // RFC 7323 3.2: "If a non-<RST> segment is received without a
+                // TSopt, a TCP SHOULD silently drop the segment."
+                _ if ts_negotiated && syn_no_ts => j.notes.push("time-wait-syn-dropped-no-ts"),
                 _ => j.findings.push(finding(
                     "time-wait-syn-unanswered",
                     "RFC 9293 3.10.7.4 (an unacceptable segment: \"an acknowledgment should be sent in reply\"), RFC 5961 4.2; RFC 6191 2 drops only a SYN with an older ISN or timestamp",
@@ -3783,5 +3859,119 @@ mod tests {
             "{:?}",
             rules(&s, &out)
         );
+    }
+
+    #[test]
+    fn time_wait_syn_without_timestamps_may_be_dropped_when_negotiated() {
+        let mut s = plain();
+        s.conns[0].extra.time_wait_syn = Some(super::super::plan::TimeWaitSyn {
+            toward: Direction::In,
+            higher: true,
+            delta: 100,
+            timestamps: false,
+            after_us: 1000,
+        });
+        let o = Direction::Out;
+        let i = Direction::In;
+        let sa = flag::SYN | flag::ACK;
+        let log = EdgeLog {
+            time_wait_syn: Some((500, 1200, false, TcpState::TimeWait)),
+            ..EdgeLog::default()
+        };
+        let events = vec![
+            ev_ts(&s, 0, o, true, 99, 0, flag::SYN, 0, (1, 0)),
+            ev_ts(&s, 1, i, false, 1000, 100, sa, 0, (2, 1)),
+            ev_ts(&s, 2, o, true, 100, 1001, flag::ACK, 0, (3, 2)),
+            ev(&s, 500, i, false, 1200, 0, flag::SYN, 0, &[]),
+        ];
+        let out = outcome(&s, events, log.clone());
+        assert!(
+            !rules(&s, &out).contains(&"time-wait-syn-unanswered"),
+            "{:?}",
+            rules(&s, &out)
+        );
+        assert!(
+            judge(&s, &out)
+                .notes
+                .contains(&"time-wait-syn-dropped-no-ts")
+        );
+        // Control: a TIME-WAIT SYN carrying TSopt is not exempted.
+        let with_ts = vec![
+            ev_ts(&s, 0, o, true, 99, 0, flag::SYN, 0, (1, 0)),
+            ev_ts(&s, 1, i, false, 1000, 100, sa, 0, (2, 1)),
+            ev_ts(&s, 2, o, true, 100, 1001, flag::ACK, 0, (3, 2)),
+            ev_ts(&s, 500, i, false, 1200, 0, flag::SYN, 0, (10, 0)),
+        ];
+        let out = outcome(&s, with_ts, log);
+        assert!(rules(&s, &out).contains(&"time-wait-syn-unanswered"));
+    }
+
+    #[test]
+    fn packet_too_big_quoting_acknowledged_segment_is_ignored() {
+        let mut s = plain();
+        let second = super::super::plan::Conn {
+            subject_port: s.conns[0].subject_port + 1,
+            peer_port: s.conns[0].peer_port + 1,
+            ..s.conns[0].clone()
+        };
+        s.conns.push(second);
+        let o = Direction::Out;
+        let i = Direction::In;
+        let sa = flag::SYN | flag::ACK;
+        let data = ev(&s, 10, o, true, 100, 1001, flag::ACK, 1400, &[]);
+        let quoted_ip = super::super::frames::ip_of(&data.frame).to_vec();
+        let router: std::net::IpAddr = "10.0.0.254".parse().unwrap();
+        let src: std::net::IpAddr = "10.0.0.1".parse().unwrap();
+        let ptb_ip = super::super::frames::icmp_error(router, src, (3, 4), 600u32, &quoted_ip);
+        let ptb_frame = super::super::frames::ethernet([2; 6], [1; 6], &ptb_ip);
+        let ptb_at = |time_us: i64| crate::monitor::Event {
+            time_us,
+            direction: i,
+            sent: false,
+            dropped: false,
+            frame: ptb_frame.clone(),
+        };
+        let late_same = ev(&s, 2_000_000, o, true, 1500, 1001, flag::ACK, 1400, &[]);
+        let late_other = ev_port(
+            &s,
+            2_000_000,
+            o,
+            true,
+            Some(s.conns[1].peer_port),
+            500,
+            2001,
+            flag::ACK,
+            1400,
+            &[],
+        );
+        // Acked before PTB arrives: RFC 5927 4.1 lets TCP discard the PTB.
+        let acked_events = vec![
+            ev(&s, 0, o, true, 99, 0, flag::SYN, 0, &[]),
+            ev(&s, 1, i, false, 1000, 100, sa, 0, &[]),
+            data.clone(),
+            ev(&s, 20, i, false, 1001, 1500, flag::ACK, 0, &[]),
+            ptb_at(30),
+            late_same.clone(),
+            late_other.clone(),
+        ];
+        let got = rules(&s, &outcome(&s, acked_events, EdgeLog::default()));
+        assert!(
+            !got.contains(&"packet-too-big-ignored")
+                && !got.contains(&"packet-too-big-not-per-route"),
+            "{got:?}"
+        );
+        // Control: when PTB arrives while seq 100 is still unacknowledged, both fire.
+        let inflight_events = vec![
+            ev(&s, 0, o, true, 99, 0, flag::SYN, 0, &[]),
+            ev(&s, 1, i, false, 1000, 100, sa, 0, &[]),
+            data,
+            ptb_at(15),
+            ev(&s, 20, i, false, 1001, 1500, flag::ACK, 0, &[]),
+            late_same,
+            late_other,
+        ];
+        let got = rules(&s, &outcome(&s, inflight_events, EdgeLog::default()));
+        assert!(got.contains(&"packet-too-big-ignored"), "{got:?}");
+        assert!(got.contains(&"packet-too-big-not-per-route"), "{got:?}");
     }
 }
