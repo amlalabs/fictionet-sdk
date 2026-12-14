@@ -49,7 +49,7 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
         (_root_.Link.Calls.linkSizedDownFor (UScalar.cast .U32 mtu)) _root_.Link.Calls.linkSized
         (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True)
         none (some Udp.Host.udpArrivalEvidence) true :=
-  net_meets_rfc_of_link LinkLayerNdBridge.link_meets_rfc cfgOf secret tolPpm tcfg hinit
+  net_meets_rfc_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit
 
 /-- **Top driven-run liveness/timeliness theorem (`net_on_time`)**: on every
 `DrivenReach` run from `netStackOf st tcp₀ udp₀` to state `s` at time `T`, the
@@ -76,7 +76,7 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
       tcpReadingN
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
       s T D :=
-  net_on_time_of_link LinkLayerNdBridge.link_meets_rfc cfgOf secret tolPpm tcfg hinit run
+  net_on_time_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit run
 
 /-- **Open-API whole-stack safety theorem (`net_meets_rfc_open`)**:
 plugs `LinkLayerNdBridge.link_meets_rfc` and
@@ -118,7 +118,7 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True)
         (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence (UScalar.cast .U32 mtu)))
         (some Udp.Host.udpArrivalEvidence) true :=
-  net_meets_rfc_open_of_link LinkLayerNdBridge.link_meets_rfc
+  net_meets_rfc_open_of_link LinkLayerNdBridge.link_meets_rfc_shaped
     medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
 
@@ -155,7 +155,7 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
       s T D :=
-  net_on_time_open_of_link LinkLayerNdBridge.link_meets_rfc
+  net_on_time_open_of_link LinkLayerNdBridge.link_meets_rfc_shaped
     medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit run
 

@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.TopCore.StackOnTime
+import LinkLayer.Top.Deps.MeetsRfc
 
 /-! # `NetTopCore`: the `net` stack's layer instances and RFC specifications -/
 
@@ -51,7 +52,8 @@ def netLinkRfc (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#
     fictionet_layer_link.memory.Config.DEFAULT.upward_notices fictionet_layer_link.nd.ROUTERS6.val
     (UScalar.cast .U32 mtu)
 
-/-- Exact signature of `LinkLayerNdBridge.link_meets_rfc` (definitionally equal). -/
+/-- Exact signature of `LinkLayerNdBridge.link_meets_rfc_shaped` (definitionally equal):
+`link_meets_rfc` with the relation the constructor established named. -/
 abbrev LinkMeetsRfcProducer : Prop :=
   ∀ (config : fictionet_layer_link.memory.Config)
     (arenas : ArrayLinkArenas)
@@ -71,7 +73,9 @@ abbrev LinkMeetsRfcProducer : Prop :=
         _root_.Link.Calls.linkReading
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
-        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
+      ((∃ c, Rel = LinkLayerTop.TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
+        (∃ c, Rel = LinkLayerBareIp.BareIpRel c))
 
 abbrev netIpTakes (R MB : Usize) :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused

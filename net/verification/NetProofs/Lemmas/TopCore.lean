@@ -1,6 +1,7 @@
 import NetProofs.Lemmas.TopCore.Support
 import NetProofs.Lemmas.TopCore.StackOnTime
 import NetProofs.Lemmas.TopCore.Instances
+import NetProofs.Lemmas.TopCore.Resolution
 import NetProofs.Lemmas.TopCore.Meets
 import NetProofs.Lemmas.TopCore.OpenMeets
 
