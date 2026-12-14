@@ -1,0 +1,49 @@
+import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.Icmp.HardIcmpClose
+import TcpLayer.Effect.Icmp.PathMtu
+import TcpLayer.Effect.Output.TickWaiter
+
+/-! Incoming ICMP may write path information or close an opening TCP row.
+The local resolution waiter still refers to the same record. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+private theorem path_mtu_waiter {row next : conn.Conn B E} {mtu : U32} {total ihl : U16}
+    (run : icmp.Conn.path_mtu iR iM eR eM row mtu total ihl = ok next) :
+    waiter next = waiter row := by
+  cases (path_mtu_effect iR iM eR eM row mtu total ihl next).mp run <;> rfl
+
+theorem icmp_error_with_quote_waiter {row next : conn.Conn B E}
+    {message : fictionet_interface_datagrams.IcmpMessage} {v6 : Bool}
+    {quoted : U32} {total ihl : U16} {effect : icmp.Effect}
+    (run : icmp.Conn.icmp_error_with_quote iR iM eR eM row message v6 quoted total ihl =
+      ok (effect, next)) : waiter next = waiter row := by
+  cases (icmp_error_with_quote_effect iR iM eR eM row message v6 quoted total ihl _).mp run with
+  | quench | outside | ordinary => rfl
+  | tooBig _ _ _ mtu _ => exact path_mtu_waiter mtu
+  | tooBigRetry _ _ _ mtu _ _ _ =>
+    have kept := path_mtu_waiter mtu
+    exact kept
+
+theorem hard_icmp_close_waiter {row next : conn.Conn B E}
+    (run : icmp.Conn.hard_icmp_close iR iM eR eM row = ok next) :
+    waiter next = waiter row := by
+  cases TcpLayerHardIcmpClose.hard_icmp_close_to_run iR iM eR eM run with
+  | listen _ listen refresh =>
+    exact (refresh_cold_mask_waiter refresh).trans (passive_back_to_listen_waiter listen)
+  | close _ closed _ _ _ refresh =>
+    have keep := close_row_waiter closed
+    exact (refresh_cold_mask_waiter refresh).trans keep
+
+#print axioms icmp_error_with_quote_waiter
+#print axioms hard_icmp_close_waiter
+
+end TcpEffect

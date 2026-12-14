@@ -28,7 +28,7 @@ variable {B E : Type}
 def waiter (row : conn.Conn B E) : Nat × U64 :=
   (row.generation.val, row.incarnation.wait_v6)
 
-private theorem close_row_waiter {row out : conn.Conn B E}
+theorem close_row_waiter {row out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM row = ok out) : waiter out = waiter row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
@@ -80,7 +80,7 @@ private theorem idle_due_waiter {row : conn.Conn B E} {now : U64} {out : Bool ×
     have kept := close_row_waiter close
     exact kept
 
-private theorem refresh_cold_mask_waiter {row out : conn.Conn B E}
+theorem refresh_cold_mask_waiter {row out : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : waiter out = waiter row := by
   obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
   obtain rfl := Library.ok_inj (run.symm.trans shaped)
@@ -92,7 +92,7 @@ private theorem clear_limited_transmit_waiter {row out : conn.Conn B E}
   simp only [lift, bind_ok] at run
   split at run <;> obtain rfl := Library.ok_inj run <;> rfl
 
-private theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
+theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
     (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out) :
     waiter out = waiter row := by
   cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM row out).mp run with

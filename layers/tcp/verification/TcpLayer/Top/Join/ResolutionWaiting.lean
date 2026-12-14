@@ -42,6 +42,7 @@ theorem timerRowWaiting_plus
     (selected : s'.prepared = .Row at_)
     (planReady : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) prior)
     (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' after h) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ marked deferred trace,
       (tcpTakes mem).LayerInst.waiting_for_v6 s' token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok deferred ∧
@@ -49,6 +50,7 @@ theorem timerRowWaiting_plus
         CallsEv.deferred (effNow s' now).val (slotRecordId at_ retained) ∈ trace) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (after ++ trace)
         (h ++ [.deferred (callTime now)]) ∧
+      r.At (r.clock after now) trace ∧ OnTime r after trace (r.clock after now) (r.clock after now) ∧
       ∀ i row, i ≠ at_ → (SlotSome mem deferred i row ↔ SlotSome mem s' i row) := by
   obtain ⟨sameTime, row, slot, live, rowClock, seated, _⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts before.toRel prepared selected
@@ -92,7 +94,7 @@ theorem timerRowWaiting_plus
       witness := ⟨cs, reads, ⟨nextRows, records⟩, nextNotBefore, nextDue⟩
       clock_inv := nextClock
       host_queue := queue }
-  obtain ⟨deferred, trace, deferredCall, kept, _, _, recordsDefer⟩ :=
+  obtain ⟨deferred, trace, deferredCall, kept, atTime, onTime, recordsDefer⟩ :=
     TcpLayerTopRowsInvPlusPrepare.deferred_row_plus now at_ row' markedRel selected newSlot
       live rowClock sameTime closing' seated { flags with } span
   obtain ⟨armed, arm, armedShape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
@@ -126,7 +128,7 @@ theorem timerRowWaiting_plus
     change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row out.rows i = _
     rw [rowRead, ite_eq_right different]
   exact ⟨marked, deferred, trace, runMark, deferredCall, waiting,
-    recordDeferred now kept, fun i other different => by
+    recordDeferred now kept, atTime, onTime, fun i other different => by
       unfold SlotSome
       rw [countAfterRead, otherRead i different]⟩
 
@@ -143,11 +145,14 @@ theorem tcp_waiting_plus
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu start log beforeHistory)
     (prepared : (tcpTakes mem).LayerInst.prepare start now = ok (some header, offered))
     (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu offered readyLog history) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ marked deferred,
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok deferred ∧
       ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (readyLog ++ events)
         (history ++ [.deferred (callTime now)]) ∧
+        r.At (r.clock readyLog now) events ∧
+        OnTime r readyLog events (r.clock readyLog now) (r.clock readyLog now) ∧
         match offered.prepared with
         | .Row index =>
           (∃ row, SlotSome mem deferred index row ∧ row.incarnation.wait_v6 = token ∧
@@ -187,9 +192,9 @@ theorem tcp_waiting_plus
           rw [← (Library.ok_pair_inj result).2] at selected
           cases selected
   | Reset =>
-    obtain ⟨_, _, _, deferred, trace, calls, kept, _⟩ :=
+    obtain ⟨_, _, _, deferred, trace, calls, kept, atTime, onTime⟩ :=
       TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected ready
-    refine ⟨offered, deferred, ?_, calls, trace, recordDeferred now kept, ?_⟩
+    refine ⟨offered, deferred, ?_, calls, trace, recordDeferred now kept, atTime, onTime, ?_⟩
     · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token = _
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       rw [selected]
@@ -197,9 +202,9 @@ theorem tcp_waiting_plus
   | Row index =>
     obtain ⟨out, next, trace, run, planReady⟩ := prepareKeeps now initial
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans prepared)
-    obtain ⟨marked, deferred, written, wait, defer, witness, kept, other⟩ :=
+    obtain ⟨marked, deferred, written, wait, defer, witness, kept, atTime, onTime, other⟩ :=
       timerRowWaiting_plus token initial prepared selected planReady ready
-    refine ⟨marked, deferred, wait, defer, written, kept, witness, other⟩
+    refine ⟨marked, deferred, wait, defer, written, kept, atTime, onTime, witness, other⟩
 
 #print axioms timerRowWaiting_plus
 #print axioms tcp_waiting_plus

@@ -275,15 +275,19 @@ theorem waiting_v6_extends_resolution_trace
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
     (related : OpenResolutionRel mem laws config key cookieKey deviceMtu offered log h) :
+    let r := openResolutionForm config deviceMtu key cookieKey
     ∃ marked next events record,
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
       (∀ nm, record = some nm → CallsEv.deferred (effNow offered now).val nm ∈ events) ∧
       OpenResolutionRel mem laws config key cookieKey deviceMtu next
         (log ++ events ++ [.resolution (.waiting token.val record)])
-        (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
+      r.At (r.clock log now) (events ++ [.resolution (.waiting token.val record)]) ∧
+      OnTime r log (events ++ [.resolution (.waiting token.val record)])
+        (r.clock log now) (r.clock log now) := by
   obtain ⟨ready, waits, trace, _, accounted⟩ := related
-  obtain ⟨marked, next, waited, deferred, events, kept, effect⟩ :=
+  obtain ⟨marked, next, waited, deferred, events, kept, atTime, onTime, effect⟩ :=
     tcp_waiting_plus prepareKeeps token before prepared ready
   have noResolution := resolutions_of_ordinary ready kept (quiet := rfl)
   have recordWait (record : Option Nat)
@@ -295,21 +299,93 @@ theorem waiting_v6_extends_resolution_trace
     refine ⟨extended, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted⟩
     rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
     exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
+  have timed (record : Option Nat)
+      (after : OpenResolutionRel mem laws config key cookieKey deviceMtu next
+        (log ++ events ++ [.resolution (.waiting token.val record)])
+        (h ++ [.waiting token.val, .deferred (callTime now)])) :
+      let r := openResolutionForm config deviceMtu key cookieKey
+      r.At (r.clock log now) (events ++ [.resolution (.waiting token.val record)]) ∧
+      OnTime r log (events ++ [.resolution (.waiting token.val record)])
+        (r.clock log now) (r.clock log now) := by
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    let waiting : CallsEv Msg := .resolution (.waiting token.val record)
+    let nextLog := log ++ events ++ [waiting]
+    have clock : (openResolutionForm config deviceMtu key cookieKey).clock log now = r.clock log now :=
+      resolution_clock log now
+    have waitUntimed : ∀ e ∈ [waiting], ∀ t, r.time e = some t → False := by
+      intro e member t atTime
+      obtain rfl := List.mem_singleton.mp member
+      cases atTime
+    have appended : r.At (r.clock log now) (events ++ [waiting]) :=
+      at_append atTime (fun e member t timed => (waitUntimed e member t timed).elim)
+    dsimp only
+    rw [clock]
+    refine ⟨appended, ?_⟩
+    rintro ⟨suffix, own, future, finished, _⟩
+    have recoverable := onTime ⟨suffix, own, future, finished⟩
+    have clockAfter : r.latest nextLog ≤ r.clock log now := by
+      have baseClock := latest_le_at appended
+      have nowClock : r.latest log ≤ r.clock log now := Nat.le_max_right _ _
+      unfold nextLog
+      rw [List.append_assoc, TcpLayerTopCloseLog.latest_append]
+      exact Nat.max_le.mpr ⟨nowClock, baseClock⟩
+    have sameHost : toHostLog nextLog = toHostLog (log ++ events) := by
+      unfold nextLog
+      rw [toHostLog_append]
+      exact List.append_nil _
+    have sameOwed : owedState nextLog = owedState (log ++ events) := by
+      unfold nextLog owedState
+      rw [owedFrom_append]
+      cases owedFrom OwedState.empty (log ++ events) <;> rfl
+    have replay := recoverable_of_report_queue after.1.kept.allowed clockAfter sameHost sameOwed
+      (fun _ _ member => List.mem_append_left _ member) recoverable
+    obtain ⟨_, _, trace', _, _⟩ := after
+    simpa only [List.append_assoc, openResolutionForm] using recoverable_with_resolution trace' replay
   cases selected : offered.prepared with
   | Nothing => simp [selected] at effect
   | Reset =>
     have same : next.rows = offered.rows := by simpa only [selected] using effect
     exact ⟨marked, next, events, none, waited, deferred, (fun _ eq => by cases eq),
-      recordWait none (accounted.of_same_rows same)⟩
+      recordWait none (accounted.of_same_rows same),
+      timed none (recordWait none (accounted.of_same_rows same))⟩
   | Row i =>
     simp only [selected] at effect
     obtain ⟨⟨row, present, stored, event⟩, other⟩ := effect
+    have keptWait := recordWait (some (slotRecordId i row)) (accounted.marked present stored other)
     refine ⟨marked, next, events, some (slotRecordId i row), waited, deferred, ?_,
-      recordWait _ (accounted.marked present stored other)⟩
+      keptWait, timed _ keptWait⟩
     intro _ eq
     cases eq
     exact event
 
+theorem tcp_resolution_waiting_within
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    (prepareKeeps : ∀ {s log crossed} (now : U64),
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s log crossed →
+      ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
+        TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
+    {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv} {g : List (CallsEv Msg)} {T : U64}
+    {hd : fictionet_core.layer.Header Rd} (token : U64) (nonzero : token ≠ 0#u64)
+    (before : Within (OpenResolutionRel mem laws config key cookieKey deviceMtu)
+      (openResolutionForm config deviceMtu key cookieKey) g T s prior)
+    (prepared : (tcpTakes mem).LayerInst.prepare s T = ok (some hd, offered))
+    (related : Within (OpenResolutionRel mem laws config key cookieKey deviceMtu)
+      (openResolutionForm config deviceMtu key cookieKey) g T offered h) :
+    ∃ marked next,
+      (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
+      (tcpTakes mem).LayerInst.deferred marked T = ok next ∧
+      Within (OpenResolutionRel mem laws config key cookieKey deviceMtu)
+        (openResolutionForm config deviceMtu key cookieKey) g T next
+        (h ++ [.waiting token.val, .deferred (callTime T)]) := by
+  obtain ⟨priorLog, initial, _⟩ := before
+  obtain ⟨log, ready, stamped⟩ := related
+  obtain ⟨marked, next, events, record, waitRun, deferRun, _, kept, atTime, onTime⟩ :=
+    waiting_v6_extends_resolution_trace prepareKeeps token nonzero ⟨priorLog, initial.1⟩ prepared ready
+  exact ⟨marked, next, waitRun, deferRun,
+    Within.grow stamped (by simpa only [List.append_assoc] using kept) atTime onTime⟩
+
+#print axioms tcp_resolution_waiting_within
 #print axioms waiting_v6_extends_resolution_trace
 
 end TcpLayerTopJoin
