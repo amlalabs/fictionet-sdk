@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
+import TcpLayer.Lemmas.Data.Arrive.Rst.ArriveResetStepWith.OnTime
 import TcpLayer.Lemmas.Frame.Host
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -898,99 +899,10 @@ theorem arrive_reset_step_with
       exact hte.symm.trans hxt
     · simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, ev2, Option.some.injEq] at hte
       exact hte.symm
-  have hot' : OnTime r l [ev1, ev2] t t := by
-    intro hrec
-    have hsub : ∀ z ∈ l, z ∈ l ++ [ev1, ev2] := fun _ hz => List.mem_append_left _ hz
-    refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR2 hRows'
-      hsub hle_l (by rw [hlat2]) ?_ ?_ unmatched
-      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by
-        intro x hx
-        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
-        rcases hx with rfl | rfl <;> rfl))
-    · intro i r0 inc0 hact_i
-      have hne_i := (hact_to_old i r0 inc0 hact_i).1
-      left
-      exact ⟨by rw [hcs2_eq]; simp [hother_id_ne i r0 hne_i], (hnames_eq _).mp hact_i.2.2.2.in_names⟩
-    · intro nm0 hnm0 inc0 hinc0 hno
-      have hnm_l := (hnames_eq nm0).mp hnm0
-      by_cases hcase : nm0 = nm ∧ inc0 = inc2
-      · obtain ⟨rfl, rfl⟩ := hcase
-        right
-        have hproto_le_l : ∀ ev0 ∈ inc.proto, ev0.time ≤ t := by
-          intro ev0 hev0
-          have h1' := inc_proto_time_le_of_host_le hR hclk.host_time_le hmatch0.in_names inc hinc_mem ev0 hev0
-          rw [hclk.clock_eq] at h1'; exact Nat.le_trans h1' hle_l
-        obtain ⟨hd0, hfr0⟩ := TcpLayerTopDataAlign.ackDeadlines_and_fresh_of_recoverable hrec hR hmatch0.in_names
-          hcs_nm hmatch0.not_ended (hRows.reopen_no_syn_data nm hmatch0.in_names)
-          (hRows.listen_start_clean nm hmatch0.in_names) hproto_le_l
-        rw [hproto2]
-        refine ⟨?_, ?_⟩
-        · -- AckDeadlinesOkCalls
-          intro idx j rx hij hidx hneeds ⟨ej, hej, hle_ej⟩
-          have hlt_idx : idx < inc.proto.length := by
-            have hle_i : idx ≤ inc.proto.length := by
-              have := (List.getElem?_eq_some_iff.mp hidx).1; simp at this; omega
-            rcases Nat.lt_or_eq_of_le hle_i with hlt | heq
-            · exact hlt
-            · subst heq; simp at hidx; subst hidx
-              unfold needsAck at hneeds; rw [rx_taken_false_of_ne_process hne] at hneeds; cases hneeds
-          rw [getElem?_snoc_lt hlt_idx] at hidx
-          rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)] at hneeds
-          have hle_j : j ≤ inc.proto.length := by
-            have := (List.getElem?_eq_some_iff.mp hej).1; simp at this; omega
-          rcases Nat.lt_or_eq_of_le hle_j with hltj | heqj
-          · rw [getElem?_snoc_lt hltj] at hej
-            rcases hd0 idx j rx hij hidx hneeds ⟨ej, hej, hle_ej⟩ with ⟨k, tx, hik, hkj, hk, htk, hacks⟩ | hdb
-            · left
-              exact ⟨k, tx, hik, hkj, by rw [getElem?_snoc_lt (by omega)]; exact hk, htk,
-                by rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)]; exact hacks⟩
-            · exact Or.inr (ackDeferredBelow_mono hsub hdb)
-          · subst heqj; simp at hej; subst hej
-            have hxt_le : rx.t + ackDelayMs ≤ t := by simpa [Event.time, hxt] using hle_ej
-            rcases hfr0 idx rx hidx hneeds hxt_le with ⟨k, tx, hik, hkl, hk, htk, hacks⟩ | hdb
-            · left
-              exact ⟨k, tx, hik, hkl, by rw [getElem?_snoc_lt hkl]; exact hk, htk,
-                by rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)]; exact hacks⟩
-            · exact Or.inr (ackDeferredBelow_mono hsub hdb)
-        · -- FinishedAckOkCalls: either rx.t + 500 ≤ t (covered by hfr0) or t < rx.t + 500 (ended at inc.proto.length!)
-          intro idx rx hidx hneeds
-          have hlt_idx : idx < inc.proto.length := by
-            have hle_i : idx ≤ inc.proto.length := by
-              have := (List.getElem?_eq_some_iff.mp hidx).1; simp at this; omega
-            rcases Nat.lt_or_eq_of_le hle_i with hlt | heq
-            · exact hlt
-            · subst heq; simp at hidx; subst hidx
-              unfold needsAck at hneeds; rw [rx_taken_false_of_ne_process hne] at hneeds; cases hneeds
-          rw [getElem?_snoc_lt hlt_idx] at hidx
-          rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)] at hneeds
-          by_cases hle_t : rx.t + ackDelayMs ≤ t
-          · rcases hfr0 idx rx hidx hneeds hle_t with ⟨k, tx, hik, hkl, hk, htk, hacks⟩ | hdb
-            · left
-              exact ⟨k, tx, hik, by rw [getElem?_snoc_lt hkl]; exact hk, Or.inl htk,
-                by rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)]; exact hacks⟩
-            · right
-              refine ⟨inc.proto.length, .received x, hlt_idx, by simp, Or.inr (ackDeferredBelow_mono hsub hdb), ?_⟩
-              rw [List.take_of_length_le (by simp)]
-              exact ended_snoc_reset inc.proto x hrst
-          · right
-            refine ⟨inc.proto.length, .received x, hlt_idx, by simp,
-              Or.inl (by simp only [Event.time, hxt]; change t < rx.t + ackDelayMs; omega), ?_⟩
-            rw [List.take_of_length_le (by simp)]
-            exact ended_snoc_reset inc.proto x hrst
-      · have hinc_l : inc0 ∈ cs nm0 := by
-          rw [hcs2_eq] at hinc0
-          by_cases heq : nm0 = nm
-          · subst heq
-            simp only [↓reduceIte, List.mem_append, List.mem_singleton] at hinc0
-            rcases hinc0 with hp | rfl
-            · rw [hcs_nm]; exact List.mem_append_left _ hp
-            · exact absurd ⟨rfl, rfl⟩ hcase
-          · simpa [heq] using hinc0
-        have hno_l : ¬ ActiveRowOwns deviceMtu mem laws s l nm0 inc0 := by
-          rintro ⟨i, r0, _, _, _, hm0⟩
-          have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
-          rw [hm0.not_ended] at hend_t; cases hend_t
-        exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
+  have hot' : OnTime r l [ev1, ev2] t t :=
+    arrive_reset_step_on_time (inc2 := inc2) hclk hR hRows hcs_nm hmatch0 hrst hne hxt hle_l
+      hother_id_ne hcs2_eq rfl hproto2 hinc_mem hR2 hclk' hq' hRows' hlat2 hnames_eq hact_to_old
+      unmatched
   have noWireReceive : NoWireClose (toHostLog [ev1]) :=
     NoWireClose.conn (by intro _ equal; cases equal)
   have noWireReceive_nrc : NoRttClearLog (toHostLog [ev1]) :=
