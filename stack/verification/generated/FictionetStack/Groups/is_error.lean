@@ -309,8 +309,8 @@ def iface.ingress.InterfaceOf.receive_frames_loop
         do
         let (s1, socket_set2) ←
           Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
-            socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-            { socket_set with udp_tx_empty := false } frame
+            socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set
+            frame
         ok (self.now, self.cx, self.changed, s1, socket_set2)
       else
         do
@@ -319,13 +319,13 @@ def iface.ingress.InterfaceOf.receive_frames_loop
           then
             Stack.deliver_frame_ip
               (sockets.SocketSet.Insts.Fictionet_stackUpper
-              socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-              { socket_set with udp_tx_empty := false } frame
+              socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set
+              frame
           else
             Stack.deliver_frame_eth
               (sockets.SocketSet.Insts.Fictionet_stackUpper
-              socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-              { socket_set with udp_tx_empty := false } frame
+              socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set
+              frame
         ok (self.now, self.cx, self.changed, s1, ss)
     let device2 ← deviceDeviceInst.release device1
     iface.ingress.InterfaceOf.receive_frames_loop IS_IP ACQUIRING

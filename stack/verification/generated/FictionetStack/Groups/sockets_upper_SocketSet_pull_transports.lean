@@ -40,12 +40,11 @@ def sockets.upper.SocketSet.pull_transports
   (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (now : Std.U64)
-  (udp_tx_empty : Bool) :
-  Result (Bool × (sockets.SocketSet TM UM Clause0_Entries
-    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
-    Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (now : Std.U64) :
+  Result (sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+    Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   := do
   let (b, ts) ←
     sockets.tcp.TcpSockets.pull_reports TcpMemoryInst self.tcp now
@@ -53,20 +52,18 @@ def sockets.upper.SocketSet.pull_transports
               then ok { ts with reported := true }
               else ok ts
   let b1 := core.option.Option.is_none self.udp.udp.send_error
-  if b1
-  then
-    if udp_tx_empty
-    then ok (true, { self with tcp := ts1 })
-    else
+  let quiet ←
+    if b1
+    then
+      do
       let b2 ← sockets.udp.UdpSockets.waiting UdpMemoryInst self.udp
-      if b2
-      then
-        let us ← sockets.udp.UdpSockets.pull_all UdpMemoryInst self.udp now
-        ok (udp_tx_empty, { self with tcp := ts1, udp := us })
-      else ok (true, { self with tcp := ts1 })
+      ok (¬ b2)
+    else ok false
+  if quiet
+  then ok { self with tcp := ts1, udp_quiet := quiet }
   else
     let us ← sockets.udp.UdpSockets.pull_all UdpMemoryInst self.udp now
-    ok (udp_tx_empty, { self with tcp := ts1, udp := us })
+    ok { self with tcp := ts1, udp := us, udp_quiet := quiet }
 
 /-- [fictionet_stack::sockets::upper::{impl fictionet_stack::Upper for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::pull]:
     Source: 'stack/src/sockets/upper.rs'
@@ -91,9 +88,6 @@ def sockets.SocketSet.Insts.Fictionet_stackUpper.pull
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   := do
-  let (b, self1) ←
-    sockets.upper.SocketSet.pull_transports TcpMemoryInst UdpMemoryInst self
-      now self.udp_tx_empty
-  ok { self1 with udp_tx_empty := b }
+  sockets.upper.SocketSet.pull_transports TcpMemoryInst UdpMemoryInst self now
 
 end fictionet_stack

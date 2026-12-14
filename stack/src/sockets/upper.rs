@@ -40,21 +40,21 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// the head of a queue UDP may not send as it stands, which UDP drops
     /// and refuses (RFC 1122 section 3.3.4.2). UDP's `pull` answers nothing
     /// while no send error waits and no socket has a datagram queued, so it
-    /// is asked only then. Whether every UDP send queue stays empty.
+    /// is asked only then, and `udp_quiet` says whether it was not.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) fn pull_transports(&mut self, now: u64, udp_tx_empty: bool) -> bool {
+    pub(crate) fn pull_transports(&mut self, now: u64) {
         if self.tcp.pull_reports(now) {
             self.tcp.reported = true;
         }
-        if self.udp.udp.send_error.is_none() && (udp_tx_empty || !self.udp.waiting()) {
-            return true;
+        let quiet = self.udp.udp.send_error.is_none() && !self.udp.waiting();
+        self.udp_quiet = quiet;
+        if !quiet {
+            self.udp.pull_all(now);
         }
-        self.udp.pull_all(now);
-        udp_tx_empty
     }
 
     /// A failed IPv6 neighbour resolution, for the transports that wait on
@@ -91,13 +91,13 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn finish_egress_poll(&mut self) -> bool {
-        if self.tcp.room_given {
-            self.tcp.room_given = false;
-            self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
-        }
         let mut changed = false;
         if self.tcp.touched {
             self.tcp.touched = false;
+            if self.tcp.room_given {
+                self.tcp.room_given = false;
+                self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
+            }
             changed = self.tcp.called | self.tcp.reported;
             self.tcp.called = false;
             self.tcp.reported = false;
@@ -213,6 +213,6 @@ impl<TM: TcpMemory, UM: UdpMemory> Upper for SocketSet<TM, UM> {
     #[allow(clippy::inline_always, reason = "two compares when nothing is owed")]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) {
-        self.udp_tx_empty = self.pull_transports(now, self.udp_tx_empty);
+        self.pull_transports(now);
     }
 }

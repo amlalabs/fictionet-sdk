@@ -27,7 +27,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) -> bool {
         let mut received = false;
         while let Some(frame) = device.receive(timestamp) {
-            socket_set.udp_tx_empty = false;
             if ACQUIRING {
                 self.stack.deliver_frame(socket_set, frame);
             } else if IS_IP {
@@ -55,7 +54,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         };
         let udp_before = socket_set.udp.rx_total();
         socket_set.arrived_changed = false;
-        socket_set.udp_tx_empty = false;
         if ACQUIRING {
             self.stack.set_acquiring4(acquiring);
             self.stack.deliver_frame(socket_set, frame);
@@ -64,7 +62,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             self.stack.deliver_frame(socket_set, frame);
         }
         device.release();
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         let changed = socket_set.arrived_changed
             | socket_set.finish_poll(self.stack.last_now())
             | (socket_set.udp.rx_total() != udp_before);
@@ -84,7 +82,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollIngressSingleResult {
         let _ = self.prepare_sockets_bootstrap(socket_set);
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         self.socket_ingress::<D, TM, UM, true>(timestamp, device, socket_set)
     }
 
@@ -105,7 +103,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             }
             self.sync_sockets_slow(socket_set);
         }
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         self.socket_ingress::<D, TM, UM, false>(eff_ts, device, socket_set)
     }
 }

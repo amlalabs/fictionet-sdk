@@ -251,6 +251,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// What a pull sends now, if anything.
     #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the plan fused in the row's segment builder"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn plan(&self) -> Planned {
         match self.incarnation.state {
             State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
@@ -315,7 +320,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// text held, the text goes anyway: as much as fits, or one octet into
     /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
     /// timeout).
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the plan fused in the row's segment builder"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn plan_open(&self) -> Planned {
         if self.incarnation.send.next == self.incarnation.send.iss {
             return segment_or_nothing(self.plan_syn(SYN | ACK));

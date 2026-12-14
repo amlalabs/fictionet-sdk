@@ -357,7 +357,8 @@ pub struct TcpSockets<TM: TcpMemory> {
     pub(crate) due_at: u64,
     /// The layer had an input since its last egress.
     pub(crate) input: bool,
-    /// The layer had an input or ran its egress since the last poll ended.
+    /// The layer had an input or ran its egress, or `send_room` gave a room,
+    /// since the last poll ended.
     pub(crate) touched: bool,
     /// A host call changed a connection since the set last said so.
     pub(crate) called: bool,
@@ -716,6 +717,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// The socket at `at` as its user reads it.
+    #[allow(
+        clippy::inline_always,
+        reason = "a caller that reads one field pays for that field alone"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn status_at(&self, at: usize) -> TcpStatus {
         let state = self.state_at(at);
         let st = match self.name_at(at) {
@@ -782,6 +788,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// # Errors
     ///
     /// `InvalidHandle` when `h` names no live socket.
+    #[allow(
+        clippy::inline_always,
+        reason = "a caller that reads one field pays for that field alone"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn status(&self, h: TcpHandle) -> Result<TcpStatus, InvalidHandle> {
         let at = self.row_of(h)?;
         Ok(self.status_at(at))
@@ -848,7 +859,16 @@ impl<TM: TcpMemory> TcpSockets<TM> {
 
     /// Gives the connection `name` each setting of `new` that differs from
     /// `old`.
+    #[inline]
     fn give_changed(&mut self, name: TcpName, old: &Settings, new: &Settings) {
+        if !same_settings(old, new) {
+            self.give_each(name, old, new);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn give_each(&mut self, name: TcpName, old: &Settings, new: &Settings) {
         if new.ack_delay_ms != old.ack_delay_ms {
             self.give(name, TcpSetting::AckDelayMs(new.ack_delay_ms));
         }
@@ -887,6 +907,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
 
     /// After an accepted OPEN on the socket at `at`: its entry names the
     /// connection, and the connection gets the socket's settings.
+    #[inline]
     pub(super) fn finish_open(&mut self, at: usize, name: TcpName, listen: ListenEndpoint) {
         let settings = self.settings_at(at);
         if let Some(e) = self.entries.as_mut().get_mut(at) {
@@ -914,4 +935,16 @@ const fn same_hop_limit(a: Option<u8>, b: Option<u8>) -> bool {
 /// Whether two algorithms are the same.
 const fn same_algorithm(a: Algorithm, b: Algorithm) -> bool {
     is_cubic(a) == is_cubic(b)
+}
+
+/// Whether two socket settings give a connection the same `Set` calls.
+const fn same_settings(a: &Settings, b: &Settings) -> bool {
+    (a.ack_delay_ms == b.ack_delay_ms)
+        & (a.timestamps == b.timestamps)
+        & (a.nagle == b.nagle)
+        & same_hop_limit(a.hop_limit, b.hop_limit)
+        & (a.tos == b.tos)
+        & same_algorithm(a.algorithm, b.algorithm)
+        & (a.user_timeout_ms == b.user_timeout_ms)
+        & (a.keep_alive_ms == b.keep_alive_ms)
 }

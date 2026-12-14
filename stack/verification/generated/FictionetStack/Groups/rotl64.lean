@@ -214,7 +214,7 @@ def iface.InterfaceOf.pull_phase
   (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (udp_tx_empty : Bool) :
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
   Result (Bool × (iface.InterfaceOf R MB) × (sockets.SocketSet TM UM
     Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
@@ -223,8 +223,7 @@ def iface.InterfaceOf.pull_phase
   := do
   let (changed, s, socket_set1) ←
     Stack.poll_maintenance_now (sockets.SocketSet.Insts.Fictionet_stackUpper
-      socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-      { socket_set with udp_tx_empty }
+      socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set
   if changed
   then
     let i ← Stack.impl.config_gen s
@@ -234,9 +233,9 @@ def iface.InterfaceOf.pull_phase
       let socket_set2 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
           socketsUdpMemoryInst { self with stack := s } socket_set1
-      ok (socket_set1.udp_tx_empty, { self with stack := s }, socket_set2)
-    else ok (socket_set1.udp_tx_empty, { self with stack := s }, socket_set1)
-  else ok (socket_set1.udp_tx_empty, { self with stack := s }, socket_set1)
+      ok (socket_set1.udp_quiet, { self with stack := s }, socket_set2)
+    else ok (socket_set1.udp_quiet, { self with stack := s }, socket_set1)
+  else ok (socket_set1.udp_quiet, { self with stack := s }, socket_set1)
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::acquisition_egress]:
     Source: 'stack/src/iface/egress.rs' -/
@@ -269,7 +268,7 @@ def iface.egress.InterfaceOf.acquisition_egress
       socketsUdpMemoryInst self socket_set
   let (_, self1, socket_set2) ←
     iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
-      socket_set1 false
+      socket_set1
   iface.egress.InterfaceOf.ready_egress true deviceDeviceInst
     socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device
     socket_set2

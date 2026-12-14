@@ -224,12 +224,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let place_given = self.place_given;
         let (hop_limit, df_mode) = match self.entries.as_mut().get_mut(at) {
             Some(e) => {
-                if place_given {
-                    e.pending = Pending::NONE;
-                }
+                // The place `send_room` gave, if any, is given up.
+                e.pending.len = usize::MAX;
                 (e.hop_limit, e.df_mode)
             }
             None => return Err(UdpSendError::InvalidHandle),
@@ -291,7 +289,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 len,
             };
         }
-        self.place_given = true;
         let end = place + len;
         Ok(&mut row.tx.payload.as_mut()[place..end])
     }
@@ -437,14 +434,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 }
 
-/// Whether `a` and `b` are of one family.
-const fn same_family(a: Address, b: Address) -> bool {
-    matches!(
-        (a, b),
-        (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_))
-    )
-}
-
 /// The local and remote addresses and the source check of a datagram of
 /// `size` octets to `to` from `row`, under the payload limits `limits` (IPv4,
 /// IPv6).
@@ -459,27 +448,46 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
     size: usize,
     limits: (usize, usize),
 ) -> Result<(Address, Address, SourceCheck), UdpSendError> {
-    if (row.port == 0) | (to.remote.port == 0) | unspecified(to.remote.address) {
+    if (row.port == 0) | (to.remote.port == 0) {
         return Err(UdpSendError::Unaddressable);
     }
-    let (max, unset, checked) = match to.remote.address {
-        Address::V4(_) => (limits.0, Address::V4([0; 4]), row.checked4),
-        Address::V6(_) => (limits.1, Address::V6([0; 16]), row.checked6),
-    };
-    if size > max {
-        return Err(UdpSendError::TooLarge);
-    }
-    if let Some(local) = to.local {
-        if !same_family(local, to.remote.address) {
-            return Err(UdpSendError::Unaddressable);
+    // Each family on its own path, so a constant remote folds its checks.
+    match to.remote.address {
+        Address::V4(r) => {
+            if u32::from_be_bytes(r) == 0 {
+                return Err(UdpSendError::Unaddressable);
+            }
+            if size > limits.0 {
+                return Err(UdpSendError::TooLarge);
+            }
+            let remote = Address::V4(r);
+            match (to.local, row.address) {
+                (Some(Address::V4(l)), _) => {
+                    let local = Address::V4(l);
+                    Ok((local, remote, row.source_of(&local)))
+                }
+                (None, Some(Address::V4(l))) => Ok((Address::V4(l), remote, row.checked4)),
+                (None, None) => Ok((Address::V4([0; 4]), remote, row.checked4)),
+                _ => Err(UdpSendError::Unaddressable),
+            }
         }
-        return Ok((local, to.remote.address, row.source_of(&local)));
-    }
-    match row.address {
-        Some(local) if same_family(local, to.remote.address) => {
-            Ok((local, to.remote.address, checked))
+        Address::V6(r) => {
+            if u128::from_be_bytes(r) == 0 {
+                return Err(UdpSendError::Unaddressable);
+            }
+            if size > limits.1 {
+                return Err(UdpSendError::TooLarge);
+            }
+            let remote = Address::V6(r);
+            match (to.local, row.address) {
+                (Some(Address::V6(l)), _) => {
+                    let local = Address::V6(l);
+                    Ok((local, remote, row.source_of(&local)))
+                }
+                (None, Some(Address::V6(l))) => Ok((Address::V6(l), remote, row.checked6)),
+                (None, None) => Ok((Address::V6([0; 16]), remote, row.checked6)),
+                _ => Err(UdpSendError::Unaddressable),
+            }
         }
-        Some(_) => Err(UdpSendError::Unaddressable),
-        None => Ok((unset, to.remote.address, checked)),
     }
 }

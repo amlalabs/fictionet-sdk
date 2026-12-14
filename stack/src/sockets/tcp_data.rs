@@ -78,6 +78,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             e.room_epoch = epoch;
         }
         self.room_given = true;
+        self.touched = true;
         Ok(first)
     }
 

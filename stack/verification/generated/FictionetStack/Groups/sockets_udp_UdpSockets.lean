@@ -35,7 +35,6 @@ structure sockets.udp.UdpSockets (UM : Type _) (Clause0_Entries : Type _)
   queue_bytes : Std.Usize
   payload4_max : Std.Usize
   payload6_max : Std.Usize
-  place_given : Bool
 
 /-- [fictionet_stack::sockets::SocketSet]
     Source: 'stack/src/sockets/mod.rs'
@@ -52,6 +51,6 @@ structure sockets.SocketSet (TM : Type _) (UM : Type _) (Clause0_Entries :
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses
   config_gen : Std.U64
   arrived_changed : Bool
-  udp_tx_empty : Bool
+  udp_quiet : Bool
 
 end fictionet_stack

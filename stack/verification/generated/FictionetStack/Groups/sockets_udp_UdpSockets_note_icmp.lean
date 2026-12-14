@@ -95,7 +95,7 @@ def sockets.upper.SocketSet.report_failed_v6_loop
     Std.U8 32#usize) × Std.U64 × Std.U64 ×
     (fictionet_layer_udp.BootstrapMode UM) × (Option
     fictionet_interface_datagrams.TooBig) × Clause1_Entries × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Bool × Bool)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Bool)
   := do
   let b1 := core.option.Option.is_some us.udp.send_error
   if b1
@@ -173,7 +173,7 @@ def sockets.upper.SocketSet.report_failed_v6_loop
       us.udp.send_error, us.udp.send_error_at, us.udp.ephemeral_key,
       us.udp.ephemeral_binds, us.udp.deferred_at, us.udp.bootstrap,
       us.udp.too_big, us.entries, us.count, us.queue_entries, us.queue_bytes,
-      us.payload4_max, us.payload6_max, us.place_given, b)
+      us.payload4_max, us.payload6_max, b)
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::upper::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::report_failed_v6]:
@@ -206,7 +206,7 @@ def sockets.upper.SocketSet.report_failed_v6
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp.udp now hop
   let (i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10,
-    i11, i12, i13, i14, b, b1) ←
+    i11, i12, i13, i14, b) ←
     sockets.upper.SocketSet.report_failed_v6_loop TcpMemoryInst UdpMemoryInst
       { self.udp with udp := u } self.arrived_changed now
   ok
@@ -240,10 +240,9 @@ def sockets.upper.SocketSet.report_failed_v6
             queue_entries := i11,
             queue_bytes := i12,
             payload4_max := i13,
-            payload6_max := i14,
-            place_given := b
+            payload6_max := i14
           },
-        arrived_changed := b1
+        arrived_changed := b
     }
 
 /-- [fictionet_stack::sockets::upper::{impl fictionet_stack::Upper for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::failed_v6]:

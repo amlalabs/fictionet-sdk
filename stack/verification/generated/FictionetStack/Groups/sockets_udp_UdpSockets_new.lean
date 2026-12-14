@@ -45,8 +45,7 @@ def sockets.udp.UdpSockets.new
       queue_entries,
       queue_bytes,
       payload4_max := core.num.Usize.MAX,
-      payload6_max := core.num.Usize.MAX,
-      place_given := false
+      payload6_max := core.num.Usize.MAX
     }
 
 end fictionet_stack

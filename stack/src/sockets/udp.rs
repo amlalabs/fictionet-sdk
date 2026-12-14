@@ -181,8 +181,6 @@ pub struct UdpSockets<UM: UdpMemory> {
     pub(crate) payload4_max: usize,
     /// The same to an IPv6 destination.
     pub(crate) payload6_max: usize,
-    /// `send_room` placed a datagram not yet said written.
-    pub(crate) place_given: bool,
 }
 
 impl<UM: UdpMemory> UdpSockets<UM> {
@@ -202,7 +200,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             queue_bytes,
             payload4_max: usize::MAX,
             payload6_max: usize::MAX,
-            place_given: false,
         }
     }
 

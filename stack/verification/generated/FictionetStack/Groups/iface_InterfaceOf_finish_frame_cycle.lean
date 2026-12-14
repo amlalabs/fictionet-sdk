@@ -103,7 +103,7 @@ def iface.InterfaceOf.acquisition_poll
       socketsUdpMemoryInst self socket_set
   let (_, self1, socket_set2) ←
     iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
-      socket_set1 false
+      socket_set1
   let (active, socket_set3) ←
     iface.InterfaceOf.prepare_sockets_bootstrap socketsTcpMemoryInst
       socketsUdpMemoryInst self1 socket_set2
@@ -115,7 +115,7 @@ def iface.InterfaceOf.acquisition_poll
   let s1 ← Stack.set_acquiring4 self2.stack false
   let (_, self3, socket_set5) ←
     iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-      { self2 with stack := s1 } socket_set4 false
+      { self2 with stack := s1 } socket_set4
   let b ← Stack.is_ip_medium self3.stack
   if b
   then
@@ -178,7 +178,7 @@ def iface.InterfaceOf.poll_medium
           socket_set1
       let (udp_tx_empty, self4, socket_set3) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self3 socket_set2 false
+          self3 socket_set2
       iface.InterfaceOf.finish_frame_cycle IS_IP deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self4 eff_ts device1
         socket_set3 received udp_tx_empty
@@ -189,7 +189,7 @@ def iface.InterfaceOf.poll_medium
         socket_set
     let (udp_tx_empty, self4, socket_set2) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self3 socket_set1 false
+        self3 socket_set1
     iface.InterfaceOf.finish_frame_cycle IS_IP deviceDeviceInst
       socketsTcpMemoryInst socketsUdpMemoryInst self4 eff_ts device1
       socket_set2 received udp_tx_empty

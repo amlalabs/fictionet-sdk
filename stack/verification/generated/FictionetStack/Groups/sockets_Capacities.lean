@@ -95,7 +95,7 @@ def sockets.SocketSet.new
             udp := udp2,
             config_gen := 0#u64,
             arrived_changed := false,
-            udp_tx_empty := false
+            udp_quiet := false
           })
     else ok (core.result.Result.Err sockets.NewError.UdpEntries)
   else ok (core.result.Result.Err sockets.NewError.TcpEntries)

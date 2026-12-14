@@ -94,7 +94,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Sends UDP's datagram `plan` on a bare-IP medium; `false` when the
     /// device takes no frame.
-    #[inline(never)]
+    #[allow(clippy::inline_always, reason = "keeps the send fused in UDP's turn")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_udp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
@@ -112,7 +113,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Sends UDP's datagram `plan` on Ethernet; `false` when the device
     /// takes no frame.
-    #[inline(never)]
+    #[allow(clippy::inline_always, reason = "keeps the send fused in UDP's turn")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_udp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
@@ -252,12 +254,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// single row with an empty queue tells without another prepare), one
     /// passes its turn (`Retry`), the device takes no frame, or TCP's
     /// egress is due, whose turn follows UDP's (`Sent`). A datagram sent
-    /// sets `changed`.
-    #[allow(
-        clippy::inline_always,
-        reason = "keeps the poll fused in each medium's body"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
+    /// sets `changed`. Out of line, with its sends in it, so the poll
+    /// stays small.
+    #[inline(never)]
     pub(crate) fn udp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -570,7 +569,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         let _ = self.prepare_sockets_bootstrap(socket_set);
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         self.ready_egress::<D, TM, UM, true>(timestamp, device, socket_set)
     }
 
@@ -592,7 +591,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             }
             self.sync_sockets_slow(socket_set);
         }
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         self.ready_egress::<D, TM, UM, false>(eff_ts, device, socket_set)
     }
 }

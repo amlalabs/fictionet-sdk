@@ -533,7 +533,10 @@ mod ours {
             }
         }
 
-        /// Reads what the server's socket holds into `rx_buf[*got..end]`.
+        /// Reads what the server's socket holds into `rx_buf[*got..end]`,
+        /// inline at each call as the loop it stands for.
+        #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
+        #[inline(always)]
         fn read_server(&mut self, got: &mut usize, end: usize) {
             let tcp = self.sb.tcp_mut();
             while let Ok(n @ 1..) = tcp.recv_slice(self.server, &mut self.rx_buf[*got..end]) {

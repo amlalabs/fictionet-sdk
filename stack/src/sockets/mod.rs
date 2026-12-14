@@ -229,8 +229,9 @@ pub struct SocketSet<TM: TcpMemory, UM: UdpMemory> {
     pub(crate) config_gen: u64,
     /// An arrival changed a socket.
     pub(crate) arrived_changed: bool,
-    /// Every UDP send queue was empty when the poll's frames were taken.
-    pub(crate) udp_tx_empty: bool,
+    /// At the last pull no UDP send error waited and no socket had a
+    /// datagram queued.
+    pub(crate) udp_quiet: bool,
 }
 
 /// The row `at` with its generation as a handle's fields, or `None` past
@@ -289,7 +290,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
             udp,
             config_gen: 0,
             arrived_changed: false,
-            udp_tx_empty: false,
+            udp_quiet: false,
         })
     }
 

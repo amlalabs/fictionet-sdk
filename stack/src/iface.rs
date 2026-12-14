@@ -271,7 +271,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// What the layers owe up with no input, pulled as core's join is
     /// before a poll's frames (`Stack::poll_maintenance_now`); a change of
     /// IP's addresses it brought is copied to the sockets. Whether every UDP
-    /// send queue was empty.
+    /// send queue is empty, with no send error waiting.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -280,11 +280,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub(crate) fn pull_phase<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         socket_set: &mut SocketSet<TM, UM>,
-        udp_tx_empty: bool,
     ) -> bool {
-        socket_set.udp_tx_empty = udp_tx_empty;
         let changed = self.stack.poll_maintenance_now(socket_set);
-        let udp_tx_empty = socket_set.udp_tx_empty;
+        let udp_tx_empty = socket_set.udp_quiet;
         if changed && needs_config_sync(socket_set.config_gen, self.stack.config_gen()) {
             self.sync_sockets_slow(socket_set);
         }
@@ -364,7 +362,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         // One pull, after the frames: what the poll's start and each
         // arrival left owed up. Only socket calls enqueue UDP datagrams, so
         // empty send queues stay empty through the rest of this poll.
-        let udp_tx_empty = self.pull_phase(socket_set, false);
+        let udp_tx_empty = self.pull_phase(socket_set);
         self.finish_frame_cycle::<D, TM, UM, IS_IP>(
             eff_ts,
             device,
@@ -384,12 +382,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         let _ = self.prepare_sockets_bootstrap(socket_set);
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         let active = self.prepare_sockets_bootstrap(socket_set);
         self.stack.set_acquiring4(active);
         let received = self.receive_frames::<D, TM, UM, false, true>(timestamp, device, socket_set);
         self.stack.set_acquiring4(false);
-        let _ = self.pull_phase(socket_set, false);
+        let _ = self.pull_phase(socket_set);
         if self.stack.is_ip_medium() {
             self.finish_frame_cycle::<D, TM, UM, true>(
                 timestamp, device, socket_set, received, false,

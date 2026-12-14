@@ -93,19 +93,17 @@ def iface.ingress.InterfaceOf.socket_ingress
         let (s2, socket_set3) ←
           Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
             socketsTcpMemoryInst socketsUdpMemoryInst) s1
-            { socket_set1 with arrived_changed := false, udp_tx_empty := false
-            } frame
+            { socket_set1 with arrived_changed := false } frame
         let s3 ← Stack.set_acquiring4 s2 false
         ok (s3, socket_set3)
       else
         Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
           socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-          { socket_set1 with arrived_changed := false, udp_tx_empty := false }
-          frame
+          { socket_set1 with arrived_changed := false } frame
     let device2 ← deviceDeviceInst.release device1
     let (_, self1, socket_set3) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        { self with stack := s } socket_set2 false
+        { self with stack := s } socket_set2
     let i ← Stack.impl.last_now self1.stack
     let (b, socket_set4) ←
       sockets.upper.SocketSet.finish_poll socketsTcpMemoryInst
@@ -151,7 +149,7 @@ def iface.ingress.InterfaceOf.acquisition_ingress
       socketsUdpMemoryInst self socket_set
   let (_, self1, socket_set2) ←
     iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
-      socket_set1 false
+      socket_set1
   iface.ingress.InterfaceOf.socket_ingress true deviceDeviceInst
     socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device
     socket_set2
@@ -205,14 +203,14 @@ def iface.ingress.InterfaceOf.poll_ingress_single
           socketsUdpMemoryInst self2 socket_set
       let (_, self3, socket_set2) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 socket_set1 false
+          self2 socket_set1
       iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
         socket_set2
   else
     let (_, self3, socket_set1) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 socket_set false
+        self2 socket_set
     iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
       socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set1
 

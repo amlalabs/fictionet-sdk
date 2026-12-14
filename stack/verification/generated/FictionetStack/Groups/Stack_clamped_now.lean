@@ -127,14 +127,14 @@ def iface.egress.InterfaceOf.poll_egress
           socketsUdpMemoryInst self2 socket_set
       let (_, self3, socket_set2) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 socket_set1 false
+          self2 socket_set1
       iface.egress.InterfaceOf.ready_egress false deviceDeviceInst
         socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
         socket_set2
   else
     let (_, self3, socket_set1) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 socket_set false
+        self2 socket_set
     iface.egress.InterfaceOf.ready_egress false deviceDeviceInst
       socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set1
 

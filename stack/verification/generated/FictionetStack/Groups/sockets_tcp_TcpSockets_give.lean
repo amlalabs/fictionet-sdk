@@ -60,9 +60,9 @@ def sockets.tcp.TcpSockets.give
       (fictionet_interface_streams.tcp.TcpHostCall.Set «name» setting)
   ok { self1 with host := t }
 
-/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::give_changed]:
+/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::give_each]:
     Source: 'stack/src/sockets/tcp.rs' -/
-def sockets.tcp.TcpSockets.give_changed
+def sockets.tcp.TcpSockets.give_each
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
   {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
@@ -134,6 +134,26 @@ def sockets.tcp.TcpSockets.give_changed
       (fictionet_interface_streams.tcp.TcpSetting.KeepAliveMs
       new.keep_alive_ms)
   else ok self7
+
+/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::give_changed]:
+    Source: 'stack/src/sockets/tcp.rs' -/
+def sockets.tcp.TcpSockets.give_changed
+  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  («name» : fictionet_interface_streams.tcp.TcpName)
+  (old : sockets.tcp.Settings) (new : sockets.tcp.Settings) :
+  Result (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  := do
+  let b ← sockets.tcp.same_settings old new
+  if b
+  then ok self
+  else sockets.tcp.TcpSockets.give_each TcpMemoryInst self «name» old new
 
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::set_options]:
     Source: 'stack/src/sockets/tcp.rs'

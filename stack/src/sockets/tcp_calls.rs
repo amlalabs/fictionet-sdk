@@ -46,6 +46,7 @@ struct Active {
 
 impl<TM: TcpMemory> TcpSockets<TM> {
     /// Passive OPEN at `at`.
+    #[inline]
     fn open_passive(&mut self, at: usize, port: u16, bound: TcpBound) -> Result<TcpName, TcpError> {
         let call = TcpHostCall::OpenPassive {
             row: at,
@@ -60,6 +61,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// One active OPEN at `at`.
+    #[inline]
     fn open_active_once(&mut self, at: usize, ends: Active) -> Result<TcpName, TcpError> {
         let call = TcpHostCall::OpenActive {
             row: at,

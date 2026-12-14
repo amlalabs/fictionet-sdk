@@ -150,15 +150,15 @@ def sockets.upper.SocketSet.finish_egress_poll
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  let (i, b) ←
-    if self.tcp.room_given
-    then
-      do
-      let i1 ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
-      ok (i1, false)
-    else ok (self.tcp.epoch, self.tcp.room_given)
   if self.tcp.touched
   then
+    let (i, b) ←
+      if self.tcp.room_given
+      then
+        do
+        let i1 ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
+        ok (i1, false)
+      else ok (self.tcp.epoch, self.tcp.room_given)
     if self.tcp.pending
     then
       let ts ←
@@ -189,8 +189,6 @@ def sockets.upper.SocketSet.finish_egress_poll
                   room_given := b
               }
         })
-  else
-    ok (false,
-      { self with tcp := { self.tcp with epoch := i, room_given := b } })
+  else ok (false, self)
 
 end fictionet_stack
