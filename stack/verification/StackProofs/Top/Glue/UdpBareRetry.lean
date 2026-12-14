@@ -64,6 +64,8 @@ theorem prepare_udp_ip_wait_eq
       udp u s.last_now = ok (some offer, offered))
     (wait : (ipLayer R MB).header s.ip offer.requested = ok (.Later, s.ip))
     (want : (ipLayer R MB).want s.ip s.last_now offer.requested = ok ip)
+    (noResolution : (networkTakes R MB).LayerInst.resolving_v6 ⟨s.link, ip, .Nothing⟩ offer.requested =
+      ok (none, ⟨s.link, ip, .Nothing⟩))
     (quietNext : (networkTakes R MB).LayerInst.prepare ⟨s.link, ip, .Nothing⟩ s.last_now =
       ok (none, ⟨s.link, ip, .Nothing⟩))
     (deferSend : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
@@ -75,7 +77,7 @@ theorem prepare_udp_ip_wait_eq
       ok (none, ⟨⟨s.link, ip, .Nothing⟩,
         ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, holder⟩, .Nothing⟩) := by
   refine ⟨?_, (prepare_udp_eth_ip_wait_eq tcp udp s t ip u offered next holder outer
-    offer turn quiet prepared wait want quietNext deferSend).2⟩
+    offer turn quiet prepared wait want noResolution quietNext deferSend).2⟩
   have header := tx_ip_header_nonready_eq s .Second offer.requested .Later wait
     (fun _ different => by cases different)
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
