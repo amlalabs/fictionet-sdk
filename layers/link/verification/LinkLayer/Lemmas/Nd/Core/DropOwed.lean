@@ -80,7 +80,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
           ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
             s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
@@ -210,7 +210,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
           ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
             s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
@@ -337,7 +337,7 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
   due : s'.due = (if dl < s.due then dl else s.due)
   len_eq : s'.owed_up_len.val = s.owed_up_len.val + 1
   up_ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address]
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address n.resolution]
   owed_start_lt : s'.owed_start.val < 8
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   owed_ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -357,10 +357,34 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     (hn : s.nd.cache.val[place.val]? = some n) (haddr : n.address = address) (hnz : address ≠ 0#u128)
     (hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address) :
     ∃ s' dl, FailResolution6RoomPost s now address place n s' dl := by
+  obtain ⟨idx, place_post⟩ := place_spec s.nd address
+  have hidx_v : idx.val = place.val := by
+    by_contra hneq
+    rcases Nat.lt_or_gt_of_ne hneq with h | h
+    · obtain ⟨_, nb, hnb, hnba⟩ := place_post.found (by omega)
+      exact hfirst idx.val h nb hnb hnba
+    · exact place_post.no_dup hnz place.val h n hn haddr
+  have hidx_lt : idx < 8#usize := by
+    have : idx.val < 8 := by omega
+    exact this
+  have hidx_len : idx.val < s.nd.cache.val.length := by rw [cache_len_8]; omega
+  have hread : Slice.index_usize s.nd.cache.to_slice idx = ok n := by
+    obtain ⟨item, read, item_eq⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s.nd.cache.to_slice idx (by
+        simpa only [Slice.length, Array.val_to_slice] using hidx_len))
+    have value := List.getElem?_eq_getElem hidx_len
+    conv_lhs at value => rw [hidx_v, hn]
+    simp only [Array.val_to_slice] at item_eq
+    rw [item_eq] at read
+    rw [← Option.some.inj value] at read
+    exact read
   have hrun : discovery.Link.fail_resolution6 Mem s now address = _ := discovery.Link.fail_resolution6.eq_1 ..
+  rw [place_post.run, Std.bind_ok, cache_len_eq, Std.bind_ok,
+    ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
+  simp only [array_as_ref_eq, hread, Std.bind_ok, uncurry_apply_pair] at hrun
   rw [up_capacity_spec, Std.bind_ok] at hrun
   obtain ⟨s1, queue_up_post⟩ :=
-    queue_up_spec s (OwedUp.Unreachable address) 32#usize hst (by decide) hroom
+    queue_up_spec s (OwedUp.Unreachable address n.resolution) 32#usize hst (by decide) hroom
   have hs1_len := queue_up_post.len_eq
   have hs1_eq := queue_up_post.frame
   have hs1_ring := queue_up_post.ring
@@ -369,33 +393,19 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     rw [hs1_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨s2, hs2, hs2_eq, hs2_st, hs2_len, hs2_ring⟩ :=
     drop_owed_na_to_spec s1 address (by rw [hs1_owed.2.1]; exact hos) (by rw [hs1_owed.2.2.1]; exact hol)
-  rw [hs2, Std.bind_ok] at hrun
+  rw [hs2, Std.bind_ok, cache_len_eq, Std.bind_ok,
+    ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
   have hnd2 : s2.nd = s.nd := by rw [hs2_eq]; exact hs1_owed.2.2.2
-  obtain ⟨idx, place_post⟩ := place_spec s2.nd address
-  have hle := place_post.idx_le
-  have hlt := place_post.found
-  have hne := place_post.no_dup
-  have hidx_v : idx.val = place.val := by
-    rw [hnd2] at hlt hne
-    by_contra hneq
-    rcases Nat.lt_or_gt_of_ne hneq with h | h
-    · obtain ⟨_, nb, hnb, hnba⟩ := hlt (by omega)
-      exact hfirst idx.val h nb hnb hnba
-    · exact hne hnz place.val h n hn haddr
-  have hidx_lt : idx < 8#usize := by
-    have : idx.val < 8 := by omega
-    exact this
-  rw [place_post.run, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
   have hs2_hold : s2.unreachable_ms = s.unreachable_ms := by rw [hs2_eq, hs1_eq]
   obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now s2.unreachable_ms)
   simp only [lift, Std.bind_ok, hdl, array_as_mut_eq, uncurry_apply_pair] at hrun
-  have hidx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
+  have hs2_idx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
   obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
   have hn1 : n1 = n := by
     simp only [Array.val_to_slice] at hn1v
     have hget2 : s2.nd.cache.val[idx.val]? = some n := by rw [hnd2, hidx_v]; exact hn
-    have h := List.getElem?_eq_getElem hidx_len
+    have h := List.getElem?_eq_getElem hs2_idx_len
     rw [hget2] at h
     rw [hn1v]; exact (Option.some.inj h).symm
   simp only [hmut, Std.bind_ok, uncurry_apply_pair, schedule_spec] at hrun
