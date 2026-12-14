@@ -536,7 +536,7 @@ impl<M: Memory> Link<M> {
         self.finish_apply6(now, at, place);
     }
 
-    fn resolution_for(&mut self, reach: Reach, moved: bool, previous: u64) -> u64 {
+    const fn resolution_for(&mut self, reach: Reach, moved: bool, previous: u64) -> u64 {
         if !matches!(reach, Reach::Incomplete) {
             return 0;
         }
