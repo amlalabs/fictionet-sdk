@@ -390,7 +390,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 
 theorem TcpLayerSackEcn.handle_ece_rfc
 statement 3671347637
-spec TcpProtoSpec.Endpoint TcpProtoSpec.lossThreshold 16210854886449716912
+spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.lossThreshold 16210854886449716912
 own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc._sparseCasesOn_1 2732194708150101058
 own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc._sparseCasesOn_4 8968902418058532632
 own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc.match_1 12534724881048272541

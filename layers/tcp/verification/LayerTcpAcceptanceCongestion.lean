@@ -542,7 +542,7 @@ namespace TcpLayerAcceptance
       rfl).1 (Or.inl (by decide))
     have hcw := congrArg (fun c => c.incarnation.congestion.cwnd) h
     simp [eceGuardedRow, testCubicCong] at hcw)
-  (pin := 8861488688483744322)
+  (pin := 16524492521070084316)
 
 
 #rfc_acceptance TcpLayerSackEcn.ecn_syn_flags_rfc

@@ -83,7 +83,7 @@ namespace TcpLayerAcceptance
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 2647195757939938708)
+  (pin := 15922067326803417529)
 
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
@@ -95,7 +95,7 @@ namespace TcpLayerAcceptance
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 8063089002025220524)
+  (pin := 8354500766428127868)
 
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
@@ -111,7 +111,7 @@ namespace TcpLayerAcceptance
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 17956298833467959192)
+  (pin := 6830186866930015608)
 
 /-! ## The arrival -/
 
@@ -202,7 +202,7 @@ namespace TcpLayerAcceptance
     have flags := Library.ok_inj read
     revert flags
     decide +kernel)
-  (pin := 5323043243515228160)
+  (pin := 8680805221802953468)
 
 
 /-! ## ICMP errors (`TcpLayerIcmp`) -/
@@ -217,7 +217,7 @@ namespace TcpLayerAcceptance
       rfl rfl rfl rfl).1
       (by decide)
     exact absurd h.1 (by simp))
-  (pin := 17439808731960620665)
+  (pin := 8738201997065118057)
 
 
 /-! ## Host dispatch, CLOSED and LISTEN (`TcpLayerDispatch`) -/
@@ -342,7 +342,7 @@ namespace TcpLayerAcceptance
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 11885556597569931408)
+  (pin := 9258322656150690373)
 
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
@@ -355,7 +355,7 @@ namespace TcpLayerAcceptance
     have h := claim 1460#u64 0#u64 rfl
     revert h
     decide)
-  (pin := 16388505137126944867)
+  (pin := 17421434232664968616)
 
 
 #rfc_acceptance TcpLayerCongestion.loss_threshold_rfc
@@ -365,7 +365,7 @@ namespace TcpLayerAcceptance
     have h := claim 10000#u64 1460#u64 0#u64 rfl
     revert h
     decide)
-  (pin := 11173796154144585851)
+  (pin := 5869681412220659675)
 
 
 #rfc_acceptance TcpLayerCongestion.congestion_step_rfc
@@ -385,7 +385,7 @@ namespace TcpLayerAcceptance
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 13031079364756436707)
+  (pin := 9925197817201365592)
 
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
@@ -408,7 +408,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 132376730029752198)
+  (pin := 4436067214466887487)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
