@@ -78,4 +78,95 @@ theorem Udp.refuse_rows {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : 
     · simp only [hj, ↓reduceIte] at hr
       exact ⟨sk, hr, Nat.le_refl _⟩
 
+/-- Refusing from one socket keeps the number of row places. -/
+theorem Udp.refuse_count {M : Type _} {Meta : Type _} {Payload : Type _} {Rows : Type _} {Addresses : Type _}
+    (mem : memory.Memory M Meta Payload Rows Addresses) (s : Udp M Meta Payload Rows Addresses)
+    (index : Usize) (law : UdpLayerSim.RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {next : Udp M Meta Payload Rows Addresses} {cost : Nat}
+    (run : (Udp.refuse mem s index).run = ok (next, cost)) :
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count next.rows =
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows := by
+  unfold Udp.refuse at run
+  obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨⟨socket, back⟩, _, _, read, run, _⟩ := Counted.run_bind_inv_explicit run
+  have place := Counted.run_storage_ok read
+  cases socket with
+  | none =>
+    obtain rfl := (Counted.run_pure_value_ok run).1
+    rw [law.none_back _ _ _ place]
+  | some socket =>
+    obtain ⟨queue, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+    obtain rfl := (Counted.run_pure_value_ok run).1
+    exact (law.law.write s.rows index socket back place { socket with tx := queue, wait_v6 := .None }).count
+
+/-- Dropping an unfit datagram touches at most one socket and keeps the row count. -/
+theorem Udp.drop_unfit_count {M : Type _} {Meta : Type _} {Payload : Type _} {Rows : Type _} {Addresses : Type _}
+    (mem : memory.Memory M Meta Payload Rows Addresses) (s : Udp M Meta Payload Rows Addresses)
+    (law : UdpLayerSim.RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {next : Udp M Meta Payload Rows Addresses} {cost : Nat}
+    (run : (Udp.drop_unfit mem s).run = ok (next, cost)) :
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count next.rows =
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows := by
+  unfold Udp.drop_unfit at run
+  obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨count, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+  have loop : ∀ (index : Usize) {out c},
+      (Udp.drop_unfit_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
+        s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
+        s.deferred_at s.bootstrap s.too_big count index).run = ok (out, c) →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.count out.1 =
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows := by
+    intro index
+    generalize remaining : count.val - index.val = rounds
+    induction rounds using Nat.strong_induction_on generalizing index with
+    | h rounds ih =>
+      intro out c run
+      rw [Udp.drop_unfit_loop] at run
+      split at run
+      · rename_i inside
+        have advance : ∀ {index' cost},
+            (Counted.lift (index + 1#usize)).run = ok (index', cost) →
+            count.val - index'.val < rounds := by
+          intro index' cost step
+          have value := Counted.uscalar_add_ok (Counted.run_lift_ok step)
+          scalar_tac
+        have tail : ∀ {cost}, ((Counted.lift (index + 1#usize)).bind fun index' =>
+            Udp.drop_unfit_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
+              s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
+              s.deferred_at s.bootstrap s.too_big count index').run = ok (out, cost) →
+            mem.fictionet_corelayerRowsSelf_RowsSocketInst.count out.1 =
+              mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows := by
+          intro cost run
+          obtain ⟨index', _, _, step, next, _⟩ := Counted.run_bind_inv_explicit run
+          exact ih _ (advance step) index' rfl next
+        obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+        obtain ⟨socket, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+        cases socket with
+        | none => exact tail run
+        | some socket =>
+          obtain ⟨failed, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+          cases failed with
+          | true => exact tail run
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at run
+            obtain ⟨entry, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+            cases entry with
+            | none => exact tail run
+            | some entry =>
+              obtain ⟨fits, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+              cases fits with
+              | true => exact tail run
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at run
+                obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+                obtain ⟨updated, _, _, refused, run, _⟩ := Counted.run_bind_inv_explicit run
+                obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
+                obtain rfl := (Counted.run_pure_value_ok run).1
+                exact Udp.refuse_count mem s index law refused
+      · obtain rfl := (Counted.run_pure_value_ok run).1
+        rfl
+  obtain ⟨out, _, _, tail, run, _⟩ := Counted.run_bind_inv_explicit run
+  obtain rfl := (Counted.run_pure_value_ok run).1
+  exact loop 0#usize tail
+
 end fictionet_layer_udp.Counted

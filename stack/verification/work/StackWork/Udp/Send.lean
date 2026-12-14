@@ -46,8 +46,6 @@ theorem udp_prepare_work
 theorem udp_emit_work {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (out : Slice U8) :
     Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out) (emitBound n.val out.length) := by
-  refine (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem s now out hs.count).mono ?_
-  unfold emitBound
-  bound_le
+  exact fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem s now out hs.count
 
 end StackWork.Udp

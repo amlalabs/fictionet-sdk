@@ -58,7 +58,7 @@ def endBootstrapBound : Nat := 2
 that no longer fit: one scan of the rows), or the next sender found (one or
 two scans) and, when its datagram may not go, refused and its socket's
 sources checked again (`A` the host's address lists, `E` its send queue). -/
-def pullBound (n A E : Nat) : Nat := 13 * n + 3 * A + 200 + E * (A + 12)
+def pullBound (n A E : Nat) : Nat := 15 * n + 3 * A + 200 + E * (A + 12)
 
 /-- `call`, one request of the socket API: a bind (with an ephemeral port, up to
 64512 tries, each a scan of the rows), a send (a try at each row, each
