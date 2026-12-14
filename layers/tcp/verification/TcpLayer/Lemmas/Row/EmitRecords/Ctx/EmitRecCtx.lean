@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PreparedRowPlan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,8 +121,7 @@ structure EmitRecCtx
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
   hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h
-  hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-    (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
+  hprepare : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row
   hselected : s'.prepared = .Row at_
   /-- The row has its four-tuple (`PreparedRowReady.live`). -/
   hfour : HasFourTuple row.state

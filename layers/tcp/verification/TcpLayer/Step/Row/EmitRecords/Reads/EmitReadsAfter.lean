@@ -382,9 +382,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     rw [hrst_bit]; exact hflags.no_rst
   case htx_no_ect_synRecv =>
     intro hsr
-    obtain ⟨s0, now0, hp⟩ := C.hprepare
-    obtain ⟨tos, htos, heq⟩ := TcpLayerTopTimersRowEmitResidual.prepare_row_tx_tos now0 hd at_ row
-      C.hRowsP.1 hp C.hselected C.hslot
+    obtain ⟨tos, htos, heq⟩ := C.hprepare.tos
     have hrfc := TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ row _ _ _ tos htos
     have hmod : tos.val % 4 = 0 := by
       cases hecn : row.incarnation.agreed.ecn with

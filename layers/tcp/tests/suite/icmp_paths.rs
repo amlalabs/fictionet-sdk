@@ -1585,9 +1585,17 @@ fn size_refusal_above_send_mss_lowers_the_path_mss_only() {
     let max = a.rows[0].incarnation.send.max;
     let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
     assert_eq!(len, 20 + 536);
+    // The congestion record logged with the reduction, before the segment
+    // sent, reads the row's congestion state: `limit_segment` with the send
+    // MSS kept and `unsent_chosen` leave cwnd, ssthresh and SMSS as they were.
+    let c = &a.rows[0].incarnation.congestion;
+    let congestion_before = (c.cwnd, c.ssthresh, c.mss);
     a.unsent(2, SendRefusal::TooLarge(1000));
+    let c = &a.rows[0].incarnation.congestion;
+    assert_eq!((c.cwnd, c.ssthresh, c.mss), congestion_before);
+    assert_eq!(congestion_before.2, 536);
     let path_after = a.rows[0].incarnation.send_cold.path_mss;
-    eprintln!("path_mss before {path_before} after {path_after}");
+    eprintln!("path_mss before {path_before} after {path_after} congestion {congestion_before:?}");
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
     assert_eq!(path_after, 980);
     assert!(path_before > 980);

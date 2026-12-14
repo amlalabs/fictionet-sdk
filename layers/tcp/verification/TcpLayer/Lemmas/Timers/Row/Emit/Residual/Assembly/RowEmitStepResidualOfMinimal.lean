@@ -238,8 +238,7 @@ theorem rowEmitStepResidual_of_minimal
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h)
-    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-      (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
+    (hprep : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row)
     (hsel : s'.prepared = .Row at_)
     (hreads : RowReads deviceMtu row inc)
     (hrecRow : RowRecovery row inc)
@@ -266,8 +265,7 @@ theorem rowEmitStepResidual_of_minimal
   have hplanF : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by
-    obtain ⟨s0, now0, hp0⟩ := hprep
-    exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
+    exact ⟨hprep.flags, hprep.held⟩
   have hff : PlanFlagFacts row s'.built.plan := hplanF.1
   have hctx : TcpLayerTopEmitSendCtx.EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init
       inc hd out out' seg end1 :=
@@ -1040,9 +1038,8 @@ theorem rowEmitStepResidual_of_minimal
         (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2
         (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text)
       (by
-        obtain ⟨s0, now0, hp0⟩ := hprep
         exact TcpLayerTopStreamR2.row_r2_new (x := tx) hRows hslot hft hrecRow ready hplanF.2 hcur
-          hend_span (TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel hslot)
+          hend_span hprep.gate
           hrm0 hreads hplanF.1 hseq hdlen hsyn hack_bit hfin rfl)
       (TcpLayerTopStreamR2.row_retry_ack_threshold hRows hslot hft hrecRow ready hrm0 hsyn
         (congrArg UScalar.val hnow.symm))
@@ -1168,8 +1165,7 @@ theorem rowEmitStepResidual_of_minimal
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
       hreop_first
   have hecn : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
-    obtain ⟨s0, now0, prep⟩ := hprep
-    exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
+    exact row_ecn_after_emit_of_prepared hRows hslot hprep ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hreads hno_rst rfl htr0
       hsendP hend_span hbuf_lt hcnq hfin_cursor hfin_resent_at
   have hsyn_sack : seg.isSyn = true → row.agreed.sack = conn.Sack.On →
@@ -1338,10 +1334,7 @@ theorem rowEmitStepResidual_of_minimal
             have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
             rw [h1]
             exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega))
-          (by
-            obtain ⟨s0, now0, hp0⟩ := hprep
-            exact TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel
-              hslot) }
+          hprep.gate }
 
 end ValidSentAndMinimalResidual
 

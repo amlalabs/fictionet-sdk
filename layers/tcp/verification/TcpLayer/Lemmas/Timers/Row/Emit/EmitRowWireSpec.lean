@@ -522,18 +522,24 @@ def rowSendMore {B E : Type} (row : conn.Conn B E) (pair : Lookup.Pair Address) 
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
-segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
+/-- Wire decoding and `tcpReading.down` correspondence for a chosen row's segment written by
+`output.Conn.write`, from the row facts `prepare` fixed (`row_wire_spec`'s premises). -/
+theorem row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn) (pair : Lookup.Pair Address) (out out' : Slice U8)
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row s'.built.plan)
+    (tos : U8)
+    (hsend : send_of_with row.incarnation.ends.network hd.len tos row.settings.hop_limit =
+      ok hd.requested)
+    (htos_div : tos.val / 4 = row.settings.tos.val / 4)
     (hpair : endsToPair row.ends = pair)
     (hout' : out'.length = hd.len.val)
     (hwr : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -553,13 +559,6 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
           (.segment (tcpOcts out'.val)
             ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             true (rowSendMore row pair))) := by
-  obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
-    prepare_row_origin_spec now hd at_ rel prep selected rel'
-  have ⟨_, _, _, hr0⟩ := hslot0
-  have ⟨_, _, _, hr⟩ := hslot
-  have hrow_eq : row0 = row := Option.some.inj (ok_inj (hr0.symm.trans hr))
-  subst row0
-  obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
   have hwf_sb := hwf0.send_ring
   have hft_wf := hwf0.connected
@@ -650,6 +649,47 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · intro v hv; rw [hreq_eq] at hv; dsimp only at hv; simp only [rowSendMore, hv]
     · rw [hreq_eq]; exact hplen_val.trans hout'.symm
 
+
+/-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
+segment written by `output.Conn.write`. -/
+theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (row : conn.Conn Bf Rn) (pair : Lookup.Pair Address) (out out' : Slice U8)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (hslot : SlotSome mem s' at_ row)
+    (hpair : endsToPair row.ends = pair)
+    (hout' : out'.length = hd.len.val)
+    (hwr : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out')) :
+    ∃ (seg : TcpProtoSpec.Segment),
+      TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val) ∧
+      TcpProtoSpec.decode (rowNet row.ends.network) (tcpOcts out'.val) = .ok seg ∧
+      seg.header.seq = UInt32.ofNat s'.built.plan.seq.val ∧
+      (seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val) ∧
+      seg.data.length = s'.built.plan.text.val ∧
+      seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 ∧
+      seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 ∧
+      tcpReading.down (.unit hd.requested out'.val)
+        (.conn pair.localSocket.address pair.remoteSocket.address
+          (.segment (tcpOcts out'.val)
+            ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
+            true (rowSendMore row pair))) := by
+  obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
+    prepare_row_origin_spec now hd at_ rel prep selected rel'
+  have ⟨_, _, _, hr0⟩ := hslot0
+  have ⟨_, _, _, hr⟩ := hslot
+  have hrow_eq : row0 = row := Option.some.inj (ok_inj (hr0.symm.trans hr))
+  subst row0
+  obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
+  exact row_wire_spec hd at_ row pair out out' hRows' hslot ready hspan tos hsend htos_div hpair
+    hout' hwr
 end WireDecodeAndDown
 
 #print axioms prepare_row_origin_spec

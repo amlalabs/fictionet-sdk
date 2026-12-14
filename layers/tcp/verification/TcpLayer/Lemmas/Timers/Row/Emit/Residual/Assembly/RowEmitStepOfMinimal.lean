@@ -123,8 +123,7 @@ theorem rowEmitStep_of_minimal
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h)
-    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-      (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
+    (hprep : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row)
     (hsel : s'.prepared = .Row at_)
     (hreads : RowReads deviceMtu row inc)
     (hrecRow : RowRecovery row inc)
