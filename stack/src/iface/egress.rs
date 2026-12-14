@@ -250,8 +250,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
     }
 
-    /// UDP's turn: its datagrams until it has none (`Nothing`, which a
-    /// single row with an empty queue tells without another prepare), one
+    /// UDP's turn: its datagrams until it has none (`Nothing`), one
     /// passes its turn (`Retry`), the device takes no frame, or TCP's
     /// egress is due, whose turn follows UDP's (`Sent`). A datagram sent
     /// sets `changed`. Out of line, with its sends in it, so the poll
@@ -272,9 +271,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 other => break other,
             }
             sent = true;
-            if socket_set.udp.single_row_empty() {
-                break Went::Nothing;
-            }
             if tcp_due {
                 break Went::Sent;
             }

@@ -12,7 +12,6 @@ public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -305,24 +304,5 @@ def sockets.udp.UdpSockets.pull_single
     let u ←
       sockets.udp.UdpSockets.pull_single_loop4 UdpMemoryInst self.udp now
     ok { self with udp := u }
-
-/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_all]:
-    Source: 'stack/src/sockets/udp.rs' -/
-def sockets.udp.UdpSockets.pull_all
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
-  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (now : Std.U64) :
-  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-    Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  := do
-  let i ← sockets.udp.UdpSockets.rows UdpMemoryInst self
-  if i = 1#usize
-  then sockets.udp.UdpSockets.pull_single UdpMemoryInst self now
-  else sockets.udp.UdpSockets.pull_heads UdpMemoryInst self now
 
 end fictionet_stack

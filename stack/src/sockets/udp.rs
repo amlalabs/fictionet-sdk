@@ -351,16 +351,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         usize::MAX
     }
 
-    /// Whether row 0 of a one-row table has nothing queued.
-    #[allow(
-        clippy::inline_always,
-        reason = "keeps the poll fused in each medium's body"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) fn single_row_empty(&self) -> bool {
-        (self.rows() == 1) && (self.tx_len(0) == 0)
-    }
-
     /// Whether a binding acquires IPv4.
     pub(crate) fn acquiring(&self) -> bool {
         let rows = self.rows();

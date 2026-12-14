@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_udp_pull_once
-public import FictionetStack.Groups.sockets_udp_UdpSockets_first_waiting_loop
+public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
+public import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
 public import FictionetStack.Groups.sockets_tcp_icmp_message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

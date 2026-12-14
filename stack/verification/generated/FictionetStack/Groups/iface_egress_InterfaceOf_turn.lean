@@ -9,13 +9,13 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_egress_InterfaceOf_tcp_turn_loop
-public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
+public import FictionetStack.Groups.tx_UdpIpStep
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.tx_Stack_tcp_first
-public import FictionetStack.Groups.sockets_udp_pull_once
-public import FictionetStack.Groups.sockets_udp_UdpSockets_first_waiting_loop
+public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
+public import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
