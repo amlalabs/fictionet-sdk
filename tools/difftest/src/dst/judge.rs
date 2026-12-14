@@ -478,7 +478,8 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 ));
             }
             if class == Class::Stuck
-                && let Some(f) = syn_never_sent(s, out, i)
+                && let Some(f) =
+                    syn_never_sent(s, out, i).or_else(|| peer_stopped_retransmitting(s, out, i))
             {
                 j.findings.push(f);
             }
@@ -1391,6 +1392,73 @@ fn syn_never_sent(s: &Scenario, out: &Outcome, i: usize) -> Option<Finding> {
             ),
         )
     })
+}
+
+/// A synchronized connection left stuck because the peer sent data or a FIN
+/// that remained unacknowledged and then went completely silent past the
+/// RFC 6298 60 s maximum RTO without retransmitting, probing or aborting.
+fn peer_stopped_retransmitting(s: &Scenario, out: &Outcome, i: usize) -> Option<Finding> {
+    const SILENCE_US: i64 = 65_000_000;
+    let c = &s.conns[i];
+    let side = &out.subject[i];
+    if !side.synchronized() || side.aborted_in.is_some() || out.peer_ended[i] {
+        return None;
+    }
+    let seq_lt = |a: u32, b: u32| (b.wrapping_sub(a) as i32) > 0;
+    let mut peer_last_tx: Option<i64> = None;
+    let mut peer_max_end: Option<u32> = None;
+    let mut subject_max_ack: Option<u32> = None;
+    for e in out.events.iter().filter(|e| e.sent) {
+        let Some(Packet::Ip(ip)) = wire::parse(&e.frame).map(|f| f.packet) else {
+            continue;
+        };
+        let Transport::Tcp(t) = ip.transport else {
+            continue;
+        };
+        if e.direction == Direction::In && t.sport == c.peer_port && t.dport == c.subject_port {
+            if t.has(flag::RST) {
+                return None;
+            }
+            peer_last_tx = Some(e.time_us);
+            if !t.has(flag::SYN) && (!t.payload.is_empty() || t.has(flag::FIN)) {
+                let end = t.seq.wrapping_add(t.len());
+                if peer_max_end.is_none_or(|m| seq_lt(m, end)) {
+                    peer_max_end = Some(end);
+                }
+            }
+        } else if e.direction == Direction::Out
+            && t.sport == c.subject_port
+            && t.dport == c.peer_port
+        {
+            if t.has(flag::RST) {
+                return None;
+            }
+            if t.has(flag::ACK)
+                && !t.has(flag::SYN)
+                && subject_max_ack.is_none_or(|a| seq_lt(a, t.ack))
+            {
+                subject_max_ack = Some(t.ack);
+            }
+        }
+    }
+    let (Some(last_tx), Some(max_end), Some(ack)) = (peer_last_tx, peer_max_end, subject_max_ack)
+    else {
+        return None;
+    };
+    if !seq_lt(ack, max_end) || out.elapsed - last_tx <= SILENCE_US {
+        return None;
+    }
+    Some(finding(
+        "peer-stopped-retransmitting",
+        "RFC 9293 3.8.1 (retransmission), 3.8.6.1 (zero-window probing), RFC 6298 2.5 (RTO at most 60 s)",
+        Level::Must,
+        Who::Peer,
+        format!("conn {i}"),
+        format!(
+            "the peer left octets up to {max_end} unacknowledged past {ack} and sent nothing after {last_tx} us (silent for {} ms)",
+            (out.elapsed - last_tx) / 1000
+        ),
+    ))
 }
 
 /// A Packet Too Big delivered: to whom, when, the MTU it gives (at least
@@ -4087,5 +4155,73 @@ mod tests {
             (178, src, dst, id, 0, 16, true),
         ];
         assert!(rules(&s, &out).contains(&"udp-delivery"));
+    }
+
+    #[test]
+    fn peer_going_silent_with_unacked_data_attributes_hang_to_peer() {
+        let s = plain();
+        let make = |extra: Option<crate::monitor::Event>| {
+            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+            out.elapsed = 120_000_000;
+            out.peer_ended = vec![false];
+            let sub = &mut out.subject[0];
+            sub.states = vec![
+                (0, TcpState::Listen),
+                (1_000, TcpState::SynReceived),
+                (2_000, TcpState::Established),
+                (3_000, TcpState::FinWait1),
+                (4_000, TcpState::FinWait2),
+            ];
+            (sub.tx, sub.want, sub.rx) = (10, 10, 90);
+            out.peer[0] = Some(crate::app::Report {
+                rx: 10,
+                tx: 180,
+                bad: None,
+                err: "none".into(),
+            });
+            let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+            out.events = vec![
+                ev(&s, 11_000_000, o, true, 100, 1090, a, 0, &[]),
+                ev(&s, 11_001_000, i, true, 1090, 100, a, 90, &[]),
+            ];
+            out.events.extend(extra);
+            judge(&s, &out)
+        };
+        let has_rule = |j: &Judged| {
+            j.findings
+                .iter()
+                .any(|f| f.rule == "peer-stopped-retransmitting" && f.who == Who::Peer)
+        };
+        assert!(has_rule(&make(None)));
+        let active = ev(
+            &s,
+            100_000_000,
+            Direction::In,
+            true,
+            1090,
+            100,
+            flag::ACK,
+            90,
+            &[],
+        );
+        assert!(
+            !has_rule(&make(Some(active))),
+            "control: peer still sending"
+        );
+        let acked = ev(
+            &s,
+            11_002_000,
+            Direction::Out,
+            true,
+            100,
+            1180,
+            flag::ACK,
+            0,
+            &[],
+        );
+        assert!(
+            !has_rule(&make(Some(acked))),
+            "control: all peer data ACKed"
+        );
     }
 }
