@@ -13,7 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Effect.Icmp.LimitSegmentFrame
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -131,6 +131,25 @@ theorem prepare_unsent_retransmit_armed
       change Tcp.unsent_chosen mem s' now = ok s'' at run
       exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
         (old := old) present hp ready.rto_ge occupied run)⟩
+    | AddressUnreachable6 =>
+      obtain ⟨n, count, index, observed⟩ := present
+      obtain ⟨entry, put, read, edit⟩ := laws.rows.1 s'.rows j
+      obtain rfl : entry = some old := ok_inj (read.symm.trans observed)
+      let failed := TcpEffect.failedResolutionRow old
+      let marked : Tcp M Bf Rn Rw Ow :=
+        { s' with
+          rows := put (some failed)
+          reports_owed := s'.reports_owed || failed.reports.pending }
+      have refused : Tcp.unsent_chosen mem marked now = ok s'' :=
+        (TcpEffect.Tcp.layer_unsent_unreachable_row mem s' now hp edit).symm.trans unsent
+      obtain ⟨countBack, readBack⟩ := laws.rows.2.1 s'.rows j old put edit failed
+      have markedPresent : SlotSome mem marked j failed := by
+        refine ⟨n, countBack.trans count, index, ?_⟩
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some failed)) j = _
+        rw [readBack j]; simp
+      exact ⟨old, ⟨n, count, index, observed⟩, Or.inr
+        (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows
+          (s := marked) (old := failed) markedPresent hp ready.rto_ge occupied refused)⟩
     | TooLarge limit =>
       change Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' at run
       exact ⟨old, present, too_large_row_retransmit_armed mem laws.rows present hp ready.rto_ge

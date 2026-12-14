@@ -48,6 +48,35 @@ theorem udp_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usi
     obtain rfl := Result.ok_injective done
     exact ⟨rfl, rfl⟩
 
+/-- Clearing the Too Big lesson also retains the indexed resolution history. -/
+theorem udp_resolution_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize}
+    {valid : fictionet_interface_datagrams.TooBig → Prop}
+    (good : ∀ s l h q tagged, ResolutionCallRel mem c facts n s l h q tagged →
+      ∀ x, s.too_big = some x → valid x) :
+    LearnsQuiet
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
+      (udpLearns mem) (fun s h => ∃ l q tagged, ResolutionCallRel mem c facts n s l h q tagged)
+      valid (fun s => s.too_big) (fun s => { s with too_big := none }) where
+  learned _ := rfl
+  keeps := fun ⟨l, q, tagged, related⟩ => by
+    refine ⟨l, q, tagged, { related with sim := ?_ }⟩
+    cases related.sim
+    constructor <;> assumption
+  valid_of := fun ⟨l, q, tagged, related⟩ read => good _ l _ q tagged related _ read
+  held _ := rfl
+  held_refused _ _ := rfl
+  release := by
+    intro s now k r done
+    change ok s = ok r at done
+    obtain rfl := Result.ok_injective done
+    exact ⟨rfl, rfl⟩
+  refused := by
+    intro s now why r done
+    change ok s = ok r at done
+    obtain rfl := Result.ok_injective done
+    exact ⟨rfl, rfl⟩
+
 #print axioms udp_learns_quiet
+#print axioms udp_resolution_learns_quiet
 
 end UdpLayerTop

@@ -1,3 +1,4 @@
+import UdpLayer.Inv.SendQueues
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
@@ -186,7 +187,7 @@ theorem permit_sim
     (out : Slice U8) :
     ∃ x s', Returns (Udp.call mem s now (.PermitBootstrap hd) out) (x, s', out)
       (∃ r host', HostAnswer mem c q.host (.permitBootstrap (handlePort ups hd)) (.bootstrap r) host'
-        (x, out) s' { q with host := host' } ups n) := by
+        (x, out) s' { q with host := host' } ups n ∧ SameSendQueues mem s.rows s'.rows) := by
   have hu : ∀ o j, handlePort (ups ++ [.answer (some (.Bootstrap hd o), out)]) j = handlePort ups j :=
     fun o j => by simp only [handlePort_append]
   have hrefused : Udp.Host.Step (Message := Msg) q.host (.permitBootstrap (handlePort ups hd))
@@ -199,11 +200,11 @@ theorem permit_sim
       now (.PermitBootstrap hd) out = ok (some (.Bootstrap hd .Refused), s, out) →
       ∃ x s', Returns (Udp.call mem s now (.PermitBootstrap hd) out) (x, s', out)
         (∃ r host', HostAnswer mem c q.host (.permitBootstrap (handlePort ups hd)) (.bootstrap r) host'
-          (x, out) s' { q with host := host' } ups n) :=
+          (x, out) s' { q with host := host' } ups n ∧ SameSendQueues mem s.rows s'.rows) :=
     fun hc => ⟨_, s,
         { returns := hc,
           after := ⟨.refused, q.host,
-            { step := hrefused, answer := rfl, sim := by rw [hqh]; exact sim_ups hs (hu .Refused) }⟩ }⟩
+            { step := hrefused, answer := rfl, sim := by rw [hqh]; exact sim_ups hs (hu .Refused) }, SameSendQueues.refl hRows s.rows⟩ }⟩
   have acquiring : BootstrapMode.acquiring
       mem s.bootstrap =
         ok (acquiringOf c.boot) := by
@@ -318,7 +319,7 @@ theorem permit_sim
           after := ⟨.permitted, { q.host with bootstrap := B' },
             { step := ⟨by rw [hhd]; exact hpmem, by rw [hhd]; exact hbind, by rw [hhd]⟩,
               answer := rfl,
-              sim := ?_ }⟩ }⟩
+              sim := ?_ }, SameSendQueues.write hRows hro hrm rfl rfl⟩ }⟩
     exact sim_set_boot hRows hs hro hrm .Acquiring hboot (hu .Permitted)
 
 /-- The application's call ending a socket's bootstrap permission
@@ -329,7 +330,7 @@ theorem end_sim
     (out : Slice U8) :
     ∃ x s', Returns (Udp.call mem s now (.EndBootstrap hd) out) (x, s', out)
       (∃ host', HostAnswer mem c q.host (.endBootstrap (handlePort ups hd)) (.bootstrap .ended) host'
-        (x, out) s' { q with host := host' } ups n) := by
+        (x, out) s' { q with host := host' } ups n ∧ SameSendQueues mem s.rows s'.rows) := by
   have hu : ∀ j, handlePort (ups ++ [.answer (some (.Bootstrap hd .Ended), out)]) j = handlePort ups j :=
     fun j => by simp only [handlePort_append]
   have hnull : ∀ x ∈ q.host.bootstrap, x ≠ nullPort := by
@@ -352,7 +353,7 @@ theorem end_sim
       · exact hs.far hd (by omega)
     refine ⟨some (.Bootstrap hd .Ended), s,
         { returns := ?_,
-          after := ⟨q.host, { step := ?_, answer := rfl, sim := sim_ups hs hu }⟩ }⟩
+          after := ⟨q.host, { step := ?_, answer := rfl, sim := sim_ups hs hu }, SameSendQueues.refl hRows s.rows⟩ }⟩
     swap
     · rw [hh]
       show q.host = { q.host with bootstrap := q.host.bootstrap.filter (fun x => x != nullPort) }
@@ -379,7 +380,7 @@ theorem end_sim
       boot_replace hs.boot rfl hd s0 s1 hro hrows rfl (by rw [hb0]) rfl rfl
     refine ⟨_, _,
         { returns := hcall,
-          after := ⟨{ q.host with bootstrap := q.host.bootstrap }, { step := ?_, answer := rfl, sim := ?_ }⟩ }⟩
+          after := ⟨{ q.host with bootstrap := q.host.bootstrap }, { step := ?_, answer := rfl, sim := ?_ }, SameSendQueues.write hRows hro hrm rfl rfl⟩ }⟩
     · rw [hh]
       show _ = { q.host with bootstrap := q.host.bootstrap.filter (fun x => x != nullPort) }
       rw [hfilt0]
@@ -397,7 +398,7 @@ theorem end_sim
           after := ⟨{ q.host with bootstrap := q.host.bootstrap.filter (fun x => x != portOfSock s0) },
             { step := by rw [hh]; rfl,
               answer := rfl,
-              sim := ?_ }⟩ }⟩
+              sim := ?_ }, SameSendQueues.write hRows hro hrm rfl rfl⟩ }⟩
     exact sim_set_boot hRows hs hro hrm .Off hboot hu
 
 end UdpLayerSim

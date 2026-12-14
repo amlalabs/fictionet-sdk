@@ -313,7 +313,7 @@ theorem udp_meets_rfc_with_relation
         obtain ⟨x, s', hres⟩ :=
           permit_sim mem hRows' hsim now hd out
         have hcall := hres.returns
-        obtain ⟨r, host', hev⟩ := hres.after
+        obtain ⟨r, host', hev, _⟩ := hres.after
         have hstep := hev.step
         have hans := hev.answer
         have hsim' := hev.sim
@@ -341,7 +341,7 @@ theorem udp_meets_rfc_with_relation
         obtain ⟨x, s', hres⟩ :=
           end_sim mem hRows' hsim now hd out
         have hcall := hres.returns
-        obtain ⟨host', hev⟩ := hres.after
+        obtain ⟨host', hev, _⟩ := hres.after
         have hstep := hev.step
         have hans := hev.answer
         have hsim' := hev.sim

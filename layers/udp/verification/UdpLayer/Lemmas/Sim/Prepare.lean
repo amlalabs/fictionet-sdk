@@ -258,6 +258,24 @@ abbrev RowsWithSends (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run)
     g i.val = [] ∧ handlePort ups i = nullPort) ∧
   ((List.range n.val).flatMap g).Perm q.sending
 
+/-- Native readback identifying a consumed queue head and the row left by
+that operation. The abstract split may select an equal occurrence elsewhere
+in the unannotated list. -/
+def ConsumedSend (c : Cfg) (s next : Udp X M P R AD) (q after : Udp.Host.Run)
+    (history : List Up') (n : Usize)
+    (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address))
+    (request : Udp.Host.SendRequest) (source : Option Udp.Host.Address)
+    (waitAfter : WaitV6 → WaitV6) : Prop :=
+  ∃ i old new remaining earlier later, i.val < n.val ∧
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
+    (∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j =
+      if j = i then ok (some new) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j) ∧
+    new.wait_v6 = waitAfter old.wait_v6 ∧
+    g i.val = (request, source) :: remaining ∧
+    q.sending = earlier ++ (request, source) :: later ∧
+    after.sending = earlier ++ later ∧
+    RowsWithSends mem c next after history n (fun j => if j = i.val then remaining else g j)
+
 /-- Popping the oldest send from socket `at'` preserves `Sim` and removes its
 `(req, rep)` entry from `q.sending`. -/
 theorem sim_tx_pop_from_rows

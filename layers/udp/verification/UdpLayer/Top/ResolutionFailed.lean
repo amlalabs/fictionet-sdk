@@ -1,3 +1,4 @@
+import UdpLayer.Top.ResolutionRemove
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Lemmas.Sim.ResolutionFailure
@@ -147,15 +148,8 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
     have sameHist : h ++ [] = h := List.append_nil _
     rw [sameHist] at kept
     have nextQueue (j : Usize) : pendingAtRow j tagged' =
-        if j = i then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged := by
-      by_cases selected : j = i
-      · subst j
-        simp only [tagged', split, pendingAtRow, List.filterMap_append, List.filterMap_cons, ↓reduceIte]
-        change pendingAtRow i earlier ++ pendingAtRow i later =
-          (pendingAtRow i earlier ++ packet :: pendingAtRow i later).drop 1
-        rw [noEarlier]
-        rfl
-      · simp [tagged', split, pendingAtRow, List.filterMap_append, selected, Ne.symm selected]
+        if j = i then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged :=
+      pendingAtRow_drop_head split noEarlier
     obtain ⟨g, canonical, rowView⟩ := related.row_witness mem
     obtain ⟨entries, met, pay, tx⟩ := (rowView.1 i sock inside read).tx
     cases entries with
@@ -217,67 +211,9 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
         · have distinct : j.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
           rw [nextQueue, ite_eq_right selected, ← canonical]
           simpa only [distinct, ↓reduceIte] using row_congr (q' := after.udp) queued rfl rfl
-      refine ⟨[.refill], after, tagged',
-        ⟨trace, kept, sim_sending_perm readback.sim reordered, rfl, rfl, ?_, fifo, ?_, ?_, ?_⟩, Or.inr rfl⟩
-      · intro j new within slot nonempty
-        by_cases selected : j = i
-        · subst j
-          have queued := fifo i new within slot
-          change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) i = _ at slot
-          rw [written.rows i, ite_eq_left rfl] at slot
-          obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
-          cases atHead : pendingAtRow i tagged' with
-          | nil =>
-            rw [atHead, List.map_nil] at queued
-            obtain ⟨entries, _, _, tx⟩ := queued.tx
-            cases tx.sends
-            exact (nonempty (UScalar.eq_of_val_eq tx.view.len)).elim
-          | cons fresh rest =>
-            have queueEq : pendingAtRow i tagged' = (pendingAtRow i tagged).drop 1 := by
-              rw [nextQueue, ite_eq_left rfl]
-            have member : fresh ∈ (pendingAtRow i tagged).drop 1 := by
-              rw [← queueEq, atHead]
-              exact List.mem_cons_self
-            have ready := related.tailsReady i fresh member
-            change ∃ packet, (pendingAtRow i tagged').head? = some packet ∧
-              HeadResolution newSocket.wait_v6 packet.resolution
-            refine ⟨fresh, by rw [atHead]; rfl, ?_⟩
-            rw [ready]
-            exact HeadResolution.ready
-        · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) j = _ at slot
-          rw [written.rows j, ite_eq_right selected] at slot
-          change ∃ p, (pendingAtRow j tagged').head? = some p ∧ HeadResolution new.wait_v6 p.resolution
-          rw [nextQueue, ite_eq_right selected]
-          exact related.heads j new within slot nonempty
-      · intro j p member
-        rw [nextQueue] at member
-        split at member
-        · exact related.tailsReady j p (List.mem_of_mem_drop member)
-        · exact related.tailsReady j p member
-      · intro e member
-        have original : e ∈ tagged := by
-          rw [split]
-          rcases List.mem_append.mp member with before | after
-          · exact List.mem_append_left _ before
-          · exact List.mem_append_right _ (List.mem_cons_of_mem _ after)
-        obtain ⟨within, old, slot⟩ := related.tagPresent e original
-        refine ⟨within, ?_⟩
-        change ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) e.1 = ok (some sock)
-        rw [written.rows e.1]
-        by_cases selected : e.1 = i
-        · rw [ite_eq_left selected]
-          exact ⟨_, rfl⟩
-        · rw [ite_eq_right selected]
-          exact ⟨old, slot⟩
-      · intro j socket inside slot empty
-        change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) j = _ at slot
-        rw [written.rows j] at slot
-        by_cases selected : j = i
-        · rw [ite_eq_left selected] at slot
-          obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
-          rfl
-        · rw [ite_eq_right selected] at slot
-          exact related.emptyReady j socket inside slot empty
+      exact ⟨[.refill], after, tagged',
+        related.remove_head split noEarlier written.rows rfl trace kept
+          (sim_sending_perm readback.sim reordered) rfl rfl fifo, Or.inr rfl⟩
 
 /-- Apply the failure callback, taking a report debt only when the
 existing send-result slot is free. -/

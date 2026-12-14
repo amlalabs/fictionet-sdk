@@ -1,6 +1,7 @@
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Close
+import UdpLayer.Step.Boot
 import UdpLayer.Step.Query
 import UdpLayer.Step.Receive
 import UdpLayer.Inv.SendQueues
@@ -193,8 +194,40 @@ theorem ResolutionCallRel.receive {c : Cfg} {facts : Facts} {n : Usize}
     related.host_call (event := .receive (handlePort (ups h) hd) (some out.length)) (reply := reply)
       (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
+theorem ResolutionCallRel.permit_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (now : U64) (hd : Usize) (out : Slice U8) :
+    ∃ x next after events,
+      Udp.call mem s now (.PermitBootstrap hd) out = ok (x, next, out) ∧
+      ResolutionCallRel mem c facts n next (l ++ events)
+        (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) after tagged := by
+  obtain ⟨x, next, native⟩ := permit_sim mem rows related.sim now hd out
+  obtain ⟨reply, host, effect, queues⟩ := native.after
+  exact ⟨x, next, _, _, native.returns, related.host_call
+    (event := .permitBootstrap (handlePort (ups h) hd)) (reply := .bootstrap reply)
+    (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+
+theorem ResolutionCallRel.end_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
+    {s : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (now : U64) (hd : Usize) (out : Slice U8) :
+    ∃ x next after events,
+      Udp.call mem s now (.EndBootstrap hd) out = ok (x, next, out) ∧
+      ResolutionCallRel mem c facts n next (l ++ events)
+        (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))]) after tagged := by
+  obtain ⟨x, next, native⟩ := end_sim mem rows related.sim now hd out
+  obtain ⟨host, effect, queues⟩ := native.after
+  exact ⟨x, next, _, _, native.returns, related.host_call
+    (event := .endBootstrap (handlePort (ups h) hd)) (reply := .bootstrap .ended)
+    (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+
 #print axioms ResolutionCallRel.close
 #print axioms ResolutionCallRel.query
 #print axioms ResolutionCallRel.receive
+#print axioms ResolutionCallRel.permit_bootstrap
+#print axioms ResolutionCallRel.end_bootstrap
 
 end UdpLayerTop

@@ -46,14 +46,20 @@ structure UnsentSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (f : Nr)
 /-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
 `pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
 (taking IP's SEND error), and preserves `Sim`. -/
-theorem unsent_sim
+theorem unsent_sim_from_rows
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} {hd : fictionet_core.layer.Header Rd}
     (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (rowView : RowsWithSends mem c s1 q ups n g)
     (now : U64) (f : Nr)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ s2, Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s1 now f) s2
-      (∃ es q2, UnsentSteps mem facts q f hd c s2 ups n es q2) := by
+      (∃ request source packet q2,
+        UnsentSteps mem facts q f hd c s2 ups n
+          [.send (sendFactsOf c q.host.ports q.host.bootstrap request) request source packet,
+            .takeError (ipSendRefusalOf f)] q2 ∧
+        ConsumedSend mem c s1 s2 q q2 ups n g request source (fun _ => .None)) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
   have hs4 := hs.config.source4
@@ -69,8 +75,8 @@ theorem unsent_sim
   obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
   obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
     have := n.hBounds; scalar_tac))
-  obtain ⟨tpop, htpop⟩ :=
-    sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
+  obtain ⟨tpop, remaining, head, htpop, afterRows⟩ :=
+    sim_tx_pop_from_rows mem hRows hs rowView hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
   have hsendOf := htpop.send
   have hsplit := htpop.split
@@ -112,8 +118,7 @@ theorem unsent_sim
              errors := [ipSendRefusalOf f] }
   refine ⟨_,
       { returns := hunsent,
-        after := ⟨[.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
-          .takeError (ipSendRefusalOf f)], q2,
+        after := ⟨req, rep, ipO, q2,
               { steps := RunSteps.cons (q1 := q1)
                   (by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts])
                   (Udp.Host.runStep_send_iff.mpr { held := ⟨pre, post, hsplit, rfl⟩, step := ⟨hallow, rfl⟩, errors := rfl, ephemeral_binds := rfl })
@@ -125,6 +130,22 @@ theorem unsent_sim
                 down := .cons hdown .nil,
                 sim := hsim2,
                 shrinks := by simp only [q2]; rw [hsplit]; simp,
-                error := rfl }⟩ }⟩
+                error := rfl },
+          ⟨at', sock, { sock with tx := q', wait_v6 := .None }, remaining, pre, post,
+            hatn, hsock, (hRows.law.write s1.rows at' sock back hrm _).rows, rfl, head, hsplit, rfl, afterRows⟩⟩ }⟩
+
+theorem unsent_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} {hd : fictionet_core.layer.Header Rd}
+    (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
+    (now : U64) (f : Nr)
+    (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
+    ∃ s2, Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s1 now f) s2
+      (∃ es q2, UnsentSteps mem facts q f hd c s2 ups n es q2) := by
+  obtain ⟨g, view⟩ := hs.rows
+  obtain ⟨next, result⟩ :=
+    unsent_sim_from_rows mem hRows hs hready view now f facts hsendFacts
+  obtain ⟨request, source, packet, after, unsent, _⟩ := result.after
+  exact ⟨next, result.returns, [.send _ request source packet, .takeError (ipSendRefusalOf f)], after, unsent⟩
 
 end UdpLayerSim

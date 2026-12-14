@@ -49,14 +49,20 @@ structure EmitStep (facts : Udp.Host.Facts) (q : Udp.Host.Run) (hd : fictionet_c
 
 /-- `Layer.emit` writes the prepared datagram, pops its entry, logs one
 `rfc/udp` `.send` event (incrementing `host.sent`), and preserves `Sim`. -/
-theorem emit_sim
+theorem emit_sim_from_rows
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} {hd : fictionet_core.layer.Header Rd}
     (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
+    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (rowView : RowsWithSends mem c s1 q ups n g)
     (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out) (s2, out')
-      (∃ ev q2, EmitStep mem facts q hd out' c s2 ups n ev q2) := by
+      (∃ request source packet q2,
+        EmitStep mem facts q hd out' c s2 ups n
+          (.send (sendFactsOf c q.host.ports q.host.bootstrap request) request source packet) q2 ∧
+        ConsumedSend mem c s1 s2 q q2 ups n g request source
+          (fun old => if request.destination.isV4 then old else .None)) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
   have hs4 := hs.config.source4
@@ -74,8 +80,8 @@ theorem emit_sim
   let wait := match m.remote with
     | .V4 _ => sock.wait_v6
     | .V6 _ => WaitV6.None
-  obtain ⟨tpop, htpop⟩ :=
-    sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
+  obtain ⟨tpop, remaining, head, htpop, afterRows⟩ :=
+    sim_tx_pop_from_rows mem hRows hs rowView hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       s1.send_error s1.send_error_at (q.host.sent + 1) q.errors hs.errs
       (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.send_error wait
   have hsendOf := htpop.send
@@ -182,9 +188,13 @@ theorem emit_sim
     show bcs.out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]
     rfl
+  have waitFrame : wait = if req.destination.isV4 then sock.wait_v6 else .None := by
+    rw [← hsendOf.destination]
+    dsimp only [wait]
+    cases m.remote <;> rfl
   exact ⟨_, bcs.out2,
       { returns := hemit,
-        after := ⟨.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
+        after := ⟨req, rep, ipO,
           { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post },
                 { length := hout2_len,
                   factual := by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts],
@@ -194,6 +204,22 @@ theorem emit_sim
                   up := rfl,
                   down := .cons (hdown bcs.out2.val rfl) .nil,
                   sim := hsim2,
-                  shrinks := by rw [hsplit]; simp }⟩ }⟩
+                  shrinks := by rw [hsplit]; simp },
+          ⟨at', sock, { sock with tx := q', wait_v6 := wait }, remaining, pre, post,
+            hatn, hsock, (hRows.law.write s1.rows at' sock back hrm _).rows, waitFrame, head, hsplit, rfl, afterRows⟩⟩ }⟩
+
+theorem emit_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} {hd : fictionet_core.layer.Header Rd}
+    (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
+    (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
+    (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
+    ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out) (s2, out')
+      (∃ ev q2, EmitStep mem facts q hd out' c s2 ups n ev q2) := by
+  obtain ⟨g, view⟩ := hs.rows
+  obtain ⟨next, encoded, result⟩ :=
+    emit_sim_from_rows mem hRows hs hready view now out hout facts hsendFacts
+  obtain ⟨request, source, packet, after, emit, _⟩ := result.after
+  exact ⟨next, encoded, result.returns, .send _ request source packet, after, emit⟩
 
 end UdpLayerSim
