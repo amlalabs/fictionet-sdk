@@ -87,7 +87,6 @@ private theorem arrive_ack_with_waiter {row next : conn.Conn B E} {seg : arrive.
     | ackOfSyn _ syn => exact kept.trans (ack_of_syn_waiter syn)
     | kept => exact kept
 
-set_option maxHeartbeats 600000 in
 private theorem go_tail_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {ce acc : Bool}
     (run : GoTail iR iM eR eM row seg bytes ce acc next) : waiter next = waiter row := by
