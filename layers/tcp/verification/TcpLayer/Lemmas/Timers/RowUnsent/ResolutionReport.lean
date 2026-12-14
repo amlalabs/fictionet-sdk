@@ -89,9 +89,11 @@ theorem resolution_report_on {B E : Type} (row : conn.Conn B E)
 row table that stores the soft error on the selected connection. -/
 theorem resolution_reports_match
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s after : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
+    {s after : Tcp M Bf Rn Rw Ow} {oldLog log : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (queue : HostQueueInv mem laws s log) (slot : SlotSome mem s i row)
+    (queue : HostQueueInv mem laws s oldLog)
+    (reportsBefore : pendingReports log = pendingReports oldLog)
+    (slot : SlotSome mem s i row)
     (marked : SlotSome mem after i (TcpEffect.failedResolutionRow row))
     (other : ∀ j r, j ≠ i → (SlotSome mem after j r ↔ SlotSome mem s j r))
     (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore) :
@@ -129,8 +131,9 @@ theorem resolution_reports_match
     | .Off => pending
     | .On => upsertReport pending id unreachableReport
   have updatedRead : pendingReports (log ++ [.unsentSeg id pair tx more reason]) = some updated := by
-    unfold pendingReports at read ⊢
-    rw [pendingReportsFrom_append, read]
+    have before := reportsBefore.trans read
+    unfold pendingReports at before ⊢
+    rw [pendingReportsFrom_append, before]
     cases setting : row.settings.reports <;> simp [reason, updated, setting, pendingReportsFrom, reportsStep]
   have pendingSound : markedRow.reports.pending = true ↔ rowPendingReports markedRow ≠ [] := by
     cases setting : row.settings.reports with
@@ -193,6 +196,152 @@ theorem resolution_reports_match
           exact here identifies.symm
         exact ⟨j, r, (other j r away).mp held, identifies, inRow⟩
 
+/-- Refine the ordinary unsent outcome by recording the local report on the
+same row, with the same lower refusal in the boundary history. -/
+theorem resolution_reports_queue
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s after : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore)
+    (queue : HostQueueInv mem laws s
+      (log ++ [.unsentSeg (slotRecordId i row) pair tx more (.refused .addressUnreachable6)]))
+    (slot : SlotSome mem s i row)
+    (marked : SlotSome mem after i (TcpEffect.failedResolutionRow row))
+    (other : ∀ j r, j ≠ i → (SlotSome mem after j r ↔ SlotSome mem s j r))
+    (afterFields : after = { s with
+      rows := after.rows
+      reports_owed := s.reports_owed || (TcpEffect.failedResolutionRow row).reports.pending }) :
+    HostQueueInv mem laws after (log ++ [.unsentSeg (slotRecordId i row) pair tx more
+      (match row.settings.reports with
+       | .Off => .refused .addressUnreachable6
+       | .On => .addressUnreachableReport)]) := by
+  let id := slotRecordId i row
+  let old : CallsEv Msg := .unsentSeg id pair tx more (.refused .addressUnreachable6)
+  let new : CallsEv Msg := .unsentSeg id pair tx more (match row.settings.reports with
+    | .Off => .refused .addressUnreachable6
+    | .On => .addressUnreachableReport)
+  change HostQueueInv mem laws after (log ++ [new])
+  have owedEqual : owedState (log ++ [new]) = owedState (log ++ [old]) := by
+    unfold owedState
+    rw [owedFrom_append, owedFrom_append]
+    cases owedFrom OwedState.empty log <;> rfl
+  have reportsEqual : pendingReports log = pendingReports (log ++ [old]) := by
+    unfold pendingReports
+    rw [pendingReportsFrom_append]
+    cases pendingReportsFrom [] log <;> rfl
+  have fromOld {j r} (held : SlotSome mem s j r) :
+      (j = i ∧ r = row) ∨ (j ≠ i ∧ SlotSome mem after j r) := by
+    by_cases here : j = i
+    · subst j
+      obtain ⟨_, _, _, read⟩ := held
+      obtain ⟨_, _, _, atRow⟩ := slot
+      exact .inl ⟨rfl, Option.some.inj (Library.ok_inj (read.symm.trans atRow))⟩
+    · exact .inr ⟨here, (other j r here).mpr held⟩
+  have fromNew {j r} (held : SlotSome mem after j r) :
+      (j = i ∧ r = TcpEffect.failedResolutionRow row) ∨ (j ≠ i ∧ SlotSome mem s j r) := by
+    by_cases here : j = i
+    · subst j
+      obtain ⟨_, _, _, read⟩ := held
+      obtain ⟨_, _, _, atRow⟩ := marked
+      exact .inl ⟨rfl, Option.some.inj (Library.ok_inj (read.symm.trans atRow))⟩
+    · exact .inr ⟨here, (other j r here).mp held⟩
+  have defer {time n} (member : CallsEv.deferred time n ∈ log ++ [old]) :
+      CallsEv.deferred time n ∈ log ++ [new] := by
+    rcases List.mem_append.mp member with inLog | inOld
+    · exact List.mem_append_left _ inLog
+    · have equal := List.mem_singleton.mp inOld
+      change CallsEv.deferred time n = CallsEv.unsentSeg id pair tx more _ at equal
+      cases equal
+  have owedLen : after.owed_len = s.owed_len := by
+    have read := congrArg Tcp.owed_len afterFields
+    exact read
+  have owedStart : after.owed_start = s.owed_start := by
+    have read := congrArg Tcp.owed_start afterFields
+    exact read
+  have owed : after.owed = s.owed := by
+    have read := congrArg Tcp.owed afterFields
+    exact read
+  have mask : after.deferred_mask = s.deferred_mask := by
+    have read := congrArg Tcp.deferred_mask afterFields
+    exact read
+  have time : after.deferred_at = s.deferred_at := by
+    have read := congrArg Tcp.deferred_at afterFields
+    exact read
+  have reports : after.reports_owed = (s.reports_owed || (TcpEffect.failedResolutionRow row).reports.pending) :=
+    congrArg Tcp.reports_owed afterFields
+  have advice : after.advice_owed = s.advice_owed := by
+    have read := congrArg Tcp.advice_owed afterFields
+    exact read
+  refine {
+    owed_match := ?_
+    deferred_rows_sync := ?_
+    deferred_row_logged := ?_
+    deferred_tw_live := ?_
+    deferred_owed_imp := ?_
+    deferred_mask_bits := ?_
+    deferred_at_far := ?_
+    reports_owed_sound := ?_
+    advice_owed_sound := ?_
+    pending_reports_match := resolution_reports_match queue reportsEqual slot marked other pair tx more }
+  · obtain ⟨pending, read, lengthRead, ring, nd, aborts, resetBack⟩ := queue.owed_match
+    refine ⟨pending, owedEqual.trans read, ?_, ?_, nd, ?_, ?_⟩
+    · simpa only [owedLen] using lengthRead
+    · simpa only [owed, owedLen, owedStart] using ring
+    · intro n item present
+      obtain ⟨j, r, ends, sq, tos, hop, tp, tv, te, held, identifies, reset, itemMatch⟩ :=
+        aborts n item present
+      rcases fromOld held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+      · subst j
+        subst r
+        exact ⟨i, TcpEffect.failedResolutionRow row, ends, sq, tos, hop, tp, tv, te, marked,
+          identifies, reset, itemMatch⟩
+      · exact ⟨j, r, ends, sq, tos, hop, tp, tv, te, otherHeld, identifies, reset, itemMatch⟩
+    · intro j r ends sq tos hop tp tv te held reset
+      rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+      · subst j
+        subst r
+        exact resetBack i row ends sq tos hop tp tv te slot reset
+      · exact resetBack j r ends sq tos hop tp tv te otherHeld reset
+  · rintro ⟨j, r, held, live, bit⟩
+    rw [mask]
+    rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+    · subst j
+      subst r
+      exact queue.deferred_rows_sync ⟨i, row, slot, live, bit⟩
+    · exact queue.deferred_rows_sync ⟨j, r, otherHeld, live, bit⟩
+  · intro j r held live bit
+    rw [time]
+    rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+    · subst j
+      subst r
+      exact defer (queue.deferred_row_logged i row slot live bit)
+    · exact defer (queue.deferred_row_logged j r otherHeld live bit)
+  · intro j r held live bit
+    rw [time]
+    rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+    · subst j
+      subst r
+      exact queue.deferred_tw_live i row slot live bit
+    · exact queue.deferred_tw_live j r otherHeld live bit
+  · simpa only [mask, owedLen] using queue.deferred_owed_imp
+  · simpa only [mask] using queue.deferred_mask_bits
+  · simpa only [mask, time] using queue.deferred_at_far
+  · intro off j r held
+    rw [reports, Bool.or_eq_false_iff] at off
+    rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+    · subst j
+      subst r
+      exact off.2
+    · exact queue.reports_owed_sound off.1 j r otherHeld
+  · intro off j r held
+    rw [advice] at off
+    rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
+    · subst j
+      subst r
+      exact queue.advice_owed_sound off i row slot
+    · exact queue.advice_owed_sound off j r otherHeld
+
+#print axioms resolution_reports_queue
 #print axioms resolution_reports_match
 #print axioms resolution_report_terminal
 #print axioms resolution_reports_owed
