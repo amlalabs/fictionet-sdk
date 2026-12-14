@@ -273,39 +273,8 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hlt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
     ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-  have hnow_le : Machines.callTime now ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
-    have hes_ne : es ≠ [] := by
-      intro hnil
-      have hku := hPlus'.kept.up
-      have hku0 := H.kept.up
-      rw [hnil, List.append_nil] at hku
-      have hlen1 := hku.length_eq
-      have hlen0 := hku0.length_eq
-      simp [pulled, ups, List.filterMap_append, Ev.asUp] at hlen0 hlen1
-      omega
-    cases hes : es with
-    | nil => exact absurd hes hes_ne
-    | cons e0 rest =>
-      have hmem : e0 ∈ es := by rw [hes]; exact List.mem_cons_self
-      have hsome : ∃ t0, e0.time = some t0 := by
-        cases e0 with
-        | host hev =>
-          cases hev with
-          | conn _ tx =>
-            cases hx : tx.ev with
-            | entry e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-            | rebuilt e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-            | dropped t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-            | reset t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-          | _ => exact ⟨_, rfl⟩
-        | _ => exact ⟨_, rfl⟩
-      obtain ⟨t0, ht0⟩ := hsome
-      have ht0eq : t0 = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := hAt e0 hmem t0 ht0
-      have hle0 := TcpLayerTopCloseLog.time_le_latest (cookieKey := cookieKey) (deviceMtu := deviceMtu) config.receive_bytes key (l ++ es) e0
-        (List.mem_append_right _ hmem) t0 ht0
-      rw [ht0eq] at hle0
-      rw [← hes]
-      exact Nat.le_trans (Nat.le_max_left (Machines.callTime now) _) hle0
+  have hnow_le := TcpLayerTopClosePullStep.pull_up_clock config.receive_bytes key now
+    H.kept (by simpa only [pulled] using hPlus'.kept) hAt
   have ht'_eq : t' = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
     dsimp only [t', Machines.Rfc.clock]; omega
   have hclk_eq : s'.clock.val =

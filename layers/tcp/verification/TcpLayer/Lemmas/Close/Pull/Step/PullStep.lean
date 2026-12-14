@@ -590,6 +590,47 @@ theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
         rw [List.mem_singleton] at he; subst he; cases ht'; rfl
       · exact onTime_pullReport config.receive_bytes key hprs hndSlot hrem (hnow1Clk ▸ hlt)
 
+/-- A pull that hands up a record emits a timed event, even when the log
+also admits untimed local input events. -/
+theorem pull_up_clock (rb : Usize) (key : Std.Array U8 32#usize)
+    {l es : List (CallsEv Msg)} {h : List LayerEv} {x : Ab} (now : U64)
+    (before : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
+    (after : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading
+      (l ++ es) (h ++ [.up (.record x)]))
+    (hat : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).clock l now) es) :
+    callTime now ≤ (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
+  have output : es.flatMap CallsEv.up ≠ [] := by
+    intro empty
+    have longer := after.up.length_eq
+    have earlier := before.up.length_eq
+    change (ups (h ++ pulled (.Up x))).length =
+      ((l ++ es).flatMap CallsEv.up).length at longer
+    change (ups h).length = (l.flatMap CallsEv.up).length at earlier
+    rw [List.flatMap_append, empty, List.append_nil, ← earlier] at longer
+    simp [pulled, ups, List.filterMap_append, Ev.asUp] at longer
+  obtain ⟨event, member, handedUp⟩ : ∃ e ∈ es, CallsEv.up e ≠ [] := by
+    by_contra! silent
+    exact output (List.flatMap_eq_nil_iff.mpr silent)
+  have timed : ∃ t, event.time = some t := by
+    cases event with
+    | host hev =>
+      cases hev with
+      | conn _ tx =>
+        cases hx : tx.ev with
+        | entry e | rebuilt e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+        | dropped t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+        | reset t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+      | _ => exact ⟨_, rfl⟩
+    | resolution _ => exact (handedUp rfl).elim
+    | _ => exact ⟨_, rfl⟩
+  obtain ⟨atTime, timeEq⟩ := timed
+  have atClock := hat event member atTime timeEq
+  have beforeLatest := time_le_latest (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+    rb key (l ++ es) event (List.mem_append_right _ member) atTime timeEq
+  rw [atClock] at beforeLatest
+  exact Nat.le_trans (Nat.le_max_left (callTime now) _) beforeLatest
+
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
 proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
 arenas, memory, and keys. -/
@@ -617,38 +658,8 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
   simp only [List.append_nil] at hh ho hp'
   have hclk_eq : s'.clock.val =
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es ++ [.upperRefusal t']) := by
-    have hnow_le : callTime now ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
-      have hes_ne : es ≠ [] := by
-        intro hnil
-        have hku := hrel'.kept.up
-        have hku0 := hrel.kept.up
-        rw [hnil, List.append_nil] at hku
-        have hlen1 := hku.length_eq
-        have hlen0 := hku0.length_eq
-        simp [pulled, ups, List.filterMap_append, Ev.asUp] at hlen0 hlen1
-        omega
-      cases hes : es with
-      | nil => exact absurd hes hes_ne
-      | cons e0 rest =>
-        have hmem : e0 ∈ es := by rw [hes]; exact List.mem_cons_self ..
-        have hsome : ∃ t0, e0.time = some t0 := by
-          cases e0 with
-          | host hev =>
-            cases hev with
-            | conn _ tx =>
-              cases hx : tx.ev with
-              | entry e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-              | rebuilt e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-              | dropped t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-              | reset t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
-            | _ => exact ⟨_, rfl⟩
-          | _ => exact ⟨_, rfl⟩
-        obtain ⟨t0, ht0⟩ := hsome
-        have ht0eq : t0 = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := hat e0 hmem t0 ht0
-        have hle0 := time_le_latest (cookieKey := cookieKey) (deviceMtu := deviceMtu) config.receive_bytes key (l ++ es) e0
-          (List.mem_append_right _ hmem) t0 ht0
-        rw [ht0eq, hes] at hle0
-        exact Nat.le_trans (Nat.le_max_left (callTime now) _) hle0
+    have hnow_le := pull_up_clock config.receive_bytes key now hrel.kept
+      (by simpa only [pulled] using hrel'.kept) hat
     have ht'_eq : t' = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
       dsimp only [t', Machines.Rfc.clock]; omega
     rw [TcpLayerTopCloseLog.latest_append _ _ (l ++ es) [.upperRefusal t'], latest_single]

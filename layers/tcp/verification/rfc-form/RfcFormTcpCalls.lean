@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpCalls.Resolution
 import TcpProtoSpec.WireRoundTrip
 
 /-! # `rfc/tcp` read as core's `Rfc`, for a layer of calls
@@ -93,6 +94,7 @@ inductive CallsBelow (Message : Type) where
   | icmp (e : IcmpError Message)
   | pathNotice (source destination : Address) (tos mtu : Nat)
   | sendError (reason : StackBoundary.SendRefusal)
+  | resolution (input : Sum Nat Nat)
   /-- IP refused a SEND larger than it may send whole, naming the most
   transport octets (TCP header and text) it takes for that unit: the path's
   MTU less the network header (RFC 1191 §6.4, RFC 8201 §5.4). -/
@@ -221,6 +223,9 @@ inductive CallsEv (Message : Type) where
   /-- An upper-layer refusal of an asynchronous upcall (`Takes.refused`),
   taken without changing TCP's host state (matching `RfcFormUdp.Ev.upperRefusal`). -/
   | upperRefusal (t : Nat)
+  /-- A local resolution callback and its report debts, kept outside the
+  endpoint's received ICMP history. -/
+  | resolution (event : ResolutionEvent)
 
 variable {Message : Type}
 
@@ -270,6 +275,7 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .localSetting .. :: rest => toHostLog rest
   | .clockTick _ :: rest => toHostLog rest
   | .upperRefusal _ :: rest => toHostLog rest
+  | .resolution _ :: rest => toHostLog rest
 
 /-- A `HostEv` carries no bundled reply (deferred replies use `closedOwe` /
 `listenOwe` + `sendReply` / `unsentReply`). -/
@@ -374,6 +380,7 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .localSetting .. => some st
   | .clockTick _ => some st
   | .upperRefusal _ => some st
+  | .resolution _ => some st
 
 /-- The pending reset state after `log`, starting from `st`. -/
 def owedFrom (st : OwedState) : List (CallsEv Message) → Option OwedState
@@ -413,6 +420,11 @@ def upsertReport (prs : List (Nat × Report)) (nm : Nat) (r : Report) : List (Na
   let (found, out) := go prs
   if found then out else out ++ [(nm, r)]
 
+/-- Coalesce the local IPv6 soft error for each reported incarnation. -/
+def recordResolutionReports (pending : List (Nat × Report)) (names : List Nat) :
+    List (Nat × Report) :=
+  names.foldl (fun reports nm => upsertReport reports nm (.icmp true 1 3)) pending
+
 /-- Remove the first exact `(nm, r)` entry from `prs`, or `none` if absent. -/
 def removeReport (nm : Nat) (r : Report) : List (Nat × Report) → Option (List (Nat × Report))
   | [] => none
@@ -426,6 +438,7 @@ def reportsStep (prs : List (Nat × Report)) : CallsEv Message → Option (List 
   | .unsentSeg nm _ _ _ .addressUnreachableReport =>
     some (upsertReport prs nm (.icmp true 1 3))
   | .pullReport _ nm r => removeReport nm r prs
+  | .resolution (.failed _ names) => some (recordResolutionReports prs names)
   | _ => some prs
 
 /-- Pending upward reports after `log`, starting from `prs`. -/
@@ -547,6 +560,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .localSetting .. => []
   | .clockTick _ => []
   | .upperRefusal _ => []
+  | .resolution event => (event.input.map CallsBelow.resolution).toList
 
 def CallsEv.above : CallsEv Message → List Above
   | .host e => e.above
@@ -594,6 +608,7 @@ def CallsEv.time : CallsEv Message → Option Nat
   | .unmatchedIcmp t .. | .unmatchedPath t .. | .hostRefused t .. | .localSetting t ..
   | .release t ..
   | .clockTick t | .upperRefusal t => some t
+  | .resolution _ => none
 
 /-- Non-decreasing timestamps across the call-layer log. -/
 def NonDecreasing (log : List (CallsEv Message)) : Prop :=
@@ -845,6 +860,22 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                (finWait2 c.agreed (proj (entries evs)) = true ∧
                 ∃ t, Entry.user t .release ∈ entries evs))))
     | _ => False
+
+/-- Collect the resolution operations without changing endpoint events. -/
+def resolutions (log : List (CallsEv Message)) : List ResolutionEvent :=
+  log.filterMap fun event => match event with
+    | .resolution resolution => some resolution
+    | _ => none
+
+/-- TCP's call form when the lower layer delivers resolution callbacks.
+The report queue can change only on a trace with the corresponding waits. -/
+def formWithResolution {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none) :
+    Rfc (CallsEv Message) (CallsBelow Message) Up Above Down :=
+  let base := form Message cfgOf secret tolPpm cfg cookies
+  { base with
+    Allowed := fun l => base.Allowed l ∧ ∃ waits, ResolutionTrace (resolutions l) waits
+    Finished := fun l => base.Finished l ∧ ∃ waits, ResolutionTrace (resolutions l) waits }
 
 end HostCalls
 end TcpProtoSpec

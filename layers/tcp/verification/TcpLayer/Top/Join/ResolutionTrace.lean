@@ -1,6 +1,7 @@
-import RfcFormTcpCalls.Resolution
-import TcpLayer.Top.Join.ResolutionFailed
+import RfcFormTcpCalls.ResolutionAllowed
+import TcpLayer.Top.Join.ResolutionActiveFailure
 import TcpLayer.Top.Join.ResolutionWaiting
+import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.PullUp
 import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
 
@@ -16,35 +17,6 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-
-/-- Retain the order of the lower layer's waits and failures. Record names
-and retirements are visible only to TCP. -/
-def ResolutionHistoryAgrees (history : List ResolutionEvent) (crossed : List LayerEv) : Prop :=
-  history.filterMap (fun event => match event with
-    | .waiting token _ => some (Sum.inl token : Sum Nat Nat)
-    | .failed token _ => some (.inr token)
-    | .retired _ => none) =
-  crossed.filterMap (fun event => match event with
-    | .waiting token => some (.inl token)
-    | .failed token => some (.inr token)
-    | _ => none)
-
-def WaitersAccounted (s : Tcp M Bf Rn Rw Ow) (waits : Nat → Option Nat) : Prop :=
-  ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 ≠ 0#u64 →
-    waits (slotRecordId i row) = some row.incarnation.wait_v6.val
-
-theorem WaitersAccounted.empty {s : Tcp M Bf Rn Rw Ow}
-    (clear : ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 = 0#u64) :
-    WaitersAccounted (mem := mem) s (fun _ => none) :=
-  fun i row slot marked => (marked (clear i row slot)).elim
-
-theorem WaitersAccounted.of_same_rows {before after : Tcp M Bf Rn Rw Ow}
-    {waits : Nat → Option Nat} (same : after.rows = before.rows)
-    (accounted : WaitersAccounted (mem := mem) before waits) :
-    WaitersAccounted (mem := mem) after waits := by
-  intro i row present marked
-  apply accounted i row _ marked
-  simpa only [SlotSome, same] using present
 
 private theorem WaitersAccounted.marked
     {before next : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
@@ -99,6 +71,64 @@ theorem WaitersAccounted.of_unblocked
   · obtain rfl := Library.ok_inj run
     exact accounted
 
+private theorem record_waiting
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
+    {time token : Nat} (record : Option Nat)
+    (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log (h ++ [.deferred time])) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s
+      (log ++ [.resolution (.waiting token record)]) (h ++ [.waiting token, .deferred time]) := by
+  let event : CallsEv Msg := .resolution (.waiting token record)
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+  have neutral : TcpLayerTopCloseLog.Neutral event :=
+    ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+  have sameHost : toHostLog (log ++ [event]) = toHostLog log := by
+    rw [toHostLog_append]
+    exact List.append_nil _
+  have sameLatest : r.latest (log ++ [event]) = r.latest log := by
+    dsimp only [r]
+    rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single]
+    exact Nat.max_zero _
+  have kept : Kept r tcpReading (log ++ [event]) (h ++ [.waiting token, .deferred time]) := by
+    refine ⟨allowed_resolution_snoc _ related.kept.allowed, ?_, ?_, ?_, ?_⟩
+    · have prior := related.kept.below
+      rw [tookBelow_append] at prior
+      simp only [tookBelow, tcpReading, Option.toList_none, List.append_nil] at prior
+      rw [List.flatMap_append, tookBelow_append, prior]
+      rfl
+    · have prior := related.kept.above
+      rw [tookAbove_append] at prior
+      simp only [tookAbove, List.append_nil] at prior
+      rw [List.flatMap_append, tookAbove_append, prior]
+      simp [r, tcpHostForm, form, event, CallsEv.above, tookAbove]
+    · simpa [r, tcpHostForm, form, Rfc.madeUp, List.flatMap_append, event, CallsEv.up] using related.kept.up
+    · simpa [r, tcpHostForm, form, Rfc.madeDown, List.flatMap_append, event, CallsEv.down] using related.kept.down
+  have clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s (log ++ [event]) :=
+    { related.clock_inv with
+      non_decreasing := kept.allowed.2.2.2.1
+      clock_eq := related.clock_inv.clock_eq.trans sameLatest.symm
+      host_time_le := by rw [sameHost]; exact related.clock_inv.host_time_le }
+  have sameOwed := TcpLayerTopCloseLog.owedState_neutral neutral log []
+  have sameReports := TcpLayerTopCloseLog.pendingReports_neutral neutral log []
+  simp only [List.append_nil] at sameOwed sameReports
+  have queue : HostQueueInv mem laws s (log ++ [event]) :=
+    { related.host_queue with
+      owed_match := by unfold HostOwedMatch; rw [sameOwed]; exact related.host_queue.owed_match
+      deferred_row_logged := fun i row present live deferred =>
+        List.mem_append_left _ (related.host_queue.deferred_row_logged i row present live deferred)
+      pending_reports_match := by
+        obtain ⟨pending, before, unique, flags, members⟩ := related.host_queue.pending_reports_match
+        exact ⟨pending, sameReports.trans before, unique, flags, members⟩ }
+  obtain ⟨cs, witness⟩ := related.witness
+  have after := TcpLayerTopRowsInvPlusHost.rowsWitnessAt_of_same_rows_same_hostLog
+    (s' := s) (cs := cs) witness rfl (fun _ _ => Iff.rfl) sameHost (Nat.le_refl _)
+    (fun _ _ => List.mem_append_left _)
+    (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key neutral
+      (fun _ _ h => nomatch h) (Nat.le_of_eq sameLatest.symm))
+  exact ⟨kept, clock, queue, ⟨cs, after⟩, sameHost.symm ▸ related.no_wire_close,
+    sameHost.symm ▸ related.no_rtt_cleared, sameHost.symm ▸ related.open_first⟩
+
 /-- Register the actual output that deferred. Only a connection row can
 own a waiter; a reset still records the lower layer's wait receipt. -/
 theorem waiting_v6_extends_resolution_trace
@@ -121,7 +151,7 @@ theorem waiting_v6_extends_resolution_trace
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
       (∀ nm, record = some nm → CallsEv.deferred (effNow offered now).val nm ∈ log) ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu next log
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ [.resolution (.waiting token.val record)])
         (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
       ResolutionTrace (history ++ [.waiting token.val record])
         (resolutionWaitStep waits (.waiting token.val record)) ∧
@@ -135,68 +165,21 @@ theorem waiting_v6_extends_resolution_trace
   have crossed record : ResolutionHistoryAgrees (history ++ [.waiting token.val record])
       (h ++ [.waiting token.val, .deferred (callTime now)]) := by
     unfold ResolutionHistoryAgrees at agrees ⊢
-    simp [agrees]
+    simp [ResolutionEvent.input, agrees]
   cases selected : offered.prepared with
   | Nothing => simp [selected] at effect
   | Reset =>
-    exact ⟨marked, next, log, none, waited, deferred, (fun _ eq => by cases eq), kept,
+    exact ⟨marked, next, log, none, waited, deferred, (fun _ eq => by cases eq), record_waiting none kept,
       trace.snoc (valid none), crossed none, accounted.of_same_rows (by simpa only [selected] using effect)⟩
   | Row i =>
     simp only [selected] at effect
     obtain ⟨⟨row, present, stored, event⟩, other⟩ := effect
-    refine ⟨marked, next, log, some (slotRecordId i row), waited, deferred, ?_, kept,
+    refine ⟨marked, next, log, some (slotRecordId i row), waited, deferred, ?_, record_waiting _ kept,
       trace.snoc (valid _), crossed _, accounted.marked present stored other⟩
     intro _ eq
     cases eq
     exact event
 
-/-- The native failure can extend the trace with the reported record
-names, then consume the delivered token without losing the origin of
-any remaining marker. -/
-theorem failed_v6_extends_resolution_trace
-    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
-    {history : List ResolutionEvent} {h : List LayerEv} {waits : Nat → Option Nat} {count : Usize}
-    (now token : U64) (nonzero : token ≠ 0#u64)
-    (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
-    (queue : HostQueueInv mem laws s log)
-    (trace : ResolutionTrace history waits) (agrees : ResolutionHistoryAgrees history h)
-    (accounted : WaitersAccounted (mem := mem) s waits) :
-    ∃ next pending names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
-      pendingReports log = some pending ∧
-      ResolutionTrace (history ++ [.failed token.val names])
-        (resolutionWaitStep waits (.failed token.val names)) ∧
-      ResolutionHistoryAgrees (history ++ [.failed token.val names]) (h ++ [.failed token.val]) ∧
-      WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.failed token.val names)) ∧
-      let reports := TcpLayerTopTimersRowUnsentCond.recordResolutionReports pending names
-      reports.Nodup ∧
-      (∀ i row, SlotSome mem next i row →
-        (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
-      ∀ nm report, (nm, report) ∈ reports ↔
-        ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row := by
-  obtain ⟨next, pending, names, run, slots, old, distinct, matched, noDup, flags, members, _⟩ :=
-    failed_v6_report_callback now token countRead queue
-  have nonzeroVal : token.val ≠ 0 := fun zero => nonzero (UScalar.eq_of_val_eq zero)
-  have valid : (ResolutionEvent.failed token.val names).valid waits := by
-    refine ⟨nonzeroVal, distinct, fun nm listed => ?_⟩
-    obtain ⟨i, row, seen, id, marker, _⟩ := (matched nm).mp listed
-    rw [← id, ← marker]
-    exact accounted i row seen (fun zero => nonzero (marker.symm.trans zero))
-  have crossed : ResolutionHistoryAgrees (history ++ [.failed token.val names]) (h ++ [.failed token.val]) := by
-    unfold ResolutionHistoryAgrees at agrees ⊢
-    simp [agrees]
-  refine ⟨next, pending, names, run, old, trace.snoc valid, crossed, ?_, noDup, flags, members⟩
-  intro i row present marked
-  obtain ⟨prior, seen, rfl⟩ := (slots i row).mp present
-  by_cases matched : prior.incarnation.wait_v6 = token
-  · simp [TcpEffect.failIfWaiting, matched, TcpEffect.failedResolutionRow] at marked
-  · have priorMarked : prior.incarnation.wait_v6 ≠ 0#u64 := by
-      simpa [TcpEffect.failIfWaiting, matched] using marked
-    have current := accounted i prior seen priorMarked
-    have different : prior.incarnation.wait_v6.val ≠ token.val :=
-      fun eq => matched (UScalar.eq_of_val_eq eq)
-    simp [TcpEffect.failIfWaiting, matched, resolutionWaitStep, current, different]
-
 #print axioms waiting_v6_extends_resolution_trace
-#print axioms failed_v6_extends_resolution_trace
 
 end TcpLayerTopJoin

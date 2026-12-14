@@ -106,12 +106,6 @@ theorem resolution_report_pending {B E : Type} (row : conn.Conn B E)
           fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6])
     exact ⟨fun _ empty => by simp [empty] at member, fun _ => enabled⟩
 
-/-- Coalesce one local unreachable report for each record named by the
-failure callback. -/
-def recordResolutionReports (pending : List (Nat × Report)) (names : List Nat) :
-    List (Nat × Report) :=
-  names.foldl (fun reports nm => upsertReport reports nm unreachableReport) pending
-
 /-- Coalescing the reported names agrees with the row report slots after the
 failure. Other reports, including previously pending ICMP reports at a
 different record, keep their membership. -/

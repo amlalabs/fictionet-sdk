@@ -20,11 +20,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
-private theorem recordWaitingAndDeferred
-    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv} (now token : U64)
+private theorem recordDeferred
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu s log
-      (h ++ [.waiting token.val, .deferred (callTime now)]) :=
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s log (h ++ [.deferred (callTime now)]) :=
   { related with kept := ⟨related.kept.allowed,
       by simpa [tookBelow_append, tookBelow, tcpReading] using related.kept.below,
       by simpa [tookAbove_append, tookAbove] using related.kept.above,
@@ -49,7 +48,7 @@ theorem timerRowWaiting_plus
       (∃ retained, SlotSome mem deferred at_ retained ∧ retained.incarnation.wait_v6 = token ∧
         CallsEv.deferred (effNow s' now).val (slotRecordId at_ retained) ∈ trace) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (after ++ trace)
-        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
+        (h ++ [.deferred (callTime now)]) ∧
       ∀ i row, i ≠ at_ → (SlotSome mem deferred i row ↔ SlotSome mem s' i row) := by
   obtain ⟨sameTime, row, slot, live, rowClock, seated, _⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts before.toRel prepared selected
@@ -127,7 +126,7 @@ theorem timerRowWaiting_plus
     change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row out.rows i = _
     rw [rowRead, ite_eq_right different]
   exact ⟨marked, deferred, trace, runMark, deferredCall, waiting,
-    recordWaitingAndDeferred now token kept, fun i other different => by
+    recordDeferred now kept, fun i other different => by
       unfold SlotSome
       rw [countAfterRead, otherRead i different]⟩
 
@@ -148,7 +147,7 @@ theorem tcp_waiting_plus
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok deferred ∧
       ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred log
-        (history ++ [.waiting token.val, .deferred (callTime now)]) ∧
+        (history ++ [.deferred (callTime now)]) ∧
         match offered.prepared with
         | .Row index =>
           (∃ row, SlotSome mem deferred index row ∧ row.incarnation.wait_v6 = token ∧
@@ -191,7 +190,7 @@ theorem tcp_waiting_plus
   | Reset =>
     obtain ⟨_, _, _, deferred, trace, calls, kept, _⟩ :=
       TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected preparedRel
-    refine ⟨offered, deferred, ?_, calls, readyLog ++ trace, recordWaitingAndDeferred now token kept, ?_⟩
+    refine ⟨offered, deferred, ?_, calls, readyLog ++ trace, recordDeferred now kept, ?_⟩
     · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token = _
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       rw [selected]

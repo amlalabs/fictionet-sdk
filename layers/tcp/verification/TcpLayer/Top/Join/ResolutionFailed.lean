@@ -1,9 +1,10 @@
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Timers.RowUnsent.ResolutionReport
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.Frames
 
-/-! A failure notice without a matching TCP waiter keeps the same row
-observations and records the notice in the joined history. -/
+/-! The local IPv6 resolution failure updates matching TCP waiters and
+their report queue while preserving the endpoint matching facts. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -131,6 +132,311 @@ theorem failed_slots
   · rintro ⟨before, ⟨count, counted, inside, old⟩, rfl⟩
     exact ⟨count, sameCount.trans counted, inside, by rw [reads, old, bind_ok, Option.map_some]⟩
 
+private abbrev failureFields (row : conn.Conn Bf Rn) : TcpLayerSentFrame.SendFields :=
+  { waitToken := some 0#u64
+    softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
+    reports := some (TcpEffect.failedResolutionRow row).reports
+    markChanged := true }
+
+private theorem failureFields_row (row : conn.Conn Bf Rn) :
+    (failureFields row).row row = TcpEffect.failedResolutionRow row := rfl
+
+/-- The local failure leaves the connection's endpoint state matched to the
+same incarnation and the same endpoint log. -/
+theorem resolution_failure_row_matches {l : List (CallsEv Msg)} {id : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (before : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l id row inc) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l id (TcpEffect.failedResolutionRow row) inc := by
+  rw [← failureFields_row row]
+  exact TcpLayerSizeRefusal.RowMatchesInc.sendFields before (failureFields row)
+
+private def waitFailureFields (token : U64) (row : conn.Conn Bf Rn) :
+    TcpLayerSentFrame.SendFields :=
+  if row.incarnation.wait_v6 = token then failureFields row else {}
+
+private theorem waitFailureFields_row (token : U64) (row : conn.Conn Bf Rn) :
+    (waitFailureFields token row).row row = TcpEffect.failIfWaiting token row := by
+  unfold waitFailureFields TcpEffect.failIfWaiting
+  split
+  · exact failureFields_row row
+  · rfl
+
+private theorem failure_close_report (token : U64) (row : conn.Conn Bf Rn) :
+    (TcpEffect.failIfWaiting token row).reports.close = row.reports.close := by
+  unfold TcpEffect.failIfWaiting
+  split
+  · cases h : row.settings.reports <;> simp [TcpEffect.failedResolutionRow, h]
+  · rfl
+
+private theorem RowClauses.sendFailure {row : conn.Conn Bf Rn} (token : U64)
+    (before : RowClauses laws config key row) :
+    RowClauses laws config key (TcpEffect.failIfWaiting token row) := by
+  have close := failure_close_report token row
+  rw [← waitFailureFields_row] at close ⊢
+  exact { before with live_no_close_report := fun live => close.trans (before.live_no_close_report live) }
+
+private theorem failure_matches_iff {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (token : U64) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm
+        (TcpEffect.failIfWaiting token row) inc ↔
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
+  rw [← waitFailureFields_row]
+  exact ⟨fun after => by cases after; constructor <;> assumption,
+    fun before => TcpLayerSizeRefusal.RowMatchesInc.sendFields before _⟩
+
+private theorem RowSlotWf.sendFailure {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {last : Option (Inc Msg)} (token : U64)
+    (before : RowSlotWf deviceMtu laws config last l nm row) :
+    RowSlotWf deviceMtu laws config last l nm (TcpEffect.failIfWaiting token row) := by
+  let fields := waitFailureFields token row
+  have matched : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm (fields.row row) inc :=
+    fun _ old => TcpLayerSizeRefusal.RowMatchesInc.sendFields old fields
+  rw [← waitFailureFields_row]
+  refine before.frame rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl before.closed ?_ ?_
+  · intro listener
+    obtain ⟨wake, inc, rec, old, generation⟩ := before.listener listener
+    exact ⟨wake, inc, rec, matched inc old, generation⟩
+  · intro connected
+    have old := before.connected connected
+    obtain ⟨inc, rec, congr, generation⟩ := old.matched
+    exact { old with matched := ⟨inc, rec, matched inc congr, generation⟩ }
+
+/-- The callback does not change loss recovery, SACK, path, or the
+deadlines carried alongside the incarnation. -/
+theorem failed_records
+    {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {token : U64}
+    (before : RecordsInv deviceMtu laws s cs)
+    (slots : ∀ i row, SlotSome mem next i row ↔
+      ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old) :
+    RecordsInv deviceMtu laws next cs := by
+  intro i row present
+  obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+  by_cases matched : old.incarnation.wait_v6 = token
+  · rw [TcpEffect.failIfWaiting, ite_eq_left matched, ← failureFields_row]
+    have prior := before i old slot
+    refine prior.of_kept (fun _ _ records => ?_) (fun deadline => deadline) (fun retry =>
+      TcpLayerSizeRefusal.RowRetry.sendFields retry (failureFields old))
+    obtain ⟨recovery, reads, path, sack⟩ := records
+    refine ⟨TcpLayerSizeRefusal.RowRecovery.sendFields recovery _,
+      TcpLayerSizeRefusal.RowReads.sendFields reads _, ?_, TcpLayerSizeRefusal.RowSackCong.sendFields sack _⟩
+    cases path
+    constructor <;> assumption
+  · simpa only [TcpEffect.failIfWaiting, ite_eq_right matched] using before i old slot
+
+/-- The callback keeps the same incarnation in every slot, including when
+it clears a waiter on a slot that has since closed. -/
+theorem failed_active_back
+    {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {log : List (CallsEv Msg)} {token : U64}
+    (slots : ∀ i row, SlotSome mem next i row ↔
+      ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old)
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (present : ActiveRowInc deviceMtu mem laws next cs log i row inc) :
+    ∃ old, ActiveRowInc deviceMtu mem laws s cs log i old inc ∧
+      row = TcpEffect.failIfWaiting token old := by
+  obtain ⟨old, slot, rfl⟩ := (slots i row).mp present.slot
+  have live := present.live
+  have latest := present.latest
+  have matching := (failure_matches_iff token).mp present.matched
+  rw [← waitFailureFields_row] at live latest matching
+  exact ⟨old, ⟨slot, live, latest, matching⟩, rfl⟩
+
+theorem failed_rows
+    {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {log : List (CallsEv Msg)} {token : U64}
+    (before : RowsInv mem laws config key cookieKey deviceMtu s cs log)
+    (sameCount : (connRows (mem := mem)).count next.rows = (connRows (mem := mem)).count s.rows)
+    (generation : next.generation = s.generation)
+    (slots : ∀ i row, SlotSome mem next i row ↔
+      ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old) :
+    RowsInv mem laws config key cookieKey deviceMtu next cs log := by
+  refine before.keep_same_history ?_ ?_ generation
+  · refine
+      { count_ok := ?_
+        rows := ?_
+        reopen_no_syn_data := before.reopen_no_syn_data
+        listen_start_clean := before.listen_start_clean
+        all_syns_ws := before.all_syns_ws
+        slot_wf := ?_
+        closed_inc_ended := ?_
+        unique_tcb := ?_
+        reopen_saved_sync := ?_ }
+    · obtain ⟨count, seen, enough⟩ := before.count_ok
+      exact ⟨count, sameCount.trans seen, enough⟩
+    · intro i row present
+      obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+      exact RowClauses.sendFailure token (before.rows i old slot)
+    · intro i row present
+      obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
+      have after := RowSlotWf.sendFailure token (before.slot_wf i old slot)
+      rw [← waitFailureFields_row] at after ⊢
+      exact after
+    · intro nm listed inc member inactive
+      apply before.closed_inc_ended nm listed inc member
+      rintro ⟨i, old, slot, live, sameName, matched⟩
+      apply inactive
+      have after := (failure_matches_iff token).mpr matched
+      have nextSlot := (slots i (TcpEffect.failIfWaiting token old)).mpr ⟨old, slot, rfl⟩
+      rw [← waitFailureFields_row] at after nextSlot
+      exact ⟨i, _, nextSlot, live, sameName, after⟩
+    · intro i j row₁ row₂ different slot₁ slot₂ live₁ live₂
+      obtain ⟨old₁, seen₁, rfl⟩ := (slots i row₁).mp slot₁
+      obtain ⟨old₂, seen₂, rfl⟩ := (slots j row₂).mp slot₂
+      rw [← waitFailureFields_row] at live₁ ⊢
+      rw [← waitFailureFields_row] at live₂ ⊢
+      exact before.unique_tcb i j old₁ old₂ different seen₁ seen₂ live₁ live₂
+    · intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := failed_active_back slots present
+      rw [← waitFailureFields_row]
+      exact before.reopen_saved_sync i old inc prior
+  · intro i row inc present
+    obtain ⟨old, prior, rfl⟩ := failed_active_back slots present
+    rw [← waitFailureFields_row]
+    exact ⟨old, prior, rfl, rfl⟩
+
+theorem failed_deadlines
+    {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {log : List (CallsEv Msg)} {token : U64}
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs log)
+    (due : DueInv deviceMtu mem laws s cs log)
+    (sameClock : next.clock = s.clock)
+    (slots : ∀ i row, SlotSome mem next i row ↔
+      ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old) :
+    NotBeforeInv deviceMtu mem laws next cs log ∧ DueInv deviceMtu mem laws next cs log := by
+  have active {i row inc} (present : ActiveRowInc deviceMtu mem laws next cs log i row inc) :
+      ∃ old, ActiveRowInc deviceMtu mem laws s cs log i old inc ∧ row = (waitFailureFields token old).row old := by
+    obtain ⟨old, prior, rfl⟩ := failed_active_back slots present
+    exact ⟨old, prior, (waitFailureFields_row token old).symm⟩
+  have occupied {i row} (present : SlotSome mem next i row) :
+      ∃ old, SlotSome mem s i old ∧ row = (waitFailureFields token old).row old := by
+    obtain ⟨old, prior, rfl⟩ := (slots i row).mp present
+    exact ⟨old, prior, (waitFailureFields_row token old).symm⟩
+  constructor
+  · constructor
+    case rto_floor =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact notBefore.rto_floor i old inc prior
+    case persist_floor =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact notBefore.persist_floor i old inc prior
+    case persist_at_una =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact notBefore.persist_at_una i old inc prior
+    case time_wait_exact =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact notBefore.time_wait_exact i old inc prior
+    case time_wait_only =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact notBefore.time_wait_only i old prior
+    case user_timeout_valid =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact notBefore.user_timeout_valid i old prior
+    case idle_positive_and_eligible =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact notBefore.idle_positive_and_eligible i old prior
+    case idle_deadlines_exact =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact notBefore.idle_deadlines_exact i old prior
+    case rtt_min_floor =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact notBefore.rtt_min_floor i old prior
+    case timers_wake_eq =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact notBefore.timers_wake_eq i old prior
+  · constructor
+    case owed_conn_replies =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.owed_conn_replies i old inc prior
+    case active_open_syn_due =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.active_open_syn_due i old inc prior
+    case ack_deadline_armed =>
+      intro i row inc idx rx present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.ack_deadline_armed i old inc idx rx prior
+    case unacked_rto_armed =>
+      intro i row inc t present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.unacked_rto_armed i old inc t prior
+    case unacked_retransmit_armed =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.unacked_retransmit_armed i old inc prior
+    case zwp_armed =>
+      intro i row inc b present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.zwp_armed i old inc b prior
+    case fin_queued_progress =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.fin_queued_progress i old inc prior
+    case fin_queued_ready =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact due.fin_queued_ready i old inc prior
+    case unsent_progress =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact due.unsent_progress i old inc prior
+    case pending_reset_tracked =>
+      intro i row present
+      obtain ⟨old, prior, rfl⟩ := occupied present
+      exact due.pending_reset_tracked i old prior
+    case pending_report_pullable =>
+      intro i row inc present owes
+      exact absurd present.matched.no_pending_obl owes
+
+theorem failed_clock
+    {s : Tcp M Bf Rn Rw Ow} {table : Rw} {reports : Bool}
+    {log : List (CallsEv Msg)} {token : U64}
+    (before : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s log)
+    (sameCount : (connRows (mem := mem)).count table = (connRows (mem := mem)).count s.rows)
+    (slots : ∀ i row, SlotSome mem { s with rows := table, reports_owed := reports } i row ↔
+      ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old) :
+    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu
+      { s with rows := table, reports_owed := reports } log := by
+  refine
+    { before with
+      turn_bound := fun n observed =>
+        before.turn_bound n (sameCount.symm.trans observed)
+      row_now_le := ?_
+      row_ecn_hold_clock := ?_
+      row_fresh_isn := ?_ }
+  · intro i row present
+    obtain ⟨old, prior, rfl⟩ := (slots i row).mp present
+    rw [← waitFailureFields_row]
+    exact before.row_now_le i old prior
+  · intro i row present
+    obtain ⟨old, prior, rfl⟩ := (slots i row).mp present
+    rw [← waitFailureFields_row]
+    exact before.row_ecn_hold_clock i old prior
+  · intro i row present
+    obtain ⟨old, prior, rfl⟩ := (slots i row).mp present
+    rw [← waitFailureFields_row]
+    exact before.row_fresh_isn i old prior
+
 /-- Each row's pending flag still describes its report slots after
 a delivered failure, including rows left untouched by the callback. -/
 theorem failed_report_slots
@@ -188,8 +494,8 @@ theorem failed_report_queue
     ∃ pending names, pendingReports log = some pending ∧ names.Nodup ∧
       (∀ nm, nm ∈ names ↔ ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧
         row.incarnation.wait_v6 = token ∧ row.settings.reports = .On) ∧
-      (TcpLayerTopTimersRowUnsentCond.recordResolutionReports pending names).Nodup ∧
-      ∀ nm report, (nm, report) ∈ TcpLayerTopTimersRowUnsentCond.recordResolutionReports pending names ↔
+      (recordResolutionReports pending names).Nodup ∧
+      ∀ nm report, (nm, report) ∈ recordResolutionReports pending names ↔
         ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row := by
   obtain ⟨pending, old, noDup, _, members⟩ := queue.pending_reports_match
   obtain ⟨names, distinct, reported⟩ := failed_report_names countRead token
@@ -358,7 +664,7 @@ theorem failed_v6_report_callback
       pendingReports log = some pending ∧ names.Nodup ∧
       (∀ nm, nm ∈ names ↔ ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧
         row.incarnation.wait_v6 = token ∧ row.settings.reports = .On) ∧
-      let reports := TcpLayerTopTimersRowUnsentCond.recordResolutionReports pending names
+      let reports := recordResolutionReports pending names
       reports.Nodup ∧
       (∀ i row, SlotSome mem next i row →
         (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
@@ -384,36 +690,5 @@ theorem failed_v6_report_callback
       exact Or.inr ⟨i, inside, row, read, waiting, report⟩
 
 #print axioms failed_v6_report_callback
-
-theorem failed_without_waiter_plus
-    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
-    (now token : U64)
-    (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
-    (noWaiter : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
-      ok (some row) → row.incarnation.wait_v6 ≠ token) :
-    ∃ next, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu next log (h ++ [.failed token.val]) := by
-  obtain ⟨cs, reads, rows, notBefore, due⟩ := related.witness
-  obtain ⟨count, countRead, _⟩ := rows.1.count_ok
-  obtain ⟨next, failed, frame, nextCount, read⟩ :=
-    TcpEffect.failed_v6_no_waiter mem laws.rows s now token countRead noWaiter
-  have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem next s :=
-    ⟨by rw [frame], nextCount.trans countRead.symm, read⟩
-  obtain ⟨rel, rows', notBefore', due'⟩ :=
-    TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus
-      observed related.toRel reads rows notBefore due
-  have prior := rel.kept
-  exact ⟨next, failed,
-    { related with
-      kept := ⟨prior.allowed,
-        by simpa [tookBelow_append, tookBelow, tcpReading] using prior.below,
-        by simpa [tookAbove_append, tookAbove] using prior.above,
-        by simpa using prior.up,
-        by simpa using prior.down⟩
-      clock_inv := rel.clock_inv
-      host_queue := rel.host_queue
-      witness := ⟨cs, reads, rows', notBefore', due'⟩ }⟩
-
-#print axioms failed_without_waiter_plus
 
 end TcpLayerTopJoin

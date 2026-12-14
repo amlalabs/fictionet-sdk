@@ -1,4 +1,4 @@
-import RfcFormTcpCalls
+import RfcRefines
 
 /-! The local resolution receipt names the connection incarnation that
 actually deferred a send. Reports from a failure use those waits. -/
@@ -14,6 +14,13 @@ inductive ResolutionEvent where
   | waiting (token : Nat) (record : Option Nat)
   | retired (record : Nat)
   | failed (token : Nat) (reports : List Nat)
+
+/-- The operation observed at the lower-layer boundary, without the
+connection names used to account for it inside TCP. -/
+def ResolutionEvent.input : ResolutionEvent → Option (Sum Nat Nat)
+  | .waiting token _ => some (.inl token)
+  | .failed token _ => some (.inr token)
+  | .retired _ => none
 
 def resolutionWaitStep (before : Nat → Option Nat) :
     ResolutionEvent → Nat → Option Nat

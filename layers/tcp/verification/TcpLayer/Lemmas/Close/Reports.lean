@@ -446,6 +446,34 @@ theorem upsertReport_cons_diff {prs₁ prs₂ : List (Nat × Report)} {nm nm' : 
           exact List.Perm.cons (nm, r) h2'.symm
         · exact absurd ⟨rfl, sameReportSlot_trans hs2 (sameReportSlot_symm hs1)⟩ (hnd2.1 _ hrest2)
 
+private theorem noDupSlot_recordResolutionReports (names : List Nat)
+    {prs : List (Nat × Report)} (unique : NoDupSlot prs) :
+    NoDupSlot (recordResolutionReports prs names) := by
+  induction names generalizing prs with
+  | nil => exact unique
+  | cons nm rest ih => exact ih (noDupSlot_upsert unique nm _)
+
+private theorem recordResolutionReports_perm (names : List Nat)
+    {prs₁ prs₂ : List (Nat × Report)} (unique : NoDupSlot prs₁) (perm : prs₁.Perm prs₂) :
+    (recordResolutionReports prs₁ names).Perm (recordResolutionReports prs₂ names) := by
+  induction names generalizing prs₁ prs₂ with
+  | nil => exact perm
+  | cons nm rest ih => exact ih (noDupSlot_upsert unique nm _) (upsertReport_perm unique perm nm _)
+
+private theorem recordResolutionReports_cons (names : List Nat)
+    {prs₁ prs₂ : List (Nat × Report)} {nm : Nat} {r : Report}
+    (unique : NoDupSlot prs₁) (perm : prs₁.Perm ((nm, r) :: prs₂)) :
+    (recordResolutionReports prs₁ names).Perm (recordResolutionReports prs₂ names) ∨
+    (recordResolutionReports prs₁ names).Perm ((nm, r) :: recordResolutionReports prs₂ names) := by
+  induction names generalizing prs₁ prs₂ with
+  | nil => exact Or.inr perm
+  | cons recipient rest ih =>
+    by_cases same : recipient = nm ∧ sameReportSlot r (.icmp true 1 3) = true
+    · obtain ⟨rfl, same⟩ := same
+      exact Or.inl (recordResolutionReports_perm rest (noDupSlot_upsert unique recipient _)
+        (upsertReport_cons_same unique perm same))
+    · exact ih (noDupSlot_upsert unique recipient _) (upsertReport_cons_diff unique perm same)
+
 /-! ## Replay of a finishing suffix after `pullReport` (`onTime_pullReport`) -/
 
 theorem pendingReportsFrom_perm {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat × Report)}
@@ -477,6 +505,12 @@ theorem pendingReportsFrom_perm {ext : List (CallsEv Msg)} {prs₁ prs₂ : List
       · exact ih hnd hp hfin
       · exact ih hnd hp hfin
       · exact ih (noDupSlot_upsert hnd nm _) (upsertReport_perm hnd hp nm _) hfin
+    | resolution event =>
+      cases event with
+      | failed _ names =>
+        exact ih (noDupSlot_recordResolutionReports names hnd)
+          (recordResolutionReports_perm names hnd hp) hfin
+      | waiting _ _ | retired _ => exact ih hnd hp hfin
     | _ =>
       simp only [reportsStep] at hfin ⊢
       exact ih hnd hp hfin
@@ -581,6 +615,18 @@ theorem replay_after_pull {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat 
       | refused | tooLarge =>
         obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
         exact keep sub host owed defer rfl finish
+    | resolution event =>
+      cases event with
+      | waiting _ _ | retired _ =>
+        obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
+        exact keep sub host owed defer rfl finish
+      | failed _ names =>
+        have unique := noDupSlot_recordResolutionReports names hnd
+        rcases recordResolutionReports_cons names hnd hp with same | distinct
+        · exact keep (List.Sublist.refl rest) rfl (fun _ => rfl) (fun _ _ h => h) rfl
+            (pendingReportsFrom_perm unique same hfin)
+        · obtain ⟨_, sub, host, owed, defer, finish⟩ := ih unique distinct hfin
+          exact keep sub host owed defer rfl finish
     | _ =>
       obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
       exact keep sub host owed defer rfl finish

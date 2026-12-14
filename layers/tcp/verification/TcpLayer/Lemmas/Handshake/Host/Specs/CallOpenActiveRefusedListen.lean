@@ -537,7 +537,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
       · obtain ⟨ce, hce, htce⟩ := ih hrest_own hmem
         exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
     | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _ | deferred _ _ | pullReport _ _ _ | clockTick _
-    | droppedReply _ =>
+    | droppedReply _ | resolution _ =>
       simp only [toHostLog] at hb
       obtain ⟨ce, hce, htce⟩ := ih hrest_own hb
       exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩

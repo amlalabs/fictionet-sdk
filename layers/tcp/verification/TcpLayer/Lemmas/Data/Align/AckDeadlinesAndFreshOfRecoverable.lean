@@ -162,7 +162,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
         | localSetting _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
         | upperRefusal _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
         | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
-        | deferred _ _ | pullReport _ _ _ | clockTick _ | droppedReply _ =>
+        | deferred _ _ | pullReport _ _ _ | clockTick _ | droppedReply _ | resolution _ =>
           simp only [toHostLog] at h; exact ih h hown_r hfrom_r
     exact hmem_ext ext hx hown hfrom
   rcases recReads_prefix_proto_align hrec_l hrec_fin hcs hend hreop_clean hlisten_clean
