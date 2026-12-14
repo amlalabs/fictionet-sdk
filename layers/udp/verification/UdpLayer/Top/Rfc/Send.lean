@@ -465,7 +465,7 @@ theorem send_rfc_core
           simp only [remote, localAddr, udp_addresses, Result.ok.injEq, Option.some.injEq]
             at hx <;> try contradiction
         all_goals simp [lift, firstBoots, localAddress, hrm, hfront, hi, hlenout, hent, hx, hbegin,
-          hd, hs2, hcopy, hseal, hq', ht1', remote, localAddr, wait]
+          hd, hs2, hcopy, hseal, UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hq', ht1', remote, localAddr, wait]
       exact ⟨_, bcs.out2, hemit, hout_lay, henc⟩
 
 /-- The values `send_rfc`'s datagram arm names: the row `row`, its socket

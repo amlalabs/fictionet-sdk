@@ -1,4 +1,5 @@
-import FictionetLayerUdpCounted.Queue_pop
+import FictionetLayerUdpCounted.Queue_pop_front
+import UdpLayer.Effect.QueuePop
 import FictionetLayerUdpCounted.Udp_refuse
 import UdpLayer.Inv.Sim
 import CoreProofs.Lemmas.CountedBound
@@ -23,22 +24,14 @@ theorem Queue.pop_len {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst 
     (h : (Queue.pop coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self).run = ok (q',
         c)) : q'.len.val ≤ self.len.val := by
-  unfold Queue.pop at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-  split at h
-  · rw [(Counted.run_pure_value_ok h).1]
-  · obtain ⟨i, _, _, hi, h, -⟩ := Counted.run_bind_inv_explicit h
-    have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hi)
-    split at h
-    · rw [(Counted.run_pure_value_ok h).1]
-      dsimp only
-      omega
-    · obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-      obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-      obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-      rw [(Counted.run_pure_value_ok h).1]
-      dsimp only
-      omega
+  have plain := (Queue.pop.erase coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self q').2 ⟨c, h⟩
+  cases (UdpQueue.pop_effect _ _ _ _ _ _).mp plain with
+  | empty => exact Nat.le_refl _
+  | last _ fewer _ | next _ fewer _ _ _ _ =>
+    have value := Counted.uscalar_sub_ok fewer
+    simp only
+    omega
 
 /-- `refuse` keeps the host's addresses, and each row it leaves holds a send
 queue no longer than the row it was. -/
@@ -72,7 +65,7 @@ theorem Udp.refuse_rows {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : 
     subst hs2
     have hlen := Queue.pop_len _ _ _ _ s.tx hq
     refine ⟨rfl, rfl, rfl, fun j sk hr => ?_⟩
-    have hw := (hRows.law.write self.rows «at» s back hm { s with tx := q }).rows j
+    have hw := (hRows.law.write self.rows «at» s back hm { s with tx := q, wait_v6 := .None }).rows j
     rw [hw] at hr
     by_cases hj : j = «at»
     · subst hj

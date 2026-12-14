@@ -177,7 +177,7 @@ theorem emit_sim
       simp only [hremote, haddr, udp_addresses, bind_ok, Result.ok.injEq, Option.some.injEq] at hx <;>
       try contradiction
     all_goals simp [s2, lift, hfb, hloc, hrm, hfr, hadd, hlenout, hent, hx, hbegin, hd_ok, hs2', hcopy, hseal,
-      hpop, ht1, hremote, haddr, wait]
+      UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hpop, ht1, hremote, haddr, wait]
   have hout2_len : bcs.out2.length = hd.len.val := by
     show bcs.out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]
