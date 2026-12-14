@@ -4,7 +4,7 @@ spec Ip.Spec.ProtoSpec FictionetSpec.Ip.EcnReassembly 3920510795808176904
 
 theorem IpLayerTop.ip_meets_rfc
 statement 2778554853
-framework RfcRefines Machines.Reading 10004342708771606693
+framework RfcRefines Machines.Reading 13925318318278500085
 framework RfcRefines Machines.Rfc 6502253695533110848
 framework RfcRefines Machines.callTime 4795810085234508592
 framework RfcFormIpReading RfcFormIpReading.IpAnswer 11433983824284591204
@@ -34,7 +34,7 @@ framework RfcFormIpReading RfcFormIpReading.ipReadDg4 8040831328229326290
 framework RfcFormIpReading RfcFormIpReading.ipReadDg6 2386174113668940999
 framework RfcFormIpReading RfcFormIpReading.ipReadErr4 17044985691951190492
 framework RfcFormIpReading RfcFormIpReading.ipReadErr6 2639006361190557677
-framework RfcFormIpReading RfcFormIpReading.ipReading 4309828939879998794
+framework RfcFormIpReading RfcFormIpReading.ipReading 17995849929289610493
 framework RfcFormIpReading RfcFormIpReading.ipReportOf 10995580527399150264
 framework RfcFormIpReading RfcFormIpReading.ipRequestOf 12402545689283378199
 framework RfcFormIpReading RfcFormIpReading.ipSendOf 5292289631134876707
@@ -276,7 +276,7 @@ framework LayerRfc.Items Machines.Calls.Asked 9627159116702367509
 framework LayerRfc.Form Machines.Calls.Asks 6735463367095236433
 framework LayerRfc.Form Machines.Calls.Busy 7996032952300354256
 framework LayerRfc.Form Machines.Calls.DeferredThen 5696773580334162609
-framework LayerRfc.Items Machines.Calls.Ev 4627321228879514897
+framework LayerRfc.Items Machines.Calls.Ev 12771492502183815065
 framework LayerRfc.Items Machines.Calls.Hands 14168462908351544346
 framework LayerRfc.Form Machines.Calls.HeldBack 12993677440608277813
 framework LayerRfc.Form Machines.Calls.HeldThen 5273190593350620527
@@ -301,9 +301,11 @@ framework RfcRefines Machines.Reading.above 14569276990581471793
 framework RfcRefines Machines.Reading.below 13080375695346078999
 framework RfcRefines Machines.Reading.deferred 10928633135841270140
 framework RfcRefines Machines.Reading.down 2155834791103750249
-framework RfcRefines Machines.Reading.mk 850290228608654293
+framework RfcRefines Machines.Reading.failed 10773077053945141192
+framework RfcRefines Machines.Reading.mk 9779956785720832709
 framework RfcRefines Machines.Reading.released 13451526725575820944
 framework RfcRefines Machines.Reading.up 17150090991770690131
+framework RfcRefines Machines.Reading.waiting 10108507680943948324
 framework RfcRefines Machines.Rfc.Allowed 15344464643755881775
 framework RfcRefines Machines.Rfc.At 11874626814764652007
 framework RfcRefines Machines.Rfc.Defers 7717422235521385711
@@ -1006,16 +1008,20 @@ framework LayerRfc.Items Machines.Calls.Ev.above 15644787094130601002
 framework LayerRfc.Items Machines.Calls.Ev.asDown 18259107523998094428
 framework LayerRfc.Items Machines.Calls.Ev.asUp 15535556519936419365
 framework LayerRfc.Items Machines.Calls.Ev.below 17629279713408772986
-framework LayerRfc.Items Machines.Calls.Ev.casesOn 17096033105584713938
-framework LayerRfc.Items Machines.Calls.Ev.ctorIdx 14183927813380796485
+framework LayerRfc.Items Machines.Calls.Ev.casesOn 14567289609062091550
+framework LayerRfc.Items Machines.Calls.Ev.ctorIdx 8543226449690492795
 framework LayerRfc.Items Machines.Calls.Ev.deferred 15898068848888629610
 framework LayerRfc.Items Machines.Calls.Ev.down 2618011976259390824
+framework LayerRfc.Items Machines.Calls.Ev.failed 15898068848888629610
+framework LayerRfc.Items Machines.Calls.Ev.failedUp 15898068848888629610
 framework LayerRfc.Items Machines.Calls.Ev.lost 4711434486049263084
 framework LayerRfc.Items Machines.Calls.Ev.offered 17629279713408772986
-framework LayerRfc.Items Machines.Calls.Ev.rec 8438588614553268180
+framework LayerRfc.Items Machines.Calls.Ev.rec 8535898677259778533
 framework LayerRfc.Items Machines.Calls.Ev.released 16622574605979849606
+framework LayerRfc.Items Machines.Calls.Ev.resolving 15898068848888629610
 framework LayerRfc.Items Machines.Calls.Ev.unsent 5774697094874733024
 framework LayerRfc.Items Machines.Calls.Ev.up 4711434486049263084
+framework LayerRfc.Items Machines.Calls.Ev.waiting 15898068848888629610
 framework LayerRfc.Items Machines.Calls.Hands._sparseCasesOn_1 8681639672172855842
 framework LayerRfc.Items Machines.Calls.Hands.match_1 5475499779139594985
 framework LayerRfc.Form Machines.Calls.HeldThen.mk 10780087861739606738
@@ -1040,11 +1046,11 @@ framework LayerRfc.Items Machines.Calls.answer.match_1 14087640287064922601
 framework LayerRfc.Items Machines.Calls.pad._proof_1 11076144593489447570
 framework LayerRfc.Items Machines.Calls.pulled.match_1 11209521497938677555
 framework LayerRfc.Form Machines.Calls.tookAbove._f 7135050016960177131
-framework LayerRfc.Form Machines.Calls.tookAbove._sparseCasesOn_1 1478326036528086890
+framework LayerRfc.Form Machines.Calls.tookAbove._sparseCasesOn_1 17067439886161243373
 framework LayerRfc.Form Machines.Calls.tookAbove.match_1 7138731999348646821
-framework LayerRfc.Form Machines.Calls.tookBelow._f 14654374313574151421
-framework LayerRfc.Form Machines.Calls.tookBelow._sparseCasesOn_1 4381928644512417429
-framework LayerRfc.Form Machines.Calls.tookBelow.match_1 13795453820703513088
+framework LayerRfc.Form Machines.Calls.tookBelow._f 12618275047111270367
+framework LayerRfc.Form Machines.Calls.tookBelow._sparseCasesOn_1 16112651613053677535
+framework LayerRfc.Form Machines.Calls.tookBelow.match_1 12618069730228331551
 framework LayerRfc.Form Machines.Calls.tookBelow.match_4 4063625393915860436
 framework LayerRfc.Form Machines.Calls.withArrivalEvidence.match_1 16519583264825393987
 framework RfcRefines Machines.Rfc.Runs.nil 2361754313577847987
@@ -1317,9 +1323,9 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary._proof_1 172216378810509
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary._proof_2 12000114873177983425
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_2 17952411718379555067
-framework LayerRfc.Items Machines.Calls.Ev.asDown._sparseCasesOn_1 14095343475426722212
+framework LayerRfc.Items Machines.Calls.Ev.asDown._sparseCasesOn_1 14821769490346254033
 framework LayerRfc.Items Machines.Calls.Ev.asDown.match_1 6072667156954596120
-framework LayerRfc.Items Machines.Calls.Ev.asUp._sparseCasesOn_1 4153910798324702028
+framework LayerRfc.Items Machines.Calls.Ev.asUp._sparseCasesOn_1 9720264365874599830
 framework LayerRfc.Items Machines.Calls.Ev.asUp.match_1 13159440262038699005
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HostPaths.estimate.match_1 6560921928266297974
 spec Ip.Spec.SendPolicy FictionetSpec.Ip.Host.Send.df4.match_1 6971916268752596622
