@@ -1,5 +1,7 @@
 import UdpLayer.Top.ResolutionFailed
 import UdpLayer.Top.ResolutionPrepare
+import UdpLayer.Top.ResolutionProgress
+import LayerOnTime
 
 /-! UDP's failure and waiting callbacks at the transport pair. -/
 
@@ -12,6 +14,23 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
+private theorem stable_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {s : Udp X M P R AD} {l h q tagged}
+    (now token : U64)
+    (related : StableCallRel mem c facts n s l h q tagged) :
+    ∃ next after tagged' es,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
+      StableCallRel mem c facts n next (l ++ .notice (.failed token.val) :: es)
+        (h ++ [.failed token.val]) after tagged' := by
+  obtain ⟨next, after, tagged', es, run, advanced, _, noDebt⟩ := related.1.failed rows now token
+  refine ⟨next, after, tagged', es, run, advanced, ?_⟩
+  intro empty
+  apply noDebt
+  cases slot : next.send_error with
+  | none => rfl
+  | some reason => rw [advanced.sim.errs, slot] at empty; cases empty
+
 theorem udp_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s : Udp X M P R AD} {h}
@@ -20,14 +39,27 @@ theorem udp_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
     ∃ next,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
       ∃ l q tagged, StableCallRel mem c facts n next l (h ++ [.failed token.val]) q tagged := by
-  obtain ⟨_, _, _, related, _⟩ := related
-  obtain ⟨next, q, tagged, _, run, after, _, noDebt⟩ := related.failed rows now token
-  refine ⟨next, run, _, q, tagged, after, ?_⟩
-  intro empty
-  apply noDebt
-  cases slot : next.send_error with
-  | none => rfl
-  | some reason => rw [after.sim.errs, slot] at empty; cases empty
+  obtain ⟨_, _, _, related⟩ := related
+  obtain ⟨next, after, tagged', _, run, kept⟩ := stable_resolution_failed rows now token related
+  exact ⟨next, run, _, after, tagged', kept⟩
+
+/-- The notice and any refill are untimed, and the resulting UDP run is
+recoverable at the same call. -/
+theorem udp_resolution_failed_within {c : Cfg} {facts : Facts} {n : Usize}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sendFacts : facts.sendFacts = sendFactsOf c)
+    {g : List (ResolutionEvent Msg)} {T : U64} {s : Udp X M P R AD} {h}
+    (token : U64)
+    (related : Within (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)
+      (formWithResolution Msg facts) g T s h) :
+    ∃ next,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s T token = ok next ∧
+      Within (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)
+        (formWithResolution Msg facts) g T next (h ++ [.failed token.val]) := by
+  obtain ⟨_, ⟨_, _, related⟩, stamped⟩ := related
+  obtain ⟨next, after, tagged', _, run, kept⟩ := stable_resolution_failed rows T token related
+  exact ⟨next, run, Within.grow stamped ⟨after, tagged', kept⟩
+    (fun _ _ _ timed => nomatch timed) (fun _ => kept.1.recoverable rows sendFacts _)⟩
 
 theorem udp_resolution_waiting {c : Cfg} {facts : Facts} {n : Usize}
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -54,6 +86,7 @@ theorem udp_resolution_waiting {c : Cfg} {facts : Facts} {n : Usize}
   exact ⟨marked, deferred, wait, defer, _, q, tagged, after, preserved stable⟩
 
 #print axioms udp_resolution_failed
+#print axioms udp_resolution_failed_within
 #print axioms udp_resolution_waiting
 
 end UdpLayerTop

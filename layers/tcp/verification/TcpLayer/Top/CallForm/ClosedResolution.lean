@@ -1,4 +1,4 @@
-import TcpLayer.Top.CallForm.TopRel
+import TcpLayer.Top.CallForm.TcpMeetsRfc
 import TcpLayer.Top.CallForm.PrepareClosed
 import TcpLayer.Effect.Tcp.ResolutionFailure
 
@@ -11,6 +11,8 @@ open Machines Machines.Calls
 set_option autoImplicit false
 
 namespace TcpLayerTop
+
+open scoped TcpLayerTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
@@ -147,8 +149,51 @@ theorem closed_failed
   · simpa using kept.up
   · simpa using kept.down
 
+/-- The quiet producer exposes the failure callback on the same
+relation as its ordinary layer calls. -/
+theorem tcp_meets_rfc_quiet_resolving {Secret : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : TcpProtoSpec.EndpointConfig)
+    (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (hOwed : lawfulOwedN mem)
+    (hRows : rowsOkN mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (hlen : s₀.owed_len = 0#usize)
+    (hcap : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s₀.owed = ok places →
+      s₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
+    (hrep : s₀.reports_owed = false)
+    (hdef : s₀.deferred_mask = 0#u8)
+    (hclock : s₀.clock.val < seq.FAR.val - 1)
+    (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
+    (hclosed : ∀ i row, i.val < n.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR)
+    (initialWaiters : RowsUntagged mem s₀.rows) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      MeetsRfc
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        (Api.none (Tcp M Bf Rn Rw Ow))
+        (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)
+        tcpReadingN
+        TcpProtoSpec.maxIpPayload
+        tcpBackN
+        (fun _ _ => False)
+        Rel ∧
+      (∀ s l h, Rel s l h → Rel { s with too_big := none } l h) ∧
+      ∀ {s l h} (now token : U64), token ≠ 0#u64 → Rel s l h →
+        ∃ next, (TcpLayerTopInv.tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
+          Rel next l (h ++ [.failed token.val]) := by
+  obtain ⟨Rel, starts, meets, learns, _, rfl⟩ :=
+    tcp_meets_rfc_quiet_of_rows mem cfgOf secret tolPpm cfg s₀ n hOwed hRows hlen hcap
+      hrep hdef hclock hn hclosed (RowsUntagged mem) initialWaiters RowsUntagged.of_reads
+  exact ⟨_, starts, meets, learns, fun now token nonzero related =>
+    closed_failed hRows (fun _ => rfl) now token nonzero related⟩
+
 #print axioms prepare_closed_effect
 #print axioms closed_waiting
 #print axioms closed_failed
+#print axioms tcp_meets_rfc_quiet_resolving
 
 end TcpLayerTop
