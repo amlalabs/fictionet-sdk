@@ -1,6 +1,8 @@
 import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.GiveUpPlace
+import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 import LinkLayer.Lemmas.U64
+import LinkLayer.Lemmas.Nd.HostRfc
 
 /-! IPv6 resolution tokens increase for the lifetime of the link. -/
 
@@ -9,6 +11,33 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 set_option autoImplicit false
 
 namespace LinkEffect
+
+/-- The native counter and the RFC counter advance by the same amount. -/
+theorem resolutionAfter_val (serial : U64) (reach : nd.Reach) (moved : Bool) :
+    (resolutionAfter serial reach moved).val =
+      if moved && (match reach with | .Incomplete => true | _ => false) then
+        min (2 ^ 64 - 1) (serial.val + 1)
+      else serial.val := by
+  have next : (nextResolution serial).val = min (2 ^ 64 - 1) (serial.val + 1) := by
+    have value := UScalar.saturating_add_val_eq serial 1#u64
+    change (nextResolution serial).val = min (UScalar.max .U64) (serial.val + (1#u64).val) at value
+    have limit : UScalar.max .U64 = U64.max := by simp [U64.max]
+    rw [limit, LinkLayerState.u64_max_nat, show (1#u64).val = 1 from rfl] at value
+    exact value
+  cases reach <;> cases moved <;> simp [resolutionAfter, next]
+
+/-- Starting from a positive serial keeps zero reserved for rows
+without an active token. -/
+theorem resolutionAfter_nonzero (serial : U64) (reach : nd.Reach) (moved : Bool)
+    (positive : serial ≠ 0#u64) : resolutionAfter serial reach moved ≠ 0#u64 := by
+  cases reach <;> cases moved <;> try exact positive
+  intro zero
+  have value := congrArg UScalar.val zero
+  have step := resolutionAfter_val serial .Incomplete true
+  change (resolutionAfter serial .Incomplete true).val = min (2 ^ 64 - 1) (serial.val + 1) at step
+  rw [step] at value
+  change _ = 0 at value
+  omega
 
 /-- A new resolution issues the next unused value and advances the counter.
 The caller checks capacity before it starts the episode. -/
@@ -117,6 +146,14 @@ theorem Apply6Place.issue_history
   obtain ⟨tokenEq, rfl⟩ := Library.ok_pair_inj (allocation.symm.trans run)
   rw [tokenEq, increment, sameSerial]
   exact ⟨rfl, history.issue room⟩
+
+/-- With no unused token, starting resolution leaves a stale cache row
+and all existing episodes intact. -/
+theorem resolve6_now_exhausted (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
+    (exhausted : s.resolution_serial = core.num.U64.MAX) :
+    discovery.Link.resolve6_now mem s now address = ok s := by
+  obtain ⟨_, read, _⟩ := Library.ok_of_spec (LinkNdHostRfc.is_multicast_spec address)
+  simp [discovery.Link.resolve6_now, read, exhausted, Std.bind_ok]
 
 #print axioms resolution_for_issue
 #print axioms ResolutionHistory.never_reused
