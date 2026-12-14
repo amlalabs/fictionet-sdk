@@ -68,7 +68,86 @@ theorem WaitersAccounted.of_unsent_chosen
     have token : sentRow.incarnation.wait_v6 = 0#u64 := TcpLayerSentFrame.sent_keeps_waiter sent
     exact accounted.of_row_write (laws := laws) read write (Or.inl token)
 
+private theorem slot_after_write
+    {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (laws : TcpStorageLaws mem) (present : SlotSome mem before i row)
+    (edit : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows i =
+      ok (some row, back))
+    (write : after.rows = back (some next)) : SlotSome mem after i next := by
+  obtain ⟨count, counted, inside, _⟩ := present
+  obtain ⟨newCount, readBack⟩ := laws.write_row_mut before.rows i row back edit next
+  refine ⟨count, ?_, inside, ?_⟩
+  · rw [write]; exact newCount.trans counted
+  · rw [write, readBack i, ite_eq_left rfl]
+
+theorem WaitersAccounted.of_unsent
+    {config : memory.Config} {key : Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {before prepared after : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
+    {events : List (CallsEv Msg)} {history : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {why : fictionet_interface_datagrams.SendRefusal}
+    (accounted : WaitersAccounted (mem := mem) prepared waits)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
+    (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
+    (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
+    WaitersAccounted (mem := mem) after waits := by
+  obtain ⟨_, _, readChosen⟩ := prepare_retry_flight_spec now rel prep
+  have chosen := readChosen hd rfl
+  have ready : prepared.prepared = .Reset ∨
+      ∃ i row, prepared.prepared = .Row i ∧ SlotSome mem prepared i row := by
+    rcases chosen with reset | ⟨i, row, selected, present, _⟩
+    · exact Or.inl reset
+    · exact Or.inr ⟨i, row, selected, present⟩
+  cases why with
+  | Arguments | NoRoute | LocalNetwork =>
+    exact accounted.of_unsent_chosen (laws := laws) ready run
+  | AddressUnreachable6 =>
+    rcases ready with reset | ⟨i, row, selected, present⟩
+    · have native := (TcpEffect.Tcp.layer_unsent_not_row mem prepared now .AddressUnreachable6
+        (fun _ conflict => by rw [reset] at conflict; cases conflict)).symm.trans run
+      exact accounted.of_unsent_chosen (laws := laws) (Or.inl reset) native
+    · obtain ⟨_, back, read, edit⟩ := laws.read_row_mut prepared.rows i
+      have atRow := present
+      obtain ⟨_, _, _, observed⟩ := atRow
+      obtain rfl := Library.ok_inj (read.symm.trans observed)
+      let next := TcpEffect.failedResolutionRow row
+      let marked : Tcp M Bf Rn Rw Ow :=
+        { prepared with rows := back (some next), reports_owed := prepared.reports_owed || next.reports.pending }
+      have marks : WaitersAccounted (mem := mem) marked waits :=
+        accounted.of_row_write (laws := laws) edit rfl (Or.inl rfl)
+      have slot : SlotSome mem marked i next := slot_after_write laws present edit rfl
+      have native : Tcp.unsent_chosen mem marked now = ok after :=
+        (TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run
+      exact marks.of_unsent_chosen (laws := laws) (Or.inr ⟨i, next, selected, slot⟩) native
+  | TooLarge limit =>
+    change Tcp.too_large_chosen mem prepared now (.Segment limit) = ok after at run
+    rcases ready with reset | ⟨i, row, selected, present⟩
+    · rw [TcpEffect.Tcp.too_large_chosen_eq, reset] at run
+      exact accounted.of_unsent_chosen (laws := laws) (Or.inl reset) run
+    · obtain ⟨_, back, read, edit⟩ := laws.read_row_mut prepared.rows i
+      have atRow := present
+      obtain ⟨_, _, _, observed⟩ := atRow
+      obtain rfl := Library.ok_inj (read.symm.trans observed)
+      obtain ⟨checked, limitRun, _, action⟩ := too_large_chosen_row_readback selected edit run
+      have kept : TcpEffect.waiter checked = TcpEffect.waiter row := by
+        obtain ⟨_, _, _, _, shaped, _⟩ := segment_limit_written limitRun
+        rw [shaped]
+        rfl
+      split at action
+      · obtain ⟨⟨_, _⟩, clock, action⟩ := Library.bind_ok_inv action
+        simp only [uncurry_apply_pair] at action
+        obtain rfl := Library.ok_inj action
+        exact (accounted.of_row_write (laws := laws) edit rfl (Or.inr kept)).of_step_clock clock
+      · let limited : Tcp M Bf Rn Rw Ow := { prepared with rows := back (some checked) }
+        have marks : WaitersAccounted (mem := mem) limited waits :=
+          accounted.of_row_write (laws := laws) edit rfl (Or.inr kept)
+        have slot : SlotSome mem limited i checked := slot_after_write laws present edit rfl
+        exact marks.of_unsent_chosen (laws := laws) (Or.inr ⟨i, checked, selected, slot⟩) action
+
 #print axioms WaitersAccounted.of_emit
 #print axioms WaitersAccounted.of_unsent_chosen
+#print axioms WaitersAccounted.of_unsent
 
 end TcpLayerTopJoin
