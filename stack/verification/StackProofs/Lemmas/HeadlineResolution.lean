@@ -113,6 +113,36 @@ theorem link_ip_outer_resolving
   exact chain_resolving (tells := tells) (learns := learns) ipLawful inside.resolving
     (fun {ip _} _ related => ⟨none, ip, rfl, by simpa using related⟩) request related
 
+/-- The network chain takes the token actually stored by IP. The empty
+slot is read as no failure, so every delivered token is nonzero. -/
+theorem link_ip_failed_token
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
+    let lo :=
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
+        LinkLayerState.Mem
+    let up :=
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        mem
+    ∀ {s next token},
+      (chainT up lo tells learns).LayerInst.take_failed_v6 s = ok (some token, next) →
+      s.upper.failed_v6 = token ∧ token ≠ 0#u64 := by
+  intro lo up s next token taken
+  change fictionet_core.layer.Chain.Insts.Fictionet_coreLayerLayer.take_failed_v6
+    up up.LayerInst lo tells learns s = _ at taken
+  unfold fictionet_core.layer.Chain.Insts.Fictionet_coreLayerLayer.take_failed_v6 at taken
+  have read := IpEffect.ip_take_failed_v6_effect mem s.upper
+  change up.LayerInst.take_failed_v6 s.upper = _ at read
+  simp only [read, Std.bind_ok, Std.uncurry_apply_pair] at taken
+  have answer := (Prod.mk.inj (Library.ok_inj taken)).1
+  split at answer
+  · cases answer
+  · rename_i nonzero
+    obtain rfl := Option.some.inj answer
+    exact ⟨rfl, nonzero⟩
+
 /-- A positive answer from the network chain identifies a nonzero
 Link token for the IPv6 request IP prepared. -/
 theorem link_ip_resolution_token
@@ -210,6 +240,7 @@ theorem udp_waiting_on_link_ip
     (link_ip_resolution_is_ipv6 ipMem tells learns hd.requested read) ready
 
 #print axioms udp_waiting_on_link_ip
+#print axioms link_ip_failed_token
 #print axioms link_ip_resolution_token
 #print axioms link_ip_resolution_is_ipv6
 #print axioms link_ip_resolution
