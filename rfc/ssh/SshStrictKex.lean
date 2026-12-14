@@ -1,4 +1,5 @@
 import SshProtoSpec
+import SshProtoSpec.Tail6
 
 /-!
 # Strict key exchange: a companion to the protocol spec

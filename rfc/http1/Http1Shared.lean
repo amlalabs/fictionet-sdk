@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1ProtoSpec.Tail3
 import HttpSemantics.Spec.Framing
 
 /-! RFC 9110 8.6: the HTTP/1 decimal grammar has the shared HTTP meaning.

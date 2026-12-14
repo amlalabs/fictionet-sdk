@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1ProtoSpec.Tail3
 
 /-!
 # Strict recipient choices, and limits for the examples

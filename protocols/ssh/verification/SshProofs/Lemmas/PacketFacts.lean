@@ -1,4 +1,5 @@
 import SshProtoSpec
+import SshProtoSpec.Tail6
 
 /-! # The binary packet protocol: facts about the spec
 

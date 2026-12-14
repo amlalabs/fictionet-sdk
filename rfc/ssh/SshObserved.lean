@@ -1,4 +1,5 @@
 import SshProtoSpec
+import SshProtoSpec.Tail6
 
 /-!
 # SSH as deployed servers send it: the Observed layer

@@ -1317,7 +1317,7 @@ input_file protoX509AcceptancePins where
   srcDir := "rfc/http1"
   roots := #[`Http1ProtoSpec, `Http1Shared, `Http1Reference, `Http1Decode, `Http1Connection,
     `Http1Tls, `Http1Readers, `Http1Properties]
-  globs := #[`Http1ProtoSpec, `Http1Shared, `Http1Reference, .andSubmodules `Http1Decode, `Http1Connection,
+  globs := #[.andSubmodules `Http1ProtoSpec, `Http1Shared, `Http1Reference, .andSubmodules `Http1Decode, `Http1Connection,
     `Http1Tls, `Http1Readers, .submodules `Http1Properties]
   plugins := #[`@fictionet/FragileLint:shared]
 
@@ -1450,7 +1450,7 @@ input_file protoX509AcceptancePins where
 
 @[default_target] lean_lib rfcSsh where
   srcDir := "rfc/ssh"
-  roots := #[`SshProtoSpec, `SshObserved, `SshStrictKex, `SshExtInfo, `SshConnection, `SshAnyTime,
+  roots := #[`SshProtoSpec, `SshProtoSpec.Tail1, `SshProtoSpec.Tail2, `SshProtoSpec.Tail3, `SshProtoSpec.Tail4, `SshProtoSpec.Tail5, `SshProtoSpec.Tail6, `SshObserved, `SshStrictKex, `SshExtInfo, `SshConnection, `SshAnyTime,
     `SshRecommended, `SshWire, `SshDirection, `SshDoNothing, `SshSatisfiable, `SshSatisfiableServer,
     `SshProgress, `SshLiveness, `SshFraming, `SshMessageWire, `SshHandshake, `SshTrustedKex,
     `SshPeerIdent, `SshSignerChoice]

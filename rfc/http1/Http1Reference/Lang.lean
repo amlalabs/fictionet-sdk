@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1ProtoSpec.Tail3
 
 /-!
 # Byte-class repetitions as list facts (RFC 5234 3.6)
