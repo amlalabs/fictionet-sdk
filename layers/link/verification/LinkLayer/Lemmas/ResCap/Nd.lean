@@ -33,8 +33,7 @@ local macro "read_finish_state" state:ident : tactic => `(tactic| (
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨serial, resolved⟩, allocation, h⟩ := result_bind_eq_ok h
   simp only [uncurry_apply_pair] at h
-  rw [LinkEffect.resolution_for_eq, Result.ok.injEq, Prod.mk.injEq] at allocation
-  obtain ⟨-, rfl⟩ := allocation
+  have allocationState := LinkEffect.resolution_for_state _ allocation
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨reach, isReachable⟩, -, h⟩ := result_bind_eq_ok h
   simp only [uncurry_apply_pair] at h
@@ -50,10 +49,10 @@ local macro "read_finish_state" state:ident : tactic => `(tactic| (
       rw [← same]
       cases reach <;> simp only [lift, Std.bind_ok] at timer
       all_goals first
-        | exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm⟩
+        | exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm.trans allocationState⟩
         | obtain ⟨_, -, timer⟩ := result_bind_eq_ok timer
-          exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm⟩
-    · exact ⟨_, (congrArg Prod.fst (Library.ok_inj stamp)).symm⟩
+          exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm.trans allocationState⟩
+    · exact ⟨_, (congrArg Prod.fst (Library.ok_inj stamp)).symm.trans allocationState⟩
   obtain ⟨_, rfl⟩ := state_eq))
 
 /-- General capacity + `CacheNodup` preservation for `apply6` when `actions.queued ≠ .Unreachable`.

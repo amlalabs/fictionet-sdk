@@ -56,7 +56,9 @@ theorem apply6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
       exact routerStep.trans resetKeepsArp
     | evictRefused _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_arp_unchanged giveUp)
     | fresh _ _ _ _ place | update _ place =>
-      exact (routerStep.trans (evictionKeepsArp place.evict)).trans (finish_apply6_arp_unchanged place.finish)
+      have finished := finish_apply6_arp_unchanged place.finish
+      rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
+      exact (routerStep.trans (evictionKeepsArp place.evict)).trans finished
 
 theorem neighbour_timer_arp_unchanged {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : ArpCacheUnchanged s s' := by
