@@ -1421,9 +1421,15 @@ impl Monitor {
             let edge = t.ack.wrapping_add(u32::from(t.window));
             side.wl = Some((t.seq, t.ack, edge));
             side.latest_edge = Some(edge);
+            let advanced = side.heard_una.is_none_or(|u| seq_lt(u, t.ack));
             side.heard_una = Some(t.ack);
             if side.heard_right_edge.is_none_or(|e| seq_lt(e, edge)) {
                 side.heard_right_edge = Some(edge);
+            }
+            if advanced {
+                // Advancing SND.UNA on a simultaneous-open SYN,ACK samples
+                // RTT and restarts the retransmission timer (RFC 6298 5.3).
+                side.generation += 1;
             }
         }
         if t.has(flag::ACK) && !t.has(flag::SYN) && !unsent {
@@ -3048,5 +3054,66 @@ mod tests {
             "control: two duplicate ACKs start no fast retransmit"
         );
         assert_eq!(sends(3), Vec::new());
+    }
+
+    #[test]
+    fn simultaneous_open_syn_ack_restarts_backoff_series() {
+        // Simultaneous open: SYN at 0 s, FIN+ACK at 1 s before our SYN is
+        // ACKed; peer SYN,ACK at 2 s acknowledges our SYN (sampling RTT and
+        // restarting RTO per RFC 6298 5.3); FIN+ACK retransmits at 5 s and
+        // 11 s double cleanly (3 s -> 6 s).
+        let (mut syn, ip) = syn_packet();
+        syn.seq = 100;
+        let subject = ip.src;
+        let fin = Tcp {
+            seq: 101,
+            ack: 501,
+            flags: flag::FIN | flag::ACK,
+            ..syn.clone()
+        };
+        let peer_syn = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: 0,
+            flags: flag::SYN,
+            window: 60_000,
+            ..syn.clone()
+        };
+        let peer_syn_ack = Tcp {
+            ack: 101,
+            flags: flag::SYN | flag::ACK,
+            ..peer_syn.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(peer_syn.clone()),
+            ..ip
+        };
+        let run = |third_fin_us: i64| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.delivered(500_000, &back, &peer_syn);
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &fin);
+            monitor.delivered(2_000_000, &back, &peer_syn_ack);
+            monitor.sent_tcp(5_000_000, Direction::Out, &ip, &fin);
+            monitor.sent_tcp(third_fin_us, Direction::Out, &ip, &fin);
+            monitor.flat_backoff(subject)
+        };
+        assert_eq!(run(11_000_000), Vec::new());
+        // Control: non-doubling intervals after SYN,ACK are still flagged.
+        let mut monitor = Monitor::default();
+        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+        monitor.delivered(500_000, &back, &peer_syn);
+        monitor.sent_tcp(1_000_000, Direction::Out, &ip, &fin);
+        monitor.delivered(2_000_000, &back, &peer_syn_ack);
+        monitor.sent_tcp(5_000_000, Direction::Out, &ip, &fin);
+        monitor.sent_tcp(8_000_000, Direction::Out, &ip, &fin);
+        monitor.sent_tcp(11_000_000, Direction::Out, &ip, &fin);
+        assert_eq!(
+            monitor.flat_backoff(subject),
+            vec![(101, vec![5_000_000, 8_000_000, 11_000_000])]
+        );
     }
 }

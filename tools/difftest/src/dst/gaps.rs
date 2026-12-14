@@ -534,11 +534,38 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
 /// data above a gap, one that fills a gap, or one that brings the octets
 /// not yet acknowledged to 2 * RMSS is acknowledged at once (within 1 ms:
 /// arrivals of one instant may be processed first, MUST-58).
+/// Whether the subject sent an ARP request or an `ICMPv6` Neighbor Solicitation
+/// within `[at, at + 1000]`: when a neighbor cache entry aged out over an idle
+/// span (RFC 1122 2.3.2.1, RFC 4861 7.2.2), the immediate ACK must wait one
+/// link round-trip for resolution to complete.
+fn neighbor_resolving(out: &Outcome, at: i64) -> bool {
+    out.events.iter().any(|e| {
+        e.sent
+            && e.direction == Direction::Out
+            && e.time_us >= at
+            && e.time_us <= at + 1000
+            && wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Arp { op, .. } => op == 1,
+                Packet::Ip(ip) => {
+                    ip.src.is_ipv6() && matches!(ip.transport, Transport::Icmp { kind: 135, .. })
+                }
+                Packet::Other(_) => false,
+            })
+    })
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "the receiver's view, segment by segment"
 )]
-fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Finding>) {
+fn ack_rules(
+    s: &Scenario,
+    out: &Outcome,
+    i: usize,
+    segs: &[Seg],
+    a: Agreed,
+    found: &mut Vec<Finding>,
+) {
     let c = &s.conns[i];
     let Some(isn) = a.peer_isn else { return };
     // A middlebox that rewrites this side's MSS option (round 11) leaves
@@ -613,10 +640,15 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
         if !judged || !(gap_before || above || much) {
             continue;
         }
+        let limit = if neighbor_resolving(out, g.at) {
+            2 * (s.chaos.delay_us + s.chaos.jitter_us + s.chaos.hold_us) + 2_000
+        } else {
+            1000
+        };
         let answered = segs[k + 1..]
             .iter()
-            .take_while(|h| h.at - g.at <= 1000)
-            .any(|h| h.out && h.t.has(flag::ACK));
+            .take_while(|h| h.at - g.at <= limit)
+            .any(|h| h.out && (h.t.has(flag::ACK) || h.t.has(flag::RST)));
         // RFC 2018 4: the first SACK block of the ACK an out-of-order
         // arrival draws holds the arrival (MUST); a receiver that sends
         // SACK options sends them whenever permitted (SHOULD).
@@ -806,6 +838,10 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
     let mut window: Option<u16> = None;
     let mut dups = 0u32;
     let mut due: Option<(i64, u32)> = None;
+    // RFC 6582 3.2 and RFC 6675 5.1: an RTO or recovery sets RecoveryPoint to
+    // HighData (SND.NXT), and a new fast recovery MUST NOT begin until HighACK
+    // reaches or passes RecoveryPoint.
+    let mut recover: Option<u32> = None;
     // SND.UNA's segment sent again after the first duplicate ACK, before
     // the third (RFC 6675 and RFC 8985 may repair sooner; 18997174).
     let mut early = false;
@@ -837,6 +873,9 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
                     una = Some(t.ack);
                     dups = 0;
                     due = None;
+                    if recover.is_some_and(|rec| !lt(t.ack, rec)) {
+                        recover = None;
+                    }
                 }
                 (Some(u), Some(n))
                     if u == t.ack
@@ -849,7 +888,8 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
                     if dups == 1 {
                         early = false;
                     }
-                    if dups == 3 && !early {
+                    let blocked = recover.is_some_and(|rec| lt(u, rec));
+                    if dups == 3 && !early && !blocked {
                         due = Some((g.at, u));
                     }
                 }
@@ -865,11 +905,18 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
         if t.has(flag::SYN) {
             nxt = Some(t.seq.wrapping_add(1));
             una = None;
+            recover = None;
             continue;
         }
         let len = t.payload.len() as u32 + u32::from(t.has(flag::FIN));
         if len == 0 {
             continue;
+        }
+        let retx = nxt.is_some_and(|n| lt(t.seq, n));
+        if retx && una == Some(t.seq) && dups < 3 && due.is_none() {
+            // Retransmission of SND.UNA before 3 duplicate ACKs (RTO or early
+            // loss repair) sets RecoveryPoint = HighData.
+            recover = nxt;
         }
         if dups > 0 && una == Some(t.seq) {
             early = true;
@@ -891,6 +938,7 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
                 );
             }
             due = None;
+            recover = nxt;
         }
         let end = t.seq.wrapping_add(len);
         if nxt.is_none_or(|n| lt(n, end)) {
@@ -908,6 +956,27 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
 fn pmtu6_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Finding>) {
     let c = &s.conns[i];
     if !c.v6 || s.mtu <= 1280 || a.peer_mss.is_none_or(|m| m <= 1220) {
+        return;
+    }
+    // A transmit buffer or peer receive window no larger than 1220 octets
+    // caps every segment payload so no IPv6 packet can exceed 1280 octets.
+    if c.tcp.tx_bytes <= 1220 {
+        return;
+    }
+    let max_peer_win = segs
+        .iter()
+        .filter(|g| !g.out && g.t.has(flag::ACK))
+        .map(|g| {
+            let shift = if g.t.has(flag::SYN) {
+                None
+            } else {
+                a.peer_shift
+            };
+            scaled(g.t.window, shift)
+        })
+        .max()
+        .unwrap_or(0);
+    if max_peer_win <= 1220 {
         return;
     }
     let data: Vec<&Seg> = segs
@@ -964,7 +1033,7 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
             }
             if !rewritten {
                 cwnd_rules(s, i, inc, a, &mut found);
-                ack_rules(s, i, inc, a, &mut found);
+                ack_rules(s, out, i, inc, a, &mut found);
                 // A link that duplicates frames makes copies of an ACK
                 // that no sender can tell from duplicate ACKs (19004019).
                 if s.chaos.dup_ppm == 0 {
@@ -1853,5 +1922,116 @@ mod tests {
             "control: the FIN follows"
         );
         assert!(found(&s, ev).contains(&"sender-sws"));
+    }
+
+    #[test]
+    fn prompt_rst_after_timeout_is_not_late_ack() {
+        let s = plain();
+        let mut ev = handshake(&s, Some(1460));
+        // Out-of-order segment arrives after user timeout closed the row;
+        // stack answers immediately with a bare RST (RFC 9293 3.10.7.1).
+        ev.push(seg(&s, 200, false, 2461, 1, A, 60_000, 1460, None));
+        ev.push(seg(&s, 200, true, 1, 0, flag::RST, 0, 0, None));
+        let f = found(&s, ev);
+        assert!(!f.contains(&"ack-not-prompt"), "{f:?}");
+    }
+
+    #[test]
+    fn arp_resolution_after_idle_is_not_late_ack() {
+        let mut s = plain();
+        s.chaos.delay_us = 504;
+        let mut ev = handshake(&s, Some(1460));
+        // Out-of-order segment arrives at 60 s; ARP cache aged out, so subject
+        // sends an ARP request immediately and emits the dup-ACK one RTT later.
+        ev.push(seg(&s, 60_000_000, false, 2461, 1, A, 60_000, 1460, None));
+        let arp_frame = {
+            let mut f = vec![0u8; 42];
+            f[0..6].copy_from_slice(&[0xff; 6]);
+            f[6..12].copy_from_slice(&[2, 0, 0, 0, 0, 1]);
+            f[12..14].copy_from_slice(&0x0806u16.to_be_bytes());
+            f[14..16].copy_from_slice(&1u16.to_be_bytes());
+            f[16..18].copy_from_slice(&0x0800u16.to_be_bytes());
+            f[18] = 6;
+            f[19] = 4;
+            f[20..22].copy_from_slice(&1u16.to_be_bytes());
+            f[22..28].copy_from_slice(&[2, 0, 0, 0, 0, 1]);
+            f[28..32].copy_from_slice(&[10, 0, 0, 1]);
+            f[38..42].copy_from_slice(&[10, 0, 0, 2]);
+            f
+        };
+        let mut with_arp = ev.clone();
+        with_arp.push(crate::monitor::Event {
+            time_us: 60_000_000,
+            direction: Direction::Out,
+            sent: true,
+            dropped: false,
+            frame: arp_frame,
+        });
+        with_arp.push(seg(&s, 60_001_008, true, 1, 1001, A, 64_000, 0, None));
+        assert!(
+            !found(&s, with_arp).contains(&"ack-not-prompt"),
+            "ARP resolution takes one RTT before the dup-ACK can go on the wire"
+        );
+        // Control: the same 1,008 us delay without ARP is still flagged.
+        ev.push(seg(&s, 60_001_008, true, 1, 1001, A, 64_000, 0, None));
+        assert!(found(&s, ev).contains(&"ack-not-prompt"));
+    }
+
+    #[test]
+    fn no_fast_retransmit_after_rto_until_recovery_point_acked() {
+        let s = plain();
+        let mut ev = handshake(&s, Some(1460));
+        // Send three segments (HighData = 4381), then RTO retransmits seq 1.
+        ev.push(seg(&s, 1_000, true, 1, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 1_000, true, 1461, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 1_000, true, 2921, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 1_001_000, true, 1, 1001, A, 64_000, 1460, None));
+        // Partial ACK advances SND.UNA to 1461 (< RecoveryPoint 4381), then
+        // three duplicate ACKs arrive; RFC 6582 3.2 / RFC 6675 5.1 forbid a new
+        // fast recovery until HighACK >= 4381.
+        ev.push(seg(&s, 1_002_000, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 1_003_000, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 1_004_000, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 1_005_000, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 2_505_000, true, 1461, 1001, A, 64_000, 1460, None));
+        assert!(
+            !found(&s, ev.clone()).contains(&"no-fast-retransmit"),
+            "must not demand fast retransmit while HighACK < RecoveryPoint"
+        );
+        // Control: once HighACK reaches RecoveryPoint (4381) and new data is
+        // sent, three duplicate ACKs without a prompt resend are still flagged.
+        ev.push(seg(&s, 2_506_000, false, 1001, 4381, A, 60_000, 0, None));
+        ev.push(seg(&s, 2_507_000, true, 4381, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 2_508_000, false, 1001, 4381, A, 60_000, 0, None));
+        ev.push(seg(&s, 2_509_000, false, 1001, 4381, A, 60_000, 0, None));
+        ev.push(seg(&s, 2_510_000, false, 1001, 4381, A, 60_000, 0, None));
+        ev.push(seg(&s, 3_510_000, true, 4381, 1001, A, 64_000, 1460, None));
+        assert!(found(&s, ev).contains(&"no-fast-retransmit"));
+    }
+
+    #[test]
+    fn small_tx_buffer_is_not_ipv6_initial_pmtu() {
+        let build = |tx_bytes: usize| {
+            let mut s = plain();
+            s.mtu = 1500;
+            s.conns[0].v6 = true;
+            s.conns[0].tcp.tx_bytes = tx_bytes;
+            let mut ev = handshake(&s, Some(1440));
+            let mut seq = 1u32;
+            for k in 0..8 {
+                let at = 200 + (k / 2) * 1000;
+                ev.push(seg(&s, at, true, seq, 1001, A, 64_000, 1000, None));
+                seq = seq.wrapping_add(1000);
+            }
+            found(&s, ev)
+        };
+        assert!(
+            !build(1021).contains(&"ipv6-initial-pmtu"),
+            "tx_bytes <= 1220 caps segment size below 1280"
+        );
+        assert!(
+            build(65535).contains(&"ipv6-initial-pmtu"),
+            "control: large tx_bytes sending <=1280 B bursts still flags"
+        );
     }
 }
