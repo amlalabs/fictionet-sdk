@@ -540,8 +540,32 @@ impl<M: Memory> Link<M> {
         if !moved {
             return previous;
         }
-        self.resolution_serial = self.resolution_serial.wrapping_add(1).max(1);
+        self.resolution_serial = self.next_resolution();
         self.resolution_serial
+    }
+
+    /// Pick a nonzero token outside the cache's incomplete resolutions.
+    #[cold]
+    fn next_resolution(&self) -> u64 {
+        let cache = self.nd.cache.as_ref();
+        let mut token = self.resolution_serial;
+        loop {
+            token = token.wrapping_add(1).max(1);
+            let mut at = 0;
+            while at < cache.len() {
+                let row = &cache[at];
+                if row.resolution == token
+                    && !row.failed
+                    && matches!(row.entry.reach, Reach::Incomplete)
+                {
+                    break;
+                }
+                at += 1;
+            }
+            if at == cache.len() {
+                return token;
+            }
+        }
     }
 
     /// What a new entry for `address`, made by a step that sends

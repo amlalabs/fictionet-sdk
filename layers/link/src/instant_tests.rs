@@ -803,3 +803,35 @@ fn a_later_resolution_of_the_same_neighbour_has_its_own_failure() {
     assert_eq!(notice.next_hop, request.next_hop);
     assert_eq!(notice.resolution, second);
 }
+
+#[test]
+fn a_resolution_after_rollover_skips_live_tokens() {
+    use crate::discovery::Confirmed;
+    use crate::nd::{Event, IsRouter, nud_step};
+
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        sources(1),
+        crate::MTU,
+    )
+    .unwrap();
+    let request = |next_hop| Frame {
+        next_hop: Address::v6(next_hop),
+        bytes: 64,
+        tos: 0,
+    };
+    let (incomplete, solicit) = nud_step(None, Event::Send(IsRouter::No));
+    link.apply6(0, ROUTER, incomplete, solicit, Confirmed::No);
+    link.apply6(0, ROUTER + 1, incomplete, solicit, Confirmed::No);
+    assert_eq!(link.resolving_v6(&request(ROUTER)), Some(1));
+    assert_eq!(link.resolving_v6(&request(ROUTER + 1)), Some(2));
+
+    link.resolution_serial = u64::MAX;
+    link.apply6(0, ROUTER + 2, incomplete, solicit, Confirmed::No);
+    assert_eq!(link.resolving_v6(&request(ROUTER + 2)), Some(3));
+    assert_eq!(link.resolving_v6(&request(ROUTER)), Some(1));
+    assert_eq!(link.resolving_v6(&request(ROUTER + 1)), Some(2));
+}
