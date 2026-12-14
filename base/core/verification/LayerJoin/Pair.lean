@@ -69,6 +69,10 @@ def Ev.lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → R
   | nil => rfl
   | cons e es ih => cases e <;> simp [Ev.lift, ih]
 
+@[simp] theorem faileds_answer (a : layer.Arrival Ab Rf) :
+    faileds (answer a : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := by
+  cases a <;> simp [answer]
+
 @[simp] theorem waitings_lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf')
     (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     waitings (es.map (Ev.lift fa fr fu ff fq fx)) = waitings es := by
@@ -134,11 +138,11 @@ inductive Merge (num : layer.Routed Bl) (n₁ n₂ : U8) :
     List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop
   | nil : Merge num n₁ n₂ [] [] []
   | first {H h₁ h₂} (es : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N)) : Merge num n₁ n₂ H h₁ h₂ →
-      (∀ b ∈ arrivals es, num.protocol b = ok n₁) → (faileds es = [] := by simp) →
+      (∀ b ∈ arrivals es, num.protocol b = ok n₁) → (hf : faileds es = [] := by simp) →
       Merge num n₁ n₂ (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂) (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf) (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂) .First .First .First .Refused .First .First))
         (h₁ ++ es) h₂
   | second {H h₁ h₂} (es : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N)) : Merge num n₁ n₂ H h₁ h₂ →
-      (∀ b ∈ arrivals es, num.protocol b = ok n₂ ∧ n₂ ≠ n₁) → (faileds es = [] := by simp) →
+      (∀ b ∈ arrivals es, num.protocol b = ok n₂ ∧ n₂ ≠ n₁) → (hf : faileds es = [] := by simp) →
       Merge num n₁ n₂ (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂) (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf) (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂) .Second .Second .Second .Refused .Second .Second))
         h₁ (h₂ ++ es)
   | neither {H h₁ h₂} (b : Bl) (n : U8) : Merge num n₁ n₂ H h₁ h₂ →
@@ -436,17 +440,17 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       | Done =>
         refine ⟨.Done, { s with first := s₁ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂, lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
-            fun h => by cases h⟩⟩
+            (fun h => by cases h)⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Up x =>
         refine ⟨.Up (.First x), { s with first := s₁ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂, lsl (.Up (.First x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
-            fun h => by cases h⟩⟩
+            (fun h => by cases h)⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Refused f =>
         refine ⟨.Refused (.Refused f), { s with first := s₁ }, ?_, hb₁,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂, lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
-            fun h => by cases h⟩⟩
+            (fun h => by cases h)⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Held =>
         have mgH := lsl .Held (by simp [answer, Ev.lift, Function.comp_def])
@@ -482,17 +486,17 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       | Done =>
         refine ⟨.Done, { s with second := s₂ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun _ => ⟨h₁, _, i₁, j₂ (by intro c; cases c), lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
-            fun h => by cases h⟩⟩
+            (fun h => by cases h)⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Up x =>
         refine ⟨.Up (.Second x), { s with second := s₂ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun _ => ⟨h₁, _, i₁, j₂ (by intro c; cases c), lsl (.Up (.Second x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
-            fun h => by cases h⟩⟩
+            (fun h => by cases h)⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Refused f =>
         refine ⟨.Refused (.Refused f), { s with second := s₂ }, ?_, hb₂,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun _ => ⟨h₁, _, i₁, j₂ (by intro c; cases c), lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
-            fun h => by cases h⟩⟩
+            (fun h => by cases h)⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Held =>
         have mgH := lsl .Held (by simp [answer, Ev.lift, Function.comp_def])
@@ -507,7 +511,7 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       · simpa [Ev.lift] using mg'
   · refine ⟨.Refused (.Neither b), s, ?_, rfl,
-      Or.inl ⟨[], fun _ => ⟨h₁, h₂, i₁, i₂, ?_⟩, fun h => by cases h⟩⟩
+      Or.inl ⟨[], fun _ => ⟨h₁, h₂, i₁, i₂, ?_⟩, (fun h => by cases h)⟩⟩
     · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, c2]
     · simpa [answer] using Merge.neither b n mg en c1 c2
 
@@ -622,7 +626,7 @@ theorem pair_waiting_for_v6
     exact ⟨{ s with first := a' }, by
       simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
         e, ea],
-      ⟨_, _, ja, i₂, mg'⟩, fun _ => ⟨h₁, h₂, _, ja, i₂, mg', by simp, mg⟩, fun h => by rw [e] at h; cases h⟩
+      ⟨_, _, ja, i₂, mg'⟩, fun _ => ⟨h₁, h₂, _, ja, i₂, mg', by simp, mg⟩, (fun h => by cases h)⟩
   | Second =>
     obtain ⟨b', eb, jb⟩ := wB t i₂
     have mg' : Merge num s.first_number s.second_number (H ++ [.waiting t.val])
@@ -631,7 +635,7 @@ theorem pair_waiting_for_v6
     exact ⟨{ s with second := b' }, by
       simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
         e, eb],
-      ⟨_, _, i₁, jb, mg'⟩, fun h => by rw [e] at h; cases h, fun _ => ⟨h₁, h₂, _, i₁, jb, mg', by simp, mg⟩⟩
+      ⟨_, _, i₁, jb, mg'⟩, (fun h => by cases h), fun _ => ⟨h₁, h₂, _, i₁, jb, mg', by simp, mg⟩⟩
 
 /-- `Pair::forward_refusal` is the default, which hands a refusal on as it
 is: it cannot tell which layer's output was refused. So a pair is lawful
