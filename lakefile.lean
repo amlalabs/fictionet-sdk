@@ -161,6 +161,7 @@ input_file codecAcceptancePins where
   srcDir := "base/core/verification/entropy-spec"
   roots := #[`EntropySpec, `EntropySatisfiable, `EntropySpec.Vectors, `EntropySpec.Runs,
     `EntropySpec.ModelRuns, `EntropySpec.Work]
+  globs := #[.andSubmodules `EntropySpec, .andSubmodules `EntropySatisfiable]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetCore where
@@ -185,7 +186,9 @@ input_file codecAcceptancePins where
     `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin,
     `JoinDeferred, `LayerOnTime, `LayerNoHangs, `StackForm, `DeferralRuns, `StreamOver, `Feed,
     `PartFrame]
-  globs := #[.submodules `CoreProofs, .submodules `LayerRfc, .submodules `LayerJoin] ++ (#[`Table,
+  globs := #[.submodules `CoreProofs, .submodules `LayerRfc, .submodules `LayerJoin,
+    .submodules `ReceiveBufferProofs, .submodules `Entropy, .submodules `Timers,
+    .submodules `Endpoints] ++ (#[`Table,
     `AddressOctets, `Endpoints, `QueueFacts,
     `Queue, `Deque, `Machine, `Wakes, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
     `Timers, `Serial, `SerialFacts, `RttProofs, `RttFacts, `RttAdapter, `CreditProofs,
