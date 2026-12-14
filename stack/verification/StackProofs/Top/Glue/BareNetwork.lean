@@ -1,7 +1,9 @@
 import StackProofs.Top.Driven.IfaceChain
 import LinkLayer.Lemmas.Arp.Hint.Header
 import FictionetStack.Groups.tx_Stack_tx_ip_header
+import FictionetStack.Groups.tx_transport_refusal
 import LinkLayer.Effect.Decide
+import IpLayer.Top.Rfc.PreparedRefusal
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 
 /-! # The Link/IP chain adds no header on a bare IP device -/
@@ -45,6 +47,28 @@ theorem tx_ip_header_nonready_eq (s : Stack R MB) (nextTurn : layer.Turn)
   | Now hd => exact (blocked hd rfl).elim
   | Later => simp
   | Never why => simp
+
+/-- With a representable IP header length, the fused and joined conversions
+of a Link refusal give the same transport limit. -/
+theorem ip_prepared_refusal_eq (ip : _)
+    (why : fictionet_interface_datagrams.SendRefusal) (len : Usize) (fits : len.val ≤ U32.max) :
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+      (ipMem R MB) ip why len = tx.transport_refusal why len := by
+  cases why with
+  | Arguments | NoRoute | LocalNetwork => rfl
+  | TooLarge _ =>
+    obtain ⟨len32, lenCall, lenValue⟩ := IpLayerDatagramLength.length_val len
+    have lenCast : len32 = UScalar.cast .U32 len := by
+      apply UScalar.eq_of_val_eq
+      have maxValue : U32.max = 4294967295 := U32.max_eq
+      have inRange : len.val < 2 ^ UScalarTy.U32.numBits := by
+        simp only [UScalarTy.U32_numBits_eq]
+        omega
+      rw [lenValue, Nat.min_eq_left (maxValue ▸ fits), UScalar.cast_val_eq,
+        Nat.mod_eq_of_lt inRange]
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+      tx.transport_refusal
+    simp only [lenCall, bind_ok, lift, lenCast]
 
 private theorem bare_link_header (s : Stack R MB) (frame : fictionet_interface_packets.Frame U32)
     (medium : s.link.medium = .Ip)
