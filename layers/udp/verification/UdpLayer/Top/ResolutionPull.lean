@@ -50,7 +50,10 @@ theorem pull_refill_kept {facts : Facts}
 open Udp.Host in
 /-- When the row reading identifies the removed occurrence, the native
 refill appends both RFC steps and only one upward record. The failed
-annotation comes from the selected row even when two requests are equal. -/
+annotation comes from the selected row even when two requests are equal.
+The native simulation may have split its unannotated send list at a
+different equal request. The tails after removing either copy are
+permutations, so the RFC history can remove the tracked occurrence. -/
 theorem pull_refill_history {X M P R AD : Type}
     (mem : memory.Memory X M P R AD)
     {facts : Facts} {rows : R} {count index : Usize} {sock : Socket M P}
@@ -71,41 +74,53 @@ theorem pull_refill_history {X M P R AD : Type}
     (delivered : RunStep (Message := Msg) before.udp (.deliverError reason) cleared)
     (room : cleared.errors = [])
     (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post)
-    (position : before.pending[popped.pre.length]? = heads index)
+    {occurrence : Nat} (position : before.pending[occurrence]? = heads index)
+    (selectedSend : (heads index).map PendingSend.requestAndSource = some (popped.req, popped.rep))
     (read : udpResolutionReading.up (.record x) (.result (.sendError (.passedUp reason)))) :
     let events := [ResolutionEvent.ordinary (.deliverError reason), ResolutionEvent.refill]
+    let pending := before.pending.take occurrence ++ before.pending.drop (occurrence + 1)
     let next : RunWithResolution :=
       { udp := { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
-                              sending := popped.pre ++ popped.post
+                              sending := pending.map PendingSend.requestAndSource
                               errors := [.addressUnreachable6] }
-        pending := before.pending.take popped.pre.length ++ before.pending.drop (popped.pre.length + 1) }
+        pending }
     Rfc.Runs (fun q : RunWithResolution =>
       facts.Coherent ∧ q = { udp := { host := { ports := [] } } })
       (ResolutionEvent.step facts) (l ++ events) next ∧
-    Kept (formWithResolution Msg facts) udpResolutionReading (l ++ events) (h ++ [.up (.record x)]) := by
-  intro events next
+    Kept (formWithResolution Msg facts) udpResolutionReading (l ++ events) (h ++ [.up (.record x)]) ∧
+    (popped.pre ++ popped.post).Perm next.udp.sending := by
+  intro events pending next
   obtain ⟨packet, head, status⟩ := tracked index sock inside row nonempty
   rw [failed] at status
   obtain ⟨token, debt⟩ := status.failed_token
-  rw [head] at position
+  rw [head] at position selectedSend
+  have selectedPair := Option.some.inj selectedSend
   obtain ⟨within, selected⟩ := List.getElem?_eq_some_iff.mp position
-  let pre := before.pending.take popped.pre.length
-  let post := before.pending.drop (popped.pre.length + 1)
+  let pre := before.pending.take occurrence
+  let post := before.pending.drop (occurrence + 1)
+  let pop := { popped with pre := pre.map PendingSend.requestAndSource
+                           post := post.map PendingSend.requestAndSource }
   have partition : before.pending = pre ++ packet :: post := by
     rw [← selected, ← List.drop_eq_getElem_cons within]
     exact (List.take_append_drop _ _).symm
-  have projected : pre.map PendingSend.requestAndSource ++ packet.requestAndSource ::
-      post.map PendingSend.requestAndSource = popped.pre ++ (popped.req, popped.rep) :: popped.post := by
-    rw [← List.map_cons, ← List.map_append, ← partition]
-    exact agrees.trans ((runStep_deliverError_iff.mp delivered).sending.symm.trans removed)
-  have prefixLength : (pre.map PendingSend.requestAndSource).length = popped.pre.length := by
-    simp [pre, Nat.min_eq_left (Nat.le_of_lt within)]
-  obtain ⟨earlier, rest⟩ := List.append_inj projected prefixLength
-  have later := (List.cons.inj rest).2
-  obtain ⟨delivery, refill⟩ := pull_refill_resolution delivered agrees room partition debt earlier later
-  refine ⟨?_, pull_refill_kept run kept delivery refill read⟩
-  simpa only [events, List.append_assoc, List.singleton_append] using
-    Rfc.Runs.snoc (Rfc.Runs.snoc run delivery) refill
+  have projected : cleared.sending = pop.pre ++ (pop.req, pop.rep) :: pop.post := by
+    rw [(runStep_deliverError_iff.mp delivered).sending, ← agrees, partition,
+      List.map_append, List.map_cons, selectedPair]
+  have reordered : (popped.pre ++ popped.post).Perm (pop.pre ++ pop.post) := by
+    apply (List.perm_cons (popped.req, popped.rep)).1
+    have old := List.perm_middle (a := (popped.req, popped.rep)) (l₁ := popped.pre) (l₂ := popped.post)
+    have aligned := List.perm_middle (a := (pop.req, pop.rep)) (l₁ := pop.pre) (l₂ := pop.post)
+    rw [← removed] at old
+    rw [← projected] at aligned
+    exact old.symm.trans aligned
+  obtain ⟨delivery, refill⟩ := pull_refill_resolution (popped := pop)
+    delivered agrees room partition debt rfl rfl
+  have sameSending : next.udp.sending = pop.pre ++ pop.post := List.map_append
+  rw [← sameSending] at reordered
+  refine ⟨?_, ?_, reordered⟩
+  · simpa only [events, List.append_assoc, List.singleton_append, List.map_append, pending, next,
+      pop, pre, post] using Rfc.Runs.snoc (Rfc.Runs.snoc run delivery) refill
+  · exact pull_refill_kept run kept delivery refill read
 
 #print axioms pull_refill_kept
 #print axioms pull_refill_history
