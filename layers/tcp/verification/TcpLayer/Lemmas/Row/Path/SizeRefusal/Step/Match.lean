@@ -32,7 +32,9 @@ def sizeProvedFields : List TcpLayerTopFrame.Fld :=
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
-theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+/-- The row match after a lowering size refusal, from the three congestion
+fields of the row against the log with the reduction. -/
+theorem size_row_matches_of_cong {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row w : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
@@ -48,22 +50,18 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
         cwnd := congestionWindow, mss := congestionMss },
       flight := row.flight })
     (exactMss : sendMss.val ≤ row.agreed.send_mss.val)
-    (cmssLe : congestionMss.val ≤ row.congestion.mss.val)
-    (fitsLe : row.agreed.send_mss.val ≤ row.congestion.mss.val → sendMss.val ≤ congestionMss.val)
-    (window : PathMtuWindow row congestionMss congestionWindow)
-    (notSynRecv : established inc.agreed inc.proto = true → row.state ≠ .SynReceived)
-    (sent : established inc.agreed inc.proto = true → row.send.iss.val < row.send.max.val)
     (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (sizeNext inc t L current).log) inc.start.isReopened
       ((sizeNext inc t L current).own.any Ev.isRebuilt))
     (nextRoom : ∀ event ∈ (sizeNext inc t L current).proto, ∀ time limit,
       (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
         fixedHeaderLen + 12 ≤ limit)
-    (observedNow : congestionNow (entries (sizeNext inc t L current).log) = current)
-    (establishedTail : established inc.agreed inc.proto = true ↔ current.isSome = true)
-    (nativeRecord : ∀ record, current = some record →
-      record.cwnd = congestionWindow.val ∧ record.ssthresh = row.congestion.ssthresh.val ∧
-        record.smss = congestionMss.val) :
+    (congestionKept : TcpLayerTopFrame.Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ evs)
+      (slotRecordId at_ row) w (sizeNext inc t L current))
+    (cubicKept : TcpLayerTopFrame.Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) (l ++ evs)
+      (slotRecordId at_ row) w (sizeNext inc t L current))
+    (streamKept : TcpLayerTopFrame.Fld.stream_closed.holds (bufLaw laws) (runsLaw laws) (l ++ evs)
+      (slotRecordId at_ row) w (sizeNext inc t L current)) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w
       (sizeNext inc t L current) := by
   let next := sizeNext inc t L current
@@ -100,10 +98,6 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     case now => exact Nat.le_refl _
     case offerTs => rfl
     all_goals simp only [TcpLayerTopFrame.Part.Same, eq_self, and_self]
-  obtain ⟨congestionKept, cubicKept, streamKept⟩ :=
-    size_cong_fields (bufLaw laws) (runsLaw laws) (l' := l ++ evs) (nm := slotRecordId at_ row)
-      matched hft rowShape cmssLe fitsLe window notSynRecv sent observedNow establishedTail
-      nativeRecord
   have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     intro four notSynSent
@@ -290,5 +284,47 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     · subst same
       exact listenField
     · exact proveField field proved
+
+/-- The row match after a lowering size refusal. -/
+theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row w : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row w init inc
+      (sizeNext inc t L current))
+    (hft : HasFourTuple row.state)
+    (rowBounds : TcpLayerTopFrame.RowBounds row)
+    (rowShape : w = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := sendMss },
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+      incarnation.congestion := { row.congestion with
+        cwnd := congestionWindow, mss := congestionMss },
+      flight := row.flight })
+    (exactMss : sendMss.val ≤ row.agreed.send_mss.val)
+    (cmssLe : congestionMss.val ≤ row.congestion.mss.val)
+    (fitsLe : row.agreed.send_mss.val ≤ row.congestion.mss.val → sendMss.val ≤ congestionMss.val)
+    (window : PathMtuWindow row congestionMss congestionWindow)
+    (notSynRecv : established inc.agreed inc.proto = true → row.state ≠ .SynReceived)
+    (sent : established inc.agreed inc.proto = true → row.send.iss.val < row.send.max.val)
+    (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (sizeNext inc t L current).log) inc.start.isReopened
+      ((sizeNext inc t L current).own.any Ev.isRebuilt))
+    (nextRoom : ∀ event ∈ (sizeNext inc t L current).proto, ∀ time limit,
+      (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
+        fixedHeaderLen + 12 ≤ limit)
+    (observedNow : congestionNow (entries (sizeNext inc t L current).log) = current)
+    (establishedTail : established inc.agreed inc.proto = true ↔ current.isSome = true)
+    (nativeRecord : ∀ record, current = some record →
+      record.cwnd = congestionWindow.val ∧ record.ssthresh = row.congestion.ssthresh.val ∧
+        record.smss = congestionMss.val) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w
+      (sizeNext inc t L current) := by
+  obtain ⟨congestionKept, cubicKept, streamKept⟩ :=
+    size_cong_fields (bufLaw laws) (runsLaw laws) (l' := l ++ evs) (nm := slotRecordId at_ row)
+      step.match0 hft rowShape cmssLe fitsLe window notSynRecv sent observedNow establishedTail
+      nativeRecord
+  exact size_row_matches_of_cong step hft rowBounds rowShape exactMss nextPending nextRoom
+    congestionKept cubicKept streamKept
 
 end TcpLayerSizeRefusal
