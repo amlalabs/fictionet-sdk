@@ -1,4 +1,5 @@
 import SshProtoSpec
+import SshProtoSpec.Tail6
 
 /-!
 # Extension negotiation (RFC 8308): a companion to the protocol spec

@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1ProtoSpec.Tail3
 import Http1Readers
 
 /-! # HTTP connection rules

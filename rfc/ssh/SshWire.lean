@@ -1,4 +1,5 @@
 import SshProtoSpec
+import SshProtoSpec.Tail6
 
 /-! # The SSH wire format, by itself
 

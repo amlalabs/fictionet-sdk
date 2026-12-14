@@ -1,4 +1,5 @@
 import SshProtoSpec
+import SshProtoSpec.Tail6
 import SshStrictKex
 import SshExtInfo
 
