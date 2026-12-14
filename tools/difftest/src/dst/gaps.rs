@@ -564,16 +564,17 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
 /// data above a gap, one that fills a gap, or one that brings the octets
 /// not yet acknowledged to 2 * RMSS is acknowledged at once (within 1 ms:
 /// arrivals of one instant may be processed first, MUST-58).
-/// Whether the subject sent an ARP request or an `ICMPv6` Neighbor Solicitation
-/// within `[at, at + 1000]`: when a neighbor cache entry aged out over an idle
-/// span (RFC 1122 2.3.2.1, RFC 4861 7.2.2), the immediate ACK must wait one
-/// link round-trip for resolution to complete.
-fn neighbor_resolving(out: &Outcome, at: i64) -> bool {
-    out.events.iter().any(|e| {
+/// Whether the subject is awaiting neighbor resolution around `at`: either an
+/// ARP request or `ICMPv6` Neighbor Solicitation sent within `[at, at + 1000]`,
+/// or an earlier request within one link round-trip whose reply has not yet
+/// been delivered by `at` (for example, triggered microseconds earlier by
+/// another connection when a cache entry aged out, RFC 1122 2.3.2.1,
+/// RFC 4861 7.2.2).
+fn neighbor_resolving(s: &Scenario, out: &Outcome, at: i64) -> bool {
+    let rtt_bound = 2 * (s.chaos.delay_us + s.chaos.jitter_us + s.chaos.hold_us) + 2_000;
+    let is_req = |e: &crate::monitor::Event| {
         e.sent
             && e.direction == Direction::Out
-            && e.time_us >= at
-            && e.time_us <= at + 1000
             && wire::parse(&e.frame).is_some_and(|f| match f.packet {
                 Packet::Arp { op, .. } => op == 1,
                 Packet::Ip(ip) => {
@@ -581,6 +582,29 @@ fn neighbor_resolving(out: &Outcome, at: i64) -> bool {
                 }
                 Packet::Other(_) => false,
             })
+    };
+    let is_reply = |e: &crate::monitor::Event| {
+        !e.sent
+            && e.direction == Direction::In
+            && wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Arp { op, .. } => op == 2,
+                Packet::Ip(ip) => {
+                    ip.src.is_ipv6() && matches!(ip.transport, Transport::Icmp { kind: 136, .. })
+                }
+                Packet::Other(_) => false,
+            })
+    };
+    out.events.iter().any(|e| {
+        if e.time_us >= at && e.time_us <= at + 1000 && is_req(e) {
+            return true;
+        }
+        if e.time_us < at && at - e.time_us <= rtt_bound && is_req(e) {
+            return !out
+                .events
+                .iter()
+                .any(|r| r.time_us > e.time_us && r.time_us <= at && is_reply(r));
+        }
+        false
     })
 }
 
@@ -611,11 +635,22 @@ fn ack_rules(
     let mut edge: Option<u32> = None;
     let mut established = false;
     let mut ts_recent: Option<u32> = None;
+    let mut own_snd_max: Option<u32> = None;
+    let mut snd_una: Option<u32> = None;
+    let mut max_snd_wnd: u32 = 0;
     for (k, g) in segs.iter().enumerate() {
         let t = &g.t;
         if g.out {
             if t.has(flag::RST) {
                 return;
+            }
+            let out_len =
+                t.payload.len() as u32 + u32::from(t.has(flag::SYN)) + u32::from(t.has(flag::FIN));
+            if out_len > 0 {
+                let out_end = t.seq.wrapping_add(out_len);
+                if own_snd_max.is_none_or(|m| lt(m, out_end)) {
+                    own_snd_max = Some(out_end);
+                }
             }
             if t.has(flag::ACK) {
                 // A SYN,ACK's window is not scaled (RFC 7323 2.2).
@@ -640,7 +675,34 @@ fn ack_rules(
             }
             continue;
         }
-        if t.has(flag::SYN) || t.has(flag::RST) || t.payload.is_empty() {
+        if t.has(flag::RST) {
+            continue;
+        }
+        if t.has(flag::SYN) {
+            if t.has(flag::ACK) {
+                if snd_una.is_none_or(|u| lt(u, t.ack)) {
+                    snd_una = Some(t.ack);
+                }
+                max_snd_wnd = max_snd_wnd.max(u32::from(t.window));
+            }
+            continue;
+        }
+        // RFC 5961 5.2: a receiver discards a segment whose ACK is below
+        // SND.UNA - MAX.SND.WND or past SND.NXT and sends a challenge ACK
+        // without updating reassembly state or reordering SACK blocks.
+        if t.has(flag::ACK) {
+            let stale_ack = (max_snd_wnd > 0
+                && snd_una.is_some_and(|u| lt(t.ack, u.wrapping_sub(max_snd_wnd))))
+                || own_snd_max.is_some_and(|m| lt(m, t.ack));
+            if stale_ack {
+                continue;
+            }
+            if snd_una.is_none_or(|u| lt(u, t.ack)) {
+                snd_una = Some(t.ack);
+            }
+            max_snd_wnd = max_snd_wnd.max(scaled(t.window, a.peer_shift));
+        }
+        if t.payload.is_empty() {
             continue;
         }
         // RFC 7323 5.3 (PAWS): a receiver discards a segment whose TSval is
@@ -687,7 +749,7 @@ fn ack_rules(
         if !judged || !(gap_before || above || much) {
             continue;
         }
-        let limit = if neighbor_resolving(out, g.at) {
+        let limit = if neighbor_resolving(s, out, g.at) {
             2 * (s.chaos.delay_us + s.chaos.jitter_us + s.chaos.hold_us) + 2_000
         } else {
             1000
@@ -893,17 +955,34 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
     // SND.UNA's segment sent again after the first duplicate ACK, before
     // the third (RFC 6675 and RFC 8985 may repair sooner; 18997174).
     let mut early = false;
+    let mut rcv_nxt: Option<u32> = None;
     for g in segs {
         let t = &g.t;
         if !g.out {
             if t.has(flag::RST) {
                 return;
             }
-            if t.has(flag::SYN) && t.has(flag::ACK) && una.is_none() {
-                una = Some(t.ack);
-                window = Some(t.window);
+            if t.has(flag::SYN) {
+                if rcv_nxt.is_none() {
+                    rcv_nxt = Some(t.seq.wrapping_add(1));
+                }
+                if t.has(flag::ACK) && una.is_none() {
+                    una = Some(t.ack);
+                    window = Some(t.window);
+                }
+                continue;
             }
-            if !t.has(flag::ACK) || t.has(flag::SYN) {
+            let in_len = t.payload.len() as u32 + u32::from(t.has(flag::FIN));
+            if in_len > 0 && rcv_nxt == Some(t.seq) {
+                rcv_nxt = Some(t.seq.wrapping_add(in_len));
+            }
+            // RFC 9293 3.10.7.4 first check: a zero-length segment with
+            // SEG.SEQ < RCV.NXT is unacceptable and dropped before ACK or
+            // duplicate-ACK processing.
+            if in_len == 0 && rcv_nxt.is_some_and(|r| lt(t.seq, r)) {
+                continue;
+            }
+            if !t.has(flag::ACK) {
                 continue;
             }
             let fresh =
@@ -949,6 +1028,9 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
         }
         if t.has(flag::RST) {
             return;
+        }
+        if t.has(flag::ACK) && rcv_nxt.is_none_or(|r| lt(r, t.ack)) {
+            rcv_nxt = Some(t.ack);
         }
         if t.has(flag::SYN) {
             nxt = Some(t.seq.wrapping_add(1));
@@ -2259,5 +2341,111 @@ mod tests {
         };
         assert!(!build(1300).contains(&"sack-first-block"));
         assert!(build(1500).contains(&"sack-first-block"), "control");
+    }
+
+    #[test]
+    fn stale_ack_duplicate_does_not_flag_sack_first_block() {
+        let sack_opt = |blocks: &[(u32, u32)]| {
+            let mut o = vec![5, (2 + 8 * blocks.len()) as u8];
+            for (l, r) in blocks {
+                o.extend_from_slice(&l.to_be_bytes());
+                o.extend_from_slice(&r.to_be_bytes());
+            }
+            o
+        };
+        let build = |dup_ack: u32| {
+            let s = plain();
+            let sp = [4u8, 2];
+            let b1 = sack_opt(&[(5000, 6460)]);
+            let b2 = sack_opt(&[(2461, 3921), (5000, 6460)]);
+            let ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &sp),
+                seg_opts(&s, 10, false, 1000, 1, S | A, 3_556, 0, &sp),
+                seg_opts(&s, 20, true, 1, 1001, A, 64_000, 0, &[]),
+                seg_opts(&s, 30, true, 1, 1001, A, 64_000, 1460, &[]),
+                seg_opts(&s, 30, true, 1461, 1001, A, 64_000, 1460, &[]),
+                seg_opts(&s, 30, true, 2921, 1001, A, 64_000, 1460, &[]),
+                seg_opts(&s, 30, true, 4381, 1001, A, 64_000, 1460, &[]),
+                seg_opts(&s, 30, true, 5841, 1001, A, 64_000, 1460, &[]),
+                seg_opts(&s, 40, false, 1001, 7301, A, 3_556, 0, &[]),
+                seg_opts(&s, 100, false, 5000, 7301, A, 3_556, 1460, &[]),
+                seg_opts(&s, 110, true, 7301, 1001, A, 64_000, 0, &b1),
+                seg_opts(&s, 200, false, 2461, 7301, A, 3_556, 1460, &[]),
+                seg_opts(&s, 210, true, 7301, 1001, A, 64_000, 0, &b2),
+                seg_opts(&s, 500, false, 5000, dup_ack, A, 3_556, 1460, &[]),
+                seg_opts(&s, 510, true, 7301, 1001, A, 64_000, 0, &b2),
+            ];
+            found(&s, ev)
+        };
+        assert!(!build(249).contains(&"sack-first-block"));
+        assert!(build(7301).contains(&"sack-first-block"), "control");
+    }
+
+    #[test]
+    fn reordered_old_seq_dupack_does_not_flag_no_fast_retransmit() {
+        let build = |data_before_third_dup: bool| {
+            let s = plain();
+            let mut ev = handshake(&s, Some(1460));
+            for k in 0..4u32 {
+                ev.push(seg(
+                    &s,
+                    100,
+                    true,
+                    1 + k * 1460,
+                    1001,
+                    A,
+                    64_000,
+                    1460,
+                    None,
+                ));
+            }
+            ev.push(seg(&s, 200, false, 1001, 1, A, 60_000, 0, None));
+            ev.push(seg(&s, 201, false, 1001, 1, A, 60_000, 0, None));
+            if data_before_third_dup {
+                ev.push(seg(&s, 202, false, 1001, 1, A, 60_000, 471, None));
+                ev.push(seg(&s, 203, false, 1001, 1, A, 60_000, 0, None));
+            } else {
+                ev.push(seg(&s, 202, false, 1001, 1, A, 60_000, 0, None));
+                ev.push(seg(&s, 203, false, 1001, 1, A, 60_000, 471, None));
+            }
+            ev.push(seg(&s, 1_000_202, true, 1, 1472, A, 64_000, 1460, None));
+            found(&s, ev)
+        };
+        assert!(!build(true).contains(&"no-fast-retransmit"));
+        assert!(build(false).contains(&"no-fast-retransmit"), "control");
+    }
+
+    #[test]
+    fn in_flight_arp_request_allows_delayed_immediate_ack() {
+        let arp = |at: i64, out: bool, op: u16| {
+            let mut frame = vec![0u8; 42];
+            frame[12] = 0x08;
+            frame[13] = 0x06;
+            frame[20..22].copy_from_slice(&op.to_be_bytes());
+            crate::monitor::Event {
+                time_us: at,
+                direction: if out { Direction::Out } else { Direction::In },
+                sent: out,
+                frame,
+                dropped: false,
+            }
+        };
+        let build = |replied_before_data: bool| {
+            let mut s = plain();
+            s.chaos.delay_us = 1_259;
+            let mut ev = handshake(&s, Some(1460));
+            ev.push(arp(1_000, true, 1));
+            if replied_before_data {
+                ev.push(arp(1_002, false, 2));
+            }
+            ev.push(seg(&s, 1_005, false, 2_461, 1, A, 60_000, 283, None));
+            if !replied_before_data {
+                ev.push(arp(3_520, false, 2));
+            }
+            ev.push(seg(&s, 3_520, true, 1, 1001, A, 64_000, 0, None));
+            found(&s, ev)
+        };
+        assert!(!build(false).contains(&"ack-not-prompt"));
+        assert!(build(true).contains(&"ack-not-prompt"), "control");
     }
 }
