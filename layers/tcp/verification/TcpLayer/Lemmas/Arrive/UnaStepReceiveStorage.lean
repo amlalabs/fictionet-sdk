@@ -80,7 +80,8 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     (belowMax : full = false → ack.val < x.incarnation.send.max.val) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
-      AdvanceUnaFlightPost iR iM eR eM x d ack := by
+      AdvanceUnaFlightPost iR iM eR eM x d ack ∧
+      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
   let base (tracked : Bool × flight.Flight E) (sendBuf : ring.Ring B) :=
     TcpEffect.advanceUnaBase (TcpEffect.advanceUnaFlight x tracked) ack sendBuf
   have handshake {issNext : U64} {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
@@ -115,12 +116,13 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       (flightAck : flight.Flight.acknowledge eR eM x.flight ack = ok tracked) :
       row.incarnation.recv = x.incarnation.recv ∧ row.incarnation.state = x.incarnation.state ∧
         ackReceiveStorage full row = ackReceiveStorage full x ∧
-        AdvanceUnaFlightPost iR iM eR eM x row ack := by
+        AdvanceUnaFlightPost iR iM eR eM x row ack ∧
+        (row.generation.val, row.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
     obtain ⟨pending, stored⟩ := tracked
     have storedBuffer : row.send_buffer = sendBuf := frame.sendBuffer
     have flightNow : row.flight = stored := frame.flight
     have owesNow : row.owes = (if pending then true else x.owes) := frame.owes
-    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_⟩
+    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_, frame.waiter⟩
     have iss := congrArg conn.Sending.iss frame.send
     have una := congrArg conn.Sending.una frame.send
     have max := congrArg conn.Sending.max frame.send
@@ -170,11 +172,19 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       | .hold_keep .. => exact inFlight
     cases idle <;> exact finish kept issNext startRun endRun acked buffer flightAck
 
+theorem advance_una_inner_waiter (row next : conn.Conn B E) (ack : U64)
+    (stamps : Option (U32 × U32)) (eceBlock : Bool)
+    (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next) :
+    (next.generation.val, next.incarnation.wait_v6) = (row.generation.val, row.incarnation.wait_v6) := by
+  obtain ⟨_, _, _, _, waiter⟩ :=
+    advance_una_inner_reads iR iM eR eM row next ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
+  exact waiter
+
 theorem advance_una_inner_flight_post (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)
     (run : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eceBlock = ok d) :
     AdvanceUnaFlightPost iR iM eR eM x d ack := by
-  obtain ⟨_, _, _, flightPost⟩ :=
+  obtain ⟨_, _, _, flightPost, _⟩ :=
     advance_una_inner_reads iR iM eR eM x d ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
   exact flightPost
 
@@ -248,7 +258,7 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece_block = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = ack := by
-  obtain ⟨recv, state, _, flightPost⟩ := advance_una_inner_reads iR iM eR eM x d ack stamps ece_block
+  obtain ⟨recv, state, _, flightPost, _⟩ := advance_una_inner_reads iR iM eR eM x d ack stamps ece_block
     true h (fun h => Bool.noConfusion h)
   exact ⟨recv, state, flightPost.una⟩
 
