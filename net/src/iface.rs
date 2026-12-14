@@ -855,16 +855,107 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         already_changed: bool,
         udp_tx_empty: bool,
     ) -> bool {
+        // Ingress and maintenance are complete. Egress cannot enqueue a UDP
+        // datagram or make a quiet TCP host due at this timestamp.
+        if udp_tx_empty {
+            self.egress_for_queues::<D, IS_IP, ACQUIRING, true, false>(
+                timestamp,
+                device,
+                sockets,
+                already_changed,
+            )
+        } else if !sockets.tcp.egress_due(self.stack.last_now()) {
+            self.egress_for_queues::<D, IS_IP, ACQUIRING, false, true>(
+                timestamp,
+                device,
+                sockets,
+                already_changed,
+            )
+        } else {
+            self.egress_with_udp::<D, IS_IP, ACQUIRING>(timestamp, device, sockets, already_changed)
+        }
+    }
+
+    /// Keeps arbitration between the two transports out of either
+    /// single-transport poll path.
+    #[inline(never)]
+    fn egress_with_udp<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        already_changed: bool,
+    ) -> bool {
+        self.egress_for_queues::<D, IS_IP, ACQUIRING, false, false>(
+            timestamp,
+            device,
+            sockets,
+            already_changed,
+        )
+    }
+
+    #[allow(
+        clippy::inline_always,
+        reason = "the poll already knows whether every UDP send queue is empty"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn egress_for_queues<
+        D: Device + ?Sized,
+        const IS_IP: bool,
+        const ACQUIRING: bool,
+        const UDP_EMPTY: bool,
+        const TCP_IDLE: bool,
+    >(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        already_changed: bool,
+    ) -> bool {
+        let (changed, resume) = self
+            .egress_until_blocked::<D, IS_IP, ACQUIRING, UDP_EMPTY, TCP_IDLE>(
+                timestamp,
+                device,
+                sockets,
+                already_changed,
+            );
+        if resume {
+            self.resume_egress::<D, IS_IP, ACQUIRING, UDP_EMPTY, TCP_IDLE>(
+                timestamp, device, sockets,
+            );
+        }
+        changed
+    }
+
+    /// Returns whether anything changed and whether a retry needs to
+    /// resume egress after the lower layers had no frame to emit.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the ordinary egress loop in the medium poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn egress_until_blocked<
+        D: Device + ?Sized,
+        const IS_IP: bool,
+        const ACQUIRING: bool,
+        const UDP_EMPTY: bool,
+        const TCP_IDLE: bool,
+    >(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        already_changed: bool,
+    ) -> (bool, bool) {
         let mut changed = already_changed;
         if !self.lower_drain(timestamp, device, &mut changed) {
-            return changed;
+            return (changed, false);
         }
         loop {
             let now = self.stack.last_now();
             sockets.tcp.now = now;
-            let tcp_due = sockets.tcp.egress_due(now);
-            let udp_may =
-                !udp_tx_empty && sockets.udp.send_error.is_none() && sockets.udp_waiting();
+            let tcp_due = !TCP_IDLE && sockets.tcp.egress_due(now);
+            let udp_may = !UDP_EMPTY && sockets.udp.send_error.is_none() && sockets.udp_waiting();
             if !tcp_due && !udp_may {
                 break;
             }
@@ -912,20 +1003,48 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                             if !self.lower_drain(timestamp, device, &mut changed) {
                                 break;
                             }
+                            if self.stack.tcp_first() {
+                                sockets.pull_udp(self.stack.last_now());
+                            }
                         }
+                        Went::Nothing | Went::Retry => return (true, true),
                         Went::Full => break,
-                        Went::Nothing | Went::Retry => {}
-                    }
-                    // A UDP retry gives TCP the turn. Pull the UDP
-                    // refusal or check its new head before preparing again.
-                    if udp_may && self.stack.tcp_first() {
-                        sockets.pull_udp(now);
                     }
                 }
                 Went::Nothing | Went::Full => break,
             }
         }
-        changed
+        (changed, false)
+    }
+
+    /// A rejected transport unit consumed its turn without a lower frame.
+    /// Check the next UDP head when its previous head was the one rejected.
+    #[cold]
+    #[inline(never)]
+    fn resume_egress<
+        D: Device + ?Sized,
+        const IS_IP: bool,
+        const ACQUIRING: bool,
+        const UDP_EMPTY: bool,
+        const TCP_IDLE: bool,
+    >(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) {
+        loop {
+            if self.stack.tcp_first() {
+                sockets.pull_udp(self.stack.last_now());
+            }
+            let (_, resume) = self
+                .egress_until_blocked::<D, IS_IP, ACQUIRING, UDP_EMPTY, TCP_IDLE>(
+                    timestamp, device, sockets, true,
+                );
+            if !resume {
+                break;
+            }
+        }
     }
 
     /// The link's and IP's own output until they have none; `false` when
@@ -1173,11 +1292,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 /// source deferral passes the socket's turn, so check the next head too.
 /// A deferral that wraps to the same turn has exhausted all eligible
 /// sockets in that round.
-fn pull_udp_heads<M: fictionet_layer_udp::Memory>(udp: &mut Udp<M>, now: u64, multiple: bool) {
-    if !multiple {
-        while !matches!(udp.pull(now), Pulled::Nothing) {}
-        return;
-    }
+fn pull_udp_heads<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
     loop {
         let turn = udp.turn;
         if matches!(udp.pull(now), Pulled::Nothing) && udp.turn == turn {
@@ -2090,7 +2205,23 @@ impl<'a> SocketSet<'a> {
     #[cold]
     #[inline(never)]
     fn pull_udp(&mut self, now: u64) {
-        let multiple = self.bounds.udp_count > 1;
+        let start = self.bounds.udp_start;
+        let end = self.bounds.udp_end;
+        if end.wrapping_sub(start) == 1
+            && let Some(slot) = self.tcp.slots_mut().as_mut().get_mut(start)
+        {
+            let slice = core::slice::from_mut(slot);
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
+            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            self.udp.save_full_view(&udp);
+        } else {
+            self.pull_udp_range(now);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn pull_udp_range(&mut self, now: u64) {
         let slice = self
             .tcp
             .slots_mut()
@@ -2099,11 +2230,11 @@ impl<'a> SocketSet<'a> {
             .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
             let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
-            pull_udp_heads(&mut udp, now, multiple);
+            pull_udp_heads(&mut udp, now);
             self.udp.save_full_view(&udp);
         } else {
             let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
-            pull_udp_heads(&mut udp, now, multiple);
+            pull_udp_heads(&mut udp, now);
             self.udp.save_full_view(&udp);
         }
     }
