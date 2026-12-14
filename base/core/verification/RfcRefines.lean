@@ -257,6 +257,15 @@ structure Reading (B U W D B' U' W' D' : Type) where
   in order. Defaults to none for layers whose spec has no deferral event:
   the "later" is then no input. -/
   deferred : Nat → Option B := fun _ => none
+  /-- Optional RFC input from below recorded when the layer below reports
+  that the IPv6 address resolution `t` failed (`Calls.Ev.failed`,
+  `failed_v6`, RFC 4861 7.2.2). Defaults to none: a layer that ignores the
+  notice takes no input. -/
+  failed : U64 → Option B := fun _ => none
+  /-- Optional RFC input from below recorded when the layer below reports
+  that the output just deferred waits on the IPv6 address resolution `t`
+  (`Calls.Ev.waiting`, `waiting_for_v6`). Defaults to none. -/
+  waiting : U64 → Option B := fun _ => none
 
 namespace Reading
 

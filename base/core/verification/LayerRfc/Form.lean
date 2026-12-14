@@ -277,6 +277,18 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   /-- Caller released a held reassembled unit without taking it
   (`HeldThen.drop`, `Holds::release(now, None)`). -/
   | released
+  /-- Handed up: the IPv6 address resolution `t` failed (`take_failed_v6`
+  answered `some t`, RFC 4861 7.2.2). -/
+  | failedUp (t : U64)
+  /-- Taken from below: the IPv6 address resolution `t` failed
+  (`failed_v6 now t`, RFC 4861 7.2.2). -/
+  | failed (t : U64)
+  /-- Answered to the layer above: the unit it asked to send waits on the
+  IPv6 address resolution `t` (`resolving_v6` answered `some t`). -/
+  | resolving (t : U64)
+  /-- Taken from below: the output just deferred waits on the IPv6 address
+  resolution `t` (`waiting_for_v6 t`). -/
+  | waiting (t : U64)
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
 state at a time, with its answer, and the calls the layer admits in a state
@@ -641,6 +653,8 @@ def tookBelow (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (I
       | .below b => [rd.below (downs done) (.record b)]
       | .unsent f => [rd.below (downs done) (.never f)]
       | .deferred t => (rd.deferred t).toList
+      | .failed t => (rd.failed t).toList
+      | .waiting t => (rd.waiting t).toList
       | _ => []) ++ tookBelow rd (done ++ [e]) es
 
 /-- The inputs from above of `h`, each read with what had been handed up
