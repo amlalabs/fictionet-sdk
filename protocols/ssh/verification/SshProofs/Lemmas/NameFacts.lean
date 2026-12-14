@@ -1,5 +1,6 @@
 import SshWire
 
+import SshWire.Theorems
 /-! # Names: facts about the spec
 
 Spec-only facts used by the proofs of the name checks of

@@ -1,5 +1,6 @@
 import SshWire
 
+import SshWire.Theorems
 /-! # The decoder accepts exactly the encodings
 
 `WireProps.decode_encode` shows that the decoder reads back what the encoder

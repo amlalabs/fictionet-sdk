@@ -1,4 +1,5 @@
 import Http1Reference.Server
+import Http1Reference.Server.Theorems
 import Http1Reference.StatusLine
 
 /-!

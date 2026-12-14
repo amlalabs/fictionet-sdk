@@ -1,5 +1,6 @@
 import Http1Reference.Target
 
+import Http1Reference.Target.Theorems
 /-! # Bridge facts: runs of class octets and pct-encoded triplets
 
 `uri.rs` reads `*( class / pct-encoded )` as a run that ends where the next

@@ -1,6 +1,7 @@
 import SshConnection
 import SshWire
 
+import SshWire.Theorems
 /-! # One direction's wire, by itself
 
 Properties of `DirectionWire` (RFC 4253 §6, §6.3, §6.4, §7.3) proved from its
