@@ -28,11 +28,11 @@ theorem tcp_too_large_chosen_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l
     (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {F R : Nat}
     (hF : ∀ i row, SlotSome mem s i row → flightPlaces (runsLaw laws) row.flight ≤ F)
-    (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) (now : U64) (mtu : U32) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.too_large_chosen mem s now mtu)
+    (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) (now : U64) (limit : icmp.Limit) :
+    Bounded (fictionet_layer_tcp.Counted.Tcp.too_large_chosen mem s now limit)
       (tooLargeChosenBound F R) := by
   refine (fictionet_layer_tcp.Counted.Tcp.too_large_chosen.work mem laws.rows s
-    (read_flight_le inv hn hF) (read_sacked_le inv hn hR) now mtu).mono ?_
+    (read_flight_le inv hn hF) (read_sacked_le inv hn hR) now limit).mono ?_
   unfold tooLargeChosenBound
   bound_le
 

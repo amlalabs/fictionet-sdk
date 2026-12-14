@@ -35,7 +35,8 @@ def sendWrittenState
     back (some (TcpProtoSpec.HostCalls.writtenOver a data.val,
       TcpProtoSpec.HostCalls.writtenOver b (data.val.drop a.val.length)))
 
-/-- A request other than a SEND returns, within `hostCallBound`. -/
+/-- A request other than a SEND that the API admits (`tcpAdmits`) returns,
+within `hostCallBound`. -/
 theorem tcp_host_call_work
     (hBuf : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -48,13 +49,14 @@ theorem tcp_host_call_work
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-    (notSend : ∀ nm k u, call ≠ .SendWritten nm k u) {n : Usize}
+    (notSend : ∀ nm k u, call ≠ .SendWritten nm k u)
+    (admitted : tcpAdmits deviceMtu (call, Slice.new U8)) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.host_call mem s now call).run = ok (out, w) ∧
       w ≤ hostCallBound n.val ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed).length := by
   obtain ⟨x, s', es, hcall, -⟩ :=
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
-      hRows hOwed config key).call now (call, Slice.new U8) trivial inv
+      hRows hOwed config key).call now (call, Slice.new U8) admitted inv
   have hok : ∃ r, fictionet_layer_tcp.Tcp.host_call mem s now call = ok r := by
     cases call with
     | SendWritten nm k u => exact absurd rfl (notSend nm k u)
