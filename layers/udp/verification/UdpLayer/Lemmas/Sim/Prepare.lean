@@ -1,4 +1,6 @@
 import UdpLayer.Lemmas.Sim.Errored
+import UdpLayer.Effect.Unsendable
+import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
@@ -491,5 +493,48 @@ theorem row_deferred_congr
     (hr : Row refM refP c q ups i s g) (d : Bool) :
     Row refM refP c q ups i { s with deferred := d } g :=
   ⟨hr.handle, RxQueue.socket hr.rx rfl rfl rfl rfl, hr.tx⟩
+
+/-- Refilling the report slot removes the failed socket's head send and owes one
+error to the application. The waiting socket must still have its datagram. -/
+theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n)
+    (waiting : ∀ i sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+      sock.wait_v6 = .Failed → sock.tx.len ≠ 0#usize)
+    (run : Udp.queue_failed_v6 mem s = ok s') :
+    s' = s ∨ ∃ popped : TxPop,
+      q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+      Sim mem c s'
+        { q with host := { q.host with sent := q.host.sent + 1 }
+                 sending := popped.pre ++ popped.post
+                 errors := [.addressUnreachable6] } ups n := by
+  cases queue_failed_resolution_effect mem s s' n sim.count run with
+  | unchanged => exact Or.inl rfl
+  | @queued at_ sock popped within read failed drop =>
+    obtain ⟨queues, socket, _, _⟩ := sim.rows
+    obtain ⟨entries, met, pay, tx⟩ := (socket at_ sock within read).tx
+    cases entries with
+    | nil =>
+      have empty : sock.tx.len = 0#usize := by
+        apply UScalar.eq_of_val_eq
+        simpa using tx.view.len
+      exact False.elim (waiting at_ sock within read failed empty)
+    | cons head rest =>
+      obtain ⟨row, back, access⟩ := rows.law.agree s.rows at_
+      have rowEq := Library.ok_inj (access.row.symm.trans read)
+      subst row
+      obtain ⟨newQueue, pop, tail⟩ := pop_view
+        mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst tx.view
+      have refused := refuse_spec mem s at_ sock back access.row_mut newQueue pop
+      have poppedEq := Library.ok_inj (drop.symm.trans refused)
+      subst popped
+      obtain ⟨removed, result⟩ := sim_tx_pop mem rows sim within read access.row_mut tx.view tail
+        s.turn s.chosen (some .AddressUnreachable6) at_ (q.host.sent + 1)
+        [.addressUnreachable6] rfl (by simp) (Or.inr (ne_unfit within))
+      exact Or.inr ⟨removed, result.split, result.sim⟩
+
 
 end UdpLayerSim

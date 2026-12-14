@@ -179,13 +179,14 @@ theorem unsendable_effect (s s' : Udp X M P R AD) (at_ : Usize) (now : U64)
   ⟨unsendable_to_run mem, unsendable_of_run mem⟩
 
 /-- A failure uses the report slot only after dropping the head of a failed socket. -/
-inductive QueueFailedResolution (s : Udp X M P R AD) : Udp X M P R AD → Prop
-  | unchanged : QueueFailedResolution s s
+inductive QueueFailedResolution (s : Udp X M P R AD) (count : Usize) : Udp X M P R AD → Prop
+  | unchanged : QueueFailedResolution s count s
   | queued {at_ : Usize} {sock : Socket M P} {popped : Udp X M P R AD}
+      (within : at_.val < count.val)
       (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
       (failed : sock.wait_v6 = .Failed)
       (drop : Udp.refuse mem s at_ = ok popped) :
-      QueueFailedResolution s
+      QueueFailedResolution s count
         { popped with send_error := some .AddressUnreachable6, send_error_at := at_ }
 
 private abbrev queueFields (s : Udp X M P R AD) :=
@@ -200,7 +201,7 @@ private abbrev queueLoop (s : Udp X M P R AD) (count at_ : Usize) :=
 private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
     ∀ (remaining : Nat) (at_ : Usize) (s' : Udp X M P R AD),
       count.val - at_.val = remaining →
-      queueLoop mem s count at_ = ok (queueFields s') → QueueFailedResolution mem s s' := by
+      queueLoop mem s count at_ = ok (queueFields s') → QueueFailedResolution mem s count s' := by
   intro remaining
   induction remaining with
   | zero =>
@@ -247,17 +248,18 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
         cases s'
         simp only [queueFields, Prod.mk.injEq] at same
         obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
-        exact .queued read failed drop
+        exact .queued inside read failed drop
 
-theorem queue_failed_resolution_effect (s s' : Udp X M P R AD)
+theorem queue_failed_resolution_effect (s s' : Udp X M P R AD) (count : Usize)
+    (size : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
     (run : Udp.queue_failed_v6 mem s = ok s') :
-    QueueFailedResolution mem s s' := by
+    QueueFailedResolution mem s count s' := by
   unfold Udp.queue_failed_v6 at run
   dsimp only at run
   split at run
   · obtain rfl := Library.ok_inj run
     exact .unchanged
-  · obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
+  · rw [size, Std.bind_ok] at run
     obtain ⟨values, loop, result⟩ := Library.bind_ok_inv run
     obtain ⟨rows, turn, chosen, source4, source6, addresses, size4, size6, error, handle,
       key, binds, deferred, bootstrap, tooBig⟩ := values
