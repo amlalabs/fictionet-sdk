@@ -1,6 +1,7 @@
 import X509.Facts.Extensions
 import X509.Spec.Crl
 
+import X509.Spec.Crl.Rules6
 section
 
 /-!

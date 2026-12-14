@@ -1,5 +1,6 @@
 import X509Proofs.Lemmas.Codec
 import X509.Spec.Crl
+import X509.Spec.Crl.Rules6
 import X509.Facts.ProtoSpec
 
 /-!

@@ -24,6 +24,7 @@ import Http1Reference.FieldValue
 import Http1Reference.Framing
 import Http1Reference.Head
 import Http1Reference.Ip
+import Http1Reference.Ip.Theorems2
 import Http1Reference.KnownFields
 import Http1Reference.Lang
 import Http1Reference.ListSyntax

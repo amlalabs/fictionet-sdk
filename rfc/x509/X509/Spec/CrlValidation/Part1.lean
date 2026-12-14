@@ -1,4 +1,5 @@
 import X509.Spec.Crl
+import X509.Spec.Crl.Rules6
 import X509.Spec.PathSpec
 
 section
