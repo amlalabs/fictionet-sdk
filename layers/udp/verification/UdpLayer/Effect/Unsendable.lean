@@ -178,4 +178,91 @@ theorem unsendable_effect (s s' : Udp X M P R AD) (at_ : Usize) (now : U64)
     Udp.unsendable mem s at_ now = ok (r, s') ↔ UnsendableRun mem s at_ now r s' :=
   ⟨unsendable_to_run mem, unsendable_of_run mem⟩
 
+/-- A failure uses the report slot only after dropping the head of a failed socket. -/
+inductive QueueFailedResolution (s : Udp X M P R AD) : Udp X M P R AD → Prop
+  | unchanged : QueueFailedResolution s s
+  | queued {at_ : Usize} {sock : Socket M P} {popped : Udp X M P R AD}
+      (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
+      (failed : sock.wait_v6 = .Failed)
+      (drop : Udp.refuse mem s at_ = ok popped) :
+      QueueFailedResolution s
+        { popped with send_error := some .AddressUnreachable6, send_error_at := at_ }
+
+private abbrev queueFields (s : Udp X M P R AD) :=
+  (s.rows, s.turn, s.chosen, s.source4, s.source6, s.addresses, s.size4_max, s.size6_max,
+    s.send_error, s.send_error_at, s.ephemeral_key, s.ephemeral_binds, s.deferred_at, s.bootstrap, s.too_big)
+
+private abbrev queueLoop (s : Udp X M P R AD) (count at_ : Usize) :=
+  Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
+    s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
+    s.deferred_at s.bootstrap s.too_big count at_
+
+private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
+    ∀ (remaining : Nat) (at_ : Usize) (s' : Udp X M P R AD),
+      count.val - at_.val = remaining →
+      queueLoop mem s count at_ = ok (queueFields s') → QueueFailedResolution mem s s' := by
+  intro remaining
+  induction remaining with
+  | zero =>
+    intro at_ s' exhausted run
+    have stop : ¬ at_ < count := by scalar_tac
+    unfold queueLoop at run
+    rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_right stop] at run
+    have same := Library.ok_inj run
+    cases s
+    cases s'
+    simp only [queueFields, Prod.mk.injEq] at same
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+    exact .unchanged
+  | succ remaining ih =>
+    intro at_ s' left run
+    have inside : at_ < count := by scalar_tac
+    have next : ∀ j, at_ + 1#usize = ok j → count.val - j.val = remaining := by
+      intro j added
+      obtain ⟨index, call, value⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      rw [call, Result.ok.injEq] at added
+      subst j
+      scalar_tac
+    unfold queueLoop at run
+    rw [Udp.queue_failed_v6_loop.eq_1, ite_eq_left inside] at run
+    obtain ⟨row, read, run⟩ := Library.bind_ok_inv run
+    cases row with
+    | none =>
+      obtain ⟨j, added, tail⟩ := Library.bind_ok_inv run
+      exact ih j s' (next j added) tail
+    | some sock =>
+      cases failed : sock.wait_v6 with
+      | None | Resolving _ =>
+        simp only [failed, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at run
+        obtain ⟨j, added, tail⟩ := Library.bind_ok_inv run
+        exact ih j s' (next j added) tail
+      | Failed =>
+        simp only [failed, Std.bind_ok, ↓reduceIte] at run
+        obtain ⟨popped, drop, run⟩ := Library.bind_ok_inv run
+        have same : queueFields ({ popped with
+            send_error := some .AddressUnreachable6
+            send_error_at := at_ } : Udp X M P R AD) = queueFields s' := Library.ok_inj run
+        cases popped
+        cases s'
+        simp only [queueFields, Prod.mk.injEq] at same
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+        exact .queued read failed drop
+
+theorem queue_failed_resolution_effect (s s' : Udp X M P R AD)
+    (run : Udp.queue_failed_v6 mem s = ok s') :
+    QueueFailedResolution mem s s' := by
+  unfold Udp.queue_failed_v6 at run
+  dsimp only at run
+  split at run
+  · obtain rfl := Library.ok_inj run
+    exact .unchanged
+  · obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨values, loop, result⟩ := Library.bind_ok_inv run
+    obtain ⟨rows, turn, chosen, source4, source6, addresses, size4, size6, error, handle,
+      key, binds, deferred, bootstrap, tooBig⟩ := values
+    simp only [Std.uncurry_apply_pair] at result
+    obtain rfl := Library.ok_inj result
+    exact queueLoop_effect mem s count _ _ _ rfl loop
+
 end UdpLayerSim
