@@ -89,13 +89,14 @@ theorem timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len,
       neighbours := s.neighbours, neighbours_used := s.neighbours_used,
       neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
+      resolution_serial := s.resolution_serial,
       nd := { s.nd with solicit_at := s.nd.solicit_at },
       owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
       owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
       upward_notices := s.upward_notices,
       now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred,
       last_deferral := s.last_deferral, prior_deferral := s.prior_deferral } : ArrayLink) = s := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ _ => cases nd'; rfl
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ _ => cases nd'; rfl
   unfold discovery.Link.timers
   rw [hl0, Std.bind_ok]
   simp only [uncurry_apply_pair, hl1, Std.bind_ok, hl2, h1001, elapsed_spec, h1001v, hsol_noop]

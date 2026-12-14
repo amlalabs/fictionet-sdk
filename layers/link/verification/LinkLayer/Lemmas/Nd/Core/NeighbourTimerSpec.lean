@@ -183,8 +183,16 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           (fun _ _ hall => absurd rfl (hall n hn_mem))
           (fun _ _ hall => absurd rfl (hall n hn_mem)) false
           (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+          (fun en proposal incomplete => by simp [after1] at proposal; subst en; cases incomplete)
           (hkeep := by simp [acts, LinkEffect.no_actions_eq])
       have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
+      have baseSerial : (apply6QBase s q n.address after1 acts discovery.Confirmed.No m).nd.resolutionSerial =
+          q.nd.resolutionSerial := by
+        simp [after1, _root_.Link.Calls.NdState.setEntry,
+          _root_.Link.Calls.NdState.act, readEntry, readReach]
+      have serial : s'.resolution_serial = s.resolution_serial := UScalar.eq_of_val_eq
+        (hinv'.resolution_serial_eq.symm.trans ((apply6_runs_keep_serial hruns hsil).trans
+          (baseSerial.trans inv.resolution_serial_eq)))
       have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
         unfold discovery.Link.neighbour_timer
         rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
@@ -193,7 +201,10 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         { run := hnt_exec,
           runs := runs_append (runs_single_step hstep_nud) hruns,
           silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-          frame := by rw [hs'_eq],
+          frame := by
+            have told := congrArg (fun state : ArrayLink => state.nd.router_told) hs'_eq
+            have next := congrArg (fun state : ArrayLink => state.nd.router_next) hs'_eq
+            simpa only [serial, told, next] using hs'_eq,
           due_le := hpost.due_le,
           inv := hinv' }⟩
     · have hel_f : elapsed s.now n.since nd.DELAY_FIRST_PROBE_TIME_MS = ok false := by
@@ -274,8 +285,17 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (fun _ _ hall => absurd rfl (hall n hn_mem))
             (fun _ _ hall => absurd rfl (hall n hn_mem)) false
             (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+            (fun en proposal incomplete => by
+              obtain rfl := Option.some.inj proposal
+              exact Or.inr ⟨n, hn_mem, rfl, hlive, incomplete⟩)
           (hkeep := by simp [acts, LinkEffect.no_actions_eq])
         have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
+        have baseSerial : (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m).nd.resolutionSerial =
+            q.nd.resolutionSerial := by
+          simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act, hq_cache_n]
+        have serial : s'.resolution_serial = s.resolution_serial := UScalar.eq_of_val_eq
+          (hinv'.resolution_serial_eq.symm.trans ((apply6_runs_keep_serial hruns hsil).trans
+            (baseSerial.trans inv.resolution_serial_eq)))
         have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
           unfold discovery.Link.neighbour_timer
           rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
@@ -284,7 +304,10 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           { run := hnt_exec,
             runs := runs_append (runs_single_step hstep_nud) hruns,
             silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-            frame := by rw [hs'_eq],
+            frame := by
+              have told := congrArg (fun state : ArrayLink => state.nd.router_told) hs'_eq
+              have next := congrArg (fun state : ArrayLink => state.nd.router_next) hs'_eq
+              simpa only [serial, told, next] using hs'_eq,
             due_le := hpost.due_le,
             inv := hinv' }⟩
       · have hsent3_val : n.sent.val = 3 := by have := hn_cf.sent_le; omega
@@ -443,8 +466,14 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (by simp [acts])
             (by simp [acts])
             (fun _ ha => by cases ha)
-            (fun _ ha => by cases ha) false (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+            (fun _ ha => by cases ha) false (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive])) (by simp)
         have hruns := hruns.resolve_right Apply6Refusal.no_proposal
+        have baseSerial : (apply6QBase s q n.address none acts discovery.Confirmed.No m).nd.resolutionSerial =
+            q.nd.resolutionSerial := by
+          simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]
+        have serial : s'.resolution_serial = s.resolution_serial := UScalar.eq_of_val_eq
+          (hinv'.resolution_serial_eq.symm.trans ((apply6_runs_keep_serial hruns hsil).trans
+            (baseSerial.trans inv.resolution_serial_eq)))
         exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q',
           { run := hnt_of s' happly,
             runs := runs_append (runs_single_step (by
@@ -457,7 +486,10 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _ np, ← hq_next (fun h => (hnotFail h).elim)]
             simp [qNext, hnotFail])) hruns,
             silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-            frame := by rw [hs'_eq],
+            frame := by
+              have told := congrArg (fun state : ArrayLink => state.nd.router_told) hs'_eq
+              have next := congrArg (fun state : ArrayLink => state.nd.router_next) hs'_eq
+              simpa only [serial, told, next] using hs'_eq,
             due_le := hpost.due_le,
             inv := hinv' }⟩
     · have hel_f : elapsed s.now n.since s.nd.retrans_ms = ok false := by
@@ -539,6 +571,11 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
       (by
         state_frame_rest
         case owedNdRel => exact hinv_m.owed_nd_rel
+        case cacheTokens =>
+          change ∀ row ∈ c_arr.val, _
+          rw [hc_val]
+          exact cacheTokens_set _ _ n1 inv.cache_tokens (fun valid live incomplete =>
+            inv.cache_tokens n hn_mem valid live incomplete)
         case activeCountLt =>
           change activeCount c_arr.val ≤ 8; rw [hc_val]
           have h1 := activeCount_set s.nd.cache.val place.val n1 (by rw [cache_len_8]; exact hpl)
@@ -685,7 +722,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
 structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.upward_notices,
        s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)

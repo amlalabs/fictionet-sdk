@@ -100,6 +100,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         (by simp)
         ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
         (fun _ h => by cases h)
+        (by simp)
     obtain ⟨hslot0, hs1_eq⟩ := a6.none_slot (by simp [LinkEffect.no_actions_eq]) rfl
     refine ⟨s1, {
       run := ?_
@@ -161,6 +162,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             (fun _ => hfl)
             ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
             (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
+            (by simp [en'])
         obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _, hnb1_w0⟩ := a6.some_slot (by simp [LinkEffect.no_actions_eq]) en' rfl
         refine ⟨s1, {
           run := ?_
@@ -227,6 +229,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             (fun _ => hfl)
             ⟨fun h => by simp [acts] at h, fun _ => ⟨en', rfl, rfl⟩⟩
             (fun _ _ _ _ h => by simp [acts] at h)
+            (by simp [en'])
         obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) en' rfl
         have hnb1_since : nb1.since = s.now := hnb1_s (Or.inr (by simp [acts]))
         refine ⟨s1, {
@@ -297,6 +300,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               (fun _ => hfl)
               ⟨fun _ => ⟨n.entry, rfl, hrc⟩, fun h => by simp [acts] at h⟩
               (fun _ _ _ _ h => by simp [acts] at h)
+              (fun _ proposal incomplete => Option.some.inj proposal ▸ incomplete)
           obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) n.entry rfl
           have hnb1_since : nb1.since = s.now := hnb1_s (Or.inr (by simp [acts]))
           refine ⟨s1, {
@@ -337,6 +341,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               (by simp)
               ⟨fun h => by simp [acts, LinkEffect.no_actions_eq] at h, fun h => by simp [acts, LinkEffect.no_actions_eq] at h⟩
               (fun _ h => by cases h)
+              (by simp)
           obtain ⟨hroom_case, hfull_case⟩ := a6.unreachable_slot rfl
           refine ⟨s1, {
             run := ?_
@@ -437,6 +442,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               (fun _ => hfl)
               ⟨fun h => by simp [acts] at h, fun _ => ⟨n.entry, rfl, hrc⟩⟩
               (fun _ _ _ _ h => by simp [acts] at h)
+              (fun _ proposal incomplete => Option.some.inj proposal ▸ incomplete)
           obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) n.entry rfl
           have hnb1_since : nb1.since = s.now := hnb1_s (Or.inr (by simp [acts]))
           refine ⟨s1, {
@@ -476,6 +482,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               (by simp)
               ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
               (fun _ h => by cases h)
+              (by simp)
           obtain ⟨hslot0, _⟩ := a6.none_slot (by simp [LinkEffect.no_actions_eq]) rfl
           refine ⟨s1, {
             run := ?_
@@ -566,6 +573,7 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
           (fun _ => hn_live)
           ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
           (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
+          (by simp [en'])
       have happ := apply6_existing_slot_pure_post.run
       have hpl1 := apply6_existing_slot_pure_post.some_slot
       obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _, _⟩ := hpl1 (by simp [LinkEffect.no_actions_eq]) en' rfl
@@ -587,7 +595,7 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
 structure TimersLoop1QuiescentPurePost (s : ArrayLink) (place : Usize) (s' : ArrayLink) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place =
       ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
           s'.upward_notices,
           s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
@@ -871,7 +879,7 @@ theorem timers_loop1_quiescent_pure :
       have hbind_eq : ∀ (x : Result ArrayLink), x = ok s1 →
           (do let self1 ← x; let place1 ← place + 1#usize; discovery.Link.timers_loop1 Mem self1 s.now place1) =
             ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-              s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+              s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
               s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) := by

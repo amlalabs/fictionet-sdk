@@ -110,7 +110,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           haddr_nz haddr_nm (fun _ h => by cases h)
           ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
           (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
-          (fun _ h => by cases h) (fun _ h => by cases h) true (by simp)
+          (fun _ h => by cases h) (fun _ h => by cases h) true (by simp) (by simp)
       have hruns := hruns.resolve_right Apply6Refusal.no_proposal
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         have hdis_f : Link.ipv6_disabled Mem s = ok false := by
@@ -250,6 +250,13 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           hinc_sol (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem))
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem)) true (by simp)
+          (fun en' proposal incomplete => by
+            rw [hafter1] at proposal
+            simp only [Option.map_some, Option.some.injEq] at proposal
+            subst en'
+            have beforeIncomplete : en.reach = .Incomplete := by
+              cases reach : en.reach <;> simp [reach] at incomplete ⊢
+            exact Or.inr ⟨nb, hnb_mem, hnb_addr, hnb_live, by rw [hnb_en]; exact beforeIncomplete⟩)
       have hruns := hruns.resolve_right (fun refused => refused.fresh nb hnb_mem hnb_addr)
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         have hdis_f : Link.ipv6_disabled Mem s = ok false := by
@@ -306,7 +313,6 @@ structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLi
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   shapes : (∀ e ∈ es, DestFreeEv e)
   frame : s' = { s with
-      resolution_serial := s'.resolution_serial
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
         generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
@@ -367,7 +373,15 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (fun _ _ hall => absurd rfl (hall n hn_mem))
       (fun _ _ hall => absurd rfl (hall n hn_mem)) false
       (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+      (fun en proposal incomplete => by simp [after1] at proposal; subst en; cases incomplete)
   have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
+  have baseSerial : (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m).nd.resolutionSerial =
+      q.nd.resolutionSerial := by
+    simp [after1, _root_.Link.Calls.NdState.setEntry,
+      _root_.Link.Calls.NdState.act, readEntry, readReach]
+  have serial : s'.resolution_serial = s.resolution_serial := UScalar.eq_of_val_eq
+    (hinv'.resolution_serial_eq.symm.trans ((apply6_runs_keep_serial hruns hsil).trans
+      (baseSerial.trans inv.resolution_serial_eq)))
   have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
@@ -386,7 +400,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                                                                                         · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, cl, a, ha⟩)))
                                                                                         · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨sol, mac, ha⟩)))
                                                                                         · exact Or.inr (Or.inr (Or.inl ⟨_, _, act, ha⟩))),
-                                                                                  frame := hs'_eq,
+                                                                                  frame := by simpa only [serial] using hs'_eq,
                                                                                   due_le := hpost.due_le,
                                                                                   cache_set := hcache,
                                                                                   address_eq := haddr,
