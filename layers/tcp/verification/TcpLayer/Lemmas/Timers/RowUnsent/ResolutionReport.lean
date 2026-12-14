@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.ResolutionFailure
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Upsert
 
 /-! An IPv6 resolution failure writes the selected TCP row's asynchronous
@@ -19,6 +20,28 @@ theorem resolution_report_off {B E : Type} (row : conn.Conn B E)
     rowPendingReports (TcpEffect.failedResolutionRow row) = rowPendingReports row := by
   simp only [TcpEffect.failedResolutionRow, off]
   rfl
+
+/-- The terminal refusal changes the global report flag only when the
+selected row enables reports. Any previously pending report is already
+covered by the host queue invariant. -/
+theorem resolution_reports_owed
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (queue : HostQueueInv mem laws s log) (slot : SlotSome mem s i row) :
+    (s.reports_owed || (TcpEffect.failedResolutionRow row).reports.pending) =
+      match row.settings.reports with
+      | .Off => s.reports_owed
+      | .On => true := by
+  cases setting : row.settings.reports with
+  | Off =>
+    have same : (TcpEffect.failedResolutionRow row).reports.pending = row.reports.pending := by
+      simp only [TcpEffect.failedResolutionRow, setting]
+    rw [same]
+    cases owed : s.reports_owed with
+    | false => simp [queue.reports_owed_sound owed i row slot]
+    | true => simp
+  | On => simp [TcpEffect.failedResolutionRow, setting]
 
 /-- The new ICMPv6 report replaces the older one for this row. Pending
 reports of other kinds and reports on other rows remain in the queue. -/
@@ -50,6 +73,7 @@ theorem resolution_report_on {B E : Type} (row : conn.Conn B E)
   · rw [ite_eq_right here]
     simp [here]
 
+#print axioms resolution_reports_owed
 #print axioms resolution_report_on
 #print axioms resolution_report_off
 
