@@ -35,9 +35,9 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below)
       (100 + addressWork + routerWork + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) + A4 + A6) := by
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
-  have hU' : ∀ hop, Bounded (Ip.unreachable memoryMemoryInst self hop)
+  have hU' : ∀ hop resolution, Bounded (Ip.unreachable memoryMemoryInst self hop resolution)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=
-    fun hop => hU hop N hCap
+    fun hop resolution => hU hop resolution N hCap
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   bound_done_split
 

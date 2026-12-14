@@ -77,10 +77,10 @@ theorem Ip.unreachable_capacity_work
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (N : Nat)
+  (hop : fictionet_core.addresses.Address) (resolution : U64) (N : Nat)
     (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
       ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
-    Bounded (Ip.unreachable memoryMemoryInst self hop) (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) := by
+    Bounded (Ip.unreachable memoryMemoryInst self hop resolution) (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) := by
   have hDrop := icmp.Icmp.drop_to_capacity_work memoryMemoryInst self.host.icmp hop N hCap
   unfold Ip.unreachable
   bound_walk_split

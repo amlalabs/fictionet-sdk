@@ -53,9 +53,9 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   have h4 := fun t l p => v4.arrive_actual_work memoryMemoryInst self t l p N hRead hMut
   have h6 := fun st t l p => v6.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
-  have hU' : ∀ hop, Bounded (Ip.unreachable memoryMemoryInst self hop)
+  have hU' : ∀ hop resolution, Bounded (Ip.unreachable memoryMemoryInst self hop resolution)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=
-    fun hop => hU hop N hCap
+    fun hop resolution => hU hop resolution N hCap
   have hnLen : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
     result.icmp.len = st.icmp.len :=
     fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).1
