@@ -132,7 +132,8 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
-    (due : DueInv deviceMtu mem laws after cs (l ++ events)) :
+    (due : DueInv deviceMtu mem laws after cs (l ++ events))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
@@ -145,7 +146,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨r, final, suffix, run, related, atTime, onTime, records⟩ :=
-      TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
+      TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) seat addresses network data syns
         decode segment admitted unicast advance (.moved find tick next) slot listens
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) clockAfter prior
         reads rows notBefore due seated
@@ -378,11 +379,12 @@ theorem finish_listener_reset_ack {mem : memory.Memory M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
-    listener_reset_ack_after_timeout now clock proto dg addresses network data syns decode segment admitted
+    listener_reset_ack_after_timeout (v6ev := v6ev) now clock proto dg addresses network data syns decode segment admitted
       unicast advance find tick next slot listens noRst ackSet room clockAfter prior publicRun
       reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
@@ -759,7 +761,8 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
-    (due : DueInv deviceMtu mem laws after cs (l ++ events)) :
+    (due : DueInv deviceMtu mem laws after cs (l ++ events))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
@@ -767,7 +770,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) := by
   obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
-    TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout now clock proto dg addresses network
+    TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout (v6ev := v6ev) now clock proto dg addresses network
       data syns decode segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin
       usable clockAfter prior reads rows notBefore due
   exact ⟨final, suffix, publicRun _ final run, related, atTime, onTime, records⟩
@@ -806,11 +809,12 @@ theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
-    listener_accept_after_timeout now clock proto dg addresses network data syns decode
+    listener_accept_after_timeout (v6ev := v6ev) now clock proto dg addresses network data syns decode
       segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin usable
       clockAfter prior publicRun reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime

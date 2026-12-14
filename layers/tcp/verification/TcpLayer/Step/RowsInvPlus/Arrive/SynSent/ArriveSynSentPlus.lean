@@ -195,7 +195,8 @@ theorem arrive_synSent_due_sent_plus_obl
     (hslot : SlotSome mem s slot row) (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hdue : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
-      row.timers.wake < seq.FAR) :
+      row.timers.wake < seq.FAR)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
@@ -283,7 +284,7 @@ theorem arrive_synSent_due_sent_plus_obl
   have hfour_s : HasFourTuple row.state := by rw [hss]; trivial
   cases outcome with
   | closed _ hcl =>
-    exact finish_synSent_due_closed_plus rel (prepare now H) haddr hnet hbytes hdec hsg
+    exact finish_synSent_due_closed_plus (v6ev := v6ev) rel (prepare now H) haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast
       (fun noRst => synSent_sent_controlOnly (proto := proto) rel hslot hss hsent
         haddr hnet hbytes hdec hsg hfind noRst) hfour_s
@@ -399,13 +400,14 @@ theorem arrive_synSent_plus
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
-    (selected : SlotSome mem s slot row) (state : row.state = .SynSent) :
+    (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   classical
   by_cases sent : row.send.iss.val < row.send.max.val
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
         row.timers.wake < seq.FAR
-    · exact arrive_synSent_due_sent_plus_obl H prepare
+    · exact arrive_synSent_due_sent_plus_obl (v6ev := v6ev) H prepare
         addresses network datagram decode unicast
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
@@ -436,7 +438,7 @@ theorem arrive_synSent_plus
   · exact TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus H (prepare now H)
       (fun hP hpos => prepare (effNow s now) hP hpos) unheld proto dg src dst net bytes decoded sy
       slot row addresses network datagram decode unicast syns admitted find selected state
-      (Nat.le_of_not_gt sent)
+      (Nat.le_of_not_gt sent) v6ev
 
 end
 

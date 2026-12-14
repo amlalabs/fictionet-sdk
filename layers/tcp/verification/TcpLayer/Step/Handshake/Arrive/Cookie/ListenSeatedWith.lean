@@ -298,7 +298,8 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     TcpLayerTopRowsInvPlusArrive.TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
@@ -308,7 +309,7 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨-, cs', reads', rows', notBefore', due', kept⟩ :=
     TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump
   exact taken_of_seatOut
-    (seatOut_of_datagram (ce := ce) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
+    (seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
       decode segment admitted unicast hclk0 lookup hslot2 hlis htakes2 hclk2 hRel2 reads' rows'
       notBefore' due' seated)
     kept clockBefore priorAt priorOnTime publicRun
@@ -334,7 +335,8 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     TcpLayerTopRowsInvPlusArrive.TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
@@ -344,7 +346,7 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
   obtain ⟨-, cs', reads', rows', notBefore', due', kept⟩ :=
     TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump
   exact taken_of_seatOut
-    (TcpLayerCookieCompose.cookieSeatStep (ce := ce) front reads' rows' notBefore' due' seated)
+    (TcpLayerCookieCompose.cookieSeatStep (ce := ce) front reads' rows' notBefore' due' seated v6ev)
     kept clockBefore priorAt priorOnTime (fun r final run => F.take_arr r final (R.take r final run))
 
 end TcpLayerCookieListenSplit

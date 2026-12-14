@@ -121,9 +121,10 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case receive_mss_ok => exact seat_receive_mss_ok h
   case device_mss_sync => exact seat_device_mss_sync h
   case v6_device =>
-    -- NOT PROVED (yet): needs `TcpEffect.V6Device accepted.ends.network deviceMtu`, from the
-    -- arrival evidence (`tcpArrivalEvidence`) of the cookie ACK, threaded from the top `arrive`.
-    sorry
+    intro _
+    show TcpEffect.V6Device accepted.ends.network deviceMtu
+    rw [h.acc.facts.ends_eq]
+    exact h.op.device
   case smss_le_send_mss => exact seat_smss_le_send_mss h
   case path_room => exact seat_path_room h
   case syn_unacked_no_text => exact off _ (by rw [h.state]; rfl)

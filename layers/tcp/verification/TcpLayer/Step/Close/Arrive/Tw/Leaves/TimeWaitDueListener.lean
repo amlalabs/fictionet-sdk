@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,7 +81,8 @@ theorem time_wait_due_full
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
-    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
+    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   have phase : IsPhase3Arrival mem s b :=
@@ -115,6 +117,7 @@ theorem time_wait_due_full
   obtain rfl := Result.ok_injective syns'
   subst input
   have broadcastFree := unicast _ _ _ _ _ rfl addresses network
+  have v6ev : TcpEffect.V6Device net deviceMtu := TcpEffect.v6Device_of_arrival v6ev addresses network
   have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
   have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
@@ -149,7 +152,7 @@ theorem time_wait_due_full
     rotate_left
     · obtain ⟨cs, reads, rows, notBefore, dueInv⟩ := kept.witness
       obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
-        TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
+        TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) seat addresses network data syns
           decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
           (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
           clockAfter kept reads rows notBefore dueInv seated
@@ -168,11 +171,11 @@ theorem time_wait_due_full
       exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel
         (fullBefore full) prepare control (publicRunMtu _ _ take) kept atTime' onTime'
     · intro noRst ackSet room
-      exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
+      exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack (v6ev := v6ev) now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
         slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst noAck synSet noFin usable
-      exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
+      exact TcpLayerTopCloseArriveTwListener.finish_listener_accept (v6ev := v6ev) now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
         slot listening noRst noAck synSet noFin usable clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst noAck synSet noFin rejected room
@@ -243,13 +246,14 @@ theorem time_wait_due_listener
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (total : PrepareTotal mem laws config key cookieKey deviceMtu)
-    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws) :
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →
       TimeWaitDueListener mem laws config key cookieKey deviceMtu s l h now i → ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   fun _ _ _ selected state due _ =>
-    time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due
+    time_wait_due_full (v6ev := v6ev) rel (prepare_owed total now rel) offerRead selected state due
 
 #print axioms time_wait_due_full
 #print axioms time_wait_due_listener

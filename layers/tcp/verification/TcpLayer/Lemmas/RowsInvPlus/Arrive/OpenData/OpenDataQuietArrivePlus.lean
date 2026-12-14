@@ -372,7 +372,8 @@ theorem openData_quiet_arrive_plus
         (if sackUsed row0 decoded sg (dgCeBit dg) then dgCeBit dg else false) =
           ok (arrive.Reply.None, final) := hrun
     obtain ⟨rows_final, es, hcnt_f, hat_f, hother_f, hst_disj, hRel', hAt', hOT', hStep'⟩ :=
-      openData_classified_step_records (hasFin := hasFin) now1 b rel1b hR1 hRows1b hNb1b hDue1b
+      openData_classified_step_records
+        (hasFin := hasFin) now1 b rel1b hR1 hRows1b hNb1b hDue1b
         hRec1b hslot1b openRow rfl rfl
         (fun hn => retransmit_far_of_wake hn (baseNb.timers_wake_eq at_ row hslot) hquiet_now1) hb ha hn hd hdec hseg hsy hign hunicast
         hdp_eq hsp_eq hnet_m hfin_eq hrun_row0 quietGo peerFinGo @goRecords

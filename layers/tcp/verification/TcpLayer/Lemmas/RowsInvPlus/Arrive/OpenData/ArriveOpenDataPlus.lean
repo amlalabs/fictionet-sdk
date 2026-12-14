@@ -220,7 +220,8 @@ theorem arrive_openData_plus
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (hslot : SlotSome mem s slot row)
-    (hopen : IsOpenDataState row.state) :
+    (hopen : IsOpenDataState row.state)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let hasFin : Bool := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   by_cases hq : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true
@@ -248,7 +249,7 @@ theorem arrive_openData_plus
       fun slot0 _ last four0 idle armed hold =>
         ((rowsPlus.recovery slot0 last).deferred_origin four0).unheld_deferred live.1 live.2.1
           live.2.2 idle armed hold
-    exact openData_due_arrive_plus now proto dg src dst net bytes decoded sy slot row hasFin
+    exact openData_due_arrive_plus (v6ev := v6ev) now proto dg src dst net bytes decoded sy slot row hasFin
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotal now H))

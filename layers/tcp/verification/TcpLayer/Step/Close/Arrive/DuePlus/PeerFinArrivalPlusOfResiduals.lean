@@ -719,12 +719,13 @@ theorem peerFin_arrival_plus_of_residuals
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true)
     (openRow : IsOpenDataState row.state)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey deviceMtu) :
+      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
     (peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>
-      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
+      peerFin_due_arrive_plus (v6ev := v6ev) prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
         b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred))
 
 end PeerFinDuePlus

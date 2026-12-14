@@ -279,7 +279,7 @@ theorem synRecv_unsent_quiet_route_plus
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state quiet
+    syns ignore find selected state quiet v6ev
   exact (synRecv_unsent_quiet_selected H prepare proto dg src dst net bytes decoded sy slot row
     addresses network datagram decode unicast syns ignore find selected state quiet).elim
     TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl (fun offered => offered.2.2.2)
@@ -299,12 +299,12 @@ theorem synRecv_unsent_route_plus
     SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state unsent
+    syns ignore find selected state unsent v6ev
   by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state wake
+      unicast syns ignore find selected state wake v6ev
   · exact synRecv_unsent_quiet_route_plus H prepare proto dg src dst net bytes decoded sy
-      slot row addresses network datagram decode unicast syns ignore find selected state ⟨unsent, wake⟩
+      slot row addresses network datagram decode unicast syns ignore find selected state ⟨unsent, wake⟩ v6ev
 
 /-- An unsent SYN-RECEIVED row remains selected after an event-free timer tick. -/
 theorem arrive_synRecv_unsent_quiet_tick_plus
@@ -343,7 +343,7 @@ theorem arrive_synRecv_unsent_quiet_tick_plus
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         condition row) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr ⟨unsent, hwake, conditionRow⟩
+    hsy hign hfind hslot hsr ⟨unsent, hwake, conditionRow⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,

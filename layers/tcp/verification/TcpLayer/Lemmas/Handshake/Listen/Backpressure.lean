@@ -162,7 +162,8 @@ theorem arrive_listen_reset_full_of_guard_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
-    (hnb : NotBeforeInv deviceMtu mem laws host cs log) (hdue : DueInv deviceMtu mem laws host cs log) :
+    (hnb : NotBeforeInv deviceMtu mem laws host cs log) (hdue : DueInv deviceMtu mem laws host cs log)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu host cs s' l')
@@ -272,7 +273,7 @@ theorem arrive_listen_reset_full_of_guard_with
         · have noSyn : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu =
               ok false := by
             unfold Tcp.syn_would_owe_reset
-            simp only [TcpLayerArrive.has_syn, synBit, Bool.not_false, Bool.false_or, bind_ok,
+            simp only [TcpLayerArrive.has_syn, synBit, bind_ok,
               Bool.false_eq_true, ↓reduceIte]
           rw [noSyn] at guard
           cases ok_inj guard
@@ -280,7 +281,7 @@ theorem arrive_listen_reset_full_of_guard_with
       exact Or.inl (TcpLayerCookieQuiet.open_cookie_listener_quiet mem update.at_row
         (TcpLayerCookieQuiet.quiet_of_syn synSet))
   rotate_left
-  · exact (TcpLayerCookieListenSplit.listen_seated_taken_of_datagram rel addresses network data synsRead
+  · exact (TcpLayerCookieListenSplit.listen_seated_taken_of_datagram (v6ev := v6ev) rel addresses network data synsRead
       decode segRead segAdmitted unicast clock equiv find selected state tick seated
       (fun r final run => finish r final (takeEq r final run)) hreads hrows hnb hdue).over
   obtain ⟨legacy, readLegacy, cold, control⟩ :
@@ -398,11 +399,12 @@ theorem arrive_listen_reset_full_of_guard
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
-    (arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish
+    (arrive_listen_reset_full_of_guard_with (v6ev := v6ev) now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish
       hreads hrows hnb hdue)
 
 #print axioms arrive_listen_reset_full_of_guard_with
@@ -438,9 +440,10 @@ theorem arrive_listen_reset_full
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
-  arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
+  arrive_listen_reset_full_of_guard (v6ev := v6ev) now proto dg src dst net bytes sy ce input decoded slot row
     rel prepare network decode admitted find selected state full inputBytes below
     (Or.inl ⟨rst, ack, addresses, data, synsRead, unicast⟩) finish
 

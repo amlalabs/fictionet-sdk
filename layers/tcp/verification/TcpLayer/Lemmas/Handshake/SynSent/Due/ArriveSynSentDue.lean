@@ -248,9 +248,10 @@ theorem arrive_synSent_due_sent
       (row.send.iss.val < row.send.max.val ∧
         row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
         row.timers.wake < seq.FAR) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hss ⟨hsent, hwake_le, hwake_lt⟩
+    hsy hign hfind hslot hss ⟨hsent, hwake_le, hwake_lt⟩ v6ev
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := arrive_transport_setup mem proto dg h
@@ -350,7 +351,7 @@ theorem arrive_synSent_due_sent
     fun _ _ _ _ hm => hm.settings_reads.1
   cases outcome with
   | closed _ hcl =>
-    exact finish_synSent_due_closed_case rel prepare hofferRead haddr hnet hbytes hdec hsg
+    exact finish_synSent_due_closed_case (v6ev := v6ev) rel prepare hofferRead haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast hfind hslot hss hsent (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hRel_after hAt hOT hpublic
@@ -467,6 +468,7 @@ theorem arrive_synSent_due
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (inputs : SynSentDueInputs mem laws config key cookieKey deviceMtu s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -485,14 +487,15 @@ theorem arrive_synSent_due
       SlotSome mem s slot row → row.state = .SynSent →
       (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
         row.timers.wake < seq.FAR) →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hss hwake
+    hsy hign hfind hslot hss hwake v6ev
   by_cases hsent : row.send.iss.val < row.send.max.val
   · exact arrive_synSent_due_sent rel prepare inputs proto dg src dst net bytes decoded sy slot row
-      haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hwake⟩
+      haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hwake⟩ v6ev
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-      hsy hign hfind hslot hss (Nat.le_of_not_gt hsent)
+      hsy hign hfind hslot hss (Nat.le_of_not_gt hsent) v6ev
 
 #print axioms arrive_synSent_due_sent
 #print axioms arrive_synSent_due

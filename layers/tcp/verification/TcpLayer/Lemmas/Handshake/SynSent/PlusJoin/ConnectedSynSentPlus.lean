@@ -94,10 +94,10 @@ theorem synSentRemainder_plus
     SynSentRemainder mem laws config key cookieKey deviceMtu s l h now :=
   TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare
     (fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-        syns admitted find selected state notSent =>
+        syns admitted find selected state notSent v6ev =>
       (arrive_synSent_unsent_plus H prepare prepareAfter unheld proto dg src dst net bytes decoded
         sy slot row addresses network datagram decode unicast syns admitted find selected state
-        notSent).toArriveObl)
+        notSent v6ev).toArriveObl)
     { tickInputs := tickInputs
       prepareAfter := prepareAfter
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ Ha clock
@@ -115,7 +115,7 @@ theorem synSentRemainder_plus
           net bytes decoded sy slot current empty Ha clock addresses network datagram decode
           unicast syns admitted find selected state currentNow sent quiet process }
     (fun _ _ _ _ _ _ _ _ _ _ addresses network datagram decode unicast syns admitted find selected
-        state sent quiet process =>
+        state sent quiet process _ =>
       TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process H prepare pathRoom
         crossingRowOk_of_records TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
         react text addresses network datagram decode unicast syns admitted find selected state sent
@@ -157,6 +157,7 @@ theorem connected_synSent_plus
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
+      TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem

@@ -734,7 +734,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
             baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
         · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
             baseRel.clock_inv.device_mtu_range
-            (fun _ => (matched.v6_version fourTuple pairNetwork (by first | rfl | simp [Network.version])).imp id
+            (fun _ => (matched.v6_version fourTuple pairNetwork rfl).imp id
               (fun _ => by omega))) rfl
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _

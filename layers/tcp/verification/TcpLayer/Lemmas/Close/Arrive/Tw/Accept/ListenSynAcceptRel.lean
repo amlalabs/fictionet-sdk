@@ -108,7 +108,8 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
-    (hs'_dev : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
+    (hs'_dev : s2.device_mtu = s.device_mtu := by first | rfl | assumption)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
@@ -124,7 +125,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have positive : row'.agreed.send_mss ≠ 0#u64 :=
     TcpLayerListenMtu.accept_syn_with_mtu_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff deviceMtu hacc roomEnds
   obtain ⟨events, _, related, atTime, onTime, witness, accepted⟩ :=
-    listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
+    listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
       hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc
       hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret hdisc_false hnotGroup
       hloc_grp_false hbelow_eq usable eff ts_off s2 row' sg ends heff hsg_seq hsg_flags hsg_window

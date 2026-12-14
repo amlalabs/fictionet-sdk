@@ -36,9 +36,10 @@ theorem arrive_transport_listen_non_syn_keyed
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
-      segIn decoded seg at_ row) :
+      segIn decoded seg at_ row)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arrive_transport_listen_non_syn_of_seat TcpLayerCookieCompose.cookieSeatStep F
+  arrive_transport_listen_non_syn_of_seat (v6ev := v6ev) TcpLayerCookieCompose.cookieSeatStep F
 
 #print axioms arrive_transport_listen_non_syn_keyed
 

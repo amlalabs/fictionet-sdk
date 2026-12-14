@@ -130,7 +130,8 @@ theorem listen_tick_records
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         RecordsStep mem laws config key cookieKey deviceMtu after cs s' l')
@@ -246,7 +247,7 @@ theorem listen_tick_records
       (syns := sy) (eff := eff) readRow with quietRun | seated
   rotate_left
   · obtain ⟨r, final, suffix, run, related, atSuf, onSuf, step⟩ :=
-      TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) TcpLayerCookieCompose.cookieSeatStep
+      TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep
         haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') hslot_after
         hlistens htakes_after hafter_clk hRel_after reads0 rows0 nb0 due0 seated
     exact finish r final suffix run (by simpa only [answer] using related) step atSuf onSuf
@@ -564,7 +565,7 @@ theorem listen_tick_records
             change OptionChoice wireSegment.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
             rw [options.ts]; exact choice wireSegment.tsValues
           obtain ⟨suffix, cs', related, atSuf, onSuf, witness, facts⟩ :=
-            TcpLayerTopHandshakeArriveListenSyn.listen_syn_records_of_step eff proto dg src dst net bytes
+            TcpLayerTopHandshakeArriveListenSyn.listen_syn_records_of_step (v6ev := v6ev) eff proto dg src dst net bytes
               sy input decoded wireSegment slot current hRel_after hnet hdec hign htakes_after
               hslot_after hlistens wireRst wireNoAck wireSyn wireNoFin wire header mssChoice scaleChoice
               timestampChoice options.sp inputBytes inputLocal noOptions unspecified noRoute

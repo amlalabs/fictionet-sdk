@@ -446,7 +446,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
           baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
       · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
           baseRel.clock_inv.device_mtu_range
-          (fun _ => (matchedSeat.v6_version fourSeat pairNetwork (by first | rfl | simp [Network.version])).imp id
+          (fun _ => (matchedSeat.v6_version fourSeat pairNetwork rfl).imp id
             (fun _ => by omega))) rfl
     challenge receive rfl
     (fun _ _ => tsOfferSeat)

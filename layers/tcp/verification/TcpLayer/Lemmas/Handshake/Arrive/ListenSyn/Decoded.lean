@@ -83,7 +83,8 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l) :
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
   obtain ⟨ce, input, ceRead, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
     broadcast, sourceValid, read, -⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
@@ -110,7 +111,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
   have inputAdmitted := arrive_transport_syn_admitted dg network readSyns admitSyn flags broadcast sourceValid
   have localUnicast : (netSwap (netOf net)).localGroup = false :=
     (Bool.or_eq_false_iff.mp unicast).2
-  exact arrive_transport_listen_syn_with_records now proto dg src dst net bytes syns ce input decoded seg at_ row
+  exact arrive_transport_listen_syn_with_records (v6ev := v6ev) now proto dg src dst net bytes syns ce input decoded seg at_ row
     rel network decode admitSyn find selected listen
     (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag (by rw [flags]; exact fin) receivedWire header
     mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch

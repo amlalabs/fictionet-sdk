@@ -291,7 +291,8 @@ theorem peerFin_due_arrive_plus
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey deviceMtu) :
+      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have rel := relPlus.toRel
   have phase : IsPhase3Arrival mem s b :=
@@ -315,7 +316,7 @@ theorem peerFin_due_arrive_plus
       (TcpEffect.tickWakeDue_iff.mpr (Or.inl hwakeStart)) deferred
   cases closed with
   | true =>
-    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
+    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed (v6ev := v6ev) rel prepare offerRead openRow
       unicast startRel observed startTarget publicRunMtu step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
       (fun defDue reached full => deferredControl now b relPlus selected openRow defDue reached full)

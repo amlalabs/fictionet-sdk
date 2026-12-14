@@ -138,7 +138,8 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
-    (due : DueInv deviceMtu mem laws after cs (l ++ events)) :
+    (due : DueInv deviceMtu mem laws after cs (l ++ events))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ final suffix, Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu =
         ok (.Row index, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
@@ -329,7 +330,7 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
     rw [clockAfter]; exact (max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨suffix, related, atTime, onTime, records⟩ :=
-    TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel clock proto dg src dst net bytes sy input
+    TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel (v6ev := v6ev) clock proto dg src dst net bytes sy input
       decoded wireSegment index row prior network decode admitSyn (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) slot listens wireRst wireNoAck
       wireSyn wireNoFin receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
       ipOptions

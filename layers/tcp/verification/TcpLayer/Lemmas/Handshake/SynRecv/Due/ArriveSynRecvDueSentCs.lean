@@ -658,7 +658,8 @@ theorem finish_synRecv_due_closed_case_of_control
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
@@ -694,7 +695,7 @@ theorem finish_synRecv_due_closed_case_of_control
     rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
         (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
     rotate_left
-    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick haddr hnet hbytes hsy hdec
+    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick (v6ev := v6ev) haddr hnet hbytes hsy hdec
         hseg hign_seg hunicast hs0_clk (.moved hfind_s0 htick found) listenerSlot listening
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening found)
         hafter_clk hRel_after heff_clk hAt hOT hpublic seated
@@ -707,10 +708,10 @@ theorem finish_synRecv_due_closed_case_of_control
       (fun noRst full take => TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s
         (fullBefore full) hprepare (hcontrol (by simp [noRst])) (hpublic_now _ _ take) hRel_after
         hAt' hOT')
-      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now eff proto dg
+      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack (v6ev := v6ev) now eff proto dg
         haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening noRst ackSet room hafter_clk heff_clk hRel_after hAt hOT hpublic_now)
-      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept now
+      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept (v6ev := v6ev) now
         eff proto dg haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after
         hAt hOT hpublic_now)
@@ -807,11 +808,12 @@ theorem finish_synRecv_due_listen_case_of_control
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads0, rows0, nb0, due0⟩ := hRel_after.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
-    (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_records hprepare haddr hnet hbytes hdec hseg
+    (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_records (v6ev := v6ev) hprepare haddr hnet hbytes hdec hseg
       hsy hign hign_seg hunicast hcontrol hs0_clk_eq (hframe.owed_len.trans hs0_owed_len) hfind_s0
       htick htakes_after hslot_after hlistens hafter_clk heff_clk hRel_after reads0 rows0 nb0 due0
       hAt hOT hpublic)

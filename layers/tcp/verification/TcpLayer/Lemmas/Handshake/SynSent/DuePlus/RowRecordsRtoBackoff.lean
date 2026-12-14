@@ -487,7 +487,7 @@ theorem rowRecords_synSent_rto_backoff
       hpath_mss hcong.1 (congrArg (·.stamps) (keptParts .agreed (by decide)))
       (fun _ => by rw [hproto_eq])
       (sm := congrArg (·.send_mss) (keptParts .agreed (by decide)))
-      (ss := fun s => by first | rwa [hstate] at s | rwa [← hstate] at s)
+      (ss := fun s => by rwa [hstate] at s)
   -- 4. `RowSackCong (runsLaw laws) row1 afterInc`
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)

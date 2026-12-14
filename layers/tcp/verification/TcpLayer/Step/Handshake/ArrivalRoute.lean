@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -229,7 +230,8 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -268,7 +270,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]
-  refine TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard
+  refine TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard (v6ev := v6ev)
     now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
     selected state full inputBytes below (Or.inr ?_) finish
   intro sg readSegment
@@ -318,7 +320,8 @@ theorem arrive_phase_one_transport_decoded
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → row.state = .SynReceived →
-      ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg))) :
+      ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := carried.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
@@ -368,7 +371,7 @@ theorem arrive_phase_one_transport_decoded
       let f := Flags.ofNat decoded.fields.flags.val
       by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true ∧ f.fin = false
       · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net row decoded
-        · exact (TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus now proto dg src dst net
+        · exact (TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus (v6ev := v6ev) now proto dg src dst net
             bytes decoded sy slot row carried addresses network datagram decode unicast synsRead
             ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable).toArriveObl
         · by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
@@ -383,7 +386,7 @@ theorem arrive_phase_one_transport_decoded
               (listenerTimestamp slot row selected state) pure.1 pure.2.1 pure.2.2.1 pure.2.2.2
               inputLocal pairNet below finishMtu
           · have full := Nat.le_antisymm cap (Nat.le_of_not_gt room)
-            exact arrive_phase_one_listener_zero_mss_full now proto dg src dst net bytes decoded sy ce
+            exact arrive_phase_one_listener_zero_mss_full (v6ev := v6ev) now proto dg src dst net bytes decoded sy ce
               input slot row rel prepare network decode synsRead ignored find selected state full usable
               pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 (listenerTimestamp slot row selected state)
               inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
@@ -400,17 +403,17 @@ theorem arrive_phase_one_transport_decoded
                   pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn, fin⟩)))
               · exact Or.inr (Or.inr (Or.inl (Bool.eq_false_iff.mpr syn)))
         by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
-        · exact arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
+        · exact arrive_transport_listen_non_syn (v6ev := v6ev) now proto dg src dst net bytes sy ce input decoded seg
             slot row rel network decode synsRead ignored find selected state nonSyn
             (fun _ => room) receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
             below finishUnicast
         · by_cases reset : f.rst = false ∧ f.ack = true
           · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
-            exact TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full now proto dg
+            exact TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full (v6ev := v6ev) now proto dg
               src dst net bytes sy ce input decoded slot row rel prepare network decode ignored find
               selected state full reset.1 reset.2 addresses datagram synsRead unicast inputBytes below
               finishUnicast
-          · refine arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
+          · refine arrive_transport_listen_non_syn (v6ev := v6ev) now proto dg src dst net bytes sy ce input decoded seg
               slot row rel network decode synsRead ignored find selected state nonSyn
               ?_ receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
               below finishUnicast
@@ -524,6 +527,7 @@ def ConnectedHandshakeArrival
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem host slot row → row.state = state →
+    TcpEffect.V6Device net deviceMtu →
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg))
 
 /-- Dispatch the Phase 1 arrival obligation across all public input
@@ -542,7 +546,8 @@ theorem arrive_phase_one
         RowsInv mem laws config key cookieKey deviceMtu host cs log →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (synSent : ConnectedHandshakeArrival mem laws config key cookieKey deviceMtu host log events now .SynSent)
-    (synReceived : ConnectedHandshakeArrival mem laws config key cookieKey deviceMtu host log events now .SynReceived) :
+    (synReceived : ConnectedHandshakeArrival mem laws config key cookieKey deviceMtu host log events now .SynReceived)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu input) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now input := by
   have rel := carried.toRel
   cases input with
@@ -554,10 +559,14 @@ theorem arrive_phase_one
     | Transport protocol datagram =>
       refine arrive_transport_of_decoded now protocol datagram rel ?_
       intro src dst net bytes decoded addresses network data decode unicast
-      exact arrive_phase_one_transport_decoded now protocol datagram src dst net bytes decoded
+      have v6ev : TcpEffect.V6Device net deviceMtu :=
+        TcpEffect.v6Device_of_arrival v6ev addresses network
+      exact arrive_phase_one_transport_decoded (v6ev := v6ev) now protocol datagram src dst net bytes decoded
         carried phase addresses network data decode unicast prepare listenerTimestamp
-        (synSent protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
-        (synReceived protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
+        (synSent protocol datagram src dst net bytes decoded · · · addresses network data decode unicast
+          · · · · · v6ev)
+        (synReceived protocol datagram src dst net bytes decoded · · · addresses network data decode unicast
+          · · · · · v6ev)
 
 #print axioms arrive_phase_one
 
@@ -584,10 +593,11 @@ theorem arrive_handshake_of_continuations
     ∀ {s l h} (now : U64) (b : Bl),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       IsPhase1Arrival mem s b →
+      TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
-  fun now b carried phase =>
+  fun now b carried phase v6ev =>
     let rel := carried.toRel
-    arrive_phase_one now b carried phase
+    arrive_phase_one (v6ev := v6ev) now b carried phase
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
         (prepareTotal now rel))
       (listenerTimestamp rel) (synSent now rel) (synReceived now rel)

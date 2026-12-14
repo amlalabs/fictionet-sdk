@@ -140,7 +140,8 @@ theorem closing_due_unicast_plus
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
-    (unicast : DestinationUnicast b) :
+    (unicast : DestinationUnicast b)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
         ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
@@ -179,7 +180,7 @@ theorem closing_due_unicast_plus
         (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
       have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
       have plus : ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
-        refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
+        refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus (v6ev := v6ev)
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
           startRel (TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv) observed
@@ -204,7 +205,7 @@ theorem closing_due_unicast_plus
     | false =>
       have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
       have sameState : current.state = row.state := stateOf.resolve_right notClosed
-      exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRunMtu
+      exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget publicRunMtu
         step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
         atTime onTime closeGoInputs)
   · obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads, steppedRows,
@@ -273,7 +274,7 @@ theorem closing_due_unicast_plus
     have rec1 : RecordsInv deviceMtu laws after1 cs :=
       TcpLayerTopDataArriveQuietInputs.recordsInv_of_now_bump steppedRec steppedSlot hle
         hup.count hup.other hup.at_row
-    exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRunMtu
+    exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget publicRunMtu
       step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
       atClock onTimeClock closeGoInputs)
 
@@ -305,11 +306,12 @@ theorem closing_due_arrive_plus
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   arrive_close_transport now b relPlus.toRel
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
-      (closing_due_unicast_plus prepare closeGoInputs b relPlus selected state deferred
+      (closing_due_unicast_plus (v6ev := v6ev) prepare closeGoInputs b relPlus selected state deferred
         deferredControl unicast).1
 
 /-- **Full (quiet + due) `LAST-ACK` arrival over `TcpTopInvPlus`:**
@@ -325,13 +327,14 @@ theorem lastAck_due_arrive_plus
     (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
-    (state : row.state = .LastAck) :
+    (state : row.state = .LastAck)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
-  closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state)
+  closing_due_arrive_plus (v6ev := v6ev) prepare closeGoInputs b relPlus selected (.inr state)
     (fun hnot => absurd hlt hnot)
     (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding)))
 

@@ -115,12 +115,12 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (hsr : row.state = .SynReceived)
     (hslot : SlotSome mem s at_ row)
     -- The datagram (`TargetsRow`) and what the host reads of it:
-    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
-    (hnet_of : network_of srcA dstA = ok (some net))
-    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hsyns : syns_of dg = ok syns)
-    (hce : TcpEffect.dgCe dg = ce)
-    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
+    (_haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
+    (_hnet_of : network_of srcA dstA = ok (some net))
+    (_hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (_hsyns : syns_of dg = ok syns)
+    (_hce : TcpEffect.dgCe dg = ce)
+    (_hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))

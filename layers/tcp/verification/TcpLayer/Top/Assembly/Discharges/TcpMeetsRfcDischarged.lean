@@ -151,8 +151,9 @@ theorem closeInputs_plus_of_duePlus
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       IsPhase3Arrival mem s b →
+      TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b := by
-  intro s l h now b hRelPlus h3
+  intro s l h now b hRelPlus h3 v6ev
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
   have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -161,7 +162,7 @@ theorem closeInputs_plus_of_duePlus
     fun _ _ _ _ hm => hm.settings_reads.1
   exact
     { time_wait_due := fun _ _ _ selected state due =>
-        TcpLayerTopCloseArriveTwLeaves.time_wait_due_full hRelPlus.toRel hprep hoffer selected
+        TcpLayerTopCloseArriveTwLeaves.time_wait_due_full (v6ev := v6ev) hRelPlus.toRel hprep hoffer selected
           state due
       time_wait_stay :=
         TcpLayerTopCloseTwStay.time_wait_stay (twRowFacts_of_tcpTopInvPlus hRelPlus b)
@@ -177,7 +178,7 @@ theorem closeInputs_plus_of_duePlus
             ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       prepare_owed := hprep
       closing := fun i row hasFin sel hcl => by
-        exact closing_due_arrive_plus hprep
+        exact closing_due_arrive_plus (v6ev := v6ev) hprep
           TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel (.inl hcl)
           (fun _ => deferredPlus)
           (fun hdef _ _ =>
@@ -187,10 +188,10 @@ theorem closeInputs_plus_of_duePlus
                 (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus selected last).unheld_deferred)
               sel.target (by rw [hcl]; trivial) hdef)
       last_ack := fun i row hasFin sel hla => by
-        exact lastAck_due_arrive_plus hprep
+        exact lastAck_due_arrive_plus (v6ev := v6ev) hprep
           TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel hla
       peer_fin := fun i row sel hopen => by
-        exact peerFin_arrival_plus_of_residuals hprep peerFinGoInputsResidual_holds
+        exact peerFin_arrival_plus_of_residuals (v6ev := v6ev) hprep peerFinGoInputsResidual_holds
           TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds
           (by

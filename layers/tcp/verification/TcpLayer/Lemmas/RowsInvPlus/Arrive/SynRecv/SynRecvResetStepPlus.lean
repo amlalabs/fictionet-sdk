@@ -225,7 +225,7 @@ theorem synRecv_connRst_step_plus
           hrel.clock_inv.device_mtu_range (fun e => nomatch e)
       · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
           hrel.clock_inv.device_mtu_range
-          (fun _ => (hmatch0.v6_version hft hnet (by first | rfl | simp [Network.version])).imp id
+          (fun _ => (hmatch0.v6_version hft hnet rfl).imp id
             (fun _ => by omega))) rfl
     hchallenge hrecv hact (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hfits
     hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete

@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesI
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -81,7 +82,8 @@ theorem public_handoff_of_selected_decoded
     (prefixTime : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (prefixAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
-    (prefixRecords : RecordsInv deviceMtu laws original cs → RecordsInv deviceMtu laws stepped cs) :
+    (prefixRecords : RecordsInv deviceMtu laws original cs → RecordsInv deviceMtu laws stepped cs)
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu original cs l h now input := by
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
@@ -138,7 +140,7 @@ theorem public_handoff_of_selected_decoded
   obtain ⟨_, mssChoice, _, shiftChoice, stampHead, stampChoice, sack, _, _⟩ :=
     TcpSegmentRfc.summary_of_rep decoded.options wire options
   have accepted :=
-    accept_syn_rowMatchesInc_core (arr := arriving) (seg := wire) (t := clock.val) matched clean
+    accept_syn_rowMatchesInc_core (v6ev := v6ev) (arr := arriving) (seg := wire) (t := clock.val) matched clean
       listenerState network localPort selectedPort remotePort endsNetwork seqRead flagRead stampRead
       windowRead listenerRun.accept waitingOk ordinaryStart starts eventTimes localBound
       ⟨rfl, returnRoute⟩ (pair.trans donorPair) received header mssChoice shiftChoice stampChoice sack
@@ -272,7 +274,8 @@ theorem public_time_wait_handoff_or_donor
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
-    (unicast : DestinationUnicast input) :
+    (unicast : DestinationUnicast input)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu input) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now input ∨
       Nonempty (RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now input i row inc) := by
   obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRunMtu⟩ :=
@@ -402,7 +405,9 @@ theorem public_time_wait_handoff_or_donor
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
-    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRunMtu clockRead
+    have v6ev : TcpEffect.V6Device net deviceMtu :=
+      TcpEffect.v6Device_of_arrival (proto := proto) (by rw [← inputIsTransport]; exact v6ev) addresses network
+    exact public_handoff_of_selected_decoded (v6ev := v6ev) atTick readTick rowsTick nbTick dueTick publicRunMtu clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)

@@ -318,7 +318,8 @@ theorem finish_synSent_due_closed_plus
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
@@ -334,7 +335,7 @@ theorem finish_synSent_due_closed_plus
   · -- Redispatched listener at `index ≠ slot`.
     obtain ⟨_, listening⟩ := synSent_next_listener hs0_rows hframe hslot_s0 hfour hslot_after
       hclosed listenerSlot hfind_s0 found
-    exact TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus now eff eff
+    exact TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus (v6ev := v6ev) now eff eff
       proto dg hRel_s hprepare (fun _ _ _ _ hm => hm.settings_reads.1) haddr hnet hbytes hsy hce
       hdec hseg hign_seg (by cases net <;> exact hunicast) hs0_clk hfind_s0 htick found
       listenerSlot listening sameOwed sameLen hafter_clk heff_clk hPlus_after hAt hOT

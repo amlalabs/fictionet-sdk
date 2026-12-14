@@ -167,6 +167,7 @@ structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
   arrive_close_fin : ∀ {s l h} (now : U64) (b : Bl),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     IsPhase3Arrival mem s b →
+    TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b
   call_close : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (data : Slice U8),

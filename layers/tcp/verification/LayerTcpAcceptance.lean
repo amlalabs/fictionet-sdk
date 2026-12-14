@@ -1115,13 +1115,13 @@ private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ack
   simp [arrive.seg_of, dummyDecoded, emptySummary, ackSegR, offset, header, text, Std.lift, Std.bind_ok]
 
 #rfc_acceptance TcpLayerDispatch.listen_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, listenRow,
+  (witness := ⟨0, Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, listenRow,
     Array.repeat 32#usize 0#u8, dummyDecoded, ackSegR, row.ends, 0#u64,
     plainAckArr, .Reset 0#u32, listenRow, 20#usize, by decide, rfl,
     ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, listen_ack_reply, trivial⟩)
   (mutant fictionet_layer_tcp.listen := fun _ _ _ _ r _ _ _ _ _ _ _ => ok (.None, r))
   (refutes := fun claim => by
-    have h := (claim asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
+    have h := (claim (mmsS := 0) asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
       dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
       ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment rfl).2.1 (by decide) (by decide)
     exact absurd h.1 (by simp))
@@ -1165,6 +1165,7 @@ def synSentRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
 
 def testLocalCfg : TcpProtoSpec.LocalConfig where
   mmsR := 1460
+  initialPathLimit := 1480
   rcvBuff := 65535
   rcvShiftWanted := 0
   clock := { ticks := id, offset := 0 }
@@ -1223,7 +1224,7 @@ private theorem syn_sent_no_unsent_echo :
   simp [TcpEffect.echoesUnsent, TcpEffect.echoesUnsentAt, ackSegR]
 
 #rfc_acceptance TcpLayerSynSent.arrive_syn_sent_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, synSentRow,
+  (witness := ⟨.ipv4 0 0, Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, synSentRow,
     { synSentRow with owes := true },
     dummyDecoded, ackSegR, sl [], 0#u8, .Reset 0#u32, testLocalCfg, testAgreed, synSentLog, badAckRx,
     by decide, by decide, rfl, rfl, rfl, by decide, by decide, rfl, by decide, by decide, by decide,
@@ -1234,7 +1235,7 @@ private theorem syn_sent_no_unsent_echo :
     syn_sent_bad_ack, trivial⟩)
   (mutant arrive.Conn.arrive_syn_sent := fun _ _ _ _ c _ _ _ _ _ _ => ok (.None, { c with owes := true }))
   (refutes := fun claim => by
-    obtain ⟨act, hact, _, hrst, _, _⟩ := claim asRef asMut asRefRuns asMutRuns synSentRow { synSentRow with owes := true }
+    obtain ⟨act, hact, _, hrst, _, _⟩ := claim (net := .ipv4 0 0) asRef asMut asRefRuns asMutRuns synSentRow { synSentRow with owes := true }
       dummyDecoded ackSegR (sl []) 0#u8 .None testLocalCfg testAgreed synSentLog badAckRx
       (by decide) (by decide) rfl rfl rfl (by decide) (by decide) rfl (by decide) (by decide) (by decide)
       rfl rfl (by decide) (by simp [ackSegR, badAckRx, plainAckArr, emptyAck]) (by simp [ackSegR])
@@ -4974,16 +4975,19 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
-B2, B3, C1, C2, C3, C4 and all storage/constructor B1 checks already pass;
-the ONLY remaining items are the 4 phase hypotheses `p1..p4` to be discharged by
-Phases 1–4. -/
+B2, B3, C1, C2, C3, C4 and the storage B1 checks pass. The remaining B1 items:
+the start state is built by two constructor answers (`Tcp.new`, then
+`Tcp.set_device_mtu`), the device MTU `range` premise, and the 4 phase
+hypotheses `p1..p4` to be discharged by Phases 1–4. -/
 
 /--
 error: #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases refused:
-B1 (hypotheses): p1 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase1Handshake mem ⋯ config key cookieKey
-B1 (hypotheses): p2 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase2Data mem ⋯ config key cookieKey
-B1 (hypotheses): p3 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase3Close mem ⋯ config key cookieKey
-B1 (hypotheses): p4 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase4Timers mem ⋯ config key cookieKey
+B1 (hypotheses): 2 hypotheses are constructor answers; the start state is built by one
+B1 (hypotheses): range names [deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: deviceMtu = 0#u32 ∨ 68 ≤ ↑deviceMtu ∧ ↑deviceMtu ≤ 65535
+B1 (hypotheses): p1 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase1Handshake mem ⋯ config key cookieKey deviceMtu
+B1 (hypotheses): p2 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase2Data mem ⋯ config key cookieKey deviceMtu
+B1 (hypotheses): p3 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase3Close mem ⋯ config key cookieKey deviceMtu
+B1 (hypotheses): p4 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase4Timers mem ⋯ config key cookieKey deviceMtu
 -/
 #guard_msgs in
 #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases
