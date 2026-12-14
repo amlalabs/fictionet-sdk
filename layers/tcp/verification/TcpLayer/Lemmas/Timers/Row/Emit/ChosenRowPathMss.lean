@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
+import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Lemmas.Timers.Burst.Host.PreparedRowReadyPathMss
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.SetPath
 
@@ -62,5 +63,54 @@ theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf
     subst c
     rw [clock]
     exact C.twLive row C.slot
+
+/-- A terminal resolution failure can update the selected row before
+`unsent`. The chosen header, send plan, and clock are still its own. -/
+theorem ChosenRow.resolution_failed {mem : memory.Memory M Bf Rn Rw Ow}
+    {s marked : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {row : conn.Conn Bf Rn} (chosen : ChosenRow mem s at_ hd row)
+    (selected : marked.prepared = .Row at_)
+    (slot : SlotSome mem marked at_ (TcpEffect.failedResolutionRow row))
+    (built : marked.built = s.built) (clock : marked.clock = s.clock) :
+    ChosenRow mem marked at_ hd (TcpEffect.failedResolutionRow row) := by
+  have transfer (token : U64) (soft : Option fictionet_interface_datagrams.IcmpMessage)
+      (changed : Bool) (reports : conn.Reports)
+      (rowEq : TcpEffect.failedResolutionRow row =
+        { row with incarnation.wait_v6 := token, incarnation.soft_error := soft, changed, reports }) :
+      ChosenRow mem marked at_ hd (TcpEffect.failedResolutionRow row) := by
+    rw [rowEq] at slot ⊢
+    refine ⟨selected, slot, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [built]
+      exact chosen.ready.resolution_fields token soft changed reports
+    · rw [built]
+      exact chosen.finOk
+    · rw [built]
+      exact chosen.span
+    · rw [clock]
+      exact chosen.rowNow
+    · rw [built]
+      exact chosen.send
+    · obtain ⟨flags, held, resend, tos⟩ := chosen.plan
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [built]
+        exact { flags with }
+      · rw [built]
+        exact held
+      · rw [built, clock]
+        exact resend
+      · rw [built]
+        exact tos
+    · intro c present
+      have ⟨_, _, _, read⟩ := present
+      have ⟨_, _, _, expected⟩ := slot
+      obtain rfl := Option.some.inj (ok_inj (read.symm.trans expected))
+      rw [clock]
+      exact chosen.twLive row chosen.slot
+  exact transfer 0#u64 (some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6)
+    true (TcpEffect.failedResolutionRow row).reports (by
+      cases reports : row.settings.reports <;> simp [TcpEffect.failedResolutionRow, reports])
+
+#print axioms ChosenRow.resolution_failed
 
 end TcpLayerTopTimersRowEmit
