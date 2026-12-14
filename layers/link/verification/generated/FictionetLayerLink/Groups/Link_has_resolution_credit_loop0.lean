@@ -148,7 +148,8 @@ def discovery.Link.resolve6_now
     Clause0_OwedUp)
   := do
   let b ← nd.is_multicast address
-  if ((address = 0#u128) || (address = 1#u128)) || b
+  if (((self.resolution_serial = core.num.U64.MAX) || (address = 0#u128)) ||
+    (address = 1#u128)) || b
   then ok self
   else
     let place ← nd.Nd.place memoryMemoryInst self.nd address

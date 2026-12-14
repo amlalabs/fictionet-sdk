@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
+public import FictionetLayerLink.Groups.Link_resolving6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,31 +44,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
   | fictionet_core.addresses.Address.V4 _ => ok (none, self)
   | fictionet_core.addresses.Address.V6 a =>
     let i ← lift (core.num.U128.from_be_bytes a)
-    let «at» ← nd.Nd.place memoryMemoryInst self.nd i
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-        self.nd.cache
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-        nd.Neighbour6) s «at»
-    match o with
-    | none => ok (none, self)
-    | some n =>
-      if n.failed
-      then ok (none, self)
-      else
-        let b ←
-          match n.entry.reach with
-          | nd.Reach.Incomplete => ok true
-          | nd.Reach.Reachable => ok false
-          | nd.Reach.Stale => ok false
-          | nd.Reach.Delay => ok false
-          | nd.Reach.Probe => ok false
-        if b
-        then
-          if n.resolution != 0#u64
-          then ok (some n.resolution, self)
-          else ok (none, self)
-        else ok (none, self)
+    let o ← Link.resolving6 memoryMemoryInst self i
+    ok (o, self)
 
 end fictionet_layer_link

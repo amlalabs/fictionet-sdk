@@ -51,6 +51,14 @@ def apply6IsReachable : nd.Reach → Bool
 def apply6Moved (fresh : Bool) (before : nd.Neighbour6) (same : Bool) : Bool :=
   fresh || before.failed || !same
 
+private def isIncomplete : nd.Reach → Bool
+  | .Incomplete => true
+  | _ => false
+
+/-- An exhausted serial only blocks a new incomplete episode. -/
+def apply6Exhausted (serial : U64) (reach : nd.Reach) (moved : Bool) : Bool :=
+  decide (serial = core.num.U64.MAX) && moved && isIncomplete reach
+
 /-- The solicitation the row keeps: the step's, else none on a moved row,
 else the one the row had. -/
 def apply6WantNs (solicit : nd.Solicit) (moved : Bool) (kept : nd.Solicit) : nd.Solicit :=
@@ -123,7 +131,7 @@ inductive Apply6Stamp (now reachableMs : U64) (reach : nd.Reach) (before : nd.Ne
       Apply6Stamp now reachableMs reach before moved restamp before.since before.deadline before.sent
 
 def nextResolution (serial : U64) : U64 :=
-  core.cmp.impls.OrdU64.max (core.num.U64.wrapping_add serial 1#u64) 1#u64
+  core.num.U64.saturating_add serial 1#u64
 
 def resolutionAfter (serial : U64) (reach : nd.Reach) (moved : Bool) : U64 :=
   match reach with
@@ -132,35 +140,24 @@ def resolutionAfter (serial : U64) (reach : nd.Reach) (moved : Bool) : U64 :=
 
 def rowResolution (serial : U64) (reach : nd.Reach) (moved : Bool) (before : U64) : U64 :=
   match reach with
-  | .Incomplete => if moved then nextResolution serial else before
+  | .Incomplete => if moved then serial else before
   | _ => 0#u64
 
 theorem resolution_for_eq (s : Link M A N O N6 R6 D6 Ow OU)
     (reach : nd.Reach) (moved : Bool) (before : U64) :
     discovery.Link.resolution_for mem s reach moved before =
-      match reach with
-      | .Incomplete =>
-        if moved then do
-          let token ← discovery.Link.next_resolution mem s
-          ok (token, { s with resolution_serial := token })
-        else ok (before, s)
-      | _ => ok (0#u64, s) := by
-  cases reach <;> cases moved <;> simp [discovery.Link.resolution_for, Std.bind_ok]
+      ok (rowResolution s.resolution_serial reach moved before,
+        { s with resolution_serial := resolutionAfter s.resolution_serial reach moved }) := by
+  cases s
+  cases reach <;> cases moved <;>
+    simp [discovery.Link.resolution_for, rowResolution, resolutionAfter, nextResolution, lift, Std.bind_ok]
 
 theorem resolution_for_state {s resolved : Link M A N O N6 R6 D6 Ow OU}
     {reach : nd.Reach} {moved : Bool} {before token : U64}
     (run : discovery.Link.resolution_for mem s reach moved before = ok (token, resolved)) :
     resolved = { s with resolution_serial := resolved.resolution_serial } := by
-  rw [resolution_for_eq] at run
-  cases reach <;> cases moved <;> simp only [↓reduceIte, Bool.false_eq_true] at run
-  all_goals
-    first
-    | cases Library.ok_inj run
-      cases s
-      rfl
-    | obtain ⟨_, _, reply⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj reply
-      rfl
+  rw [resolution_for_eq, Result.ok.injEq, Prod.mk.injEq] at run
+  rw [← run.2]
 
 /-- Writing the entry `en` into row `slot` of `s1` (`fresh` when the cache
 did not hold the address): the old row `before`, the eviction step (`s2`),
@@ -174,6 +171,7 @@ structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : 
   row : Slice.index_usize sl slot = ok before
   evict : Apply6Evict mem s1 fresh before s2
   sameReach : discovery.same_reach before.entry.reach en.reach = ok same
+  room : apply6Exhausted s1.resolution_serial en.reach (apply6Moved fresh before same) = false
   stamp : Apply6Stamp now resolved.nd.reachable_ms en.reach before (apply6Moved fresh before same)
     (apply6Restamp (apply6Moved fresh before same) confirmed en.reach actions.solicit)
     since deadline sent
@@ -208,15 +206,36 @@ inductive Apply6Rest (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       (claimOf : discovery.Link.claim_of mem s1 address actions.solicit = ok claim)
       (victim : nd.Nd.victim mem s1.nd claim = ok len) :
       Apply6Rest s1 now address actions confirmed pl len (some en) s1
-  /-- An entry for an address the cache does not hold: row `v` is live, and
-  `give_up_place` had no room for its failure notice. -/
-  | evictRefused {en : nd.Entry} {claim : nd.Claim} {v : Usize} {sl : Slice nd.Neighbour6}
-      {before : nd.Neighbour6} {s2 : Link M A N O N6 R6 D6 Ow OU}
+  /-- A free or replaceable row would start a new episode, but the serial is exhausted. -/
+  | exhaustedFresh {en : nd.Entry} {claim : nd.Claim} {v : Usize} {sl : Slice nd.Neighbour6}
+      {before : nd.Neighbour6} {same : Bool}
       (missing : pl = len)
       (claimOf : discovery.Link.claim_of mem s1 address actions.solicit = ok claim)
       (victim : nd.Nd.victim mem s1.nd claim = ok v) (spare : v ≠ len)
       (slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl)
       (row : Slice.index_usize sl v = ok before)
+      (sameReach : discovery.same_reach before.entry.reach en.reach = ok same)
+      (exhausted : apply6Exhausted s1.resolution_serial en.reach (apply6Moved true before same) = true) :
+      Apply6Rest s1 now address actions confirmed pl len (some en) s1
+  /-- A replacement of the existing row would start a new episode, but the serial is exhausted. -/
+  | exhaustedUpdate {en : nd.Entry} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool}
+      (found : pl ≠ len)
+      (slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl)
+      (row : Slice.index_usize sl pl = ok before)
+      (sameReach : discovery.same_reach before.entry.reach en.reach = ok same)
+      (exhausted : apply6Exhausted s1.resolution_serial en.reach (apply6Moved false before same) = true) :
+      Apply6Rest s1 now address actions confirmed pl len (some en) s1
+  /-- An entry for an address the cache does not hold: row `v` is live, and
+  `give_up_place` had no room for its failure notice. -/
+  | evictRefused {en : nd.Entry} {claim : nd.Claim} {v : Usize} {sl : Slice nd.Neighbour6}
+      {before : nd.Neighbour6} {same : Bool} {s2 : Link M A N O N6 R6 D6 Ow OU}
+      (missing : pl = len)
+      (claimOf : discovery.Link.claim_of mem s1 address actions.solicit = ok claim)
+      (victim : nd.Nd.victim mem s1.nd claim = ok v) (spare : v ≠ len)
+      (slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl)
+      (row : Slice.index_usize sl v = ok before)
+      (sameReach : discovery.same_reach before.entry.reach en.reach = ok same)
+      (room : apply6Exhausted s1.resolution_serial en.reach (apply6Moved true before same) = false)
       (held : before.address ≠ 0#u128)
       (giveUp : discovery.Link.give_up_place mem s1 before = ok (false, s2)) :
       Apply6Rest s1 now address actions confirmed pl len (some en) s2
@@ -292,6 +311,22 @@ private theorem moved_body (f failed same : Bool) :
     ((f || failed) || (¬ same)) = (f || failed || !same) := by
   cases f <;> cases failed <;> cases same <;> rfl
 
+private theorem exhausted_body (serial : U64) (reach : nd.Reach) (f failed same : Bool) :
+    (decide (serial = core.num.U64.MAX) && ((f || failed) || (¬same)) &&
+      isIncomplete reach) =
+    apply6Exhausted serial reach (f || failed || !same) := by
+  rw [moved_body]
+  rfl
+
+private theorem incompleteRead (reach : nd.Reach) :
+    (match reach with
+    | .Incomplete => ok (nd.Reach.Incomplete, true)
+    | .Reachable => ok (nd.Reach.Reachable, false)
+    | .Stale => ok (nd.Reach.Stale, false)
+    | .Delay => ok (nd.Reach.Delay, false)
+    | .Probe => ok (nd.Reach.Probe, false)) = ok (reach, isIncomplete reach) := by
+  cases reach <;> rfl
+
 /-- The body's restamp condition is `apply6Restamp`. -/
 private theorem restamp_body (f failed same y r s : Bool) :
     ((((f || failed) || (¬ same)) || (y && r)) || ((¬ ((f || failed) || (¬ same))) && (¬ (!s)))) =
@@ -343,11 +378,22 @@ private theorem routers_ite {s s1 : Link M A N O N6 R6 D6 Ow OU} {address : U128
     exact run
 
 set_option hygiene false in
+local macro "read_exhaustion" : tactic => `(tactic| (
+    replace h := Library.bind_ok_inv h
+    obtain ⟨same, hsame, h⟩ := h
+    replace h := Library.bind_ok_inv h
+    obtain ⟨⟨r, missingLink⟩, read, h⟩ := h
+    obtain ⟨rfl, rfl⟩ : r = en.reach ∧ missingLink = isIncomplete en.reach := by
+      cases reach : en.reach <;> simp only [reach, isIncomplete, ok.injEq, Prod.mk.injEq] at read ⊢ <;>
+        exact ⟨read.1.symm, read.2.symm⟩
+    simp only [uncurry_apply_pair, exhausted_body] at h
+    change (if apply6Exhausted s1.resolution_serial en.reach
+      (apply6Moved (decide (pl = len)) before same) = true then ok s1 else _) = ok s' at h))
+
+set_option hygiene false in
 /-- Reads the post-eviction write tail (from `same_reach` through `finish_apply6`)
 given `hsl`, `hbefore`, and `evict`, producing `place : Apply6Place … (decide (pl = len)) …`. -/
 local macro "place_tail_to_run" : tactic => `(tactic| (
-    replace h := Library.bind_ok_inv h
-    obtain ⟨same, hsame, h⟩ := h
     replace h := Library.bind_ok_inv h
     obtain ⟨nsf, hns, h⟩ := h
     replace h := Library.bind_ok_inv h
@@ -361,8 +407,7 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
     replace h := Library.bind_ok_inv h
     obtain ⟨b4, hb4, h⟩ := h
     replace h := Library.bind_ok_inv h
-    obtain ⟨⟨r, b5⟩, hr, h⟩ := h
-    try simp only [uncurry_apply_pair] at h
+    obtain ⟨b5, hr, h⟩ := h
     replace h := Library.bind_ok_inv h
     obtain ⟨b6, hb6, h⟩ := h
     replace h := Library.bind_ok_inv h
@@ -374,9 +419,8 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
         obtain ⟨rfl, rfl⟩ := hw <;> exact ⟨rfl, rfl⟩
     obtain rfl : b4 = LinkLayerNdCore.readConfirmed confirmed := by
       cases confirmed <;> simp only [ok.injEq] at hb4 <;> exact hb4.symm
-    obtain ⟨rfl, rfl⟩ : r = en.reach ∧ b5 = apply6IsReachable en.reach := by
-      cases hre : en.reach <;> simp only [hre, ok.injEq, Prod.mk.injEq] at hr <;>
-        obtain ⟨rfl, rfl⟩ := hr <;> exact ⟨rfl, rfl⟩
+    obtain rfl : b5 = apply6IsReachable en.reach := by
+      cases hre : en.reach <;> simp only [hre, ok.injEq] at hr <;> exact hr.symm
     obtain rfl : b6 = !apply6Solicits actions.solicit := by
       cases hsol : actions.solicit <;> simp only [hsol, ok.injEq] at hb6 <;> exact hb6.symm
     rw [moved_body, want_ite, ok.injEq] at hw1
@@ -435,13 +479,12 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
         exact ⟨rfl, .keep (Bool.eq_false_iff.mpr hc)⟩
     obtain ⟨rfl, stamp⟩ := result
     have place := Apply6Place.mk (mem := mem) (slice := hsl) (row := hbefore) (evict := evict)
-      (sameReach := hsame) (stamp := stamp) (allocation := allocation) (finish := h)))
+      (sameReach := hsame) (room := room) (stamp := stamp) (allocation := allocation) (finish := h)))
 
 set_option hygiene false in
 /-- From `place : Apply6Place … (decide (pl = len)) …`, builds the post-eviction
 write tail (from `same_reach` through `finish_apply6`). -/
 local macro "place_tail_of_run" : tactic => `(tactic| (
-    refine Library.bind_eq_ok.mpr ⟨_, place.sameReach, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, ns_ite, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨(actions.solicit, !apply6Solicits actions.solicit), ?_, ?_⟩
     · cases hsol : actions.solicit <;> rfl
@@ -456,7 +499,7 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
     simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨LinkLayerNdCore.readConfirmed confirmed, ?_, ?_⟩
     · cases confirmed <;> rfl
-    refine Library.bind_eq_ok.mpr ⟨(en.reach, apply6IsReachable en.reach), ?_, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨apply6IsReachable en.reach, ?_, ?_⟩
     · cases hre : en.reach <;> rfl
     try simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨!apply6Solicits actions.solicit, ?_, ?_⟩
@@ -554,6 +597,13 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
         exact .kept settle (.full missing hclaim hv)
       · obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h
         obtain ⟨before, hbefore, h⟩ := Library.bind_ok_inv h
+        read_exhaustion
+        rcases ite_ok_cases h with ⟨exhausted, unchanged⟩ | ⟨available, h⟩
+        · have stateEq := Library.ok_inj unchanged
+          subst s'
+          rw [decide_eq_true missing] at exhausted
+          exact .kept settle (.exhaustedFresh missing hclaim hv spare hsl hbefore hsame exhausted)
+        have room := Bool.eq_false_iff.mpr available
         replace h := ite_ok_cases h
         rcases h with ⟨hcond, h⟩ | ⟨hcond, h⟩
         · simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hcond
@@ -572,7 +622,8 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
             replace h := ite_ok_neg Bool.false_ne_true h
             rw [ok.injEq] at h
             subst h
-            exact .kept settle (.evictRefused missing hclaim hv spare hsl hbefore hcond.2 hgive)
+            exact .kept settle (.evictRefused missing hclaim hv spare hsl hbefore hsame
+                (by simpa only [decide_eq_true missing] using room) hcond.2 hgive)
         · have evict : Apply6Evict mem s1 (decide (pl = len)) before s1 :=
             .keep (by simpa [missing] using hcond)
           place_tail_to_run
@@ -580,6 +631,13 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
           exact .kept settle (.fresh missing hclaim hv spare place)
     · obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h
       obtain ⟨before, hbefore, h⟩ := Library.bind_ok_inv h
+      read_exhaustion
+      rcases ite_ok_cases h with ⟨exhausted, unchanged⟩ | ⟨available, h⟩
+      · have stateEq := Library.ok_inj unchanged
+        subst s'
+        rw [decide_eq_false found] at exhausted
+        exact .kept settle (.exhaustedUpdate found hsl hbefore hsame exhausted)
+      have room := Bool.eq_false_iff.mpr available
       have hcond_false : ¬ ((decide (pl = len) && (before.address != 0#u128)) = true) := by
         simp [found]
       replace h := ite_ok_neg hcond_false h
@@ -635,7 +693,7 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       refine Library.bind_eq_ok.mpr ⟨_, claimOf, ?_⟩
       refine Library.bind_eq_ok.mpr ⟨_, victim, ?_⟩
       exact ite_intro_pos rfl rfl
-    | evictRefused missing claimOf victim spare slice row held giveUp =>
+    | exhaustedFresh missing claimOf victim spare slice row sameReach exhausted =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
       refine ite_intro_pos missing ?_
@@ -644,6 +702,33 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       refine ite_intro_neg spare ?_
       refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
       refine Library.bind_eq_ok.mpr ⟨_, row, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, sameReach, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, incompleteRead _, ?_⟩
+      simp only [uncurry_apply_pair, exhausted_body]
+      exact ite_intro_pos (by simpa only [decide_eq_true missing, apply6Moved] using exhausted) rfl
+    | exhaustedUpdate found slice row sameReach exhausted =>
+      try simp only []
+      refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
+      refine ite_intro_neg found ?_
+      refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, row, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, sameReach, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, incompleteRead _, ?_⟩
+      simp only [uncurry_apply_pair, exhausted_body]
+      exact ite_intro_pos (by simpa only [decide_eq_false found, apply6Moved] using exhausted) rfl
+    | evictRefused missing claimOf victim spare slice row sameReach room held giveUp =>
+      try simp only []
+      refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
+      refine ite_intro_pos missing ?_
+      refine Library.bind_eq_ok.mpr ⟨_, claimOf, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, victim, ?_⟩
+      refine ite_intro_neg spare ?_
+      refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, row, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, sameReach, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, incompleteRead _, ?_⟩
+      simp only [uncurry_apply_pair, exhausted_body]
+      refine ite_intro_neg (by simpa only [decide_eq_true missing, apply6Moved] using Bool.eq_false_iff.mp room) ?_
       refine ite_intro_pos (by simp [missing, held]) ?_
       refine Library.bind_eq_ok.mpr ⟨_, giveUp, ?_⟩
       try simp only [uncurry_apply_pair]
@@ -658,6 +743,10 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       rw [← decide_eq_true missing] at place
       refine Library.bind_eq_ok.mpr ⟨_, place.slice, ?_⟩
       refine Library.bind_eq_ok.mpr ⟨_, place.row, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, place.sameReach, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, incompleteRead _, ?_⟩
+      simp only [uncurry_apply_pair, exhausted_body]
+      refine ite_intro_neg (Bool.eq_false_iff.mp place.room) ?_
       cases hEv : place.evict with
       | note isFresh held giveUp noteRun =>
         refine ite_intro_pos (by simp [isFresh, held]) ?_
@@ -676,6 +765,10 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       rw [← decide_eq_false found] at place
       refine Library.bind_eq_ok.mpr ⟨_, place.slice, ?_⟩
       refine Library.bind_eq_ok.mpr ⟨_, place.row, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, place.sameReach, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, incompleteRead _, ?_⟩
+      simp only [uncurry_apply_pair, exhausted_body]
+      refine ite_intro_neg (Bool.eq_false_iff.mp place.room) ?_
       have hEvEq : s2 = s1 := by
         cases place.evict with
         | note isFresh => simp [found] at isFresh

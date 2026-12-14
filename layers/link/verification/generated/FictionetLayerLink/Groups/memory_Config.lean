@@ -148,7 +148,7 @@ def Link.new
           neighbour_hint := NeighbourHint.EMPTY,
           keep_ms := KEEP_MS,
           unreachable_ms := config.unreachable_ms,
-          resolution_serial := 0#u64,
+          resolution_serial := 1#u64,
           nd := n,
           owed := arenas.owed,
           owed_start := 0#usize,

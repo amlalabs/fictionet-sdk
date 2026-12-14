@@ -7,7 +7,7 @@ public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
+public import FictionetLayerLink.Groups.Link_resolving6
 public import FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unblocked

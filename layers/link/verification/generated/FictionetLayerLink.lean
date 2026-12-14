@@ -87,7 +87,7 @@ public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
-public import FictionetLayerLink.Groups.discovery_Link_next_resolution_loop0_loop0
+public import FictionetLayerLink.Groups.discovery_Link_resolution_for
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_dest_place
@@ -236,6 +236,7 @@ public import FictionetLayerLink.Groups.Link_resolving
 public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
+public import FictionetLayerLink.Groups.Link_resolving6
 public import FictionetLayerLink.Groups.SendTo
 public import FictionetLayerLink.Groups.Link_deferred_now
 public import FictionetLayerLink.Groups.Link_wake_deferred
