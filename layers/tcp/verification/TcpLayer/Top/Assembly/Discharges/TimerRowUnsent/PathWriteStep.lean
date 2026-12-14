@@ -339,6 +339,7 @@ theorem path_write_step
   have clockA : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu sA (L ++ esA) := by
     refine hci.frame [.log, .rows] ?_ ?_
     · clock_same
+      all_goals exact backCount row1
     · clock_rest
       case non_decreasing => exact hndA
       case clock_eq => exact hlatA.symm
