@@ -5,6 +5,7 @@ import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.ResolutionEmit
 import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionHost
+import TcpLayer.Top.Join.ResolutionArrival
 
 /-! Lift the existing TCP RFC proof with the native facts about resolution
 waiters. An ordinary call leaves the resolution portion of the RFC log
@@ -146,6 +147,14 @@ theorem tcp_meets_open_resolution_of_arrival
       fun now hd s out next out' rel => emit now hd s out next out' rel.1,
       fun now hd s why next rel => unsent now hd s why next rel.1⟩
 
-#print axioms tcp_meets_open_resolution_of_arrival
+theorem tcp_meets_open_resolution :
+    MeetsRfc (tcpTakes mem) {call := inPlaceCall mem, admits := fun _ => tcpAdmits deviceMtu}
+      (openResolutionForm config deviceMtu key cookieKey) tcpReading TcpProtoSpec.maxIpPayload tcpBack
+      (fun _ _ => True) (OpenResolutionRel mem laws config key cookieKey deviceMtu)
+      (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) :=
+  tcp_meets_open_resolution_of_arrival (laws := laws) fun _ accounted run =>
+    accounted.of_arrive (laws := laws) run
+
+#print axioms tcp_meets_open_resolution
 
 end TcpLayerTopJoin

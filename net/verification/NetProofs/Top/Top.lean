@@ -104,8 +104,7 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         (netUdpApi umem)
         (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
         (netIpRfc mtu loopback) RfcFormIpReading.ipReading
-        (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
-          (tcpCookieTags cookieKey))
+        (TcpLayerTopJoin.openResolutionForm tcfg (UScalar.cast .U32 mtu) key cookieKey)
         TcpProtoSpec.HostCalls.tcpReading
         (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
         (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
@@ -150,8 +149,7 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     StackOnTime StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
-      (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
-        (tcpCookieTags cookieKey))
+      (TcpLayerTopJoin.openResolutionForm tcfg (UScalar.cast .U32 mtu) key cookieKey)
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
       s T D :=
