@@ -1,5 +1,5 @@
 import StackProofs.Top.Driven.PrepareLower
-import FictionetStack.Groups.tx_Stack_prepare_udp_ip
+import FictionetStack.Groups.tx_UdpIpStep
 
 /-! # Preparing a UDP packet on an idle bare IP link -/
 

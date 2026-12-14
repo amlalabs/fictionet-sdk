@@ -173,7 +173,7 @@ def sockets.tcp_calls.TcpSockets.connect
           if drawn
           then
             do
-            let (i1, cx2) ← iface.context.Context.ephemeral_port cx
+            let (i1, cx2) ← iface.context.Context.draw_port cx
             ok (cx2, i1)
           else ok (cx, «local».port)
         let b1 ←

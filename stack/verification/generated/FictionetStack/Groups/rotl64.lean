@@ -211,7 +211,7 @@ def iface.InterfaceOf.pull_phase
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   (self : iface.InterfaceOf R MB)
-  (sockets : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) (udp_tx_empty : Bool) :
@@ -221,22 +221,22 @@ def iface.InterfaceOf.pull_phase
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses))
   := do
-  let (changed, s, sockets1) ←
+  let (changed, s, socket_set1) ←
     Stack.poll_maintenance_now (sockets.SocketSet.Insts.Fictionet_stackUpper
       socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-      { sockets with udp_tx_empty }
+      { socket_set with udp_tx_empty }
   if changed
   then
     let i ← Stack.impl.config_gen s
-    let b ← facade.needs_config_sync sockets1.config_gen i
+    let b ← facade.needs_config_sync socket_set1.config_gen i
     if b
     then
-      let sockets2 ←
+      let socket_set2 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-          socketsUdpMemoryInst { self with stack := s } sockets1
-      ok (sockets1.udp_tx_empty, { self with stack := s }, sockets2)
-    else ok (sockets1.udp_tx_empty, { self with stack := s }, sockets1)
-  else ok (sockets1.udp_tx_empty, { self with stack := s }, sockets1)
+          socketsUdpMemoryInst { self with stack := s } socket_set1
+      ok (socket_set1.udp_tx_empty, { self with stack := s }, socket_set2)
+    else ok (socket_set1.udp_tx_empty, { self with stack := s }, socket_set1)
+  else ok (socket_set1.udp_tx_empty, { self with stack := s }, socket_set1)
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::acquisition_egress]:
     Source: 'stack/src/iface/egress.rs' -/
@@ -254,7 +254,7 @@ def iface.egress.InterfaceOf.acquisition_egress
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -264,13 +264,14 @@ def iface.egress.InterfaceOf.acquisition_egress
     Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
     Clause2_Clause0_Rows Clause2_Clause0_Addresses))
   := do
-  let (_, sockets1) ←
+  let (_, socket_set1) ←
     iface.InterfaceOf.prepare_sockets_bootstrap socketsTcpMemoryInst
-      socketsUdpMemoryInst self sockets
-  let (_, self1, sockets2) ←
+      socketsUdpMemoryInst self socket_set
+  let (_, self1, socket_set2) ←
     iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
-      sockets1 false
+      socket_set1 false
   iface.egress.InterfaceOf.ready_egress true deviceDeviceInst
-    socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device sockets2
+    socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device
+    socket_set2
 
 end fictionet_stack

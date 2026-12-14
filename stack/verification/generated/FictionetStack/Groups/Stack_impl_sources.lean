@@ -58,7 +58,7 @@ def iface.InterfaceOf.sync_sockets_slow
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   (self : iface.InterfaceOf R MB)
-  (sockets : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
@@ -71,14 +71,17 @@ def iface.InterfaceOf.sync_sockets_slow
   let (s4, s6) ← Stack.impl.sizes self.stack
   let now ← Stack.impl.last_now self.stack
   let a ← Stack.impl.addresses self.stack
-  let t ← socketsUdpMemoryInst.set_addresses sockets.udp.udp.addresses a
+  let t ← socketsUdpMemoryInst.set_addresses socket_set.udp.udp.addresses a
   let udp ←
     sockets.udp.UdpSockets.set_sizes socketsUdpMemoryInst
       {
-        sockets.udp
+        socket_set.udp
           with
           udp :=
-            { sockets.udp.udp with source4 := v4, source6 := v6, addresses := t
+            {
+              socket_set.udp.udp
+                with
+                source4 := v4, source6 := v6, addresses := t
             }
       } s4 s6 now
   let u ←
@@ -86,24 +89,25 @@ def iface.InterfaceOf.sync_sockets_slow
       socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp.udp
   let t1 ←
     fictionet_layer_tcp.Tcp.set_device_mtu
-      socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst sockets.tcp.host
-      self.cx.device_ip_mtu
+      socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
+      socket_set.tcp.host self.cx.device_ip_mtu
   let acquiring ←
     sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
       socketsUdpMemoryInst
       {
-        sockets
+        socket_set
           with
-          tcp := { sockets.tcp with host := t1 }, udp := { udp with udp := u }
+          tcp := { socket_set.tcp with host := t1 },
+          udp := { udp with udp := u }
       }
   let i ← Stack.impl.config_gen self.stack
   let i1 ← facade.aux_gen_set i acquiring
   sockets.upper.SocketSet.unblocked_cold socketsTcpMemoryInst
     socketsUdpMemoryInst
     {
-      sockets
+      socket_set
         with
-        tcp := { sockets.tcp with host := t1 },
+        tcp := { socket_set.tcp with host := t1 },
         udp := { udp with udp := u },
         config_gen := i1
     }
@@ -123,7 +127,7 @@ def iface.InterfaceOf.prepare_sockets_bootstrap
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   (self : iface.InterfaceOf R MB)
-  (sockets : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
@@ -133,14 +137,14 @@ def iface.InterfaceOf.prepare_sockets_bootstrap
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
   let i ← Stack.impl.config_gen self.stack
-  let b ← facade.needs_config_sync sockets.config_gen i
-  let sockets1 ←
+  let b ← facade.needs_config_sync socket_set.config_gen i
+  let socket_set1 ←
     if b
     then
       iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-        socketsUdpMemoryInst self sockets
-    else ok sockets
+        socketsUdpMemoryInst self socket_set
+    else ok socket_set
   sockets.upper.SocketSet.refresh_ipv4_bootstrap socketsTcpMemoryInst
-    socketsUdpMemoryInst sockets1
+    socketsUdpMemoryInst socket_set1
 
 end fictionet_stack

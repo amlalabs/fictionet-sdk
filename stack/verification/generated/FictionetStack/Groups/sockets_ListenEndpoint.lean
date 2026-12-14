@@ -77,7 +77,7 @@ def iface.egress.InterfaceOf.send_tcp_ip
   (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (stack : Stack R MB)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) (plan : tx.IpPlan)
@@ -91,16 +91,17 @@ def iface.egress.InterfaceOf.send_tcp_ip
   let (o, lent_back) ←
     iface.egress.lent deviceDeviceInst device timestamp plan.total
   match o with
-  | none => let device1 := lent_back none
-            ok (false, stack, sockets, device1)
+  | none =>
+    let device1 := lent_back none
+    ok (false, stack, socket_set, device1)
   | some buf =>
     let (stack1, t, buf1) ←
       tx.Stack.emit_tcp_ip
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst stack
-        sockets.tcp.host plan buf
+        socket_set.tcp.host plan buf
     let device1 := lent_back (some buf1)
     let device2 ← deviceDeviceInst.send device1
-    ok (true, stack1, { sockets with tcp := { sockets.tcp with host := t } },
-      device2)
+    ok (true, stack1,
+      { socket_set with tcp := { socket_set.tcp with host := t } }, device2)
 
 end fictionet_stack

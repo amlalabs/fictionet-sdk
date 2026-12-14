@@ -87,7 +87,7 @@ def iface.InterfaceOf.poll_at
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   (self : iface.InterfaceOf R MB) (timestamp : time.Instant)
-  (sockets : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
@@ -99,7 +99,7 @@ def iface.InterfaceOf.poll_at
   let raw_ms ← iface.instant_to_ms timestamp
   let wake ←
     sockets.upper.SocketSet.wake socketsTcpMemoryInst socketsUdpMemoryInst
-      sockets
+      socket_set
   let next_ms ← Stack.next_poll_ms self.stack raw_ms wake
   let o ← facade.poll_at_micros base next_ms
   match o with

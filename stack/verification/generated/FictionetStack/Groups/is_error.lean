@@ -289,7 +289,7 @@ def iface.ingress.InterfaceOf.receive_frames_loop
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) (timestamp : time.Instant)
   (self : iface.InterfaceOf R MB) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) (received : Bool) :
@@ -301,17 +301,17 @@ def iface.ingress.InterfaceOf.receive_frames_loop
   := do
   let (o, device1) ← deviceDeviceInst.receive device timestamp
   match o with
-  | none => ok (received, self, device1, sockets)
+  | none => ok (received, self, device1, socket_set)
   | some frame =>
-    let (i, c, b, s, sockets1) ←
+    let (i, c, b, s, socket_set1) ←
       if ACQUIRING
       then
         do
-        let (s1, sockets2) ←
+        let (s1, socket_set2) ←
           Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
             socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-            { sockets with udp_tx_empty := false } frame
-        ok (self.now, self.cx, self.changed, s1, sockets2)
+            { socket_set with udp_tx_empty := false } frame
+        ok (self.now, self.cx, self.changed, s1, socket_set2)
       else
         do
         let (s1, ss) ←
@@ -320,17 +320,17 @@ def iface.ingress.InterfaceOf.receive_frames_loop
             Stack.deliver_frame_ip
               (sockets.SocketSet.Insts.Fictionet_stackUpper
               socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-              { sockets with udp_tx_empty := false } frame
+              { socket_set with udp_tx_empty := false } frame
           else
             Stack.deliver_frame_eth
               (sockets.SocketSet.Insts.Fictionet_stackUpper
               socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-              { sockets with udp_tx_empty := false } frame
+              { socket_set with udp_tx_empty := false } frame
         ok (self.now, self.cx, self.changed, s1, ss)
     let device2 ← deviceDeviceInst.release device1
     iface.ingress.InterfaceOf.receive_frames_loop IS_IP ACQUIRING
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst timestamp
-      { now := i, cx := c, changed := b, stack := s } device2 sockets1 true
+      { now := i, cx := c, changed := b, stack := s } device2 socket_set1 true
 partial_fixpoint
 
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::receive_frames]:
@@ -350,7 +350,7 @@ def iface.ingress.InterfaceOf.receive_frames
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses)
   (self : iface.InterfaceOf R MB) (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -362,6 +362,6 @@ def iface.ingress.InterfaceOf.receive_frames
   := do
   iface.ingress.InterfaceOf.receive_frames_loop IS_IP ACQUIRING
     deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst timestamp self
-    device sockets false
+    device socket_set false
 
 end fictionet_stack

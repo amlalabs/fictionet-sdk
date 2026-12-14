@@ -5,7 +5,7 @@ import CoreProofs.Lemmas.CountedLength
 import LinkLayer.Effect.NoNeighbour
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Lemmas.StationSend
-import FictionetStack.Groups.tx_Stack_emit_tcp_eth
+import FictionetStack.Groups.tx_EthPlan
 
 /-! # Emitting a prepared TCP packet on Ethernet -/
 

@@ -60,7 +60,7 @@ def iface.ingress.InterfaceOf.socket_ingress
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -70,55 +70,55 @@ def iface.ingress.InterfaceOf.socket_ingress
     Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
     Clause2_Clause0_Rows Clause2_Clause0_Addresses))
   := do
-  let (sockets1, acquiring) ←
+  let (socket_set1, acquiring) ←
     if ACQUIRING
     then
       do
-      let (acquiring1, sockets2) ←
+      let (acquiring1, socket_set2) ←
         iface.InterfaceOf.prepare_sockets_bootstrap socketsTcpMemoryInst
-          socketsUdpMemoryInst self sockets
-      ok (sockets2, acquiring1)
-    else ok (sockets, false)
+          socketsUdpMemoryInst self socket_set
+      ok (socket_set2, acquiring1)
+    else ok (socket_set, false)
   let (o, device1) ← deviceDeviceInst.receive device timestamp
   match o with
-  | none => ok (iface.PollIngressSingleResult.None, self, device1, sockets1)
+  | none => ok (iface.PollIngressSingleResult.None, self, device1, socket_set1)
   | some frame =>
     let udp_before ←
-      sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst sockets1.udp
-    let (s, sockets2) ←
+      sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set1.udp
+    let (s, socket_set2) ←
       if ACQUIRING
       then
         do
         let s1 ← Stack.set_acquiring4 self.stack acquiring
-        let (s2, sockets3) ←
+        let (s2, socket_set3) ←
           Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
             socketsTcpMemoryInst socketsUdpMemoryInst) s1
-            { sockets1 with arrived_changed := false, udp_tx_empty := false }
-            frame
+            { socket_set1 with arrived_changed := false, udp_tx_empty := false
+            } frame
         let s3 ← Stack.set_acquiring4 s2 false
-        ok (s3, sockets3)
+        ok (s3, socket_set3)
       else
         Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
           socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-          { sockets1 with arrived_changed := false, udp_tx_empty := false }
+          { socket_set1 with arrived_changed := false, udp_tx_empty := false }
           frame
     let device2 ← deviceDeviceInst.release device1
-    let (_, self1, sockets3) ←
+    let (_, self1, socket_set3) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        { self with stack := s } sockets2 false
+        { self with stack := s } socket_set2 false
     let i ← Stack.impl.last_now self1.stack
-    let (b, sockets4) ←
+    let (b, socket_set4) ←
       sockets.upper.SocketSet.finish_poll socketsTcpMemoryInst
-        socketsUdpMemoryInst sockets3 i
+        socketsUdpMemoryInst socket_set3 i
     let i1 ←
-      sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst sockets4.udp
-    if (sockets3.arrived_changed || b) || (i1 != udp_before)
+      sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set4.udp
+    if (socket_set3.arrived_changed || b) || (i1 != udp_before)
     then
       ok (iface.PollIngressSingleResult.SocketStateChanged, self1, device2,
-        sockets4)
+        socket_set4)
     else
       ok (iface.PollIngressSingleResult.PacketProcessed, self1, device2,
-        sockets4)
+        socket_set4)
 
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::acquisition_ingress]:
     Source: 'stack/src/iface/ingress.rs' -/
@@ -136,7 +136,7 @@ def iface.ingress.InterfaceOf.acquisition_ingress
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -146,14 +146,15 @@ def iface.ingress.InterfaceOf.acquisition_ingress
     Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
     Clause2_Clause0_Rows Clause2_Clause0_Addresses))
   := do
-  let (_, sockets1) ←
+  let (_, socket_set1) ←
     iface.InterfaceOf.prepare_sockets_bootstrap socketsTcpMemoryInst
-      socketsUdpMemoryInst self sockets
-  let (_, self1, sockets2) ←
+      socketsUdpMemoryInst self socket_set
+  let (_, self1, socket_set2) ←
     iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
-      sockets1 false
+      socket_set1 false
   iface.ingress.InterfaceOf.socket_ingress true deviceDeviceInst
-    socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device sockets2
+    socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device
+    socket_set2
 
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::poll_ingress_single]:
     Source: 'stack/src/iface/ingress.rs'
@@ -172,7 +173,7 @@ def iface.ingress.InterfaceOf.poll_ingress_single
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -188,29 +189,31 @@ def iface.ingress.InterfaceOf.poll_ingress_single
     then iface.InterfaceOf.routes_due self1
     else ok self1
   let i ← Stack.impl.config_gen self2.stack
-  if sockets.config_gen != i
+  if socket_set.config_gen != i
   then
     let b ←
       sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
-        socketsUdpMemoryInst sockets
+        socketsUdpMemoryInst socket_set
     if b
     then
       iface.ingress.InterfaceOf.acquisition_ingress deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device sockets
+        socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device
+        socket_set
     else
-      let sockets1 ←
+      let socket_set1 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-          socketsUdpMemoryInst self2 sockets
-      let (_, self3, sockets2) ←
+          socketsUdpMemoryInst self2 socket_set
+      let (_, self3, socket_set2) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 sockets1 false
+          self2 socket_set1 false
       iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device sockets2
+        socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
+        socket_set2
   else
-    let (_, self3, sockets1) ←
+    let (_, self3, socket_set1) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 sockets false
+        self2 socket_set false
     iface.ingress.InterfaceOf.socket_ingress false deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device sockets1
+      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set1
 
 end fictionet_stack

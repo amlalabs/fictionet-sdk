@@ -95,7 +95,7 @@ def iface.egress.InterfaceOf.poll_egress
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -111,29 +111,31 @@ def iface.egress.InterfaceOf.poll_egress
     then iface.InterfaceOf.routes_due self1
     else ok self1
   let i ← Stack.impl.config_gen self2.stack
-  if sockets.config_gen != i
+  if socket_set.config_gen != i
   then
     let b ←
       sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
-        socketsUdpMemoryInst sockets
+        socketsUdpMemoryInst socket_set
     if b
     then
       iface.egress.InterfaceOf.acquisition_egress deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device sockets
+        socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device
+        socket_set
     else
-      let sockets1 ←
+      let socket_set1 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
-          socketsUdpMemoryInst self2 sockets
-      let (_, self3, sockets2) ←
+          socketsUdpMemoryInst self2 socket_set
+      let (_, self3, socket_set2) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self2 sockets1 false
+          self2 socket_set1 false
       iface.egress.InterfaceOf.ready_egress false deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device sockets2
+        socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
+        socket_set2
   else
-    let (_, self3, sockets1) ←
+    let (_, self3, socket_set1) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self2 sockets false
+        self2 socket_set false
     iface.egress.InterfaceOf.ready_egress false deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device sockets1
+      socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device socket_set1
 
 end fictionet_stack

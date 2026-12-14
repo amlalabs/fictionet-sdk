@@ -83,7 +83,7 @@ def iface.egress.InterfaceOf.send_udp_ip
   (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (stack : Stack R MB)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) (plan : tx.IpPlan)
@@ -97,16 +97,17 @@ def iface.egress.InterfaceOf.send_udp_ip
   let (o, lent_back) ←
     iface.egress.lent deviceDeviceInst device timestamp plan.total
   match o with
-  | none => let device1 := lent_back none
-            ok (false, stack, sockets, device1)
+  | none =>
+    let device1 := lent_back none
+    ok (false, stack, socket_set, device1)
   | some buf =>
     let (stack1, u, buf1) ←
       tx.Stack.emit_udp_ip
         socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst stack
-        sockets.udp.udp plan buf
+        socket_set.udp.udp plan buf
     let device1 := lent_back (some buf1)
     let device2 ← deviceDeviceInst.send device1
-    ok (true, stack1, { sockets with udp := { sockets.udp with udp := u } },
-      device2)
+    ok (true, stack1,
+      { socket_set with udp := { socket_set.udp with udp := u } }, device2)
 
 end fictionet_stack

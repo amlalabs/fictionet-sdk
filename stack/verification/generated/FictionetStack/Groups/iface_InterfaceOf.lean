@@ -54,7 +54,7 @@ def iface.egress.InterfaceOf.tcp_step
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -69,43 +69,47 @@ def iface.egress.InterfaceOf.tcp_step
     let (tis, s, t) ←
       tx.Stack.prepare_tcp_ip
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.stack
-        sockets.tcp.host
+        socket_set.tcp.host
     match tis with
     | tx.TcpIpStep.None =>
       ok (iface.Went.Nothing, { self with stack := s }, device,
-        { sockets with tcp := { sockets.tcp with host := t } })
+        { socket_set with tcp := { socket_set.tcp with host := t } })
     | tx.TcpIpStep.Retry =>
       ok (iface.Went.Retry, { self with stack := s }, device,
-        { sockets with tcp := { sockets.tcp with host := t } })
+        { socket_set with tcp := { socket_set.tcp with host := t } })
     | tx.TcpIpStep.Emit plan =>
-      let (b, s1, sockets1, device1) ←
+      let (b, s1, socket_set1, device1) ←
         iface.egress.InterfaceOf.send_tcp_ip deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst s
-          { sockets with tcp := { sockets.tcp with host := t } } plan timestamp
-          device
+          { socket_set with tcp := { socket_set.tcp with host := t } } plan
+          timestamp device
       if b
-      then ok (iface.Went.Sent, { self with stack := s1 }, device1, sockets1)
-      else ok (iface.Went.Full, { self with stack := s1 }, device1, sockets1)
+      then
+        ok (iface.Went.Sent, { self with stack := s1 }, device1, socket_set1)
+      else
+        ok (iface.Went.Full, { self with stack := s1 }, device1, socket_set1)
   else
     let (tes, s, t) ←
       tx.Stack.prepare_tcp_eth
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.stack
-        sockets.tcp.host
+        socket_set.tcp.host
     match tes with
     | tx.TcpEthStep.None =>
       ok (iface.Went.Nothing, { self with stack := s }, device,
-        { sockets with tcp := { sockets.tcp with host := t } })
+        { socket_set with tcp := { socket_set.tcp with host := t } })
     | tx.TcpEthStep.Retry =>
       ok (iface.Went.Retry, { self with stack := s }, device,
-        { sockets with tcp := { sockets.tcp with host := t } })
+        { socket_set with tcp := { socket_set.tcp with host := t } })
     | tx.TcpEthStep.Emit plan =>
-      let (b, s1, sockets1, device1) ←
+      let (b, s1, socket_set1, device1) ←
         iface.egress.InterfaceOf.send_tcp_eth deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst s
-          { sockets with tcp := { sockets.tcp with host := t } } plan timestamp
-          device
+          { socket_set with tcp := { socket_set.tcp with host := t } } plan
+          timestamp device
       if b
-      then ok (iface.Went.Sent, { self with stack := s1 }, device1, sockets1)
-      else ok (iface.Went.Full, { self with stack := s1 }, device1, sockets1)
+      then
+        ok (iface.Went.Sent, { self with stack := s1 }, device1, socket_set1)
+      else
+        ok (iface.Went.Full, { self with stack := s1 }, device1, socket_set1)
 
 end fictionet_stack

@@ -1,5 +1,5 @@
 import StackProofs.Effect.Tx.Memory
-import FictionetStack.Groups.tx_Stack_prepare_ip
+import FictionetStack.Groups.IpArena
 import LinkLayer.Inv.State.Memory
 import StackProofs.Effect.Stack.SyncLinkDue
 import Library

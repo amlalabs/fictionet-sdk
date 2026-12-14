@@ -38,10 +38,10 @@ def ephemeral_port
   let i1 ← fictionet_layer_tcp.user.ephemeral_port i
   ok (i1, random1)
 
-/-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::ephemeral_port]:
+/-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::draw_port]:
     Source: 'stack/src/iface/context.rs'
     Visibility: public -/
-def iface.context.Context.ephemeral_port
+def iface.context.Context.draw_port
   (self : iface.context.Context) :
   Result (Std.U16 × iface.context.Context)
   := do

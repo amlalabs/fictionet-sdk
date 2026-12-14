@@ -238,7 +238,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         eff
     }
 
-    /// Applies the addresses and routes set since the last poll. Ones the
+    /// Applies the addresses and routes sockets since the last poll. Ones the
     /// stack refuses are dropped; the stack keeps what it held.
     #[cold]
     #[inline(never)]
@@ -248,58 +248,58 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let _ = self.stack.configure(&a.v4, a.n4, &a.v6, a.n6, &a.routing);
     }
 
-    /// Synchronizes the set and checks whether a binding acquires IPv4.
+    /// Synchronizes the sockets and checks whether a binding acquires IPv4.
     #[inline]
     pub(crate) fn prepare_sockets_bootstrap<TM: TcpMemory, UM: UdpMemory>(
         &self,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> bool {
-        if needs_config_sync(sockets.config_gen, self.stack.config_gen()) {
-            self.sync_sockets_slow(sockets);
+        if needs_config_sync(socket_set.config_gen, self.stack.config_gen()) {
+            self.sync_sockets_slow(socket_set);
         }
-        sockets.refresh_ipv4_bootstrap()
+        socket_set.refresh_ipv4_bootstrap()
     }
 
     /// What the layers owe up with no input, pulled as core's join is
     /// before a poll's frames (`Stack::poll_maintenance_now`); a change of
-    /// IP's addresses it brought is copied to the set. Whether every UDP
+    /// IP's addresses it brought is copied to the sockets. Whether every UDP
     /// send queue was empty.
     #[inline]
     pub(crate) fn pull_phase<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         udp_tx_empty: bool,
     ) -> bool {
-        sockets.udp_tx_empty = udp_tx_empty;
-        let changed = self.stack.poll_maintenance_now(sockets);
-        let udp_tx_empty = sockets.udp_tx_empty;
-        if changed && needs_config_sync(sockets.config_gen, self.stack.config_gen()) {
-            self.sync_sockets_slow(sockets);
+        socket_set.udp_tx_empty = udp_tx_empty;
+        let changed = self.stack.poll_maintenance_now(socket_set);
+        let udp_tx_empty = socket_set.udp_tx_empty;
+        if changed && needs_config_sync(socket_set.config_gen, self.stack.config_gen()) {
+            self.sync_sockets_slow(socket_set);
         }
         udp_tx_empty
     }
 
     /// Copies the interface's sources, addresses, sizes and device MTU to
-    /// the set.
+    /// the sockets.
     #[cold]
     #[inline(never)]
     pub(crate) fn sync_sockets_slow<TM: TcpMemory, UM: UdpMemory>(
         &self,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) {
         let (v4, v6) = self.stack.sources();
         let (s4, s6) = self.stack.sizes();
         let now = self.stack.last_now();
-        let udp = &mut sockets.udp;
+        let udp = &mut socket_set.udp;
         udp.udp.source4 = v4;
         udp.udp.source6 = v6;
         UM::set_addresses(&mut udp.udp.addresses, self.stack.addresses());
         udp.set_sizes(s4, s6, now);
         udp.udp.check_sources();
-        sockets.tcp.host.set_device_mtu(self.cx.device_ip_mtu);
-        let acquiring = sockets.has_ipv4_bootstrap();
-        sockets.config_gen = aux_gen_set(self.stack.config_gen(), acquiring);
-        sockets.unblocked_cold();
+        socket_set.tcp.host.set_device_mtu(self.cx.device_ip_mtu);
+        let acquiring = socket_set.has_ipv4_bootstrap();
+        socket_set.config_gen = aux_gen_set(self.stack.config_gen(), acquiring);
+        socket_set.unblocked_cold();
     }
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time,
@@ -321,12 +321,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         if self.stack.is_ip_medium() {
-            self.poll_medium::<D, TM, UM, true>(timestamp, device, sockets)
+            self.poll_medium::<D, TM, UM, true>(timestamp, device, socket_set)
         } else {
-            self.poll_medium::<D, TM, UM, false>(timestamp, device, sockets)
+            self.poll_medium::<D, TM, UM, false>(timestamp, device, socket_set)
         }
     }
 
@@ -336,24 +336,30 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         let eff_ts = self.advance_time(timestamp);
         if self.changed {
             self.routes_due();
         }
-        if sockets.config_gen != self.stack.config_gen() {
-            if sockets.has_ipv4_bootstrap() {
-                return self.acquisition_poll(eff_ts, device, sockets);
+        if socket_set.config_gen != self.stack.config_gen() {
+            if socket_set.has_ipv4_bootstrap() {
+                return self.acquisition_poll(eff_ts, device, socket_set);
             }
-            self.sync_sockets_slow(sockets);
+            self.sync_sockets_slow(socket_set);
         }
-        let received = self.receive_frames::<D, TM, UM, IS_IP, false>(eff_ts, device, sockets);
+        let received = self.receive_frames::<D, TM, UM, IS_IP, false>(eff_ts, device, socket_set);
         // One pull, after the frames: what the poll's start and each
         // arrival left owed up. Only socket calls enqueue UDP datagrams, so
         // empty send queues stay empty through the rest of this poll.
-        let udp_tx_empty = self.pull_phase(sockets, false);
-        self.finish_frame_cycle::<D, TM, UM, IS_IP>(eff_ts, device, sockets, received, udp_tx_empty)
+        let udp_tx_empty = self.pull_phase(socket_set, false);
+        self.finish_frame_cycle::<D, TM, UM, IS_IP>(
+            eff_ts,
+            device,
+            socket_set,
+            received,
+            udp_tx_empty,
+        )
     }
 
     /// Receives before egress while an IPv4 acquisition is active.
@@ -363,19 +369,23 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
-        let _ = self.prepare_sockets_bootstrap(sockets);
-        let _ = self.pull_phase(sockets, false);
-        let active = self.prepare_sockets_bootstrap(sockets);
+        let _ = self.prepare_sockets_bootstrap(socket_set);
+        let _ = self.pull_phase(socket_set, false);
+        let active = self.prepare_sockets_bootstrap(socket_set);
         self.stack.set_acquiring4(active);
-        let received = self.receive_frames::<D, TM, UM, false, true>(timestamp, device, sockets);
+        let received = self.receive_frames::<D, TM, UM, false, true>(timestamp, device, socket_set);
         self.stack.set_acquiring4(false);
-        let _ = self.pull_phase(sockets, false);
+        let _ = self.pull_phase(socket_set, false);
         if self.stack.is_ip_medium() {
-            self.finish_frame_cycle::<D, TM, UM, true>(timestamp, device, sockets, received, false)
+            self.finish_frame_cycle::<D, TM, UM, true>(
+                timestamp, device, socket_set, received, false,
+            )
         } else {
-            self.finish_frame_cycle::<D, TM, UM, false>(timestamp, device, sockets, received, false)
+            self.finish_frame_cycle::<D, TM, UM, false>(
+                timestamp, device, socket_set, received, false,
+            )
         }
     }
 
@@ -385,17 +395,17 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         received: bool,
         udp_tx_empty: bool,
     ) -> PollResult {
         let changed = self.egress_loop::<D, TM, UM, IS_IP>(
             timestamp,
             device,
-            sockets,
+            socket_set,
             received,
             udp_tx_empty,
-        ) | sockets.finish_egress_poll();
+        ) | socket_set.finish_egress_poll();
         poll_result_of(changed)
     }
 
@@ -403,11 +413,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub fn poll_at<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
-        sockets: &SocketSet<TM, UM>,
+        socket_set: &SocketSet<TM, UM>,
     ) -> Option<Instant> {
         let base = effective_micros(self.stack.last_now(), timestamp.total_micros());
         let raw_ms = instant_to_ms(timestamp);
-        let wake = sockets.wake();
+        let wake = socket_set.wake();
         let next_ms = self.stack.next_poll_ms(raw_ms, wake);
         match poll_at_micros(base, next_ms) {
             Some(at) => Some(Instant::from_micros(at)),
@@ -419,10 +429,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub fn poll_delay<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
-        sockets: &SocketSet<TM, UM>,
+        socket_set: &SocketSet<TM, UM>,
     ) -> Option<Duration> {
         let base = effective_micros(self.stack.last_now(), timestamp.total_micros());
-        match self.poll_at(timestamp, sockets) {
+        match self.poll_at(timestamp, socket_set) {
             Some(at) => Some(Duration::from_micros(poll_delay_micros(
                 base,
                 at.total_micros(),

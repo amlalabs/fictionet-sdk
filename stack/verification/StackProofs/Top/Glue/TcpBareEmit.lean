@@ -1,6 +1,6 @@
 import StackProofs.Top.Driven.EmitLower
 import CoreProofs.Lemmas.CountedLength
-import FictionetStack.Groups.tx_Stack_emit_tcp_ip
+import FictionetStack.Groups.tx_IpPlan
 
 /-! # Emitting a prepared TCP packet on a bare IP link -/
 

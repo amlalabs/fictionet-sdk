@@ -76,7 +76,7 @@ def iface.egress.InterfaceOf.udp_turn_loop
   (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses)
@@ -88,26 +88,29 @@ def iface.egress.InterfaceOf.udp_turn_loop
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses) × Bool × iface.Went)
   := do
-  let (w, self1, device1, sockets1) ←
+  let (w, self1, device1, socket_set1) ←
     iface.egress.InterfaceOf.udp_step IS_IP deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device sockets
+      socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
+      socket_set
   match w with
   | iface.Went.Sent =>
     let b ←
-      sockets.udp.UdpSockets.single_row_empty socketsUdpMemoryInst sockets1.udp
+      sockets.udp.UdpSockets.single_row_empty socketsUdpMemoryInst
+        socket_set1.udp
     if b
-    then ok (self1, device1, sockets1, true, iface.Went.Nothing)
+    then ok (self1, device1, socket_set1, true, iface.Went.Nothing)
     else
       if tcp_due
-      then ok (self1, device1, sockets1, true, iface.Went.Sent)
+      then ok (self1, device1, socket_set1, true, iface.Went.Sent)
       else
         iface.egress.InterfaceOf.udp_turn_loop IS_IP deviceDeviceInst
-          socketsTcpMemoryInst socketsUdpMemoryInst sockets1 self1 timestamp
+          socketsTcpMemoryInst socketsUdpMemoryInst socket_set1 self1 timestamp
           device1 tcp_due true
-  | iface.Went.Retry => ok (self1, device1, sockets1, sent, iface.Went.Retry)
+  | iface.Went.Retry =>
+    ok (self1, device1, socket_set1, sent, iface.Went.Retry)
   | iface.Went.Nothing =>
-    ok (self1, device1, sockets1, sent, iface.Went.Nothing)
-  | iface.Went.Full => ok (self1, device1, sockets1, sent, iface.Went.Full)
+    ok (self1, device1, socket_set1, sent, iface.Went.Nothing)
+  | iface.Went.Full => ok (self1, device1, socket_set1, sent, iface.Went.Full)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::udp_turn]:
@@ -126,7 +129,7 @@ def iface.egress.InterfaceOf.udp_turn
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) (tcp_due : Bool)
@@ -137,10 +140,10 @@ def iface.egress.InterfaceOf.udp_turn
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses) × Bool)
   := do
-  let (self1, device1, sockets1, sent, went) ←
+  let (self1, device1, socket_set1, sent, went) ←
     iface.egress.InterfaceOf.udp_turn_loop IS_IP deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst sockets self timestamp device
-      tcp_due false
-  ok (went, self1, device1, sockets1, changed || sent)
+      socketsTcpMemoryInst socketsUdpMemoryInst socket_set self timestamp
+      device tcp_due false
+  ok (went, self1, device1, socket_set1, changed || sent)
 
 end fictionet_stack

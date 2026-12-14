@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.UdpIpWait
 import StackProofs.Top.Glue.UdpRefusal
-import FictionetStack.Groups.tx_Stack_prepare_udp_ip
+import FictionetStack.Groups.tx_UdpIpStep
 import StackProofs.Top.Glue.BareNetwork
 
 /-! # Bare-IP UDP preparation when IP cannot send yet -/

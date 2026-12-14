@@ -58,7 +58,7 @@ def iface.egress.InterfaceOf.ready_egress
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
@@ -68,36 +68,36 @@ def iface.egress.InterfaceOf.ready_egress
     Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
     Clause2_Clause0_Rows Clause2_Clause0_Addresses))
   := do
-  let sockets1 ←
+  let socket_set1 ←
     if ACQUIRING
     then
       do
-      let (_, sockets2) ←
+      let (_, socket_set2) ←
         iface.InterfaceOf.prepare_sockets_bootstrap socketsTcpMemoryInst
-          socketsUdpMemoryInst self sockets
-      ok sockets2
-    else ok sockets
+          socketsUdpMemoryInst self socket_set
+      ok socket_set2
+    else ok socket_set
   let b ← Stack.is_ip_medium self.stack
-  let (self1, device1, sockets2, b1) ←
+  let (self1, device1, socket_set2, b1) ←
     if b
     then
       do
-      let (b2, self2, device2, sockets3) ←
+      let (b2, self2, device2, socket_set3) ←
         iface.egress.InterfaceOf.egress_loop true deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
-          sockets1 false false
-      ok (self2, device2, sockets3, b2)
+          socket_set1 false false
+      ok (self2, device2, socket_set3, b2)
     else
       do
-      let (b2, self2, device2, sockets3) ←
+      let (b2, self2, device2, socket_set3) ←
         iface.egress.InterfaceOf.egress_loop false deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
-          sockets1 false false
-      ok (self2, device2, sockets3, b2)
-  let (b2, sockets3) ←
+          socket_set1 false false
+      ok (self2, device2, socket_set3, b2)
+  let (b2, socket_set3) ←
     sockets.upper.SocketSet.finish_egress_poll socketsTcpMemoryInst
-      socketsUdpMemoryInst sockets2
+      socketsUdpMemoryInst socket_set2
   let pr ← iface.poll_result_of (b1 || b2)
-  ok (pr, self1, device1, sockets3)
+  ok (pr, self1, device1, socket_set3)
 
 end fictionet_stack

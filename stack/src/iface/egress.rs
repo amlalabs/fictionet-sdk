@@ -53,7 +53,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[inline(never)]
     fn send_tcp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         plan: &IpPlan,
         timestamp: Instant,
         device: &mut D,
@@ -61,7 +61,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let Some(buf) = lent(device, timestamp, plan.total) else {
             return false;
         };
-        stack.emit_tcp_ip(&mut sockets.tcp.host, plan, buf);
+        stack.emit_tcp_ip(&mut socket_set.tcp.host, plan, buf);
         device.send();
         true
     }
@@ -71,7 +71,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[inline(never)]
     fn send_tcp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         plan: &EthPlan,
         timestamp: Instant,
         device: &mut D,
@@ -79,7 +79,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let Some(buf) = lent(device, timestamp, plan.frame_len) else {
             return false;
         };
-        stack.emit_tcp_eth(&mut sockets.tcp.host, plan, buf);
+        stack.emit_tcp_eth(&mut socket_set.tcp.host, plan, buf);
         device.send();
         true
     }
@@ -89,7 +89,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[inline(never)]
     fn send_udp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         plan: &IpPlan,
         timestamp: Instant,
         device: &mut D,
@@ -97,7 +97,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let Some(buf) = lent(device, timestamp, plan.total) else {
             return false;
         };
-        stack.emit_udp_ip(&mut sockets.udp.udp, plan, buf);
+        stack.emit_udp_ip(&mut socket_set.udp.udp, plan, buf);
         device.send();
         true
     }
@@ -107,7 +107,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[inline(never)]
     fn send_udp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         plan: &EthPlan,
         timestamp: Instant,
         device: &mut D,
@@ -115,7 +115,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let Some(buf) = lent(device, timestamp, plan.frame_len) else {
             return false;
         };
-        stack.emit_udp_eth(&mut sockets.udp.udp, plan, buf);
+        stack.emit_udp_eth(&mut socket_set.udp.udp, plan, buf);
         device.send();
         true
     }
@@ -126,14 +126,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> Went {
         if IS_IP {
-            match self.stack.prepare_tcp_ip(&mut sockets.tcp.host) {
+            match self.stack.prepare_tcp_ip(&mut socket_set.tcp.host) {
                 TcpIpStep::None => Went::Nothing,
                 TcpIpStep::Retry => Went::Retry,
                 TcpIpStep::Emit(plan) => {
-                    if Self::send_tcp_ip(&mut self.stack, sockets, &plan, timestamp, device) {
+                    if Self::send_tcp_ip(&mut self.stack, socket_set, &plan, timestamp, device) {
                         Went::Sent
                     } else {
                         Went::Full
@@ -141,11 +141,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 }
             }
         } else {
-            match self.stack.prepare_tcp_eth(&mut sockets.tcp.host) {
+            match self.stack.prepare_tcp_eth(&mut socket_set.tcp.host) {
                 TcpEthStep::None => Went::Nothing,
                 TcpEthStep::Retry => Went::Retry,
                 TcpEthStep::Emit(plan) => {
-                    if Self::send_tcp_eth(&mut self.stack, sockets, &plan, timestamp, device) {
+                    if Self::send_tcp_eth(&mut self.stack, socket_set, &plan, timestamp, device) {
                         Went::Sent
                     } else {
                         Went::Full
@@ -164,21 +164,21 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         udp_may: bool,
         changed: &mut bool,
     ) -> Went {
         let mut sent = false;
         let went = loop {
-            match self.tcp_step::<D, TM, UM, IS_IP>(timestamp, device, sockets) {
+            match self.tcp_step::<D, TM, UM, IS_IP>(timestamp, device, socket_set) {
                 Went::Sent => {}
                 other => break other,
             }
             sent = true;
-            let wake = sockets.tcp.host.single_row_idle_wake();
+            let wake = socket_set.tcp.host.single_row_idle_wake();
             if wake != 0 {
-                sockets.tcp.due_at = wake;
-                if wake > sockets.tcp.now {
+                socket_set.tcp.due_at = wake;
+                if wake > socket_set.tcp.now {
                     break Went::Nothing;
                 }
             }
@@ -187,7 +187,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             }
         };
         *changed |= sent;
-        sockets
+        socket_set
             .tcp
             .egress_done(sent | !matches!(went, Went::Nothing));
         went
@@ -199,14 +199,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> Went {
         if IS_IP {
-            match self.stack.prepare_udp_ip(&mut sockets.udp.udp) {
+            match self.stack.prepare_udp_ip(&mut socket_set.udp.udp) {
                 UdpIpStep::None => Went::Nothing,
                 UdpIpStep::Retry => Went::Retry,
                 UdpIpStep::Emit(plan) => {
-                    if Self::send_udp_ip(&mut self.stack, sockets, &plan, timestamp, device) {
+                    if Self::send_udp_ip(&mut self.stack, socket_set, &plan, timestamp, device) {
                         Went::Sent
                     } else {
                         Went::Full
@@ -214,11 +214,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 }
             }
         } else {
-            match self.stack.prepare_udp_eth(&mut sockets.udp.udp) {
+            match self.stack.prepare_udp_eth(&mut socket_set.udp.udp) {
                 UdpEthStep::None => Went::Nothing,
                 UdpEthStep::Retry => Went::Retry,
                 UdpEthStep::Emit(plan) => {
-                    if Self::send_udp_eth(&mut self.stack, sockets, &plan, timestamp, device) {
+                    if Self::send_udp_eth(&mut self.stack, socket_set, &plan, timestamp, device) {
                         Went::Sent
                     } else {
                         Went::Full
@@ -238,18 +238,18 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         tcp_due: bool,
         changed: &mut bool,
     ) -> Went {
         let mut sent = false;
         let went = loop {
-            match self.udp_step::<D, TM, UM, IS_IP>(timestamp, device, sockets) {
+            match self.udp_step::<D, TM, UM, IS_IP>(timestamp, device, socket_set) {
                 Went::Sent => {}
                 other => break other,
             }
             sent = true;
-            if sockets.udp.single_row_empty() {
+            if socket_set.udp.single_row_empty() {
                 break Went::Nothing;
             }
             if tcp_due {
@@ -296,7 +296,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
         udp_tx_empty: bool,
     ) -> bool {
@@ -304,7 +304,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         // datagram or make a quiet TCP layer due at this timestamp.
         let queues = if udp_tx_empty {
             Queues::UdpEmpty
-        } else if !sockets.tcp.egress_due(self.stack.last_now()) {
+        } else if !socket_set.tcp.egress_due(self.stack.last_now()) {
             Queues::TcpIdle
         } else {
             Queues::Both
@@ -312,12 +312,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let (changed, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP>(
             timestamp,
             device,
-            sockets,
+            socket_set,
             already_changed,
             queues,
         );
         if resume {
-            self.resume_egress::<D, TM, UM, IS_IP>(timestamp, device, sockets, queues);
+            self.resume_egress::<D, TM, UM, IS_IP>(timestamp, device, socket_set, queues);
         }
         changed
     }
@@ -329,31 +329,31 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         (tcp_due, udp_may): (bool, bool),
         changed: &mut bool,
     ) -> Went {
         if self.stack.tcp_first() {
             let first = if tcp_due {
-                self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, udp_may, changed)
+                self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, udp_may, changed)
             } else {
                 Went::Nothing
             };
             match first {
                 Went::Nothing if udp_may => {
-                    self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, false, changed)
+                    self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, false, changed)
                 }
                 went => went,
             }
         } else {
             let first = if udp_may {
-                self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, tcp_due, changed)
+                self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, tcp_due, changed)
             } else {
                 Went::Nothing
             };
             match first {
                 Went::Nothing if tcp_due => {
-                    self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, sockets, false, changed)
+                    self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, false, changed)
                 }
                 went => went,
             }
@@ -367,7 +367,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
         queues: Queues,
     ) -> (bool, bool) {
@@ -377,18 +377,18 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
         loop {
             let now = self.stack.last_now();
-            sockets.tcp.now = now;
-            let tcp_due = !matches!(queues, Queues::TcpIdle) && sockets.tcp.egress_due(now);
+            socket_set.tcp.now = now;
+            let tcp_due = !matches!(queues, Queues::TcpIdle) && socket_set.tcp.egress_due(now);
             let udp_may = !matches!(queues, Queues::UdpEmpty)
-                && sockets.udp.udp.send_error.is_none()
-                && sockets.udp.waiting();
+                && socket_set.udp.udp.send_error.is_none()
+                && socket_set.udp.waiting();
             if !tcp_due && !udp_may {
                 break;
             }
             let went = self.turn::<D, TM, UM, IS_IP>(
                 timestamp,
                 device,
-                sockets,
+                socket_set,
                 (tcp_due, udp_may),
                 &mut changed,
             );
@@ -402,7 +402,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                                 break;
                             }
                             if self.stack.tcp_first() {
-                                sockets.udp.pull_all(self.stack.last_now());
+                                socket_set.udp.pull_all(self.stack.last_now());
                             }
                         }
                         Went::Nothing | Went::Retry => return (true, true),
@@ -423,15 +423,16 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
         queues: Queues,
     ) {
         loop {
             if self.stack.tcp_first() {
-                sockets.udp.pull_all(self.stack.last_now());
+                socket_set.udp.pull_all(self.stack.last_now());
             }
-            let (_, resume) = self
-                .egress_until_blocked::<D, TM, UM, IS_IP>(timestamp, device, sockets, true, queues);
+            let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP>(
+                timestamp, device, socket_set, true, queues,
+            );
             if !resume {
                 break;
             }
@@ -444,16 +445,16 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         if ACQUIRING {
-            let _ = self.prepare_sockets_bootstrap(sockets);
+            let _ = self.prepare_sockets_bootstrap(socket_set);
         }
         let changed = if self.stack.is_ip_medium() {
-            self.egress_loop::<D, TM, UM, true>(timestamp, device, sockets, false, false)
+            self.egress_loop::<D, TM, UM, true>(timestamp, device, socket_set, false, false)
         } else {
-            self.egress_loop::<D, TM, UM, false>(timestamp, device, sockets, false, false)
-        } | sockets.finish_egress_poll();
+            self.egress_loop::<D, TM, UM, false>(timestamp, device, socket_set, false, false)
+        } | socket_set.finish_egress_poll();
         poll_result_of(changed)
     }
 
@@ -463,11 +464,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
-        let _ = self.prepare_sockets_bootstrap(sockets);
-        let _ = self.pull_phase(sockets, false);
-        self.ready_egress::<D, TM, UM, true>(timestamp, device, sockets)
+        let _ = self.prepare_sockets_bootstrap(socket_set);
+        let _ = self.pull_phase(socket_set, false);
+        self.ready_egress::<D, TM, UM, true>(timestamp, device, socket_set)
     }
 
     /// Pulls what the layers owe up and sends the frames the interface and
@@ -476,20 +477,20 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut SocketSet<TM, UM>,
+        socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         let eff_ts = self.advance_time(timestamp);
         if self.changed {
             self.routes_due();
         }
-        if sockets.config_gen != self.stack.config_gen() {
-            if sockets.has_ipv4_bootstrap() {
-                return self.acquisition_egress(eff_ts, device, sockets);
+        if socket_set.config_gen != self.stack.config_gen() {
+            if socket_set.has_ipv4_bootstrap() {
+                return self.acquisition_egress(eff_ts, device, socket_set);
             }
-            self.sync_sockets_slow(sockets);
+            self.sync_sockets_slow(socket_set);
         }
-        let _ = self.pull_phase(sockets, false);
-        self.ready_egress::<D, TM, UM, false>(eff_ts, device, sockets)
+        let _ = self.pull_phase(socket_set, false);
+        self.ready_egress::<D, TM, UM, false>(eff_ts, device, socket_set)
     }
 }
 

@@ -85,7 +85,7 @@ impl Context {
 
     /// An ephemeral port for an active OPEN that names none (RFC 6056
     /// section 3.3.1).
-    pub fn ephemeral_port(&mut self) -> u16 {
+    pub fn draw_port(&mut self) -> u16 {
         crate::ephemeral_port(&mut self.ports)
     }
 

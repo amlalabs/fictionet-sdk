@@ -42,7 +42,7 @@ def iface.egress.InterfaceOf.tcp_turn_loop
   (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses)
@@ -54,44 +54,46 @@ def iface.egress.InterfaceOf.tcp_turn_loop
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses) × Bool × iface.Went)
   := do
-  let (w, self1, device1, sockets1) ←
+  let (w, self1, device1, socket_set1) ←
     iface.egress.InterfaceOf.tcp_step IS_IP deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device sockets
+      socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
+      socket_set
   match w with
   | iface.Went.Sent =>
     let wake ←
       fictionet_layer_tcp.Tcp.single_row_idle_wake
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
-        sockets1.tcp.host
+        socket_set1.tcp.host
     if wake != 0#u64
     then
-      if wake > sockets1.tcp.now
+      if wake > socket_set1.tcp.now
       then
         ok (self1, device1,
-          { sockets1 with tcp := { sockets1.tcp with due_at := wake } }, true,
-          iface.Went.Nothing)
+          { socket_set1 with tcp := { socket_set1.tcp with due_at := wake } },
+          true, iface.Went.Nothing)
       else
         if udp_may
         then
           ok (self1, device1,
-            { sockets1 with tcp := { sockets1.tcp with due_at := wake } },
+            { socket_set1 with tcp := { socket_set1.tcp with due_at := wake } },
             true, iface.Went.Sent)
         else
           iface.egress.InterfaceOf.tcp_turn_loop IS_IP deviceDeviceInst
             socketsTcpMemoryInst socketsUdpMemoryInst
-            { sockets1 with tcp := { sockets1.tcp with due_at := wake } } self1
-            timestamp device1 udp_may true
+            { socket_set1 with tcp := { socket_set1.tcp with due_at := wake } }
+            self1 timestamp device1 udp_may true
     else
       if udp_may
-      then ok (self1, device1, sockets1, true, iface.Went.Sent)
+      then ok (self1, device1, socket_set1, true, iface.Went.Sent)
       else
         iface.egress.InterfaceOf.tcp_turn_loop IS_IP deviceDeviceInst
-          socketsTcpMemoryInst socketsUdpMemoryInst sockets1 self1 timestamp
+          socketsTcpMemoryInst socketsUdpMemoryInst socket_set1 self1 timestamp
           device1 udp_may true
-  | iface.Went.Retry => ok (self1, device1, sockets1, sent, iface.Went.Retry)
+  | iface.Went.Retry =>
+    ok (self1, device1, socket_set1, sent, iface.Went.Retry)
   | iface.Went.Nothing =>
-    ok (self1, device1, sockets1, sent, iface.Went.Nothing)
-  | iface.Went.Full => ok (self1, device1, sockets1, sent, iface.Went.Full)
+    ok (self1, device1, socket_set1, sent, iface.Went.Nothing)
+  | iface.Went.Full => ok (self1, device1, socket_set1, sent, iface.Went.Full)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::tcp_turn]:
@@ -110,7 +112,7 @@ def iface.egress.InterfaceOf.tcp_turn
   Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
   Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
   (timestamp : time.Instant) (device : D)
-  (sockets : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses) (udp_may : Bool)
@@ -121,34 +123,34 @@ def iface.egress.InterfaceOf.tcp_turn
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses) × Bool)
   := do
-  let (self1, device1, sockets1, sent, went) ←
+  let (self1, device1, socket_set1, sent, went) ←
     iface.egress.InterfaceOf.tcp_turn_loop IS_IP deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst sockets self timestamp device
-      udp_may false
+      socketsTcpMemoryInst socketsUdpMemoryInst socket_set self timestamp
+      device udp_may false
   match went with
   | iface.Went.Sent =>
     let ts ←
-      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst sockets1.tcp
+      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst socket_set1.tcp
         (sent || (¬ false))
-    ok (iface.Went.Sent, self1, device1, { sockets1 with tcp := ts }, changed
-      || sent)
+    ok (iface.Went.Sent, self1, device1, { socket_set1 with tcp := ts },
+      changed || sent)
   | iface.Went.Retry =>
     let ts ←
-      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst sockets1.tcp
+      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst socket_set1.tcp
         (sent || (¬ false))
-    ok (iface.Went.Retry, self1, device1, { sockets1 with tcp := ts }, changed
-      || sent)
+    ok (iface.Went.Retry, self1, device1, { socket_set1 with tcp := ts },
+      changed || sent)
   | iface.Went.Nothing =>
     let ts ←
-      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst sockets1.tcp
+      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst socket_set1.tcp
         (sent || (¬ true))
-    ok (iface.Went.Nothing, self1, device1, { sockets1 with tcp := ts },
+    ok (iface.Went.Nothing, self1, device1, { socket_set1 with tcp := ts },
       changed || sent)
   | iface.Went.Full =>
     let ts ←
-      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst sockets1.tcp
+      sockets.tcp.TcpSockets.egress_done socketsTcpMemoryInst socket_set1.tcp
         (sent || (¬ false))
-    ok (iface.Went.Full, self1, device1, { sockets1 with tcp := ts }, changed
-      || sent)
+    ok (iface.Went.Full, self1, device1, { socket_set1 with tcp := ts },
+      changed || sent)
 
 end fictionet_stack

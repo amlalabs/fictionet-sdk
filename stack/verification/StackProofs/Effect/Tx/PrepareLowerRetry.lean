@@ -1,6 +1,8 @@
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Effect.Tx.PrepareIp
-import FictionetStack.Groups.tx_Stack_prepare_link
+import FictionetStack.Groups.tx_LinkPlan
+import FictionetStack.Groups.tx_Stack_needs_ip_drain
+import FictionetStack.Groups.tx_Stack_needs_link_drain
 import Library
 
 /-! # Stack and Chain preparation after an IP offer cannot be sent now -/

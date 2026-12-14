@@ -1,4 +1,4 @@
-import FictionetStack.Groups.Stack_sync_link_due
+import FictionetStack.Groups.IpArena
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack

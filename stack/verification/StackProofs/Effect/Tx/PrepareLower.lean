@@ -1,5 +1,7 @@
 import StackProofs.Effect.Tx.LinkIpChain
-import FictionetStack.Groups.tx_Stack_prepare_link
+import FictionetStack.Groups.tx_LinkPlan
+import FictionetStack.Groups.tx_Stack_needs_ip_drain
+import FictionetStack.Groups.tx_Stack_needs_link_drain
 import FictionetStack.Groups.Stack_lower_wake
 
 /-! # The stack's lower preparation and the Link/IP `Chain`: ready cases -/

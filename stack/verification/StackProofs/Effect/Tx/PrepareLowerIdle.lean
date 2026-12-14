@@ -1,5 +1,7 @@
 import StackProofs.Effect.Tx.LinkIpChain
-import FictionetStack.Groups.tx_Stack_prepare_link
+import FictionetStack.Groups.tx_LinkPlan
+import FictionetStack.Groups.tx_Stack_needs_ip_drain
+import FictionetStack.Groups.tx_Stack_needs_link_drain
 import LinkLayer.Effect.Advance
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Host.IsDirect4Loop

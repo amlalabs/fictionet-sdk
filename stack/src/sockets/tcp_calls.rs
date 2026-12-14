@@ -197,11 +197,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let ends = Active {
             local: Endpoint {
                 address: source,
-                port: if drawn {
-                    cx.ephemeral_port()
-                } else {
-                    local.port
-                },
+                port: if drawn { cx.draw_port() } else { local.port },
             },
             remote,
         };

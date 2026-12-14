@@ -1,4 +1,4 @@
-import FictionetStack.Groups.Stack_sync_link_due
+import FictionetStack.Groups.IpArena
 import StackProofs.Lemmas.EffectSupport
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid
