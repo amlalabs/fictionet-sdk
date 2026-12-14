@@ -22,15 +22,15 @@ use serde::Deserialize;
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask update-pin <theorem|library>... --reason <ruling:#N|refactor|native>\n\
         Set the pins of RFC acceptance theorems again: each theorem named (its full name or its\n\
-        last components), or every refused pin of a library's acceptance file (the library or its\n\
-        <library>Acceptance). It builds the package, then, for each refused pin, checks that the\n\
+        last components), or every refused pin of a library's acceptance files, one per root (the library or\n\
+        its <library>Acceptance). It builds the package, then, for each refused pin, checks that the\n\
         reason fits what changed since the manifest's section: ruling:#N (an owner ruling, issue\n\
         N) fits any change; native (a fix of the Rust) refuses a change to an RFC spec constant;\n\
         refactor refuses that and a change to the statement. A pin with no recorded section to\n\
         compare with is refused for all but ruling:#N, unless it is new ((pin := 0)). Only when\n\
         every one fits does it rewrite the pins and the manifests (<Module>.pins beside each\n\
         acceptance file) and commit them, with what changed in the message. For a library, it\n\
-        also drops each manifest section whose theorem the acceptance file no longer checks\n\
+        also drops each manifest section whose theorem its acceptance file no longer checks\n\
         (a stale section fails the build until then). The worktree must\n\
         have no uncommitted changes to tracked files. Needs CARGO_TARGET_DIR; its build log is\n\
         $CARGO_TARGET_DIR/update-pin/lake-build.log.";
@@ -403,11 +403,10 @@ fn target_files(root: &Path, target: &str) -> io::Result<Vec<PathBuf>> {
     Ok(crate::libraries::read(root)?
         .iter()
         .filter(|library| library.name == target || library.name == format!("{target}Acceptance"))
-        .filter_map(|library| {
-            let [module] = library.roots.as_slice() else {
-                return None;
-            };
-            fs::canonicalize(root.join(&library.src_dir).join(format!("{module}.lean"))).ok()
+        .flat_map(|library| {
+            library.roots.iter().filter_map(|module| {
+                fs::canonicalize(root.join(&library.src_dir).join(format!("{module}.lean"))).ok()
+            })
         })
         .collect())
 }

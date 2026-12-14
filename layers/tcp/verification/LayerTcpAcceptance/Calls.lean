@@ -1,0 +1,95 @@
+import StorageLaws
+import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
+import TcpLayer.Lemmas.Scoreboard
+import RfcAcceptance
+import TcpLayer.Acceptance.SliceFixtures
+import TcpSegmentCheck
+import LayerTcpAcceptance.Segments
+
+/-! # Examples: ingress dispatch and reset egress
+
+The examples of the `TcpLayerCalls` checks in `LayerTcpAcceptance`. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp TcpSegmentCheck
+
+namespace TcpLayerAcceptance
+
+def emptyRows : fictionet_core.layer.Rows Unit (conn.Conn (Slice U8) (Slice assemble.Run)) where
+  count := fun _ => ok 0#usize
+  row := fun _ _ => ok none
+  row_mut := fun _ _ => ok (none, fun _ => ())
+
+
+def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) where
+  coreconvertAsRefSelf_BufferSliceU8Inst := asRef
+  coreconvertAsMutSelf_BufferSliceU8Inst := asMut
+  coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
+  coreconvertAsMutSelf_RunsSliceRunInst := asMutRuns
+  fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := emptyRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.place := fun _ _ x => ok (.Err x, ())
+  fictionet_corelayerPlacesSelf_RowsConnInst.take := fun _ _ => ok (none, ())
+  coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
+  coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+
+
+def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
+  { testHost with rows := (), owed_len := 0#usize }
+
+
+theorem emptyRows_lawful : Machines.Storage.RowsLawful emptyRows :=
+  ⟨fun _ _ => ⟨none, fun _ => (), rfl, rfl⟩,
+   fun _ _ _ _ h => by simp [emptyRows] at h,
+   fun _ _ _ _ _ => rfl,
+   fun t _ _ _ => Subsingleton.elim _ _⟩
+
+
+theorem buffer_lawful : Machines.Storage.SliceLawful asRef asMut :=
+  fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩
+
+
+theorem top_take_empty_dropped :
+    Tcp.take topMem topHost unicastNetwork (sl []) .Taken 0#u64 = ok (.Dropped, topHost) := by
+  have clock : Tcp.step_clock topMem topHost 0#u64 = ok (0#u64, topHost) :=
+    TcpLayerStepClock.step_clock_at_clock topMem rfl
+  have decode : fictionet_proto_tcp.segment.decode_received unicastNetwork (sl []) = ok (.Err .TooShort) := by
+    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
+  have general := TcpLayerTakeGeneral.of_run topMem (syns := .Taken) (ce := false) (.dropped clock decode)
+  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked topMem topHost 0#u64 unicastNetwork (sl []) .Taken false
+    rfl] at general
+  simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
+
+
+
+theorem take_empty_dropped :
+    Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
+  have clock : Tcp.step_clock testMem testHost 0#u64 = ok (0#u64, testHost) :=
+    TcpLayerStepClock.step_clock_at_clock testMem rfl
+  have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
+    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
+  have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (ce := false) (.dropped clock decode)
+  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked testMem testHost 0#u64 v4 (sl []) .Taken false
+    rfl] at general
+  simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
+
+
+theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
+  rw [TcpLayerHost.syns_of_eq]
+  rfl
+
+
+theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
+    (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
+      r.tx_base_sum.val = pc.val + r.ends.local_port.val + r.ends.remote_port.val) ∧
+    fictionet_proto_tcp.segment.max_segment_len r.ends.network = ok r.tx_max_len := by
+  intro r hr _
+  simp only [List.mem_singleton, Option.some.injEq] at hr
+  subst hr
+  exact ⟨⟨6#u64, pseudo_const_v4_zero, by simp [row, conn.Conn.tx_base_sum, conn.Conn.ends]⟩,
+    by simp [row, v4, conn.Conn.tx_max_len, conn.Conn.ends, fictionet_proto_tcp.segment.max_segment_len]⟩
+
+
+end TcpLayerAcceptance

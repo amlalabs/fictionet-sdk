@@ -1,0 +1,553 @@
+theorem TcpLayerCubic.cubic_duplicate_ack_rfc
+statement 1202481505
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc._sparseCasesOn_1 2732194708150101058
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc.match_1 4445501949440616492
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.FastConvergenceOk 1957469136146483185
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.LossDecreaseOk 2329601361196940828
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State 7380760713486079832
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicSsthresh 13748723520889239856
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor 8013022683542539723
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvergenceWMax 8618775571671621091
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwnd 4199994694631521609
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndPrior 4898344917834014579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.epochActive 13120780041152504763
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.fastConvergence 4354247304600864537
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.mk 1107911966113628190
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.smss 16480978384632736639
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.ssthresh 3439817463469575413
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wMax 12360039992747904142
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_idle_restart_rfc
+statement 1979646744
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.IdleRestartOk 17054006700809746203
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.initialWindowBytes 774354922131950091
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.initialWindowSegs 477779269839042176
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.initialWindowSegs._proof_1 7479490246507309716
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.initialWindowSegs._proof_2 2460517502164150600
+
+theorem TcpLayerCubic.cubic_k_ms_rfc
+statement 1792034704
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.IsCubicK 14217367287411527640
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicK 4998007834895756974
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+
+theorem TcpLayerCubic.cubic_new_ack_rfc
+statement 2529790257
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.AppLimitedCwndOk 16540449030731267236
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.AppLimitedOk 6700472390747146144
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.RenoFriendlyOk 17465888580751848324
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.SlowStartOk 6050749559098546553
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic 17544233976354645252
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.caIncrement 1761713648077724728
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicK 4998007834895756974
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.effectiveAlpha 5124809565392931575
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.targetWindow 12169761488983407890
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wCubic 16844860963172739579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wEstStep 985777574742372390
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssGrowthDivisor 7308589242456108156
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssIncrease 15128899778230219956
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_on_ece_rfc
+statement 693485517
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc._sparseCasesOn_1 2732194708150101058
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc.match_1 4445501949440616492
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.EceDecreaseOk 7643781129103038910
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.FastConvergenceOk 1957469136146483185
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State 7380760713486079832
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicEceCwnd 10741623800321461354
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicSsthresh 13748723520889239856
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor 8013022683542539723
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvergenceWMax 8618775571671621091
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwnd 4199994694631521609
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndPrior 4898344917834014579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.epochActive 13120780041152504763
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.fastConvergence 4354247304600864537
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.mk 1107911966113628190
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.smss 16480978384632736639
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.ssthresh 3439817463469575413
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wMax 12360039992747904142
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_on_loss_rfc
+statement 221892518
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc._sparseCasesOn_1 2732194708150101058
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc.match_1 4445501949440616492
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.FastConvergenceOk 1957469136146483185
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.LossDecreaseOk 2329601361196940828
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State 7380760713486079832
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicSsthresh 13748723520889239856
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor 8013022683542539723
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvergenceWMax 8618775571671621091
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwnd 4199994694631521609
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndPrior 4898344917834014579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.epochActive 13120780041152504763
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.fastConvergence 4354247304600864537
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.mk 1107911966113628190
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.smss 16480978384632736639
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.ssthresh 3439817463469575413
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wMax 12360039992747904142
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_ssthresh_rfc
+statement 2134001464
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicSsthresh 13748723520889239856
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_target_rfc
+statement 3671508890
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.targetWindow 12169761488983407890
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wCubic 16844860963172739579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_timeout_rfc
+statement 2834076628
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc._sparseCasesOn_1 2732194708150101058
+own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc.match_1 4445501949440616492
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State 7380760713486079832
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.TimeoutOk 8214207907785105888
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicSsthresh 13748723520889239856
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwnd 4199994694631521609
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndPrior 4898344917834014579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.epochActive 13120780041152504763
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.inTimeout 13274950473068338875
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.k 4803430249110257762
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.mk 1107911966113628190
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.smss 16480978384632736639
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.ssthresh 3439817463469575413
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wMax 12360039992747904142
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_update_est_rfc
+statement 3469318199
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.WEstStepOk 17729739842274207809
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic 17544233976354645252
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.effectiveAlpha 5124809565392931575
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wEstStep 985777574742372390
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+
+theorem TcpLayerCubic.cubic_w_max_update_rfc
+statement 162641080
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.FastConvergenceOk 1957469136146483185
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor 8013022683542539723
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvergenceWMax 8618775571671621091
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerCubic.cubic_w_rfc
+statement 474674536
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wCubic 16844860963172739579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+
+theorem TcpLayerCubic.icbrt_spec
+statement 2032010408
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicKSegs 6474813120934178368
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+
+theorem TcpLayerNewReno.conn_recovery_ack_full_rfc
+statement 1970573820
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.conn_recovery_ack_rfc
+statement 183688220
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.PartialAckOk 7384130467667780601
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.RecoveryAckOk 17561602401412721894
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.cubic_duplicate_ack_newreno_rfc
+statement 1939557819
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.duplicate_ack_newreno_rfc._sparseCasesOn_1 10486384970148343353
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.duplicate_ack_newreno_rfc.match_1 8950239806982907238
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.ThirdDupAckOk 9039430613018888292
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.covers 12939442260149782513
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.instDecidableCovers 4258832506376173099
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.instDecidableCovers._proof_1 11070478721258873446
+
+theorem TcpLayerNewReno.cubic_new_ack_full_newreno_rfc
+statement 3866156986
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.cubic_new_ack_newreno_rfc
+statement 2701453896
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.PartialAckOk 7384130467667780601
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.RecoveryAckOk 17561602401412721894
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.cubic_timeout_newreno_rfc
+statement 2238926848
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.TimeoutOk 1323215535237696076
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+
+theorem TcpLayerNewReno.duplicate_ack_newreno_rfc
+statement 1658356012
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.duplicate_ack_newreno_rfc._sparseCasesOn_1 10486384970148343353
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.duplicate_ack_newreno_rfc.match_1 8950239806982907238
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.ThirdDupAckOk 9039430613018888292
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.covers 12939442260149782513
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.instDecidableCovers 4258832506376173099
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.instDecidableCovers._proof_1 11070478721258873446
+
+theorem TcpLayerNewReno.new_ack_full_rfc
+statement 2670800742
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.new_ack_rfc
+statement 2317561715
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssGrowthDivisor 7308589242456108156
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssIncrease 15128899778230219956
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.PartialAckOk 7384130467667780601
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.RecoveryAckOk 17561602401412721894
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.equation2 4097375277936806573
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.opened_rfc
+statement 1179612669
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.InitOk 1323215535237696076
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+
+theorem TcpLayerNewReno.recovery_ack_full_rfc
+statement 4264059265
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.recovery_ack_rfc
+statement 1790089673
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.PartialAckOk 7384130467667780601
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.RecoveryAckOk 17561602401412721894
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.cwnd 4889365597478803816
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
+
+theorem TcpLayerNewReno.sack_window_room_rfc
+statement 319447397
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.RoomOk 2276781388136499813
+
+theorem TcpLayerNewReno.timeout_newreno_rfc
+statement 3462948664
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
+own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State 2633612919903986814
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.TimeoutOk 1323215535237696076
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.fastRecovery 4065405480285418614
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
+spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
+
+theorem TcpLayerSackEcn.arrive_open_with_ce_ece_rfc
+statement 2203575233
+spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
+spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
+spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
+spec TcpWireSpec TcpProtoSpec.Flags.ofNat 4601022994952237856
+spec TcpWireSpec TcpProtoSpec.Flags.rst 7080962324328982832
+spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
+
+theorem TcpLayerSackEcn.ecn_syn_flags_rfc
+statement 2715138398
+spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
+spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
+spec TcpWireSpec TcpProtoSpec.Flags.cwr 11269177189289877416
+spec TcpWireSpec TcpProtoSpec.Flags.ece 7087319005315970691
+spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
+spec TcpWireSpec TcpProtoSpec.Flags.ofNat 4601022994952237856
+spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
+
+theorem TcpLayerSackEcn.handle_ece_rfc
+statement 3671347637
+spec TcpProtoSpec.Endpoint TcpProtoSpec.lossThreshold 16210854886449716912
+own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc._sparseCasesOn_1 2732194708150101058
+own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc._sparseCasesOn_4 8968902418058532632
+own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc.match_1 12534724881048272541
+own TcpLayer.Lemmas.SackEcn.HandleEceRfc TcpLayerSackEcn.handle_ece_rfc.match_4 7704021727655898624
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.EceDecreaseOk 7643781129103038910
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.FastConvergenceOk 1957469136146483185
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State 7380760713486079832
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicEceCwnd 10741623800321461354
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicSsthresh 13748723520889239856
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor 8013022683542539723
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvergenceWMax 8618775571671621091
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwnd 4199994694631521609
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndPrior 4898344917834014579
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.epochActive 13120780041152504763
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.fastConvergence 4354247304600864537
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.mk 1107911966113628190
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.smss 16480978384632736639
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.ssthresh 3439817463469575413
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wMax 12360039992747904142
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
+
+theorem TcpLayerSackEcn.options_sack_rfc
+statement 500023699
+framework Pool PoolProofs.Lawful 18166132196017193502
+spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
+framework Pool PoolProofs.Lawful.mk 8955492647949386564
+framework Pool PoolProofs.Lawful.view 4875430614158790042
+own TcpLayer.Step.SackEcn.OptionsSackRfc TcpLayerSackEcn.options_sack_rfc.match_1 338948398118166160
+spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
+spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
+spec TcpWireSpec TcpProtoSpec.Flags.ofNat 4601022994952237856
+spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
+
+theorem TcpLayerSackRecovery.plan_first_rfc
+statement 3854131392
+framework Pool PoolProofs.Lawful 18166132196017193502
+framework Pool PoolProofs.Lawful.mk 8955492647949386564
+framework Pool PoolProofs.Lawful.view 4875430614158790042
+own TcpLayer.Lemmas.Sack.Recovery TcpLayerSackRecovery.plan_lost_rfc._proof_1 5064149139829953354
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerSackRecovery.plan_lost_none_rfc
+statement 868238880
+framework Pool PoolProofs.Lawful 18166132196017193502
+framework Pool PoolProofs.Lawful.mk 8955492647949386564
+framework Pool PoolProofs.Lawful.view 4875430614158790042
+own TcpLayer.Lemmas.Sack.Recovery TcpLayerSackRecovery.plan_lost_rfc._proof_1 5064149139829953354
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Rule1 799957303829000321
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.dupThresh 10654481951765554580
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.highestSacked 1330214841237669065
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.isLost 17999095968577572609
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetsAbove 1608583956771611341
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.runsAbove 14731745833704520589
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerSackRecovery.plan_lost_rfc
+statement 2044412382
+framework Pool PoolProofs.Lawful 18166132196017193502
+framework Pool PoolProofs.Lawful.mk 8955492647949386564
+framework Pool PoolProofs.Lawful.view 4875430614158790042
+own TcpLayer.Lemmas.Sack.Recovery TcpLayerSackRecovery.plan_lost_rfc._proof_1 5064149139829953354
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.NextSeg1Ok 4551675746984698115
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Rule1 799957303829000321
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.dupThresh 10654481951765554580
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.highestSacked 1330214841237669065
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.isLost 17999095968577572609
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetsAbove 1608583956771611341
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.runsAbove 14731745833704520589
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerSackRecovery.resent_rfc
+statement 535296415
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.RetransmittedOk 16426696829351543102
+
+theorem TcpLayerSackRecovery.sack_recovery_rfc
+statement 2101879734
+framework Pool PoolProofs.Lawful 18166132196017193502
+framework Pool PoolProofs.Lawful.mk 8955492647949386564
+framework Pool PoolProofs.Lawful.view 4875430614158790042
+own TcpLayer.Lemmas.Sack.Recovery TcpLayerSackRecovery.plan_lost_rfc._proof_1 5064149139829953354
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.PipeOk 11643751925065264762
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.RoomOk 2276781388136499813
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Rule1 799957303829000321
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.dupThresh 10654481951765554580
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.highestSacked 1330214841237669065
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.isLost 17999095968577572609
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetPipe 17028344707811721974
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetsAbove 1608583956771611341
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.pipe 3985330017083533021
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.runsAbove 14731745833704520589
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerScoreboard.first_hole_rfc
+statement 4033219181
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerScoreboard.lost_edge_rfc
+statement 2743877625
+own TcpLayer.Lemmas.Scoreboard TcpLayerScoreboard.lost_edge_rfc._proof_1 5064149139829953354
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.dupThresh 10654481951765554580
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.isLost 17999095968577572609
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetsAbove 1608583956771611341
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.runsAbove 14731745833704520589
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerScoreboard.next_lost_rfc
+statement 1019420388
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Rule1 799957303829000321
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.dupThresh 10654481951765554580
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.highestSacked 1330214841237669065
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.isLost 17999095968577572609
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetsAbove 1608583956771611341
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.runsAbove 14731745833704520589
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
+
+theorem TcpLayerScoreboard.pipe_rfc
+statement 3927363597
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart 14124831322744644188
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Board 11440862954176169452
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.PipeOk 11643751925065264762
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.dupThresh 10654481951765554580
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.isLost 17999095968577572609
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetPipe 17028344707811721974
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.octetsAbove 1608583956771611341
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.pipe 3985330017083533021
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.runsAbove 14731745833704520589
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.sacked 8285864590010825288
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238181441
+spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
