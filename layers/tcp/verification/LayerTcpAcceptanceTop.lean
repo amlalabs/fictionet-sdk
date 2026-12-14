@@ -222,7 +222,7 @@ namespace TcpLayerAcceptance
     | queueReport _ _ _ | release _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | negativeAdvice _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | pullReport _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
-    | unmatchedIcmp _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | unmatchedIcmp _ _ | resolution _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unmatchedPath _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | hostRefused _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | localSetting _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
