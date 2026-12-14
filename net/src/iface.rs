@@ -601,9 +601,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Sends TCP's segment `plan` on a bare-IP medium, or answers `false`
-    /// when the device takes no frame. Out of line, so the poll loop stays
-    /// small.
-    #[inline(never)]
+    /// when the device takes no frame.
+    #[cfg_attr(not(feature = "small"), inline)]
     fn send_tcp_ip<D: Device + ?Sized>(
         stack: &mut Stack<R, MB>,
         host: &mut crate::socket::tcp::Host<'_>,
