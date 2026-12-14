@@ -92,7 +92,9 @@ scoped notation:max "ipRefusalN " f:max =>
     | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
         TcpProtoSpec.HostCalls.IpRefusal.tooLarge limit.val
     | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
-        TcpProtoSpec.HostCalls.IpRefusal.refused StackBoundary.SendRefusal.localNetwork :
+        TcpProtoSpec.HostCalls.IpRefusal.refused StackBoundary.SendRefusal.localNetwork
+    | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+        TcpProtoSpec.HostCalls.IpRefusal.refused StackBoundary.SendRefusal.addressUnreachable6 :
     TcpProtoSpec.HostCalls.IpRefusal)
 
 set_option quotPrecheck false in
