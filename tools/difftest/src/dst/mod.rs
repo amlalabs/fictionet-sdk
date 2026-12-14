@@ -290,9 +290,13 @@ pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
     guarded(p, || {
         let mut subject_config = subject_host(scenario.seed);
         subject_config.mtu = usize::from(scenario.mtu);
+        subject_config.tcp_sockets = scenario.tcp_sockets();
+        subject_config.tcp_bytes = scenario.tcp_bytes(false);
         let mut subject = p.subject.make(&subject_config);
         let mut peer_config = peer_host(scenario.seed ^ 0x55);
         peer_config.mtu = usize::from(scenario.mtu);
+        peer_config.tcp_sockets = scenario.tcp_sockets();
+        peer_config.tcp_bytes = scenario.tcp_bytes(true);
         let mut peer = world::SimPeer::new(peer_kind.make(&peer_config));
         let out = world::run(scenario, subject.as_mut(), &mut peer);
         let judged = judge(scenario, &out);
@@ -307,7 +311,10 @@ pub fn run_linux(scenario: &Scenario, subject: Kind, vm: &mut Vm) -> (world::Out
         peer: PeerKind::Linux,
     };
     guarded(p, || {
-        let mut stack = subject.make(&subject_host(scenario.seed));
+        let mut config = subject_host(scenario.seed);
+        config.tcp_sockets = scenario.tcp_sockets();
+        config.tcp_bytes = scenario.tcp_bytes(false);
+        let mut stack = subject.make(&config);
         let mut peer = world::LinuxPeer::new(vm);
         let out = world::run(scenario, stack.as_mut(), &mut peer);
         let judged = judge(scenario, &out);
@@ -701,7 +708,13 @@ fn smaller(s: &Scenario) -> Vec<Scenario> {
                 out.push(t);
             }
         }
-        let default = crate::stack::TcpOptions::default();
+        // The socket's options to the defaults, its buffers kept: they are
+        // its host's (`plan::generate`), shrunk below for every socket.
+        let default = crate::stack::TcpOptions {
+            rx_bytes: c.tcp.rx_bytes,
+            tx_bytes: c.tcp.tx_bytes,
+            ..crate::stack::TcpOptions::default()
+        };
         if format!("{:?}", c.tcp) != format!("{default:?}") {
             let mut t = s.clone();
             t.conns[i].tcp = default;
@@ -714,6 +727,19 @@ fn smaller(s: &Scenario) -> Vec<Scenario> {
             t.conns[i].peer_at = (t.conns[i].peer_at - shift).max(0);
             out.push(t);
         }
+    }
+    // The stack under test's host to the default buffers, on every socket.
+    let default = crate::stack::TcpOptions::default();
+    if s.conns
+        .iter()
+        .any(|c| (c.tcp.rx_bytes, c.tcp.tx_bytes) != (default.rx_bytes, default.tx_bytes))
+    {
+        let mut t = s.clone();
+        for c in &mut t.conns {
+            c.tcp.rx_bytes = default.rx_bytes;
+            c.tcp.tx_bytes = default.tx_bytes;
+        }
+        out.push(t);
     }
     out
 }

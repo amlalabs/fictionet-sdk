@@ -3,19 +3,15 @@
 // `device_ours.rs`.
 //
 // The socket set is made once, on memory it owns, for limits fixed when it
-// is made: every TCP row has buffers of one size. The harness names a
-// socket's buffer sizes only when it makes the socket, so the host makes
-// its set for the default sizes and makes it again, still empty, for the
-// sizes of the first TCP socket when they differ. Every TCP socket of a
-// host after the first takes the same sizes (each scenario's do).
+// is made: as many TCP rows as the host's config names, every one with
+// buffers of one size. The host makes its set for the sizes its config
+// names (DST names its scenario's, which are per host) and makes it again,
+// still empty, for the sizes of the first TCP socket when they differ. Every TCP socket of a host after the first
+// takes the same sizes (each scenario's do).
 
 use net::iface::{Config, AcquiringOwnedSocketSet, SocketConfig, TcpHandle, UdpHandle, UdpPortSource};
 use net::socket::udp::UdpTo;
 
-/// The TCP rows of a host's set: the most sockets a scenario opens on one
-/// stack (twenty short connections), with room to spare. Rows are never
-/// freed, as the harness never removes a socket.
-const TCP_SOCKETS: usize = 32;
 /// The UDP rows of a host's set: the scenario's sockets, the DHCP client's
 /// and the resolver's, one per query and source address.
 const UDP_SOCKETS: usize = 16;
@@ -40,6 +36,9 @@ enum Socket {
 pub struct Host {
     iface: Interface,
     sockets: AcquiringOwnedSocketSet,
+    /// The set's TCP rows: the most sockets the host opens (rows are never
+    /// freed, as the harness never removes a socket).
+    tcp_sockets: usize,
     /// The receive and send buffer sizes of the set's TCP rows.
     tcp_bytes: (usize, usize),
     /// The id of the set; a set made again takes the next.
@@ -52,13 +51,13 @@ pub struct Host {
     services: Services,
 }
 
-/// The limits of a set `id` whose TCP rows have `rx` and `tx` octet
+/// The limits of a set `id` of `rows` TCP rows with `rx` and `tx` octet
 /// buffers.
-const fn limits(id: u32, (rx, tx): (usize, usize)) -> SocketConfig {
+const fn limits(id: u32, rows: usize, (rx, tx): (usize, usize)) -> SocketConfig {
     SocketConfig {
         id,
         tcp: fictionet_layer_tcp::Config {
-            connections: TCP_SOCKETS,
+            connections: rows,
             receive_bytes: rx,
             send_bytes: tx,
             runs: fictionet_layer_tcp::runs_for(tx),
@@ -73,11 +72,18 @@ const fn limits(id: u32, (rx, tx): (usize, usize)) -> SocketConfig {
     }
 }
 
-/// A set `id` for sockets on `iface`, its UDP ports drawn from `seed`.
-fn socket_set(iface: &Interface, id: u32, seed: u64, tcp_bytes: (usize, usize)) -> AcquiringOwnedSocketSet {
+/// A set `id` of `rows` TCP rows for sockets on `iface`, its UDP ports
+/// drawn from `seed`.
+fn socket_set(
+    iface: &Interface,
+    id: u32,
+    seed: u64,
+    rows: usize,
+    tcp_bytes: (usize, usize),
+) -> AcquiringOwnedSocketSet {
     let mut key = [7; 32];
     key[..8].copy_from_slice(&seed.to_le_bytes());
-    net::iface::acquiring_owned_socket_set(&limits(id, tcp_bytes), iface, UdpPortSource::new(key))
+    net::iface::acquiring_owned_socket_set(&limits(id, rows, tcp_bytes), iface, UdpPortSource::new(key))
         .expect("the host's socket limits make a set")
 }
 
@@ -102,12 +108,12 @@ impl Host {
                 let _ = routes.add_default_ipv4_route(router);
             });
         }
-        let defaults = TcpOptions::default();
-        let tcp_bytes = (defaults.rx_bytes, defaults.tx_bytes);
-        let sockets = socket_set(&iface, 1, config.seed, tcp_bytes);
+        let (tcp_sockets, tcp_bytes) = (config.tcp_sockets, config.tcp_bytes);
+        let sockets = socket_set(&iface, 1, config.seed, tcp_sockets, tcp_bytes);
         Self {
             iface,
             sockets,
+            tcp_sockets,
             tcp_bytes,
             set_id: 1,
             seed: config.seed,
@@ -148,7 +154,7 @@ impl Host {
 
     /// Whether the set holds no socket.
     fn set_is_empty(&self) -> bool {
-        (0..TCP_SOCKETS).all(|at| self.sockets.tcp_at(at).is_none())
+        (0..self.tcp_sockets).all(|at| self.sockets.tcp_at(at).is_none())
             && (0..UDP_SOCKETS).all(|at| self.sockets.udp_at(at).is_none())
     }
 
@@ -168,7 +174,13 @@ impl Host {
             self.tcp_bytes
         );
         self.set_id += 1;
-        self.sockets = socket_set(&self.iface, self.set_id, self.seed, tcp_bytes);
+        self.sockets = socket_set(
+            &self.iface,
+            self.set_id,
+            self.seed,
+            self.tcp_sockets,
+            tcp_bytes,
+        );
         self.tcp_bytes = tcp_bytes;
     }
 

@@ -113,8 +113,8 @@ pub struct TcpOptions {
 impl Default for TcpOptions {
     fn default() -> Self {
         Self {
-            rx_bytes: 65535,
-            tx_bytes: 65535,
+            rx_bytes: DEFAULT_TCP_BYTES.0,
+            tx_bytes: DEFAULT_TCP_BYTES.1,
             timestamps: false,
             nagle: true,
             keep_alive_ms: None,
@@ -161,7 +161,20 @@ pub struct HostConfig {
     pub seed: u64,
     /// The device MTU (IP octets).
     pub mtu: usize,
+    /// The most TCP sockets the host opens, for a stack that makes room
+    /// for its sockets per host (Fictionet's socket set).
+    pub tcp_sockets: usize,
+    /// The receive and send buffer sizes the host's TCP sockets ask for,
+    /// for a stack whose sockets share one size (Fictionet's socket set).
+    pub tcp_bytes: (usize, usize),
 }
+
+/// The most TCP sockets a host opens in the scenarios other than DST's
+/// (twenty short connections), with room to spare.
+pub const DEFAULT_TCP_SOCKETS: usize = 32;
+
+/// The buffer sizes of [`TcpOptions::default`].
+pub const DEFAULT_TCP_BYTES: (usize, usize) = (65535, 65535);
 
 /// A stack driven in-process.
 pub trait Stack {

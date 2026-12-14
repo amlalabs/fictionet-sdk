@@ -1052,7 +1052,8 @@ fn draw_round9(seed: u64, linux_every: u64) -> Scenario {
 /// a seed is drawn to run against Linux too.
 #[must_use]
 pub fn generate(seed: u64, linux_every: u64) -> Scenario {
-    let scenario = draw_round9(seed, linux_every);
+    let drawn = draw_round9(seed, linux_every);
+    let scenario = drawn.clone();
     let scenario = if round9_draw() {
         scenario
     } else if round10_draw() {
@@ -1068,11 +1069,43 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         let r13 = round13(r12.clone());
         round14(&r12, r13)
     };
-    if no_v6_smaller_path() {
+    let scenario = if no_v6_smaller_path() {
         ipv4_when_the_path_shrinks(scenario)
     } else {
         scenario
+    };
+    one_buffer_size_per_host(&drawn, scenario)
+}
+
+/// `s` with one receive and one send buffer size per host, as a host's
+/// socket set gives every TCP socket on it the same buffers (lwIP's
+/// `TCP_WND` and `TCP_SND_BUF` are per stack too). Each host takes the sizes
+/// of its first connection whose buffers a round aimed at (they differ from
+/// `drawn`, the scenario before the rounds), or else of its first
+/// connection. Every stack runs the scenario so made, so the stacks under
+/// test meet the same peer with the same buffers.
+fn one_buffer_size_per_host(drawn: &Scenario, mut s: Scenario) -> Scenario {
+    let sizes = |c: &Conn, peer: bool| {
+        let t = if peer { &c.peer.tcp } else { &c.tcp };
+        (t.rx_bytes, t.tx_bytes)
+    };
+    for peer in [false, true] {
+        let aimed = s
+            .conns
+            .iter()
+            .zip(&drawn.conns)
+            .find(|(c, d)| sizes(c, peer) != sizes(d, peer))
+            .map(|(c, _)| sizes(c, peer));
+        let Some((rx, tx)) = aimed.or_else(|| s.conns.first().map(|c| sizes(c, peer))) else {
+            return s;
+        };
+        for c in &mut s.conns {
+            let t = if peer { &mut c.peer.tcp } else { &mut c.tcp };
+            t.rx_bytes = rx;
+            t.tx_bytes = tx;
+        }
     }
+    s
 }
 
 /// Whether `DST_ROUND9_DRAW=1` is set: seeds then draw as the round 9
@@ -2439,6 +2472,27 @@ fn fit_inbound_udp(r: &mut Rng, s: &mut Scenario) {
     }
 }
 
+impl Scenario {
+    /// The most TCP sockets a host opens: one per connection, and no fewer
+    /// than the other scenarios' hosts have room for.
+    #[must_use]
+    pub fn tcp_sockets(&self) -> usize {
+        self.conns.len().max(crate::stack::DEFAULT_TCP_SOCKETS)
+    }
+
+    /// The buffer sizes of the stack under test's TCP sockets, or of the
+    /// peer's: one per host ([`generate`]), the default with none.
+    #[must_use]
+    pub fn tcp_bytes(&self, peer: bool) -> (usize, usize) {
+        self.conns
+            .first()
+            .map_or(crate::stack::DEFAULT_TCP_BYTES, |c| {
+                let t = if peer { &c.peer.tcp } else { &c.tcp };
+                (t.rx_bytes, t.tx_bytes)
+            })
+    }
+}
+
 impl fmt::Display for Scenario {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let c = &self.chaos;
@@ -2574,6 +2628,33 @@ mod tests {
             }
         }
         assert!(kept_out > 0);
+    }
+
+    #[test]
+    fn each_host_has_one_buffer_size() {
+        // Seeds of many connections, buffers aimed at (round 13's tiny,
+        // huge and few-octet reads, round 10's big receive buffers) and not.
+        let mut aimed = 0;
+        for seed in 11_000_001..11_002_001 {
+            let s = generate(seed, 300);
+            let drawn = draw_round9(seed, 300);
+            for peer in [false, true] {
+                let sizes = |c: &Conn| {
+                    let t = if peer { &c.peer.tcp } else { &c.tcp };
+                    (t.rx_bytes, t.tx_bytes)
+                };
+                let mut all = s.conns.iter().map(sizes);
+                let first = all.next();
+                assert!(all.all(|x| Some(x) == first), "seed {seed}");
+                aimed += usize::from(
+                    s.conns.len() > 1
+                        && first.is_some_and(|f| drawn.conns.iter().map(sizes).all(|d| d != f)),
+                );
+            }
+        }
+        // A size a round aimed at, on a host of several connections, is
+        // the host's.
+        assert!(aimed > 0);
     }
 
     /// What round 10 aims at, counted over `scenarios`: [close by state,

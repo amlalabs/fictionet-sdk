@@ -797,6 +797,8 @@ mod service_tests {
                 router4: None,
                 seed: u64::from(mac_end),
                 mtu: 1500,
+                tcp_sockets: crate::stack::DEFAULT_TCP_SOCKETS,
+                tcp_bytes: crate::stack::DEFAULT_TCP_BYTES,
             },
             0,
         )
