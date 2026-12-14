@@ -772,7 +772,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         rw [LinkStationSend.wrap_eth Mem s now rq out a inv.medium hhop, edfs, Std.bind_ok] at hwr
         simp only [Std.uncurry_apply_pair] at hwr
         unfold Link.wrap_resolved at hwr
-        rw [Machines.call_time_eq, Std.bind_ok] at hwr
+        rw [Machines.call_time_eq] at hwr
         have hsd_med : s_d.medium = .Ethernet := by rw [hframe_d]; exact inv.medium
         rw [hsd_med] at hwr
         simp only [Std.bind_ok, hhop] at hwr
