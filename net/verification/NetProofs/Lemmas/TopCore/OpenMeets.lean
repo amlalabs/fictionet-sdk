@@ -104,7 +104,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         (some Udp.Host.udpArrivalEvidence) true := by
   obtain ⟨⟨larenas, _, hlink_new⟩, limits, ip_built, _, hip_build, hip_eq⟩ :=
     net_stack_new_parts medium address mtu loopback sources st hinit.mtu_lo hinit.stack_new
-  obtain ⟨Rel₁, start₁, m₁⟩ :=
+  obtain ⟨Rel₁, start₁, m₁, shape₁⟩ :=
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address sources
       (UScalar.cast .U32 mtu) st.link hlink_new
   have hrouters : _root_.Link.Calls.linkRouterPlaces
@@ -117,7 +117,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     larenas medium address sources (UScalar.cast .U32 mtu) st.link hlink_new).2
   have hmin := LinkEffect.link_new_device_mtu_min LinkMem fictionet_layer_link.memory.Config.DEFAULT
     larenas medium address sources (UScalar.cast .U32 mtu) st.link hlink_new
-  obtain ⟨Rel₂, start₂, m₂⟩ :=
+  obtain ⟨Rel₂, start₂, m₂, ipShape₂⟩ :=
     IpLayerTop.ip_meets_rfc_with_changes (IpMem R MB)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)

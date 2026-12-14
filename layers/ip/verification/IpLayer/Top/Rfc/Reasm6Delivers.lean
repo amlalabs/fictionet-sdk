@@ -118,7 +118,8 @@ private theorem ipInv_with_changes
 
 /-- Changing only the IPv6 configuration change counter `six.changes` on an
 `Ip.build` state preserves `ip_meets_rfc`: neither the RFC state nor `IpInv`
-reads that counter. -/
+reads that counter. The relation is IP's `IpRelHosts` for the built
+host, so a join can use what that relation keeps (`IpRelHosts.take_failed_v6`). -/
 theorem ip_meets_rfc_with_changes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -176,7 +177,14 @@ theorem ip_meets_rfc_with_changes
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true := by
+        (fun rd n => n = rd.bytes.val) true ∧
+      ∃ g4 g6, Rel = IpRelHosts mem
+        (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+          config.reassembly_timeout_ms config.loopback
+          (addrs4.val.map fun e => (e.address, e.«prefix»))
+          (addrs6.val.map fun e => (e.address, e.«prefix»))
+          groups4.val groups6.val)
+        config addrs4.val g4 g6 (fun _ => True) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
@@ -192,7 +200,7 @@ theorem ip_meets_rfc_with_changes
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, addrs6.val, by unfold GatewayOf; rfl,
       ⟨q₀, { hrel with inv := ipInv_with_changes hrel.inv changes }⟩⟩, ?_⟩
-  exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
+  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half, g4', g6', rfl⟩
 
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems

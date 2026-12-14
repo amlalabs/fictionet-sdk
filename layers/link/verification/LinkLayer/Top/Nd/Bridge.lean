@@ -353,6 +353,41 @@ theorem link_meets_rfc
         _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
   LinkLayerTop.link_meets_rfc_of_deps config arenas medium address sources deviceMtu s₀ start (fun _ => topDeps _)
 
+/-- `link_meets_rfc`, naming the relation the constructor established: a
+`TopRel`, a `DisabledV6EthRel` or a `BareIpRel` (`LinkLayerTop.link_rel_of_deps`).
+A join that reads Link's resolution (`LinkLayerTop.link_rel_resolving`) needs
+that shape. -/
+theorem link_meets_rfc_shaped
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : arrayArenas!)
+    (medium : fictionet_layer_link.Medium)
+    (address : Std.Array Std.U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : Std.U32)
+    (s₀ : arrayLink!)
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀)) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      Machines.Calls.MeetsRfc linkTakes! linkApi!
+        (_root_.Link.Calls.rfc
+          (_root_.Link.Calls.linkLayerConfig address sources.nd
+            (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
+            fictionet_layer_link.nd.sample_from
+            fictionet_layer_link.KEEP_MS
+            config.unreachable_ms
+            config.upward_notices
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            (_root_.Link.Calls.linkRouterPlaces
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            deviceMtu))
+        _root_.Link.Calls.linkReading
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+        (fun _ _ => True) (fun _ _ => True) Rel
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
+      ((∃ c, Rel = LinkLayerTop.TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
+        (∃ c, Rel = LinkLayerBareIp.BareIpRel c)) :=
+  LinkLayerTop.link_rel_of_deps config arenas medium address sources deviceMtu s₀ start (fun _ => topDeps _)
+
 /-- Bounded finite progress through the exhausted DAD nonce path: when the
 separate DAD entropy stream `s.nd.nonces` is exhausted,
 1. `new_own` succeeds in one bounded step with absent nonce (`0`) and leaves
