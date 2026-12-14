@@ -412,6 +412,16 @@ def chainApi (api : Api U Q' A') :
     ok (x, { s with upper := u })
   admits s q := api.admits s.upper q
 
+/-- What two parts linked through a join pass as records: the records the
+lower layer handed up are what was offered to the upper layer from below,
+and what the lower layer took from above is what the upper layer handed
+down, refusals included. Parts joined through a chain between them (not
+by one join's calls) are linked this far (`Joined`, `JoinedPair`). -/
+structure LinkedRecords (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
+    (h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)) : Prop where
+  up : ups h₁ = (came h₂).map Took.told
+  down : aboves h₁ = (downs h₂).map Item.asked
+
 /-- Two parts joined by calls: the records the lower layer handed up are
 what was offered to the upper layer from below, taken or not, and what the
 lower layer took from above is what the upper layer handed down, refusals
@@ -423,26 +433,40 @@ structure Linked (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
   /-- Each IPv6 resolution failure the lower layer handed up is the one the
   upper layer took, in order (`take_failed_v6`, `failed_v6`). -/
   failed : failedUps h₁ = faileds h₂
-  /-- Each resolution the lower layer answered a waiting unit with is the one
-  the upper layer recorded its deferred output waiting on, in order
-  (`resolving_v6`, `waiting_for_v6`). -/
-  waiting : resolvings h₁ = waitings h₂
+  /-- Each resolution the upper layer recorded its deferred output waiting on
+  is one the lower layer answered (`resolving_v6`, `waiting_for_v6`). The
+  lower layer may also answer a resolution to a read that passes through the
+  join (`Chain::resolving_v6`) with no upper output waiting on it. -/
+  waiting : waitings h₂ ⊆ resolvings h₁
+
+/-- The records two joined parts passed. -/
+theorem Linked.records {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (lk : Linked h₁ h₂) : LinkedRecords h₁ h₂ :=
+  ⟨lk.up, lk.down⟩
 
 /-- Every deferral either part of a join logged is in what crossed the
-join: the lower part's (`lower`) and the upper part's (`upper`). -/
+join: the lower part's (`lower`) and the upper part's (`upper`). Every
+resolution the join answered across its own side is one a part answered
+(`resolving`, `Chain::resolving_v6` reads the lower layer through the upper
+layer's header, or asks the upper layer), and every resolution failure the
+join handed up its upper part handed up (`failed`, `Chain::take_failed_v6`
+asks the upper layer). -/
 structure KeepsDeferrals {Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁ Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂
     Bl Ab Rq Ur Rd Rf Q A N : Type}
     (h₁ : List (Ev Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁)) (h₂ : List (Ev Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂))
     (H : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop where
   lower : deferreds h₁ ⊆ deferreds H
   upper : deferreds h₂ ⊆ deferreds H
+  resolving : resolvings H ⊆ resolvings h₁ ++ resolvings h₂
+  failed : failedUps H = failedUps h₂
 
 @[simp] theorem keepsDeferrals_iff {Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁ Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂
     Bl Ab Rq Ur Rd Rf Q A N : Type}
     {h₁ : List (Ev Bl₁ Ab₁ Rq₁ Ur₁ Rd₁ Rf₁ Q₁ A₁ N₁)} {h₂ : List (Ev Bl₂ Ab₂ Rq₂ Ur₂ Rd₂ Rf₂ Q₂ A₂ N₂)}
     {H : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} :
-    KeepsDeferrals h₁ h₂ H ↔ deferreds h₁ ⊆ deferreds H ∧ deferreds h₂ ⊆ deferreds H :=
-  ⟨fun k => ⟨k.lower, k.upper⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
+    KeepsDeferrals h₁ h₂ H ↔ deferreds h₁ ⊆ deferreds H ∧ deferreds h₂ ⊆ deferreds H ∧
+      resolvings H ⊆ resolvings h₁ ++ resolvings h₂ ∧ failedUps H = failedUps h₂ :=
+  ⟨fun k => ⟨k.lower, k.upper, k.resolving, k.failed⟩, fun ⟨a, b, c, d⟩ => ⟨a, b, c, d⟩⟩
 
 /-- A chain's state: each part keeps its own invariant, the two are linked,
 and what crossed the chain's sides is what crossed the lower layer's below
@@ -552,15 +576,6 @@ structure HeldLessons (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
   held : ∀ {u h now}, okT now → HeldOn up backU I₂ u h now →
     ∃ o u', learns.learned u = ok (o,u') ∧ HeldOn up backU I₂ u' h now ∧
       ∀ x, o = some x → valid x
-  /-- A local failure from a lower pull is delivered to the waiting upper
-  layer before the join signals that the lower layer made progress. -/
-  resolution : ∀ {l u h k now}, okT now → I₁ l h → I₂ u k →
-    ∃ notice l' u',
-      lo.LayerInst.take_failed_v6 l = ok (notice, l') ∧
-      (match notice with
-       | none => ok u
-       | some hop => up.LayerInst.failed_v6 u now hop) = ok u' ∧
-      I₁ l' h ∧ I₂ u' k
 
 theorem HeldLessons.teach_release
     (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
@@ -586,6 +601,55 @@ theorem HeldLessons.teach_held
     obtain ⟨l',tell,i⟩ := lessons.told hok left (good x rfl)
     exact ⟨l',u', by simp [layer.teach, learn, tell],i,j⟩
 
+/-- What a join asks of its two parts for an IPv6 address resolution, each
+recorded as the event it is (RFC 4861 section 7.2.2):
+* `takeFailed`: the lower layer hands up the resolution failures it owes
+  (`take_failed_v6`), each recorded as handed up (`Ev.failedUp`);
+* `failed`: the upper layer takes one (`failed_v6`), recorded as taken from
+  below (`Ev.failed`);
+* `resolving`: the lower layer answers the resolution a unit waits on
+  (`resolving_v6`), recorded as answered (`Ev.resolving`);
+* `waiting`: the upper layer records the output it defers as waiting on it
+  (`waiting_for_v6`), recorded as taken from below (`Ev.waiting`), and then
+  defers it as it would have without.
+The token is the link's resolution serial, recorded as its value. -/
+structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
+    (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU)
+    (I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop)
+    (okT : U64 → Prop) : Prop where
+  takeFailed : ∀ {l h}, I₁ l h → ∃ o l',
+    lo.LayerInst.take_failed_v6 l = ok (o, l') ∧
+      I₁ l' (h ++ o.toList.map fun t => Ev.failedUp t.val)
+  failed : ∀ {u k now} (t : U64), okT now → I₂ u k → ∃ u',
+    up.LayerInst.failed_v6 u now t = ok u' ∧ I₂ u' (k ++ [Ev.failed t.val])
+  resolving : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
+    lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
+      I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val)
+  waiting : ∀ {u u' k now} (t : U64), up.LayerInst.deferred u now = ok u' →
+    I₂ u' (k ++ [Ev.deferred (callTime now)]) → ∃ w d,
+      up.LayerInst.waiting_for_v6 u t = ok w ∧ up.LayerInst.deferred w now = ok d ∧
+      I₂ d (k ++ [Ev.waiting t.val, Ev.deferred (callTime now)])
+
+/-- Layers that keep the defaults of `base/core/src/layer.rs` for the four
+calls (the lower layer owes no failure and answers no resolution, the upper
+layer's `failed_v6` and `waiting_for_v6` do nothing) meet `JoinResolution`
+when the upper layer's invariant admits the two recorded events it ignores. -/
+theorem JoinResolution.defaults
+    (noFailure : ∀ l, lo.LayerInst.take_failed_v6 l = ok (none, l))
+    (noResolution : ∀ l q, lo.LayerInst.resolving_v6 l q = ok (none, l))
+    (failedNoOp : ∀ u now t, up.LayerInst.failed_v6 u now t = ok u)
+    (waitingNoOp : ∀ u t, up.LayerInst.waiting_for_v6 u t = ok u)
+    (failedKept : ∀ {u k} (t : Nat), I₂ u k → I₂ u (k ++ [Ev.failed t]))
+    (waitingKept : ∀ {u k} (t d : Nat), I₂ u (k ++ [Ev.deferred d]) →
+      I₂ u (k ++ [Ev.waiting t, Ev.deferred d])) :
+    JoinResolution lo up I₁ I₂ okT where
+  takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
+  failed := fun {u k now} t _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
+  resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
+  waiting := fun {u u' k now} t e i =>
+    ⟨u, u', waitingNoOp u t, e, waitingKept _ _ i⟩
+
 /-- A unit the upper layer of a chain holds is the chain's: `Chain`'s
 `held`, `held_refused` and `release` are the upper layer's. -/
 theorem chain_heldOn {s : layer.Chain L U Rq' Rq N}
@@ -604,22 +668,22 @@ theorem chain_heldOn {s : layer.Chain L U Rq' Rq N}
     obtain ⟨u', er, j₂⟩ := k₂.drop
     refine ⟨{ s with upper := u' }, by
       simp [layer.Chain.Insts.Fictionet_coreLayerHolds.release, er], _, _, i₁, j₂, ⟨?_, ?_, ?_, ?_⟩,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   held := by
     obtain ⟨o, eo, ko⟩ := k₂.held
     refine ⟨o, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.held, eo], fun x hx => ?_⟩
     obtain ⟨⟨u', er, j₂⟩, kr⟩ := ko x hx
     refine ⟨⟨{ s with upper := u' }, by
       simp [layer.Chain.Insts.Fictionet_coreLayerHolds.release, er], _, _, i₁, j₂,
-      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun why hw => ?_⟩
-    rotate_left 12
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun why hw => ?_⟩
+    rotate_left 14
     · obtain ⟨k, ek, u'', er', j₂'⟩ := kr why hw
       refine ⟨k, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.held_refused, ek],
         { s with upper := u'' }, by simp [layer.Chain.Insts.Fictionet_coreLayerHolds.release, er'],
-        _, _, i₁, j₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
-    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        _, _, i₁, j₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+    all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 /-- The unit the lower layer of a chain holds, handed to the upper layer by
 `held_through`: the chain's invariant holds after it, with the arrival taken
@@ -649,9 +713,9 @@ theorem chain_held (lessons : HeldLessons lo up tells learns I₁ I₂ backM bac
     obtain ⟨s₁', er, j₁⟩ := k₁.drop
     obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (i₂)
     refine ⟨l', u', ?_, [], _, h₂, il, iu, ⟨?_, ?_, ?_, ?_⟩,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [layer.held_through, et, rel, eo, er]
-    all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+    all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   | some x =>
     obtain ⟨⟨s₁', er, j₁⟩, kr⟩ := ko x rfl
     obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now hok x (hand _ _ x j₁ (by simp)) i₂
@@ -660,36 +724,36 @@ theorem chain_held (lessons : HeldLessons lo up tells learns I₁ I₂ backM bac
       | Done =>
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
         refine ⟨l', u', ?_, [], _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
-          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er]
-        all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Up y =>
         have canUp : ∃ t now b y t', up.arrive t now b = ok (.Up y, t') :=
           ⟨s.upper, now, x, y, s₂, e₂⟩
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
         refine ⟨l', u', ?_, [Told.record y], _, _, il, iu,
-          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er]
-        all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, canHold, canUp]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, canHold, canUp]
       | Held =>
         obtain ⟨s₂', er₂, j₂'⟩ := (hk₂ rfl).drop
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂')
         refine ⟨l', u', ?_, [], _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
-          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er₂, er]
-        all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Refused why =>
         obtain ⟨kk, ek, s₁'', er', j₁'⟩ := kr why hb₂
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er' j₁' (j₂ (by intro c; cases c))
         refine ⟨l', u', ?_, [], _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
-          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, ek, er']
-        all_goals simp [dk.lower, dk.upper, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
     · obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂)
       refine ⟨l', u', ?_, [], _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
-        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [layer.held_through, et, rel, eo, e₂, er]
-      all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 theorem chain_arrive (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
@@ -710,14 +774,14 @@ theorem chain_arrive (lessons : HeldLessons lo up tells learns I₁ I₂ backM b
     | Done =>
       obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
       refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂',
-        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu']
-      all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
     | Refused f =>
       refine ⟨.Refused f, { s with lower := s₁ }, ?_, hb₁, Or.inl ⟨[], fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂,
-        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁]
-      all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
     | Held =>
       obtain ⟨l', u', eht, ls, inv'⟩ := chain_held lessons hu hand now hok b i₂ lk eb ev ed eu ea eh dk ls₁
         ⟨_, _, _, _, e₁⟩ (hk₁ rfl)
@@ -731,21 +795,21 @@ theorem chain_arrive (lessons : HeldLessons lo up tells learns I₁ I₂ backM b
       · cases a₂ with
         | Done =>
           obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂ (by intro c; cases c))
-          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁, e₂]
-          all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+          all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         | Refused why =>
           obtain ⟨s₃, e₃, j₃⟩ := ha.refused now hok b x why okb i₁ e₁ hb₂
           obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₃ (j₂ (by intro c; cases c))
-          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁, e₂,
               e₃]
-          all_goals simp [dk.lower, dk.upper, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+          all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         | Up y =>
           obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂ (by intro c; cases c))
-          refine ⟨.Up y, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Up y, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁, e₂]
-          all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+          all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         | Held =>
           obtain ⟨l',u',et,il,iu⟩ := lessons.teach_held hok j₁ (hk₂ rfl)
           have hon := chain_heldOn (tells := tells) (learns := learns) (lo := lo) (up := up) (I₁ := I₁) (I₂ := I₂) (backU := backU)
@@ -753,26 +817,27 @@ theorem chain_arrive (lessons : HeldLessons lo up tells learns I₁ I₂ backM b
             ⟨by simp [answer, lk.up], by simp [answer, lk.down], by simp [answer, lk.failed], by simp [answer, lk.waiting]⟩ (by simp [answer, eb])
             (by simp [answer, ev]) (by simp [answer, ed]) (by simp [answer, eu])
             (by simp [answer, ea]) (by simp [answer, eh]) ⟨by simp [answer, dk.lower],
-            by simp [answer, dk.upper]⟩ iu
+            by simp [answer, dk.upper], by simp [answer, dk.resolving], by simp [answer, dk.failed]⟩ iu
           refine ⟨.Held, { s with lower := l', upper := u' }, ?_, trivial,
             Or.inl ⟨[], fun h => absurd rfl h, fun _ => by simpa [answer] using hon⟩⟩
           simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁, e₂]
       · obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂)
         refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, il, iu,
-          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁, e₂]
-        all_goals simp [dk.lower, dk.upper, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   · obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
     refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inr ⟨rfl, _, h₂, j₁, i₂',
-      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu']
-    all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+    all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 /-- One step of what a chain owes up: a record its lower layer owes goes to
 the upper layer, which takes it, refuses it (the lower layer answers),
 holds it (and lets it go) or hands up its own record; when the lower layer
 owes none, the upper layer's own. -/
-theorem chain_pull (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+theorem chain_pull (lessons : Lessons tells learns I₁ I₂ okT valid)
+    (res : JoinResolution lo up I₁ I₂ okT)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}
@@ -785,52 +850,65 @@ theorem chain_pull (lessons : HeldLessons lo up tells learns I₁ I₂ backM bac
   | Nothing =>
     obtain ⟨p₂, s₂, e₂, j₂⟩ := hu.pull now hok i₂
     refine ⟨p₂, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
-      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
-    all_goals cases p₂ <;> simp [dk.lower, dk.upper, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+    all_goals cases p₂ <;> simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   | Taken =>
-    obtain ⟨notice, l', reported, read, report, il, iu⟩ := lessons.resolution hok j₁ i₂
-    obtain ⟨u', unblocked, i₂'⟩ := hu.unblocked iu
-    refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, h₂, il, i₂',
-      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · cases notice <;> simp_all [layer.Chain.Insts.Fictionet_coreLayerTakes.pull,
-        layer.pull_through]
-    all_goals simp [dk.lower, dk.upper, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+    -- A resolution failure the lower layer owes is taken by the upper layer,
+    -- each recorded on its side; then the upper layer is told it may send.
+    obtain ⟨notice, l', read, il⟩ := res.takeFailed j₁
+    cases notice with
+    | none =>
+      obtain ⟨u', unblocked, i₂'⟩ := hu.unblocked i₂
+      refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, h₂, il, i₂',
+        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, read, unblocked]
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed,
+        lk.waiting, eb, ev, ed, eu, ea, eh]
+    | some t =>
+      obtain ⟨u₁, report, iu⟩ := res.failed t hok i₂
+      obtain ⟨u', unblocked, i₂'⟩ := hu.unblocked iu
+      refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, _, il, i₂',
+        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, read, report,
+          unblocked]
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed,
+        lk.waiting, eb, ev, ed, eu, ea, eh]
   | Up x =>
     obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now hok x (hand _ _ x j₁ (by simp [pulled])) i₂
     rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
     · cases a₂ with
       | Done =>
-        obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂ (by intro c; cases c))
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂ (by intro c; cases c))
         refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, _, il, iu,
-          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂]
-        all_goals simp [dk.lower, dk.upper, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Refused why =>
         obtain ⟨s₃, e₃, j₃⟩ := ha.pulled now hok x why i₁ e₁ hb₂
-        obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₃ (j₂ (by intro c; cases c))
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₃ (j₂ (by intro c; cases c))
         refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, _, il, iu,
-          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂, e₃]
-        all_goals simp [dk.lower, dk.upper, pulled, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Held =>
         obtain ⟨s₂', er₂, j₂'⟩ := (hk₂ rfl).drop
-        obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂')
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂')
         refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, _, il, iu,
-          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂, er₂]
-        all_goals simp [dk.lower, dk.upper, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Up y =>
-        obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂ (by intro c; cases c))
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂ (by intro c; cases c))
         refine ⟨.Up y, { s with lower := l', upper := u' }, ?_, _, _, il, iu,
-          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂]
-        all_goals simp [dk.lower, dk.upper, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
-    · obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂)
+        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+    · obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂)
       refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, _, il, iu,
-        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂]
-      all_goals simp [dk.lower, dk.upper, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
     {s : layer.Chain L U Rq' Rq N}
@@ -840,9 +918,9 @@ theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU o
       ChainInv lo up I₁ I₂ s' (H ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
   obtain ⟨x, s₂, e₂, j₂⟩ := hu.call now hok q ha i₂
-  refine ⟨x, { s with upper := s₂ }, ?_, h₁, _, i₁, j₂, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨x, { s with upper := s₂ }, ?_, h₁, _, i₁, j₂, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [chainApi, e₂]
-  all_goals simp [dk.lower, dk.upper, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, eh]
+  all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, eh]
 
 /-- What a chain's `header` answers keeps the chain's invariant, as the
 form asks of one layer's: `Now`, with `wrap` and with the SEND's error

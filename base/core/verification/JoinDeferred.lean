@@ -43,9 +43,10 @@ theorem Merge.deferreds_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h
     deferreds h₁ ⊆ deferreds H := by
   induction m with
   | nil => exact List.Subset.refl _
-  | first es _ _ ih => exact deferreds_grow ih (by intro x hx; simpa using hx)
-  | second es _ _ ih => exact deferreds_grow_right ih
+  | first es _ _ _ ih => exact deferreds_grow ih (by intro x hx; simpa using hx)
+  | second es _ _ _ ih => exact deferreds_grow_right ih
   | neither b n _ _ _ _ ih => exact deferreds_grow_right ih
+  | failed t _ ih => exact deferreds_grow ih (by intro x hx; simp at hx)
 
 /-- Every deferral the pair's second layer logged is in what crossed the
 pair. -/
@@ -55,9 +56,10 @@ theorem Merge.deferreds_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ 
     deferreds h₂ ⊆ deferreds H := by
   induction m with
   | nil => exact List.Subset.refl _
-  | first es _ _ ih => exact deferreds_grow_right ih
-  | second es _ _ ih => exact deferreds_grow ih (by intro x hx; simpa using hx)
+  | first es _ _ _ ih => exact deferreds_grow_right ih
+  | second es _ _ _ ih => exact deferreds_grow ih (by intro x hx; simpa using hx)
   | neither b n _ _ _ _ ih => exact deferreds_grow_right ih
+  | failed t _ ih => exact deferreds_grow ih (by intro x hx; simp at hx)
 
 end Merge
 

@@ -237,6 +237,10 @@ theorem HeldLessons.fromBelow (lessons : HeldLessons lo up tells learns I₁ I�
     obtain ⟨l₁, l₂, et, er, i'⟩ := lessons.release hok (held.mono fun _ _ j => j.1) e i hv
     exact ⟨l₁, l₂, et, er, i', fb⟩
   held := lessons.held
+  resolution := by
+    rintro l u h k now hok ⟨i, fb⟩ j
+    obtain ⟨notice, l', u', et, ef, i', j'⟩ := lessons.resolution hok i j
+    exact ⟨notice, l', u', et, ef, ⟨i', fb⟩, j'⟩
 
 /-- `HeldLessons.fromBelow` with the upper layer's `compat`. -/
 theorem JoinLessons.fromBelow (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid) :
