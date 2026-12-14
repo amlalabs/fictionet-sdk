@@ -1145,11 +1145,11 @@ fn aborting_closed_deferred_ipv6_tcp_socket_does_not_busy_poll() {
 
     let t_open = Instant::from_micros(54);
     {
-        let mut cx = iface.context();
+        let cx = iface.context();
         sockets
             .get_mut::<tcp::Socket<'_>>(handle)
             .connect(
-                &mut cx,
+                cx,
                 (
                     IpAddress::Ipv6(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
                     50547,
