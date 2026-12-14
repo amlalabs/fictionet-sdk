@@ -1,5 +1,5 @@
 import FictionetLayerUdpCounted.group4
-import FictionetLayerUdpCounted.Socket
+import FictionetLayerUdpCounted.WaitV6
 import UdpWork.Holds
 import CoreProofs.Lemmas.Loop.For
 
