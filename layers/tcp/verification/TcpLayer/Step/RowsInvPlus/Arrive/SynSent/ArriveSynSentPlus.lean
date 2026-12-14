@@ -131,8 +131,7 @@ theorem arrive_synSent_process_plus
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
   · exact arriveOblPlus_of_takenArriveOblPlus
@@ -355,7 +354,7 @@ theorem arrive_synSent_due_sent_plus_obl
           decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) := by
         rw [hclkAfter]; exact process
       by_cases hpos_s : 0 < s.owed_len.val
-      · have hobl := arrive_synSent_process_plus (v6ev := v6ev) (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after)
+      · have hobl := arrive_synSent_process_plus (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after)
           haddr hnet hbytes hdec hunicast hsy hign hfind_after hslot_after hss1 hsent1
           (by rw [hclkAfter]; exact hnotWake) hproc_after
         exact arriveOblPlus_of_open_tick_owed_pos hpos_s (prepare now H)
@@ -434,7 +433,7 @@ theorem arrive_synSent_plus
             outcome)
       · exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_full_reset_plus H (prepare now H) addresses network datagram decode
           unicast syns admitted find selected state full
-      · exact arrive_synSent_process_plus (v6ev := v6ev) H (prepare now H) addresses network datagram
+      · exact arrive_synSent_process_plus H (prepare now H) addresses network datagram
           decode unicast syns admitted find selected state sent due process
   · exact TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus H (prepare now H)
       (fun hP hpos => prepare (effNow s now) hP hpos) unheld proto dg src dst net bytes decoded sy
