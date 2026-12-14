@@ -195,16 +195,38 @@ fn sink(stream: &mut TcpStream, seed: u64) -> Received {
     }
 }
 
+fn write_counted(stream: &mut impl Write, mut buf: &[u8]) -> (u64, Option<io::Error>) {
+    let mut written = 0u64;
+    while !buf.is_empty() {
+        match stream.write(buf) {
+            Ok(0) => {
+                return (
+                    written,
+                    Some(io::Error::new(io::ErrorKind::WriteZero, "zero write")),
+                );
+            }
+            Ok(k) => {
+                written += k as u64;
+                buf = &buf[k..];
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return (written, Some(e)),
+        }
+    }
+    (written, None)
+}
+
 fn source(stream: &mut TcpStream, seed: u64, bytes: u64) -> (u64, String) {
     let mut chunk = vec![0u8; 16384];
     let mut sent = 0u64;
     while sent < bytes {
         let n = (bytes - sent).min(chunk.len() as u64) as usize;
         fill(seed, sent, &mut chunk[..n]);
-        if let Err(e) = stream.write_all(&chunk[..n]) {
+        let (accepted, err) = write_counted(stream, &chunk[..n]);
+        sent += accepted;
+        if let Some(e) = err {
             return (sent, kind(&e));
         }
-        sent += n as u64;
     }
     match stream.shutdown(Shutdown::Write) {
         Ok(()) => (sent, "none".to_owned()),
@@ -220,10 +242,11 @@ fn trickle(stream: &mut TcpStream, seed: u64, bytes: u64, write: u64) -> (u64, S
     while sent < bytes {
         let n = (bytes - sent).min(chunk.len() as u64) as usize;
         fill(seed, sent, &mut chunk[..n]);
-        if let Err(e) = stream.write_all(&chunk[..n]) {
+        let (accepted, err) = write_counted(stream, &chunk[..n]);
+        sent += accepted;
+        if let Some(e) = err {
             return (sent, kind(&e));
         }
-        sent += n as u64;
         thread::sleep(Duration::from_millis(1));
     }
     match stream.shutdown(Shutdown::Write) {
@@ -232,20 +255,23 @@ fn trickle(stream: &mut TcpStream, seed: u64, bytes: u64, write: u64) -> (u64, S
     }
 }
 
-fn echo(stream: &mut TcpStream) -> (u64, String) {
+fn echo(stream: &mut TcpStream) -> (u64, u64, String) {
     let mut buffer = vec![0u8; 65536];
-    let mut total = 0u64;
+    let mut read_total = 0u64;
+    let mut sent_total = 0u64;
     loop {
         match stream.read(&mut buffer) {
-            Ok(0) => return (total, "none".to_owned()),
+            Ok(0) => return (read_total, sent_total, "none".to_owned()),
             Ok(n) => {
-                if let Err(e) = stream.write_all(&buffer[..n]) {
-                    return (total, kind(&e));
+                read_total += n as u64;
+                let (accepted, err) = write_counted(stream, &buffer[..n]);
+                sent_total += accepted;
+                if let Some(e) = err {
+                    return (read_total, sent_total, kind(&e));
                 }
-                total += n as u64;
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return (total, kind(&e)),
+            Err(e) => return (read_total, sent_total, kind(&e)),
         }
     }
 }
@@ -304,8 +330,8 @@ fn run_mode(mut stream: TcpStream, options: &Options) -> String {
             report(&read, sent, &end)
         }
         "echo" => {
-            let (n, end) = echo(&mut stream);
-            format!("rx={n} tx={n} bad=-1 err={end}")
+            let (rx, tx, end) = echo(&mut stream);
+            format!("rx={rx} tx={tx} bad=-1 err={end}")
         }
         "rst" => {
             reset(&stream);
@@ -335,4 +361,66 @@ fn run_mode(mut stream: TcpStream, options: &Options) -> String {
         reset(&stream);
     }
     answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    struct ScriptedWriter {
+        steps: VecDeque<io::Result<usize>>,
+        received: Vec<u8>,
+    }
+
+    impl Write for ScriptedWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            match self.steps.pop_front().unwrap_or(Ok(buf.len())) {
+                Ok(n) => {
+                    let take = n.min(buf.len());
+                    self.received.extend_from_slice(&buf[..take]);
+                    Ok(take)
+                }
+                Err(e) => Err(e),
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn partial_write_before_reset_counts_accepted_octets() {
+        let mut writer = ScriptedWriter {
+            steps: VecDeque::from([
+                Ok(4380),
+                Err(io::Error::from(io::ErrorKind::Interrupted)),
+                Ok(103),
+                Err(io::Error::from(io::ErrorKind::ConnectionReset)),
+            ]),
+            received: Vec::new(),
+        };
+        let payload = vec![0x5a; 16384];
+        let (written, err) = write_counted(&mut writer, &payload);
+        assert_eq!(written, 4483);
+        assert_eq!(writer.received.len(), 4483);
+        assert_eq!(
+            err.as_ref().map(io::Error::kind),
+            Some(io::ErrorKind::ConnectionReset)
+        );
+    }
+
+    #[test]
+    fn full_write_across_short_writes_returns_no_error() {
+        let mut writer = ScriptedWriter {
+            steps: VecDeque::from([Ok(3), Ok(5), Ok(8)]),
+            received: Vec::new(),
+        };
+        let payload: Vec<u8> = (0u8..16).collect();
+        let (written, err) = write_counted(&mut writer, &payload);
+        assert_eq!(written, 16);
+        assert!(err.is_none());
+        assert_eq!(writer.received, payload);
+    }
 }
