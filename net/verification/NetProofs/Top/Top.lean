@@ -31,8 +31,9 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD} {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) :
-    ∃ Rel, Rel (netStackOf st tcp₀ udp₀) [] [] ∧ Machines.Calls.StackMeetsRfc netRouted netLinkTakes (netIpTakes R MB)
-        (netTcpTakes tmem) (netUdpTakes umem)
+    ∃ Rel, Rel (netStackOf st tcp₀ udp₀) [] [] ∧ Machines.Calls.StackMeetsRfcBelow netRouted netLinkTakes
+        (netIpTakes R MB) (netTcpTakes tmem) (netUdpTakes umem)
+        (netTell₂ R MB) (netRead₂ tmem umem) netTell₁ (netRead₁ R MB tmem umem)
         netLinkApi (netIpApi R MB) (Machines.Calls.Api.none _) (netUdpApi umem)
         (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
         (netIpRfc mtu loopback) RfcFormIpReading.ipReading
@@ -42,9 +43,12 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
         (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
-        (fun _ _ => False) (fun _ _ => True) Rel
+        (fun _ _ => False) (fun _ _ => True)
+        StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer (StackTcpHandOff.linkV6Ok (UScalar.cast .U32 mtu))
+        Rel
         (_root_.Link.Calls.linkSizedDownFor (UScalar.cast .U32 mtu)) _root_.Link.Calls.linkSized
-        (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True) :=
+        (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True)
+        none (some Udp.Host.udpArrivalEvidence) true :=
   net_meets_rfc_of_link LinkLayerNdBridge.link_meets_rfc cfgOf secret tolPpm tcfg hinit
 
 /-- **Top driven-run liveness/timeliness theorem (`net_on_time`)**: on every
@@ -57,12 +61,15 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
     (secret : Secret) (tolPpm : Nat) (tcfg : TcpProtoSpec.EndpointConfig) {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD} {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
-    (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) {T : Nat} {s}
-    {D : List Nat}
-    (run : Machines.Calls.DrivenReach (Machines.Calls.stackT netRouted netLinkTakes (netIpTakes R MB) (netTcpTakes tmem) (netUdpTakes umem)) (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem)) (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True)) (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (Machines.Calls.stackInside netRouted netLinkTakes (netIpTakes R MB) (netTcpTakes tmem) (netUdpTakes umem))
+    (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀)
+    {T : Nat} {s} {D : List Nat}
+    (run : Machines.Calls.DrivenReach (netStackT R MB tmem umem)
+      (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem))
+      (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True))
+      (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
+      (netStackInside R MB tmem umem)
       (netStackOf st tcp₀ udp₀) T s D) :
-    StackOnTime netRouted
+    StackOnTime StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
@@ -90,20 +97,27 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
     (hinit : NetOpenStackInit medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀) :
     ∃ Rel, Rel (netStackOf st tcp₀ udp₀) [] [] ∧
-      Machines.Calls.StackMeetsRfc netRouted netLinkTakes (netIpTakes R MB)
+      Machines.Calls.StackMeetsRfcBelow netRouted netLinkTakes (netIpTakes R MB)
         (netTcpTakes tmem) (netUdpTakes umem)
-        netLinkApi (netIpApi R MB) (netTcpOpenApi tmem) (netUdpApi umem)
+        (netTell₂ R MB) (netRead₂ tmem umem) netTell₁ (netRead₁ R MB tmem umem)
+        netLinkApi (netIpApi R MB) (StackHeadlineJoin.tcpHostApiOn tmem (UScalar.cast .U32 mtu))
+        (netUdpApi umem)
         (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
         (netIpRfc mtu loopback) RfcFormIpReading.ipReading
-        (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
+          (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
         (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
         (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
-        (fun _ _ => True) (fun _ _ => True) Rel
+        (fun _ _ => True) (fun _ _ => True)
+        StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer (StackTcpHandOff.linkV6Ok (UScalar.cast .U32 mtu))
+        Rel
         (_root_.Link.Calls.linkSizedDownFor (UScalar.cast .U32 mtu)) _root_.Link.Calls.linkSized
-        (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True) :=
+        (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True)
+        (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence (UScalar.cast .U32 mtu)))
+        (some Udp.Host.udpArrivalEvidence) true :=
   net_meets_rfc_open_of_link LinkLayerNdBridge.link_meets_rfc
     medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
@@ -127,16 +141,17 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (hinit : NetOpenStackInit medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀)
     {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach
-      (Machines.Calls.stackT netRouted netLinkTakes (netIpTakes R MB) (netTcpTakes tmem) (netUdpTakes umem))
-      (Machines.Calls.stackApi (netTcpOpenApi tmem) (netUdpApi umem))
+      (netStackT R MB tmem umem)
+      (Machines.Calls.stackApi (StackHeadlineJoin.tcpHostApiOn tmem (UScalar.cast .U32 mtu)) (netUdpApi umem))
       (Machines.Calls.pairBackUp (fun _ _ => True) (fun _ _ => True))
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (Machines.Calls.stackInside netRouted netLinkTakes (netIpTakes R MB) (netTcpTakes tmem) (netUdpTakes umem))
+      (netStackInside R MB tmem umem)
       (netStackOf st tcp₀ udp₀) T s D) :
-    StackOnTime netRouted
+    StackOnTime StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
-      (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key (tcpCookieTags cookieKey))
+      (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes (UScalar.cast .U32 mtu) key
+        (tcpCookieTags cookieKey))
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
       s T D :=

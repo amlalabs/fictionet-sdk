@@ -218,8 +218,8 @@ theorem HeldThen.within {s : S} {g l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q
 /-- **A layer keeps its form within an instant.** In every call at `T`, a
 layer that meets its RFC spec keeps `Within` from any log: each call's
 events are timed at the clock and keep the log finishable from it. -/
-theorem MeetsRfc.lawfulWithin {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown false ev)
+theorem MeetsRfc.lawfulWithin {al : Bool} {ev : Option (Bl → Prop)}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev)
     (g : List E) (T : U64) :
     Lawful m api bound back backUp (Within Rel r g T) sized sizedDown (fun now => now = T)
       (fun _ _ => False) (evidenceOk ev) where
@@ -292,8 +292,8 @@ theorem MeetsRfc.lawfulWithin {ev : Option (Bl → Prop)}
 
 /-- A layer that meets its RFC spec takes, in a call at `T`, a refusal of
 what it handed up, keeping `Within`. -/
-theorem MeetsRfc.answersWithin {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown false ev)
+theorem MeetsRfc.answersWithin {al : Bool} {ev : Option (Bl → Prop)}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev)
     (g : List E) (T : U64) :
     Answers m backUp (Within Rel r g T) (fun now => now = T) (evidenceOk ev) where
   refused := by

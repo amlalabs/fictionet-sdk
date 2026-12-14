@@ -356,11 +356,11 @@ theorem meetsRfc_sizedDown_of_down
       (Machines.Calls.Item Rd Rf)}
     {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
     {Rel : S → List E → List (Machines.Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Q A N) → Prop}
-    {szD : Rd → Nat → Prop}
-    (hm : Machines.Calls.MeetsRfc m api r rd bound back backUp Rel)
+    {szD : Rd → Nat → Prop} {al : Bool} {ev : Option (Bl → Prop)}
+    (hm : Machines.Calls.MeetsRfc m api r rd bound back backUp Rel (fun _ _ => True) (fun _ _ => True) al ev)
     (hb : bound ≤ Usize.max)
     (hdown : ∀ rq octets o, rd.down (.unit rq octets) o → szD rq octets.length) :
-    Machines.Calls.MeetsRfc m api r rd bound back backUp Rel (fun _ _ => True) szD where
+    Machines.Calls.MeetsRfc m api r rd bound back backUp Rel (fun _ _ => True) szD al ev where
   kept := hm.kept
   arrive := hm.arrive
   call := hm.call
@@ -432,10 +432,10 @@ theorem udp_recoverable_of_meetsRfc
     {Rel : S → List (Udp.Host.Ev fictionet_interface_datagrams.IcmpMessage) →
       List (Machines.Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Q A N) → Prop}
     {sz : fictionet_core.layer.NoUnit → Nat → Prop} {szD : Rd → Nat → Prop}
-    {s₀ : S}
+    {s₀ : S} {al : Bool} {ev : Option (Bl → Prop)}
     (hm : Machines.Calls.MeetsRfc m api
       (Udp.Host.form fictionet_interface_datagrams.IcmpMessage facts)
-      rd bound back backUp Rel sz szD)
+      rd bound back backUp Rel sz szD al ev)
     (hstart : Rel s₀ [] []) :
     (Udp.Host.form fictionet_interface_datagrams.IcmpMessage facts).Recoverable [] 0 := by
   obtain ⟨q, hruns⟩ := (hm.kept hstart).allowed

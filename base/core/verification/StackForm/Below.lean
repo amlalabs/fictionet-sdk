@@ -121,7 +121,7 @@ structure StackMeetsRfcBelow {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ 
     (sz₀ : Rd → Nat → Prop := fun _ _ => True) (sz₁ : Rq → Nat → Prop := fun _ _ => True)
     (sz₂ : Rq₀ → Nat → Prop := fun _ _ => True) (sz₃ : Rq₁ → Nat → Prop := fun _ _ => True)
     (sz₄ : Rq₂ → Nat → Prop := fun _ _ => True) (ev₃ : Option (Ab' → Prop) := none)
-    (ev₄ : Option (Ab' → Prop) := none) : Prop where
+    (ev₄ : Option (Ab' → Prop) := none) (al₂ : Bool := false) : Prop where
   /-- Each layer meets its own RFC spec, and every related state has each
   layer related to its part of the log and to what crossed its own sides,
   the network layer on its own history with the lesson events taken out
@@ -131,7 +131,7 @@ structure StackMeetsRfcBelow {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ 
       (Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃ N) → Prop)
       (Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop),
     MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ ∧
-    MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ ∧
+    MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ∧
     MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ false ev₃ ∧
     MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ false ev₄ ∧
     ∀ {s g H}, Rel s g H →
@@ -153,7 +153,7 @@ structure StackMeetsRfcBelow {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ 
 
 section MeetsBelow
 
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
+variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type} {al₂ : Bool}
   {num : layer.Routed Ab'} {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
   {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA}
@@ -200,7 +200,7 @@ theorem stack_meets_rfc_below
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ false ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ false ev₄)
@@ -218,7 +218,7 @@ theorem stack_meets_rfc_below
     (start₃ : Rel₃ s₀.upper.upper.first [] []) (start₄ : Rel₄ s₀.upper.upper.second [] []) :
     ∃ Rel, Rel s₀ [] [] ∧
       StackMeetsRfcBelow num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃
-        b₄ back bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ := by
+        b₄ back bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ al₂ := by
   refine ⟨fun s g H => StackRel num l₁ l₂ u₁ u₂ tell₂ read₂ Rel₁ (recordedRel ci ai P Rel₂) Rel₃ Rel₄ g s H,
     ?_, ?_⟩
   · exact ⟨[], [], start₁, ⟨[], [], ⟨⟨[], start₂, rfl⟩, fromBelow_nil⟩, ⟨[], [], start₃, start₄, .nil⟩,
@@ -280,7 +280,7 @@ end MeetsBelow
 
 section GivesBelow
 
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
+variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type} {al₂ : Bool}
   {num : layer.Routed Ab'} {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
   {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA}
@@ -332,7 +332,7 @@ call made), each part's log grown by events timed at the clock it reads at
 `T`, finishable from it if it was. -/
 theorem StackMeetsRfcBelow.call
     (hm : StackMeetsRfcBelow num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
+      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ al₂)
     {s s' : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     {g : List (Part E₁ E₂ E₃ E₄)} {H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N)}
     {T : U64} (rel : Rel s g H)
@@ -347,7 +347,7 @@ theorem StackMeetsRfcBelow.call
 /-- **Every state the stack's calls reach is related.** -/
 theorem StackMeetsRfcBelow.reach
     (hm : StackMeetsRfcBelow num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
+      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ al₂)
     {s₀ s : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     (start : Rel s₀ [] [])
     (run : Reach (stackT num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁) (stackApi a₃ a₄) (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s) :
@@ -370,7 +370,7 @@ what the pair handed up (`outs hI = ups Hp`): a record a join let go is
 layer above can hand a record up. -/
 theorem StackMeetsRfcBelow.joined
     (hm : StackMeetsRfcBelow num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
+      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ al₂)
     {s : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     {g : List (Part E₁ E₂ E₃ E₄)} {H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N)}
     (rel : Rel s g H) :
@@ -412,7 +412,7 @@ or before, and the part can still be finished from `T`. The deadlines are
 the ones the part's own RFC spec sets, deferrals in its log included. -/
 theorem StackMeetsRfcBelow.on_time
     (hm : StackMeetsRfcBelow num l₁ l₂ u₁ u₂ tell₂ read₂ tell₁ read₁ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
-      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄)
+      bk₁ bk₂ u₃ u₄ ci ai P Rel sz₀ sz₁ sz₂ sz₃ sz₄ ev₃ ev₄ al₂)
     {s₀ s : StackState L L₂ A₀ B₀ Ab' Ab₁ Ab₂ Rf' Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ N KA KB}
     {T : Nat} (start : Rel s₀ [] [])
     (fin₁ : r₁.Recoverable [] 0) (fin₂ : r₂.Recoverable [] 0) (fin₃ : r₃.Recoverable [] 0)
@@ -505,7 +505,7 @@ end GivesBelow
 
 section DrivenBelow
 
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
+variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type} {al₂ : Bool}
   {num : layer.Routed Ab'} {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
   {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA}
@@ -558,7 +558,7 @@ theorem stack_on_time_below
         bk₁ (pairBackUp u₃ u₄) (fun now => now = T) valid₁)
     (ri : ∀ g T, (inner g T).Operations) (ro : ∀ g T, (outer g T).Operations)
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ false ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ false ev₄)

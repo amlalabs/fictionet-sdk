@@ -102,14 +102,6 @@ abbrev netTcpTakes {M Bf Rn Rw Ow : Type}
   fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     tmem
 
-def netTcpOpenApi {M Bf Rn Rw Ow : Type}
-    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :
-    Machines.Calls.Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
-      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
-      (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) where
-  call := fun s now q => TcpProtoSpec.HostCalls.inPlaceCall tmem s now q
-  admits := fun _ _ => True
-
 abbrev netUdpTakes {UX UM UP UR UAD : Type}
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :=
   fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
