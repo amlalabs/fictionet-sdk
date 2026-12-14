@@ -32,7 +32,7 @@ theorem rto_ms_read {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : co
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (rto_ms_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (rto_ms_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (rto_ms_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem unsent_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -48,7 +48,7 @@ theorem unsent_read {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : co
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (unsent_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (unsent_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (unsent_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem persist_ms_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -64,7 +64,7 @@ theorem persist_ms_read {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM 
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (persist_ms_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (persist_ms_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (persist_ms_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem idle_on_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -80,7 +80,7 @@ theorem idle_on_read {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : c
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (idle_on_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (idle_on_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (idle_on_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem resend_waits_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -96,7 +96,7 @@ theorem resend_waits_read {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {i
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (resend_waits_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (resend_waits_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (resend_waits_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem first_syn_ack_owed_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -112,7 +112,7 @@ theorem first_syn_ack_owed_read {B E : Type} {iR : core.convert.AsRef B (Slice U
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (first_syn_ack_owed_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (first_syn_ack_owed_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (first_syn_ack_owed_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem fin_unsent_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -128,7 +128,7 @@ theorem fin_unsent_read {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM 
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (fin_unsent_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (fin_unsent_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (fin_unsent_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem keep_alive_eligible_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -144,7 +144,7 @@ theorem keep_alive_eligible_read {B E : Type} {iR : core.convert.AsRef B (Slice 
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (keep_alive_eligible_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (keep_alive_eligible_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (keep_alive_eligible_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 theorem user_timeout_deadline_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -160,6 +160,6 @@ theorem user_timeout_deadline_read {B E : Type} {iR : core.convert.AsRef B (Slic
 
 macro_rules
   | `(tactic| send_read $fields) => `(tactic| with_reducible_and_instances refine bind_eq (user_timeout_deadline_read (fields := $fields) rfl) (fun _ => ?_))
-  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (user_timeout_deadline_read (fields := ⟨some _, none⟩) rfl) (fun _ => ?_))
+  | `(tactic| path_read) => `(tactic| with_reducible_and_instances refine bind_eq (user_timeout_deadline_read (fields := { pathMss := some _ }) rfl) (fun _ => ?_))
 
 end TcpLayerSentFrame

@@ -28,6 +28,6 @@ theorem arm_idle_sim {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : c
 
 macro_rules
   | `(tactic| send_call $fields) => `(tactic| exact arm_idle_sim (fields := $fields) rfl)
-  | `(tactic| path_call) => `(tactic| exact arm_idle_sim (fields := ⟨some _, none⟩) rfl)
+  | `(tactic| path_call) => `(tactic| exact arm_idle_sim (fields := { pathMss := some _ }) rfl)
 
 end TcpLayerSentFrame
