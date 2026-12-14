@@ -98,6 +98,7 @@ struct Agreed {
     peer_isn: Option<u32>,
     /// Both SYNs carried SACK-permitted.
     sack: bool,
+    timestamps: bool,
 }
 
 fn agreed(segs: &[Seg]) -> Agreed {
@@ -142,6 +143,8 @@ fn agreed(segs: &[Seg]) -> Agreed {
         own_mss: own.and_then(|o| o.mss),
         peer_isn: peer.map(|(_, isn)| isn),
         sack: own.is_some_and(|o| o.sack_permitted) && peer.is_some_and(|(o, _)| o.sack_permitted),
+        timestamps: own.is_some_and(|o| o.timestamps.is_some())
+            && peer.is_some_and(|(o, _)| o.timestamps.is_some()),
     }
 }
 
@@ -607,6 +610,7 @@ fn ack_rules(
     let mut acked = rcv_nxt;
     let mut edge: Option<u32> = None;
     let mut established = false;
+    let mut ts_recent: Option<u32> = None;
     for (k, g) in segs.iter().enumerate() {
         let t = &g.t;
         if g.out {
@@ -617,6 +621,12 @@ fn ack_rules(
                 // A SYN,ACK's window is not scaled (RFC 7323 2.2).
                 let shift = if t.has(flag::SYN) { None } else { a.own_shift };
                 edge = Some(t.ack.wrapping_add(scaled(t.window, shift)));
+                if a.timestamps
+                    && let Some((_, echo)) = t.options.timestamps
+                    && ts_recent.is_none_or(|r| lt(r, echo))
+                {
+                    ts_recent = Some(echo);
+                }
                 if !t.has(flag::SYN) {
                     established = true;
                     acked = t.ack;
@@ -631,6 +641,16 @@ fn ack_rules(
             continue;
         }
         if t.has(flag::SYN) || t.has(flag::RST) || t.payload.is_empty() {
+            continue;
+        }
+        // RFC 7323 5.3 (PAWS): a receiver discards a segment whose TSval is
+        // behind TS.Recent and replies with an ACK without reordering SACK
+        // blocks or updating reassembly state.
+        if a.timestamps
+            && t.options
+                .timestamps
+                .is_some_and(|(val, _)| ts_recent.is_some_and(|r| lt(val, r)))
+        {
             continue;
         }
         let Some(e) = edge else { continue };
@@ -2196,5 +2216,48 @@ mod tests {
             build(1, false).contains(&"cwnd-growth"),
             "control: 251 data octets still exceeds the 250-octet cwnd bound"
         );
+    }
+
+    #[test]
+    fn paws_stale_duplicate_does_not_flag_sack_first_block() {
+        let ts = |v: u32, e: u32| {
+            let mut o = vec![8, 10];
+            o.extend_from_slice(&v.to_be_bytes());
+            o.extend_from_slice(&e.to_be_bytes());
+            o
+        };
+        let sack_ts = |v: u32, e: u32, blocks: &[(u32, u32)]| {
+            let mut o = ts(v, e);
+            o.extend_from_slice(&[5, (2 + 8 * blocks.len()) as u8]);
+            for (l, r) in blocks {
+                o.extend_from_slice(&l.to_be_bytes());
+                o.extend_from_slice(&r.to_be_bytes());
+            }
+            o
+        };
+        let mut syn_o = vec![4, 2];
+        syn_o.extend_from_slice(&ts(100, 0));
+        let mut sa_o = vec![4, 2];
+        sa_o.extend_from_slice(&ts(500, 100));
+        let build = |dup_ts: u32| {
+            let s = plain();
+            let b1 = sack_ts(110, 1300, &[(5000, 6460)]);
+            let b2 = sack_ts(120, 1500, &[(2461, 3921), (5000, 6460)]);
+            let b3 = sack_ts(130, 1500, &[(2461, 3921), (5000, 6460)]);
+            let ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn_o),
+                seg_opts(&s, 10, false, 1000, 1, S | A, 64_000, 0, &sa_o),
+                seg_opts(&s, 20, true, 1, 1001, A, 64_000, 0, &ts(101, 500)),
+                seg_opts(&s, 100, false, 5000, 1, A, 64_000, 1460, &ts(1300, 101)),
+                seg_opts(&s, 110, true, 1, 1001, A, 64_000, 0, &b1),
+                seg_opts(&s, 200, false, 2461, 1, A, 64_000, 1460, &ts(1500, 110)),
+                seg_opts(&s, 210, true, 1, 1001, A, 64_000, 0, &b2),
+                seg_opts(&s, 500, false, 5000, 1, A, 64_000, 1460, &ts(dup_ts, 110)),
+                seg_opts(&s, 510, true, 1, 1001, A, 64_000, 0, &b3),
+            ];
+            found(&s, ev)
+        };
+        assert!(!build(1300).contains(&"sack-first-block"));
+        assert!(build(1500).contains(&"sack-first-block"), "control");
     }
 }

@@ -405,9 +405,11 @@ fn stale_timestamp(side: &mut Side, now: i64, t: &Tcp, peer: Option<&wire::TcpOp
         && peer.is_some_and(|o| o.timestamps.is_some());
     negotiated
         && t.flags & (flag::SYN | flag::RST) == 0
-        && side.echoed_timestamp.is_some_and(|(echo, heard)| {
+        && (side.echoed_timestamp.is_some_and(|(echo, heard)| {
             now - heard <= PAWS_IDLE_US && (1..(1 << 31)).contains(&echo.wrapping_sub(val))
-        })
+        }) || side.window_timestamp.is_some_and(|(recent, delivered)| {
+            now - delivered <= PAWS_IDLE_US && (1..(1 << 31)).contains(&recent.wrapping_sub(val))
+        }))
 }
 
 /// The window update of RFC 9293 3.10.7.4 on `side`, for an ACK in
@@ -3114,6 +3116,75 @@ mod tests {
         assert_eq!(
             monitor.flat_backoff(subject),
             vec![(101, vec![5_000_000, 8_000_000, 11_000_000])]
+        );
+    }
+
+    #[test]
+    fn paws_stale_segment_after_unacknowledged_newer_tsval_is_not_ack_delay() {
+        // An in-order retransmit with a newer TSval refreshes TS.Recent before
+        // the receiver echoes it; a delayed earlier segment with an older TSval
+        // that arrives right after is discarded by PAWS (RFC 7323 5.3) and
+        // starts no delayed-ACK clock.
+        let with_ts =
+            |base: &Tcp, seq: u32, ack_no: u32, flags: u8, len: usize, ts: (u32, u32)| Tcp {
+                seq,
+                ack: ack_no,
+                flags,
+                window: 60_000,
+                payload: vec![7; len],
+                options: wire::TcpOptions {
+                    timestamps: Some(ts),
+                    ..wire::TcpOptions::default()
+                },
+                ..base.clone()
+            };
+        let (mut syn, ip) = syn_packet();
+        syn.seq = 100;
+        syn.options.timestamps = Some((1000, 0));
+        let peer_base = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            ..syn.clone()
+        };
+        let peer_sa = with_ts(&peer_base, 500, 101, flag::SYN | flag::ACK, 0, (5000, 1000));
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(peer_sa.clone()),
+            ..ip
+        };
+        let run = |second_tsval: u32| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.sent_tcp(50, Direction::In, &back, &peer_sa);
+            monitor.delivered(100, &back, &peer_sa);
+            let a1 = with_ts(&syn, 101, 501, flag::ACK, 0, (1001, 5000));
+            let d1 = with_ts(&peer_base, 501, 101, flag::ACK, 100, (5120, 1001));
+            let d2 = with_ts(&peer_base, 601, 101, flag::ACK, 100, (second_tsval, 1001));
+            let a2 = with_ts(&syn, 101, 601, flag::ACK, 0, (1010, 5120));
+            let d3 = with_ts(&peer_base, 601, 101, flag::ACK, 100, (6200, 1010));
+            let a3 = with_ts(&syn, 101, 701, flag::ACK, 0, (1020, 6200));
+            monitor.sent_tcp(200, Direction::Out, &ip, &a1);
+            monitor.delivered(1_500_000, &back, &d1);
+            monitor.delivered(1_500_000, &back, &d2);
+            monitor.sent_tcp(1_500_000, Direction::Out, &ip, &a2);
+            monitor.delivered(2_600_000, &back, &d3);
+            monitor.sent_tcp(2_650_000, Direction::Out, &ip, &a3);
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "ack-delay")
+                .count()
+        };
+        assert_eq!(
+            run(5080),
+            0,
+            "PAWS-stale segment must not trigger ack-delay"
+        );
+        assert_eq!(
+            run(5120),
+            1,
+            "control: non-stale segment still triggers ack-delay"
         );
     }
 }

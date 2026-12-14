@@ -56,7 +56,7 @@ def r0 : quic.wire.Reader := quic.wire.Reader.mk (sl []) 0#usize 0#usize
     simp [r37, sl, Wire.Varint.decode, Wire.Varint.width, Wire.Octet.toByte] at hd
     revert hd
     decide)
-  (pin := 14155826202043992290)
+  (pin := 16882315597870546971)
 
 #rfc_acceptance QuicCodecRfc.varint_new_rfc
   (witness := ⟨0#u64, trivial⟩)
@@ -65,7 +65,7 @@ def r0 : quic.wire.Reader := quic.wire.Reader.mk (sl []) 0#usize 0#usize
     have h := claim 0#u64
     rw [spec_ok] at h
     simp [QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag] at h)
-  (pin := 15311955603358901199)
+  (pin := 581162272836414223)
 
 /-- A reader over the one octet 0x01, a PING frame (RFC 9000 section 19.2). -/
 def rPing : quic.wire.Reader := quic.wire.Reader.mk (sl [1#u8]) 0#usize 1#usize
@@ -84,7 +84,7 @@ def rPing : quic.wire.Reader := quic.wire.Reader.mk (sl [1#u8]) 0#usize 1#usize
     simp at hbs
     rw [hbs.1] at hk
     simp at hk)
-  (pin := 2444597841437773394)
+  (pin := 11421629764890653298)
 
 /-- A writer with room for one octet. -/
 def w1 : quic.wire.Writer := quic.wire.Writer.mk (sl [0#u8]) 0#usize
@@ -102,7 +102,7 @@ def w0 : quic.wire.Writer := quic.wire.Writer.mk (sl []) 0#usize
     rcases hor with h | h
     · exact h ⟨[37], by decide, by decide⟩
     · simp [w1, sl, Slice.length] at h)
-  (pin := 18427428179237684245)
+  (pin := 1045364412746167130)
 
 #rfc_acceptance QuicParamRfc.param_read_rfc
   (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
@@ -115,7 +115,7 @@ def w0 : quic.wire.Writer := quic.wire.Writer.mk (sl []) 0#usize
     obtain ⟨_, V, hd, -⟩ := h.2.2.2
     have := QuicSpec.parameter_nonempty hd
     simp at this)
-  (pin := 6615487997876056169)
+  (pin := 11807520005327423471)
 
 /-- A reader over the one octet 0x1f, a Frame Type RFC 9000 does not define
 (12.4, Table 3: types 0x00 to 0x1e). -/
@@ -192,7 +192,7 @@ theorem none31 : QuicSpec.NoFrameAt
     rw [spec_ok] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 1817545126806301083)
+  (pin := 4538002731697699706)
 
 #rfc_acceptance QuicIntegerRfc.integer_feed_rfc
   (witness := ⟨[], trivial⟩)
@@ -219,7 +219,7 @@ theorem none31 : QuicSpec.NoFrameAt
     obtain ⟨-, pnOff, himg⟩ := h
     have hp := (QuicPacketSplit.unpack_shortImg himg).hpl
     simp at hp)
-  (pin := 15205324930148100278)
+  (pin := 12772724553784889702)
 
 #rfc_acceptance QuicPacketSplit.packet_split_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
@@ -240,7 +240,7 @@ theorem none31 : QuicSpec.NoFrameAt
     · casesm* ∃ _, _
       casesm* _ ∧ _
       exact hnl (by assumption))
-  (pin := 27812228452081740)
+  (pin := 9556669033496316071)
 
 #rfc_acceptance QuicPacketSplit.vn_decode_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
@@ -255,7 +255,7 @@ theorem none31 : QuicSpec.NoFrameAt
     obtain ⟨vs, -, hl, -⟩ := h
     unfold QuicSpec.IsLong QuicSpec.byte0 at hl
     simp [sl] at hl)
-  (pin := 11508741736374542604)
+  (pin := 6228482765226858090)
 
 #rfc_acceptance QuicPacketBits.packet_bits_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
@@ -268,7 +268,7 @@ theorem none31 : QuicSpec.NoFrameAt
     obtain ⟨-, hf⟩ := h
     unfold QuicSpec.FixedBit QuicSpec.byte0 at hf
     simp [sl] at hf)
-  (pin := 10942556508405121483)
+  (pin := 102664800657223480)
 
 #rfc_acceptance QuicPacketBits.packet_pn_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
@@ -281,7 +281,7 @@ theorem none31 : QuicSpec.NoFrameAt
     obtain ⟨pnOff, -, ht, -⟩ := h
     have hl := congrArg List.length ht
     simp [sl] at hl)
-  (pin := 4985630297867775120)
+  (pin := 12635010232962847711)
 
 #rfc_acceptance QuicFrameFields.frame_fields_rfc
   (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
@@ -297,7 +297,7 @@ theorem none31 : QuicSpec.NoFrameAt
     simp at hbs
     rw [hbs.1] at hk
     simp at hk)
-  (pin := 9662134505764760785)
+  (pin := 8681154505455628622)
 
 #rfc_acceptance QuicFrameWriteRfc.frame_write_rfc
   (witness := by exists .Ping, sl [], w0, (by simp [w0, sl, Slice.length]))
@@ -315,7 +315,7 @@ theorem none31 : QuicSpec.NoFrameAt
     simp at hbs
     rw [hbs.1] at hk
     simp at hk)
-  (pin := 11018915862612980333)
+  (pin := 7937213366626018301)
 
 #rfc_acceptance QuicIntegerMeaning.integer_meaning_rfc
   (witness := ⟨[], trivial⟩)
@@ -339,7 +339,7 @@ theorem none31 : QuicSpec.NoFrameAt
     rw [spec_ok] at h
     obtain ⟨hne, -⟩ := h
     exact hne (by simp [sl, QuicSpec.longVersion, QuicSpec.beNat, QuicSpec.toWire, Wire.beNat]))
-  (pin := 8500529117992153095)
+  (pin := 18364570853689630826)
 
 /-- A run of one or more integers takes at least one octet. -/
 theorem varints_ne {vs : List Nat} {bs : QuicSpec.Bytes} (h : QuicSpec.VarintsEnc vs bs)
@@ -371,7 +371,7 @@ def p0 : quic.TransportParameter :=
     have hn := varints_ne hvs (by simp)
     simp at heq
     exact hn heq.1)
-  (pin := 6254250367431306308)
+  (pin := 12791297296212978391)
 
 /-! ## RFC 9002: the RTT estimator and probe timers (`src/rtt.rs`) -/
 
@@ -460,7 +460,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize :=
     rw [spec_ok] at h
     have m := (h 0#u64 rfl).1
     simp [ptoPeriod, q0, c0] at m)
-  (pin := 15362650220940674508)
+  (pin := 2555941859916814198)
 
 #rfc_acceptance QuicRttRfc.pto_backoff_rfc
   (witness := trivial)
@@ -470,7 +470,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize :=
     rw [spec_ok] at h
     have m := h.2 1 0 ⟨0, 0, 0⟩ .initial
     simp [ptoPeriod, q0] at m)
-  (pin := 16204116786262857400)
+  (pin := 17220713521017768310)
 
 #rfc_acceptance QuicRttRfc.pto_arm_rfc
   (witness := by exists q0, c0, false, 0#u64, none, cand0, 10#u64, (by simp [c0]))
@@ -480,7 +480,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize :=
     rw [spec_ok] at h
     have m := h.1 rfl
     simp at m)
-  (pin := 7007592020130789245)
+  (pin := 1675649411557703271)
 
 #rfc_acceptance QuicRttRfc.initial_rtt_rfc
   (witness := trivial)
