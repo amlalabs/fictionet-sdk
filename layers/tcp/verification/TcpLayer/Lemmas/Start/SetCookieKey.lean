@@ -41,7 +41,7 @@ theorem tcp_set_cookie_key_inv
     Tcp.set_cookie_key mem s₀ ck = ok (TcpEffect.keyed s₀ ck) ∧
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key (some ck.seed) 0#u32
         (TcpEffect.keyed s₀ ck) [] [] := by
-  obtain ⟨host, -, -, noSent, zeroMtu⟩ :=
+  obtain ⟨host, -, -, noSent, zeroMtu, -⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
       (some ck.seed) 0#u32 (Or.inl rfl)
   refine ⟨TcpEffect.set_cookie_key_eq mem s₀ ck, ?_⟩
