@@ -54,7 +54,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Sends TCP's segment `plan` on a bare-IP medium; `false` when the
     /// device takes no frame.
-    #[inline(never)]
+    #[cfg_attr(not(feature = "small"), inline)]
     fn send_tcp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
