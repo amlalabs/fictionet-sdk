@@ -1,0 +1,110 @@
+import StackProofs.Top.Driven.IfaceChain
+import LinkLayer.Lemmas.Arp.Hint.Header
+import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
+
+/-! # The Link/IP chain adds no header on a bare IP device -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace StackGlue
+
+open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTakes linkTold networkTakes)
+open StackEffect.Tx (linkMem ipMem)
+
+variable {R MB : Usize}
+
+private theorem bare_link_header (s : Stack R MB) (frame : fictionet_interface_packets.Frame U32)
+    (medium : s.link.medium = .Ip)
+    (enabled : ¬ LinkEffect.v6DisabledHop s.link frame.next_hop)
+    (fits : ¬ frame.bytes > LinkEffect.sendMtu s.link frame.next_hop) :
+    linkTakes.LayerInst.header s.link frame = ok (.Now ⟨0#usize, (), 0#usize⟩, s.link) :=
+  LinkLayerArp.header_bare_state s.link frame medium _
+    (.bare enabled fits medium)
+
+private theorem zero_add_usize (n : Usize) : 0#usize + n = ok n := by
+  obtain ⟨sum, added, value⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := 0#usize) (y := n) (by scalar_tac))
+  have same : sum = n := by scalar_tac
+  simpa only [same] using added
+
+/-- A ready IP header determines the joined header exactly when the bare
+link supports the next hop and the packet fits its MTU. -/
+theorem bare_network_header (s : Stack R MB)
+    (pending : layer.Pending (fictionet_interface_packets.Frame U32))
+    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (header : layer.Header (fictionet_interface_packets.Frame U32))
+    (medium : s.link.medium = .Ip)
+    (ipHeader : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip))
+    (enabled : ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop)
+    (fits : ¬ header.requested.bytes > LinkEffect.sendMtu s.link header.requested.next_hop) :
+    (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
+      ok (.Now ⟨header.len, (), header.least⟩, ⟨s.link, s.ip, pending⟩) := by
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB) linkTakes linkTold (ipLearns R MB)
+    ⟨s.link, s.ip, pending⟩ request = _
+  unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+  rw [ipHeader, bind_ok]
+  have bare := bare_link_header s header.requested medium enabled fits
+  simp only [uncurry_apply_pair]
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested = _ at bare
+  simp only [bare, zero_add_usize, bind_ok, uncurry_apply_pair]
+  split
+  · simp only [bind_ok, uncurry_apply_pair]
+  · rename_i noMin
+    have minZero : header.least = 0#usize := by scalar_tac
+    simp only [minZero, bind_ok, uncurry_apply_pair]
+
+private theorem whole_slice_from_zero (slice next : Slice U8) (len : next.length = slice.length) :
+    ∃ put, core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) slice
+      { start := 0#usize } = ok (slice, put) ∧ put next = next := by
+  let put := fun bytes : Slice U8 => slice.setSlice! 0 bytes.val
+  refine ⟨put, ?_, ?_⟩
+  · rw [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst]
+    unfold core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut
+    rw [ite_eq_left (by simp)]
+    have drop : slice.drop 0#usize = slice := by
+      apply Slice.ext
+      simp [Slice.drop]
+    change ok (slice.drop 0#usize, put) = ok (slice, put)
+    rw [drop]
+  · apply Slice.ext
+    change next.val.length = slice.val.length at len
+    simp [put, Slice.setSlice!, List.setSlice!, len]
+
+/-- On a bare link, wrapping the joined packet is exactly the IP write,
+including the updated IP state and all bytes. -/
+theorem bare_network_wrap (s : Stack R MB)
+    (pending : layer.Pending (fictionet_interface_packets.Frame U32))
+    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (header : layer.Header (fictionet_interface_packets.Frame U32))
+    (packet wire : Slice U8) (ip : _)
+    (medium : s.link.medium = .Ip)
+    (ipHeader : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip))
+    (enabled : ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop)
+    (fits : ¬ header.requested.bytes > LinkEffect.sendMtu s.link header.requested.next_hop)
+    (wrapped : (ipLayer R MB).wrap s.ip s.last_now request packet = ok (ip, wire))
+    (sameLength : wire.length = packet.length) :
+    (networkTakes R MB).LayerInst.wrap ⟨s.link, s.ip, pending⟩ s.last_now request packet =
+      ok (⟨s.link, ip, pending⟩, wire) := by
+  obtain ⟨put, whole, back⟩ := whole_slice_from_zero packet wire sameLength
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes R MB) (ipLayer R MB) linkTakes linkTold (ipLearns R MB)
+    ⟨s.link, s.ip, pending⟩ s.last_now request packet = _
+  unfold layer.Chain.Insts.Fictionet_coreLayerLayer.wrap layer.wrap_through
+  rw [ipHeader, bind_ok]
+  have bare := bare_link_header s header.requested medium enabled fits
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested = _ at bare
+  have linkWrap : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem s.link
+      s.last_now header.requested wire = ok (s.link, wire) := by
+    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+    simp only [medium, bind_ok, uncurry_apply_pair, ↓reduceIte]
+    rw [← medium]
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+    (ipMem R MB) s.ip s.last_now request packet = _ at wrapped
+  simp only [bare, whole, wrapped, back, linkWrap, bind_ok, uncurry_apply_pair]
+
+#print axioms bare_network_header
+#print axioms bare_network_wrap
+
+end StackGlue
