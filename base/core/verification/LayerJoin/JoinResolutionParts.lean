@@ -9,8 +9,9 @@ public import LayerJoin.Pair
   and `Chain::waiting_for_v6` keep the trait defaults (`chain_failed`,
   `chain_waiting`), so the join asks only the lower part's two facts.
 * A pair as the upper part over a lower part that answers no resolution
-  (`JoinResolution.pairUpper`): `Pair::failed_v6` gives the failure to both
-  layers (`pair_failed_v6`), each taking it as its own `failed_v6` does; with
+  (`JoinResolution.pairUpper`): `Pair::failed_v6` gives the failure the lower
+  part handed up to both layers (`pair_failed_v6`), each taking it as its own
+  `failed_v6` does, with that `take_failed_v6` receipt; with
   no resolution answered no output waits on one.
 * A pair as the upper part over a lower part that may answer a resolution
   (`JoinResolution.pairUpperResolving`): `Pair::waiting_for_v6` and
@@ -45,7 +46,7 @@ theorem JoinResolution.chainUpper
         I₀ l' (h ++ o.toList.map fun t => Ev.resolving t.val)) :
     JoinResolution lo₀ (chainT up lo tells learns) I₀ (ChainInv lo up I₁ I₂) okT where
   takeFailed := takeFailed
-  failed := fun {_ _ now} t _ i =>
+  failed := fun {_ _ _ _ _ now} t _ _ _ i =>
     ⟨_, (chain_failed (tells := tells) (learns := learns) now t i).1,
       (chain_failed (tells := tells) (learns := learns) now t i).2⟩
   resolving := resolving
@@ -71,13 +72,17 @@ theorem JoinResolution.pairUpper
       lo.LayerInst.take_failed_v6 l = ok (o, l') ∧
         I₁ l' (h ++ o.toList.map fun t => Ev.failedUp t.val))
     (noResolution : ∀ l q, lo.LayerInst.resolving_v6 l q = ok (none, l))
-    (fA : ∀ {a h} (now t : U64), okT now → IA a h → ∃ a',
+    (fA : ∀ {l l' g a h} (now t : U64), I₁ l g →
+      lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → IA a h → ∃ a',
       la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
-    (fB : ∀ {b h} (now t : U64), okT now → IB b h → ∃ b',
+    (fB : ∀ {l l' g b h} (now t : U64), I₁ l g →
+      lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val])) :
     JoinResolution lo (pairT num lb la) I₁ (PairInv num IA IB) okT where
   takeFailed := takeFailed
-  failed := fun {_ _ now} t ht i => pair_failed_v6 fA fB now t ht i
+  failed := fun {_ _ _ _ _ now} t i₁ e ht i =>
+    pair_failed_v6 t (fun now ht i => fA now t i₁ e ht i) (fun now ht i => fB now t i₁ e ht i)
+      now ht i
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
   waiting := fun {l _ _ _ _ _ _ _ _ hd} t _ e _ _ _ _ _ => by
     rw [noResolution l hd.requested] at e
@@ -161,9 +166,11 @@ theorem JoinResolution.pairUpperResolving
     (resolving : ∀ {l h} (q : Rd), I₁ l h → ∃ o l',
       lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
         I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val))
-    (fA : ∀ {a h} (now t : U64), okT now → IA a h → ∃ a',
+    (fA : ∀ {l l' g a h} (now t : U64), I₁ l g →
+      lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → IA a h → ∃ a',
       la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
-    (fB : ∀ {b h} (now t : U64), okT now → IB b h → ∃ b',
+    (fB : ∀ {l l' g b h} (now t : U64), I₁ l g →
+      lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
     (wA : ∀ {l l' g a₀ h₀ a h a' now hd} (t : U64), I₁ l g →
       lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IA a₀ h₀ →
@@ -179,7 +186,9 @@ theorem JoinResolution.pairUpperResolving
         IB d (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)])) :
     JoinResolution lo (pairT num lb la) I₁ (PairInv num IA IB) okT where
   takeFailed := takeFailed
-  failed := fun {_ _ now} t ht i => pair_failed_v6 fA fB now t ht i
+  failed := fun {_ _ _ _ _ now} t i₁ e ht i =>
+    pair_failed_v6 t (fun now ht i => fA now t i₁ e ht i) (fun now ht i => fB now t i₁ e ht i)
+      now ht i
   resolving := resolving
   waiting := by
     intro l l' h u u' k now u₀ k₀ hd t i₁ er ed _ i₀ ep i

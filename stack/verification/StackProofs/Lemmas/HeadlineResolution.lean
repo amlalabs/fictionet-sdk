@@ -38,7 +38,7 @@ theorem link_ip_resolution
     rintro s h related
     exact ⟨none, s, rfl, by simpa using related⟩
   failed := by
-    rintro s h _ token _ ⟨l, related⟩
+    rintro _ _ _ s h _ token _ _ _ ⟨l, related⟩
     exact ⟨s, rfl, l, related.record_failed token.val⟩
   resolving := by
     rintro s h request ⟨l, related⟩

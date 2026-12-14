@@ -41,7 +41,9 @@ theorem JoinResolution.unlessoned (ci : Q → Bool) (ai : A → Bool)
     rintro l h ⟨h', i, rfl⟩
     obtain ⟨o, l', e, i'⟩ := res.takeFailed i
     exact ⟨o, l', e, _, i', by simp⟩
-  failed := res.failed
+  failed := by
+    rintro l l' h u k now t ⟨h', i, rfl⟩ e
+    exact res.failed t i e
   resolving := by
     rintro l h q ⟨h', i, rfl⟩
     obtain ⟨o, l', e, i'⟩ := res.resolving q i
@@ -62,7 +64,9 @@ theorem JoinResolution.fromBelow {P : Bl → Prop} (res : JoinResolution lo up I
     · exact fb x hx
     · obtain ⟨t, -, rfl⟩ := List.mem_map.mp hx
       trivial
-  failed := res.failed
+  failed := by
+    rintro l l' h u k now t ⟨i, -⟩ e
+    exact res.failed t i e
   resolving := by
     rintro l h q ⟨i, fb⟩
     obtain ⟨o, l', e, i'⟩ := res.resolving q i

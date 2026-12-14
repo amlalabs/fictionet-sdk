@@ -617,8 +617,9 @@ theorem HeldLessons.teach_held
 recorded as the event it is (RFC 4861 section 7.2.2):
 * `takeFailed`: the lower layer hands up the resolution failures it owes
   (`take_failed_v6`), each recorded as handed up (`Ev.failedUp`);
-* `failed`: the upper layer takes one (`failed_v6`), recorded as taken from
-  below (`Ev.failed`);
+* `failed`: the upper layer takes one the lower layer handed up, from a
+  state its invariant holds of (`take_failed_v6` returned that token), by
+  `failed_v6`, recorded as taken from below (`Ev.failed`);
 * `resolving`: the lower layer answers the resolution a unit waits on
   (`resolving_v6`), recorded as answered (`Ev.resolving`);
 * `waiting`: for the resolution the lower layer answered, from a state its
@@ -638,7 +639,8 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
   takeFailed : ∀ {l h}, I₁ l h → ∃ o l',
     lo.LayerInst.take_failed_v6 l = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.failedUp t.val)
-  failed : ∀ {u k now} (t : U64), okT now → I₂ u k → ∃ u',
+  failed : ∀ {l l' h u k now} (t : U64), I₁ l h →
+    lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → I₂ u k → ∃ u',
     up.LayerInst.failed_v6 u now t = ok u' ∧ I₂ u' (k ++ [Ev.failed t.val])
   resolving : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
     lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
@@ -663,7 +665,7 @@ theorem JoinResolution.defaults
     (failedKept : ∀ {u k} (t : Nat), I₂ u k → I₂ u (k ++ [Ev.failed t])) :
     JoinResolution lo up I₁ I₂ okT where
   takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
-  failed := fun {u k now} t _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
+  failed := fun {_ _ _ u k now} t _ _ _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
   waiting := fun {l l' h u u' k now _ _ hd} t _ e _ _ _ _ _ => by
     rw [noResolution l hd.requested] at e
@@ -885,7 +887,7 @@ theorem chain_pull (lessons : Lessons tells learns I₁ I₂ okT valid)
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed,
         lk.waiting, eb, ev, ed, eu, ea, eh]
     | some t =>
-      obtain ⟨u₁, report, iu⟩ := res.failed t hok i₂
+      obtain ⟨u₁, report, iu⟩ := res.failed t j₁ read hok i₂
       obtain ⟨u', unblocked, i₂'⟩ := hu.unblocked iu
       refine ⟨.Taken, { s with lower := l', upper := u' }, ?_, _, _, il, i₂',
         ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

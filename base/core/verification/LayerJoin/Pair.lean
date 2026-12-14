@@ -577,20 +577,20 @@ theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
 each layer recording the failure it took keeps the pair's invariant, the
 failure recorded once in what crossed the pair and once in what crossed each
 layer. -/
-theorem pair_failed_v6
-    (fA : ∀ {a h} (now t : U64), okT now → IA a h → ∃ a',
+theorem pair_failed_v6 (t : U64)
+    (fA : ∀ {a h} (now : U64), okT now → IA a h → ∃ a',
       la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
-    (fB : ∀ {b h} (now t : U64), okT now → IB b h → ∃ b',
+    (fB : ∀ {b h} (now : U64), okT now → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
-    (now t : U64) (ht : okT now) (inv : PairInv num IA IB s H) :
+    (now : U64) (ht : okT now) (inv : PairInv num IA IB s H) :
     ∃ s', (pairT num lb la).LayerInst.failed_v6 s now t = ok s' ∧
       PairInv num IA IB s' (H ++ [.failed t.val]) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
-  obtain ⟨a', ea, ja⟩ := fA now t ht i₁
-  obtain ⟨b', eb, jb⟩ := fB now t ht i₂
+  obtain ⟨a', ea, ja⟩ := fA now ht i₁
+  obtain ⟨b', eb, jb⟩ := fB now ht i₂
   exact ⟨{ s with first := a', second := b' }, by
     simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.failed_v6,
       ea, eb],
