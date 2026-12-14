@@ -4,6 +4,7 @@ import LinkLayer.Top.Nd.Bridge
 import LinkLayer.Effect.New
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Top.CallForm.ClosedResolution
+import TcpLayer.Lemmas.Start.ResolutionWaiters
 import IpLayer.Top.Join.MeetsRfcJoin
 
 /-! # Headline whole-stack joins over the four real layer theorems
@@ -104,7 +105,13 @@ theorem iface_reach_joined_real
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
       tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.first.rows i = ok (some row) →
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
-    (hTcpUntagged : TcpLayerTop.RowsUntagged tcpMem s₀.upper.first.rows)
+    (tcpLayout : fictionet_layer_tcp.memory.Config)
+    (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
+    (tcpKey : Std.Array U8 32#usize)
+    (tcpStart : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)
+    (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpLayout tcpArenas tcpKey = ok (some tcpStart))
+    (tcpDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem tcpStart deviceMtu =
+      ok s₀.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.second))
     (run : Reach (ifaceShapeT ipMem tcpMem udpMem)
@@ -161,7 +168,9 @@ theorem iface_reach_joined_real
   obtain ⟨Rel₃, start₃, m₃raw, keeps₃, lw, quietRel⟩ :=
     TcpLayerTop.tcp_meets_rfc_quiet_of_rows tcpMem cfgOf secret tolPpm
       tcpCfg s₀.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
-      (TcpLayerTop.RowsUntagged tcpMem) hTcpUntagged TcpLayerTop.RowsUntagged.of_reads
+      (TcpLayerTop.RowsUntagged tcpMem)
+      ((TcpLayerTop.RowsUntagged.of_new hTcpRows startTcp).on_device tcpDevice)
+      TcpLayerTop.RowsUntagged.of_reads
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit m₃raw tcpReadingN_down_len
   have q₃ : LearnsQuiet (tcpTakes tcpMem) (TcpLayerTopJoin.tcpLearns tcpMem) (fun s h => ∃ l, Rel₃ s l h)
       (fun _ => True) (fun s => s.too_big) (fun s => { s with too_big := none }) :=
@@ -296,7 +305,13 @@ theorem stack_reach_joined_real
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
       tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.upper.first.rows i = ok (some row) →
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
-    (hTcpUntagged : TcpLayerTop.RowsUntagged tcpMem s₀.upper.upper.first.rows)
+    (tcpLayout : fictionet_layer_tcp.memory.Config)
+    (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
+    (tcpKey : Std.Array U8 32#usize)
+    (tcpStart : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)
+    (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpLayout tcpArenas tcpKey = ok (some tcpStart))
+    (tcpDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem tcpStart deviceMtu =
+      ok s₀.upper.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.upper.second))
     (run : Reach (stackShapeT ipMem tcpMem udpMem)
@@ -353,7 +368,9 @@ theorem stack_reach_joined_real
   obtain ⟨Rel₃, start₃, m₃raw, keeps₃, lw, quietRel⟩ :=
     TcpLayerTop.tcp_meets_rfc_quiet_of_rows tcpMem cfgOf secret tolPpm
       tcpCfg s₀.upper.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
-      (TcpLayerTop.RowsUntagged tcpMem) hTcpUntagged TcpLayerTop.RowsUntagged.of_reads
+      (TcpLayerTop.RowsUntagged tcpMem)
+      ((TcpLayerTop.RowsUntagged.of_new hTcpRows startTcp).on_device tcpDevice)
+      TcpLayerTop.RowsUntagged.of_reads
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit m₃raw tcpReadingN_down_len
   have q₃ : LearnsQuiet (tcpTakes tcpMem) (TcpLayerTopJoin.tcpLearns tcpMem) (fun s h => ∃ l, Rel₃ s l h)
       (fun _ => True) (fun s => s.too_big) (fun s => { s with too_big := none }) :=

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Start.ResolutionWaiters
 import NetProofs.Lemmas.TopCore.Lessons
 import NetProofs.Lemmas.TopCore.Resolution
 import TcpLayer.Top.CallForm.ClosedResolution
@@ -56,7 +57,9 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   tcp_closed : ∀ i row, i.val < tn.val →
     tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp₀.rows i = ok (some row) →
     row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR
-  tcp_untagged : TcpLayerTop.RowsUntagged tmem tcp₀.rows
+  tcp_started : ∃ config arenas key initial,
+    fictionet_layer_tcp.Tcp.new tmem config arenas key = ok (some initial) ∧
+    fictionet_layer_tcp.Tcp.set_device_mtu tmem initial (UScalar.cast .U32 mtu) = ok tcp₀
   udp_meta_lawful : Machines.Storage.SliceLawful
     umem.coreconvertAsRefSelf_MetaSliceMetaInst
     umem.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -66,6 +69,21 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   udp_rows_lawful : Machines.Storage.RowsLawful
     umem.fictionet_corelayerRowsSelf_RowsSocketInst
   udp_new : fictionet_layer_udp.Udp.new umem ucfg uhost uarenas = ok (some udp₀)
+
+/-- The rows are cleared by construction before the stack starts polling. -/
+theorem NetStackInit.tcp_waiters_cleared {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
+    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st : Stack R MB}
+    {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow}
+    {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
+    {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD}
+    {ucfg : fictionet_layer_udp.memory.Config} {uhost : fictionet_layer_udp.memory.HostConfig}
+    {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
+    {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    (init : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) :
+    TcpLayerTop.RowsUntagged tmem tcp₀.rows := by
+  obtain ⟨config, arenas, key, initial, start, device⟩ := init.tcp_started
+  exact (TcpLayerTop.RowsUntagged.of_new init.tcp_rows_lawful start).on_device device
 
 /-- The net stack (`Chain Link (Chain Ip (Pair Tcp Udp))`) with its lesson
 instances. -/
@@ -149,7 +167,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
       hinit.tcp_rows_lawful
       hinit.tcp_owed_empty hinit.tcp_owed_cap hinit.tcp_reports_false
       hinit.tcp_deferred_zero hinit.tcp_clock_below hinit.tcp_count hinit.tcp_closed
-      hinit.tcp_untagged
+      hinit.tcp_waiters_cleared
   have m₃ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
     m₃_raw max_payload_le_usize_max_tcp
     (fun rq octets o h => by
