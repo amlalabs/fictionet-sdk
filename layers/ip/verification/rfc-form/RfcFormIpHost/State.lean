@@ -3,6 +3,8 @@ import Ip.Facts.Transport
 import Ip.Facts.HostPaths
 import Ip.Spec.Routing
 
+/-! Verbatim RFC quotes live in `RfcFormIpHost/StateRfcQuotes.lean`. -/
+
 /-! # `rfc/ip` read as core's `Rfc`, for a whole host
 
 `RfcFormIp.lean` reads the host rules of `rfc/ip` for a datagram that goes
@@ -312,13 +314,6 @@ holds, each with its prefix length and whether it is deprecated. -/
 def Six.candidates6 (v : Six) : List Ip6Candidate :=
   v.held.map fun c => ⟨addr6 c.1, c.2, v.deprecatedAddress c.1⟩
 
-/- RFC text (verbatim):
-RFC 4862 5.5.4:
-  A deprecated address SHOULD continue to be used as a source address in
-  existing communications, but SHOULD NOT be used to initiate new
-  communications if an alternate (non-deprecated) address of sufficient
-  scope can easily be used instead.
--/
 /-- The IPv6 source address the host chooses for `dst` (`res`, none when it
 holds no valid candidate): RFC 6724 5's choice over the addresses it holds,
 Rule 3 avoiding the deprecated ones (`Rfc6724SourceSelect6`). -/
@@ -488,18 +483,6 @@ inductive Down where
   | frame (f : StackBoundary.Frame)
   | request (nextHop : List UInt8) (bytes tos : Nat)
 
-/- RFC text (verbatim):
-RFC 1122 3.2.1.8:
-  (e)  Timestamp Option
-
-       Implementation of originating and processing the
-       Timestamp option is OPTIONAL.  If it is implemented,
-       the following rules apply:
-
-RFC 1122 3.2.2.8:
-  A host MAY implement Timestamp and Timestamp Reply.  If they are
-  implemented, the following rules MUST be followed.
--/
 /-- What RFC 1122 and RFC 4443 leave to the host and the host fixes once:
 whether it implements ICMP Timestamp (RFC 1122 3.2.2.8, MAY; a fixed node
 setting, `Icmp4AllowedAction`), whether it implements processing of the IPv4
@@ -560,18 +543,6 @@ leaves (`Step.out`). -/
 def Carries4 (d : Ipv4Datagram) (f : StackBoundary.Frame) : Prop :=
   Ipv4Encodes d f.bytes ∧ f.tos = d.header.tos.toNat
 
-/- RFC text (verbatim):
-RFC 1191 3:
-  We do require that after receiving a Datagram Too Big message, a host
-  MUST attempt to avoid eliciting more such messages in the near future.
-  The host may either reduce the size of the datagrams it is sending
-  along the path, or cease setting the Don't Fragment bit in the headers
-  of those datagrams.
-
-RFC 1122 3.2.2.6:
-  Every host MUST implement an ICMP Echo server function that receives
-  Echo Requests and sends corresponding Echo Replies.
--/
 /-- One or more frames carrying an IPv4 ICMP reply or error datagram `out`
 within effective path limit `limit`: either a single frame `[f]` fitting
 `limit`, or (when `out` exceeds `limit`, e.g., on a 68-octet minimum-MTU link
@@ -596,18 +567,6 @@ def errorContext4 (cfg : HostConfig) (supports : Nat → Bool) : Icmp4ErrorConte
   arrivalNetwork a := ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 a.toNat) = true
   requiredOptionAbsent _ := False
 
-/- RFC text (verbatim):
-RFC 1122 3.2.1.8:
-  The IP and transport layer MUST each interpret those IP options
-  that they understand and silently ignore the others.
-
-RFC 1191 3:
-  We do require that after receiving a Datagram Too Big message, a host
-  MUST attempt to avoid eliciting more such messages in the near future.
-  The host may either reduce the size of the datagrams it is sending
-  along the path, or cease setting the Don't Fragment bit in the headers
-  of those datagrams.
--/
 /-- How an accepted IPv4 ICMP message `p` is answered at millisecond time `now`
 (`Icmp4AllowedAction` with this host's addresses, routes, its fixed choices and
 the outbound reply path's effective send limit `min cfg.mtu4 (st.sendLimit cfg
@@ -678,24 +637,6 @@ def Carries6Reply (cfg : HostConfig) (limit : Nat) (out : List UInt8)
     fs.length = pkts.length ∧
     ∀ p ∈ pkts.zip fs, p.2.bytes = p.1 ∧ p.2.tos = trafficClass6 p.1)
 
-/- RFC text (verbatim):
-RFC 6980 5:
-  Nodes MUST silently ignore the following Neighbor Discovery and
-  SEcure Neighbor Discovery messages if the packets carrying them
-  include an IPv6 Fragmentation Header:
-
-  o  Neighbor Solicitation
-
-  o  Neighbor Advertisement
-
-  o  Router Solicitation
-
-  o  Router Advertisement
-
-  o  Redirect
-
-  o  Certification Path Solicitation
--/
 /-- A host with no configured IPv6 buckets keeps no learned path estimate. -/
 def cachedTooBig6 (cacheSlots : Nat) (cfg : HostConfig) (st : HostPaths) (now : Nat)
     (k : PathKey) (reported : Nat) (sent : Bool) (next : HostPaths) : Prop :=
@@ -889,12 +830,6 @@ def HeldTooBig6 (cfg : HostConfig) (r : Reassembly) (full : List UInt8) (mtu : B
     FictionetSpec.Ip.icmp6Meaning (slice full position (limit6 full - position)) =
       some (.packetTooBig mtu q0)
 
-/- RFC text (verbatim):
-RFC 8201 4:
-  When a node receives a Packet Too Big message, it must reduce its
-  estimate of the PMTU for the relevant path, based on the value of the
-  MTU field in the message.
--/
 /-- The paths after the held finished reassembly `k` (fragments `r`, `n`
 octets after its first fragment `z`) is let go at millisecond time `now`
 without being handed up (`releaseHeld`). The node received the packet whether

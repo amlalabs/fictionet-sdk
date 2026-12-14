@@ -410,7 +410,7 @@ input_file layerIpAcceptanceReassemblyPins where
 
 @[default_target] lean_lib layerIpRfcForm where
   srcDir := "layers/ip/verification/rfc-form"
-  roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpReading, `IpHostAuditR3Witnesses,
+  roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpHost.StateRfcQuotes, `RfcFormIpReading, `IpHostAuditR3Witnesses,
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses,
     `IpHostPmtuAgingWitnesses, `IpHostEvictWitnesses, `RfcFormRouter]
   leanOptions := #[⟨`autoImplicit, false⟩]
@@ -437,7 +437,7 @@ input_file layerLinkAcceptancePins where
 
 @[default_target] lean_lib layerLinkRfcForm where
   srcDir := "layers/link/verification/rfc-form"
-  roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkReading,
+  roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkCalls.State, `RfcFormLinkCalls.Events, `RfcFormLinkCalls.Step, `RfcFormLinkCalls.Checks, `RfcFormLinkReading,
     `RfcFormLinkClassWitnesses, `RfcFormLinkClassWitnesses.Arp, `RfcFormLinkClassWitnesses.RoutersAndDad, `RfcFormLinkWorth.Inert,
     `RfcFormLinkWorth.Defers, `RfcFormLinkWorth.Premise,
     `RfcFormLinkWorth.Runs, `RfcFormLinkWorth.Admissible, `RfcFormLinkWorth.TestWitness,
