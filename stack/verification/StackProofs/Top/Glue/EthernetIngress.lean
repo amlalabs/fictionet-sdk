@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.BareIngress
 import LinkLayer.Effect.Advance
+import AddressOctets
 
 /-! # The Ethernet ingress uses the general stack arrival
 
@@ -15,6 +16,13 @@ set_option autoImplicit false
 namespace StackGlue
 
 variable {R MB : Usize}
+
+private theorem u16_from_be_bytes_inj {a b : Std.Array U8 2#usize}
+    (equal : core.num.U16.from_be_bytes a = core.num.U16.from_be_bytes b) : a = b := by
+  apply AddressOctets.bytes_eq
+  have numbers := congrArg (fun x : U16 => x.bv.toNat) equal
+  unfold core.num.U16.from_be_bytes at numbers
+  exact numbers
 
 private theorem octet_at (s : Slice U8) (i : Usize) (within : i.val < s.length) :
     Slice.index_usize s i = ok s.val[i.val]! := by
@@ -61,7 +69,18 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : 
   have recognized : Link.unicast4_here StackEffect.Tx.linkMem next frame = ok true := by
     unfold Link.unicast4_here
     simp (disch := decide) only [minimum, envelope, ↓reduceIte, index, address_at, address,
-      lift, bind_ok, here]
+      lift, bind_ok]
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at here
+    obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
+    have kindEq : core.num.U16.from_be_bytes (Array.make 2#usize [8#u8, 0#u8] (by decide)) =
+        2048#u16 := by decide
+    have kindBytes := congrArg Array.val (u16_from_be_bytes_inj (kind.trans kindEq.symm))
+    have firstBytes := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)
+    have lastBytes := congrArg Array.val (u16_from_be_bytes_inj last)
+    simp only [Array.make_val, List.cons.injEq, and_true] at kindBytes firstBytes lastBytes
+    rw [kindBytes.1, kindBytes.2, unicast, firstBytes.1, firstBytes.2.1,
+      firstBytes.2.2.1, firstBytes.2.2.2, lastBytes.1, lastBytes.2]
+    simp
   have atCallTime :
       Link.advance StackEffect.Tx.linkMem { s.link with medium := .Ethernet } (Machines.callNow s.last_now) =
         ok next := by
