@@ -194,49 +194,53 @@ theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
       rw [hidx1', Result.ok.injEq] at hidx1; subst hidx1
       have h1 : (1#usize : Usize).val = 1 := rfl
       exact ih idx1' res (by omega) hcall
-  have hany_zero : ∀ (rem : Nat) (idx : Usize) (res : U128), idx.val + rem = 2 →
-      fictionet_layer_link.nd.Nd.any_router_loop nd_st.routers.to_slice idx = ok res →
-      res = 0#u128 := by
+  have hlen_sl : Slice.len nd_st.routers.to_slice = 2#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Std.Array.val_to_slice, nd_st.routers.property]
+  have hall_zero : ∀ (k : Usize) (r : fictionet_layer_link.nd.Router6),
+      Slice.index_usize nd_st.routers.to_slice k = ok r → r.address = 0#u128 := by
+    intro k r hk
+    by_cases hlt2 : k.val < 2
+    · obtain ⟨r', hr', hr'v⟩ := ok_of_spec
+        (Slice.index_usize_spec nd_st.routers.to_slice k
+          (by simp [Slice.length, Std.Array.val_to_slice, nd_st.routers.property]; omega))
+      rw [hr', Result.ok.injEq] at hk; subst hk
+      have hr'v' : r' = nd_st.routers.val[k.val]'(by rw [nd_st.routers.property]; exact hlt2) := by
+        simpa [Std.Array.val_to_slice] using hr'v
+      have hget : nd_st.routers.val[k.val]? = some r' := by
+        rw [List.getElem?_eq_getElem (by rw [nd_st.routers.property]; exact hlt2), hr'v']
+      rw [hrt, List.getElem?_replicate] at hget
+      simp only [hlt2, ↓reduceIte, Option.some.injEq] at hget
+      rw [← hget]; exact hno_rt
+    · exfalso
+      simp [Slice.index_usize, Std.Array.val_to_slice, nd_st.routers.property, hlt2] at hk
+  have hany_zero : ∀ (rem : Nat) (step : Usize) (res : U128), step.val + rem = 2 →
+      fictionet_layer_link.nd.Nd.any_router_loop nd_st.router_next nd_st.routers.to_slice 2#usize step
+        = ok res → res = 0#u128 := by
     intro rem
     induction rem with
     | zero =>
-      intro idx res hsum hcall
-      have hlen_sl : Slice.len nd_st.routers.to_slice = 2#usize := by
-        apply UScalar.eq_of_val_eq
-        simp [Slice.len, Std.Array.val_to_slice, nd_st.routers.property]
-      have hnot : ¬ (idx < 2#usize) := by intro hlt; have : idx.val < 2 := hlt; omega
+      intro step res hsum hcall
+      have hnot : ¬ (step < 2#usize) := by intro hlt; have : step.val < 2 := hlt; omega
       rw [fictionet_layer_link.nd.Nd.any_router_loop] at hcall
-      simp [hlen_sl, hnot] at hcall
+      simp [hnot] at hcall
       exact hcall.symm
     | succ rem ih =>
-      intro idx res hsum hcall
-      have hlt2 : idx.val < 2 := by omega
-      have hlt_u : idx < 2#usize := hlt2
-      have hlen_sl : Slice.len nd_st.routers.to_slice = 2#usize := by
-        apply UScalar.eq_of_val_eq
-        simp [Slice.len, Std.Array.val_to_slice, nd_st.routers.property]
+      intro step res hsum hcall
+      have hlt_u : step < 2#usize := by have : step.val < 2 := by omega
+                                        exact this
       rw [fictionet_layer_link.nd.Nd.any_router_loop] at hcall
-      simp only [hlen_sl, hlt_u, ↓reduceIte] at hcall
+      simp only [hlt_u, ↓reduceIte] at hcall
+      obtain ⟨_, _, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨at1, _, hcall⟩ := bind_eq_ok_elim hcall
       obtain ⟨r, hr, hcall⟩ := bind_eq_ok_elim hcall
-      obtain ⟨r', hr', hr'v⟩ := ok_of_spec
-        (Slice.index_usize_spec nd_st.routers.to_slice idx
-          (by simp [Slice.length, Std.Array.val_to_slice, nd_st.routers.property]; omega))
-      rw [hr', Result.ok.injEq] at hr; subst hr
-      have hr'v' : r' = nd_st.routers.val[idx.val]'(by rw [nd_st.routers.property]; exact hlt2) := by
-        simpa [Std.Array.val_to_slice] using hr'v
-      have hr_addr : r'.address = 0#u128 := by
-        have hget : nd_st.routers.val[idx.val]? = some r' := by
-          rw [List.getElem?_eq_getElem (by rw [nd_st.routers.property]; exact hlt2), hr'v']
-        rw [hrt, List.getElem?_replicate] at hget
-        simp only [hlt2, ↓reduceIte, Option.some.injEq] at hget
-        rw [← hget]; exact hno_rt
-      simp only [hr_addr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hcall
-      obtain ⟨idx1, hidx1, hcall⟩ := bind_eq_ok_elim hcall
-      obtain ⟨idx1', hidx1', hidx1'v⟩ := ok_of_spec
-        (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
-      rw [hidx1', Result.ok.injEq] at hidx1; subst hidx1
+      simp only [hall_zero at1 r hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hcall
+      obtain ⟨step1, hstep1, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨s', hs', _⟩ := ok_of_spec
+        (Usize.add_spec (x := step) (y := 1#usize) (by scalar_tac))
+      rw [hs', Result.ok.injEq] at hstep1; subst hstep1
       have h1 : (1#usize : Usize).val = 1 := rfl
-      exact ih idx1' res (by omega) hcall
+      exact ih s' res (by scalar_tac) hcall
   unfold fictionet_layer_link.nd.Nd.default_router
     fictionet_layer_link.nd.Nd.reachable_router at hok
   rw [hlen_rt, Std.bind_ok] at hok
@@ -246,6 +250,7 @@ theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
   simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hok
   unfold fictionet_layer_link.nd.Nd.any_router at hok
   rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
+  simp only [hlen_sl] at hok
   exact hany_zero 2 0#usize out rfl hok
 
 end NetTopCore

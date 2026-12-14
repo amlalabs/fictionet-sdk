@@ -1,4 +1,5 @@
 import StackProofs.Effect.Tx.LinkIpChain
+import StackProofs.Effect.Tx.PrepareIp
 import FictionetStack.Groups.tx_Stack_prepare_link
 import Library
 
