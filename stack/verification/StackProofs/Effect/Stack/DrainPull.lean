@@ -7,6 +7,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.U64
 import IpLayer.Effect.Ip.Wake
+import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Step.DropTo
 import IpLayer.Step.Send
 import StackProofs.Lemmas.EffectSupport
@@ -74,11 +75,12 @@ theorem drain_link_up_loop_step_up_to {U : Type} (UpperInst : Upper U)
     (hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       LinkLayerState.Mem l now = ok (.Up rec, l1))
     (receipt : deliver_link_up_notice ip now rec = ok (true, ip1))
+    (noFailure : StackEffect.takeResolutionFailure ip1 = ok (none, ip1))
     (told : UpperInst.unblocked upper = ok upper1) :
     Stack.drain_link_up_loop UpperInst l ip upper now false =
       Stack.drain_link_up_loop UpperInst l1 ip1 upper1 now false := by
-  conv_lhs => rw [StackEffect.drain_link_up_loop_eq]
-  simp [hpull, receipt, told, massert]
+  exact StackEffect.drain_link_up_loop_step_up_notice UpperInst l l1 ip ip1 ip1
+    upper upper upper1 now none rec hpull receipt noFailure rfl told
 
 /-- A pull before both deadlines hands up the head of the physical FIFO and
 pops it; when the ring held the ordinary limit and the router is untold, it
@@ -435,7 +437,8 @@ ring retries the router report and changes `router_told` (native test
 Without the premise the retry writes past the 32-place ring and the drain fails (Lean check:
 owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
 theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
-    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') :
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') :
     ∀ (n : Nat) (l : ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64),
       ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → ip.host.six.len.val ≤ 8 →
@@ -487,9 +490,22 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
         obtain ⟨next, pull, keep, nextStart, nextLength, untold, -⟩ :=
           pulls.2 k hk scannedStart (fun _ => by rw [frame]; exact hnotices) (by rw [frame]; exact hnext)
         obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9⟩ := fields next keep
-        obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
+        obtain ⟨delivered, accept, reasm, emptyDelivered, wake, ident, deliveredSix⟩ :=
           deliver_notice_quiet ip now (scanned.owed_up.val.getD scanned.owed_up_start.val default) empty six
-        obtain ⟨upper1, told⟩ := hupper upper
+        let mid := { delivered with failed_v6 := 0#u64 }
+        let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
+        have read : StackEffect.takeResolutionFailure delivered = ok (failure, mid) :=
+          IpEffect.ip_take_failed_v6_effect (StackEffect.stackMem R MB) delivered
+        obtain ⟨informed, handed⟩ : ∃ informed,
+            (match (generalizing := false) failure with
+              | none => ok upper
+              | some token => UpperInst.failed_v6 upper now token) = ok informed := by
+          cases failure with
+          | none => exact ⟨upper, rfl⟩
+          | some token => exact hfailed upper now token
+        obtain ⟨upper1, told⟩ := hupper informed
+        have midEmpty : mid.host.icmp.len = 0#usize := emptyDelivered
+        have midSix : mid.host.six.len = ip.host.six.len := deliveredSix
         have fewer : pendingLinkDrain next < n := by
           change scanned.owed_up_len.val + pendingArpCount scanned + untoldRouter scanned =
             l.owed_up_len.val + pendingArpCount l + untoldRouter l at balance
@@ -515,7 +531,8 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
         refine ⟨l', ip', upper', ?_, noUp, lo.trans n2, frames.trans n3, start.trans n4,
           nextDue.trans n5, nextArp.trans n6, nd, nextReasm.trans reasm, nextEmpty,
           nextWake.trans wake, nextIdent.trans ident, nextNow, .inr final, fun _ => final⟩
-        rw [drain_link_up_loop_step_up_to UpperInst l next ip mid upper upper1 now _ pull accept told, tail]
+        rw [StackEffect.drain_link_up_loop_step_up_notice UpperInst l next ip delivered mid
+          upper informed upper1 now failure _ pull accept read handed told, tail]
 
 end Slow
 

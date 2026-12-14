@@ -146,17 +146,6 @@ theorem gatewayOf_with {c₀ c : Config} (hc : IpLayerTop.GatewayOf c₀ c) (g :
   show { c with gateway6 := g } = { c₀ with gateway6 := g }
   rw [hc]
 
-/-- A queued notice IP answers `Done` is taken by the stack's delivery. -/
-theorem deliver_of_done {ip ip' : StackIp R MB} {now : U64}
-    {b : fictionet_interface_packets.ToIp (Slice U8)}
-    (arr : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
-      (StackEffect.stackMem R MB)).arrive ip now b = ok (.Done, ip')) :
-    deliver_link_up_notice ip now b = ok (true, ip') := by
-  have arr' : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      (StackEffect.stackMem R MB) ip now b = ok (.Done, ip') := arr
-  rw [StackEffect.deliver_link_up_notice_eq, arr', bind_ok]
-  rfl
-
 /-- A notice keeps IP's clock. -/
 theorem NoticeSpec.now_eq {now : U64} {item : fictionet_layer_link.OwedUp} {ip ip' : StackIp R MB}
     {c c' : Config} {e6 e6' : List Cidr6} {q q' : Whole.State}

@@ -15,6 +15,7 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Discovery.ResolutionSerial
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
 
@@ -364,7 +365,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
       ∀ (at' : Usize), at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = m →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
         (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-         s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
+         s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
          s'.nd.link_mtu, s'.nd.dad_transmits,
@@ -380,11 +381,11 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
     have hnot : ¬ (at' < s.nd.own_len) := by scalar_tac
     rw [discovery.Link.timers_loop0.eq_1, ite_eq_right hnot, ok.injEq] at hl0
     have : s = s' := by
-      cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
-      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
+      cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1
       simp only [Prod.mk.injEq] at hl0
-      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl
     subst this; exact hhat
   | succ m ih =>
@@ -556,6 +557,12 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
     (hrn : discovery.Link.resolve6_now Mem s s.now addr = ok s')
     (hhat : HasActiveOrTentative s) :
     HasActiveOrTentative s' := by
+  by_cases exhausted : s.resolution_serial = core.num.U64.MAX
+  · have stationary := LinkEffect.resolve6_now_exhausted (mem := Mem) s s.now addr exhausted
+    rw [stationary, ok.injEq] at hrn
+    exact hrn ▸ hhat
+  have serialRead : decide (s.resolution_serial = core.num.U64.MAX) = false :=
+    decide_eq_false exhausted
   obtain ⟨s_r, es, q', resolve6_now_post⟩ := LinkLayerNdCore.resolve6_now_spec inv addr
   have hrn' := resolve6_now_post.run
   have hruns := resolve6_now_post.runs
@@ -577,13 +584,14 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
           · simp [h]
           · rw [decide_eq_true h]; simp
         unfold discovery.Link.resolve6_now at hrn'
-        rw [hmcast, Std.bind_ok, ite_eq_left hcond, ok.injEq] at hrn'
+        rw [hmcast, Std.bind_ok] at hrn'
+        simp only [serialRead, Bool.false_or, hcond, ↓reduceIte, ok.injEq] at hrn'
         exact Or.inl hrn'.symm
       · push Not at hskip; obtain ⟨h0, h1, hm⟩ := hskip
         have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
           rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
         unfold discovery.Link.resolve6_now at hrn'
-        simp only [hmcast, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn'
+        simp only [hmcast, Std.bind_ok, serialRead, Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn'
         obtain ⟨pl, place_post⟩ := place_spec s.nd addr
         have hpl := place_post.run
         have hpl_ge := place_post.no_dup
@@ -661,6 +669,7 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
                     (fun _ _ _ => by simp [LinkEffect.no_actions_eq])
                     (fun _ _ _ => Or.inr ⟨⟨v, hv, hv_lt8⟩, hup_lt32⟩)
                     false (fun _ row hmem heq _ => absurd heq (habs_addr row hmem))
+                    (fun _ _ _ => Or.inl exhausted)
                   rw [happa, ok.injEq] at hrn'; subst hrn'
                   obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl (Or.inr ⟨⟨v, hv, hv_lt8⟩, hup_lt32⟩)
                   obtain ⟨en', hen'_eq, hnb'_entry, _, _⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr
@@ -683,13 +692,14 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
           · simp [h]
           · rw [decide_eq_true h]; simp
         unfold discovery.Link.resolve6_now at hrn'
-        rw [hmcast, Std.bind_ok, ite_eq_left hcond, ok.injEq] at hrn'
+        rw [hmcast, Std.bind_ok] at hrn'
+        simp only [serialRead, Bool.false_or, hcond, ↓reduceIte, ok.injEq] at hrn'
         subst hrn'; exact ⟨j0, hj08, n0, hn0_get, hnz0, hlive0⟩
       · push Not at hskip; obtain ⟨h0, h1, hm⟩ := hskip
         have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
           rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
         unfold discovery.Link.resolve6_now at hrn'
-        simp only [hmcast, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn'
+        simp only [hmcast, Std.bind_ok, serialRead, Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn'
         obtain ⟨pl, place_post⟩ := place_spec s.nd addr
         have hpl := place_post.run
         have hpl_ge := place_post.no_dup
@@ -784,6 +794,7 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
                     (fun _ _ _ => by simp [LinkEffect.no_actions_eq])
                     (fun _ _ _ => Or.inr ⟨⟨v, hv, hv_lt8⟩, hup_lt32⟩)
                     false (fun _ row hmem heq _ => absurd heq (habs_addr row hmem))
+                    (fun _ _ _ => Or.inl exhausted)
                   rw [happa, ok.injEq] at hrn'; subst hrn'
                   obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl (Or.inr ⟨⟨v, hv, hv_lt8⟩, hup_lt32⟩)
                   obtain ⟨en', hen'_eq, hnb'_entry, _, _⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr

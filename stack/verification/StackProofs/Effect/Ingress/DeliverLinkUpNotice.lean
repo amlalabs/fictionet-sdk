@@ -210,3 +210,20 @@ theorem deliver_link_up_notice_eq
   rfl
 
 end StackEffect
+
+namespace StackDifftest
+
+variable {R MB : Usize}
+
+/-- A queued notice IP answers `Done` is taken by the stack's delivery. -/
+theorem deliver_of_done {ip ip' : StackIp R MB} {now : U64}
+    {b : fictionet_interface_packets.ToIp (Slice U8)}
+    (arr : (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      (StackEffect.stackMem R MB)).arrive ip now b = ok (.Done, ip')) :
+    deliver_link_up_notice ip now b = ok (true, ip') := by
+  have arr' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      (StackEffect.stackMem R MB) ip now b = ok (.Done, ip') := arr
+  rw [StackEffect.deliver_link_up_notice_eq, arr', bind_ok]
+  rfl
+
+end StackDifftest
