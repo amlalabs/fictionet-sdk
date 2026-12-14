@@ -8,7 +8,8 @@ import Library
 `flight = seq.sub0 send.max send.una ≥ cwnd`:
 - It sizes `text` as `min (min unsent data_mss_cold) ts_byte_room` and
   `room` as `seq.sub0 (min send.window (cwnd.saturating_add (2 * mss))) flight`.
-- If either guard fails or `text = 0` or `text > room`, it answers `none`.
+- It applies the sender's short-segment rule within that room.
+- It answers `none` if a guard fails or no positive text fits.
 - Otherwise it emits `some { seq := send.next, text := text, flags := ACK | PSH }`.
 
 `plan_limited_transmit_effect` states all three outcomes as
@@ -39,6 +40,16 @@ segment: zero text or text exceeding the remaining `cwnd + 2 * mss` room. -/
 def planLimitedTransmitBlocked (text room : U64) : Bool :=
   decide (text = 0#u64) || decide (text > room)
 
+/-- A short segment needs Nagle to permit it and either an emptying send
+or at least half of the largest advertised window. -/
+def planLimitedTransmitShortBlocked (self : conn.Conn B E)
+    (unsent mss room queued : U64) (flight : U64) : Bool :=
+  decide (queued < mss) &&
+    !(((match self.settings.nagle with | .Off => true | .On => false) ||
+        decide (flight = 0#u64)) &&
+      (decide (unsent <= room) ||
+        decide (core.num.U64.saturating_add queued queued >= self.incarnation.send.max_window)))
+
 /-- What a run of `plan_limited_transmit` answers. -/
 inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
     Option output.Plan → Prop
@@ -47,8 +58,8 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok flight)
       (skip : planLimitedTransmitSkipped self flight = true) :
       PlanLimitedTransmitRun self unsent none
-  /-- Eligible, but zero text or text exceeds remaining `cwnd + 2 * mss` room: return `none`. -/
-  | blocked {flight mss umin tsRoom text twoMss limit room : U64}
+  /-- Eligible for limited transmit, but the candidate fails a sender guard. -/
+  | blocked {flight mss umin tsRoom text twoMss limit room queued : U64}
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok flight)
       (no_skip : planLimitedTransmitSkipped self flight = false)
       (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
@@ -59,10 +70,12 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
       (limit_ok : seq.min64 self.incarnation.send.window
         (core.num.U64.saturating_add self.incarnation.congestion.cwnd twoMss) = ok limit)
       (room_ok : seq.sub0 limit flight = ok room)
-      (blocked : planLimitedTransmitBlocked text room = true) :
+      (queued_ok : seq.min64 unsent room = ok queued)
+      (blocked : (planLimitedTransmitBlocked text room ||
+        planLimitedTransmitShortBlocked self unsent mss room queued flight) = true) :
       PlanLimitedTransmitRun self unsent none
   /-- Eligible with positive text fitting within remaining room: emit `ACK | PSH` at `send.next`. -/
-  | planned {flight mss umin tsRoom text twoMss limit room : U64}
+  | planned {flight mss umin tsRoom text twoMss limit room queued : U64}
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok flight)
       (no_skip : planLimitedTransmitSkipped self flight = false)
       (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
@@ -73,142 +86,95 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
       (limit_ok : seq.min64 self.incarnation.send.window
         (core.num.U64.saturating_add self.incarnation.congestion.cwnd twoMss) = ok limit)
       (room_ok : seq.sub0 limit flight = ok room)
-      (not_blocked : planLimitedTransmitBlocked text room = false) :
+      (queued_ok : seq.min64 unsent room = ok queued)
+      (not_blocked : planLimitedTransmitBlocked text room = false)
+      (short_ok : planLimitedTransmitShortBlocked self unsent mss room queued flight = false) :
       PlanLimitedTransmitRun self unsent (some
         { seq := self.incarnation.send.next, text := text, flags := arrive.ACK ||| arrive.PSH })
 
-/-- `PlanLimitedTransmitRun` is deterministic. -/
-theorem PlanLimitedTransmitRun.det {self : conn.Conn B E} {unsent : U64}
-    {r1 r2 : Option output.Plan}
-    (h1 : PlanLimitedTransmitRun iR iM eR eM self unsent r1)
-    (h2 : PlanLimitedTransmitRun iR iM eR eM self unsent r2) : r1 = r2 := by
-  match h1, h2 with
-  | .skipped .., .skipped .. => rfl
-  | .skipped .., .blocked .. => rfl
-  | .blocked .., .skipped .. => rfl
-  | .blocked .., .blocked .. => rfl
-  | .skipped (flight_ok := hf1) (skip := hs),
-    .planned (flight_ok := hf2) (no_skip := hns) ..
-  | .planned (flight_ok := hf2) (no_skip := hns) ..,
-    .skipped (flight_ok := hf1) (skip := hs) =>
-    rw [hf1, Result.ok.injEq] at hf2; subst hf2
-    rw [hs] at hns; cases hns
-  | .blocked (flight_ok := hf1) (mss_ok := hm1) (umin_ok := hu1)
-      (ts_ok := hts1) (text_ok := ht1) (two_mss_ok := h2m1)
-      (limit_ok := hl1) (room_ok := hr1) (blocked := hb) ..,
-    .planned (flight_ok := hf2) (mss_ok := hm2) (umin_ok := hu2)
-      (ts_ok := hts2) (text_ok := ht2) (two_mss_ok := h2m2)
-      (limit_ok := hl2) (room_ok := hr2) (not_blocked := hnb) ..
-  | .planned (flight_ok := hf2) (mss_ok := hm2) (umin_ok := hu2)
-      (ts_ok := hts2) (text_ok := ht2) (two_mss_ok := h2m2)
-      (limit_ok := hl2) (room_ok := hr2) (not_blocked := hnb) ..,
-    .blocked (flight_ok := hf1) (mss_ok := hm1) (umin_ok := hu1)
-      (ts_ok := hts1) (text_ok := ht1) (two_mss_ok := h2m1)
-      (limit_ok := hl1) (room_ok := hr1) (blocked := hb) .. =>
-    rw [hf1, Result.ok.injEq] at hf2; subst hf2
-    rw [hm1, Result.ok.injEq] at hm2; subst hm2
-    rw [hu1, Result.ok.injEq] at hu2; subst hu2
-    rw [hts1, Result.ok.injEq] at hts2; subst hts2
-    rw [ht1, Result.ok.injEq] at ht2; subst ht2
-    rw [h2m1, Result.ok.injEq] at h2m2; subst h2m2
-    rw [hl1, Result.ok.injEq] at hl2; subst hl2
-    rw [hr1, Result.ok.injEq] at hr2; subst hr2
-    rw [hb] at hnb; cases hnb
-  | .planned (flight_ok := hf1) (mss_ok := hm1) (umin_ok := hu1)
-      (ts_ok := hts1) (text_ok := ht1) ..,
-    .planned (flight_ok := hf2) (mss_ok := hm2) (umin_ok := hu2)
-      (ts_ok := hts2) (text_ok := ht2) .. =>
-    rw [hf1, Result.ok.injEq] at hf2; subst hf2
-    rw [hm1, Result.ok.injEq] at hm2; subst hm2
-    rw [hu1, Result.ok.injEq] at hu2; subst hu2
-    rw [hts1, Result.ok.injEq] at hts2; subst hts2
-    rw [ht1, Result.ok.injEq] at ht2; subst ht2
+private theorem plan_limited_transmit_eq (self : conn.Conn B E) (unsent : U64) :
+    output.Conn.plan_limited_transmit iR iM eR eM self unsent = (do
+      let flight ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
+      if planLimitedTransmitSkipped self flight then ok none
+      else
+        let mss ← output.Conn.data_mss_cold iR iM eR eM self
+        let twoMss ← 2#u64 * self.incarnation.congestion.mss
+        let limit ← seq.min64 self.incarnation.send.window
+          (core.num.U64.saturating_add self.incarnation.congestion.cwnd twoMss)
+        let room ← seq.sub0 limit flight
+        let queued ← seq.min64 unsent room
+        let available ← seq.min64 unsent mss
+        let tsRoom ← output.Conn.ts_byte_room iR iM eR eM self
+        let text ← seq.min64 available tsRoom
+        if planLimitedTransmitBlocked text room ||
+            planLimitedTransmitShortBlocked self unsent mss room queued flight then ok none
+        else ok (some
+          { seq := self.incarnation.send.next, text := text, flags := arrive.ACK ||| arrive.PSH })) := by
+  have hself : { self with settings := { self.settings with nagle := self.settings.nagle } } = self := by
+    cases self
     rfl
+  unfold output.Conn.plan_limited_transmit planLimitedTransmitSkipped
+    planLimitedTransmitBlocked planLimitedTransmitShortBlocked
+  cases hn : self.settings.nagle <;>
+    have hframe := hself <;>
+    rw [hn] at hframe <;>
+    simp only [lift, bind_ok, decide_not, Bool.decide_eq_true, uncurry_apply_pair] <;>
+    rw [hframe]
 
 theorem plan_limited_transmit_to_run {self : conn.Conn B E} {unsent : U64}
     {out : Option output.Plan}
     (h : output.Conn.plan_limited_transmit iR iM eR eM self unsent = ok out) :
     PlanLimitedTransmitRun iR iM eR eM self unsent out := by
-  unfold output.Conn.plan_limited_transmit at h
-  obtain ⟨flight, hflight, h1⟩ := Library.bind_ok_inv h
+  rw [plan_limited_transmit_eq] at h
+  obtain ⟨flight, hflight, h⟩ := Library.bind_ok_inv h
   cases hskip : planLimitedTransmitSkipped self flight with
   | true =>
-    have hskip' : (((decide (self.incarnation.send_cold.limited_credit = 0#u8) ||
-        self.incarnation.ecn.timer_hold) ||
-        (self.incarnation.send.next != self.incarnation.send.max)) ||
-        decide (flight < self.incarnation.congestion.cwnd)) = true := hskip
-    simp only [hskip', ↓reduceIte, Result.ok.injEq] at h1
-    subst h1
+    simp only [hskip, ↓reduceIte, Result.ok.injEq] at h
+    subst out
     exact .skipped hflight hskip
   | false =>
-    have hskip' : (((decide (self.incarnation.send_cold.limited_credit = 0#u8) ||
-        self.incarnation.ecn.timer_hold) ||
-        (self.incarnation.send.next != self.incarnation.send.max)) ||
-        decide (flight < self.incarnation.congestion.cwnd)) = false := hskip
-    simp only [hskip', Bool.false_eq_true, ↓reduceIte] at h1
-    obtain ⟨mss, hmss, h2⟩ := Library.bind_ok_inv h1
-    obtain ⟨umin, humin, h3⟩ := Library.bind_ok_inv h2
-    obtain ⟨tsRoom, hts, h4⟩ := Library.bind_ok_inv h3
-    obtain ⟨text, htext, h5⟩ := Library.bind_ok_inv h4
-    obtain ⟨twoMss, h2m, h6⟩ := Library.bind_ok_inv h5
-    simp only [lift, bind_ok] at h6
-    obtain ⟨limit, hlimit, h7⟩ := Library.bind_ok_inv h6
-    obtain ⟨room, hroom, h8⟩ := Library.bind_ok_inv h7
-    cases hblk : planLimitedTransmitBlocked text room with
+    simp only [hskip, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨mss, hmss, h⟩ := Library.bind_ok_inv h
+    obtain ⟨twoMss, h2m, h⟩ := Library.bind_ok_inv h
+    obtain ⟨limit, hlimit, h⟩ := Library.bind_ok_inv h
+    obtain ⟨room, hroom, h⟩ := Library.bind_ok_inv h
+    obtain ⟨queued, hqueued, h⟩ := Library.bind_ok_inv h
+    obtain ⟨umin, humin, h⟩ := Library.bind_ok_inv h
+    obtain ⟨tsRoom, hts, h⟩ := Library.bind_ok_inv h
+    obtain ⟨text, htext, h⟩ := Library.bind_ok_inv h
+    cases hblk : (planLimitedTransmitBlocked text room ||
+      planLimitedTransmitShortBlocked self unsent mss room queued flight) with
     | true =>
-      have hblk' : (decide (text = 0#u64) || decide (text > room)) = true := hblk
-      simp only [hblk', ↓reduceIte, Result.ok.injEq] at h8
-      subst h8
-      exact .blocked hflight hskip hmss humin hts htext h2m hlimit hroom hblk
+      simp only [hblk, ↓reduceIte, Result.ok.injEq] at h
+      subst out
+      exact .blocked hflight hskip hmss humin hts htext h2m hlimit hroom hqueued hblk
     | false =>
-      have hblk' : (decide (text = 0#u64) || decide (text > room)) = false := hblk
-      simp only [hblk', Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h8
-      subst h8
-      exact .planned hflight hskip hmss humin hts htext h2m hlimit hroom hblk
+      simp only [hblk, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+      subst out
+      obtain ⟨hsize, hshort⟩ := Bool.or_eq_false_iff.mp hblk
+      exact .planned hflight hskip hmss humin hts htext h2m hlimit hroom hqueued hsize hshort
 
 theorem plan_limited_transmit_of_run {self : conn.Conn B E} {unsent : U64}
     {out : Option output.Plan}
     (run : PlanLimitedTransmitRun iR iM eR eM self unsent out) :
     output.Conn.plan_limited_transmit iR iM eR eM self unsent = ok out := by
-  unfold output.Conn.plan_limited_transmit
+  rw [plan_limited_transmit_eq]
   match run with
-  | .skipped (flight := flight) (flight_ok := hflight) (skip := hskip) =>
-    rw [hflight, bind_ok]
-    have hskip' : (((decide (self.incarnation.send_cold.limited_credit = 0#u8) ||
-        self.incarnation.ecn.timer_hold) ||
-        (self.incarnation.send.next != self.incarnation.send.max)) ||
-        decide (flight < self.incarnation.congestion.cwnd)) = true := hskip
-    simp only [hskip', ↓reduceIte]
-  | .blocked (flight := flight) (text := text) (room := room)
-      (flight_ok := hflight) (no_skip := hnskip) (mss_ok := hmss) (umin_ok := humin)
-      (ts_ok := hts) (text_ok := htext) (two_mss_ok := h2m) (limit_ok := hlimit)
-      (room_ok := hroom) (blocked := hblk) =>
-    rw [hflight, bind_ok]
-    have hskip' : (((decide (self.incarnation.send_cold.limited_credit = 0#u8) ||
-        self.incarnation.ecn.timer_hold) ||
-        (self.incarnation.send.next != self.incarnation.send.max)) ||
-        decide (flight < self.incarnation.congestion.cwnd)) = false := hnskip
-    simp only [hskip', Bool.false_eq_true, ↓reduceIte]
-    rw [hmss, bind_ok, humin, bind_ok, hts, bind_ok, htext, bind_ok, h2m, bind_ok]
-    simp only [lift, bind_ok]
-    rw [hlimit, bind_ok, hroom, bind_ok]
-    have hblk' : (decide (text = 0#u64) || decide (text > room)) = true := hblk
-    simp only [hblk', ↓reduceIte]
-  | .planned (flight := flight) (text := text) (room := room)
-      (flight_ok := hflight) (no_skip := hnskip) (mss_ok := hmss) (umin_ok := humin)
-      (ts_ok := hts) (text_ok := htext) (two_mss_ok := h2m) (limit_ok := hlimit)
-      (room_ok := hroom) (not_blocked := hnblk) =>
-    rw [hflight, bind_ok]
-    have hskip' : (((decide (self.incarnation.send_cold.limited_credit = 0#u8) ||
-        self.incarnation.ecn.timer_hold) ||
-        (self.incarnation.send.next != self.incarnation.send.max)) ||
-        decide (flight < self.incarnation.congestion.cwnd)) = false := hnskip
-    simp only [hskip', Bool.false_eq_true, ↓reduceIte]
-    rw [hmss, bind_ok, humin, bind_ok, hts, bind_ok, htext, bind_ok, h2m, bind_ok]
-    simp only [lift, bind_ok]
-    rw [hlimit, bind_ok, hroom, bind_ok]
-    have hnblk' : (decide (text = 0#u64) || decide (text > room)) = false := hnblk
-    simp only [hnblk', Bool.false_eq_true, ↓reduceIte]
+  | .skipped hflight hskip =>
+    simp only [hflight, bind_ok, hskip, ↓reduceIte]
+  | .blocked hflight hskip hmss humin hts htext h2m hlimit hroom hqueued hblk =>
+    simp only [hflight, bind_ok, hskip, Bool.false_eq_true, ↓reduceIte, hmss,
+      h2m, hlimit, hroom, hqueued, humin, hts, htext, hblk]
+  | .planned hflight hskip hmss humin hts htext h2m hlimit hroom hqueued hblk hshort =>
+    simp only [hflight, bind_ok, hskip, Bool.false_eq_true, ↓reduceIte, hmss,
+      h2m, hlimit, hroom, hqueued, humin, hts, htext, hblk, hshort, Bool.false_or, Bool.false_eq_true]
+
+theorem PlanLimitedTransmitRun.det {self : conn.Conn B E} {unsent : U64}
+    {r1 r2 : Option output.Plan}
+    (h1 : PlanLimitedTransmitRun iR iM eR eM self unsent r1)
+    (h2 : PlanLimitedTransmitRun iR iM eR eM self unsent r2) : r1 = r2 := by
+  exact Result.ok_injective ((plan_limited_transmit_of_run iR iM eR eM h1).symm.trans
+    (plan_limited_transmit_of_run iR iM eR eM h2))
 
 /-- The effect lemma of `plan_limited_transmit`, the only proof that unfolds it. -/
 theorem plan_limited_transmit_effect (self : conn.Conn B E) (unsent : U64)

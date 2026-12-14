@@ -100,13 +100,16 @@ theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
     obtain ⟨limit, hl, _⟩ := TcpEffect.min64_exists row.incarnation.send.window
       (core.num.U64.saturating_add row.incarnation.congestion.cwnd bonus)
     obtain ⟨left, hv, _⟩ := sub0_exists limit flight
-    cases hblk : TcpEffect.planLimitedTransmitBlocked text left with
+    obtain ⟨queued, hq, _⟩ := TcpEffect.min64_exists unsent left
+    cases hblk : (TcpEffect.planLimitedTransmitBlocked text left ||
+      TcpEffect.planLimitedTransmitShortBlocked row unsent mss left queued flight) with
     | true =>
       exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-        (.blocked hflight hskip hm ha hr ht hb hl hv hblk)⟩
+        (.blocked hflight hskip hm ha hr ht hb hl hv hq hblk)⟩
     | false =>
+      obtain ⟨hsize, hshort⟩ := Bool.or_eq_false_iff.mp hblk
       exact ⟨_, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-        (.planned hflight hskip hm ha hr ht hb hl hv hblk)⟩
+        (.planned hflight hskip hm ha hr ht hb hl hv hq hsize hshort)⟩
 
 theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
