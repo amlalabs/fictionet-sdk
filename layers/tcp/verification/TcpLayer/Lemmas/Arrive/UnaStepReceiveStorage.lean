@@ -266,10 +266,12 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
-      ackReceiveStorage full d = ackReceiveStorage full x := by
+      ackReceiveStorage full d = ackReceiveStorage full x ∧
+      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
   let frame := fun y : conn.Conn B E =>
     y.incarnation.recv = x.incarnation.recv ∧ y.incarnation.state = x.incarnation.state ∧ y.incarnation.send.una = x.incarnation.send.una ∧
-      ackReceiveStorage full y = ackReceiveStorage full x
+      ackReceiveStorage full y = ackReceiveStorage full x ∧
+      (y.generation.val, y.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6)
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -277,9 +279,9 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
   have firstFrame : frame first := by
     split at firstRun
     · obtain ⟨_, rfl⟩ := ep_round_check_result iR iM eR eM _ first false firstRun
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · rw [← ok_inj firstRun]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   split at h
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
@@ -318,28 +320,30 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
       split at thirdRun
       · obtain ⟨cleared, clearedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have clearedFrame : frame cleared := by
-          obtain ⟨hr, hs, hu, hf⟩ :=
-            clear_limited_receive_frame iR iM eR eM full _ cleared clearedRun
-          exact ⟨hr.trans creditFrame.1, hs.trans creditFrame.2.1,
-            by rw [hu]; exact creditFrame.2.2.1, hf.trans creditFrame.2.2.2⟩
+          have kept := clear_limited_storage_frame iR iM eR eM full _ cleared clearedRun
+          exact ⟨kept.recv.trans creditFrame.1, kept.state.trans creditFrame.2.1,
+            by rw [kept.send]; exact creditFrame.2.2.1,
+            kept.receiveStorage.trans creditFrame.2.2.2.1, kept.waiter.trans creditFrame.2.2.2.2⟩
         obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have preparedFrame : frame prepared := by
           split at preparedRun
           · rw [← ok_inj preparedRun]
             exact clearedFrame
           · obtain ⟨hr, hs, hu⟩ := init_recovery_budget_frame iR iM eR eM _ prepared _ _ _ preparedRun
-            have hf := init_recovery_budget_ack_storage iR iM eR eM full _ prepared _ _ _ preparedRun
+            have kept := init_recovery_budget_ack_frame iR iM eR eM full _ prepared _ _ _ preparedRun
             exact ⟨hr.trans clearedFrame.1, hs.trans clearedFrame.2.1,
-              hu.trans clearedFrame.2.2.1, hf.trans clearedFrame.2.2.2⟩
+              hu.trans clearedFrame.2.2.1, kept.1.trans clearedFrame.2.2.2.1,
+              kept.2.trans clearedFrame.2.2.2.2⟩
         obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have cappedFrame : frame capped := by
           split at cappedRun
           · rw [← ok_inj cappedRun]
             exact preparedFrame
-          · obtain ⟨hr, hs, hu, hf⟩ :=
-              cap_successive_loss_receive_frame iR iM eR eM full _ capped _ _ _ cappedRun
+          · obtain ⟨hr, hs, hu, hf, waiter⟩ :=
+              cap_successive_loss_ack_frame iR iM eR eM full _ capped _ _ _ cappedRun
             exact ⟨hr.trans preparedFrame.1, hs.trans preparedFrame.2.1,
-              by rw [hu]; exact preparedFrame.2.2.1, hf.trans preparedFrame.2.2.2⟩
+              by rw [hu]; exact preparedFrame.2.2.1, hf.trans preparedFrame.2.2.2.1,
+              waiter.trans preparedFrame.2.2.2.2⟩
         obtain ⟨eced, ecedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have ecedFrame : frame eced := by
           split at ecedRun
@@ -368,6 +372,11 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     · rw [← ok_inj h]
       exact thirdFrame
 
+theorem duplicate_waiter (x d : conn.Conn B E) (window : U16) (eceBlock newSack : Bool)
+    (run : arrive.Conn.duplicate iR iM eR eM x window eceBlock newSack = ok d) :
+    (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) :=
+  (duplicate_receive_frame iR iM eR eM true x d window eceBlock newSack run).2.2.2.2
+
 theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una := by
@@ -385,7 +394,7 @@ private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
 private theorem duplicate_ack_storage (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x :=
-  (duplicate_receive_frame iR iM eR eM full x d window ece_block new_sack h).2.2.2
+  (duplicate_receive_frame iR iM eR eM full x d window ece_block new_sack h).2.2.2.1
 
 end frames
 

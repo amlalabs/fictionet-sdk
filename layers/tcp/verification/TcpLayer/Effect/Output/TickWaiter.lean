@@ -48,7 +48,7 @@ private theorem queue_active_reset_waiter {row out : conn.Conn B E}
   · obtain rfl := Library.ok_inj run
     rfl
 
-private theorem arm_idle_waiter {row out : conn.Conn B E}
+theorem arm_idle_waiter {row out : conn.Conn B E}
     (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : waiter out = waiter row := by
   rw [arm_idle_eq] at run
   obtain rfl := Library.ok_inj run

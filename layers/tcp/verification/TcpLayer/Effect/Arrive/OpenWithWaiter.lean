@@ -1,0 +1,117 @@
+import TcpLayer.Effect.Arrive.OpenGeneralWaiter
+import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Arrive.ArriveOpen
+import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Effect.Arrive.UpdateWindow
+import TcpLayer.Effect.Arrive.CrossingSynAck
+import TcpLayer.Lemmas.Walk
+
+/-! Both open-row receive paths preserve the row's resolution waiter. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+private theorem update_window_waiter {row next : conn.Conn B E} {pos ack : U64} {field : U16}
+    (run : arrive.Conn.update_window iR iM eR eM row pos ack field = ok next) :
+    waiter next = waiter row := by
+  unfold arrive.Conn.update_window at run
+  simp only [lift, bind_ok] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  exact update_window_scaled_waiter run
+
+private theorem arrive_open_general_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
+    {bytes : Slice U8} {reply : arrive.Reply}
+    (run : arrive.Conn.arrive_open_general iR iM eR eM row seg bytes = ok (reply, next)) :
+    waiter next = waiter row := by
+  rw [arrive_open_general_eq] at run
+  exact arrive_open_general_with_waiter run
+
+open Lean Elab Tactic Meta in
+/-- Read the head operation of the translated fast path. Each row operation
+has a separate waiter lemma. The other binds just read fields or values. -/
+local elab "read_open_step " h:ident " from " source:ident : tactic => withMainContext do
+  let arg : Term := ⟨h.raw⟩
+  let sourceTerm : Term := ⟨source.raw⟩
+  let decl ← getLocalDeclFromUserName h.getId
+  let some (_, lhs, _) := decl.type.eq? | throwError "expected a successful receive equation"
+  let .const head _ := lhs.consumeMData.getAppFn | throwError "expected a receive operation"
+  discard <| do
+    if head == ``Aeneas.Std.Result.ok then
+      evalTactic (← `(tactic| (
+        have same := (Library.ok_pair_inj $arg).2
+        rw [← same]
+        first | rfl | assumption)))
+    else if head == ``Bind.bind || head == ``Aeneas.Std.bind then
+      let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
+      let frameName := match operation.consumeMData.getAppFn with
+        | .const ``fictionet_layer_tcp.arrive.Conn.update_window _ => some ``update_window_waiter
+        | .const ``fictionet_layer_tcp.arrive.Conn.text_taken _ => some ``text_taken_waiter
+        | .const ``fictionet_layer_tcp.arrive.Conn.reset _ => some ``reset_waiter
+        | .const ``fictionet_layer_tcp.arrive.Conn.advance_una _ => some ``advance_una_waiter
+        | .const ``fictionet_layer_tcp.arrive.Conn.take_window _ => some ``take_window_waiter
+        | _ => none
+      if let some frame := frameName then
+        evalTactic (← `(tactic| (
+          obtain ⟨next, operated, $h:ident⟩ := Library.bind_ok_inv $arg
+          have kept := $(mkIdent frame) operated
+          have waiterKept : waiter next = waiter $sourceTerm := kept.trans (by first | assumption | rfl))))
+      else
+        evalTactic (← `(tactic| (
+          obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg
+          split_pairs)))
+    else if head == ``ite then
+      evalTactic (← `(tactic| (
+        have branches := TcpLayerWalk.ite_cases $arg
+        rcases branches with ⟨_, $h:ident⟩ | ⟨_, $h:ident⟩)))
+    else if head == ``fictionet_layer_tcp.arrive.Conn.arrive_open_general then
+      evalTactic (← `(tactic| (
+        have kept := arrive_open_general_waiter $arg
+        exact kept.trans (by first | assumption | rfl))))
+    else if ← isMatcher head then
+      evalTactic (← `(tactic| split at $h:ident))
+    else
+      throwError "unrecognized open receive step {head}"
+  setGoals (← (← getGoals).mapM fun goal => goal.withContext do
+    if (← getLCtx).contains decl.fvarId then goal.tryClear decl.fvarId else pure goal)
+
+private theorem arrive_open_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
+    {bytes : Slice U8} {reply : arrive.Reply}
+    (run : arrive.Conn.arrive_open iR iM eR eM row seg bytes = ok (reply, next)) :
+    waiter next = waiter row := by
+  rw [arrive_open_eq] at run
+  repeat' first
+  | read_open_step run from row
+  | simp only [uncurry_apply_pair] at run
+
+theorem arrive_open_with_waiter {row next : conn.Conn B E}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {bytes : Slice U8} {ce twOffers : Bool} {reply : arrive.Reply}
+    (run : arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
+      ok (reply, next)) : waiter next = waiter row := by
+  have pathKeeps {mid : conn.Conn B E}
+      (path : ArriveOpenWithPath iR iM eR eM row decoded seg bytes ce reply mid) :
+      waiter mid = waiter row := by
+    cases path with
+    | options _ general => exact arrive_open_general_with_waiter general
+    | plain _ arrive => exact arrive_open_waiter arrive
+  cases (arrive_open_with_effect iR iM eR eM row decoded seg bytes ce twOffers reply next).mp run with
+  | discarded => rfl
+  | opened _ _ _ path => exact pathKeeps path
+  | crossed _ _ _ path cross =>
+    have kept := pathKeeps path
+    cases (crossing_syn_ack_effect iR iM eR eM _ _ _).mp cross with
+    | kept => exact kept
+    | settled _ _ _ _ refresh =>
+      have crossed := refresh_cold_mask_waiter refresh
+      exact crossed.trans kept
+
+#print axioms arrive_open_with_waiter
+
+end TcpEffect

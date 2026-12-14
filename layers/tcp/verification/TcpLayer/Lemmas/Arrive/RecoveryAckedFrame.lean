@@ -250,9 +250,10 @@ theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
     exact ⟨endEst, (ok_inj h).symm, fun drained => False.elim (Nat.not_le_of_lt flight drained)⟩
   · exact ⟨0#u64, (ok_inj h).symm, fun _ => rfl⟩
 
-theorem init_recovery_budget_ack_storage (x d : conn.Conn B E) (flight una next : U64)
+theorem init_recovery_budget_ack_frame (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
+    ackReceiveStorage full d = ackReceiveStorage full x ∧
+      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
   unfold arrive.Conn.init_recovery_budget at h
   obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
   have hfin : f = x.incarnation.send.fin := by
@@ -268,21 +269,35 @@ theorem init_recovery_budget_ack_storage (x d : conn.Conn B E) (flight una next 
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
+  exact ⟨rfl, rfl⟩
 
-theorem cap_successive_loss_receive_frame (x d : conn.Conn B E) (una cwnd thresh : U64)
+theorem init_recovery_budget_ack_storage (x d : conn.Conn B E) (flight una next : U64)
+    (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
+    ackReceiveStorage full d = ackReceiveStorage full x :=
+  (init_recovery_budget_ack_frame iR iM eR eM full x d flight una next h).1
+
+theorem cap_successive_loss_ack_frame (x d : conn.Conn B E) (una cwnd thresh : U64)
     (h : arrive.Conn.cap_successive_loss iR iM eR eM x una cwnd thresh = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧
-      ackReceiveStorage full d = ackReceiveStorage full x := by
+      ackReceiveStorage full d = ackReceiveStorage full x ∧
+      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
   unfold arrive.Conn.cap_successive_loss at h
   split at h
   · rw [← ok_inj h]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     rw [← ok_inj h]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem cap_successive_loss_receive_frame (x d : conn.Conn B E) (una cwnd thresh : U64)
+    (h : arrive.Conn.cap_successive_loss iR iM eR eM x una cwnd thresh = ok d) :
+    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧
+      ackReceiveStorage full d = ackReceiveStorage full x := by
+  obtain ⟨recv, state, sent, storage, _⟩ := cap_successive_loss_ack_frame iR iM eR eM full x d una cwnd thresh h
+  exact ⟨recv, state, sent, storage⟩
 
 theorem update_window_frame (x d : conn.Conn B E) (p a : U64) (w : U16)
     (h : arrive.Conn.update_window iR iM eR eM x p a w = ok d) :

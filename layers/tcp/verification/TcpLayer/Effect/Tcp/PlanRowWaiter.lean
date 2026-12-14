@@ -22,7 +22,7 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-private theorem seat_syn_iss_waiter {row out : conn.Conn B E}
+theorem seat_syn_iss_waiter {row out : conn.Conn B E}
     {key : Array U8 32#usize} {now : U64}
     (run : seat_syn_iss iR iM eR eM row key now = ok out) : waiter out = waiter row := by
   rw [seat_syn_iss_eq] at run
