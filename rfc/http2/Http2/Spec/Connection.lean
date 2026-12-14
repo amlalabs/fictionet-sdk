@@ -1,5 +1,7 @@
 import HpackReference
 import Http2.Spec.Core
+import Http2.Spec.Connection.RfcQuotes1
+import Http2.Spec.Connection.RfcQuotes2
 
 section
 
@@ -8,52 +10,6 @@ open Violation
 
 /-! ## Stream states (§5.1, §5.1.1) -/
 
-/- RFC 9113 §5.1, verbatim:
-
-   closed:  The "closed" state is the terminal state.
-
-      A stream enters the "closed" state after an endpoint both sends
-      and receives a frame with an END_STREAM flag set.  A stream also
-      enters the "closed" state after an endpoint either sends or
-      receives a RST_STREAM frame.
-
-      An endpoint MUST NOT send frames other than PRIORITY on a closed
-      stream.  An endpoint MAY treat receipt of any other type of frame
-      on a closed stream as a connection error (Section 5.4.1) of type
-      STREAM_CLOSED, except as noted below.
-
-      An endpoint that sends a frame with the END_STREAM flag set or a
-      RST_STREAM frame might receive a WINDOW_UPDATE or RST_STREAM frame
-      from its peer in the time before the peer receives and processes
-      the frame that closes the stream.
-
-      An endpoint that sends a RST_STREAM frame on a stream that is in
-      the "open" or "half-closed (local)" state could receive any type
-      of frame.  The peer might have sent or enqueued for sending these
-      frames before processing the RST_STREAM frame.  An endpoint MUST
-      minimally process and then discard any frames it receives in this
-      state.  This means updating header compression state for HEADERS
-      and PUSH_PROMISE frames.  Receiving a PUSH_PROMISE frame also
-      causes the promised stream to become "reserved (remote)", even
-      when the PUSH_PROMISE frame is received on a closed stream.
-      Additionally, the content of DATA frames counts toward the
-      connection flow-control window.
-
-      An endpoint can perform this minimal processing for all streams
-      that are in the "closed" state.  Endpoints MAY use other signals
-      to detect that a peer has received the frames that caused the
-      stream to enter the "closed" state and treat receipt of any frame
-      other than PRIORITY as a connection error (Section 5.4.1) of type
-      PROTOCOL_ERROR.  Endpoints can use frames that indicate that the
-      peer has received the closing signal to drive this.  Endpoints
-      SHOULD NOT use timers for this purpose.  For example, an endpoint
-      that sends a SETTINGS frame after closing a stream can safely
-      treat receipt of a DATA frame on that stream as an error after
-      receiving an acknowledgment of the settings.  Other things that
-      might be used are PING frames, receiving data on streams that were
-      created after closing the stream, or responses to requests created
-      after closing the stream.
--/
 
 /-- §5.1: how a closed stream was closed, as far as the rules for frames
 received on it differ. -/
@@ -90,137 +46,6 @@ inductive ClosedBy where
   | skipped
   deriving DecidableEq, Repr
 
-/- RFC 9113 §5.1, verbatim:
-
-   Streams have the following states:
-
-   idle:  All streams start in the "idle" state.
-
-      The following transitions are valid from this state:
-
-      *  Sending a HEADERS frame as a client, or receiving a HEADERS
-         frame as a server, causes the stream to become "open".  The
-         stream identifier is selected as described in Section 5.1.1.
-         The same HEADERS frame can also cause a stream to immediately
-         become "half-closed".
-
-      *  Sending a PUSH_PROMISE frame on another stream reserves the
-         idle stream that is identified for later use.  The stream state
-         for the reserved stream transitions to "reserved (local)".
-         Only a server may send PUSH_PROMISE frames.
-
-      *  Receiving a PUSH_PROMISE frame on another stream reserves an
-         idle stream that is identified for later use.  The stream state
-         for the reserved stream transitions to "reserved (remote)".
-         Only a client may receive PUSH_PROMISE frames.
-
-      *  Note that the PUSH_PROMISE frame is not sent on the idle stream
-         but references the newly reserved stream in the Promised Stream
-         ID field.
-
-      *  Opening a stream with a higher-valued stream identifier causes
-         the stream to transition immediately to a "closed" state; note
-         that this transition is not shown in the diagram.
-
-      Receiving any frame other than HEADERS or PRIORITY on a stream in
-      this state MUST be treated as a connection error (Section 5.4.1)
-      of type PROTOCOL_ERROR.  If this stream is initiated by the
-      server, as described in Section 5.1.1, then receiving a HEADERS
-      frame MUST also be treated as a connection error (Section 5.4.1)
-      of type PROTOCOL_ERROR.
-
-   reserved (local):  A stream in the "reserved (local)" state is one
-      that has been promised by sending a PUSH_PROMISE frame.  A
-      PUSH_PROMISE frame reserves an idle stream by associating the
-      stream with an open stream that was initiated by the remote peer
-      (see Section 8.4).
-
-      In this state, only the following transitions are possible:
-
-      *  The endpoint can send a HEADERS frame.  This causes the stream
-         to open in a "half-closed (remote)" state.
-
-      *  Either endpoint can send a RST_STREAM frame to cause the stream
-         to become "closed".  This releases the stream reservation.
-
-      An endpoint MUST NOT send any type of frame other than HEADERS,
-      RST_STREAM, or PRIORITY in this state.
-
-      A PRIORITY or WINDOW_UPDATE frame MAY be received in this state.
-      Receiving any type of frame other than RST_STREAM, PRIORITY, or
-      WINDOW_UPDATE on a stream in this state MUST be treated as a
-      connection error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-   reserved (remote):  A stream in the "reserved (remote)" state has
-      been reserved by a remote peer.
-
-      In this state, only the following transitions are possible:
-
-      *  Receiving a HEADERS frame causes the stream to transition to
-         "half-closed (local)".
-
-      *  Either endpoint can send a RST_STREAM frame to cause the stream
-         to become "closed".  This releases the stream reservation.
-
-      An endpoint MUST NOT send any type of frame other than RST_STREAM,
-      WINDOW_UPDATE, or PRIORITY in this state.
-
-      Receiving any type of frame other than HEADERS, RST_STREAM, or
-      PRIORITY on a stream in this state MUST be treated as a connection
-      error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-   open:  A stream in the "open" state may be used by both peers to send
-      frames of any type.  In this state, sending peers observe
-      advertised stream-level flow-control limits (Section 5.2).
-
-      From this state, either endpoint can send a frame with an
-      END_STREAM flag set, which causes the stream to transition into
-      one of the "half-closed" states.  An endpoint sending an
-      END_STREAM flag causes the stream state to become "half-closed
-      (local)"; an endpoint receiving an END_STREAM flag causes the
-      stream state to become "half-closed (remote)".
-
-      Either endpoint can send a RST_STREAM frame from this state,
-      causing it to transition immediately to "closed".
-
-   half-closed (local):  A stream that is in the "half-closed (local)"
-      state cannot be used for sending frames other than WINDOW_UPDATE,
-      PRIORITY, and RST_STREAM.
-
-      A stream transitions from this state to "closed" when a frame is
-      received with the END_STREAM flag set or when either peer sends a
-      RST_STREAM frame.
-
-      An endpoint can receive any type of frame in this state.
-      Providing flow-control credit using WINDOW_UPDATE frames is
-      necessary to continue receiving flow-controlled frames.  In this
-      state, a receiver can ignore WINDOW_UPDATE frames, which might
-      arrive for a short period after a frame with the END_STREAM flag
-      set is sent.
-
-      PRIORITY frames can be received in this state.
-
-   half-closed (remote):  A stream that is "half-closed (remote)" is no
-      longer being used by the peer to send frames.  In this state, an
-      endpoint is no longer obligated to maintain a receiver flow-
-      control window.
-
-      If an endpoint receives additional frames, other than
-      WINDOW_UPDATE, PRIORITY, or RST_STREAM, for a stream that is in
-      this state, it MUST respond with a stream error (Section 5.4.2) of
-      type STREAM_CLOSED.
-
-      A stream that is "half-closed (remote)" can be used by the
-      endpoint to send frames of any type.  In this state, the endpoint
-      continues to observe advertised stream-level flow-control limits
-      (Section 5.2).
-
-      A stream can transition from this state to "closed" by sending a
-      frame with the END_STREAM flag set or when either peer sends a
-      RST_STREAM frame.
-
-   closed:  The "closed" state is the terminal state.
--/
 
 /-- §5.1: the states of a stream in one endpoint's view. `closed` records
 how it closed, whether this endpoint has sent RST_STREAM on it (§5.4: "The
@@ -240,37 +65,11 @@ inductive StreamState where
   | closed (by_ : ClosedBy) (resetSent : Bool) (peerSawClose : Bool)
   deriving DecidableEq, Repr
 
-/- RFC 9113 §5.1.1, verbatim:
-
-   Streams are identified by an unsigned 31-bit integer.  Streams
-   initiated by a client MUST use odd-numbered stream identifiers; those
-   initiated by the server MUST use even-numbered stream identifiers.  A
-   stream identifier of zero (0x00) is used for connection control
-   messages; the stream identifier of zero cannot be used to establish a
-   new stream.
--/
 
 /-- §5.1.1: the endpoint that initiates stream `s`: odd identifiers are the
 client's, even identifiers the server's. -/
 def initiatorOf (s : Nat) : Role := if s % 2 == 1 then .client else .server
 
-/- RFC 9113 §5.1.1, verbatim:
-
-   The identifier of a newly established stream MUST be numerically
-   greater than all streams that the initiating endpoint has opened or
-   reserved.  This governs streams that are opened using a HEADERS frame
-   and streams that are reserved using PUSH_PROMISE.  An endpoint that
-   receives an unexpected stream identifier MUST respond with a
-   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-   Stream identifiers cannot be reused.  Long-lived connections can
-   result in an endpoint exhausting the available range of stream
-   identifiers.  A client that is unable to establish a new stream
-   identifier can establish a new connection for new streams.  A server
-   that is unable to establish a new stream identifier can send a GOAWAY
-   frame so that the client is forced to open a new connection for new
-   streams.
--/
 
 /-- One endpoint's view of all streams of a connection. A stream that has
 never left the idle state through its own transition has `used = none`; its
@@ -296,25 +95,6 @@ def Streams.maxOf (ss : Streams) : Role → Nat
   | .client => ss.maxClient
   | .server => ss.maxServer
 
-/- RFC 9113 §5.1, verbatim:
-
-      *  Opening a stream with a higher-valued stream identifier causes
-         the stream to transition immediately to a "closed" state; note
-         that this transition is not shown in the diagram.
--/
-/- RFC 9113 §5.1.1, verbatim:
-
-   A HEADERS frame will transition the client-initiated stream
-   identified by the stream identifier in the frame header from "idle"
-   to "open".  A PUSH_PROMISE frame will transition the server-initiated
-   stream identified by the Promised Stream ID field in the frame
-   payload from "idle" to "reserved (local)" or "reserved (remote)".
-   When a stream transitions out of the "idle" state, all streams in the
-   "idle" state that might have been opened by the peer with a lower-
-   valued stream identifier immediately transition to "closed".  That
-   is, an endpoint may skip a stream identifier, with the effect being
-   that the skipped stream is immediately closed.
--/
 
 /-- §5.1, §5.1.1: the state of stream `s`. A stream that never left the idle
 state is idle while its identifier is above every identifier its initiator
@@ -338,13 +118,6 @@ def Streams.bump (ss : Streams) (s : Nat) : Streams :=
   | .client => { ss with maxClient := max ss.maxClient s }
   | .server => { ss with maxServer := max ss.maxServer s }
 
-/- RFC 9113 §5.1, verbatim:
-
-      A stream enters the "closed" state after an endpoint both sends
-      and receives a frame with an END_STREAM flag set.  A stream also
-      enters the "closed" state after an endpoint either sends or
-      receives a RST_STREAM frame.
--/
 
 /-- §5.1: the state after this endpoint sends RST_STREAM ("Either endpoint
 can send a RST_STREAM frame ... causing it to transition immediately to
@@ -354,94 +127,6 @@ def StreamState.afterLocalReset : StreamState → StreamState
   | .open | .halfClosedLocal => .closed (.localReset true) true false
   | _ => .closed (.localReset false) true false
 
-/- RFC 9113 §5.1, verbatim:
-
-   idle:  All streams start in the "idle" state.
-
-      The following transitions are valid from this state:
-
-      *  Sending a HEADERS frame as a client, or receiving a HEADERS
-         frame as a server, causes the stream to become "open".  The
-         stream identifier is selected as described in Section 5.1.1.
-         The same HEADERS frame can also cause a stream to immediately
-         become "half-closed".
-
-      *  Sending a PUSH_PROMISE frame on another stream reserves the
-         idle stream that is identified for later use.  The stream state
-         for the reserved stream transitions to "reserved (local)".
-         Only a server may send PUSH_PROMISE frames.
-
-      *  Receiving a PUSH_PROMISE frame on another stream reserves an
-         idle stream that is identified for later use.  The stream state
-         for the reserved stream transitions to "reserved (remote)".
-         Only a client may receive PUSH_PROMISE frames.
-
-      *  Note that the PUSH_PROMISE frame is not sent on the idle stream
-         but references the newly reserved stream in the Promised Stream
-         ID field.
-
-      *  Opening a stream with a higher-valued stream identifier causes
-         the stream to transition immediately to a "closed" state; note
-         that this transition is not shown in the diagram.
-
-   reserved (local):  A stream in the "reserved (local)" state is one
-      that has been promised by sending a PUSH_PROMISE frame.  A
-      PUSH_PROMISE frame reserves an idle stream by associating the
-      stream with an open stream that was initiated by the remote peer
-      (see Section 8.4).
-
-      In this state, only the following transitions are possible:
-
-      *  The endpoint can send a HEADERS frame.  This causes the stream
-         to open in a "half-closed (remote)" state.
-
-      *  Either endpoint can send a RST_STREAM frame to cause the stream
-         to become "closed".  This releases the stream reservation.
-
-      An endpoint MUST NOT send any type of frame other than HEADERS,
-      RST_STREAM, or PRIORITY in this state.
-
-   open:  A stream in the "open" state may be used by both peers to send
-      frames of any type.  In this state, sending peers observe
-      advertised stream-level flow-control limits (Section 5.2).
-
-      From this state, either endpoint can send a frame with an
-      END_STREAM flag set, which causes the stream to transition into
-      one of the "half-closed" states.  An endpoint sending an
-      END_STREAM flag causes the stream state to become "half-closed
-      (local)"; an endpoint receiving an END_STREAM flag causes the
-      stream state to become "half-closed (remote)".
-
-      Either endpoint can send a RST_STREAM frame from this state,
-      causing it to transition immediately to "closed".
-
-   half-closed (local):  A stream that is in the "half-closed (local)"
-      state cannot be used for sending frames other than WINDOW_UPDATE,
-      PRIORITY, and RST_STREAM.
-
-      A stream transitions from this state to "closed" when a frame is
-      received with the END_STREAM flag set or when either peer sends a
-      RST_STREAM frame.
-
-   half-closed (remote):  A stream that is "half-closed (remote)" is no
-      longer being used by the peer to send frames.  In this state, an
-      endpoint is no longer obligated to maintain a receiver flow-
-      control window.
-
-      If an endpoint receives additional frames, other than
-      WINDOW_UPDATE, PRIORITY, or RST_STREAM, for a stream that is in
-      this state, it MUST respond with a stream error (Section 5.4.2) of
-      type STREAM_CLOSED.
-
-      A stream that is "half-closed (remote)" can be used by the
-      endpoint to send frames of any type.  In this state, the endpoint
-      continues to observe advertised stream-level flow-control limits
-      (Section 5.2).
-
-      A stream can transition from this state to "closed" by sending a
-      frame with the END_STREAM flag set or when either peer sends a
-      RST_STREAM frame.
--/
 
 /-- §5.1: the transition caused by sending frame `f`. HEADERS opens an idle
 stream (half-closed (local) at once with END_STREAM) and opens a reserved
@@ -470,26 +155,6 @@ def Streams.onSend (ss : Streams) : Frame → Streams
   | .rstStream s _ => ss.set s (ss.state s).afterLocalReset
   | _ => ss
 
-/- RFC 9113 §5.1, verbatim:
-
-      *  Receiving a PUSH_PROMISE frame on another stream reserves an
-         idle stream that is identified for later use.  The stream state
-         for the reserved stream transitions to "reserved (remote)".
-         Only a client may receive PUSH_PROMISE frames.
-
-      *  Receiving a HEADERS frame causes the stream to transition to
-         "half-closed (local)".
--/
-/- RFC 9113 §6.4, verbatim:
-
-   The RST_STREAM frame fully terminates the referenced stream and
-   causes it to enter the "closed" state.  After receiving a RST_STREAM
-   on a stream, the receiver MUST NOT send additional frames for that
-   stream, except for PRIORITY.  However, after sending the RST_STREAM,
-   the sending endpoint MUST be prepared to receive and process
-   additional frames sent on the stream that might have been sent by the
-   peer prior to the arrival of the RST_STREAM.
--/
 
 /-- §5.1: the transition caused by receiving and accepting frame `f`.
 HEADERS opens an idle stream (half-closed (remote) at once with END_STREAM)
@@ -524,23 +189,6 @@ def Streams.onRecv (ss : Streams) : Frame → Streams
     | _ => ss'.set s (.closed (.peerClosed false) false true)
   | _ => ss
 
-/- RFC 9113 §5.1, verbatim:
-
-      An endpoint can perform this minimal processing for all streams
-      that are in the "closed" state.  Endpoints MAY use other signals
-      to detect that a peer has received the frames that caused the
-      stream to enter the "closed" state and treat receipt of any frame
-      other than PRIORITY as a connection error (Section 5.4.1) of type
-      PROTOCOL_ERROR.  Endpoints can use frames that indicate that the
-      peer has received the closing signal to drive this.  Endpoints
-      SHOULD NOT use timers for this purpose.  For example, an endpoint
-      that sends a SETTINGS frame after closing a stream can safely
-      treat receipt of a DATA frame on that stream as an error after
-      receiving an acknowledgment of the settings.  Other things that
-      might be used are PING frames, receiving data on streams that were
-      created after closing the stream, or responses to requests created
-      after closing the stream.
--/
 
 /-- §5.1: this endpoint has a signal that the peer processed the frames that
 closed stream `s`. -/
@@ -551,79 +199,6 @@ def Streams.markPeerSaw (ss : Streams) (s : Nat) : Streams :=
 
 /-! ## Settings (§6.5) -/
 
-/- RFC 9113 §6.5.2, verbatim:
-
-   The following settings are defined:
-
-   SETTINGS_HEADER_TABLE_SIZE (0x01):  This setting allows the sender to
-      inform the remote endpoint of the maximum size of the compression
-      table used to decode field blocks, in units of octets.  The
-      encoder can select any size equal to or less than this value by
-      using signaling specific to the compression format inside a field
-      block (see [COMPRESSION]).  The initial value is 4,096 octets.
-
-   SETTINGS_ENABLE_PUSH (0x02):  This setting can be used to enable or
-      disable server push.  A server MUST NOT send a PUSH_PROMISE frame
-      if it receives this parameter set to a value of 0; see
-      Section 8.4.  A client that has both set this parameter to 0 and
-      had it acknowledged MUST treat the receipt of a PUSH_PROMISE frame
-      as a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-      The initial value of SETTINGS_ENABLE_PUSH is 1.  For a client,
-      this value indicates that it is willing to receive PUSH_PROMISE
-      frames.  For a server, this initial value has no effect, and is
-      equivalent to the value 0.  Any value other than 0 or 1 MUST be
-      treated as a connection error (Section 5.4.1) of type
-      PROTOCOL_ERROR.
-
-      A server MUST NOT explicitly set this value to 1.  A server MAY
-      choose to omit this setting when it sends a SETTINGS frame, but if
-      a server does include a value, it MUST be 0.  A client MUST treat
-      receipt of a SETTINGS frame with SETTINGS_ENABLE_PUSH set to 1 as
-      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-   SETTINGS_MAX_CONCURRENT_STREAMS (0x03):  This setting indicates the
-      maximum number of concurrent streams that the sender will allow.
-      This limit is directional: it applies to the number of streams
-      that the sender permits the receiver to create.  Initially, there
-      is no limit to this value.  It is recommended that this value be
-      no smaller than 100, so as to not unnecessarily limit parallelism.
-
-      A value of 0 for SETTINGS_MAX_CONCURRENT_STREAMS SHOULD NOT be
-      treated as special by endpoints.  A zero value does prevent the
-      creation of new streams; however, this can also happen for any
-      limit that is exhausted with active streams.  Servers SHOULD only
-      set a zero value for short durations; if a server does not wish to
-      accept requests, closing the connection is more appropriate.
-
-   SETTINGS_INITIAL_WINDOW_SIZE (0x04):  This setting indicates the
-      sender's initial window size (in units of octets) for stream-level
-      flow control.  The initial value is 2^16-1 (65,535) octets.
-
-      This setting affects the window size of all streams (see
-      Section 6.9.2).
-
-      Values above the maximum flow-control window size of 2^31-1 MUST
-      be treated as a connection error (Section 5.4.1) of type
-      FLOW_CONTROL_ERROR.
-
-   SETTINGS_MAX_FRAME_SIZE (0x05):  This setting indicates the size of
-      the largest frame payload that the sender is willing to receive,
-      in units of octets.
-
-      The initial value is 2^14 (16,384) octets.  The value advertised
-      by an endpoint MUST be between this initial value and the maximum
-      allowed frame size (2^24-1 or 16,777,215 octets), inclusive.
-      Values outside this range MUST be treated as a connection error
-      (Section 5.4.1) of type PROTOCOL_ERROR.
-
-   SETTINGS_MAX_HEADER_LIST_SIZE (0x06):  This advisory setting informs
-      a peer of the maximum field section size that the sender is
-      prepared to accept, in units of octets.  The value is based on the
-      uncompressed size of field lines, including the length of the name
-      and value in units of octets plus an overhead of 32 octets for
-      each field line.
--/
 
 /-- §6.5.2: the value of each defined setting; `none` means unlimited. The
 default values are the initial values of §6.5.2. -/
@@ -640,18 +215,6 @@ structure Settings where
 ENABLE_PUSH value "has no effect, and is equivalent to the value 0". -/
 def Settings.initial : Settings := {}
 
-/- RFC 9113 §6.5.2, verbatim:
-
-   An endpoint that receives a SETTINGS frame with any unknown or
-   unsupported identifier MUST ignore that setting.
--/
-/- RFC 9113 §6.5, verbatim:
-
-   A SETTINGS frame MUST be sent by both endpoints at the start of a
-   connection and MAY be sent at any other time by either endpoint over
-   the lifetime of the connection.  Implementations MUST support all of
-   the settings defined by this specification.
--/
 
 /-- §6.5: "Each parameter in a SETTINGS frame replaces any existing value for
 that parameter"; unknown identifiers are ignored (§6.5.2). -/
@@ -665,16 +228,6 @@ def Settings.apply (s : Settings) (p : Setting) : Settings :=
   | .maxHeaderListSize => { s with maxHeaderListSize := some p.value }
   | .unknown _ => s
 
-/- RFC 9113 §6.5.3, verbatim:
-
-   The values in the SETTINGS frame MUST be processed in the order they
-   appear, with no other frame processing between values.  Unsupported
-   settings MUST be ignored.  Once all values have been processed, the
-   recipient MUST immediately emit a SETTINGS frame with the ACK flag
-   set.  Upon receiving a SETTINGS frame with the ACK flag set, the
-   sender of the altered settings can rely on the values from the oldest
-   unacknowledged SETTINGS frame having been applied.
--/
 
 /-- §6.5, §6.5.3: settings are processed in the order they appear; the value
 of each setting is the last one seen. -/
@@ -685,24 +238,6 @@ def Settings.applyAll (s : Settings) (ps : List Setting) : Settings :=
 def headerTableSizes (ps : List Setting) : List Nat :=
   (ps.filter (fun p => SettingId.ofNat p.id == .headerTableSize)).map (·.value)
 
-/- RFC 9113 §4.3.1, verbatim:
-
-   Any change to the maximum value set using SETTINGS_HEADER_TABLE_SIZE
-   takes effect when the endpoint acknowledges settings (Section 6.5.3).
-   The HPACK encoder at that endpoint can set the dynamic table to any
-   size up to the maximum value set by the decoder.  An HPACK encoder
-   declares the size of the dynamic table with a Dynamic Table Size
-   Update instruction (Section 6.3 of [COMPRESSION]).
--/
-/- RFC 7541 §6.3, verbatim:
-
-   The new maximum size MUST be lower than or equal to the limit
-   determined by the protocol using HPACK.  A value that exceeds this
-   limit MUST be treated as a decoding error.  In HTTP/2, this limit is
-   the last value of the SETTINGS_HEADER_TABLE_SIZE parameter (see
-   Section 6.5.2 of [HTTP2]) received from the decoder and acknowledged
-   by the encoder (see Section 6.5.3 of [HTTP2]).
--/
 
 /-- §4.3.1: the SETTINGS_HEADER_TABLE_SIZE values of an acknowledged SETTINGS
 frame take effect, in order, as the maximum the HPACK context allows
@@ -710,23 +245,6 @@ frame take effect, in order, as the maximum the HPACK context allows
 def acknowledgeTableSizes (x : Hpack.Ctx) (ps : List Setting) : Hpack.Ctx :=
   (headerTableSizes ps).foldl Hpack.Ctx.setLimit x
 
-/- RFC 9113 §4.3.1, verbatim:
-
-   Once an endpoint acknowledges a change to SETTINGS_HEADER_TABLE_SIZE
-   that reduces the maximum below the current size of the dynamic table,
-   its HPACK encoder MUST start the next field block with a Dynamic
-   Table Size Update instruction that sets the dynamic table to a size
-   that is less than or equal to the reduced maximum; see Section 4.2 of
-   [COMPRESSION].  An endpoint MUST treat a field block that follows an
-   acknowledgment of the reduction to the maximum dynamic table size as
-   a connection error (Section 5.4.1) of type COMPRESSION_ERROR if it
-   does not start with a conformant Dynamic Table Size Update
-   instruction.
--/
-/- RFC 7541 §4.1, verbatim:
-
-   The size of the dynamic table is the sum of the size of its entries.
--/
 
 /-- §4.3.1: the reduced maximum the next field block must open with, after
 the SETTINGS_HEADER_TABLE_SIZE values `ps` are acknowledged: each value
@@ -790,30 +308,6 @@ instance decStartsWithSizeUpdateAtMost (L : Hpack.Limits) (block : Bytes) (m : N
 
 
 
-/- RFC 9113 §4.3, verbatim:
-
-   Field block fragments can only be sent as the frame payload of
-   HEADERS, PUSH_PROMISE, or CONTINUATION frames because these frames
-   carry data that can modify the compression context maintained by a
-   receiver.  An endpoint receiving HEADERS, PUSH_PROMISE, or
-   CONTINUATION frames needs to reassemble field blocks and perform
-   decompression even if the frames are to be discarded.  A receiver
-   MUST terminate the connection with a connection error (Section 5.4.1)
-   of type COMPRESSION_ERROR if it does not decompress a field block.
--/
-/- RFC 9113 §4.3.1, verbatim:
-
-   Once an endpoint acknowledges a change to SETTINGS_HEADER_TABLE_SIZE
-   that reduces the maximum below the current size of the dynamic table,
-   its HPACK encoder MUST start the next field block with a Dynamic
-   Table Size Update instruction that sets the dynamic table to a size
-   that is less than or equal to the reduced maximum; see Section 4.2 of
-   [COMPRESSION].  An endpoint MUST treat a field block that follows an
-   acknowledgment of the reduction to the maximum dynamic table size as
-   a connection error (Section 5.4.1) of type COMPRESSION_ERROR if it
-   does not start with a conformant Dynamic Table Size Update
-   instruction.
--/
 
 /-- §4.3, §4.3.1: rules on the complete field block `block`, decoded in the
 context `x` under the receiver's HPACK limits `L`.
@@ -872,27 +366,11 @@ def StreamState.peerKeepsSendWindow : StreamState → Bool
 def Streams.ids (ss : Streams) : List Nat :=
   (List.range (max ss.maxClient ss.maxServer + 1)).filter (· != 0)
 
-/- RFC 9113 §5.1.2, verbatim:
-
-   Streams that are in the "open" state or in either of the "half-
-   closed" states count toward the maximum number of streams that an
-   endpoint is permitted to open.  Streams in any of these three states
-   count toward the limit advertised in the
-   SETTINGS_MAX_CONCURRENT_STREAMS setting.  Streams in either of the
-   "reserved" states do not count toward the stream limit.
--/
 
 /-- §5.1.2: the number of active streams initiated by `r`. -/
 def Streams.activeCount (ss : Streams) (r : Role) : Nat :=
   (ss.ids.filter fun s => initiatorOf s == r && (ss.state s).active).length
 
-/- RFC 9113 §3.4, verbatim:
-
-   In HTTP/2, each endpoint is required to send a connection preface as
-   a final confirmation of the protocol in use and to establish the
-   initial settings for the HTTP/2 connection.  The client and server
-   each send a different connection preface.
--/
 
 /-- One endpoint's state of an HTTP/2 connection: everything the receive and
 send rules read. It starts at `Conn.init` and changes only by the steps of
@@ -989,25 +467,6 @@ structure Conn where
   received. -/
   recvStreamDelta : Nat → Int
 
-/- RFC 9113 §6.9.2, verbatim:
-
-   When an HTTP/2 connection is first established, new streams are
-   created with an initial flow-control window size of 65,535 octets.
-   The connection flow-control window is also 65,535 octets.  Both
-   endpoints can adjust the initial window size for new streams by
-   including a value for SETTINGS_INITIAL_WINDOW_SIZE in the SETTINGS
-   frame.  The connection flow-control window can only be changed using
-   WINDOW_UPDATE frames.
--/
-/- RFC 9113 §4.3.1, verbatim:
-
-   The dynamic table has a maximum size that is set by an HPACK decoder.
-   An endpoint communicates the size chosen by its HPACK decoder context
-   using the SETTINGS_HEADER_TABLE_SIZE setting; see Section 6.5.2.
-   When a connection is established, the dynamic table size for the
-   HPACK decoder and encoder at both endpoints starts at 4,096 bytes,
-   the initial value of the SETTINGS_HEADER_TABLE_SIZE setting.
--/
 
 /-- §3.4, §4.3.1, §5.1, §6.5.2, §6.9.2: the state at the start of a
 connection. All streams are idle, every setting has its initial value, both
@@ -1055,14 +514,6 @@ def settingsViews (acked : Settings) : List (List Setting) → List Settings
   | [] => [acked]
   | ps :: rest => acked :: settingsViews (acked.applyAll ps) rest
 
-/- RFC 9113 §6.9.3, verbatim:
-
-   A receiver that wishes to use a smaller flow-control window than the
-   current size can send a new SETTINGS frame.  However, the receiver
-   MUST be prepared to receive data that exceeds this window size, since
-   the sender might send data that exceeds the lower limit prior to
-   processing the SETTINGS frame.
--/
 
 /-- The settings the peer may be holding for this endpoint. -/
 def Conn.localViews (c : Conn) : List Settings :=
@@ -1082,15 +533,6 @@ def Conn.localMaxConcurrent (c : Conn) : Option Nat :=
       | _, _ => none)
     (some 0)
 
-/- RFC 9113 §6.5.2, verbatim:
-
-   SETTINGS_ENABLE_PUSH (0x02):  This setting can be used to enable or
-      disable server push.  A server MUST NOT send a PUSH_PROMISE frame
-      if it receives this parameter set to a value of 0; see
-      Section 8.4.  A client that has both set this parameter to 0 and
-      had it acknowledged MUST treat the receipt of a PUSH_PROMISE frame
-      as a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
--/
 
 /-- §6.5.2, §6.6: the peer holds SETTINGS_ENABLE_PUSH = 0 for this endpoint
 whatever it has processed: this endpoint set it to 0, the peer acknowledged
@@ -1103,19 +545,6 @@ for this endpoint. -/
 def Conn.localInitialWindowMax (c : Conn) : Nat :=
   c.localViews.foldl (fun m s => max m s.initialWindowSize) 0
 
-/- RFC 9113 §6.8, verbatim:
-
-   After sending a GOAWAY frame, the sender can discard frames for
-   streams initiated by the receiver with identifiers higher than the
-   identified last stream.  However, any frames that alter connection
-   state cannot be completely ignored.  For instance, HEADERS,
-   PUSH_PROMISE, and CONTINUATION frames MUST be minimally processed to
-   ensure that the state maintained for field section compression is
-   consistent (see Section 4.3); similarly, DATA frames MUST be counted
-   toward the connection flow-control window.  Failure to process these
-   frames can cause flow control or field section compression state to
-   become unsynchronized.
--/
 
 /-- §6.8: frames this endpoint may discard after sending GOAWAY: on streams
 initiated by the peer "with identifiers higher than the identified last
@@ -1125,15 +554,6 @@ def Conn.discardable (c : Conn) (s : Nat) : Bool :=
   | some last => c.role.peer.initiates s && s > last
   | none => false
 
-/- RFC 9113 §5.4.2, verbatim:
-
-   A RST_STREAM is the last frame that an endpoint can send on a stream.
-   The peer that sends the RST_STREAM frame MUST be prepared to receive
-   any frames that were sent or enqueued for sending by the remote peer.
-   These frames can be ignored, except where they modify connection
-   state (such as the state maintained for field section compression
-   (Section 4.3) or flow control).
--/
 
 /-- §5.4.2: this endpoint has sent RST_STREAM on stream `s`, so frames the
 peer sent on it "can be ignored, except where they modify connection
@@ -1158,12 +578,6 @@ def Conn.recvPrefix (c : Conn) (f : Frame) : Bytes :=
 def Conn.sendPrefix (c : Conn) (f : Frame) : Bytes :=
   if f.frameType == .continuation then (c.sendBlock.map Prod.snd).getD [] else []
 
-/- RFC 7541 §3.1, verbatim:
-
-   Once a header field is decoded and added to the reconstructed header
-   list, the header field cannot be removed.  A header field added to
-   the header list can be safely passed to the application.
--/
 
 /-- §4.3 and RFC 7541 §3.1: a header field decoded from the first octets of a
 field block may be delivered before END_HEADERS: some prefix of the octets
@@ -1175,15 +589,6 @@ def Conn.hasDecodedField (c : Conn) (block : Bytes) : Bool :=
     | some (fields, _) => !fields.isEmpty
     | none => false
 
-/- RFC 9113 §6.8, verbatim:
-
-   The last stream identifier in the GOAWAY frame contains the highest-
-   numbered stream identifier for which the sender of the GOAWAY frame
-   might have taken some action on or might yet take action on.  All
-   streams up to and including the identified stream might have been
-   processed in some way.  The last stream identifier can be set to 0 if
-   no streams were processed.
--/
 
 /-- §4.3, §6.6, §6.8: DATA and complete or incrementally decoded field
 sections can reach the application. PUSH_PROMISE targets its promised stream. -/
@@ -1220,31 +625,6 @@ def Conn.markProcessed (c : Conn) (s : Nat) : Conn :=
       if c.role.peer.initiates s then max c.lastPeerStreamProcessed s
       else c.lastPeerStreamProcessed }
 
-/- RFC 9113 §6.9, verbatim:
-
-   Flow control only applies to frames that are identified as being
-   subject to flow control.  Of the frame types defined in this
-   document, this includes only DATA frames.  Frames that are exempt
-   from flow control MUST be accepted and processed, unless the receiver
-   is unable to assign resources to handling the frame.  A receiver MAY
-   respond with a stream error (Section 5.4.2) or connection error
-   (Section 5.4.1) of type FLOW_CONTROL_ERROR if it is unable to accept
-   a frame.
--/
-/- RFC 9113 §6.5.3, verbatim:
-
-   If the sender of a SETTINGS frame does not receive an acknowledgment
-   within a reasonable amount of time, it MAY issue a connection error
-   (Section 5.4.1) of type SETTINGS_TIMEOUT.  In setting a timeout, some
-   allowance needs to be made for processing delays at the peer; a
-   timeout that is solely based on the round-trip time between endpoints
-   might result in spurious errors.
--/
-/- RFC 9113 §5.4.2, verbatim:
-
-   To avoid looping, an endpoint MUST NOT send a RST_STREAM in response
-   to a RST_STREAM frame.
--/
 
 /-- What the receiver judges at the moment a frame arrives, beyond the frames
 exchanged: the clock-based judgements of §6.5.3 and §5.4.2 and the resource
@@ -1260,17 +640,6 @@ structure Env where
   rttSinceReset : Nat → Bool
 
 /-! ## Receiving a frame -/
-/- RFC 9113 §4.2, verbatim:
-
-   An endpoint MUST send an error code of FRAME_SIZE_ERROR if a frame
-   exceeds the size defined in SETTINGS_MAX_FRAME_SIZE, exceeds any
-   limit defined for the frame type, or is too small to contain
-   mandatory frame data.  A frame size error in a frame that could alter
-   the state of the entire connection MUST be treated as a connection
-   error (Section 5.4.1); this includes any frame carrying a field block
-   (Section 4.3) (that is, HEADERS, PUSH_PROMISE, and CONTINUATION), a
-   SETTINGS frame, and any frame with a stream identifier of 0.
--/
 
 /-- §4.2, §6.5.2: the SETTINGS_MAX_FRAME_SIZE limit for a selected snapshot,
 or the largest possible value when used as an isolated check. -/
@@ -1281,40 +650,6 @@ def sizeLimitViolations (c : Conn) (h : FrameHeader) (view : Option Settings := 
   else []
 
 
-/- RFC 9113 §4.3, verbatim:
-
-   Each field block is processed as a discrete unit.  Field blocks MUST
-   be transmitted as a contiguous sequence of frames, with no
-   interleaved frames of any other type or from any other stream.  The
-   last frame in a sequence of HEADERS or CONTINUATION frames has the
-   END_HEADERS flag set.  The last frame in a sequence of PUSH_PROMISE
-   or CONTINUATION frames has the END_HEADERS flag set.  This allows a
-   field block to be logically equivalent to a single frame.
--/
-/- RFC 9113 §6.10, verbatim:
-
-   The CONTINUATION frame (type=0x09) is used to continue a sequence of
-   field block fragments (Section 4.3).  Any number of CONTINUATION
-   frames can be sent, as long as the preceding frame is on the same
-   stream and is a HEADERS, PUSH_PROMISE, or CONTINUATION frame without
-   the END_HEADERS flag set.
-
-   A CONTINUATION frame MUST be preceded by a HEADERS, PUSH_PROMISE or
-   CONTINUATION frame without the END_HEADERS flag set.  A recipient
-   that observes violation of this rule MUST respond with a connection
-   error (Section 5.4.1) of type PROTOCOL_ERROR.
--/
-/- RFC 9113 §5.5, verbatim:
-
-   Implementations MUST ignore unknown or unsupported values in all
-   extensible protocol elements.  Implementations MUST discard frames
-   that have unknown or unsupported types.  This means that any of these
-   extension points can be safely used by extensions without prior
-   arrangement or negotiation.  However, extension frames that appear in
-   the middle of a field block (Section 4.3) are not permitted; these
-   MUST be treated as a connection error (Section 5.4.1) of type
-   PROTOCOL_ERROR.
--/
 
 /-- §4.3, §5.5, §6.2, §6.6, §6.10: field block contiguity. -/
 def fieldBlockViolations (c : Conn) (h : FrameHeader) : List Violation :=
@@ -1325,17 +660,6 @@ def fieldBlockViolations (c : Conn) (h : FrameHeader) : List Violation :=
     else [conn .fieldBlockInterrupted .protocolError]
   | none => if t == .continuation then [conn .unexpectedContinuation .protocolError] else []
 
-/- RFC 9113 §3.4, verbatim:
-
-   The server connection preface consists of a potentially empty
-   SETTINGS frame (Section 6.5) that MUST be the first frame the server
-   sends in the HTTP/2 connection.
-
-   Clients and servers MUST treat an invalid connection preface as a
-   connection error (Section 5.4.1) of type PROTOCOL_ERROR.  A GOAWAY
-   frame (Section 6.8) MAY be omitted in this case, since an invalid
-   preface indicates that the peer is not using HTTP/2.
--/
 
 /-- §3.4: the peer's first frame must be the SETTINGS frame of its preface
 ("This sequence MUST be followed by a SETTINGS frame"; the server's SETTINGS
@@ -1349,21 +673,6 @@ def prefaceViolations (c : Conn) (h : FrameHeader) : List Violation :=
     [conn .invalidPreface .protocolError]
   else []
 
-/- RFC 9113 §4.3, verbatim:
-
-   A receiving endpoint reassembles the field block by concatenating its
-   fragments and then decompresses the block to reconstruct the field
-   section.
-
-   Field block fragments can only be sent as the frame payload of
-   HEADERS, PUSH_PROMISE, or CONTINUATION frames because these frames
-   carry data that can modify the compression context maintained by a
-   receiver.  An endpoint receiving HEADERS, PUSH_PROMISE, or
-   CONTINUATION frames needs to reassemble field blocks and perform
-   decompression even if the frames are to be discarded.  A receiver
-   MUST terminate the connection with a connection error (Section 5.4.1)
-   of type COMPRESSION_ERROR if it does not decompress a field block.
--/
 
 /-- §4.3, §4.3.1: a frame that completes a field block: the reassembled block
 (RFC 9113 §4.3: "A receiving endpoint reassembles the field block by
@@ -1381,122 +690,7 @@ def compressionViolations (c : Conn) : Option Frame → List Violation
     | none => []
   | none => []
 
-/- RFC 9113 §5.1.1, verbatim:
 
-   The identifier of a newly established stream MUST be numerically
-   greater than all streams that the initiating endpoint has opened or
-   reserved.  This governs streams that are opened using a HEADERS frame
-   and streams that are reserved using PUSH_PROMISE.  An endpoint that
-   receives an unexpected stream identifier MUST respond with a
-   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
--/
-/- RFC 9113 §5.1.2, verbatim:
-
-   Endpoints MUST NOT exceed the limit set by their peer.  An endpoint
-   that receives a HEADERS frame that causes its advertised concurrent
-   stream limit to be exceeded MUST treat this as a stream error
-   (Section 5.4.2) of type PROTOCOL_ERROR or REFUSED_STREAM.  The choice
-   of error code determines whether the endpoint wishes to enable
-   automatic retry (see Section 8.7 for details).
--/
-/- RFC 9113 §6.1, verbatim:
-
-   DATA frames are subject to flow control and can only be sent when a
-   stream is in the "open" or "half-closed (remote)" state.  The entire
-   DATA frame payload is included in flow control, including the Pad
-   Length and Padding fields if present.  If a DATA frame is received
-   whose stream is not in the "open" or "half-closed (local)" state, the
-   recipient MUST respond with a stream error (Section 5.4.2) of type
-   STREAM_CLOSED.
--/
-/- RFC 9113 §6.4, verbatim:
-
-   RST_STREAM frames MUST NOT be sent for a stream in the "idle" state.
-   If a RST_STREAM frame identifying an idle stream is received, the
-   recipient MUST treat this as a connection error (Section 5.4.1) of
-   type PROTOCOL_ERROR.
--/
-
-/- RFC 9113 §5.1, verbatim:
-
-      Receiving any frame other than HEADERS or PRIORITY on a stream in
-      this state MUST be treated as a connection error (Section 5.4.1)
-      of type PROTOCOL_ERROR.  If this stream is initiated by the
-      server, as described in Section 5.1.1, then receiving a HEADERS
-      frame MUST also be treated as a connection error (Section 5.4.1)
-      of type PROTOCOL_ERROR.
-
-      A PRIORITY or WINDOW_UPDATE frame MAY be received in this state.
-      Receiving any type of frame other than RST_STREAM, PRIORITY, or
-      WINDOW_UPDATE on a stream in this state MUST be treated as a
-      connection error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-   reserved (remote):  A stream in the "reserved (remote)" state has
-      been reserved by a remote peer.
-
-      In this state, only the following transitions are possible:
-
-      *  Receiving a HEADERS frame causes the stream to transition to
-         "half-closed (local)".
-
-      *  Either endpoint can send a RST_STREAM frame to cause the stream
-         to become "closed".  This releases the stream reservation.
-
-      An endpoint MUST NOT send any type of frame other than RST_STREAM,
-      WINDOW_UPDATE, or PRIORITY in this state.
-
-      Receiving any type of frame other than HEADERS, RST_STREAM, or
-      PRIORITY on a stream in this state MUST be treated as a connection
-      error (Section 5.4.1) of type PROTOCOL_ERROR.
-
-      If an endpoint receives additional frames, other than
-      WINDOW_UPDATE, PRIORITY, or RST_STREAM, for a stream that is in
-      this state, it MUST respond with a stream error (Section 5.4.2) of
-      type STREAM_CLOSED.
-
-      An endpoint MUST NOT send frames other than PRIORITY on a closed
-      stream.  An endpoint MAY treat receipt of any other type of frame
-      on a closed stream as a connection error (Section 5.4.1) of type
-      STREAM_CLOSED, except as noted below.
-
-      An endpoint that sends a frame with the END_STREAM flag set or a
-      RST_STREAM frame might receive a WINDOW_UPDATE or RST_STREAM frame
-      from its peer in the time before the peer receives and processes
-      the frame that closes the stream.
-
-      An endpoint that sends a RST_STREAM frame on a stream that is in
-      the "open" or "half-closed (local)" state could receive any type
-      of frame.  The peer might have sent or enqueued for sending these
-      frames before processing the RST_STREAM frame.  An endpoint MUST
-      minimally process and then discard any frames it receives in this
-      state.  This means updating header compression state for HEADERS
-      and PUSH_PROMISE frames.  Receiving a PUSH_PROMISE frame also
-      causes the promised stream to become "reserved (remote)", even
-      when the PUSH_PROMISE frame is received on a closed stream.
-      Additionally, the content of DATA frames counts toward the
-      connection flow-control window.
-
-      An endpoint can perform this minimal processing for all streams
-      that are in the "closed" state.  Endpoints MAY use other signals
-      to detect that a peer has received the frames that caused the
-      stream to enter the "closed" state and treat receipt of any frame
-      other than PRIORITY as a connection error (Section 5.4.1) of type
-      PROTOCOL_ERROR.  Endpoints can use frames that indicate that the
-      peer has received the closing signal to drive this.  Endpoints
-      SHOULD NOT use timers for this purpose.  For example, an endpoint
-      that sends a SETTINGS frame after closing a stream can safely
-      treat receipt of a DATA frame on that stream as an error after
-      receiving an acknowledgment of the settings.  Other things that
-      might be used are PING frames, receiving data on streams that were
-      created after closing the stream, or responses to requests created
-      after closing the stream.
-
-   In the absence of more specific rules, implementations SHOULD treat
-   the receipt of a frame that is not expressly permitted in the
-   description of a state as a connection error (Section 5.4.1) of type
-   PROTOCOL_ERROR.  Note that PRIORITY can be sent and received in any
-   stream state.
--/
 
 /-- §5.1, §6.1, §6.4, §6.6, §6.9: the rules that depend on the state of the
 frame's stream. They apply to defined frame types other than PRIORITY (which
@@ -1585,43 +779,7 @@ def stateViolations (c : Conn) (t : FrameType) (s : Nat) (view : Option Settings
   | .priority | .continuation | .unknown _ => []
   | _ => if s == 0 then [] else dataRule ++ perState ++ pushRule ++ concurrency
 
-/- RFC 9113 §8.4, verbatim:
 
-   A client cannot push.  Thus, servers MUST treat the receipt of a
-   PUSH_PROMISE frame as a connection error (Section 5.4.1) of type
-   PROTOCOL_ERROR.  A server cannot set the SETTINGS_ENABLE_PUSH setting
-   to a value other than 0 (see Section 6.5.2).
--/
-
-/- RFC 9113 §6.6, verbatim:
-
-   Promised Stream ID:  An unsigned 31-bit integer that identifies the
-      stream that is reserved by the PUSH_PROMISE.  The promised stream
-      identifier MUST be a valid choice for the next stream sent by the
-      sender (see "new stream identifier" in Section 5.1.1).
-
-   Promised streams are not required to be used in the order they are
-   promised.  The PUSH_PROMISE only reserves stream identifiers for
-   later use.
-
-   Since PUSH_PROMISE reserves a stream, ignoring a PUSH_PROMISE frame
-   causes the stream state to become indeterminate.  A receiver MUST
-   treat the receipt of a PUSH_PROMISE on a stream that is neither
-   "open" nor "half-closed (local)" as a connection error
-   (Section 5.4.1) of type PROTOCOL_ERROR.  However, an endpoint that
-   has sent RST_STREAM on the associated stream MUST handle PUSH_PROMISE
-   frames that might have been created before the RST_STREAM frame is
-   received and processed.
--/
-/- RFC 9113 §6.5.2, verbatim:
-
-   SETTINGS_ENABLE_PUSH (0x02):  This setting can be used to enable or
-      disable server push.  A server MUST NOT send a PUSH_PROMISE frame
-      if it receives this parameter set to a value of 0; see
-      Section 8.4.  A client that has both set this parameter to 0 and
-      had it acknowledged MUST treat the receipt of a PUSH_PROMISE frame
-      as a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
--/
 
 /-- §8.4, §6.5.2, §6.6, §5.1.1: PUSH_PROMISE rules beyond the associated
 stream's state. `promised` is the decoded Promised Stream ID. -/
@@ -1634,35 +792,6 @@ def pushViolations (c : Conn) (promised : Nat) (view : Option Settings := none) 
   (if Role.server.initiates promised && c.streamState promised == .idle then []
    else [conn .pushIllegalPromisedId .protocolError])
 
-/- RFC 9113 §6.9.2, verbatim:
-
-   In addition to changing the flow-control window for streams that are
-   not yet active, a SETTINGS frame can alter the initial flow-control
-   window size for streams with active flow-control windows (that is,
-   streams in the "open" or "half-closed (remote)" state).  When the
-   value of SETTINGS_INITIAL_WINDOW_SIZE changes, a receiver MUST adjust
-   the size of all stream flow-control windows that it maintains by the
-   difference between the new value and the old value.
-
-   A change to SETTINGS_INITIAL_WINDOW_SIZE can cause the available
-   space in a flow-control window to become negative.  A sender MUST
-   track the negative flow-control window and MUST NOT send new flow-
-   controlled frames until it receives WINDOW_UPDATE frames that cause
-   the flow-control window to become positive.
-
-   For example, if the client sends 60 KB immediately on connection
-   establishment and the server sets the initial window size to be 16
-   KB, the client will recalculate the available flow-control window to
-   be -44 KB on receipt of the SETTINGS frame.  The client retains a
-   negative flow-control window until WINDOW_UPDATE frames restore the
-   window to being positive, after which the client can resume sending.
-
-   A SETTINGS frame cannot alter the connection flow-control window.
-
-   An endpoint MUST treat a change to SETTINGS_INITIAL_WINDOW_SIZE that
-   causes any flow-control window to exceed the maximum size as a
-   connection error (Section 5.4.1) of type FLOW_CONTROL_ERROR.
--/
 
 /-- §6.9.2: each in-range SETTINGS_INITIAL_WINDOW_SIZE value, processed in
 order (§6.5.3), sets every stream send window this endpoint keeps to the new
@@ -1682,29 +811,6 @@ ACK. -/
 def settingsViolations (c : Conn) (ps : List Setting) : List Violation :=
   ps.flatMap (settingValueViolations c.role) ++ initialWindowViolations c ps
 
-/- RFC 9113 §6.9, verbatim:
-
-   A receiver MUST treat the receipt of a WINDOW_UPDATE frame with a
-   flow-control window increment of 0 as a stream error (Section 5.4.2)
-   of type PROTOCOL_ERROR; errors on the connection flow-control window
-   MUST be treated as a connection error (Section 5.4.1).
-
-   WINDOW_UPDATE can be sent by a peer that has sent a frame with the
-   END_STREAM flag set.  This means that a receiver could receive a
-   WINDOW_UPDATE frame on a stream in a "half-closed (remote)" or
-   "closed" state.  A receiver MUST NOT treat this as an error (see
-   Section 5.1).
--/
-/- RFC 9113 §6.9.1, verbatim:
-
-   A sender MUST NOT allow a flow-control window to exceed 2^31-1
-   octets.  If a sender receives a WINDOW_UPDATE that causes a flow-
-   control window to exceed this maximum, it MUST terminate either the
-   stream or the connection, as appropriate.  For streams, the sender
-   sends a RST_STREAM with an error code of FLOW_CONTROL_ERROR; for the
-   connection, a GOAWAY frame with an error code of FLOW_CONTROL_ERROR
-   is sent.
--/
 
 /-- §6.9, §6.9.1: WINDOW_UPDATE increment rules. A stream window exists on the
 streams where this endpoint keeps one (`StreamState.keepsSendWindow`). -/
@@ -1722,34 +828,6 @@ def windowUpdateViolations (c : Conn) (s inc : Nat) : List Violation :=
     [strm .windowOverflow s .flowControlError]
   else []
 
-/- RFC 9113 §5.2.1, verbatim:
-
-   3.  Flow control is directional with overall control provided by the
-       receiver.  A receiver MAY choose to set any window size that it
-       desires for each stream and for the entire connection.  A sender
-       MUST respect flow-control limits imposed by a receiver.  Clients,
-       servers, and intermediaries all independently advertise their
-       flow-control window as a receiver and abide by the flow-control
-       limits set by their peer when sending.
--/
-/- RFC 9113 §6.9.3, verbatim:
-
-   A receiver that wishes to use a smaller flow-control window than the
-   current size can send a new SETTINGS frame.  However, the receiver
-   MUST be prepared to receive data that exceeds this window size, since
-   the sender might send data that exceeds the lower limit prior to
-   processing the SETTINGS frame.
--/
-/- RFC 9113 §6.1, verbatim:
-
-   DATA frames are subject to flow control and can only be sent when a
-   stream is in the "open" or "half-closed (remote)" state.  The entire
-   DATA frame payload is included in flow control, including the Pad
-   Length and Padding fields if present.  If a DATA frame is received
-   whose stream is not in the "open" or "half-closed (local)" state, the
-   recipient MUST respond with a stream error (Section 5.4.2) of type
-   STREAM_CLOSED.
--/
 
 
 end Http2
