@@ -39,7 +39,6 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
-import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

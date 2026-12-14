@@ -146,7 +146,7 @@ theorem arrive_synSent_process_plus
       (core.option.Option.is_some decoded.options.timestamps)
     by_cases zero : v = 0#u64
     · subst zero
-      exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_zeroMss_full_plus (v6ev := v6ev) H prepare addresses network datagram decode unicast
+      exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_zeroMss_full_plus H prepare addresses network datagram decode unicast
         syns admitted find selected state sent quiet process mssRead full
     · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
           ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=

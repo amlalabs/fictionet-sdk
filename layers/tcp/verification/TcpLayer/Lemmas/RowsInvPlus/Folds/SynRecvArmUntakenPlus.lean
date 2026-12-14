@@ -404,8 +404,7 @@ theorem arrive_synSent_zeroMss_full_reset_plus
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
-    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_synSent_zeroMss_full_reset_records H.toRel prepare addresses network datagram decode unicast syns admitted find selected state sent quiet proc zero full reads rows notBefore due
@@ -510,8 +509,7 @@ theorem arrive_synSent_zeroMss_full_plus
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
-    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_synSent_zeroMss_full_records H.toRel prepare addresses network datagram decode unicast syns admitted find selected state sent quiet process zero full reads rows notBefore due
