@@ -8,11 +8,11 @@ public import FictionetLayerIpCounted.mask4
 public import FictionetLayerLinkCounted.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.Link_withdraw4_loop
 public import FictionetLayerLinkCounted.nd_needs_dad
+public import FictionetStackCounted.IFACE_MAX_ROUTE_COUNT
 public import FictionetStackCounted.IpArena
-public import FictionetStackCounted.Stack_first_addresses
-public import FictionetStackCounted.Stack_sync_link_due
 public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr6_loop
+public import FictionetStackCounted.rotl64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
