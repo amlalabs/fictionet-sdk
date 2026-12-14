@@ -255,3 +255,37 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
         "no Limited Transmit segment"
     );
 }
+
+/// With Nagle enabled and unacknowledged data in flight, Limited Transmit
+/// must not bypass Nagle and sender silly-window avoidance to emit a sub-MSS
+/// segment of new data on a duplicate ACK (RFC 9293 sections 3.7.4 and
+/// 3.8.6.2.1).
+#[test]
+fn limited_transmit_respects_nagle_and_holds_sub_mss_tail() {
+    let (mut a, b) = pair(Opts::PLAIN, 5353);
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
+    let bseq = b.rows[0].incarnation.send.next;
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let cwnd = a.rows[0].incarnation.congestion.cwnd;
+    assert!(cwnd >= 2 * mss, "initial window holds multiple segments");
+    let now = 10;
+    let tail = 264usize;
+    assert!((tail as u64) < mss);
+    row_send(&mut a, 0, &vec![7u8; cwnd as usize + tail]).unwrap();
+    let initial = drain(&mut a, now);
+    assert!(!initial.is_empty(), "initial flight sent");
+    let u = a.rows[0].incarnation.send.una;
+    let before = a.rows[0].incarnation.send.max;
+    assert_eq!(before - u, cwnd, "flight fills cwnd while tail waits");
+    b_ack(&mut a, bseq, u, &[(u + mss, u + 2 * mss)], now + 1);
+    let extra = drain(&mut a, now + 1);
+    assert!(
+        extra.is_empty(),
+        "Nagle must hold the {tail}-byte sub-MSS tail while {} bytes remain unacknowledged",
+        before - u
+    );
+    assert_eq!(
+        a.rows[0].incarnation.send.max, before,
+        "no sub-MSS new data sent on duplicate ACK with Nagle enabled"
+    );
+}

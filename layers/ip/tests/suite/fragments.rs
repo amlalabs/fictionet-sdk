@@ -1118,3 +1118,27 @@ fn a_reassembly_outlives_the_address_its_first_fragment_was_for() {
         "from the address IP still holds"
     );
 }
+
+/// Three incomplete IPv4 datagrams that all received fragment zero and expire
+/// at the same reassembly deadline must each elicit an ICMPv4 Time Exceeded
+/// (type 11, code 1) message (RFC 1122 section 3.3.2).
+#[test]
+fn three_ipv4_reassemblies_expiring_together_all_send_time_exceeded() {
+    let mut l = ip();
+    let payload = counting(64);
+    for id in [11u16, 12, 13] {
+        assert!(done(
+            l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &payload)))
+        ));
+    }
+    let out = drain(&mut l, 60_000);
+    let time_exceeded: Vec<&Vec<u8>> = out
+        .iter()
+        .filter(|p| p.len() >= 28 && p[9] == 1 && p[20] == 11 && p[21] == 1)
+        .collect();
+    assert_eq!(
+        time_exceeded.len(),
+        3,
+        "all three timed-out IPv4 reassemblies must emit ICMP Time Exceeded code 1"
+    );
+}

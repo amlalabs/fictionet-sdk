@@ -1100,3 +1100,192 @@ fn ordinary_udp_bootstrap_binding_is_exclusive_and_revocable() {
     assert!(!sockets.has_ipv4_bootstrap());
     assert_eq!(sockets.get::<udp::Socket<'_>>(client).send_queue(), 0);
 }
+
+/// Closing an IPv6 TCP socket whose SYN was deferred during duplicate address
+/// detection and later calling `abort()` on the already-closed socket must not
+/// leave `poll_at` requesting an immediate wake forever while `poll` sends
+/// nothing.
+#[test]
+fn aborting_closed_deferred_ipv6_tcp_socket_does_not_busy_poll() {
+    use crate::phy::Device;
+
+    let mut device = FixedLoopback::<16, 1514>::new(Medium::Ethernet);
+    let mut iface = Interface::new(
+        Config::for_test(
+            HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+            1,
+        ),
+        &mut device,
+        Instant::ZERO,
+    );
+    iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(
+                IpAddress::Ipv6(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
+                64,
+            ))
+            .unwrap();
+    });
+
+    let mut rx = [0u8; 256];
+    let mut tx = [0u8; 256];
+    let sock = tcp::Socket::new(
+        tcp::SocketBuffer::new(&mut rx[..]),
+        tcp::SocketBuffer::new(&mut tx[..]),
+    );
+    let mut storage = [SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+    let handle = sockets.add(sock);
+
+    let t0 = Instant::ZERO;
+    let _ = iface.poll(t0, &mut device, &mut sockets);
+    while device.receive(t0).is_some() {
+        device.release();
+    }
+
+    let t_open = Instant::from_micros(54);
+    {
+        let mut cx = iface.context();
+        sockets
+            .get_mut::<tcp::Socket<'_>>(handle)
+            .connect(
+                &mut cx,
+                (
+                    IpAddress::Ipv6(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
+                    50547,
+                ),
+                50546,
+            )
+            .unwrap();
+    }
+    let _ = iface.poll(t_open, &mut device, &mut sockets);
+    while device.receive(t_open).is_some() {
+        device.release();
+    }
+    assert_eq!(
+        sockets.get::<tcp::Socket<'_>>(handle).state(),
+        tcp::State::SynSent
+    );
+
+    let t_close = Instant::from_micros(128);
+    sockets.get_mut::<tcp::Socket<'_>>(handle).close();
+    let _ = iface.poll(t_close, &mut device, &mut sockets);
+    while device.receive(t_close).is_some() {
+        device.release();
+    }
+    // Second quiet poll in the same millisecond settles TCP's quiet due_at to
+    // FAR while deferred_mask still holds DEFERRED_ROWS at deferred_at = 0.
+    let t_settle = Instant::from_micros(500);
+    let _ = iface.poll(t_settle, &mut device, &mut sockets);
+
+    let t_abort = Instant::from_micros(2_148);
+    let _ = iface.poll(t_abort, &mut device, &mut sockets);
+    sockets.get_mut::<tcp::Socket<'_>>(handle).abort();
+    let _ = iface.poll(t_abort, &mut device, &mut sockets);
+    assert!(
+        device.receive(t_abort).is_none(),
+        "nothing sent on abort of closed socket"
+    );
+    let wake = iface.poll_at(t_abort, &sockets);
+    assert!(
+        wake.is_none_or(|w| w > t_abort),
+        "poll_at must not request an immediate busy-poll wake at {t_abort:?}, got {wake:?}"
+    );
+}
+
+/// Multiple IPv6 UDP sockets deferred while the local IPv6 address is tentative
+/// must all settle in one poll instead of leaving remaining sockets un-deferred
+/// so `poll_at` immediately wakes the driver again while sending nothing.
+#[test]
+fn multiple_deferred_ipv6_udp_sockets_settle_in_one_poll_without_immediate_rewake() {
+    use crate::phy::Device;
+
+    let mut device = FixedLoopback::<16, 1514>::new(Medium::Ethernet);
+    let mut iface = Interface::new(
+        Config::for_test(
+            HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+            1,
+        ),
+        &mut device,
+        Instant::ZERO,
+    );
+    iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(
+                IpAddress::Ipv6(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
+                64,
+            ))
+            .unwrap();
+    });
+
+    let mut rx_m0 = [udp::PacketMetadata::EMPTY; 2];
+    let mut rx_b0 = [0u8; 64];
+    let mut tx_m0 = [udp::PacketMetadata::EMPTY; 2];
+    let mut tx_b0 = [0u8; 64];
+    let mut s0 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut rx_m0[..], &mut rx_b0[..]),
+        udp::PacketBuffer::new(&mut tx_m0[..], &mut tx_b0[..]),
+    );
+    s0.bind(41202).unwrap();
+
+    let mut rx_m1 = [udp::PacketMetadata::EMPTY; 2];
+    let mut rx_b1 = [0u8; 64];
+    let mut tx_m1 = [udp::PacketMetadata::EMPTY; 2];
+    let mut tx_b1 = [0u8; 64];
+    let mut s1 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut rx_m1[..], &mut rx_b1[..]),
+        udp::PacketBuffer::new(&mut tx_m1[..], &mut tx_b1[..]),
+    );
+    s1.bind(41203).unwrap();
+
+    let mut rx_m2 = [udp::PacketMetadata::EMPTY; 2];
+    let mut rx_b2 = [0u8; 64];
+    let mut tx_m2 = [udp::PacketMetadata::EMPTY; 2];
+    let mut tx_b2 = [0u8; 64];
+    let mut s2 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut rx_m2[..], &mut rx_b2[..]),
+        udp::PacketBuffer::new(&mut tx_m2[..], &mut tx_b2[..]),
+    );
+    s2.bind(41204).unwrap();
+
+    let mut storage = [
+        SocketStorage::EMPTY,
+        SocketStorage::EMPTY,
+        SocketStorage::EMPTY,
+    ];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+    let h0 = sockets.add(s0);
+    let h1 = sockets.add(s1);
+    let h2 = sockets.add(s2);
+
+    let dst = IpAddress::Ipv6(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2));
+    let _ = iface.poll(Instant::ZERO, &mut device, &mut sockets);
+    while device.receive(Instant::ZERO).is_some() {
+        device.release();
+    }
+
+    sockets
+        .get_mut::<udp::Socket<'_>>(h0)
+        .send_slice(b"a", (dst, 40202))
+        .unwrap();
+    sockets
+        .get_mut::<udp::Socket<'_>>(h1)
+        .send_slice(b"b", (dst, 40203))
+        .unwrap();
+    sockets
+        .get_mut::<udp::Socket<'_>>(h2)
+        .send_slice(b"c", (dst, 40204))
+        .unwrap();
+
+    let t = Instant::from_micros(1_000);
+    let _ = iface.poll(t, &mut device, &mut sockets);
+    assert!(
+        device.receive(t).is_none(),
+        "no datagram can leave while source IPv6 address is tentative"
+    );
+    let wake = iface.poll_at(t, &sockets);
+    assert!(
+        wake.is_none_or(|w| w > t),
+        "poll_at must not ask for an immediate re-wake after all queued sockets are blocked by DAD, got {wake:?}"
+    );
+}
