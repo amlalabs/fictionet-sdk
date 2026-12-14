@@ -59,7 +59,7 @@ spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.bucket._proof_1 8141993631747126080
 spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.mssTable.match_1 17951103086411456401
 
 theorem TcpLayerTop.tcp_meets_rfc
-statement 3228398080
+statement 2757182099
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.instDecidableEqAddress 16256738074133310122
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
@@ -76,7 +76,7 @@ spec SerialArithmetic SerialArithmetic.instDecidableValid 9076233473406060398
 spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675
 spec SerialArithmetic SerialArithmetic.tcpBits 1210962411058730897
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
-spec StackBoundary StackBoundary.SendRefusal 4135789616532991713
+spec StackBoundary StackBoundary.SendRefusal 15601148641866634560
 spec TcpProtoSpec.Endpoint TcpProtoSpec.AbortCallOk 17765690477098532802
 spec TcpProtoSpec.Endpoint TcpProtoSpec.AbortCloseOk 14218847138952601058
 spec TcpProtoSpec TcpProtoSpec.AckCountOk 15677852945505106882
@@ -683,6 +683,7 @@ spec StackBoundary StackBoundary.Arrival.returnRoute 3403001709997993768
 spec StackBoundary StackBoundary.Arrival.segment 13446183342327960472
 spec StackBoundary StackBoundary.Arrival.sourceUnspecified 12639250460995212160
 spec StackBoundary StackBoundary.Arrival.sourceValid 6617676229980066449
+spec StackBoundary StackBoundary.SendRefusal.addressUnreachable6 13693931209699257502
 spec StackBoundary StackBoundary.SendRefusal.arguments 13693931209699257502
 spec StackBoundary StackBoundary.SendRefusal.localNetwork 13693931209699257502
 spec StackBoundary StackBoundary.SendRefusal.noRoute 13693931209699257502
@@ -691,7 +692,7 @@ own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc._sparseCasesOn_1
 own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc._sparseCasesOn_16 3028206195665313219
 own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc._sparseCasesOn_3 8087116807040831365
 own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc._sparseCasesOn_6 17622352666105381135
-own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc.match_1 5058093081412749514
+own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc.match_1 14940878085448665293
 own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc.match_11 15579888354989911141
 own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc.match_13 13631861296022676729
 own TcpLayer.Top.CallForm.TcpMeetsRfc TcpLayerTop.tcp_meets_rfc.match_15 6101578149328018889
