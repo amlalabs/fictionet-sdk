@@ -176,7 +176,7 @@ def Ip.expire_loop
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
     × Std.U64 × Std.U64 × (Option (fictionet_core.addresses.Address ×
-    fictionet_core.layer.Retry)))
+    fictionet_core.layer.Retry)) × Std.U64)
   := counted_do
   if «at» < self.reasm.count
   then
@@ -191,7 +191,7 @@ def Ip.expire_loop
   else
     _root_.Counted.C.pure (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
       self.reasm.data_max, self.reasm.holding, self.reasm.earliest,
-      self.deferred_at, self.retry)
+      self.deferred_at, self.retry, self.failed_v6)
 partial_fixpoint
 
 def Ip.expire
@@ -212,7 +212,7 @@ def Ip.expire
   := counted_do
   _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
-  let (h, t, t1, i, i1, i2, i3, i4, o) ←
+  let (h, t, t1, i, i1, i2, i3, i4, o, i5) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
   _root_.Counted.C.pure
     {
@@ -227,7 +227,8 @@ def Ip.expire
           earliest := i3
         },
       deferred_at := i4,
-      retry := o
+      retry := o,
+      failed_v6 := i5
     }
 
 theorem reasm.Reassembly.recount_loop.up

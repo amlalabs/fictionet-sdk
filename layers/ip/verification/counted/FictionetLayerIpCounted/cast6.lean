@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.cast6
 public import FictionetCoreCounted.layer_call_time
 public import FictionetLayerIpCounted.Host_set_now
-public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
 public import FictionetLayerIpCounted.Ip_address6_loop0
 public import FictionetLayerIpCounted.Ip_router6
 public import FictionetLayerIpCounted.Ip_unreachable
@@ -75,7 +75,8 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
         memoryMemoryInst self1
     _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self2)
   | fictionet_interface_packets.ToIp.Unreachable au =>
-    let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
+    let self1 ←
+      Ip.unreachable memoryMemoryInst self au.next_hop au.resolution
     let self2 ←
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         memoryMemoryInst self1

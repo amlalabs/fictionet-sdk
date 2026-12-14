@@ -201,6 +201,7 @@ public import FictionetLayerTcpCounted.flight_write_parts_loop
 public import FictionetLayerTcpCounted.flow_of
 public import FictionetLayerTcpCounted.icmp_Conn_hard_icmp_close
 public import FictionetLayerTcpCounted.icmp_Conn_lower_send_mss
+public import FictionetLayerTcpCounted.icmp_Conn_report_icmp
 public import FictionetLayerTcpCounted.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcpCounted.icmp_MIN_PMTU_V4
 public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4

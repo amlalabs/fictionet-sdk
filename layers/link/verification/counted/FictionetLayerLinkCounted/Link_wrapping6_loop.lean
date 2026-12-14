@@ -75,7 +75,6 @@ def Link.wrap_resolved
     Clause0_OwedUp) × (Slice Std.U8))
   := counted_do
   _root_.Counted.tick.{0}
-  let now1 ← fictionet_core.Counted.layer.call_time now
   let (m, b) ←
     match self.medium with
     | Medium.Ethernet => _root_.Counted.C.pure (Medium.Ethernet, false)
@@ -83,19 +82,19 @@ def Link.wrap_resolved
   if b
   then _root_.Counted.C.pure ({ self with medium := m }, out)
   else
-    let (self1, hop) ←
-      match request.next_hop with
-      | fictionet_core.addresses.Address.V4 _ =>
-        _root_.Counted.C.pure ({ self with medium := m }, request.next_hop)
-      | fictionet_core.addresses.Address.V6 a =>
-        counted_do
-        let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
-        let self2 ←
-          Link.wrapping6 memoryMemoryInst { self with medium := m } now1 i out
-        _root_.Counted.C.pure (self2, request.next_hop)
-    let i ← ether_type hop
-    let out1 ← write_header out «to» self1.address i
-    _root_.Counted.C.pure (self1, out1)
+    match request.next_hop with
+    | fictionet_core.addresses.Address.V4 _ =>
+      let i ← ether_type request.next_hop
+      let out1 ← write_header out «to» self.address i
+      _root_.Counted.C.pure ({ self with medium := m }, out1)
+    | fictionet_core.addresses.Address.V6 a =>
+      let i ← fictionet_core.Counted.layer.call_time now
+      let i1 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
+      let self1 ←
+        Link.wrapping6 memoryMemoryInst { self with medium := m } i i1 out
+      let i2 ← ether_type request.next_hop
+      let out1 ← write_header out «to» self1.address i2
+      _root_.Counted.C.pure (self1, out1)
 
 theorem Link.wrapping6_loop.up
   (out : Slice Std.U8) (destination : Std.U128) (i : Std.Usize)  :
@@ -196,10 +195,10 @@ theorem Link.wrap_resolved.up
   (request : fictionet_interface_packets.Frame Std.U32)
   («to» : Array Std.U8 6#usize) (out : Slice Std.U8)  :
     Up (fictionet_layer_link.Link.wrap_resolved memoryMemoryInst self now request «to» out) (Link.wrap_resolved memoryMemoryInst self now request «to» out) := by
-  have := @fictionet_core.Counted.layer.call_time.up
-  have := @fictionet_layer_link.Counted.Link.wrapping6.up
   have := @fictionet_layer_link.Counted.ether_type.up
   have := @fictionet_layer_link.Counted.write_header.up
+  have := @fictionet_core.Counted.layer.call_time.up
+  have := @fictionet_layer_link.Counted.Link.wrapping6.up
   unfold fictionet_layer_link.Link.wrap_resolved Link.wrap_resolved
   count_walk
 
@@ -216,10 +215,10 @@ theorem Link.wrap_resolved.down
   (request : fictionet_interface_packets.Frame Std.U32)
   («to» : Array Std.U8 6#usize) (out : Slice Std.U8)  :
     Down (fictionet_layer_link.Link.wrap_resolved memoryMemoryInst self now request «to» out) (Link.wrap_resolved memoryMemoryInst self now request «to» out) := by
-  have := @fictionet_core.Counted.layer.call_time.down
-  have := @fictionet_layer_link.Counted.Link.wrapping6.down
   have := @fictionet_layer_link.Counted.ether_type.down
   have := @fictionet_layer_link.Counted.write_header.down
+  have := @fictionet_core.Counted.layer.call_time.down
+  have := @fictionet_layer_link.Counted.Link.wrapping6.down
   unfold fictionet_layer_link.Link.wrap_resolved Link.wrap_resolved
   count_walk
 

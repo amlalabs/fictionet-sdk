@@ -118,7 +118,8 @@ def Ip.new
             },
           reasm := r,
           deferred_at := core.num.U64.MAX,
-          retry := none
+          retry := none,
+          failed_v6 := 0#u64
         })
     else _root_.Counted.C.pure none
   else _root_.Counted.C.pure none

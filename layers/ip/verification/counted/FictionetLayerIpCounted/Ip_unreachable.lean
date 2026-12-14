@@ -26,14 +26,23 @@ def Ip.unreachable
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) :
+  (hop : fictionet_core.addresses.Address) (resolution : Std.U64) :
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
   let i ← icmp.Icmp.drop_to memoryMemoryInst self.host.icmp hop
-  _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
+  let b ←
+    match hop with
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure true
+  if b
+  then
+    _root_.Counted.C.pure
+      { self with host := { self.host with icmp := i }, failed_v6 := resolution
+      }
+  else _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
 
 theorem Ip.unreachable.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -47,8 +56,8 @@ theorem Ip.unreachable.up
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address)  :
-    Up (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop) (Ip.unreachable memoryMemoryInst self hop) := by
+  (hop : fictionet_core.addresses.Address) (resolution : Std.U64)  :
+    Up (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop resolution) (Ip.unreachable memoryMemoryInst self hop resolution) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to.up
   unfold fictionet_layer_ip.Ip.unreachable Ip.unreachable
   count_walk
@@ -65,8 +74,8 @@ theorem Ip.unreachable.down
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address)  :
-    Down (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop) (Ip.unreachable memoryMemoryInst self hop) := by
+  (hop : fictionet_core.addresses.Address) (resolution : Std.U64)  :
+    Down (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop resolution) (Ip.unreachable memoryMemoryInst self hop resolution) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to.down
   unfold fictionet_layer_ip.Ip.unreachable Ip.unreachable
   count_walk
@@ -83,8 +92,8 @@ theorem Ip.unreachable.erase
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address)  :
-    Erases (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop) (Ip.unreachable memoryMemoryInst self hop) :=
-  Erases.of (Ip.unreachable.up memoryMemoryInst self hop) (Ip.unreachable.down memoryMemoryInst self hop)
+  (hop : fictionet_core.addresses.Address) (resolution : Std.U64)  :
+    Erases (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop resolution) (Ip.unreachable memoryMemoryInst self hop resolution) :=
+  Erases.of (Ip.unreachable.up memoryMemoryInst self hop resolution) (Ip.unreachable.down memoryMemoryInst self hop resolution)
 
 end fictionet_layer_ip.Counted
