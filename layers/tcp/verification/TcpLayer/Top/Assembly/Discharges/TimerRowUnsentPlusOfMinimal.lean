@@ -144,7 +144,7 @@ theorem timer_row_unsent_plus_of_minimal :
     refine ⟨_, es', ?_, hPlus, hAt, hOn⟩
     rw [heq]
     exact unsent_chosen_row mem (s := { s' with rows := t_ref }) selected clockAt hmut hrow_now0
-      (TcpLayerSentFrame.sent_ok_path pm hsent) ((backCount _).trans hcnt) hnext
+      (TcpLayerSentFrame.sent_ok_clear_wait (TcpLayerSentFrame.sent_ok_path pm hsent)) ((backCount _).trans hcnt) hnext
   -- A size refusal goes to `too_large_chosen`.
   by_cases big : ∃ limit, f = .TooLarge limit ∧ ¬ limit.val - 20 < 48
   · obtain ⟨limit, rfl, big⟩ := big
@@ -231,7 +231,7 @@ theorem timer_row_unsent_plus_of_minimal :
       refine ⟨_, es', ?_, hPlus, hAt, hOn⟩
       exact heq.trans (unsent_chosen_row mem
         (s := { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) })
-        selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_path pm hsent)
+        selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_clear_wait (TcpLayerSentFrame.sent_ok_path pm hsent))
         ((backCount _).trans hcnt) hnext)
     · -- the limit lowers no path limit: a plain `unsentSeg … (.tooLarge limit)`
       exact viaTable pm _ tCount tRow heq
