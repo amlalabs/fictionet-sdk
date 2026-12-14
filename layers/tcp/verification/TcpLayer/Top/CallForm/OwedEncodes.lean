@@ -373,12 +373,14 @@ theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
   by_cases hclk : s.clock = s.deferred_at
   · refine ⟨fm1, ?_, fun _ => by rw [hfm1v.1]; simp⟩
     have hbne : (s.clock != s.deferred_at) = false := by simp [hclk]
-    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hsl, hcl.1, bne_self_eq_false, hbne, Bool.false_eq_true, ↓reduceIte]
+    simp only [hbne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hdm, hmor, lift,
+      bind_ok, hfm1, hfl, hsl, hcl.1, bne_self_eq_false]
     have heq := earliest_deferred_loop_closed hRows fm1 s fl (s.owed_len < Slice.len sl) n hcl hpos n.val 0#usize (by simp)
     simpa [hdm, TcpLayerHostWalks.dwalk] using heq
   · refine ⟨0#u64, ?_, fun h => absurd h hclk⟩
     have hbne : (s.clock != s.deferred_at) = true := by simp [hclk]
-    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, ↓reduceIte]
+    have hnonzero : (s.owed_len != 0#usize) = true := bne_iff_ne.mpr (ne_of_gt hpos)
+    simp only [hbne, hnonzero, Bool.true_and, ↓reduceIte]
 
 def owedSentSeg (o : Owed) : TcpProtoSpec.Segment :=
   TcpProtoSpec.WireRoundTrip.sent (netOf o.ends.network) (owedBaseSeg o)

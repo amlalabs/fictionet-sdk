@@ -586,7 +586,7 @@ theorem wake_far_facts
       simp only [TcpEffect.Tcp.earliest_deferred_eq] at hwake'
       have hclk_ne_f : (s'.clock != s'.deferred_at) = false := by
         rw [hda]; exact bne_self_eq_false _
-      simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hwake'
+      simp only [hclk_ne_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hwake'
       obtain ⟨far1, hfar1, hfar1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
         (by rw [seq.FAR_val]; decide))
       have hfar1v' : far1.val = seq.FAR.val - 1 := by simp at hfar1v; exact hfar1v.1
@@ -678,7 +678,7 @@ theorem wake_far_facts
       obtain ⟨w1, hw1, hspec⟩ := earliest_deferred_spec mem laws.rows s' count hcnt' hplan_all
         _ ((owedLaw laws).as_ref s'.owed)
       rw [hw1] at hwake; obtain rfl := ok_inj hwake
-      rcases hspec with h0 | ⟨hclk_eq, hnohot, m, hnd, hwm, _⟩
+      rcases hspec with h0 | ⟨_, hnohot, m, hnd, hwm, _⟩
       · have h0eq : seq.FAR.val = (0#u64).val := congrArg UScalar.val h0
         have h0v : (0#u64).val = 0 := rfl
         rw [seq.FAR_val] at h0eq; omega
@@ -692,8 +692,8 @@ theorem wake_far_facts
           intro hhalf j row hj hr hnw
           simp only [TcpEffect.Tcp.earliest_deferred_eq] at hw1
           have hclk_ne_f : (s'.clock != s'.deferred_at) = false := by
-            rw [hclk_eq]; exact bne_self_eq_false _
-          simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw1
+            rw [(hdef_clk' hdm).2]; exact bne_self_eq_false _
+          simp only [hclk_ne_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw1
           obtain ⟨far1, hfar1, _⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
             (by rw [seq.FAR_val]; decide))
           rw [hfar1, bind_ok] at hw1

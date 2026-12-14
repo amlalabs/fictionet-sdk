@@ -94,6 +94,16 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
       rcases hw_spec with rfl | ⟨hclk_eq, hnohot, m, hnd, hwm, _⟩
       · exact hzero_ok t hrec hnot
       · -- Show `m ≠ FAR` and `m.val < t`; then `w = m` gives `w.val ≠ U64.max ∧ w.val < t`!
+        have clock_for (i : Usize) (row : conn.Conn Bf Rn) (slot : SlotSome mem s i row)
+            (bit : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) :
+            s.clock = s.deferred_at := by
+          have live : row.incarnation.state ≠ .Closed := fun closed =>
+            bit ((hRows.slot_wf i row slot).closed closed).2.2
+          have mask := hRel.host_queue.deferred_rows_sync ⟨i, row, slot, live, bit⟩
+          obtain ⟨n, hn, hi, hr⟩ := slot
+          rw [hcnt] at hn
+          obtain rfl := ok_inj hn
+          exact hclk_eq i row hi hr ⟨bne_iff_ne.mpr mask, bit⟩
         have hm_ne_far : m ≠ seq.FAR := by
           intro hmfar
           apply hnot
@@ -102,7 +112,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
           intro i row inc hact
           by_cases hbit : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
           · left
-            rw [hclk_eq]
+            rw [clock_for i row hact.1 hbit]
             exact hRel.host_queue.deferred_row_logged i row hact.1 hact.2.1 hbit
           · right
             have hnd_row : ¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row :=
@@ -137,7 +147,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
           intro i row inc hact
           by_cases hbit : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
           · left
-            rw [hclk_eq]
+            rw [clock_for i row hact.1 hbit]
             exact hRel.host_queue.deferred_row_logged i row hact.1 hact.2.1 hbit
           · right
             have hnd_row : ¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row :=

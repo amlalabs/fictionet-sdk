@@ -21,7 +21,7 @@ theorem Tcp.earliest_deferred_loop_eq
   (i7 : Std.U64) (i8 : Std.U64) (a1 : Array (Array Std.U32 4#usize) 256#usize)
   (has_deferred_rows : Bool) (floor : Std.U64) (ring_free : Bool)
   (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
-    fictionet_layer_tcp.Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free count wake «at» =
+    fictionet_layer_tcp.Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor ring_free count wake «at» =
       ((do
       if «at» < count
       then
@@ -31,8 +31,8 @@ theorem Tcp.earliest_deferred_loop_eq
         match o3 with
         | none =>
           let at1 ← «at» + 1#usize
-          Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5
-            p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free count wake
+          Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5
+            p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor ring_free count wake
             at1
         | some row =>
           if has_deferred_rows
@@ -51,8 +51,8 @@ theorem Tcp.earliest_deferred_loop_eq
                             then ok w
                             else ok wake
               let at1 ← «at» + 1#usize
-              Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4
-                i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free count
+              Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4
+                i5 p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor ring_free count
                 wake1 at1
             else
               if row.owes
@@ -81,8 +81,8 @@ theorem Tcp.earliest_deferred_loop_eq
                     then ok row.incarnation.timers.wake
                     else ok wake
                   let at1 ← «at» + 1#usize
-                  Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1
-                    i3 i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor
+                  Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1
+                    i3 i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor
                     ring_free count wake1 at1
               else
                 let wake1 ←
@@ -90,8 +90,8 @@ theorem Tcp.earliest_deferred_loop_eq
                   then ok row.incarnation.timers.wake
                   else ok wake
                 let at1 ← «at» + 1#usize
-                Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3
-                  i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free
+                Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+                  i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor ring_free
                   count wake1 at1
           else
             if row.owes
@@ -120,8 +120,8 @@ theorem Tcp.earliest_deferred_loop_eq
                   then ok row.incarnation.timers.wake
                   else ok wake
                 let at1 ← «at» + 1#usize
-                Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3
-                  i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free
+                Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
+                  i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor ring_free
                   count wake1 at1
             else
               let wake1 ←
@@ -129,8 +129,8 @@ theorem Tcp.earliest_deferred_loop_eq
                 then ok row.incarnation.timers.wake
                 else ok wake
               let at1 ← «at» + 1#usize
-              Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4
-                i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free count
+              Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4
+                i5 p b b1 b2 o2 mtu i6 i7 i8 a1 false has_deferred_rows floor ring_free count
                 wake1 at1
       else
         if (i2 > 0#usize) && (wake = seq.FAR)
@@ -163,6 +163,9 @@ theorem Tcp.earliest_deferred_loop_eq
                 flows := a1
               }
           else ok wake
-      ) : Result Std.U64) := fictionet_layer_tcp.Tcp.earliest_deferred_loop.eq_def memoryMemoryInst i t t1 i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 mtu i6 i7 i8 a1 has_deferred_rows floor ring_free count wake «at»
+      ) : Result Std.U64) := by
+  rw [fictionet_layer_tcp.Tcp.earliest_deferred_loop1.eq_def]
+  simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_pure]
+  rfl
 
 end TcpEffect

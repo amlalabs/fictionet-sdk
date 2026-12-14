@@ -136,7 +136,7 @@ theorem wake_bound
     simp only [TcpEffect.Tcp.earliest_deferred_eq] at hw
     have hclk_ne_f : (t.clock != t.deferred_at) = false := by
       rw [hda]; exact bne_self_eq_false _
-    simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw
+    simp only [hclk_ne_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hw
     obtain ⟨far1, hfar1, hfar1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
       (by rw [seq.FAR_val]; decide))
     have hfar1v' : far1.val = seq.FAR.val - 1 := by simp at hfar1v; exact hfar1v.1

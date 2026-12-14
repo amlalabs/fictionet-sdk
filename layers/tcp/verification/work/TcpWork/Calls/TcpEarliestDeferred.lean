@@ -3,7 +3,7 @@ import TcpWork.Loops.TcpEarliestDeferredLoop
 /-! # Work of `Tcp.earliest_deferred`
 
 A fixed number of steps, then the walk over the `count` rows
-(`Tcp.earliest_deferred_loop_rounds_le`): a row's `output.Conn.plan` at
+(`Tcp.earliest_deferred_loop0_rounds_le` and `Tcp.earliest_deferred_loop1_rounds_le`): a row's `output.Conn.plan` at
 most once, its work `P` for every row of the table. -/
 
 open Aeneas Aeneas.Std Result Counted
