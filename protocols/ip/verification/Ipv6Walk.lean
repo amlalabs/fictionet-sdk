@@ -417,4 +417,18 @@ theorem ipv6_packet_decode (p : Slice U8) :
   | Err e =>
     cases e <;> exact hr
 
+include hrep in
+/-- One option, other than Pad1, of `data` octets of data at `at'`: the check
+stops where `walkOptions` stops. -/
+theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
+    (hd : at'.val + 2 + data.val ≤ p.length) :
+    ipv6.option inst p at' data hbh base ⦃ r => match r with
+      | .Ok _ => optStop cfg hbh base.val at'.val (byteAt (wire p.val) at'.val) data.val
+          (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) = none
+      | .Err e => optStop cfg hbh base.val at'.val (byteAt (wire p.val) at'.val) data.val
+          (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) = some (spec6 e) ⦄ := by
+  apply WP.spec_mono (Ipv6WalkInternal.option_spec hrep p at' data base hbh hd)
+  intro r hr
+  cases r <;> simpa [spec6_eq] using hr
+
 end Ipv6Walk

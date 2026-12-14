@@ -73,6 +73,24 @@ theorem walkOptions_tlv (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data :
       by_cases a0 : optionAction t.toNat = 0 <;> simp [ro, a0]
 
 
+theorem walkOptions_nil (hbh : Bool) (hs base pos : Nat) :
+    (walkOptions cfg hbh hs base pos []).stop = none := by
+  unfold walkOptions; rfl
+
+theorem walkOptions_pad1 (hbh : Bool) (hs base pos : Nat) (t : UInt8) (rest : Bytes) (h0 : t.toNat = 0) :
+    (walkOptions cfg hbh hs base pos (t :: rest)).stop = (walkOptions cfg hbh hs base (pos + 1) rest).stop := by
+  conv_lhs => rw [walkOptions.eq_def]
+  simp [h0]
+
+theorem walkOptions_short (hbh : Bool) (hs base pos : Nat) (t : UInt8) (h0 : t.toNat ≠ 0) :
+    (walkOptions cfg hbh hs base pos [t]).stop = some (.optionOverrun pos) := by
+  rw [walkOptions]; simp [h0]
+
+theorem walkOptions_long (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data : Bytes)
+    (h0 : t.toNat ≠ 0) (hl : data.length < len.toNat) :
+    (walkOptions cfg hbh hs base pos (t :: len :: data)).stop = some (.optionOverrun (pos + 1)) := by
+  rw [walkOptions]; simp [h0, hl]
+
 namespace Ipv6WalkInternal
 
 /-- The spec's error for a Rust error, the pointers as numbers. -/
@@ -204,24 +222,6 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
     have ha0 : a.val ≠ 0 := by
       rw [av]; exact fun e => hnor' (Or.inr e)
     simp [hr, ← av, ha0, spec6]
-
-theorem walkOptions_nil (hbh : Bool) (hs base pos : Nat) :
-    (walkOptions cfg hbh hs base pos []).stop = none := by
-  unfold walkOptions; rfl
-
-theorem walkOptions_pad1 (hbh : Bool) (hs base pos : Nat) (t : UInt8) (rest : Bytes) (h0 : t.toNat = 0) :
-    (walkOptions cfg hbh hs base pos (t :: rest)).stop = (walkOptions cfg hbh hs base (pos + 1) rest).stop := by
-  conv_lhs => rw [walkOptions.eq_def]
-  simp [h0]
-
-theorem walkOptions_short (hbh : Bool) (hs base pos : Nat) (t : UInt8) (h0 : t.toNat ≠ 0) :
-    (walkOptions cfg hbh hs base pos [t]).stop = some (.optionOverrun pos) := by
-  rw [walkOptions]; simp [h0]
-
-theorem walkOptions_long (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data : Bytes)
-    (h0 : t.toNat ≠ 0) (hl : data.length < len.toNat) :
-    (walkOptions cfg hbh hs base pos (t :: len :: data)).stop = some (.optionOverrun (pos + 1)) := by
-  rw [walkOptions]; simp [h0, hl]
 
 include hrep in
 /-- The options of an options header, from `at'` tE `tE`: the check refuses
