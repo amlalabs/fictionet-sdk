@@ -79,7 +79,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `tcp_meets_rfc`, with its relation kept by clearing `too_big` (the Too Big
 lesson TCP took for IP): the relation does not read it. -/
-theorem tcp_meets_rfc_quiet {Secret : Type}
+theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
@@ -95,7 +95,12 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
     (hclosed : ∀ i row, i.val < n.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
-      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR) :
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR)
+    (rowsOk : Rw → Prop) (initialRows : rowsOk s₀.rows)
+    (keepRows : ∀ {before after},
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before j) →
+        rowsOk before → rowsOk after) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -108,7 +113,11 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
         tcpBackN
         (fun _ _ => False)
         Rel ∧
-      ∀ s l h, Rel s l h → Rel { s with too_big := none } l h := by
+      (∀ s l h, Rel s l h → Rel { s with too_big := none } l h) ∧
+      ∃ lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+          mem.coreconvertAsMutSelf_OwedSliceOwedInst,
+        Rel = topRel mem lw (lw.view s₀.owed).length n s₀
+          (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg) tcpReadingN rowsOk := by
   obtain ⟨view, has_ref, has_mut⟩ := hOwed
   let lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst := ⟨view, has_ref, has_mut⟩
@@ -123,7 +132,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
     tcpReadingN
   let Rel : Tcp M Bf Rn Rw Ow → List (TcpProtoSpec.HostCalls.CallsEv Msg) →
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr) → Prop :=
-    topRel mem lw cap n s₀ rfc rd
+    topRel mem lw cap n s₀ rfc rd rowsOk
   have recov : ∀ {l q}, HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) →
       TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
@@ -161,7 +170,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
       QueueMatch lw cap s q →
       QueueMatch lw cap (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) q :=
     fun s q now hqm => queueMatch_clockAt lw cap s q now hqm
-  refine ⟨Rel, ?_, ?_, ?_⟩
+  refine ⟨Rel, ?_, ?_, ?_, lw, rfl⟩
   · -- Initial state
     refine ⟨[], ⟨hn, hclosed⟩, hrep, Or.inl hdef,
       { cap_eq := rfl, cap_pos := hcap_pos, cap_add := hcap_add, start_lt := hstart₀,
@@ -169,9 +178,9 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
         entry := fun _ hk => by simp at hk, syn_mss := fun _ hk => by simp at hk },
       rfl, rfl, .nil, (fun _ hm => by cases hm),
       ⟨Nat.le_max_right _ _, TcpLayerTopClock.latest_nil_lt_far rfc⟩,
-      ⟨TcpProtoSpec.HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩⟩
+      initialRows, ⟨TcpProtoSpec.HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩⟩
   · refine
-      { kept := fun ⟨_, _, _, _, _, _, _, _, _, _, hk⟩ => hk
+      { kept := fun ⟨_, _, _, _, _, _, _, _, _, _, _, hk⟩ => hk
         arrive := fun {s l h} now b hrel =>
           (fun hf => by
             obtain ⟨a, s', ha, hh, hdisj⟩ := hf now b hrel
@@ -208,13 +217,14 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
         wake := ?_
         progress := ?_ }
     · -- arrive
-      intro s l h now b ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
+      intro s l h now b ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
       let t : Nat := rfc.clock l now
       have ht_ge : rfc.latest l ≤ t := Nat.le_max_right _ _
       let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
       have hsc : Tcp.step_clock mem s now = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, sClk) := by
         rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [sClk, hgt]
       have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
+      have steppedRows : rowsOk sClk.rows := hsClk_rows.symm ▸ rowFacts
       have hsClk_rep : sClk.reports_owed = s.reports_owed := by dsimp [sClk]; split <;> rfl
       have hsClk_dm : sClk.deferred_mask = s.deferred_mask := by dsimp [sClk]; split <;> rfl
       have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
@@ -254,7 +264,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
             (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups, answer])
             (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
         exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
-          ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
+          ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
           (fun e he t' ht' => by rw [List.mem_singleton] at he; subst he; cases ht'; rfl),
           (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       | Upward u =>
@@ -286,7 +296,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
               (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
           exact ⟨.Done, sClk', harr, trivial, Or.inl ⟨[ev],
             ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk,
-              (by cases hqm_clk; constructor <;> assumption), hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
+              (by cases hqm_clk; constructor <;> assumption), hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
             (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
             (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
         | Transport proto dg =>
@@ -409,7 +419,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                       downs, answer])
             exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-              topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
+              topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
               (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
               (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
           | Ok decoded =>
@@ -487,7 +497,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
                   (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                         downs, answer])
               exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-                topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
+                topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
                 (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                 (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
             | false =>
@@ -558,7 +568,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
                     (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.down, downs])
                 exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inr ⟨rfl, howes, hctrl, [tick],
                   topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoqT, hprsT, hndT, hncT,
-                    hclkA tick rfl, hk'⟩,
+                    hclkA tick rfl, steppedRows, hk'⟩,
                   (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                   (fun _ => recov hncT hoqT hprsT hndT _)⟩⟩
               · have hlt_cap : sClk.owed_len.val < cap := by have := hqm_clk.len_le; rw [hsClk_len] at *; omega
@@ -634,7 +644,7 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
                     topRel_cookie_ack_mtu mem (s := s') cArr ⟨q, hrows' ▸ hcl_clk, hrep'.trans (hsClk_rep.trans hrep_s),
                       hdef_clk.imp (fun h => hdef'.trans h)
                         (fun ⟨h1, h2⟩ => ⟨hdef'.trans h1, by have := hqm_clk.q_len; have := hqm'.q_len; omega⟩),
-                      hqm', hoq', hprs', hnd', hnc', (by rw [hs'c]; exact hclkA ev rfl), hk'⟩,
+                      hqm', hoq', hprs', hnd', hnc', (by rw [hs'c]; exact hclkA ev rfl), hrows' ▸ steppedRows, hk'⟩,
                     (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
                 · have hrst_false : seg.header.flags.rst = false := by
@@ -693,11 +703,11 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
                       hrows' ▸ hcl_clk, hrep'.trans (hsClk_rep.trans hrep_s),
                       hdef_clk.imp (fun h => hdef'.trans h)
                         (fun ⟨h1, _⟩ => ⟨hdef'.trans h1, by have := hqm'.q_len; simp at this; omega⟩),
-                      hqm', hoq', hprs', hnd', hnc', (by rw [hs'c]; exact hclkA ev rfl), hk'⟩,
+                      hqm', hoq', hprs', hnd', hnc', (by rw [hs'c]; exact hclkA ev rfl), hrows' ▸ steppedRows, hk'⟩,
                     (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · -- pull
-      intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
+      intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
       have hpull : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
           mem s now = ok (.Nothing, s) := by
         simp only [TcpEffect.Tcp.takes_pull_eq]
@@ -708,13 +718,13 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
       rw [List.append_nil, show pulled (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit)
         (Ur := Ur) (Rd := Rd) (Rf := Rf) (Q := Empty) (A := Empty) (N := Nr) .Nothing = [] from rfl,
         List.append_nil]
-      exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
+      exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
     · -- prepare
-      exact tcp_meets_rfc_prepare mem cfgOf secret tolPpm cfg s₀ n hclock lw hRows'
+      exact tcp_meets_rfc_prepare mem cfgOf secret tolPpm cfg s₀ n hclock lw hRows' rowsOk keepRows
     · -- unblocked
-      intro s l h ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
+      intro s l h ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
       rcases hdef_s with hdm0 | ⟨hdmo, hpos⟩
-      · refine ⟨s, ?_, q, hcl, hrep_s, Or.inl hdm0, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
+      · refine ⟨s, ?_, q, hcl, hrep_s, Or.inl hdm0, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
         show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s
         simp only [TcpEffect.Tcp.layer_unblocked_eq]
         simp [hdm0]
@@ -729,9 +739,9 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
           simp [s1, hdmo, hne0, hmor, lift]
         have hqm1 : QueueMatch lw cap s1 q :=
           (hqm.frame rfl rfl rfl)
-        exact ⟨s1, hunb, q, hcl, hrep_s, Or.inl rfl, hqm1, hoq, hprs, hnd, hnc, hclk, hk⟩
+        exact ⟨s1, hunb, q, hcl, hrep_s, Or.inl rfl, hqm1, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
     · -- wake
-      intro s l h ⟨q, hcl, _, hdef_s, hqm, hoq, hprs, hnd, hnc, _, _⟩
+      intro s l h ⟨q, hcl, _, hdef_s, hqm, hoq, hprs, hnd, hnc, _, _, _⟩
       have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
       by_cases hpos : s.owed_len > 0#usize
       · rcases hdef_s with hdm0 | ⟨hdmo, _⟩
@@ -758,9 +768,44 @@ theorem tcp_meets_rfc_quiet {Secret : Type}
           simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
         exact ⟨seq.FAR, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
     · -- progress
-      exact tcp_meets_rfc_progress mem cfgOf secret tolPpm cfg s₀ n lw hRows'
+      exact tcp_meets_rfc_progress mem cfgOf secret tolPpm cfg s₀ n lw hRows' rowsOk
   · rintro s l h ⟨q, hc, hr, hd, qm, rest⟩
     exact ⟨q, hc, hr, hd, by cases qm; constructor <;> assumption, rest⟩
+
+theorem tcp_meets_rfc_quiet {Secret : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : TcpProtoSpec.EndpointConfig)
+    (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (hOwed : lawfulOwedN mem)
+    (hRows : rowsOkN mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (hlen : s₀.owed_len = 0#usize)
+    (hcap : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s₀.owed = ok places →
+      s₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
+    (hrep : s₀.reports_owed = false)
+    (hdef : s₀.deferred_mask = 0#u8)
+    (hclock : s₀.clock.val < seq.FAR.val - 1)
+    (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
+    (hclosed : ∀ i row, i.val < n.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      MeetsRfc
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        (Api.none (Tcp M Bf Rn Rw Ow))
+        (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)
+        tcpReadingN
+        TcpProtoSpec.maxIpPayload
+        tcpBackN
+        (fun _ _ => False)
+        Rel ∧
+      ∀ s l h, Rel s l h → Rel { s with too_big := none } l h := by
+  obtain ⟨Rel, starts, meets, learns, _⟩ :=
+    tcp_meets_rfc_quiet_of_rows mem cfgOf secret tolPpm cfg s₀ n hOwed hRows hlen hcap
+      hrep hdef hclock hn hclosed (fun _ => True) trivial (fun _ _ => trivial)
+  exact ⟨Rel, starts, meets, learns⟩
 
 /-- The translated TCP layer (`FictionetLayerTcp`) meets `rfc/tcp`
 (`TcpProtoSpec.HostCalls.form`) in the call form (`Machines.Calls.MeetsRfc`)

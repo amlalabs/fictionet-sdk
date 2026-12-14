@@ -63,7 +63,12 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     (hclock : s₀.clock.val < seq.FAR.val - 1)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (hRows' : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
+    (hRows' : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (rowsOk : Rw → Prop)
+    (keepRows : ∀ {before after},
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before j) →
+        rowsOk before → rowsOk after) :
     let m := Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem
     let cap : Nat := (lw.view s₀.owed).length
     let rfc := TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg
@@ -71,7 +76,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
         TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
         (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf) :=
       tcpReadingN
-    let Rel := topRel mem lw cap n s₀ rfc rd
+    let Rel := topRel mem lw cap n s₀ rfc rd rowsOk
     ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ rfc.At (rfc.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
@@ -136,16 +141,16 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
   intro s l h now hrel0
   refine Machines.Calls.prepare_of_plain (r := rfc) (allowLowerWait := false)
     (sizedDown := fun _ _ => True) (fun _ h => h)
-    (fun _ _ _ _ ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hk⟩ =>
-      ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hk.deferred (fun _ => rfl)⟩) ?_
-  obtain ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩ := hrel0
+    (fun _ _ _ _ ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hr, hk⟩ =>
+      ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hr, hk.deferred (fun _ => rfl)⟩) ?_
+  obtain ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowsBefore, hk⟩ := hrel0
   cases q with
   | nil =>
     have hlen0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by have := hqm.q_len; simp at this ⊢; omega)
     have hnotpos : ¬ (s.owed_len > 0#usize) := by rw [hlen0]; decide
     have hdef0 : s.deferred_mask = 0#u8 :=
       hdef_s.resolve_right (fun ⟨_, h⟩ => by rw [hlen0] at h; simp at h)
-    obtain ⟨t', hloop, hcl', -⟩ := choose_len_loop1_closed_or_empty hRows' n (TcpLayerStepClock.clockAt now) s hcl
+    obtain ⟨t', hloop, hcl', reads⟩ := choose_len_loop1_closed_or_empty hRows' n (TcpLayerStepClock.clockAt now) s hcl
     have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
       simp only [TcpEffect.Tcp.choose_len_eq]
       rw [TcpLayerStepClock.clock_at_eq, bind_ok]
@@ -165,7 +170,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       fun _ => ⟨fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _,
         fun _ => ⟨fun _ _ _ hdue => hdue, fun _ _ _ _ => ?_⟩⟩⟩
     · rw [List.append_nil]
-      exact ⟨[], hcl', hrep_s, Or.inl hdef0, hqm1, hoq, hprs, hnd, hnc, hclk, hk⟩
+      exact ⟨[], hcl', hrep_s, Or.inl hdef0, hqm1, hoq, hprs, hnd, hnc, hclk, keepRows reads rowsBefore, hk⟩
     · rw [List.append_nil]
       obtain ⟨cs, hreads, -, -⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd
       have hnames := names_nil_of_noConn hnc
@@ -218,7 +223,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     by_cases hheld : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ∧ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val < seq.FAR.val - 1
     · -- held: the deferred head waits; `prepare` answers nothing
       obtain ⟨hdmo, hat, hbelow⟩ := hheld
-      obtain ⟨t', hprep, hcl', -⟩ := prepare_closed_held hRows' s n now hcl hpos hdmo hat hbelow
+      obtain ⟨t', hprep, hcl', reads⟩ := prepare_closed_held hRows' s n now hcl hpos hdmo hat hbelow
       let s1 : Tcp M Bf Rn Rw Ow := { sClk with rows := t', prepared := .Nothing }
       have hprep1 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
           mem s now = ok (none, s1) := hprep
@@ -240,7 +245,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
         fun _ => ⟨fun _ => recov hncT hoqT hprsT hndT _,
           fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw hmax _ => ?_⟩⟩⟩
       · exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
-          Or.inr ⟨hdm1, hpos1v⟩, hqm1, hoqT, hprsT, hndT, hncT, hclkT, hkT⟩
+          Or.inr ⟨hdm1, hpos1v⟩, hqm1, hoqT, hprsT, hndT, hncT, hclkT, keepRows reads rowsBefore, hkT⟩
       · exfalso
         obtain ⟨w0, hw0, hw0v⟩ := wake_closed_held hRows' lw s1 n hcl' hpos1 hdm1 hclk1
         have hw1 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s1 = ok w := hw
@@ -249,7 +254,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
         have hF := seq.FAR_val_max
         have hF2 := seq.FAR_val
         omega
-    obtain ⟨t', dm', da', hclen, hcl', hdm', -⟩ :=
+    obtain ⟨t', dm', da', hclen, hcl', hdm', reads⟩ :=
       choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm (fun h1 h2 => Classical.byContradiction fun hc => hheld ⟨h1, h2, Nat.lt_of_not_le hc⟩) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
     obtain ⟨rq, hrq, hrq_src, hrq_dst, hrq_proto, hrq_len⟩ := send_of_owed_facts o
     have h0' := hqm_clk.entry 0 (by simp)
@@ -286,7 +291,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     refine ⟨some hd, s1, [tick], hprep, ?_, hatT,
       fun hd' hhd => ?_, fun h => by cases h⟩
     · exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
-        hdm'.imp id (fun h => ⟨h, hpos1⟩), hqm1, hoqT, hprsT, hndT, hncT, hclkT, hkT⟩
+        hdm'.imp id (fun h => ⟨h, hpos1⟩), hqm1, hoqT, hprsT, hndT, hncT, hclkT, keepRows reads rowsBefore, hkT⟩
     · obtain rfl := Option.some.inj hhd
       have hhd_len : hd.len.val = (owedLen o).val := rfl
       have hhd_le : hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
@@ -359,7 +364,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
             Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc',
             TcpLayerTopClock.clock_step rfc hclkT
               (Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hs2c)) (Nat.le_max_right _ _)) rfl,
-            hk'⟩,
+            hrows2 ▸ keepRows reads rowsBefore, hk'⟩,
           (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
           (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
       · -- unsent
@@ -417,7 +422,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
             Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc',
             TcpLayerTopClock.clock_step rfc hclkT
               (Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hs2c)) (Nat.le_max_right _ _)) rfl,
-            hk'⟩,
+            hrows2 ▸ keepRows reads rowsBefore, hk'⟩,
           (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
           (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
       · -- deferred: below the clock's ceiling marks DEFERRED_OWED and records
@@ -446,7 +451,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
             (fun _ => by simp only [List.append_nil]; exact recov hncT hoqT hprsT hndT _)⟩
           simp only [List.append_nil]
           exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
-            Or.inr ⟨rfl, hpos1⟩, hqm3, hoqT, hprsT, hndT, hncT, hclkT, hkT⟩
+            Or.inr ⟨rfl, hpos1⟩, hqm3, hoqT, hprsT, hndT, hncT, hclkT, keepRows reads rowsBefore, hkT⟩
         · have hge : ¬ TcpLayerStepClock.effNow s now < 18446744073709551614#u64 := by
             have hf := seq.FAR_val
             show ¬ (TcpLayerStepClock.effNow s now).val < 18446744073709551614
@@ -495,7 +500,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
               Or.inl (hdef2.trans hclr), hqm2.frame rfl rfl rfl, hoq', hprs', hnd', hnc',
               TcpLayerTopClock.clock_step rfc hclkT
                 (Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hs2c)) (Nat.le_max_right _ _)) rfl,
-              hk'⟩,
+              hrows2 ▸ keepRows reads rowsBefore, hk'⟩,
             (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
             (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
 

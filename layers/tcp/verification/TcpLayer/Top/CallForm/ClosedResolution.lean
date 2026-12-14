@@ -84,26 +84,27 @@ theorem closed_waiting
     {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
       TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
       (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
+    {rowsOk : Rw → Prop}
     (readWaiting : ∀ token, rd.waiting token = none)
     {start offered deferred : Tcp M Bf Rn Rw Ow} {now : U64} {hd : fictionet_core.layer.Header Rd}
     {h₀ h} (token : U64)
-    (initialRel : ∃ l, topRel mem lw cap n initial r rd start l h₀)
+    (initialRel : ∃ l, topRel mem lw cap n initial r rd rowsOk start l h₀)
     (prepared : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem start now = ok (some hd, offered))
     (defer : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem offered now =
       ok deferred)
-    (deferredRel : ∃ l, topRel mem lw cap n initial r rd deferred l (h ++ [.deferred (callTime now)])) :
+    (deferredRel : ∃ l, topRel mem lw cap n initial r rd rowsOk deferred l (h ++ [.deferred (callTime now)])) :
     ∃ marked next,
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token =
         ok marked ∧
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem marked now =
         ok next ∧
-      ∃ l, topRel mem lw cap n initial r rd next l (h ++ [.waiting token.val, .deferred (callTime now)]) := by
+      ∃ l, topRel mem lw cap n initial r rd rowsOk next l (h ++ [.waiting token.val, .deferred (callTime now)]) := by
   obtain ⟨_, _, closed, _, onlyOwed, queued, _⟩ := initialRel
   have reset := (prepare_closed_effect rows lw closed onlyOwed queued prepared).2 hd rfl
-  obtain ⟨log, q, closed', reports, mask, queue, owed, pending, ordered, noConn, clock, kept⟩ := deferredRel
+  obtain ⟨log, q, closed', reports, mask, queue, owed, pending, ordered, noConn, clock, rowFacts, kept⟩ := deferredRel
   refine ⟨offered, deferred, ?_, defer, log, q, closed', reports, mask, queue, owed, pending, ordered,
-    noConn, clock, kept.allowed, ?_, ?_, ?_, ?_⟩
+    noConn, clock, rowFacts, kept.allowed, ?_, ?_, ?_, ?_⟩
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
     rw [reset]
   · simpa [tookBelow_append, tookBelow, readWaiting] using kept.below
@@ -125,19 +126,16 @@ theorem closed_failed
       (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
     (readFailed : ∀ token, rd.failed token = none)
     {s : Tcp M Bf Rn Rw Ow} {l h} (now token : U64) (nonzero : token ≠ 0#u64)
-    (related : topRel mem lw cap n initial r rd s l h)
-    (zero : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
-      ok (some row) → row.incarnation.wait_v6 = 0#u64) :
+    (related : topRel mem lw cap n initial r rd (RowsUntagged mem) s l h)
+:
     ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
-      ok next ∧ topRel mem lw cap n initial r rd next l (h ++ [.failed token.val]) ∧
-      ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row next.rows i =
-        ok (some row) → row.incarnation.wait_v6 = 0#u64 := by
-  obtain ⟨q, closed, reports, mask, queue, owed, pending, ordered, noConn, clock, kept⟩ := related
+      ok next ∧ topRel mem lw cap n initial r rd (RowsUntagged mem) next l (h ++ [.failed token.val]) := by
+  obtain ⟨q, closed, reports, mask, queue, owed, pending, ordered, noConn, clock, rowFacts, kept⟩ := related
   obtain ⟨next, run, frame, count, read⟩ := TcpEffect.failed_v6_no_waiter mem rows s now token closed.1
-    (fun i row present matched => nonzero (matched.symm.trans (zero i row present)))
-  refine ⟨next, run, ?_, fun i row present => zero i row ((read i).symm.trans present)⟩
+    (fun i row present matched => nonzero (matched.symm.trans (rowFacts i row present)))
+  refine ⟨next, run, ?_⟩
   refine ⟨q, ⟨count, fun i row inside present => closed.2 i row inside ((read i).symm.trans present)⟩,
-    ?_, ?_, queue.frame ?_ ?_ ?_, owed, pending, ordered, noConn, ?_, kept.allowed, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, queue.frame ?_ ?_ ?_, owed, pending, ordered, noConn, ?_, rowFacts.of_reads read, kept.allowed, ?_, ?_, ?_, ?_⟩
   · rw [frame]; exact reports
   · rw [frame]; exact mask
   · rw [frame]

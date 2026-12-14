@@ -58,7 +58,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (hRows' : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
+    (hRows' : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (rowsOk : Rw → Prop := fun _ => True) :
     let m := Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem
     let cap : Nat := (lw.view s₀.owed).length
     let rfc := TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg
@@ -66,7 +66,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
         TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
         (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf) :=
       tcpReadingN
-    let Rel := topRel mem lw cap n s₀ rfc rd
+    let Rel := topRel mem lw cap n s₀ rfc rd rowsOk
     ∃ (rank burst : Tcp M Bf Rn Rw Ow → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧

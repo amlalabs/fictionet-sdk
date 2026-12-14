@@ -31,6 +31,17 @@ namespace TcpLayerTop
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- Every connection row in a quiet table has an empty resolution marker. -/
+def RowsUntagged (mem : memory.Memory M Bf Rn Rw Ow) (table : Rw) : Prop :=
+  ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row) →
+    row.incarnation.wait_v6 = 0#u64
+
+theorem RowsUntagged.of_reads {mem : memory.Memory M Bf Rn Rw Ow} {before after : Rw}
+    (reads : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before j)
+    (untagged : RowsUntagged mem before) : RowsUntagged mem after :=
+  fun i row read => untagged i row ((reads i).symm.trans read)
+
 /-- The relation `tcp_meets_rfc` keeps between the host, the RFC log and what crossed. -/
 abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -40,7 +51,8 @@ abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
       TcpProtoSpec.HostForm.Up TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down)
     (rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
       TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
-      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)) :
+      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf))
+    (rowsOk : Rw → Prop) :
     Tcp M Bf Rn Rw Ow → List (TcpProtoSpec.HostCalls.CallsEv Msg) →
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr) → Prop :=
   fun s l h =>
@@ -54,7 +66,7 @@ abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
       TcpProtoSpec.HostCalls.NonDecreasing l ∧
       HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) ∧
       (s.clock.val ≤ max (rfc.latest l) s₀.clock.val ∧ rfc.latest l < seq.FAR.val) ∧
-      Kept rfc rd l h
+      rowsOk s.rows ∧ Kept rfc rd l h
 
 /-- The relation reads no stashed cookie MTU. -/
 theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
@@ -68,8 +80,9 @@ theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
       (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
     {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr)} (c : U32)
-    (H : topRel mem lw cap n s₀ rfc rd s l h) :
-    topRel mem lw cap n s₀ rfc rd { s with cookie_ack_mtu := c } l h := by
+    {rowsOk : Rw → Prop}
+    (H : topRel mem lw cap n s₀ rfc rd rowsOk s l h) :
+    topRel mem lw cap n s₀ rfc rd rowsOk { s with cookie_ack_mtu := c } l h := by
   obtain ⟨q, h1, h2, h3, h4, rest⟩ := H
   exact ⟨q, h1, h2, h3, (by cases h4; constructor <;> assumption), rest⟩
 
