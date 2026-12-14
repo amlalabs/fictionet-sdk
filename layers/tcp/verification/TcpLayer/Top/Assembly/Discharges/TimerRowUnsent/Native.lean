@@ -20,7 +20,8 @@ namespace TcpLayerTopAssemblyDischarges
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `unsent_chosen` on a chosen row `x` whose `Conn::sent` answers `after`. -/
+/-- `unsent_chosen` clears the chosen row's resolution waiter before
+recording its segment and the refusal. -/
 theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     {now : U64} {at_ : Usize} {x after : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {cnt next : Usize}
@@ -31,7 +32,8 @@ theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn R
     (rowNow : x.now = s.clock)
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst x s.built s.clock = ok after)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { x with incarnation := { x.incarnation with wait_v6 := 0#u64 } } s.built s.clock = ok after)
     (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       (back (some (TcpLayerTopTimersBurst.unsentAfterSent
         (TcpLayerTopTimersBurst.planOccupies s.built.plan) after))) = ok cnt)
@@ -45,8 +47,11 @@ theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn R
   simp only [uncurry_apply_pair]
   change (match s.prepared with | _ => _) = _
   rw [selected]
-  simp only [hmut, bind_ok, uncurry_apply_pair,
-    TcpLayerTopTimersBurst.rowAtClock_result_same rowNow, hsent]
+  simp only [hmut, bind_ok, uncurry_apply_pair]
+  have unchangedClock : (if s.clock > x.now then ok s.clock else ok x.now) = ok x.now := by
+    rw [rowNow]
+    simp only [lt_irrefl, ↓reduceIte]
+  rw [unchangedClock, bind_ok, hsent]
   simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext, bind_ok]
   rw [hcount, bind_ok]
   split <;> rfl
