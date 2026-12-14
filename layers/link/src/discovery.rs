@@ -491,7 +491,7 @@ impl<M: Memory> Link<M> {
         }
         let before = self.nd.cache.as_ref()[at];
         let moved = fresh | before.failed | !same_reach(before.entry.reach, en.reach);
-        if self.resolution_serial == u64::MAX && moved && matches!(en.reach, Reach::Incomplete) {
+        if (self.resolution_serial == u64::MAX) & moved & matches!(en.reach, Reach::Incomplete) {
             return;
         }
         if fresh & (before.address != 0) {
@@ -727,8 +727,10 @@ impl<M: Memory> Link<M> {
 
     /// Resolves `address` at `now` assuming due timers have already run.
     fn resolve6_now(&mut self, now: u64, address: u128) {
-        if self.resolution_serial == u64::MAX
-            || (address == 0) | (address == 1) | nd::is_multicast(address)
+        if (self.resolution_serial == u64::MAX)
+            | (address == 0)
+            | (address == 1)
+            | nd::is_multicast(address)
         {
             return;
         }
