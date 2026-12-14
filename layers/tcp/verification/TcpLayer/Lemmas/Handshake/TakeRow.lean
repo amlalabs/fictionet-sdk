@@ -203,7 +203,8 @@ macro "take_row_proof" hst2:ident : tactic => `(tactic| (
 
 /-- `Tcp.take_general` for a segment `find_for` sends to a LISTEN row, when the
 confirm hook cannot seat (`ConfirmQuiet`: no key, or the segment is no
-confirmation); a seated confirmation is `TcpLayerCookieTake.take_general_seated_spec`. -/
+confirmation); a seated confirmation is
+`TcpLayerCookieTake.take_general_with_mtu_seated_spec`. -/
 theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -235,7 +236,7 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
 second lookup and uses the already computed arrival time. The confirm hook
 cannot seat on it (`ConfirmQuiet`: no key, a row not in LISTEN, or a segment
 that is not a confirmation); a seated confirmation is
-`TcpLayerCookieTake.take_general_seated_spec`. -/
+`TcpLayerCookieTake.take_general_with_mtu_seated_spec`. -/
 theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)

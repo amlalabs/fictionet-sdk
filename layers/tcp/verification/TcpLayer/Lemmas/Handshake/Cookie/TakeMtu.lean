@@ -4,8 +4,8 @@ import TcpLayer.Lemmas.Handshake.Cookie.Stash.AtRowMtu
 /-!
 # The general path at a device MTU on a cookie confirmation the found row seats
 
-`take_general_with_mtu_seated_spec`: `TcpLayerCookieTake.take_general_seated_spec`
-at the device MTU `mtu`: `Tcp.take_general_with_mtu … mtu` once `find_for`
+`take_general_with_mtu_seated_spec`: `Tcp.take_general_with_mtu … mtu` at the
+device MTU `mtu` (`Tcp.take_general` is the call at `0`) once `find_for`
 named the slot, `tick_row_for_take` ran and `open_cookie_listener` (at `mtu`)
 left the host `s3` holding the SYN-RECEIVED row `row3`. The segment carries
 no SYN (a confirmation never does), so the row step reads no MTU

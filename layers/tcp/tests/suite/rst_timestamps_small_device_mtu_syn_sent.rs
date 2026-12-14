@@ -20,7 +20,10 @@ const LOCAL: u128 = 0xfe80 << 112 | 2;
 const PEER: u128 = 0xfe80 << 112 | 1;
 
 fn from_peer(seq: u32, ack: u32, flags: u8, options: Summary) -> Vec<u8> {
-    let to_us = Network::V6 { source: PEER, destination: LOCAL };
+    let to_us = Network::V6 {
+        source: PEER,
+        destination: LOCAL,
+    };
     let out = Outgoing {
         source_port: 80,
         destination_port: 5000,
@@ -37,8 +40,14 @@ fn from_peer(seq: u32, ack: u32, flags: u8, options: Summary) -> Vec<u8> {
 
 #[test]
 fn syn_sent_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
-    let ours = Network::V6 { source: LOCAL, destination: PEER };
-    let arriving = Network::V6 { source: PEER, destination: LOCAL };
+    let ours = Network::V6 {
+        source: LOCAL,
+        destination: PEER,
+    };
+    let arriving = Network::V6 {
+        source: PEER,
+        destination: LOCAL,
+    };
     for mtu in 68u32..=71 {
         let mut host: Host = made(1, 4096, 3);
         host.set_device_mtu(mtu);
@@ -53,12 +62,22 @@ fn syn_sent_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
                 remote_port: 80,
             },
         );
-        assert!(matches!(answer, TcpHostAnswer::Named(_)), "opens at mtu {mtu}");
+        assert!(
+            matches!(answer, TcpHostAnswer::Named(_)),
+            "opens at mtu {mtu}"
+        );
         let mut out = vec![0u8; 70000];
         let (n, net) = crate::common::pull(&mut host, &mut out, 0).expect("the SYN goes");
         let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
-        assert_eq!(d.fields.flags & (F_SYN | F_ACK), F_SYN, "a SYN at mtu {mtu}");
-        assert!(d.options.timestamps.is_none(), "no Timestamps offered at mtu {mtu}");
+        assert_eq!(
+            d.fields.flags & (F_SYN | F_ACK),
+            F_SYN,
+            "a SYN at mtu {mtu}"
+        );
+        assert!(
+            d.options.timestamps.is_none(),
+            "no Timestamps offered at mtu {mtu}"
+        );
         assert_eq!(host.rows[0].incarnation.state, State::SynSent);
         let iss = d.fields.sequence;
         // An ACK of ISS is not acceptable in SYN-SENT (RFC 9293 section
@@ -71,7 +90,10 @@ fn syn_sent_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
         let rst = segment::decode(&net, &out[..n]).expect("own segment decodes");
         assert_eq!(rst.fields.flags & F_RST, F_RST, "a reset at mtu {mtu}");
         assert_eq!(rst.fields.sequence, iss, "SEQ=SEG.ACK");
-        assert!(rst.options.timestamps.is_some(), "the reset carries Timestamps");
+        assert!(
+            rst.options.timestamps.is_some(),
+            "the reset carries Timestamps"
+        );
         let mms_s = fictionet_layer_tcp::device_mss(&ours, mtu) + 20;
         assert_eq!(n, 32, "a 32-octet reset");
         assert!((n as u64) > mms_s, "longer than MMS_S {mms_s} at mtu {mtu}");

@@ -35,8 +35,14 @@ fn syn_mss(host: &mut Host) -> Option<u16> {
 
 #[test]
 fn an_active_open_offers_the_device_mss() {
-    let v4 = Network::V4 { source: B, destination: A };
-    let v6 = Network::V6 { source: 0xfe80 << 112 | 2, destination: 0xfe80 << 112 | 1 };
+    let v4 = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let v6 = Network::V6 {
+        source: 0xfe80 << 112 | 2,
+        destination: 0xfe80 << 112 | 1,
+    };
     for (network, mtu, mss) in [
         (v4, 0u32, 1460u16),
         (v4, 576, 536),
@@ -58,8 +64,14 @@ fn an_active_open_offers_the_device_mss() {
 
 #[test]
 fn an_active_open_on_a_device_with_no_room_is_refused() {
-    let v4 = Network::V4 { source: B, destination: A };
+    let v4 = Network::V4 {
+        source: B,
+        destination: A,
+    };
     let mut host = made(2, 2048, 9);
     host.set_device_mtu(40);
-    assert!(matches!(open_active(&mut host, v4), TcpHostAnswer::Refused(_)));
+    assert!(matches!(
+        open_active(&mut host, v4),
+        TcpHostAnswer::Refused(_)
+    ));
 }

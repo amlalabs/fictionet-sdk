@@ -8,7 +8,8 @@ import TcpLayer.Lemmas.Handshake.Cookie.SeatedGate
 # The arrival `take_general` runs on the seated row
 
 After `open_cookie_listener` seats the connection, `take_general` gives the
-confirmation to the seated row in the same call (`TcpLayerCookieTake.take_general_seated_spec`):
+confirmation to the seated row in the same call
+(`TcpLayerCookieTake.take_general_with_mtu_seated_spec`):
 the reset gate `row_would_owe_reset` first (read only when the owed ring is
 full), then `arrive_row_with`.
 

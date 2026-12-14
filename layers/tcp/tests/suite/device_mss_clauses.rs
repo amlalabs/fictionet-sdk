@@ -10,8 +10,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{F_ACK, F_SYN, Host, Opens, made_rows as made};
-use fictionet_layer_tcp::{Bound, Stamps, State, Syns};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+use fictionet_layer_tcp::{Bound, Stamps, State, Syns};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
 static SYN_SENT_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -29,11 +29,17 @@ const V6: Network = Network::V6 {
 
 fn back(network: Network) -> Network {
     match network {
-        Network::V4 { source, destination } => Network::V4 {
+        Network::V4 {
+            source,
+            destination,
+        } => Network::V4 {
             source: destination,
             destination: source,
         },
-        Network::V6 { source, destination } => Network::V6 {
+        Network::V6 {
+            source,
+            destination,
+        } => Network::V6 {
             source: destination,
             destination: source,
         },
@@ -121,8 +127,11 @@ fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16)
         flags: F_ACK,
         window: 4096,
         urgent: 0,
-        options: options(peer_mss, stamps.then_some((8, d.options.timestamps.map_or(0, |t| t.value))))
-            .without_mss(),
+        options: options(
+            peer_mss,
+            stamps.then_some((8, d.options.timestamps.map_or(0, |t| t.value))),
+        )
+        .without_mss(),
     };
     let _ = host.take_with_mtu(&peer, &segment_bytes(peer, ack), Syns::Taken, false, 1, mtu);
     check(&host, mtu, &what);
@@ -170,13 +179,24 @@ fn active(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16, 
         source_port: 80,
         destination_port: 10000,
         sequence: 5000,
-        acknowledgment: if crossing { 0 } else { syn.fields.sequence.wrapping_add(1) },
+        acknowledgment: if crossing {
+            0
+        } else {
+            syn.fields.sequence.wrapping_add(1)
+        },
         flags: if crossing { F_SYN } else { F_SYN | F_ACK },
         window: 4096,
         urgent: 0,
         options: options(
             peer_mss,
-            stamps.then_some((7, if crossing { 0 } else { syn.options.timestamps.map_or(0, |t| t.value) })),
+            stamps.then_some((
+                7,
+                if crossing {
+                    0
+                } else {
+                    syn.options.timestamps.map_or(0, |t| t.value)
+                },
+            )),
         ),
     };
     let _ = host.take(&peer, &segment_bytes(peer, answer), Syns::Taken, 1);
