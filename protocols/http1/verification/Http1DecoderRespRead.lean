@@ -4,6 +4,7 @@ import Http1RfcHeadVerdict
 import Http1DecoderHeadFacts
 import Http1Decode
 
+import Http1Decode.DecodeFacts
 /-! # A response head delivered: what the decoder holds, in the RFC spec's words
 
 `head::response_head` on the octets and rows the decoder hands it once the

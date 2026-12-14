@@ -1,5 +1,6 @@
 import SshWire
 
+import SshWire.Theorems
 /-! # RFC 8032 §5.1.7: the verifier's choice of group equation
 
 RFC 8032 §5.1.7 step 3: "Check the group equation [8][S]B = [8]R +

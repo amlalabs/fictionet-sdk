@@ -2,6 +2,7 @@ import FictionetEngineHttp1
 import Http1DecoderHeadFacts
 import Http1Decode
 
+import Http1Decode.DecodeFacts
 /-! # Effect lemma for `fields.at` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1

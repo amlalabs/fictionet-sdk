@@ -2,6 +2,7 @@ import Http1Reference.Coding
 import Http1Reference.KnownFields
 import Http1Reference.Target
 
+import Http1Reference.Target.Theorems
 /-!
 # Message framing, Host and persistence as functions (RFC 9112 3.2, 6.3, 9.3)
 

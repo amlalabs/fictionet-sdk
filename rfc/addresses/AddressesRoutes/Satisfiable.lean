@@ -1,5 +1,6 @@
 module
 public import AddressesRoutes
+public import AddressesRoutes.Examples
 @[expose] public section
 
 /-!

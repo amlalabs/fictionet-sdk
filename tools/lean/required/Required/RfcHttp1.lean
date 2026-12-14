@@ -1,6 +1,7 @@
 import RestsOnFoundations
 import Http1Reference.Target
 
+import Http1Reference.Target.Theorems
 /-! The release theorems of the library `rfcHttp1`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/
 

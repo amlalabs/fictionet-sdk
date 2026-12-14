@@ -1,6 +1,7 @@
 import Http1DecoderHeadRun
 import Http1Decode
 
+import Http1Decode.DecodeFacts
 /-! # The head a strict server accepts, as `Http1Decode` reads it
 
 `acceptedHead` of `rfc/http1/Http1Decode.lean` is the head a strict server

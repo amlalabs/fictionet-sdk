@@ -1,6 +1,7 @@
 import Http1BridgeStartLineRef
 import Http1Reference.Server
 
+import Http1Reference.Server.Theorems
 /-! # Bridge: the request-line's words and the length of its target
 
 `start::request_line` says whether the line reads as three words

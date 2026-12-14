@@ -24,6 +24,7 @@ import Http1Reference.FieldValue
 import Http1Reference.Framing
 import Http1Reference.Head
 import Http1Reference.Ip
+import Http1Reference.Ip.Theorems2
 import Http1Reference.KnownFields
 import Http1Reference.Lang
 import Http1Reference.ListSyntax
@@ -31,6 +32,7 @@ import Http1Reference.SendCheck
 import Http1Reference.SendRules
 import Http1Reference.ServerFacts
 import Http1Reference.Server
+import Http1Reference.Server.Theorems
 import Http1Reference.ServerOk2
 import Http1Reference.ServerOk3b
 import Http1Reference.ServerOk3
@@ -43,6 +45,7 @@ import Http1Reference.SpEq
 import Http1Reference.SpEqLength
 import Http1Reference.StatusLine
 import Http1Reference.Target
+import Http1Reference.Target.Theorems
 import Http1Reference.Te
 import Http1Reference.Token
 import Http1Reference.Uri

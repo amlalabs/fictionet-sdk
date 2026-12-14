@@ -1,5 +1,6 @@
 import Http1Reference.Server
 
+import Http1Reference.Server.Theorems
 /-!
 # Which request errors apply to a head
 
