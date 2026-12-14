@@ -6,6 +6,7 @@ import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Effect.Unsendable
 import UdpLayer.Effect.First
+import UdpLayer.Step.Driven.SendError
 
 /-! # Pull keeps `Sim`
 
@@ -76,10 +77,6 @@ theorem pull_sim
   | some f =>
     have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
     have hpos : 0 < q.host.sent := by have := hs.sentBound; rw [herrs] at this; simp at this; omega
-    have hU : s.send_error_at ≠ UNFIT := by
-      rcases hs.config.send_error with h | h
-      · rw [hse] at h; cases h
-      · exact h
     let st0 := q.host
     set q' : Udp.Host.Run := { q with host := { st0 with sent := st0.sent - 1 }, errors := [] }
     refine ⟨.Up (.IpResult (some s.send_error_at) (.Refused f)), { s with send_error := none },
@@ -95,9 +92,7 @@ theorem pull_sim
                     not_taken := (fun h => by cases h),
                     shrinks := (fun _ _ => by simp [q', herrs]),
                     nothing := fun h => by cases h }⟩ }⟩
-    · simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
-        Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-        hse, hU]
+    · exact UdpLayerDriven.pull_send_error_clears mem hs now hse
     · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
       refine sim_frame hs [.sendError] [.sent, .errors, .handles] (by sim_same) (by sim_kept) ?_
       sim_rest

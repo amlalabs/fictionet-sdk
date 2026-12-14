@@ -63,11 +63,6 @@ an ICMP error: a scan, the flight's `F` groups. -/
 def arriveBound (n R E F S V L : Nat) : Nat :=
   20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5000
 
-/-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive
-open and a cookie's seat. -/
-def arriveWithMtuBound (n R E F S V L : Nat) : Nat :=
-  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5000
-
 /-! ## Plan lane -/
 
 /-- The calls that do nothing but answer: `header`, `want`, `wrap`, `release`,
@@ -103,7 +98,7 @@ def wakeBound (n R F S : Nat) : Nat := 12 + n * (2 + planBound R F S) + 3 * n
 `n` rows, two window shifts a row) and every row reset (a second scan). -/
 def newBound (n : Nat) : Nat := 57 * n + 20
 
-/-- `host_call`, `host_call_with_mtu`: the clock stepped, then one request;
+/-- `host_call`: the clock stepped, then one request;
 the largest is an active open, which scans the `n` rows for a connection
 with the same ends and the owed ring's `O` places for a reset owed to them,
 or a setting that hashes the ends again. -/

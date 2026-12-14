@@ -8332,7 +8332,16 @@ def RetransmittedInRun (a : Agreed) (r : Nat → Entry Message) : Prop :=
    *  Queue this until all preceding SENDs have been segmentized, then
       form a FIN segment and send it.  In any case, enter FIN-WAIT-1
       state.
-   [...]
+
+   FIN-WAIT-1 STATE
+
+   FIN-WAIT-2 STATE
+
+   *  Strictly speaking, this is an error and should receive an "error:
+      connection closing" response.  An "ok" response would be
+      acceptable, too, as long as a second FIN is not emitted (the first
+      FIN may be retransmitted, though).
+
    CLOSE-WAIT STATE
 
    *  Queue this request until all preceding SENDs have been

@@ -688,8 +688,9 @@ impl<M: Memory> Tcp<M> {
         })
     }
 
-    /// Sets the device's IP MTU TCP reads segments at (RFC 9293 section
-    /// 3.7.1); zero selects the standalone defaults.
+    /// Sets the device's IP MTU TCP reads segments at, whose MSS an active
+    /// or a passive OPEN offers (RFC 9293 section 3.7.1); zero selects the
+    /// standalone defaults.
     pub const fn set_device_mtu(&mut self, mtu: u32) {
         self.device_mtu = mtu;
     }
@@ -2647,17 +2648,6 @@ impl<M: Memory> Tcp<M> {
     #[inline(always)]
     pub fn host_call(&mut self, now: u64, call: TcpHostCall) -> TcpHostAnswer {
         let mtu = self.device_mtu;
-        self.host_call_with_mtu(now, call, mtu)
-    }
-
-    /// Makes a host call with the device IP MTU used for an active OPEN.
-    /// Zero selects the standalone MSS defaults.
-    #[allow(
-        clippy::inline_always,
-        reason = "the call's kind is known at the call site"
-    )]
-    #[inline(always)]
-    pub fn host_call_with_mtu(&mut self, now: u64, call: TcpHostCall, mtu: u32) -> TcpHostAnswer {
         #[cfg(test)]
         self.assert_flights();
         let now = self.step_clock(now);
@@ -3686,48 +3676,6 @@ const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
 impl<M: Memory> Tcp<M> {
-    /// As [`Takes::arrive`], with a device IP MTU for passive opens,
-    /// including a SYN handed from TIME-WAIT. Zero selects the standalone MSS defaults.
-    #[allow(
-        clippy::inline_always,
-        reason = "a transport's arrival is one body with IP's"
-    )]
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "matches Takes::arrive signature"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) fn arrive_with_mtu<'a>(
-        &mut self,
-        now: u64,
-        below: FromIp<'a>,
-        mtu: u32,
-    ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
-        match below {
-            Up::Upward(Upward::Transport { protocol, d }) => {
-                if let DatagramEndpoints::V4 {
-                    source,
-                    destination,
-                } = d.endpoints
-                    && matches!(d.delivery, DatagramDelivery::Unicast)
-                    && (destination >> 28 != 14)
-                    && (destination != u32::MAX)
-                    && d.traffic_class & 3 != 3
-                {
-                    let network = Network::V4 {
-                        source,
-                        destination,
-                    };
-                    let syns = source_syns(d.source_class);
-                    let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
-                    return Arrival::Done;
-                }
-                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
-            }
-            other => self.arrive_slow(now, other, mtu),
-        }
-    }
-
     /// Out-of-line slow arrival path for IPv6, ECN CE, multicast/broadcast
     /// delivery or destination,
     /// ICMP errors, and probe notifications.
@@ -3776,7 +3724,9 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
 
     /// A datagram from IP: the segment it carries, read where it lies in
     /// the packet, over the addresses of its header; or an ICMP error, for
-    /// the connection it reports on.
+    /// the connection it reports on. A passive open, including a SYN
+    /// handed from TIME-WAIT, offers the MSS of the device TCP is on
+    /// (`set_device_mtu`); zero selects the standalone MSS defaults.
     #[allow(
         clippy::inline_always,
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
@@ -3788,7 +3738,29 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         below: FromIp<'a>,
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         let mtu = self.device_mtu;
-        self.arrive_with_mtu(now, below, mtu)
+        match below {
+            Up::Upward(Upward::Transport { protocol, d }) => {
+                if let DatagramEndpoints::V4 {
+                    source,
+                    destination,
+                } = d.endpoints
+                    && matches!(d.delivery, DatagramDelivery::Unicast)
+                    && (destination >> 28 != 14)
+                    && (destination != u32::MAX)
+                    && d.traffic_class & 3 != 3
+                {
+                    let network = Network::V4 {
+                        source,
+                        destination,
+                    };
+                    let syns = source_syns(d.source_class);
+                    let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                    return Arrival::Done;
+                }
+                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
+            }
+            other => self.arrive_slow(now, other, mtu),
+        }
     }
 
     fn refused(&mut self, _now: u64, _why: TcpError) {}

@@ -101,7 +101,10 @@ fn a_syn_to_a_due_last_ack_row_is_seated_at_the_device_mss() {
     let at = 100_000;
     for mtu in [576u32, 1280, 9000] {
         let (mut b, isn) = last_ack_with_listener();
-        assert!(b.rows[0].incarnation.timers.wake <= at, "the row's timer is due");
+        assert!(
+            b.rows[0].incarnation.timers.wake <= at,
+            "the row's timer is due"
+        );
         assert_eq!(
             b.take_with_mtu(&A_TO_B, &syn(isn), Syns::Taken, false, at, mtu),
             Arrived::Row(1),

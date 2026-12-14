@@ -555,8 +555,8 @@ def Hosts.now (H : Hosts) (v : Six) : HostConfig := H.hostAt v.held v.defaultRou
 
 /-- A frame IP owes, from a source it may still send from: an address it holds,
 or, for an MLDv2 report, the unspecified address (RFC 3810 5.2.13: "the
-unspecified address (::)" before an address is assigned, to "all
-MLDv2-capable multicast routers" ff02::16). A tentative or duplicate address
+unspecified address (::)" before an address is assigned; RFC 3810 5.2.14: to
+ff02::16, "to which all MLDv2-capable multicast routers listen"). A tentative or duplicate address
 is not "assigned to an interface" (RFC 4862 5.4, 5.4.5). -/
 def SourceHeld6 (cfg : HostConfig) (b : List UInt8) : Prop :=
   cfg.own6 (source6 b) = true ∨
@@ -587,8 +587,8 @@ inductive Revalidated6 (cfg : HostConfig) (st : HostPaths) :
 /-- The host after its IPv6 addresses or default router became those of `v`:
 it holds the configured addresses the link reported unique, its IPv6 route
 cache entries are dropped so each destination's first hop is determined again
-(RFC 4861 5.3: "the node MUST update the Destination Cache in such a way that
-all entries using the router perform next-hop determination again"; 6.3.5),
+(RFC 4861 6.3.5: "the node MUST update the Destination Cache in such a way that
+all entries using the router perform next-hop determination again"),
 and its owed messages are revalidated under the new configuration
 (`Revalidated6`). -/
 def Reconfigured (H : Hosts) (q : State) (v : Six) (q' : State) : Prop :=

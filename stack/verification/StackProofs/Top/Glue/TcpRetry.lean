@@ -1,0 +1,242 @@
+import StackProofs.Top.Glue.TcpPrepare
+
+/-! # TCP preparation when the network cannot send
+
+The joined preparation runs the lower step after a wait or refusal.
+The split stack returns Retry at the same transport writeback, before
+its separate lower preparation. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_link
+open fictionet_interface_datagrams (IpSend SendRefusal)
+open fictionet_interface_packets (Frame)
+
+set_option autoImplicit false
+
+namespace StackGlue
+
+open StackDriven.Prepare (transportsTakes networkTakes ifacePrepare ipLayer ipTakes ipLearns linkTakes linkTold)
+open StackEffect.Tx (ipMem linkMem)
+
+variable {R MB : Usize} {T B G C O X U P D A : Type}
+variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
+variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
+
+/-- The joined wait defers TCP and keeps the lower prepare's entire answer. -/
+theorem iface_prepare_tcp_wait (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner : layer.Pending (Frame U32)) (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit))
+    (initial headerState waiting finalNetwork : _) (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now = ok (none, initial))
+    (header : (networkTakes R MB).LayerInst.header initial offer.requested = ok (.Later, headerState))
+    (want : (networkTakes R MB).LayerInst.want headerState s.last_now offer.requested = ok waiting)
+    (deferred : (tcpLayer tcp).deferred offered s.last_now = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare waiting s.last_now = ok (lowerOffer, finalNetwork)) :
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
+        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+  have selected := pair_prepare_tcp_ready tcp udp t offered u uIdle s.turn holder s.last_now offer tcpReady udpIdle
+  have pairDeferred : (transportsTakes tcp udp).LayerInst.deferred
+      ⟨offered, fictionet_layer_tcp.PROTOCOL, udp_after_preference s.turn u uIdle,
+        fictionet_layer_udp.PROTOCOL, .First, holder⟩ s.last_now =
+      ok ⟨next, fictionet_layer_tcp.PROTOCOL, udp_after_preference s.turn u uIdle,
+        fictionet_layer_udp.PROTOCOL, .Second, holder⟩ := by
+    unfold transportsTakes
+    dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
+      layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
+    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred
+    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+      tcp offered s.last_now = _ at deferred
+    simp only [deferred, ↓reduceIte, bind_ok]
+  unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+  rw [quiet, bind_ok, uncurry_apply_pair, selected, bind_ok, uncurry_apply_pair]
+  dsimp only
+  dsimp only [networkTakes, layer.Chain.Insts.Fictionet_coreLayerTakes,
+    layer.Chain.Insts.Fictionet_coreLayerLayer] at header want lower
+  dsimp only [transportsTakes,
+    layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
+    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
+    at pairDeferred
+  cases lowerOffer <;>
+    simp only [header, want, pairDeferred, layer.prepare_lower, lower, bind_ok, uncurry_apply_pair, Option.elim]
+
+/-- IP's wait and its resulting requests are identical on both media.
+The fast path leaves the lower preparation for the retry caller. -/
+theorem prepare_tcp_ip_wait_eq (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (ip finalNetwork : _)
+    (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (waiting : (ipLayer R MB).header s.ip offer.requested = ok (.Later, s.ip))
+    (want : (ipLayer R MB).want s.ip s.last_now offer.requested = ok ip)
+    (deferred : (tcpLayer tcp).deferred offered s.last_now = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare ⟨s.link, ip, nextInner⟩ s.last_now =
+      ok (lowerOffer, finalNetwork)) :
+    tx.Stack.prepare_tcp_ip tcp s t = ok (.Retry, { s with ip, turn := .Second }, next) ∧
+    tx.Stack.prepare_tcp_eth tcp s t = ok (.Retry, { s with ip, turn := .Second }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
+        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+  have fastHeader := tx_ip_header_nonready_eq s .First offer.requested .Later waiting
+    (fun _ impossible => by cases impossible)
+  have networkHeader : (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, nextInner⟩ offer.requested =
+      ok (.Later, ⟨s.link, s.ip, nextInner⟩) := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [waiting, bind_ok]
+    simp only [uncurry_apply_pair, bind_ok]
+  have networkWant : (networkTakes R MB).LayerInst.want ⟨s.link, s.ip, nextInner⟩ s.last_now offer.requested =
+      ok ⟨s.link, ip, nextInner⟩ := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.want (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ s.last_now offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
+    rw [waiting, bind_ok]
+    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+      (ipMem R MB) s.ip s.last_now offer.requested = _ at want
+    simp only [uncurry_apply_pair, want, bind_ok]
+  have joined := iface_prepare_tcp_wait tcp udp s t offered next u uIdle holder inner outer offer
+    _ _ _ _ lowerOffer tcpReady udpIdle quiet networkHeader networkWant deferred lower
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    tcp t s.last_now = _ at tcpReady
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+    tcp offered s.last_now = _ at deferred
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    (ipMem R MB) s.ip s.last_now offer.requested = _ at want
+  unfold ipMem at want
+  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, fastHeader, want, deferred, bind_ok, uncurry_apply_pair],
+    by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fastHeader, want, deferred, bind_ok, uncurry_apply_pair], joined⟩
+
+/-- The Ethernet wait retains the Link header writeback and then asks that
+same Link to resolve the next hop, deferring TCP and passing its turn. -/
+theorem prepare_tcp_eth_link_wait_eq (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32))
+    (link waiting finalNetwork : _) (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (carried : Link.supports_family linkMem s.link offer.requested.destination = ok true)
+    (ready : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
+    (unresolved : Link.prepare_header linkMem s.link header.requested = ok (.Later, link))
+    (want : linkTakes.LayerInst.want link s.last_now header.requested = ok waiting)
+    (deferred : (tcpLayer tcp).deferred offered s.last_now = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare ⟨waiting, s.ip, nextInner⟩ s.last_now =
+      ok (lowerOffer, finalNetwork)) :
+    tx.Stack.prepare_tcp_eth tcp s t =
+      ok (.Retry, { s with
+        link := waiting
+        link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due
+        turn := .Second }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
+        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+  obtain ⟨fastLink, joinedLink⟩ := LinkEffect.send_to_header linkMem s.link header.requested .Later link unresolved
+  have networkHeader : (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, nextInner⟩ offer.requested =
+      ok (.Later, ⟨link, s.ip, nextInner⟩) := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [ready, bind_ok]
+    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
+      ok (.Later, link) at joinedLink
+    simp only [joinedLink, uncurry_apply_pair, bind_ok]
+  have networkWant : (networkTakes R MB).LayerInst.want ⟨link, s.ip, nextInner⟩ s.last_now offer.requested =
+      ok ⟨waiting, s.ip, nextInner⟩ := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.want (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨link, s.ip, nextInner⟩ s.last_now offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
+    rw [ready, bind_ok, uncurry_apply_pair]
+    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+      linkMem link s.last_now header.requested = _ at want
+    simp only [want, bind_ok]
+  refine ⟨?_, iface_prepare_tcp_wait tcp udp s t offered next u uIdle holder inner outer offer
+    _ _ _ _ lowerOffer tcpReady udpIdle quiet networkHeader networkWant deferred lower⟩
+  have fastHeader := tx_ip_header_now s offer.requested header carried ready
+  change Link.send_to linkMem s.link header.requested = ok (.Later, link) at fastLink
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want linkMem link s.last_now header.requested = _ at want
+  unfold linkMem at fastLink want
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    tcp t s.last_now = _ at tcpReady
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+    tcp offered s.last_now = _ at deferred
+  by_cases due : waiting.due < waiting.arp_due <;>
+    simp only [tx.Stack.prepare_tcp_eth, tx.Stack.defer_tcp_eth, tcpReady, fastHeader, fastLink, want,
+      deferred, Stack.sync_link_due, due, ↓reduceIte, bind_ok, uncurry_apply_pair]
+
+/-- Both Ethernet preparations forward the Link refusal in TCP payload
+units and retain the Link header writeback. -/
+theorem prepare_tcp_eth_link_refused_eq (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32)) (why reported : SendRefusal)
+    (link finalNetwork : _) (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (carried : Link.supports_family linkMem s.link offer.requested.destination = ok true)
+    (ready : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
+    (refused : Link.prepare_header linkMem s.link header.requested = ok (.Never why, link))
+    (headerBound : header.len.val ≤ U32.max)
+    (refusal : tx.transport_refusal why header.len = ok reported)
+    (unsent : (tcpLayer tcp).unsent offered s.last_now reported = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare ⟨link, s.ip, nextInner⟩ s.last_now =
+      ok (lowerOffer, finalNetwork)) :
+    tx.Stack.prepare_tcp_eth tcp s t = ok (.Retry, { s with link, turn := .Second }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
+        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+  obtain ⟨fastLink, joinedLink⟩ :=
+    LinkEffect.send_to_header linkMem s.link header.requested (.Never why) link refused
+  have networkHeader : (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, nextInner⟩ offer.requested =
+      ok (.Never reported, ⟨link, s.ip, nextInner⟩) := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [ready, bind_ok]
+    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
+      ok (.Never why, link) at joinedLink
+    have converts := ip_prepared_refusal_eq s.ip why header.len headerBound
+    rw [refusal] at converts
+    simp only [joinedLink, converts, uncurry_apply_pair, bind_ok]
+  refine ⟨?_, iface_prepare_tcp_refused tcp udp s t offered next u uIdle holder inner outer offer reported
+    _ _ _ lowerOffer tcpReady udpIdle quiet networkHeader unsent lower⟩
+  have fastHeader := tx_ip_header_now s offer.requested header carried ready
+  change Link.send_to linkMem s.link header.requested = ok (.Never why, link) at fastLink
+  unfold linkMem at fastLink
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    tcp t s.last_now = _ at tcpReady
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+    tcp offered s.last_now reported = _ at unsent
+  simp only [tx.Stack.prepare_tcp_eth, tcpReady, fastHeader, fastLink, refusal, unsent, bind_ok, uncurry_apply_pair]
+
+#print axioms prepare_tcp_ip_wait_eq
+#print axioms prepare_tcp_eth_link_wait_eq
+#print axioms prepare_tcp_eth_link_refused_eq
+
+end StackGlue

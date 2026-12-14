@@ -1,5 +1,5 @@
-//! Work counts: `Takes::arrive` and `Tcp::arrive_with_mtu`, against
-//! `arriveBound` and `arriveWithMtuBound` in
+//! Work counts: `Takes::arrive`, with no device MTU and on a device of IP
+//! MTU 1500, against `arriveBound` in
 //! `stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //!
 //! Hosts of 4 rows with 8 flight places a row and of 32 rows with 24, every
@@ -51,19 +51,6 @@ fn arrive_row_steps_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: u
 
 /// `arriveBound n R E F S V L` of Bounds.lean.
 fn arrive_bound(n: usize, r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
-    20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, s, v, l) + 18 * f + 5000
-}
-
-/// `arriveWithMtuBound n R E F S V L` of Bounds.lean.
-fn arrive_with_mtu_bound(
-    n: usize,
-    r: usize,
-    e: usize,
-    f: usize,
-    s: usize,
-    v: usize,
-    l: usize,
-) -> usize {
     20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, s, v, l) + 18 * f + 5000
 }
 
@@ -147,8 +134,8 @@ fn packet(seg: &[u8]) -> Vec<u8> {
     p
 }
 
-/// The packet handed up, through `Takes::arrive` (`mtu` none) or
-/// `arrive_with_mtu`; its callbacks.
+/// The packet handed up through `Takes::arrive`, on a device of IP MTU
+/// `mtu` when there is one; its callbacks.
 fn up(h: &mut Host, now: u64, p: &[u8], mtu: Option<u32>) -> usize {
     let endpoints = crate::common::endpoints(p);
     let d = Datagram {
@@ -176,7 +163,7 @@ fn up(h: &mut Host, now: u64, p: &[u8], mtu: Option<u32>) -> usize {
             let _ = Takes::arrive(h, now, below);
         }
         Some(m) => {
-            let _ = h.arrive_with_mtu(now, below, m);
+            let _ = crate::common::on_device(h, m, |h| Takes::arrive(h, now, below));
         }
     });
     c
@@ -213,7 +200,7 @@ fn icmp(h: &mut Host, now: u64, port: u16, seq: u32, mtu: Option<u32>) -> usize 
             let _ = Takes::arrive(h, now, below);
         }
         Some(m) => {
-            let _ = h.arrive_with_mtu(now, below, m);
+            let _ = crate::common::on_device(h, m, |h| Takes::arrive(h, now, below));
         }
     });
     c
@@ -376,6 +363,6 @@ fn arrive_counts_within_arrive_bound() {
 }
 
 #[test]
-fn arrive_with_mtu_counts_within_its_bound() {
-    compare("arrive_with_mtu", Some(1500), arrive_with_mtu_bound);
+fn arrive_on_a_device_counts_within_arrive_bound() {
+    compare("arrive (device MTU 1500)", Some(1500), arrive_bound);
 }

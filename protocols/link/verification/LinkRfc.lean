@@ -1,15 +1,4 @@
-import LinkArpDecode
-import LinkArpEncode
-import LinkEthDecode
-import LinkEthEncode
-import LinkEthFcs
-import LinkNdPrefix
-import LinkNdEmitRfc
-import LinkNdOptionRfc
-import LinkNdEncode
-import LinkNdReceive
-import LinkEthPort
-import LinkArpFrame
+import LinkRfc.Helpers
 
 /-! # The link codecs against `LinkWireSpec`
 
@@ -50,14 +39,8 @@ local macro_rules
         (done = true ↔ n.val = W₁.length) ∧
         R e₂ (W₁.drop n.val))
 
-/-- `CodecMeaning.Writes` is the relation `writes⟦I, e, W⟧` spells out. -/
-theorem writes_iff {S : Type} (I : emit.Emit S) (e : S) (W : List U8) :
-    CodecMeaning.Writes I e W ↔ writes⟦I, e, W⟧ := by
-  constructor
-  · intro h
-    exact ⟨CodecMeaning.Writes I, h, fun _ _ hw => hw.step⟩
-  · rintro ⟨R, hR, step⟩
-    exact CodecMeaning.writes_of_step R step hR
+
+open LinkRfcInternal
 
 /-! ## ARP (RFC 826, Packet format) -/
 
@@ -116,26 +99,6 @@ theorem arp_encode_rfc (r : arp.Request) :
   | none => exact fun b hb => hv hb.1
   | some e => exact ⟨Link.Arp.bytes p, ⟨hv.1, rfl⟩, (writes_iff _ _ _).mp hv.2⟩
 
-/-- Every packet the spec lets a sender emit, some request encodes, and the
-emitter writes exactly those octets. -/
-theorem arp_encode_complete_rfc (p : Link.Arp.Packet) (b : Link.Bytes)
-    (hb : Link.Arp.Encodes p b) :
-    ∃ (r : arp.Request) (e : _),
-      ({ hrd := r.hardware.val, pro := r.protocol.val, op := r.operation.val,
-         sha := r.sender_hardware.val.map Link.ofWire,
-         spa := r.sender_protocol.val.map Link.ofWire,
-         tha := r.target_hardware.val.map Link.ofWire,
-         tpa := r.target_protocol.val.map Link.ofWire } : Link.Arp.Packet) = p ∧
-      arp.encode r = ok (some e) ∧
-      writes⟦parse.Seq.Insts.Fictionet_codecEmitEmit
-        (emit.PutArray.Insts.Fictionet_codecEmitEmit 8#usize)
-        (parse.Seq.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
-          (parse.Seq.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
-            (parse.Seq.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
-              emit.PutBytes.Insts.Fictionet_codecEmitEmit))), e, b.map Link.toWire⟧ := by
-  obtain ⟨hp, rfl⟩ := hb
-  obtain ⟨r, e, hr, he, hw⟩ := LinkArpEncode.arpEncodeComplete p hp
-  exact ⟨r, e, hr, he, (writes_iff _ _ _).mp hw⟩
 
 /-! ## Ethernet (IEEE 802.3 clauses 3.2 and 4.2.4, IEEE 802.1Q 9.3 to 9.6) -/
 
@@ -226,10 +189,6 @@ theorem eth_receives_up_to_rfc (sl : Slice U8) (longest : Usize) (hl : 1996 ≤ 
     cases pl <;> exact hr
   | Err e => cases e <;> exact hr
 
-/-- The pad `canonical` adds is zeros. -/
-theorem canonical_zero_padded (r : ethernet.Request) :
-    Link.Eth.ZeroPadded (LinkEthEncode.requestOf r) (LinkEthEncode.canonical r) :=
-  ⟨_, fun _ hx => (List.eq_of_mem_replicate hx), rfl⟩
 
 /-- The Ethernet encoder, on every request: it refuses exactly the requests
 no frame encodes (`Link.Eth.Encodes`), and for every other request it
@@ -425,27 +384,6 @@ theorem eth_encode_with_fcs_complete_rfc (p : Link.Eth.Request) (b : Link.Bytes)
 
 /-! ## Neighbor Discovery (RFC 4861) -/
 
-/-- An IPv6 address read from its 16 octets is `LinkWire.ip6` of their
-number. -/
-theorem ip6At_beBytes (n : Nat) :
-    Link.Nd.ip6At ((Wire.beBytes 16 n).map Link.ofWire) 0 = LinkWire.ip6 n := by
-  apply Vector.ext
-  intro i hi
-  simp [Link.Nd.ip6At, LinkWire.ip6, List.getD_eq_getElem?_getD]
-
-/-- A received Prefix Information option of a valid Prefix Length is
-delivered with the prefix the receiver means: the bits after the Prefix
-Length cleared (RFC 4861 section 4.6.2, `Link.Nd.maskPrefix`); its other
-fields as received. -/
-theorem nd_received_prefix_rfc (header : ndp.Header) (info : ndp.PrefixInformation)
-    (valid : info.prefix_len.val ≤ 128) :
-    ∃ value, ndp.received_option header (.PrefixInformation info) =
-        ok (.Ok (.PrefixInformation { info with «prefix» := value })) ∧
-      Link.Nd.ip6At ((Wire.beBytes 16 value.val).map Link.ofWire) 0 =
-        Link.Nd.maskPrefix (Link.Nd.ip6At ((Wire.beBytes 16 info.prefix.val).map Link.ofWire) 0)
-          info.prefix_len.val := by
-  obtain ⟨value, h, hv⟩ := LinkNdPrefix.received_prefix_refines header info valid
-  exact ⟨value, h, by rw [ip6At_beBytes, ip6At_beBytes]; exact hv⟩
 
 /-- The fixed part of a message, as `fixed::emit` writes it into a room
 that holds it: the type octet of the header's kind, Code zero, the
@@ -640,14 +578,7 @@ local macro_rules
 theorem received_eq {R : Type} (I : ndp.ReceiverView R) (env : ndp.Envelope) (rcv : R)
     (icmp : List U8) : LinkNdDrive.received I env rcv icmp = received⟦R, I, env, rcv, icmp⟧ := rfl
 
-theorem body_eq (H : ndp.Header) : LinkNdValidate.bodyView H = body⟦H⟧ := by
-  cases H <;> simp [LinkNdValidate.bodyView, ip6At_beBytes]
 
-theorem opt_eq (D : List U8) (o : ndp.NdOption) : LinkNdOptionRead.meaning D o = opt⟦o, D⟧ := by
-  cases o <;> rfl
-
-/-- The receiver's answers, and the envelope, in the spec's terms: what
-`received_receives` and `received_rejects` take. -/
 theorem receiver_calls {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
     (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
     (hvalid : ∀ a, I.valid rcv a = ok (rx.valid addr⟦a⟧))
@@ -666,28 +597,7 @@ theorem receiver_calls {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     rw [← ip6At_beBytes, ← h2]
     cases hop <;> simp [ip6At_beBytes]
 
-theorem envelope_fields (env : ndp.Envelope) (ip : Link.Nd.IpFields)
-    (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
-    (hext : ip.extensionHeaders.length = env.extension_length.val)
-    (hcd : ip.checksumDestination = env.checksum_destination.map (fun x => addr⟦x⟧)) :
-    ip.src = LinkWire.ip6 env.source.val ∧ ip.dst = LinkWire.ip6 env.destination.val ∧
-      Wire.beBytes 16 env.source.val = ip.src.toList.map Link.toWire ∧
-      Wire.beBytes 16 (LinkNdChecksum.destination env).val =
-        ip.pseudoDestination.toList.map Link.toWire := by
-  rw [ip6At_beBytes] at hsrc hdst
-  refine ⟨hsrc, hdst, by rw [hsrc, LinkWire.ip6_bytes], ?_⟩
-  unfold LinkNdChecksum.destination Link.Nd.IpFields.pseudoDestination
-  by_cases he : env.extension_length = 0#usize
-  · have hz : ip.extensionHeaders.isEmpty = true := by
-      rw [List.isEmpty_iff, ← List.length_eq_zero_iff, hext, he]; rfl
-    simp [he, hz, hdst]
-  · have hz : ip.extensionHeaders.isEmpty = false := by
-      cases h : ip.extensionHeaders.isEmpty
-      · rfl
-      · rw [List.isEmpty_iff, ← List.length_eq_zero_iff, hext] at h
-        exact absurd (UScalar.eq_of_val_eq (by simpa using h)) he
-    simp only [he, ↓reduceIte, hz, Bool.false_eq_true, hcd, hdst]
-    cases env.checksum_destination <;> simp [ip6At_beBytes]
+
 
 /-- The parser delivers the header and the options allowed by the configured
 receiver, including an enhanced DAD Nonce when present. The event list is
@@ -789,58 +699,6 @@ private theorem solicits_of_kind (H : ndp.Header)
     (hk : body⟦H⟧.kind = .routerSolicitation ∨ body⟦H⟧.kind = .neighborSolicitation) :
     LinkNdOptionRead.solicits H = true := by
   cases H <;> simp [LinkNdOptionRead.solicits, Link.Nd.Body.kind] at hk ⊢
-
-private theorem sent_header_env_ok (H : ndp.Header) (env : ndp.Envelope)
-    (hsent : ndp.sent_header H env = ok (.Ok ())) :
-    env.destination ≠ 0#u128 ∧ env.destination ≠ 1#u128 ∧ env.source ≠ 1#u128 := by
-  unfold ndp.sent_header at hsent
-  by_cases hd0 : env.destination = 0#u128
-  · simp [hd0] at hsent
-  · by_cases hd1 : env.destination = 1#u128
-    · simp [hd1] at hsent
-    · by_cases hs1 : env.source = 1#u128
-      · simp [hd0, hd1, hs1] at hsent
-      · exact ⟨hd0, hd1, hs1⟩
-
-private theorem sent_header_ra_reachable (hop : U8) (managed other : Bool)
-    (lifetime : U16) (reachable retrans : U32) (env : ndp.Envelope)
-    (hsent : ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) env = ok (.Ok ())) :
-    reachable.val ≤ 3600000 := by
-  obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok _ env hsent
-  unfold ndp.sent_header at hsent
-  simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hsent
-  split_ifs at hsent with h1 h2
-  · simp only [ok.injEq] at hsent; cases hsent
-  · simp only [ok.injEq] at hsent; cases hsent
-  · scalar_tac
-
-private theorem sent_header_ns_ok (target : U128) (env : ndp.Envelope)
-    (hsent : ndp.sent_header (.NeighborSolicitation target) env = ok (.Ok ())) :
-    target ≠ 0#u128 ∧ target ≠ 1#u128 := by
-  obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok _ env hsent
-  unfold ndp.sent_header at hsent
-  simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hsent
-  split at hsent
-  · simp only [ok.injEq] at hsent; cases hsent
-  · simp only [ok.injEq] at hsent; cases hsent
-  · exact ⟨‹_›, ‹_›⟩
-
-private theorem ip6_isLoopback (x : U128) :
-    Link.Nd.isLoopback (LinkWire.ip6 x.val) = decide (x = 1#u128) := by
-  have h1 : Link.Nd.loopback = LinkWire.ip6 1 := by decide
-  rw [Link.Nd.isLoopback, h1]
-  by_cases hx : x = 1#u128
-  · subst hx; simp
-  · have hne : LinkWire.ip6 x.val ≠ LinkWire.ip6 1 := by
-      intro heq
-      have hb := congrArg (fun v : Link.Nd.Ip6 => v.toList.map Link.toWire) heq
-      rw [LinkWire.ip6_bytes x.val, LinkWire.ip6_bytes 1] at hb
-      have hv := congrArg Wire.beNat hb
-      rw [Wire.beNat_beBytes, Wire.beNat_beBytes,
-        Nat.mod_eq_of_lt (by have := x.hmax; simpa [U128.max, U128.numBits] using this),
-        Nat.mod_eq_of_lt (by decide)] at hv
-      exact hx (UScalar.eq_of_val_eq hv)
-    simp [hx, hne]
 
 /-- The whole-message ND encoder (`ndp::PutMessage`), on every envelope,
 header and option buffer, against RFC 4861 (`Link.Nd.Encodes`):
@@ -1057,14 +915,6 @@ theorem nd_put_message_rfc (env : ndp.Envelope) (H : ndp.Header) (options : Slic
     rw [← bodyOf_eq H]
     exact hspec hle s cause opts icmp hdrop
 
-/-! ## The frame check sequence (IEEE 802.3 clauses 3.2.9, 3.4, 4.2.4.2.1, 4.2.9) -/
-
-/-- The FCS of a frame of at least four octets (every frame has 60): the
-four octets of clause 3.2.9's CRC, x^31 first in transmission order. -/
-theorem eth_fcs_rfc (frame : Slice U8) (h : 4 ≤ frame.val.length) :
-    ∃ a, ethernet.fcs frame = ok a ∧
-      a.val.map Link.ofWire = Link.Eth.fcsOctets (frame.val.map Link.ofWire) :=
-  LinkEthFcs.fcs_spec frame h
 
 /-! ## The DEI at a port (IEEE 802.1Q-2014 clause 6.9.3) -/
 

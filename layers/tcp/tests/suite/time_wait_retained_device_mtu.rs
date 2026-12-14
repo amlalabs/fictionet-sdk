@@ -117,7 +117,10 @@ fn a_retained_time_wait_arrival_reads_no_mtu() {
             let bytes = segment_bytes(next.wrapping_add(offset), ack, flags);
             let at_zero = zero.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, false, 1_000, 0);
             let at_mtu = device.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, false, 1_000, mtu);
-            assert_eq!(at_zero, at_mtu, "answer, case {flags:#x}+{offset} at MTU {mtu}");
+            assert_eq!(
+                at_zero, at_mtu,
+                "answer, case {flags:#x}+{offset} at MTU {mtu}"
+            );
             assert_eq!(
                 zero.rows[0].incarnation.state, device.rows[0].incarnation.state,
                 "row state, case {flags:#x}+{offset} at MTU {mtu}"

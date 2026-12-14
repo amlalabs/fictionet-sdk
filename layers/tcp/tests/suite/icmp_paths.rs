@@ -1552,7 +1552,10 @@ fn a_quote_whose_ipv4_header_length_is_not_four_times_an_ihl_is_ignored() {
         };
         a.report(e);
         assert!(a.too_big.is_none(), "header length {header}");
-        assert_eq!(a.rows[0].incarnation.agreed.send_mss, mss, "header length {header}");
+        assert_eq!(
+            a.rows[0].incarnation.agreed.send_mss, mss,
+            "header length {header}"
+        );
     }
 }
 
@@ -1618,7 +1621,12 @@ fn a_size_refusal_right_after_an_ignored_icmp_error_lowers_the_send_mss() {
     let una = a.rows[0].incarnation.send.una;
     let before = a.rows[0].incarnation.agreed.send_mss;
     assert_eq!(
-        crate::common::icmp_error(&mut a, 0, PORT_UNREACHABLE_V4, una.wrapping_sub(1000) as u32),
+        crate::common::icmp_error(
+            &mut a,
+            0,
+            PORT_UNREACHABLE_V4,
+            una.wrapping_sub(1000) as u32
+        ),
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, before);

@@ -1,0 +1,676 @@
+theorem TlsAcceptance.certificateAuthorities_complete
+statement 114891703
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.certificateAuthoritiesG 8156106257126562455
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.Presentation Tls.opaqueVec 15059374551759729119
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateAuthorities_decode
+statement 2942197496
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.certificateAuthoritiesG 8156106257126562455
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.Presentation Tls.opaqueVec 15059374551759729119
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateType_complete
+statement 1546631683
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.certificateTypeG 958700680759494276
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateType_decode
+statement 934526280
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.certificateTypeG 958700680759494276
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateTypes_complete
+statement 3053930002
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.certificateTypesG 6221678131034146092
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.u8Vec 4839975508877227219
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateTypes_decode
+statement 1240245686
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.certificateTypesG 6221678131034146092
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.u8Vec 4839975508877227219
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateVerify_complete
+statement 3386700141
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify 1732685876696697114
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.HandshakeMessages Tls.certificateVerifyG 16957254588825575322
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify.algorithm 17615565687598425979
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify.mk 339256930580680284
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify.signature 18259326094832241364
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.certificateVerify_decode
+statement 2336328218
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify 1732685876696697114
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.HandshakeMessages Tls.certificateVerifyG 16957254588825575322
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify.algorithm 17615565687598425979
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify.mk 339256930580680284
+spec Tls.Spec.HandshakeMessages Tls.CertificateVerify.signature 18259326094832241364
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.cookie_complete
+statement 406424827
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.cookieG 17645054703187644903
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.opaqueVec 15059374551759729119
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.cookie_decode
+statement 4260775373
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.cookieG 17645054703187644903
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.opaqueVec 15059374551759729119
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.extension_complete
+statement 2119357516
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.ExtensionContainer Tls.Extension 18048432892121744418
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionContainer Tls.extensionG 16793675931730210630
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.ExtensionContainer Tls.Extension.data 13554154295184185117
+spec Tls.Spec.ExtensionContainer Tls.Extension.etype 9142047835985234568
+spec Tls.Spec.ExtensionContainer Tls.Extension.mk 17278643362245967380
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.extension_decode
+statement 1452633384
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.ExtensionContainer Tls.Extension 18048432892121744418
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionContainer Tls.extensionG 16793675931730210630
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.ExtensionContainer Tls.Extension.data 13554154295184185117
+spec Tls.Spec.ExtensionContainer Tls.Extension.etype 9142047835985234568
+spec Tls.Spec.ExtensionContainer Tls.Extension.mk 17278643362245967380
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.keyShareClient_complete
+statement 3047216199
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry 5284160150846490707
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.keyShareCH 15635787458527494232
+spec Tls.Spec.ExtensionBodies Tls.keyShareEntryG 15345128905857624609
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.group 4061276097425065311
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.keyExchange 17365059164714034213
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.mk 4835616673683488013
+
+theorem TlsAcceptance.keyShareClient_decode
+statement 2521664165
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry 5284160150846490707
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.keyShareCH 15635787458527494232
+spec Tls.Spec.ExtensionBodies Tls.keyShareEntryG 15345128905857624609
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.group 4061276097425065311
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.keyExchange 17365059164714034213
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.mk 4835616673683488013
+
+theorem TlsAcceptance.keyShareEntry_complete
+statement 3292707019
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry 5284160150846490707
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.keyShareEntryG 15345128905857624609
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.group 4061276097425065311
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.keyExchange 17365059164714034213
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.mk 4835616673683488013
+
+theorem TlsAcceptance.keyShareEntry_decode
+statement 1553665181
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry 5284160150846490707
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.keyShareEntryG 15345128905857624609
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.group 4061276097425065311
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.keyExchange 17365059164714034213
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.mk 4835616673683488013
+
+theorem TlsAcceptance.keyShareServer_complete
+statement 3040839965
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry 5284160150846490707
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.keyShareEntryG 15345128905857624609
+spec Tls.Spec.ExtensionBodies Tls.keyShareSH 16061519741932466160
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.group 4061276097425065311
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.keyExchange 17365059164714034213
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.mk 4835616673683488013
+
+theorem TlsAcceptance.keyShareServer_decode
+statement 1312491837
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry 5284160150846490707
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.ExtensionBodies Tls.keyShareEntryG 15345128905857624609
+spec Tls.Spec.ExtensionBodies Tls.keyShareSH 16061519741932466160
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.group 4061276097425065311
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.keyExchange 17365059164714034213
+spec Tls.Spec.ExtensionBodies Tls.KeyShareEntry.mk 4835616673683488013
+
+theorem TlsAcceptance.keyUpdate_complete
+statement 2550816638
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.HandshakeMessages Tls.keyUpdateG 2403786790895634422
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ModesGreaseSentinels Tls.KeyUpdateRequest.updateNotRequested 14761361290375372371
+spec Tls.Spec.ModesGreaseSentinels Tls.KeyUpdateRequest.updateRequested 190043808851740550
+
+theorem TlsAcceptance.keyUpdate_decode
+statement 629696407
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.HandshakeMessages Tls.keyUpdateG 2403786790895634422
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ModesGreaseSentinels Tls.KeyUpdateRequest.updateNotRequested 14761361290375372371
+spec Tls.Spec.ModesGreaseSentinels Tls.KeyUpdateRequest.updateRequested 190043808851740550
+
+theorem TlsAcceptance.namedGroups_complete
+statement 3491452026
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.namedGroupListG 10272438619125210377
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.u16Vec 4258513736487752374
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.namedGroups_decode
+statement 4128229833
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.namedGroupListG 10272438619125210377
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.u16Vec 4258513736487752374
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.oidFilter_complete
+statement 1754770885
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.OidFilter 1776125907881043391
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.oidFilterG 5477277035864789687
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.mk 14213466155616427937
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.oid 11622920697325250259
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.values 254653382976360652
+
+theorem TlsAcceptance.oidFilter_decode
+statement 1705227169
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.OidFilter 1776125907881043391
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.oidFilterG 5477277035864789687
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.mk 14213466155616427937
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.oid 11622920697325250259
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.values 254653382976360652
+
+theorem TlsAcceptance.oidFilters_complete
+statement 1233404940
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.OidFilter 1776125907881043391
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.ExtensionBodies Tls.oidFilterG 5477277035864789687
+spec Tls.Spec.ExtensionBodies Tls.oidFiltersG 10477702005279085189
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.mk 14213466155616427937
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.oid 11622920697325250259
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.values 254653382976360652
+
+theorem TlsAcceptance.oidFilters_decode
+statement 3051983211
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.ExtensionBodies Tls.OidFilter 1776125907881043391
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.ExtensionBodies Tls.oidFilterG 5477277035864789687
+spec Tls.Spec.ExtensionBodies Tls.oidFiltersG 10477702005279085189
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.mk 14213466155616427937
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.oid 11622920697325250259
+spec Tls.Spec.ExtensionBodies Tls.OidFilter.values 254653382976360652
+
+theorem TlsAcceptance.protocolNames_complete
+statement 2630155518
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.Presentation Tls.opaqueVec 15059374551759729119
+spec Tls.Spec.ExtensionBodiesNameStatus Tls.protocolNameListG 931750417637547337
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.protocolNames_decode
+statement 3787840142
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.Presentation Tls.listVec 13279768077852081647
+spec Tls.Spec.Presentation Tls.opaqueVec 15059374551759729119
+spec Tls.Spec.ExtensionBodiesNameStatus Tls.protocolNameListG 931750417637547337
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.pskModes_complete
+statement 468607171
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.pskModesG 6221678131034146092
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.u8Vec 4839975508877227219
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.pskModes_decode
+statement 750044243
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.pskModesG 6221678131034146092
+spec Tls.Spec.Presentation Tls.u8 4408084897489002277
+spec Tls.Spec.Presentation Tls.u8Vec 4839975508877227219
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.signatureSchemes_complete
+statement 840492742
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.signatureSchemeListG 17659694805175816928
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.u16Vec 4258513736487752374
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.signatureSchemes_decode
+statement 1762824428
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.signatureSchemeListG 17659694805175816928
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.u16Vec 4258513736487752374
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.supportedVersions_complete
+statement 2613595728
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.supportedVersionsCH 14750928398385334364
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.u16Vec 4258513736487752374
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071
+
+theorem TlsAcceptance.supportedVersions_decode
+statement 3186815262
+spec Tls.Spec.Presentation Tls.Bound 10009342679381913770
+spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
+spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
+spec Tls.Spec.Presentation Tls.be 6696699727902807010
+spec Tls.Spec.Presentation Tls.lenWidth 8315440862279814135
+spec Tls.Spec.ExtensionBodies Tls.supportedVersionsCH 14750928398385334364
+spec Tls.Spec.Presentation Tls.u16 6653258386470671051
+spec Tls.Spec.Presentation Tls.u16Vec 4258513736487752374
+spec Tls.Spec.Presentation Tls.vec 5055674436032945436
+spec Tls.Spec.Presentation Tls.Bound.Holds 8392993310760700259
+spec Tls.Spec.Presentation Tls.Bound.ceiling 17188402501851847832
+spec Tls.Spec.Presentation Tls.Bound.floor 8706417468769846921
+spec Tls.Spec.Presentation Tls.Bound.mk 5145468165726994828
+spec Tls.Spec.Presentation Tls.Grammar.Parses 6711056407313791807
+spec Tls.Spec.Presentation Tls.Grammar.enc 12666014614396000432
+spec Tls.Spec.Presentation Tls.Grammar.mk 14265150163333097594
+spec Tls.Spec.Presentation Tls.Grammar.syn 9471221221931553071

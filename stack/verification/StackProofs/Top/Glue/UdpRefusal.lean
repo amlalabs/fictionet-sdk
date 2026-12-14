@@ -1,6 +1,6 @@
 import StackProofs.Top.Driven.PrepareLower
 import LinkLayer.Effect.Header
-import IpLayer.Top.Rfc.PreparedRefusal
+import StackProofs.Top.Glue.BareNetwork
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 
 /-! # A lower refusal while preparing UDP on Ethernet -/
@@ -124,25 +124,8 @@ theorem prepare_udp_eth_link_refused_eq
   change Link.send_to linkMem s.link header.requested = ok (.Never why, s.link) at fast
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
     ok (.Never why, s.link) at joined
-  have converts :
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
-        (ipMem R MB) s.ip why header.len = ok reported := by
-    rw [← refusal]
-    cases why with
-    | Arguments | NoRoute | LocalNetwork | AddressUnreachable6 => rfl
-    | TooLarge limit =>
-      obtain ⟨len32, lenCall, lenValue⟩ := IpLayerDatagramLength.length_val header.len
-      have lenCast : len32 = UScalar.cast .U32 header.len := by
-        apply UScalar.eq_of_val_eq
-        have maxValue : U32.max = 4294967295 := U32.max_eq
-        have fits : header.len.val < 2 ^ UScalarTy.U32.numBits := by
-          simp only [UScalarTy.U32_numBits_eq]
-          omega
-        rw [lenValue, Nat.min_eq_left (maxValue ▸ headerBound), UScalar.cast_val_eq,
-          Nat.mod_eq_of_lt fits]
-      unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
-        tx.transport_refusal
-      simp only [lenCall, bind_ok, lift, lenCast]
+  have converts := ip_prepared_refusal_eq s.ip why header.len headerBound
+  rw [refusal] at converts
   have networkRefused :
       layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
         linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, .Nothing⟩ offer.requested =

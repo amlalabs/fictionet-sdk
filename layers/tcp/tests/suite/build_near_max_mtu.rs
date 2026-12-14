@@ -51,7 +51,14 @@ fn full_text_with_sack_blocks_fits_the_largest_ipv4_segment() {
     syn.window_scale = Some(7);
     syn.sack_permitted = Permitted::Yes;
     let irs = 100u32;
-    let _ = host.take_with_mtu(&V4, &from_peer(irs, 0, F_SYN, syn, &[]), Syns::Taken, false, 0, mtu);
+    let _ = host.take_with_mtu(
+        &V4,
+        &from_peer(irs, 0, F_SYN, syn, &[]),
+        Syns::Taken,
+        false,
+        0,
+        mtu,
+    );
     let mut out = vec![0u8; 70000];
     let (n, net) = crate::common::pull(&mut host, &mut out, 0).expect("the SYN,ACK goes");
     let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
@@ -62,29 +69,51 @@ fn full_text_with_sack_blocks_fits_the_largest_ipv4_segment() {
     let _ = host.take_with_mtu(&V4, &ack, Syns::Taken, false, 1, mtu);
     assert_eq!(host.rows[0].incarnation.state, State::Established);
     let send_mss = host.rows[0].incarnation.agreed.send_mss;
-    assert_eq!(send_mss, 65495 - 12, "device MSS less the Timestamps option");
+    assert_eq!(
+        send_mss,
+        65495 - 12,
+        "device MSS less the Timestamps option"
+    );
     // Three runs past a hole at RCV.NXT: every ACK now carries SACK blocks.
     for k in 0..3u32 {
         let seq = irs + 1 + 1000 + k * 200;
-        let seg = from_peer(seq, iss.wrapping_add(1), F_ACK, stamps(9 + k, our_ts), &[0x55; 100]);
+        let seg = from_peer(
+            seq,
+            iss.wrapping_add(1),
+            F_ACK,
+            stamps(9 + k, our_ts),
+            &[0x55; 100],
+        );
         let _ = host.take_with_mtu(&V4, &seg, Syns::Taken, false, 2, mtu);
     }
     let text = vec![0xaa; 3 * 65536];
     let sent = row_send(&mut host, 0, &text).expect("SEND");
-    assert!(sent >= 65536, "the send buffer takes more than a segment: {sent}");
+    assert!(
+        sent >= 65536,
+        "the send buffer takes more than a segment: {sent}"
+    );
     let mut data_segments = 0;
     let mut seen = 0;
     while let Some((n, net)) = crate::common::pull(&mut host, &mut out, 3) {
         seen += 1;
-        assert!(n <= 65515, "a segment of {n} octets exceeds the largest IPv4 TCP segment");
+        assert!(
+            n <= 65515,
+            "a segment of {n} octets exceeds the largest IPv4 TCP segment"
+        );
         let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
         if n > 4 * usize::from(d.fields.data_offset) {
             data_segments += 1;
-            assert!(d.options.sack_len > 0, "the data segment reports the SACK blocks");
+            assert!(
+                d.options.sack_len > 0,
+                "the data segment reports the SACK blocks"
+            );
         }
         if seen > 16 {
             break;
         }
     }
-    assert!(data_segments > 0, "text goes out with SACK blocks to report");
+    assert!(
+        data_segments > 0,
+        "text goes out with SACK blocks to report"
+    );
 }

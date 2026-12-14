@@ -37,13 +37,25 @@ fn established_send_mss_exceeds_1460_at_mtu_9000() {
     let mut options = Summary::absent();
     options.mss = Some(8960);
     let irs = 100u32;
-    let _ = host.take_with_mtu(&V4, &from_peer(irs, 0, F_SYN, options), Syns::Taken, false, 0, mtu);
+    let _ = host.take_with_mtu(
+        &V4,
+        &from_peer(irs, 0, F_SYN, options),
+        Syns::Taken,
+        false,
+        0,
+        mtu,
+    );
     let mut out = vec![0u8; 70000];
     let (n, net) = crate::common::pull(&mut host, &mut out, 0).expect("the SYN,ACK goes");
     let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
     assert_eq!(d.fields.flags, F_SYN | F_ACK);
     let iss = d.fields.sequence;
-    let ack = from_peer(irs.wrapping_add(1), iss.wrapping_add(1), F_ACK, Summary::absent());
+    let ack = from_peer(
+        irs.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
     let _ = host.take_with_mtu(&V4, &ack, Syns::Taken, false, 1, mtu);
     assert_eq!(host.rows[0].incarnation.state, State::Established);
     assert_eq!(host.rows[0].incarnation.agreed.send_mss, 8960);

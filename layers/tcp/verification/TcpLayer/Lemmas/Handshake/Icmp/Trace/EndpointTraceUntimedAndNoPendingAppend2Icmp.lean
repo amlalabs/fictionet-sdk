@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Icmp.Trace.EndpointTraceUntimedAndNoPendingAppend2Icmp.NoPending
 import TcpProtoSpec.Progress
 import TcpProtoSpec.WireRoundTrip
 import RfcFormTcpHost
@@ -90,6 +91,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
+  have hno' := hno
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -898,109 +900,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
         · cases same
         · cases same
   -- NoPendingEndpointObligations
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro i x m hi hact
-      have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      have := hNoReset i x m hi hact
-      simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
-    · intro i ti cl hi hfin
-      have hilt := lt_of_getElem?_append2_ne hi (hne_cl_fin ti cl hfin).1.symm (hne_cl_fin ti cl hfin).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      have := hNoClosed i ti cl hi hfin
-      simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
-    · intro i x m hi hact
-      dsimp only
-      intro hest hfin uOff huo hcu hup
-      have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hest hfin huo hcu hup ⊢
-      obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i x m hi hact hest hfin uOff huo hcu hup
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, n, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
-        by rwa [getElem?_append2_lt hklt], hn⟩
-    · intro i ti ie' hi hsoft hinf hron
-      by_cases hilt : i < tr.length
-      · rw [getElem?_append2_lt hilt] at hi
-        rw [take_append2_le tr e1 e2 (by omega)] at hinf hron
-        have := hNoIcmp i ti ie' hi hsoft hinf hron
-        simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
-      · have hlen : i < tr.length + 2 := by
-          have := (List.getElem?_eq_some_iff.mp hi).1; simpa [tr'] using this
-        by_cases h1 : i = tr.length
-        · subst h1; simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
-        · have h2 : i = tr.length + 1 := by omega
-          subst h2; rw [getElem?_append2_eq2] at hi
-          rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases hi
-    · intro i ti hi hlv hph
-      have hilt := lt_of_getElem?_append2_ne hi (hne_user ti .close).1.symm (hne_user ti .close).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hlv hph ⊢
-      obtain ⟨h1, h2⟩ := hNoClose i ti hi hlv hph
-      simp only [tr', List.length_append, List.length_cons, List.length_nil]
-      exact ⟨by omega, fun hq => by have := h2 hq; omega⟩
-    · intro i ti hi y heo r2 hr2 hreach hpa
-      have hilt := lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at heo hr2 hreach hpa
-      have := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-      simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
-    · intro i ti y hi hep
-      have hilt := lt_of_getElem?_append2_ne hi (hne_loss ti y).1.symm (hne_loss ti y).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hep ⊢
-      obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, cv, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
-        by rwa [getElem?_append2_lt hklt], hle⟩
-    · intro i x m hi hrep
-      have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hrep
-      obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoRepairs i x m hi hrep
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, cv, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
-        by rwa [getElem?_append2_lt hklt], hle⟩
-    · intro i ti y hi
-      dsimp only
-      intro hdisj
-      have hilt := lt_of_getElem?_append2_ne hi (hne_loss ti y).1.symm (hne_loss ti y).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hdisj ⊢
-      obtain ⟨k, tk, cv, pc, hik, hkre, hk, hpc, h1, h2, h3, h4⟩ := hNoLoss2 i ti y hi hdisj
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
-        by rwa [getElem?_append2_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hck hss honce hout hsampling
-      have hjlt := lt_of_getElem?_append2_ne hj (hne_recv x m).1.symm (hne_recv x m).2.symm
-      have hilt : i < tr.length := by omega
-      rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
-      rw [take_append2_le tr e1 e2 (by omega)] at hss
-      rw [take_append2_le tr e1 e2 (by omega)] at honce
-      rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
-      have hsamp := (rttSamplingPossible_append a tr [e1, e2] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
-        by rwa [getElem?_append2_lt hklt]⟩
-    · intro i ti hi hexp
-      have hilt := lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hexp
-      have := hNoUtExp i ti hi hexp
-      simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
-    · intro i ti hi hexp
-      have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti .timeout (Or.inl rfl)).1.symm
-        (hne_cl_to ti .timeout (Or.inl rfl)).2.symm
-      rw [getElem?_append2_lt hilt] at hi
-      rw [take_append2_le tr e1 e2 (by omega)] at hexp
-      obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      refine ⟨k, tk, by rwa [getElem?_append2_lt hklt], ?_⟩
-      rcases hdisj with hir | ⟨j, te, hji, hj, hir1, hir2⟩
-      · exact Or.inl (by rwa [inResponse_append2_le tr e1 e2 (by omega)])
-      · exact Or.inr ⟨j, te, hji, by rwa [getElem?_append2_lt (by omega)],
-          by rwa [inResponse_append2_le tr e1 e2 (by omega)],
-          by rwa [inResponse_append2_le tr e1 e2 (by omega)]⟩
+  · exact EndpointTraceUntimedAndNoPendingAppend2IcmpInternal.noPending_append2_icmp
+      cfg a tr reopened t ie closeRole e2 hno' he2_kind hrep_case habort_case
 
 end TcpLayerTopHandshakeIcmpTrace

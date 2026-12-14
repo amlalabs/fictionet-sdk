@@ -390,13 +390,12 @@ def Tcp.host_open_active
               _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                 self)
 
-def Tcp.host_call_with_mtu
+def Tcp.host_call
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-  (mtu : Std.U32) :
+  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
   C (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := counted_do
@@ -406,7 +405,7 @@ def Tcp.host_call_with_mtu
   | fictionet_interface_streams.tcp.TcpHostCall.OpenActive row local_address
     local_port remote_address remote_port =>
     Tcp.host_open_active memoryMemoryInst self1 now1 row (local_address,
-      local_port) (remote_address, remote_port) mtu
+      local_port) (remote_address, remote_port) self.device_mtu
   | fictionet_interface_streams.tcp.TcpHostCall.OpenPassive row local_port
     bound =>
     Tcp.host_open_passive memoryMemoryInst self1 row local_port bound
@@ -426,18 +425,6 @@ def Tcp.host_call_with_mtu
     _root_.Counted.C.pure (tha, self1)
   | fictionet_interface_streams.tcp.TcpHostCall.Set «name» setting =>
     Tcp.host_set memoryMemoryInst self1 now1 «name» setting
-
-def Tcp.host_call
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
-  C (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
-  := counted_do
-  _root_.Counted.tick.{0}
-  Tcp.host_call_with_mtu memoryMemoryInst self now call self.device_mtu
 
 theorem user.invalid_remote.up
   (network : fictionet_proto_tcp.segment.Network)  :
@@ -650,14 +637,13 @@ theorem Tcp.host_open_active.erase
     Erases (fictionet_layer_tcp.Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) :=
   Erases.of (Tcp.host_open_active.up memoryMemoryInst self now row p p1 mtu) (Tcp.host_open_active.down memoryMemoryInst self now row p p1 mtu)
 
-theorem Tcp.host_call_with_mtu.up
+theorem Tcp.host_call.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-  (mtu : Std.U32)  :
-    Up (fictionet_layer_tcp.Tcp.host_call_with_mtu memoryMemoryInst self now call mtu) (Tcp.host_call_with_mtu memoryMemoryInst self now call mtu) := by
+  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)  :
+    Up (fictionet_layer_tcp.Tcp.host_call memoryMemoryInst self now call) (Tcp.host_call memoryMemoryInst self now call) := by
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.Tcp.host_open_active.up
   have := @fictionet_layer_tcp.Counted.Tcp.host_open_passive.up
@@ -668,48 +654,6 @@ theorem Tcp.host_call_with_mtu.up
   have := @fictionet_layer_tcp.Counted.Tcp.host_abort.up
   have := @fictionet_layer_tcp.Counted.Tcp.host_status.up
   have := @fictionet_layer_tcp.Counted.Tcp.host_set.up
-  unfold fictionet_layer_tcp.Tcp.host_call_with_mtu Tcp.host_call_with_mtu
-  count_walk
-
-theorem Tcp.host_call_with_mtu.down
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-  (mtu : Std.U32)  :
-    Down (fictionet_layer_tcp.Tcp.host_call_with_mtu memoryMemoryInst self now call mtu) (Tcp.host_call_with_mtu memoryMemoryInst self now call mtu) := by
-  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_open_active.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_open_passive.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_send.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_receive.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_close.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_release.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_abort.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_status.down
-  have := @fictionet_layer_tcp.Counted.Tcp.host_set.down
-  unfold fictionet_layer_tcp.Tcp.host_call_with_mtu Tcp.host_call_with_mtu
-  count_walk
-
-theorem Tcp.host_call_with_mtu.erase
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
-  (mtu : Std.U32)  :
-    Erases (fictionet_layer_tcp.Tcp.host_call_with_mtu memoryMemoryInst self now call mtu) (Tcp.host_call_with_mtu memoryMemoryInst self now call mtu) :=
-  Erases.of (Tcp.host_call_with_mtu.up memoryMemoryInst self now call mtu) (Tcp.host_call_with_mtu.down memoryMemoryInst self now call mtu)
-
-theorem Tcp.host_call.up
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)  :
-    Up (fictionet_layer_tcp.Tcp.host_call memoryMemoryInst self now call) (Tcp.host_call memoryMemoryInst self now call) := by
-  have := @fictionet_layer_tcp.Counted.Tcp.host_call_with_mtu.up
   unfold fictionet_layer_tcp.Tcp.host_call Tcp.host_call
   count_walk
 
@@ -720,7 +664,16 @@ theorem Tcp.host_call.down
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)  :
     Down (fictionet_layer_tcp.Tcp.host_call memoryMemoryInst self now call) (Tcp.host_call memoryMemoryInst self now call) := by
-  have := @fictionet_layer_tcp.Counted.Tcp.host_call_with_mtu.down
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_open_active.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_open_passive.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_send.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_receive.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_close.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_release.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_abort.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_status.down
+  have := @fictionet_layer_tcp.Counted.Tcp.host_set.down
   unfold fictionet_layer_tcp.Tcp.host_call Tcp.host_call
   count_walk
 

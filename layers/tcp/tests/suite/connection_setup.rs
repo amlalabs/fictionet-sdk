@@ -677,17 +677,18 @@ fn connect_on(
     mtu: u32,
 ) -> fictionet_interface_streams::tcp::TcpHostAnswer {
     let (local_address, remote_address) = fictionet_layer_tcp::addresses_of(&ends.network);
-    h.host_call_with_mtu(
-        0,
-        fictionet_interface_streams::tcp::TcpHostCall::OpenActive {
-            row: at,
-            local_address,
-            local_port: ends.local_port,
-            remote_address,
-            remote_port: ends.remote_port,
-        },
-        mtu,
-    )
+    crate::common::on_device(h, mtu, |h| {
+        h.host_call(
+            0,
+            fictionet_interface_streams::tcp::TcpHostCall::OpenActive {
+                row: at,
+                local_address,
+                local_port: ends.local_port,
+                remote_address,
+                remote_port: ends.remote_port,
+            },
+        )
+    })
 }
 
 /// An active OPEN on a device whose IP MTU leaves no room for a segment
@@ -772,7 +773,7 @@ fn an_active_open_with_no_room_keeps_earlier_refusals() {
         remote_port: 80,
     };
     assert_eq!(
-        a.host_call_with_mtu(0, mixed, 40),
+        crate::common::on_device(&mut a, 40, |a| a.host_call(0, mixed)),
         TcpHostAnswer::Refused(TcpError::InvalidRemote)
     );
     // No such row.

@@ -12,7 +12,7 @@
 //!   does), `pull` until nothing, `arrive` and `pull` for each frame
 //!   received, then `prepare` and `emit` while the device takes frames.
 //!   The user's calls are the host calls the sockets' API makes (TCP's
-//!   `host_call_with_mtu`, `write_send_at`, `read_recv_at`, `close_at`,
+//!   `host_call`, `write_send_at`, `read_recv_at`, `close_at`,
 //!   `abort_at`) and the UDP socket's own `send_slice` and `recv_slice`.
 //!
 //! The TCP host and the UDP socket of `join` live in memory of the same
@@ -771,7 +771,8 @@ fn open_join_tcp(
     member_now: u64,
     settings: tcp::Settings,
 ) -> Result<(), ()> {
-    let mut answer = host.host_call_with_mtu(now, call, mtu);
+    host.set_device_mtu(mtu);
+    let mut answer = host.host_call(now, call);
     // `Member::open_refused`: refused for want of room, the
     // host's reports are pulled and the OPEN asked again.
     if matches!(
@@ -783,7 +784,7 @@ fn open_join_tcp(
             pulled = true;
         }
         if pulled {
-            answer = host.host_call_with_mtu(now, call, mtu);
+            answer = host.host_call(now, call);
         }
     }
     match answer {

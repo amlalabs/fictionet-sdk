@@ -395,12 +395,34 @@ broadcast address, a multicast address, or a Class E address. NOTE: THESE
 RESTRICTIONS TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE IN THIS DOCUMENT
 FOR SENDING ICMP ERROR MESSAGES."
 
-RFC 4443 2.4 (e): "An ICMPv6 error message MUST NOT be originated as a
-result of receiving the following: ... (e.3) A packet destined to an IPv6
-multicast address. ... (e.4) A packet sent as a link-layer multicast ...
-(e.5) A packet sent as a link-layer broadcast ... (e.6) A packet whose source
-address does not uniquely identify a single node". The exceptions of (e.3)
-are Packet Too Big and Parameter Problem code 2, never Port Unreachable. -/
+RFC 4443 2.4: "(e) An ICMPv6 error message MUST NOT be originated as a result of
+    receiving the following:
+
+    (e.1) An ICMPv6 error message.
+
+    (e.2) An ICMPv6 redirect message [IPv6-DISC].
+
+    (e.3) A packet destined to an IPv6 multicast address.  (There are
+          two exceptions to this rule: (1) the Packet Too Big Message
+          (Section 3.2) to allow Path MTU discovery to work for IPv6
+          multicast, and (2) the Parameter Problem Message, Code 2
+          (Section 3.4) reporting an unrecognized IPv6 option (see
+          Section 4.2 of [IPv6]) that has the Option Type highest-
+          order two bits set to 10).
+
+    (e.4) A packet sent as a link-layer multicast (the exceptions
+          from e.3 apply to this case, too).
+
+    (e.5) A packet sent as a link-layer broadcast (the exceptions
+          from e.3 apply to this case, too).
+
+    (e.6) A packet whose source address does not uniquely identify a
+          single node -- e.g., the IPv6 Unspecified Address, an IPv6
+          multicast address, or an address known by the ICMP message
+          originator to be an IPv6 anycast address."
+
+Packet Too Big and Parameter Problem code 2 are the exceptions relevant to
+multicast and broadcast. Port Unreachable is excluded from those exceptions. -/
 def IcmpErrorForbidden (a : Arrival) (addrs : IpAddrs) : Prop :=
   (dstOf addrs).groupAddress = true ∨ a.directedBroadcast = true ∨
     a.linkBroadcast = true ∨ NotSingleHost a.sourceFacts (srcOf addrs)

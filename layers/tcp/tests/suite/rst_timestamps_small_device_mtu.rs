@@ -63,7 +63,10 @@ fn syn_received_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
         let (n, net) = crate::common::pull(&mut host, &mut out, 1).expect("the reset goes");
         let rst = segment::decode(&net, &out[..n]).expect("own segment decodes");
         assert_eq!(rst.fields.flags & F_RST, F_RST, "a reset at mtu {mtu}");
-        assert!(rst.options.timestamps.is_some(), "the reset carries Timestamps");
+        assert!(
+            rst.options.timestamps.is_some(),
+            "the reset carries Timestamps"
+        );
         let mms_s = fictionet_layer_tcp::device_mss(&V6, mtu) + 20;
         assert_eq!(n, 32, "a 32-octet reset");
         assert!((n as u64) > mms_s, "longer than MMS_S {mms_s} at mtu {mtu}");

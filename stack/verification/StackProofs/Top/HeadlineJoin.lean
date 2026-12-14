@@ -1,32 +1,39 @@
 import StackProofs.Lemmas.HeadlineJoinCore
 import LinkLayer.Top.Nd.Bridge
+import LinkLayer.Effect.New
+import TcpLayer.Lemmas.Start.KeyedStart
+import IpLayer.Top.Join.MeetsRfcJoin
 
-/-! # Headline whole-stack join over all four real layer theorems
+/-! # Headline whole-stack joins over the four real layer theorems
 
-Plugs `LinkLayerNdBridge.link_meets_rfc` into `StackHeadlineJoinCore`'s
-verified `Machines.Calls.iface_reach_joined` and `Machines.Calls.stack_reach_joined`
-combinators alongside `IpLayerTop.ip_meets_rfc`, `UdpLayerTop.udp_meets_rfc`,
-`TcpLayerTop.tcp_meets_rfc`, and `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`. -/
+The four layers' own theorems (`LinkLayerNdBridge.link_meets_rfc`,
+`IpLayerTop.ip_meets_rfc_join`, TCP's `TcpLayerTop.tcp_meets_rfc_quiet` or
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`, and
+`UdpLayerTop.udp_meets_rfc_with_relation`) joined in both shapes of the
+stack (`Machines.Calls.stack_reach_joined_below`,
+`Machines.Calls.iface_reach_joined_recorded`), with the joins' lessons
+(`StackIpLessons.ip_lessons`, `StackIpLessons.link_ip_lessons_below`,
+`link_ip_lessons`, the transports' `LearnsQuiet.pair`) and retries
+(`HeadlineJoinCore`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
 open Machines Machines.Calls
+open StackIpTold StackIpLessons
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace StackHeadlineJoin
-
-section Unconditional
 
 open scoped TcpLayerTop
 
-/-- **Headline Theorem (interface shape, unconditional)**:
-Applies `Machines.Calls.iface_reach_joined` directly to the four unconditional
-real layer theorems (`LinkLayerNdBridge.link_meets_rfc`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTop.tcp_meets_rfc`, and `UdpLayerTop.udp_meets_rfc`) over
-`Chain (Chain Link Ip) (Pair Tcp Udp)`. -/
+/-- **Headline theorem (interface shape, TCP with no API).** The four layers
+just built, joined as the interface builds them (`Chain (Chain Link Ip)
+(Pair Tcp Udp)`), with TCP (`TcpLayerTop.tcp_meets_rfc_quiet`): every state
+a run of the stack's calls reaches has each layer's log allowed by its own
+RFC spec on what crossed it, Link joined to IP, and IP joined to the pair on
+its history with its lesson events (the `pathTooBig` calls it was told as,
+`ipLessonCall`, and their answers) taken out. -/
 theorem iface_reach_joined_real
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -97,36 +104,8 @@ theorem iface_reach_joined_real
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.second))
-    (run : Reach (chainT (pairT ipUpRouted (udpTakes udpMem) (tcpTakes tcpMem))
-        (chainT (ipTakes ipMem) linkTakes))
-      (chainApi
-        (L := layer.Chain ArrayLink (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-          (fictionet_interface_frames.Wire (Slice U8))
-          (fictionet_interface_packets.ToIp (Slice U8))
-          fictionet_interface_frames.Device
-          fictionet_interface_packets.Taken
-          (fictionet_interface_packets.Frame U32)
-          fictionet_interface_frames.Device
-          fictionet_interface_datagrams.SendRefusal
-          Unit
-          (fictionet_interface_datagrams.Up
-            (fictionet_interface_datagrams.Datagram (Slice U8))
-            (fictionet_interface_datagrams.Errored (Slice U8)))
-          (layer.PairRefusal
-            (fictionet_interface_datagrams.Up
-              (fictionet_interface_datagrams.Datagram (Slice U8))
-              (fictionet_interface_datagrams.Errored (Slice U8)))
-            (fictionet_interface_datagrams.PortUnreachable
-              (fictionet_interface_datagrams.Datagram (Slice U8))))
-          (fictionet_interface_datagrams.IpSend U32 Unit)
-          (fictionet_interface_packets.Frame U32)
-          fictionet_interface_datagrams.SendRefusal
-          (Option fictionet_layer_ip.Refused)
-          (fictionet_interface_datagrams.IpSend U32 Unit))
-        (Bl := fictionet_interface_frames.Wire (Slice U8))
-        (Rf := fictionet_interface_frames.Device)
-        (Rd := fictionet_interface_frames.Device)
-        (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)) (udpApi udpMem)))
+    (run : Reach (ifaceShapeT ipMem tcpMem udpMem)
+      (chainApi (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)) (udpApi udpMem)))
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -141,7 +120,7 @@ theorem iface_reach_joined_real
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
-      (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
+      (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -161,25 +140,54 @@ theorem iface_reach_joined_real
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
-      JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
-        ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  iface_reach_joined_of_link_real
-    medium linkAddr linkSources.nd linkCfg.unreachable_ms linkCfg.upward_notices
-      (_root_.Link.Calls.linkRouterPlaces
-        arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-      deviceMtu
-      (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr linkSources
-        deviceMtu _ startLink).2
-    ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    tcpMem cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
-    udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
-      s₀.lower.lower startLink)
-    startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed startUdp run
+      JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ tcpReadingN
+        r₄ Udp.Host.udpReading ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  intro r₁ r₂ r₃ v4 v6 s4 r₄
+  have hmtu := (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu _ startLink).2
+  obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu s₀.lower.lower startLink
+  have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
+  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+    hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.lower.upper startIp
+  rw [ipBackUp_eq_pairBack] at m₂
+  obtain ⟨Rel₃, start₃, m₃raw, keeps₃⟩ := TcpLayerTop.tcp_meets_rfc_quiet tcpMem cfgOf secret tolPpm
+    tcpCfg s₀.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
+  have m₃ := meetsRfc_strengthen_sizedDown_noUnit m₃raw tcpReadingN_down_len
+  have q₃ : LearnsQuiet (tcpTakes tcpMem) (TcpLayerTopJoin.tcpLearns tcpMem) (fun s h => ∃ l, Rel₃ s l h)
+      (fun _ => True) (fun s => s.too_big) (fun s => { s with too_big := none }) :=
+    StackTcpQuiet.tcp_learns_quiet_of (fun ⟨l, r⟩ => ⟨l, keeps₃ _ l _ r⟩) (fun _ _ _ => trivial)
+  have hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
+      (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
+        evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
+    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) s h x i.1 mem
+  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+    udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
+  subst hfacts
+  have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
+  have q₄ := UdpLayerTop.udp_learns_quiet (mem := udpMem) (c := c) (n := n)
+    (facts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+      udpCfg.payload_bytes udpHost.ephemeral_key
+      (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+      fictionet_layer_udp.ephemeral_draw)
+    (valid := fun _ => True) (fun _ _ _ _ _ _ _ => trivial)
+  obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
+    iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)
+      (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
+      (fun t pr rq hd _ h => TcpLayerTop.pads_nothing tcpMem t pr rq hd trivial h)
+      (UdpLayerTop.pads_nothing udpMem _)
+      (link_arrive_ne_held arrayLinkMem) ipUpRouted_total
+      (iface_bounds_le_usize_max deviceMtu hmtu) (fun _ _ => rfl) (fun _ _ => rfl)
+      (link_ip_lessons ipMem)
+      (link_ip_lessons_below ipMem (okT := fun _ => True) (valid := fun _ => True)
+        (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
+        (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
+      (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
+      run start₁ start₂ start₃ ⟨q₀, start₄⟩
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
-/-- **Headline Theorem (right-nested stack shape, unconditional)**:
-Applies `Machines.Calls.stack_reach_joined` directly to the four unconditional
-real layer theorems over `Chain Link (Chain Ip (Pair Tcp Udp))`. -/
+/-- **Headline theorem (the stack's own shape, TCP with no API).** As
+`iface_reach_joined_real`, over `Chain Link (Chain Ip (Pair Tcp Udp))`. -/
 theorem stack_reach_joined_real
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -240,32 +248,18 @@ theorem stack_reach_joined_real
     (hTcpLen : s₀.upper.upper.first.owed_len = 0#usize)
     (hTcpCap : ∀ places,
       tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s₀.upper.upper.first.owed = ok places →
-      s₀.upper.upper.first.owed_start.val < places.length ∧
-      places.length + places.length ≤ Usize.max)
+      s₀.upper.upper.first.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.upper.first.deferred_mask = 0#u8)
     (hTcpClock : s₀.upper.upper.first.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
-    (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.upper.first.rows =
-      ok nTcp)
+    (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.upper.first.rows = ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
-      tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.upper.first.rows i =
-        ok (some row) →
+      tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.upper.first.rows i = ok (some row) →
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.upper.second))
-    (run : Reach (chainT (chainT (pairT ipUpRouted (udpTakes udpMem) (tcpTakes tcpMem))
-        (ipTakes ipMem)) linkTakes)
-      (chainApi
-        (L := ArrayLink)
-        (Bl := fictionet_interface_frames.Wire (Slice U8))
-        (Rf := fictionet_interface_frames.Device)
-        (Rd := fictionet_interface_frames.Device)
-        (chainApi
-          (L := fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-          (Bl := fictionet_interface_packets.ToIp (Slice U8))
-          (Rf := fictionet_interface_packets.Taken)
-          (Rd := fictionet_interface_packets.Frame U32)
-          (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)) (udpApi udpMem))))
+    (run : Reach (stackShapeT ipMem tcpMem udpMem)
+      (chainApi (chainApi (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)) (udpApi udpMem))))
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -280,7 +274,7 @@ theorem stack_reach_joined_real
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
-      (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
+      (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -300,30 +294,58 @@ theorem stack_reach_joined_real
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
-      JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
-        ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  stack_reach_joined_of_link_real
-    medium linkAddr linkSources.nd linkCfg.unreachable_ms linkCfg.upward_notices
-      (_root_.Link.Calls.linkRouterPlaces
-        arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-      deviceMtu
-      (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr linkSources
-        deviceMtu _ startLink).2
-    ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    tcpMem cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
-    udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
-      s₀.lower startLink)
-    startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed startUdp run
+      JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ tcpReadingN
+        r₄ Udp.Host.udpReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  intro r₁ r₂ r₃ v4 v6 s4 r₄
+  have hmtu := (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu _ startLink).2
+  obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu s₀.lower startLink
+  have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
+  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+    hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.upper.lower startIp
+  rw [ipBackUp_eq_pairBack] at m₂
+  obtain ⟨Rel₃, start₃, m₃raw, keeps₃⟩ := TcpLayerTop.tcp_meets_rfc_quiet tcpMem cfgOf secret tolPpm
+    tcpCfg s₀.upper.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
+  have m₃ := meetsRfc_strengthen_sizedDown_noUnit m₃raw tcpReadingN_down_len
+  have q₃ : LearnsQuiet (tcpTakes tcpMem) (TcpLayerTopJoin.tcpLearns tcpMem) (fun s h => ∃ l, Rel₃ s l h)
+      (fun _ => True) (fun s => s.too_big) (fun s => { s with too_big := none }) :=
+    StackTcpQuiet.tcp_learns_quiet_of (fun ⟨l, r⟩ => ⟨l, keeps₃ _ l _ r⟩) (fun _ _ _ => trivial)
+  have hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
+      (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
+        evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
+    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) s h x i.1 mem
+  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+    udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
+  subst hfacts
+  have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
+  have q₄ := UdpLayerTop.udp_learns_quiet (mem := udpMem) (c := c) (n := n)
+    (facts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+      udpCfg.payload_bytes udpHost.ephemeral_key
+      (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+      fictionet_layer_udp.ephemeral_draw)
+    (valid := fun _ => True) (fun _ _ _ _ _ _ _ => trivial)
+  obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
+    stack_reach_joined_below m₁ m₂ m₃ m₄ hand₁ hand₂
+      (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
+      (fun t pr rq hd _ h => TcpLayerTop.pads_nothing tcpMem t pr rq hd trivial h)
+      (UdpLayerTop.pads_nothing udpMem _) ipUpRouted_total
+      (stack_bounds_le_usize_max deviceMtu hmtu) (fun _ _ => rfl) (fun _ _ => rfl)
+      (ip_lessons ipMem (okT := fun _ => True) (valid := fun _ => True)
+        (I := fun s h => ∃ l, Rel₂ s l h) (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
+      (JoinLessons.of_stutter (ipTransportsLearn_stutter ipMem tcpMem udpMem))
+      (transports_calls ipMem tcpMem udpMem) (link_ipTransports_calls ipMem tcpMem udpMem)
+      run start₁ start₂ start₃ ⟨q₀, start₄⟩
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
-end Unconditional
-
-section OpenApi
-
-/-- **Headline Theorem (interface shape, open-API TCP)**:
-Applies `Machines.Calls.iface_reach_joined` directly to
-`LinkLayerNdBridge.link_meets_rfc`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`, and `UdpLayerTop.udp_meets_rfc`. -/
+/-- **Headline theorem (interface shape, open TCP API).** As
+`iface_reach_joined_real`, with TCP's open API on the link's device: TCP
+built (`Tcp.new`), its cookie key installed, and its device MTU set to the
+link's (`Tcp.set_device_mtu`), meeting `tcpHostForm` on that device
+(`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`); TCP's arrival
+evidence (an IPv6 datagram only on a device of MTU 0 or at least 1280) is
+discharged by what came from below IP (`chainInv_handsOff`,
+`StackTcpHandOff.ip_hands_transport_evidence`). -/
 theorem iface_reach_joined_open_api
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -372,7 +394,7 @@ theorem iface_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (cookieKey : Option TcpCookieKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -388,41 +410,14 @@ theorem iface_reach_joined_open_api
       linkSources deviceMtu = ok (some s₀.lower.lower))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
-    {tcp₀ : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
+    {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
     (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey tcpMem tcp₀ s₀.upper.first cookieKey)
+    (installed : TcpLayerTopStart.InstallsCookieKey tcpMem tcp₀ tcp₁ cookieKey)
+    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem tcp₁ deviceMtu = ok s₀.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.second))
-    (run : Reach (chainT (pairT ipUpRouted (udpTakes udpMem) (tcpTakes tcpMem))
-        (chainT (ipTakes ipMem) linkTakes))
-      (chainApi
-        (L := layer.Chain ArrayLink (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-          (fictionet_interface_frames.Wire (Slice U8))
-          (fictionet_interface_packets.ToIp (Slice U8))
-          fictionet_interface_frames.Device
-          fictionet_interface_packets.Taken
-          (fictionet_interface_packets.Frame U32)
-          fictionet_interface_frames.Device
-          fictionet_interface_datagrams.SendRefusal
-          Unit
-          (fictionet_interface_datagrams.Up
-            (fictionet_interface_datagrams.Datagram (Slice U8))
-            (fictionet_interface_datagrams.Errored (Slice U8)))
-          (layer.PairRefusal
-            (fictionet_interface_datagrams.Up
-              (fictionet_interface_datagrams.Datagram (Slice U8))
-              (fictionet_interface_datagrams.Errored (Slice U8)))
-            (fictionet_interface_datagrams.PortUnreachable
-              (fictionet_interface_datagrams.Datagram (Slice U8))))
-          (fictionet_interface_datagrams.IpSend U32 Unit)
-          (fictionet_interface_packets.Frame U32)
-          fictionet_interface_datagrams.SendRefusal
-          (Option fictionet_layer_ip.Refused)
-          (fictionet_interface_datagrams.IpSend U32 Unit))
-        (Bl := fictionet_interface_frames.Wire (Slice U8))
-        (Rf := fictionet_interface_frames.Device)
-        (Rd := fictionet_interface_frames.Device)
-        (pairApi (tcpHostApi tcpMem) (udpApi udpMem)))
+    (run : Reach (ifaceShapeT ipMem tcpMem udpMem)
+      (chainApi (pairApi (tcpHostApiOn tcpMem deviceMtu) (udpApi udpMem)))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -437,13 +432,14 @@ theorem iface_reach_joined_open_api
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
-      (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
+      (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes deviceMtu tcpKey (tcpCookieTags cookieKey)
+    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes deviceMtu tcpKey
+      (tcpCookieTags cookieKey)
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -456,27 +452,57 @@ theorem iface_reach_joined_open_api
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
-      JoinedPair r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
-        r₄ Udp.Host.udpReading
-        ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  iface_reach_joined_of_link_open_api
-    medium linkAddr linkSources.nd linkCfg.unreachable_ms linkCfg.upward_notices
-      (_root_.Link.Calls.linkRouterPlaces
-        arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-      deviceMtu
-      (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr linkSources
-        deviceMtu _ startLink).2
-    ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey deviceMtu
-    udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
-      s₀.lower.lower startLink)
-    startIp startTcp installed startUdp run
+      JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
+        r₄ Udp.Host.udpReading ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  intro r₁ r₂ r₃ v4 v6 s4 r₄
+  have hmtu := (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu _ startLink).2
+  obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu s₀.lower.lower startLink
+  have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
+  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+    hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.lower.upper startIp
+  rw [ipBackUp_eq_pairBack] at m₂
+  have hmin := LinkEffect.link_new_device_mtu_min arrayLinkMem linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu _ startLink
+  have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg
+    tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
+  have m₃ := meetsRfc_strengthen_sizedDown_noUnit
+    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+      tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpKey) tcpReading_down_len
+  have q₃ := StackTcpQuiet.tcp_learns_quiet (mem := tcpMem) (laws := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩)
+    (config := tcpCfg) (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+    (valid := fun _ => True) (fun _ _ _ _ _ _ => trivial)
+  have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) deviceMtu
+  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+    udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
+  subst hfacts
+  have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
+  have q₄ := UdpLayerTop.udp_learns_quiet (mem := udpMem) (c := c) (n := n)
+    (facts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+      udpCfg.payload_bytes udpHost.ephemeral_key
+      (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+      fictionet_layer_udp.ephemeral_draw)
+    (valid := fun _ => True) (fun _ _ _ _ _ _ _ => trivial)
+  obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
+    iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)
+      (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
+      (fun t pr rq hd _ h => TcpLayerTop.pads_nothing tcpMem t pr rq hd trivial h)
+      (UdpLayerTop.pads_nothing udpMem _)
+      (link_arrive_ne_held arrayLinkMem) ipUpRouted_total
+      (iface_bounds_le_usize_max deviceMtu hmtu) (fun _ _ => rfl) (fun _ _ => rfl)
+      (link_ip_lessons ipMem)
+      (link_ip_lessons_below ipMem (okT := fun _ => True) (valid := fun _ => True)
+        (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
+        (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
+      (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
+      run start₁ start₂ start₃ ⟨q₀, start₄⟩
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
-/-- **Headline Theorem (right-nested stack shape, open-API TCP)**:
-Applies `Machines.Calls.stack_reach_joined` directly to
-`LinkLayerNdBridge.link_meets_rfc`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`, and `UdpLayerTop.udp_meets_rfc`. -/
+/-- **Headline theorem (the stack's own shape, open TCP API).** As
+`iface_reach_joined_open_api`, over `Chain Link (Chain Ip (Pair Tcp Udp))`,
+TCP's arrival evidence discharged by what came from below IP
+(`stack_reach_joined_below`). -/
 theorem stack_reach_joined_open_api
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -525,7 +551,7 @@ theorem stack_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (cookieKey : Option TcpCookieKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -541,24 +567,14 @@ theorem stack_reach_joined_open_api
       linkSources deviceMtu = ok (some s₀.lower))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
-    {tcp₀ : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
+    {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
     (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
-    (installed : TcpLayerTopStart.InstallsCookieKey tcpMem tcp₀ s₀.upper.upper.first cookieKey)
+    (installed : TcpLayerTopStart.InstallsCookieKey tcpMem tcp₀ tcp₁ cookieKey)
+    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem tcp₁ deviceMtu = ok s₀.upper.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.upper.second))
-    (run : Reach (chainT (chainT (pairT ipUpRouted (udpTakes udpMem) (tcpTakes tcpMem))
-        (ipTakes ipMem)) linkTakes)
-      (chainApi
-        (L := ArrayLink)
-        (Bl := fictionet_interface_frames.Wire (Slice U8))
-        (Rf := fictionet_interface_frames.Device)
-        (Rd := fictionet_interface_frames.Device)
-        (chainApi
-          (L := fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-          (Bl := fictionet_interface_packets.ToIp (Slice U8))
-          (Rf := fictionet_interface_packets.Taken)
-          (Rd := fictionet_interface_packets.Frame U32)
-          (pairApi (tcpHostApi tcpMem) (udpApi udpMem))))
+    (run : Reach (stackShapeT ipMem tcpMem udpMem)
+      (chainApi (chainApi (pairApi (tcpHostApiOn tcpMem deviceMtu) (udpApi udpMem))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -573,13 +589,14 @@ theorem stack_reach_joined_open_api
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
-      (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
+      (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes deviceMtu tcpKey (tcpCookieTags cookieKey)
+    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes deviceMtu tcpKey
+      (tcpCookieTags cookieKey)
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -592,23 +609,54 @@ theorem stack_reach_joined_open_api
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
-      JoinedPair r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
-        r₄ Udp.Host.udpReading
-        ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  stack_reach_joined_of_link_open_api
-    medium linkAddr linkSources.nd linkCfg.unreachable_ms linkCfg.upward_notices
-      (_root_.Link.Calls.linkRouterPlaces
-        arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-      deviceMtu
-      (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr linkSources
-        deviceMtu _ startLink).2
-    ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey deviceMtu
-    udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
-      s₀.lower startLink)
-    startIp startTcp installed startUdp run
-
-end OpenApi
+      JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
+        r₄ Udp.Host.udpReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  intro r₁ r₂ r₃ v4 v6 s4 r₄
+  have hmtu := (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu _ startLink).2
+  obtain ⟨Rel₁, start₁, m₁⟩ := LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu s₀.lower startLink
+  have hand₁ := StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ deviceMtu (fun _ _ _ r => m₁.kept r)
+  obtain ⟨Rel₂, start₂, m₂, ipCalls⟩ := IpLayerTop.ip_meets_rfc_join ipMem hA4 hA6 hR4 hR6 hSl hRe hMs
+    hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6 s₀.upper.lower startIp
+  rw [ipBackUp_eq_pairBack] at m₂
+  have hmin := LinkEffect.link_new_device_mtu_min arrayLinkMem linkCfg linkArenas medium linkAddr
+    linkSources deviceMtu _ startLink
+  have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg
+    tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
+  have m₃ := meetsRfc_strengthen_sizedDown_noUnit
+    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+      tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpKey) tcpReading_down_len
+  have q₃ := StackTcpQuiet.tcp_learns_quiet (mem := tcpMem) (laws := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩)
+    (config := tcpCfg) (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+    (valid := fun _ => True) (fun _ _ _ _ _ _ => trivial)
+  have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) deviceMtu
+  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+    udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
+  subst hfacts
+  have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
+  have q₄ := UdpLayerTop.udp_learns_quiet (mem := udpMem) (c := c) (n := n)
+    (facts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+      udpCfg.payload_bytes udpHost.ephemeral_key
+      (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+      fictionet_layer_udp.ephemeral_draw)
+    (valid := fun _ => True) (fun _ _ _ _ _ _ _ => trivial)
+  obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
+    stack_reach_joined_below m₁ m₂ m₃ m₄ hand₁ hand₂
+      (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
+      (fun t pr rq hd _ h => TcpLayerTop.pads_nothing tcpMem t pr rq hd trivial h)
+      (UdpLayerTop.pads_nothing udpMem _) ipUpRouted_total
+      (stack_bounds_le_usize_max deviceMtu hmtu) (fun _ _ => rfl) (fun _ _ => rfl)
+      (ip_lessons ipMem (okT := fun _ => True) (valid := fun _ => True)
+        (I := fun s h => ∃ l, Rel₂ s l h) (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
+      (JoinLessons.of_stutter (ipTransportsLearn_stutter ipMem tcpMem udpMem))
+      (transports_calls ipMem tcpMem udpMem) (link_ipTransports_calls ipMem tcpMem udpMem)
+      run start₁ start₂ start₃ ⟨q₀, start₄⟩
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 end StackHeadlineJoin
+
+#print axioms StackHeadlineJoin.iface_reach_joined_real
+#print axioms StackHeadlineJoin.stack_reach_joined_real
+#print axioms StackHeadlineJoin.iface_reach_joined_open_api
+#print axioms StackHeadlineJoin.stack_reach_joined_open_api
