@@ -660,7 +660,9 @@ theorem JoinLessons.of_stutter
   told := fun _ _ impossible => False.elim impossible
   release := fun _ _ _ _ impossible => False.elim impossible
   held := fun {s h now} _ held => ⟨none, s, stutter s, held, by simp⟩
-  resolution := fun {l u} _ h k => ⟨none, l, u, noFailure l, rfl, h, k⟩
+  resolution := by
+    intro l u h k now clock lower upper
+    exact ⟨none, l, u, noFailure l, rfl, lower, upper⟩
   compat := by
     intro s s' v o h now why _ learned answer kept
     rw [stutter] at learned
