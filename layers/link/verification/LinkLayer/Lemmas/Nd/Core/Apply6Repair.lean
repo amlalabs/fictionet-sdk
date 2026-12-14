@@ -68,7 +68,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
       ∃ (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State),
         discovery.Link.resolve_owed_na_loop Mem s s.now dst en.link 8#usize k =
           ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
             s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
@@ -914,11 +914,28 @@ again on the next sweep. -/
 theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
     (hfull : ¬ s.owed_up_len.val < 32) :
     discovery.Link.fail_resolution6 Mem s now address = ok s := by
-  unfold discovery.Link.fail_resolution6 fictionet_layer_link.Link.queue_up
-  rw [up_capacity_spec, Std.bind_ok]
+  obtain ⟨idx, placed⟩ := place_spec s.nd address
+  unfold discovery.Link.fail_resolution6
+  rw [placed.run, Std.bind_ok, cache_len_eq, Std.bind_ok]
   have blocked : ¬ s.owed_up_len < 32#usize := hfull
-  rw [ite_eq_right blocked]
-  simp [Std.bind_ok, uncurry_apply_pair]
+  have unchanged (resolution : U64) :
+      Link.queue_up Mem s (OwedUp.Unreachable address resolution) 32#usize = ok (false, s) := by
+    unfold Link.queue_up
+    rw [ite_eq_right blocked]
+  by_cases found : idx < 8#usize
+  · rw [ite_eq_left found]
+    have fits : idx.val < s.nd.cache.to_slice.val.length := by
+      rw [Array.val_to_slice, cache_len_8]
+      exact found
+    obtain ⟨entry, read, _⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s.nd.cache.to_slice idx fits)
+    simp only [array_as_ref_eq, Std.bind_ok, read, uncurry_apply_pair]
+    rw [up_capacity_spec, Std.bind_ok, unchanged, Std.bind_ok, uncurry_apply_pair]
+    rfl
+  · rw [ite_eq_right found]
+    simp only [Std.bind_ok, uncurry_apply_pair]
+    rw [up_capacity_spec, Std.bind_ok, unchanged, Std.bind_ok, uncurry_apply_pair]
+    rfl
 
 theorem cacheRow_failure_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {index : Nat} {chosen : nd.Neighbour6}
