@@ -50,7 +50,7 @@ theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf
   plan := by
     obtain ⟨flags, held, gate, tos⟩ := C.plan
     refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [built]; exact flags
+    · rw [built]; exact { flags with }
     · rw [built]; exact held
     · rw [built, clock]; exact gate
     · rw [built, tx_tos_path_mss]; exact tos
