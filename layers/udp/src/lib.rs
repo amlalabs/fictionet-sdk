@@ -2057,6 +2057,7 @@ impl<M: Memory> Udp<M> {
         while at < count {
             if let Some(s) = self.rows.row(at)
                 && matches!(s.wait_v6, WaitV6::Failed)
+                && s.tx.len != 0
             {
                 self.refuse(at);
                 self.send_error = Some(SendRefusal::AddressUnreachable6);
@@ -2792,7 +2793,9 @@ impl<M: Memory> Layer for Udp<M> {
 
     #[cold]
     fn waiting_for_v6(&mut self, hop: u64) {
-        if let Some(s) = self.rows.row_mut(self.chosen) {
+        if let Some(s) = self.rows.row_mut(self.chosen)
+            && s.tx.len != 0
+        {
             s.wait_v6 = WaitV6::Resolving(hop);
         }
     }

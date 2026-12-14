@@ -102,6 +102,15 @@ fn layer() -> Udp<Heap> {
     u
 }
 
+#[test]
+fn resolution_failure_does_not_report_an_empty_socket() {
+    let mut udp = layer();
+    udp.chosen = 0;
+    udp.waiting_for_v6(1);
+    udp.failed_v6(0, 1);
+    assert!(matches!(udp.pull(0), Pulled::Nothing));
+}
+
 /// The layer takes its arenas once and refuses any smaller than the
 /// layout of its configuration: too few sockets, or a queue short of
 /// entries or octets, or an invalid host/buffer config.
