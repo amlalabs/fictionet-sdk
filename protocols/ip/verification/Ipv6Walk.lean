@@ -78,6 +78,58 @@ theorem options_loop_spec (p : Slice U8) (tE base : Usize) (hbh : Bool) (hs : Na
   rw [OptRel_eq]
   exact Ipv6WalkInternal.options_loop_spec hrep p tE base hbh hs hto
 
+include hrep in
+theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
+    (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val)
+    (hx : next.val = 0 ∨ next.val = 60 ∨ next.val = 43) (hf : next.val = 0 → first = true) :
+    ipv6.extension inst p bd next at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
+  rw [StepRel_eq]
+  exact Ipv6WalkInternal.ext_spec hrep p bd next at' field first hE hpos hx hf
+
+include hrep in
+theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
+    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
+    (hend : bd.end.val = 40 + bd.payload.val) :
+    ipv6.fragment inst p bd at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
+  rw [StepRel_eq]
+  exact Ipv6WalkInternal.frag_spec hrep p bd at' field first hE h40 hpos hend
+
+theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
+    (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
+    ipv6.ah p bd.end at' ⦃ s => StepRel cfg p bd (WC cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
+  rw [StepRel_eq]
+  exact Ipv6WalkInternal.ah_spec (cfg := cfg) p bd at' nhPos first hE hpos
+
+theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
+    (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
+    ipv6.esp p bd.end at' ⦃ s => StepRel cfg p bd (WC cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
+  rw [StepRel_eq]
+  exact Ipv6WalkInternal.esp_spec (cfg := cfg) p bd at' nhPos first hE hpos
+
+include hrep hup in
+theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
+    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
+    (hend : bd.end.val = 40 + bd.payload.val) :
+    ipv6.step inst p bd next at' field first ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
+  rw [StepRel_eq]
+  exact Ipv6WalkInternal.step_spec hrep hup p bd next at' field first hE h40 hpos hend
+
+include hrep hup in
+theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
+    (hend : bd.end.val = 40 + bd.payload.val) :
+    ∀ n (going : ipv6.Step) (nh nhPos : Nat) (first : Bool) (pos : Nat) (nx : U8) (a f : Usize) (fst : Bool),
+      bd.end.val - pos ≤ n → 40 ≤ pos → pos ≤ bd.end.val →
+      StepRel cfg p bd (WC cfg p bd nh nhPos first pos) pos going →
+      ipv6.walk_loop inst going p bd nx a f fst ⦃ r => match r.2 with
+        | .Next _ _ _ => False
+        | .End t => (WC cfg p bd nh nhPos first pos).result = .ok (tailSpec t)
+        | .Refused e => Refuses (WC cfg p bd nh nhPos first pos) (spec6 e) ⦄ := by
+  rw [StepRel_eq, tailSpec_eq, spec6_eq]
+  exact Ipv6WalkInternal.loop_spec hrep hup p bd hE hend
+
 include hrep hup in
 theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
