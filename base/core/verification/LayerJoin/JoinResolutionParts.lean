@@ -11,7 +11,12 @@ public import LayerJoin.Pair
 * A pair as the upper part over a lower part that answers no resolution
   (`JoinResolution.pairUpper`): `Pair::failed_v6` gives the failure to both
   layers (`pair_failed_v6`), each taking it as its own `failed_v6` does; with
-  no resolution answered no output waits on one. -/
+  no resolution answered no output waits on one.
+* A pair as the upper part over a lower part that may answer a resolution
+  (`JoinResolution.pairUpperResolving`): `Pair::waiting_for_v6` and
+  `Pair::deferred` go to the layer whose turn it is, which is the layer whose
+  `prepare` offered the output (`pair_prepare_turn`), so each layer's own
+  waiting fact is all the pair asks besides the failure. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -44,7 +49,7 @@ theorem JoinResolution.chainUpper
     ⟨_, (chain_failed (tells := tells) (learns := learns) now t i).1,
       (chain_failed (tells := tells) (learns := learns) now t i).2⟩
   resolving := resolving
-  waiting := fun _ t _ _ e i => chain_waiting (tells := tells) (learns := learns) t e i
+  waiting := fun _ t _ _ e i _ _ _ => chain_waiting (tells := tells) (learns := learns) t e i
 
 end ChainUpper
 
@@ -74,9 +79,138 @@ theorem JoinResolution.pairUpper
   takeFailed := takeFailed
   failed := fun {_ _ now} t ht i => pair_failed_v6 fA fB now t ht i
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l _ _ _ _ _ _} q t _ e _ _ => by
+  waiting := fun {l _ _ _ _ _ _ _ _ _} q t _ e _ _ _ _ _ => by
     rw [noResolution l q] at e
     simp at e
+
+/-- `Pair::prepare` offers an output only from the layer whose turn it then
+is: the turn layer's own `prepare`, from the state the pair held, offered
+it. -/
+theorem pair_prepare_turn
+    {u₀ u : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂} {now : U64} {hd}
+    (ep : (pairT num lb la).LayerInst.prepare u₀ now = ok (some hd, u)) :
+    (u.turn = .First ∧ la.LayerInst.prepare u₀.first now = ok (some hd, u.first)) ∨
+      (u.turn = .Second ∧ lb.LayerInst.prepare u₀.second now = ok (some hd, u.second)) := by
+  cases e₁ : la.LayerInst.prepare u₀.first now with
+  | ret r₁ =>
+    obtain ⟨o₁, t₁⟩ := r₁
+    cases e₂ : lb.LayerInst.prepare u₀.second now with
+    | ret r₂ =>
+      obtain ⟨o₂, t₂⟩ := r₂
+      cases ht : u₀.turn <;> cases o₁ <;> cases o₂ <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep <;> obtain ⟨rfl, rfl⟩ := ep <;> simp_all
+    | vis _ _ =>
+      cases ht : u₀.turn <;> cases o₁ <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+      obtain ⟨rfl, rfl⟩ := ep
+      simp_all
+    | div =>
+      cases ht : u₀.turn <;> cases o₁ <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+      obtain ⟨rfl, rfl⟩ := ep
+      simp_all
+  | vis _ _ =>
+    cases e₂ : lb.LayerInst.prepare u₀.second now with
+    | ret r₂ =>
+      obtain ⟨o₂, t₂⟩ := r₂
+      cases ht : u₀.turn <;> cases o₂ <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+      obtain ⟨rfl, rfl⟩ := ep
+      simp_all
+    | vis _ _ =>
+      cases ht : u₀.turn <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+    | div =>
+      cases ht : u₀.turn <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+  | div =>
+    cases e₂ : lb.LayerInst.prepare u₀.second now with
+    | ret r₂ =>
+      obtain ⟨o₂, t₂⟩ := r₂
+      cases ht : u₀.turn <;> cases o₂ <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+      obtain ⟨rfl, rfl⟩ := ep
+      simp_all
+    | vis _ _ =>
+      cases ht : u₀.turn <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+    | div =>
+      cases ht : u₀.turn <;>
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
+          ht, e₁, e₂] at ep
+
+/-- A join whose upper part is `Pair la lb` over a lower part that may
+answer a resolution: `Pair::waiting_for_v6` and `Pair::deferred` both go to
+the layer whose turn it is, the one whose `prepare` offered the output
+(`pair_prepare_turn`), so the pair asks each layer to record the output it
+offered as waiting on the resolution and then defer it (`wA`, `wB`), besides
+taking a failure as its own `failed_v6` does. -/
+theorem JoinResolution.pairUpperResolving
+    (takeFailed : ∀ {l h}, I₁ l h → ∃ o l',
+      lo.LayerInst.take_failed_v6 l = ok (o, l') ∧
+        I₁ l' (h ++ o.toList.map fun t => Ev.failedUp t.val))
+    (resolving : ∀ {l h} (q : Rd), I₁ l h → ∃ o l',
+      lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
+        I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val))
+    (fA : ∀ {a h} (now t : U64), okT now → IA a h → ∃ a',
+      la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
+    (fB : ∀ {b h} (now t : U64), okT now → IB b h → ∃ b',
+      lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
+    (wA : ∀ {a₀ h₀ a h a' now hd} (t : U64), IA a₀ h₀ →
+      la.LayerInst.prepare a₀ now = ok (some hd, a) → IA a h →
+      la.LayerInst.deferred a now = ok a' → ∃ w d,
+        la.LayerInst.waiting_for_v6 a t = ok w ∧ la.LayerInst.deferred w now = ok d ∧
+        IA d (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
+    (wB : ∀ {b₀ h₀ b h b' now hd} (t : U64), IB b₀ h₀ →
+      lb.LayerInst.prepare b₀ now = ok (some hd, b) → IB b h →
+      lb.LayerInst.deferred b now = ok b' → ∃ w d,
+        lb.LayerInst.waiting_for_v6 b t = ok w ∧ lb.LayerInst.deferred w now = ok d ∧
+        IB d (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)])) :
+    JoinResolution lo (pairT num lb la) I₁ (PairInv num IA IB) okT where
+  takeFailed := takeFailed
+  failed := fun {_ _ now} t ht i => pair_failed_v6 fA fB now t ht i
+  resolving := resolving
+  waiting := by
+    intro l l' h u u' k now u₀ k₀ hd q t _ _ ed _ i₀ ep i
+    obtain ⟨h₁, h₂, ia, ib, mg⟩ := i
+    obtain ⟨g₁, g₂, ia₀, ib₀, -⟩ := i₀
+    rcases pair_prepare_turn ep with ⟨ht, ep'⟩ | ⟨ht, ep'⟩
+    · obtain ⟨a', ea, -⟩ : ∃ a', la.LayerInst.deferred u.first now = ok a' ∧ True := by
+        revert ed
+        cases e : la.LayerInst.deferred u.first now <;>
+          simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
+            ht, e]
+      obtain ⟨w, d, ew, ed', id⟩ := wA t ia₀ ep' ia ea
+      refine ⟨{ u with first := w }, { u with first := d, turn := .Second }, ?_, ?_,
+        _, h₂, id, ib, ?_⟩
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
+          ht, ew]
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
+          ht, ed']
+      · simpa [Ev.lift] using
+          Merge.first [Ev.waiting t.val, Ev.deferred (callTime now)] mg (by simp)
+    · obtain ⟨b', eb, -⟩ : ∃ b', lb.LayerInst.deferred u.second now = ok b' ∧ True := by
+        revert ed
+        cases e : lb.LayerInst.deferred u.second now <;>
+          simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
+            ht, e]
+      obtain ⟨w, d, ew, ed', id⟩ := wB t ib₀ ep' ib eb
+      refine ⟨{ u with second := w }, { u with second := d, turn := .First }, ?_, ?_,
+        h₁, _, ia, id, ?_⟩
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
+          ht, ew]
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
+          ht, ed']
+      · simpa [Ev.lift] using
+          Merge.second [Ev.waiting t.val, Ev.deferred (callTime now)] mg (by simp)
 
 end PairUpper
 
@@ -85,3 +219,4 @@ end Machines
 
 #print axioms Machines.Calls.JoinResolution.chainUpper
 #print axioms Machines.Calls.JoinResolution.pairUpper
+#print axioms Machines.Calls.JoinResolution.pairUpperResolving

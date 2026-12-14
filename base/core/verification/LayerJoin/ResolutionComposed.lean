@@ -1,5 +1,6 @@
 module
 public import LayerJoin.Reach
+public import LayerJoin.JoinResolutionParts
 @[expose] public section
 
 /-! # An IPv6 address resolution failure, from the link to the transports
@@ -30,6 +31,20 @@ in the shape (`resolution-failure-shape.md`) and taken here as hypotheses:
   episode `t`;
 * `linkFailed` (Link): a record the link handed up whose resolution token is
   `t` is the failure of episode `t`.
+
+The calls that carry the events are each layer's own facts too, so the
+outer join's `JoinResolution` is built here (`JoinResolution.pairUpperResolving`):
+
+* `ipTakeFailed`, `ipResolving` (IP): `take_failed_v6` and `resolving_v6`
+  keep IP's invariant with what they answered recorded; the network chain
+  hands up IP's failures (`chain_take_failed`) and answers a resolution as
+  IP or the link does (`chain_resolving`, with the inner join's `resi`);
+* `tcpFailed`, `udpFailed`: each transport takes a failure (`failed_v6`)
+  keeping its invariant; the pair gives it to both (`pair_failed_v6`);
+* `tcpWaiting`, `udpWaiting`: a transport whose `prepare` offered an output
+  records it as waiting on the resolution (`waiting_for_v6`) and then defers
+  it; the pair sends both calls to the transport whose turn it is, the one
+  that offered the output (`pair_prepare_turn`).
 
 `iface_resolution_failure` then says: for every `.failed t` UDP took, the
 link handed up a record with resolution token `t` (taken by IP before IP
@@ -160,9 +175,26 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (insideRetry : joini.Operations) (retries : join.Operations)
     (resi : JoinResolution l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)
       (fun _ => True))
-    (res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
-      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
-      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
+    (ipTakeFailed : ∀ {s h}, (∃ l, Rel₂ s l h) → ∃ o s',
+      l₂.LayerInst.take_failed_v6 s = ok (o, s') ∧
+        ∃ l, Rel₂ s' l (h ++ o.toList.map fun t => Ev.failedUp t.val))
+    (ipResolving : ∀ {s h} (q : Rq₀), (∃ l, Rel₂ s l h) → ∃ o s',
+      l₂.LayerInst.resolving_v6 s q = ok (o, s') ∧
+        ∃ l, Rel₂ s' l (h ++ o.toList.map fun t => Ev.resolving t.val))
+    (tcpFailed : ∀ {a h} (now t : U64), True → (∃ l, Rel₃ a l h) → ∃ a',
+      u₁.LayerInst.failed_v6 a now t = ok a' ∧ ∃ l, Rel₃ a' l (h ++ [.failed t.val]))
+    (udpFailed : ∀ {b h} (now t : U64), True → (∃ l, Rel₄ b l h) → ∃ b',
+      u₂.LayerInst.failed_v6 b now t = ok b' ∧ ∃ l, Rel₄ b' l (h ++ [.failed t.val]))
+    (tcpWaiting : ∀ {a₀ h₀ a h a' now hd} (t : U64), (∃ l, Rel₃ a₀ l h₀) →
+      u₁.LayerInst.prepare a₀ now = ok (some hd, a) → (∃ l, Rel₃ a l h) →
+      u₁.LayerInst.deferred a now = ok a' → ∃ w d,
+        u₁.LayerInst.waiting_for_v6 a t = ok w ∧ u₁.LayerInst.deferred w now = ok d ∧
+        ∃ l, Rel₃ d l (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
+    (udpWaiting : ∀ {b₀ h₀ b h b' now hd} (t : U64), (∃ l, Rel₄ b₀ l h₀) →
+      u₂.LayerInst.prepare b₀ now = ok (some hd, b) → (∃ l, Rel₄ b l h) →
+      u₂.LayerInst.deferred b now = ok b' → ∃ w d,
+        u₂.LayerInst.waiting_for_v6 b t = ok w ∧ u₂.LayerInst.deferred w now = ok d ∧
+        ∃ l, Rel₄ d l (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
       (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
@@ -192,6 +224,17 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (fun _ _ _ _ _ => trivial)
   have haC := chain_answers joini resi m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
+  -- The outer join's resolution facts, from each layer's: the network chain
+  -- hands up IP's failures and answers as IP or the link does; the pair
+  -- gives a failure to both transports and records a waiting output in the
+  -- one whose turn it is.
+  have res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
+      (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
+      (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True) :=
+    JoinResolution.pairUpperResolving
+      (fun i => chain_take_failed ipTakeFailed i)
+      (fun q i => chain_resolving m₂.lawful resi.resolving ipResolving q i)
+      tcpFailed udpFailed tcpWaiting udpWaiting
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
   have hc := chain_lawful join.toHeldLessons retries res hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
     hand
