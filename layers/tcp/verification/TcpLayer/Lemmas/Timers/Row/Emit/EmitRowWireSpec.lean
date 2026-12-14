@@ -328,6 +328,38 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← rel'.clock_inv.key_eq, ← hflags_ne]
         exact runs
 
+/-- What `prepare_row_origin_spec` reads off a prepare that chose the row in
+slot `at_`: the facts on the chosen row and the header that the emit and the
+refusal steps take from the prepare. -/
+def RowOriginSpec (mem : memory.Memory M Bf Rn Rw Ow) (key : Std.Array U8 32#usize)
+    (s' : Tcp M Bf Rn Rw Ow) (now : U64)
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) : Prop :=
+    ∃ row : conn.Conn Bf Rn,
+      SlotSome mem s' at_ row ∧
+      PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len ∧
+      TcpLayerSegmentFin.FinOk row s'.built.plan ∧
+      TcpLayerSegmentFin.PlanTextSpan row s'.built.plan ∧
+      ¬ (row.incarnation.state = .SynSent ∧
+          ((s'.built.plan.flags &&& arrive.ACK) != 0#u8) = true ∧
+          (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true) ∧
+      effNow s' now = s'.clock ∧
+      row.now = s'.clock ∧
+      ∃ tos : U8,
+        conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos ∧
+        send_of_with row.incarnation.ends.network hd.len tos row.settings.hop_limit =
+          ok hd.requested ∧
+        tos.val / 4 = row.settings.tos.val / 4 ∧
+        ∃ (initialRow : conn.Conn Bf Rn) (initialBuilt : output.Built),
+          PreparedPlanRuns mem initialRow row key initialBuilt s'.built s'.clock 1#u8
+
 end PrepareRowOrigin
 
 section WriteSentEmitTotal
@@ -400,13 +432,12 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
-theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_exec_spec_of {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (out : Slice U8)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (origin : RowOriginSpec mem key s' now hd at_)
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hout : out.length = hd.len.val) :
@@ -444,7 +475,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
-    prepare_row_origin_spec now hd at_ rel prep selected rel'
+    origin
   obtain ⟨_, _, rows, _, _⟩ := rel'.witness
   have rowWf := rows.slot_wf at_ row hslot
   have flightRows : RowsFlightWf laws s' := rows.flight_wf
@@ -503,6 +534,51 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
   · rename_i hlt_n; exact hlt_n
   · exact hpos
 
+
+theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (out : Slice U8)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
+    (hout : out.length = hd.len.val) :
+    ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
+      (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
+      out'.length = hd.len.val ∧
+      SlotSome mem s' at_ row ∧
+      SlotSome mem s'' at_ row' ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
+      output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out') ∧
+      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row' ∧
+      SentCorePreserved row row' ∧
+      s''.clock = s'.clock ∧
+      s''.key = s'.key ∧
+      s''.owed = s'.owed ∧
+      s''.owed_start = s'.owed_start ∧
+      s''.owed_len = s'.owed_len ∧
+      s''.deferred_mask = s'.deferred_mask ∧
+      s''.deferred_at = s'.deferred_at ∧
+      s''.reports_owed = s'.reports_owed ∧
+      s''.advice_owed = s'.advice_owed ∧
+      s''.prepared = .Nothing ∧
+      s''.cookies = s'.cookies ∧
+      s''.cookie_ack_mtu = s'.cookie_ack_mtu ∧
+      s''.device_mtu = s'.device_mtu ∧
+      (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
+        0 < n.val → s''.turn.val < n.val) :=
+  emit_row_exec_spec_of now hd at_ out (prepare_row_origin_spec now hd at_ rel prep selected rel') selected rel' hout
 end WriteSentEmitTotal
 
 section WireDecodeAndDown
@@ -522,14 +598,12 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
 segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_wire_spec_of {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn) (pair : Lookup.Pair Address) (out out' : Slice U8)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
+    (origin : RowOriginSpec mem key s' now hd at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hslot : SlotSome mem s' at_ row)
     (hpair : endsToPair row.ends = pair)
@@ -552,7 +626,7 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
             ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             true (rowSendMore row pair))) := by
   obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
-    prepare_row_origin_spec now hd at_ rel prep selected rel'
+    origin
   have ⟨_, _, _, hr0⟩ := hslot0
   have ⟨_, _, _, hr⟩ := hslot
   have hrow_eq : row0 = row := Option.some.inj (ok_inj (hr0.symm.trans hr))
@@ -648,6 +722,38 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · intro v hv; rw [hreq_eq] at hv; dsimp only at hv; simp only [rowSendMore, hv]
     · rw [hreq_eq]; exact hplen_val.trans hout'.symm
 
+
+theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (row : conn.Conn Bf Rn) (pair : Lookup.Pair Address) (out out' : Slice U8)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
+    (hslot : SlotSome mem s' at_ row)
+    (hpair : endsToPair row.ends = pair)
+    (hout' : out'.length = hd.len.val)
+    (hwr : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out')) :
+    ∃ (seg : TcpProtoSpec.Segment),
+      TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val) ∧
+      TcpProtoSpec.decode (rowNet row.ends.network) (tcpOcts out'.val) = .ok seg ∧
+      seg.header.seq = UInt32.ofNat s'.built.plan.seq.val ∧
+      (seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val) ∧
+      seg.data.length = s'.built.plan.text.val ∧
+      seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 ∧
+      seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 ∧
+      tcpReading.down (.unit hd.requested out'.val)
+        (.conn pair.localSocket.address pair.remoteSocket.address
+          (.segment (tcpOcts out'.val)
+            ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
+            true (rowSendMore row pair))) :=
+  emit_row_wire_spec_of now hd at_ row pair out out' (prepare_row_origin_spec now hd at_ rel prep selected rel') rel'
+    hslot hpair hout' hwr
 end WireDecodeAndDown
 
 #print axioms prepare_row_origin_spec
