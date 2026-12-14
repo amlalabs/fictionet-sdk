@@ -793,7 +793,7 @@ impl Settles for Tunnel {
 }
 
 #[test]
-fn ethernet_runs_over_a_udp_carrier() {
+fn ethernet_runs_through_a_udp_tunnel() {
     let mut tunnel = Tunnel {
         a: Vtep::new(1),
         b: Vtep::new(2),
