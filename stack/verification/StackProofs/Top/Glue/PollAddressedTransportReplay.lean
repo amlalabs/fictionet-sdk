@@ -239,6 +239,34 @@ variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → Li
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 
+/-- Replay a native lower step from the two network histories and the stack's
+clock and cached-deadline facts. -/
+theorem lower_step_replay_of_network_live
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {point : Point} {answer : iface.Went} {stack : Stack R MB} {dev : D}
+    (linkLive : ∃ log history, Rel₁ point.joined.lower.lower log history)
+    (ipLive : ∃ log history, Rel₂ point.joined.lower.upper log history)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets
+      point.control point.joined)
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined output,
+      let next : Point := ⟨{ point.concrete with
+        ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now Tcp udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
+      RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+  obtain ⟨_, _, linkLive⟩ := linkLive
+  obtain ⟨_, _, ipLive⟩ := ipLive
+  rw [congrArg (fun state : Layers => state.lower.lower) related.2] at linkLive
+  rw [congrArg (fun state : Layers => state.lower.upper) related.2] at ipLive
+  exact lower_step_replay_by_rows bundle.m₁ bundle.m₂ bundle.insideRetry linkLive ipLive related
+    ready sizeBound deviceExact step
+
 /-- Replay a native lower step using the Link and IP histories of the joined state. -/
 theorem lower_step_replay_of_layerStatesLive
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
@@ -260,13 +288,50 @@ theorem lower_step_replay_of_layerStatesLive
         ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
       LowerCall driver now Tcp udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
       RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, linkLive, ipLive, _, _, _, _⟩ := live.unpacked
-  rw [congrArg (fun state : Layers => state.lower.lower) related.2] at linkLive
-  rw [congrArg (fun state : Layers => state.lower.upper) related.2] at ipLive
-  have ready : LowerStackReady point.concrete.ifaceState.stack :=
-    ⟨own.link_due, own.link_clock.trans (Nat.min_le_left _ _), own.ip_clock⟩
-  exact lower_step_replay_by_rows bundle.m₁ bundle.m₂ bundle.insideRetry linkLive ipLive related
-    ready sizeBound deviceExact step
+  obtain ⟨g₁, h₁, g₂, h₂, _, _, _, _, _, linkLive, ipLive, _, _, _, _⟩ := live.unpacked
+  exact lower_step_replay_of_network_live (bundle := bundle) ⟨g₁, h₁, linkLive⟩ ⟨g₂, h₂, ipLive⟩
+    related ⟨own.link_due, own.link_clock.trans (Nat.min_le_left _ _), own.ip_clock⟩
+    sizeBound deviceExact step
+
+/-- A lower call from a settled point preserves the layer histories. An idle
+prepare stays pending in the egress cursor, while an attempted send commits
+the corresponding joined reach. -/
+theorem lower_step_replay_of_reached
+    {Q A : Type} {api : Api Layers Q A}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {point : Point} {answer : iface.Went} {stack : Stack R MB} {dev : D}
+    (extract : ∀ {s}, PollReach tcp udp api initial s → LayerStatesLive bundle s)
+    (reach : PollReach tcp udp api initial point.joined)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets
+      point.control point.joined)
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined output,
+      let next : Point := ⟨{ point.concrete with
+        ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now Tcp udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
+      RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+      LayerStatesLive bundle next.joined ∧
+      (answer ≠ .Nothing → PollReach tcp udp api initial next.joined) := by
+  obtain ⟨g₁, h₁, g₂, h₂, _, _, _, _, _, linkLive, ipLive, _, _, _, _⟩ :=
+    (extract reach).unpacked
+  obtain ⟨control, joined, output, call, kept⟩ :=
+    lower_step_replay_of_network_live (bundle := bundle) ⟨g₁, h₁, linkLive⟩ ⟨g₂, h₂, ipLive⟩
+      related ready sizeBound deviceExact step
+  have commit (attempted : answer ≠ .Nothing) := lower_transmit_reaches reach call attempted
+  refine ⟨control, joined, output, call, kept, ?_, commit⟩
+  by_cases idle : answer = .Nothing
+  · subst answer
+    cases call with
+    | idle ran prepare upper pending devEq =>
+      exact (layerStatesLive_of_lowerCall_idle_arbitrary_api extract reach
+        (.idle ran prepare upper pending devEq)).2.2
+  · exact extract (commit idle)
 
 /-- The joined layer bundle supplies the ordinary active TCP dispatch laws. -/
 theorem tcpStepSpecs_of_joined_bundle
@@ -455,7 +520,9 @@ end LiveHistory
 #print axioms udp_fallback_after_addressed_tcp
 #print axioms egress_turn_of_addressed_transports
 #print axioms UdpStepReplay.with_socket_live
+#print axioms lower_step_replay_of_network_live
 #print axioms lower_step_replay_of_layerStatesLive
+#print axioms lower_step_replay_of_reached
 #print axioms tcpStepSpecs_of_joined_bundle
 #print axioms layerStatesLive_of_reach_addressed_transport_of
 #print axioms layerStatesLive_of_reach_addressed_transport
