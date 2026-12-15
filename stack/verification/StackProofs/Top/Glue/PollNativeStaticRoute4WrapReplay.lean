@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
+import StackProofs.Top.Glue.PollNativeStaticRoutes4Clean
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams
@@ -57,6 +57,7 @@ theorem ipNative_static_route4_wrap_replay
          paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf s'.host)
          sent4 := q.sent4 ++ [(s'.host.now.val, dg)] }
        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+       (IpNativeStaticRoutes4Clean e4 r4 s q.paths → IpNativeStaticRoutes4Clean e4 r4 s' after.paths) ∧
        after.paths.route (sendKey req) = q.paths.route (sendKey req) ∧
        ((redirOf s'.host = redirOf s.host ∧ after.paths = q.paths ∧
            StaticRouteSendReplay cfg q (redirOf s.host) false ev after) ∨
@@ -153,7 +154,7 @@ theorem ipNative_static_route4_wrap_replay
   refine ⟨{ s with host := host' }, out', dg, wrapped, lengthEq, dropEq, clock, ?_, ?_⟩
   · rw [aged, dstEq]
     simpa only [addr4_natBytes] using longest
-  · refine ⟨rebuild _ persistent pmtu, ?_⟩
+  · refine ⟨rebuild _ persistent pmtu, fun clean => clean.after_wrap4 branch, ?_⟩
     rcases routeProjection with ⟨sameRedirect, samePaths⟩ | ⟨rs, rd, rt, rg, before, cleared, quiet, _, pathsEq, gone, sendKeyKept⟩
     · refine ⟨congrArg (fun paths : HostPaths => paths.route (sendKey req)) samePaths, ?_⟩
       rcases replay with retained | ⟨_, _, _, _, before, cleared, _, _⟩
