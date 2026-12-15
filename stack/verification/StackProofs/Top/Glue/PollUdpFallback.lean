@@ -79,6 +79,32 @@ theorem tx_ip_header_now_turn (s : Stack R MB) (nextTurn : layer.Turn)
   tx_ip_header_from_ready_turn s nextTurn request header true carried ipReady
 
 /-- The join offers the selected UDP packet with the network offset and grant length. -/
+theorem iface_prepare_udp_ready_after_lower (s : Stack R MB)
+    (t tIdle : fictionet_layer_tcp.Tcp T B G C O) (u next : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (startNetwork : _) (outer : layer.Pending (IpSend U32 Unit))
+    (nextNetwork readyNetwork : _) (offer : layer.Header (IpSend U32 Unit))
+    (header : layer.Header fictionet_interface_frames.Device) (total : Usize)
+    (udpReady : (udpLayer udp).prepare u s.last_now = ok (some offer, next))
+    (tcpIdle : s.turn = .First → (tcpLayer tcp).prepare t s.last_now = ok (none, tIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now = ok (none, nextNetwork))
+    (networkReady : (networkTakes R MB).LayerInst.header nextNetwork offer.requested =
+      ok (.Now header, readyNetwork))
+    (size : header.len + offer.len = ok total) :
+    ifacePrepare tcp udp R MB
+      ⟨startNetwork, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (some ⟨(if total < header.least then header.least else total), header.requested, 0#usize⟩,
+        ⟨readyNetwork, ⟨tcp_after_preference s.turn t tIdle, fictionet_layer_tcp.PROTOCOL,
+          next, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Upper header.len offer.requested total⟩) := by
+  have selected := pair_prepare_udp_ready tcp udp t tIdle u next s.turn holder s.last_now offer udpReady tcpIdle
+  unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+  rw [quiet, bind_ok, uncurry_apply_pair, selected, bind_ok, uncurry_apply_pair]
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+    linkTakes linkTold (ipLearns R MB) nextNetwork offer.requested = _ at networkReady
+  simp only [networkReady, bind_ok, uncurry_apply_pair, size]
+  split <;> simp only [bind_ok, uncurry_apply_pair]
+
+/-- The join offers the selected UDP packet with the network offset and grant length. -/
 theorem iface_prepare_udp_ready (s : Stack R MB)
     (t tIdle : fictionet_layer_tcp.Tcp T B G C O) (u next : fictionet_layer_udp.Udp X U P D A)
     (holder : layer.Turn) (inner : layer.Pending (Frame U32)) (outer : layer.Pending (IpSend U32 Unit))
@@ -95,14 +121,9 @@ theorem iface_prepare_udp_ready (s : Stack R MB)
         s.turn, holder⟩, outer⟩ s.last_now =
       ok (some ⟨(if total < header.least then header.least else total), header.requested, 0#usize⟩,
         ⟨readyNetwork, ⟨tcp_after_preference s.turn t tIdle, fictionet_layer_tcp.PROTOCOL,
-          next, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Upper header.len offer.requested total⟩) := by
-  have selected := pair_prepare_udp_ready tcp udp t tIdle u next s.turn holder s.last_now offer udpReady tcpIdle
-  unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
-  rw [quiet, bind_ok, uncurry_apply_pair, selected, bind_ok, uncurry_apply_pair]
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-    linkTakes linkTold (ipLearns R MB) nextNetwork offer.requested = _ at networkReady
-  simp only [networkReady, bind_ok, uncurry_apply_pair, size]
-  split <;> simp only [bind_ok, uncurry_apply_pair]
+          next, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Upper header.len offer.requested total⟩) :=
+  iface_prepare_udp_ready_after_lower tcp udp s t tIdle u next holder ⟨s.link, s.ip, inner⟩ outer
+    nextNetwork readyNetwork offer header total udpReady tcpIdle quiet networkReady size
 
 /-- Bare IP uses the joined UDP choice, payload offset, and device grant on either turn. -/
 theorem prepare_udp_ip_ready_any_eq (s : Stack R MB)
@@ -139,15 +160,15 @@ theorem prepare_udp_ip_ready_any_eq (s : Stack R MB)
     simpa only [noPad, ↓reduceIte] using joined
 
 /-- Ethernet uses the joined UDP choice and Link writeback on either turn, with the same padding. -/
-theorem prepare_udp_eth_ready_any_eq (s : Stack R MB)
+theorem prepare_udp_eth_ready_after_lower (s : Stack R MB)
     (t tIdle : fictionet_layer_tcp.Tcp T B G C O) (u next : fictionet_layer_udp.Udp X U P D A)
-    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (holder : layer.Turn) (startNetwork : _) (nextInner : layer.Pending (Frame U32))
     (outer : layer.Pending (IpSend U32 Unit)) (offer : layer.Header (IpSend U32 Unit))
     (ipHeader : layer.Header (Frame U32)) (link ip : _)
     (mac : Std.Array U8 6#usize) (offset total : Usize)
     (udpReady : (udpLayer udp).prepare u s.last_now = ok (some offer, next))
     (tcpIdle : s.turn = .First → (tcpLayer tcp).prepare t s.last_now = ok (none, tIdle))
-    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+    (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now =
       ok (none, ⟨s.link, s.ip, nextInner⟩))
     (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now ipHeader, ip))
     (linkReady : Link.prepare_header linkMem s.link ipHeader.requested =
@@ -159,7 +180,7 @@ theorem prepare_udp_eth_ready_any_eq (s : Stack R MB)
       ok (.Emit ⟨offset, total, frameLen, mac, offer.requested, ipHeader.requested⟩,
         { s with link, ip, turn := .Second }, next) ∧
     ifacePrepare tcp udp R MB
-      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+      ⟨startNetwork, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
         s.turn, holder⟩, outer⟩ s.last_now =
       ok (some ⟨frameLen, (), 0#usize⟩,
         ⟨⟨link, ip, nextInner⟩, ⟨tcp_after_preference s.turn t tIdle, fictionet_layer_tcp.PROTOCOL,
@@ -184,8 +205,38 @@ theorem prepare_udp_eth_ready_any_eq (s : Stack R MB)
     unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
     simp only [udpReady, ipReady, sendTo, headerLength, totalLength, bind_ok, uncurry_apply_pair]
     split <;> rfl
-  · exact iface_prepare_udp_ready tcp udp s t tIdle u next holder inner outer _ _ offer _ total
+  · exact iface_prepare_udp_ready_after_lower tcp udp s t tIdle u next holder startNetwork outer _ _ offer _ total
       udpReady tcpIdle quiet ready totalLength
+
+/-- Ethernet uses the joined UDP choice and Link writeback on either turn, with the same padding. -/
+theorem prepare_udp_eth_ready_any_eq (s : Stack R MB)
+    (t tIdle : fictionet_layer_tcp.Tcp T B G C O) (u next : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit)) (offer : layer.Header (IpSend U32 Unit))
+    (ipHeader : layer.Header (Frame U32)) (link ip : _)
+    (mac : Std.Array U8 6#usize) (offset total : Usize)
+    (udpReady : (udpLayer udp).prepare u s.last_now = ok (some offer, next))
+    (tcpIdle : s.turn = .First → (tcpLayer tcp).prepare t s.last_now = ok (none, tIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now ipHeader, ip))
+    (linkReady : Link.prepare_header linkMem s.link ipHeader.requested =
+      ok (.Now ⟨HEADER, mac, MIN_FRAME⟩, link))
+    (minFits : ¬ MIN_FRAME < HEADER) (ipLeast : HEADER + ipHeader.least = ok HEADER)
+    (headerLength : HEADER + ipHeader.len = ok offset) (totalLength : offset + offer.len = ok total) :
+    let frameLen := if total < MIN_FRAME then MIN_FRAME else total
+    tx.Stack.prepare_udp_eth udp s u =
+      ok (.Emit ⟨offset, total, frameLen, mac, offer.requested, ipHeader.requested⟩,
+        { s with link, ip, turn := .Second }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (some ⟨frameLen, (), 0#usize⟩,
+        ⟨⟨link, ip, nextInner⟩, ⟨tcp_after_preference s.turn t tIdle, fictionet_layer_tcp.PROTOCOL,
+          next, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Upper offset offer.requested total⟩) :=
+  prepare_udp_eth_ready_after_lower tcp udp s t tIdle u next holder ⟨s.link, s.ip, inner⟩ nextInner
+    outer offer ipHeader link ip mac offset total udpReady tcpIdle quiet ipReady linkReady
+    minFits ipLeast headerLength totalLength
 
 /-- A rejected UDP offer is dropped before the second lower preparation on either turn. -/
 theorem iface_prepare_udp_refused (s : Stack R MB)
