@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollLiveEgress
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Effect.Tcp.FlushRowReset
+import TcpLayer.Effect.Tcp.OweWithTs
 
 /-! Closing-sweep `RelatedByRows` discharge and egress-to-closing bridge for
 `public_poll_history_joined_open_api` (`PollHeadline.lean:48`), plus `too_big`
@@ -174,7 +175,7 @@ private theorem flush_row_reset_keeps_too_big
     {host next : fictionet_layer_tcp.Tcp TM B G C O} {at_ : Usize}
     (run : fictionet_layer_tcp.Tcp.flush_row_reset Tcp host at_ = ok next) :
     next.too_big = host.too_big := by
-  cases (TcpEffect.flush_row_reset_effect Tcp host at_ next).mp run with
+  cases (TcpLayerFlushRowReset.flush_row_reset_effect Tcp host at_ next).mp run with
   | vacant _ => rfl
   | quiet _ _ => rfl
   | owed _ _ howe =>
@@ -212,7 +213,6 @@ private theorem tcp_settle_keeps_too_big
           obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
           obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj run); rfl
       · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        dsimp only at run
         split at run
         · obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj run); rfl
         · obtain ⟨s1, hfl, run⟩ := Library.bind_ok_inv run
@@ -278,10 +278,8 @@ theorem finish_egress_poll_keeps_too_big
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj sweep)
       obtain ⟨midHost, _, _, _, _, hpull, hsettleSteps, _, _, _, _, _, _, _, _, _, _, _⟩ :=
         tcp_settle_pending_rows rowsLaw (RowsAgree.refl rowOps _) hsettle
-      have h1 : midHost.too_big = before.tcp.host.too_big :=
-        tcp_pull_steps_keeps_too_big hpull
-      have h2 : ts.host.too_big = midHost.too_big :=
-        tcp_settle_steps_keeps_too_big hsettleSteps
+      have h1 := tcp_pull_steps_keeps_too_big hpull
+      have h2 := tcp_settle_steps_keeps_too_big hsettleSteps
       exact ⟨h2.trans h1, rfl⟩
 
 /-! ## Section 3: Egress-to-closing bridge & zero-`closingRelated` headline wrappers -/
