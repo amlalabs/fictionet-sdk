@@ -402,6 +402,74 @@ inductive UdpSentLowerOps (isIp : Bool) (before after : Stack R MB) :
       (hNow : after.last_now = before.last_now) :
       UdpSentLowerOps isIp before after plan.ip_request
 
+/-- A successful bare UDP step supplies its actual transport offer, header,
+grant, emitted frame, and device writeback. -/
+theorem udp_ip_step_sent_operations (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (step : iface.egress.InterfaceOf.udp_step true driver tcp udp s ts dev set =
+      ok (.Sent, s', dev', set')) :
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+      (header : layer.Header (fictionet_interface_packets.Frame U32))
+      (total : Usize) (prepared : fictionet_layer_udp.Udp UM U P Rows Addr)
+      (grant frame : Slice U8) (back : Option (Slice U8) → D),
+      let staged := { s.stack with turn := layer.Turn.Second }
+      let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
+      (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
+        set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
+      tx.Stack.tx_ip_header staged unit.requested = ok (.Now header) ∧
+      header.len + unit.len = ok total ∧
+      iface.egress.lent driver dev ts total = ok (some grant, back) ∧
+      tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst staged prepared plan grant =
+        ok (s'.stack, set'.udp.udp, frame) ∧
+      driver.send (back (some frame)) = ok dev' ∧
+      s' = { s with stack := s'.stack } ∧
+      set' = { set with udp := { set.udp with udp := set'.udp.udp } } := by
+  unfold iface.egress.InterfaceOf.udp_step at step
+  simp only [↓reduceIte] at step
+  obtain ⟨⟨offer, staged, prepared⟩, ranPrepare, step⟩ := Library.bind_ok_inv step
+  simp only [uncurry_apply_pair] at step
+  cases offer with
+  | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Emit plan =>
+    obtain ⟨⟨sent, _, _, _⟩, sentRun, step⟩ := Library.bind_ok_inv step
+    cases sent with
+    | false => simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq,
+        Prod.mk.injEq] at step; cases step.1
+    | true =>
+      simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
+      obtain ⟨_, rfl, rfl, rfl⟩ := step
+      unfold tx.Stack.prepare_udp_ip at ranPrepare
+      obtain ⟨⟨found, next⟩, udpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+      cases found with
+      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+      | some unit =>
+        obtain ⟨answer, fastHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+        cases answer with
+        | Later =>
+          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+        | Never _ =>
+          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+        | Now header =>
+          obtain ⟨total, size, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
+          obtain ⟨planEq, rfl, rfl⟩ := ranPrepare
+          cases planEq
+          unfold iface.egress.InterfaceOf.send_udp_ip at sentRun
+          obtain ⟨⟨loan, back⟩, lent, sentRun⟩ := Library.bind_ok_inv sentRun
+          cases loan with
+          | none => cases (Prod.mk.inj (Library.ok_inj sentRun)).1
+          | some grant =>
+            obtain ⟨⟨_, _, frame⟩, emitted, sentRun⟩ := Library.bind_ok_inv sentRun
+            obtain ⟨_, wire, sentRun⟩ := Library.bind_ok_inv sentRun
+            simp only [ok.injEq, Prod.mk.injEq] at sentRun
+            obtain ⟨_, rfl, rfl, rfl⟩ := sentRun
+            exact ⟨unit, header, total, next, grant, frame, back, udpOffer, fastHeader,
+              size, lent, emitted, wire, rfl, rfl⟩
+
 /-- Every native `InterfaceOf.udp_step` returning `.Sent` decomposes into
 `UdpSentLowerOps` for an emitted IP request and preserves `now`, `stack.last_now`,
 and `ip.host.acquiring4`. -/
@@ -414,56 +482,33 @@ theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
     (∃ req, UdpSentLowerOps isIp s.stack s'.stack req) ∧
     s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now ∧
     s'.stack.ip.host.acquiring4 = s.stack.ip.host.acquiring4 := by
-  unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with
   | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨uis, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    cases uis with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; cases step.1
-    | Emit plan =>
-      obtain ⟨⟨b, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      cases b with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step; cases step.1
-      | true =>
-        simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -, -⟩ := step
-        unfold tx.Stack.prepare_udp_ip at hprep
-        obtain ⟨⟨o, _⟩, -, hprep⟩ := Library.bind_ok_inv hprep; simp only [Std.uncurry_apply_pair] at hprep
-        cases o with
-        | none => simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-        | some unit =>
-          obtain ⟨ans, hhdr, hprep⟩ := Library.bind_ok_inv hprep
-          cases ans with
-          | Later =>
-            iterate 2 obtain ⟨_, -, hprep⟩ := Library.bind_ok_inv hprep
-            simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-          | Never _ =>
-            obtain ⟨_, -, hprep⟩ := Library.bind_ok_inv hprep
-            simp only [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-          | Now ipHdr =>
-            obtain ⟨tot, -, hprep⟩ := Library.bind_ok_inv hprep
-            simp only [ok.injEq, Prod.mk.injEq] at hprep; obtain ⟨hPlan, hSt1, -⟩ := hprep
-            cases hPlan; subst hSt1
-            unfold iface.egress.InterfaceOf.send_udp_ip at hsend
-            obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-            cases obuf with
-            | none => simp only [ok.injEq, Prod.mk.injEq] at hsend; cases hsend.1
-            | some _ =>
-              obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-              obtain ⟨_, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [ok.injEq, Prod.mk.injEq] at hsend
-              obtain ⟨-, rfl, -, -⟩ := hsend
-              unfold tx.Stack.emit_udp_ip at hemit; dsimp only at hemit
-              let p : tx.IpPlan := { hdr_len := ipHdr.len, total := tot, request := unit.requested }
-              rcases if_ok_cases hemit with hemit | hemit
-              · iterate 2 (obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit; simp only [Std.uncurry_apply_pair] at hemit)
-                obtain ⟨⟨sIn, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit; simp only [Std.uncurry_apply_pair] at hemit
-                obtain ⟨⟨ip1, sOut⟩, hwrap, hemit⟩ := Library.bind_ok_inv hemit; simp only [Std.uncurry_apply_pair] at hemit
-                simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -, -⟩ := hemit
-                exact ⟨⟨p.request, .bareIpWrap rfl p ipHdr hhdr sIn sOut hwrap rfl rfl rfl⟩, rfl, rfl,
-                  ip_wrap_preserves_acquiring4 hwrap⟩
-              · simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -, -⟩ := hemit
-                exact ⟨⟨p.request, .bareIpShort rfl p ipHdr hhdr rfl rfl rfl rfl⟩, rfl, rfl, rfl⟩
+    obtain ⟨unit, ipHdr, total, _, _, _, _, _, header, _, _, emitted, _, state, _⟩ :=
+      udp_ip_step_sent_operations driver tcp udp step
+    have clock := congrArg (fun point : iface.InterfaceOf R MB => point.now) state
+    let plan : tx.IpPlan := ⟨ipHdr.len, total, unit.requested⟩
+    unfold tx.Stack.emit_udp_ip at emitted
+    dsimp only at emitted
+    rcases if_ok_cases emitted with emitted | emitted
+    · iterate 2 obtain ⟨⟨_, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+      obtain ⟨⟨input, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+      obtain ⟨⟨_, frame⟩, wrapped, emitted⟩ := Library.bind_ok_inv emitted
+      have stack := (Prod.mk.inj (Library.ok_inj emitted)).1
+      refine ⟨?_, clock, ?_, ?_⟩
+      · rw [← stack]
+        exact ⟨plan.request, .bareIpWrap rfl plan ipHdr header input frame wrapped rfl rfl rfl⟩
+      · rw [← stack]
+      · rw [← stack]
+        exact ip_wrap_preserves_acquiring4 wrapped
+    · have stack := (Prod.mk.inj (Library.ok_inj emitted)).1
+      refine ⟨?_, clock, ?_, ?_⟩
+      · rw [← stack]
+        exact ⟨plan.request, .bareIpShort rfl plan ipHdr header rfl rfl rfl rfl⟩
+      · rw [← stack]
+      · rw [← stack]
   | false =>
+    unfold iface.egress.InterfaceOf.udp_step at step
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨ues, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
     cases ues with
@@ -641,6 +686,8 @@ theorem udp_sent_bootstrap_broadcast_plan_frame {isIp : Bool} {before after : St
   | ethV6 _ _ _ _ _ _ _ hHeader hLinkReq hHop _ _ _ _ _ _ _ _ _ _ _ =>
     obtain ⟨-, -, hHop4, -⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader
     rw [← hLinkReq, hHop] at hHop4; cases hHop4
+
+#print axioms udp_ip_step_sent_operations
 
 end OperationLeaves
 
