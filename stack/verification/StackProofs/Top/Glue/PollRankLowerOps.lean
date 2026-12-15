@@ -321,7 +321,7 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
           exact hcan
         | own hhas _ =>
           unfold LinkEffect.lookupRow LinkEffect.startRow at hnew
-          rw [if_neg hhas] at hnew
+          rw [ite_eq_right hhas] at hnew
           have hasked : (if LinkEffect.pendingAt _ 8#usize before = true then n else { n with sent := 0#u8 }).asked = n.asked := by
             split <;> rfl
           unfold arpSlotCanAsk at hnew ⊢
@@ -368,8 +368,8 @@ theorem resolve6_now_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address
                 else whenSpaced eff s.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s
             rw [hc_val]
             refine nsAtCount_evict_set_le eff s w pl.val entry nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
-            have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := rfl
-            rw [if_pos hzero] at hn
+            have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := by decide
+            rw [ite_eq_left hzero] at hn
             unfold nsSlotCanSend
             split_ifs
             · exact hwl.1 hn

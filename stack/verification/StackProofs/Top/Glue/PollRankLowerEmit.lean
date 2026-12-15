@@ -55,7 +55,7 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
     dsimp only
     rw [hb.2.2, List.take_set]
     have htakeGet : (s.nd.own.val.take s.nd.own_len.val)[ridx.val]? = some tested := by
-      rw [List.getElem?_take, if_pos hlt]
+      rw [List.getElem?_take, ite_eq_left hlt]
       exact hb.2.1
     refine countP_set_lt (s.nd.own.val.take s.nd.own_len.val) ridx.val htakeGet ?_ ?_
     · rw [htestedEq]
@@ -131,7 +131,7 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
     refine countP_set_lt s.nd.cache.val rpl.val hb.2.1 ?_ ?_
     · rw [hentryEq]
       unfold nsSlotCanSend
-      rw [if_neg hn0Pred.1]
+      rw [ite_eq_right hn0Pred.1]
       have hsp := hn0Pred.2.2
       cases hw : n0.ns_spaced_from with
       | Never => rfl
@@ -140,7 +140,7 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
         simp only [whenSpaced, decide_eq_true_eq]
         exact hsp
     · unfold nsSlotCanSend
-      rw [hentryEq, if_neg hn0Pred.1]
+      rw [hentryEq, ite_eq_right hn0Pred.1]
       exact whenSpaced_at_self retransPos
   refine ⟨?_, rfl, rfl⟩
   unfold lowerLinkWork
@@ -205,7 +205,12 @@ private theorem write_nd_ready_work {s s' : ArrayLink} {eff : U64} {out out' : S
   · rw [ite_eq_right hdadLt] at h
     obtain ⟨ns, hns, h⟩ := Library.bind_ok_inv h
     obtain ⟨clen, hclen, h⟩ := Library.bind_ok_inv h
-    rw [LinkLayerNdCore.nd_cache_len_spec, ok.injEq] at hclen; subst hclen
+    have hclen8 : nd.Nd.cache_len Mem s.nd = ok 8#usize := by
+      unfold nd.Nd.cache_len
+      simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+      apply UScalar.eq_of_val_eq
+      simp [Slice.len, Array.val_to_slice, s.nd.cache.property]
+    rw [hclen8, ok.injEq] at hclen; subst hclen
     by_cases hnsLt : ns < 8#usize
     · rw [ite_eq_left hnsLt] at h
       obtain ⟨⟨s1, out1⟩, hemit, h⟩ := Library.bind_ok_inv h
@@ -236,7 +241,7 @@ private theorem write_nd_ready_work {s s' : ArrayLink} {eff : U64} {out out' : S
         refine ⟨fun hc => by cases hc, fun _ => ⟨rfl, fun len hlen => ?_⟩⟩
         unfold discovery.Link.nd_ready_len at hlen
         rw [hdad, Std.bind_ok, ite_eq_right hdadLt, hns, Std.bind_ok,
-          LinkLayerNdCore.nd_cache_len_spec, Std.bind_ok, ite_eq_right hnsLt,
+          hclen8, Std.bind_ok, ite_eq_right hnsLt,
           hrs, Std.bind_ok, ite_eq_right Bool.false_ne_true] at hlen
         cases Library.ok_inj hlen
         decide

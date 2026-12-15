@@ -207,7 +207,7 @@ theorem lower_step_sent_rank_lt
         have hcond : ((lplan.len <= lplan.frame_len) && (lplan.frame_len <= Slice.len buf)) = true := by
           simp only [Bool.and_eq_true, decide_eq_true_eq]
           exact ⟨hPlanBnd, hbufGe⟩
-        rw [if_pos hcond] at hemit
+        rw [ite_eq_left hcond] at hemit
         obtain ⟨⟨sl, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
         obtain ⟨⟨l2, _⟩, hlemit, hemit⟩ := Library.bind_ok_inv hemit
@@ -243,7 +243,7 @@ theorem lower_step_sent_rank_lt
             (iplan.frame_len <= Slice.len buf)) = true := by
           simp only [Bool.and_eq_true, decide_eq_true_eq]
           exact ⟨hPlanBnd, hbufGe⟩
-        rw [if_pos hcond] at hemit
+        rw [ite_eq_left hcond] at hemit
         obtain ⟨⟨body, _⟩, hslice, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
         have hbodyLen : body.length = hd.len.val := by

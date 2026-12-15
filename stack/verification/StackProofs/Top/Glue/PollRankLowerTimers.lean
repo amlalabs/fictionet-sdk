@@ -30,8 +30,8 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact hR
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       exact hR.trans (give_up_place_work_le eff giveUp)
-    | forget _ hslice hrow hnote hborrow hclear =>
-      rename_i sl evicted s2 sl2 sl3 back
+    | forget (sl := sl) (evicted := evicted) (s2 := s2) (sl2 := sl2) (sl3 := sl3) (back := back)
+        _ hslice hrow hnote hborrow hclear =>
       simp only [array_as_ref_eq, ok.injEq] at hslice
       rw [← hslice] at hrow
       have hget : s1.nd.cache.val[pl.val]? = some evicted :=
@@ -51,15 +51,14 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
             else whenSpaced eff s1.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s1
         rw [hc_val]
         refine nsAtCount_evict_set_le eff s1 w pl.val evicted nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
-        have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := rfl
-        rw [if_pos hzero] at hn
+        have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := by decide
+        rw [ite_eq_left hzero] at hn
         unfold nsSlotCanSend
         split_ifs
         · exact hwl.1 hn
         · exact hwl.2 hn
       exact hR.trans ⟨Nat.le_refl _, Nat.le_refl _, hns, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
-    | fresh _ _ _ _ place =>
-      rename_i en clm v sl before s2 same since deadline sent token resolved
+    | fresh (v := v) (sl := sl) (before := before) _ _ _ _ place =>
       have hslice := place.slice
       simp only [array_as_ref_eq, ok.injEq] at hslice
       have hrow := place.row
@@ -84,7 +83,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
           rw [hp'set, hresSt, hunheld, hret]
           refine nsAtCount_evict_set_le eff s1 s1.nd.ns_unheld v.val before p' hget id (fun hn => ?_)
           unfold nsSlotCanSend
-          rw [if_pos hzero]
+          rw [ite_eq_left hzero]
           split_ifs at hn
           · exact hn
           · rw [hp'sp] at hn
@@ -96,8 +95,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-      | note _ hheld hgiveUp hnote =>
-        rename_i s1'
+      | note (s1' := s1') _ hheld hgiveUp hnote =>
         have hG := give_up_place_work_le eff hgiveUp
         have hGF := LinkLayerResCap.give_up_place_fields hgiveUp
         unfold discovery.Link.note_ns_evicted at hnote
@@ -118,7 +116,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
           rw [hp'set, hresSt, hunheld, hret]
           refine nsAtCount_evict_set_le eff s1' w v.val before p' hget1' hwl.1 (fun hn => ?_)
           unfold nsSlotCanSend
-          rw [if_neg hheld]
+          rw [ite_eq_right hheld]
           split_ifs at hn
           · exact hwl.2 hn
           · rw [hp'sp] at hn
@@ -130,8 +128,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-    | update found place =>
-      rename_i en sl before s2 same since deadline sent token resolved
+    | update (sl := sl) (before := before) found place =>
       have hslice := place.slice
       simp only [array_as_ref_eq, ok.injEq] at hslice
       have hrow := place.row
@@ -140,8 +137,11 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl before hrow).2
       have hlen8 : len = 8#usize := by
         have hs := settle.size
-        rw [LinkLayerNdCore.nd_cache_len_spec, ok.injEq] at hs
-        exact hs.symm
+        unfold nd.Nd.cache_len at hs
+        simp only [array_as_ref_eq, Std.bind_ok, ok.injEq] at hs
+        rw [← hs]
+        apply UScalar.eq_of_val_eq
+        simp [Slice.len, Array.val_to_slice, s1.nd.cache.property]
       obtain ⟨idx, hplSpec⟩ := LinkLayerNdCore.place_spec s1.nd address
       have hidxEq : idx = pl := Library.ok_inj (hplSpec.run.symm.trans settle.place)
       subst hidxEq
@@ -169,8 +169,8 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
           rw [hp'set, hresSt, hunheld, hret]
           refine nsAtCount_evict_set_le eff s1 s1.nd.ns_unheld idx.val before p' hget id (fun hn => ?_)
           unfold nsSlotCanSend
-          rw [hp'addr, if_neg haddrNz] at hn
-          rw [hbefAddr, if_neg haddrNz]
+          rw [hp'addr, ite_eq_right haddrNz] at hn
+          rw [hbefAddr, ite_eq_right haddrNz]
           rw [hp'sp] at hn
           exact hn
         refine hR.trans ⟨?_, ?_, hns, ?_, ?_, ?_, ?_⟩
@@ -258,7 +258,7 @@ theorem dad_timer_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {at_ : Usiz
       by_cases hlt : at_.val < s.nd.own_len.val
       · rw [List.take_set]
         have htakeGet : (s.nd.own.val.take s.nd.own_len.val)[at_.val]? = some o1 := by
-          rw [List.getElem?_take, if_pos hlt]
+          rw [List.getElem?_take, ite_eq_left hlt]
           exact hb1.2.1
         exact countP_set_le (s.nd.own.val.take s.nd.own_len.val) at_.val htakeGet (fun htrue => by
           simp [dadSlotCanSend] at htrue)
@@ -356,13 +356,19 @@ theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
             simp only [Std.uncurry_apply_pair] at hst1
             obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
             obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-            obtain ⟨⟨_, newDeadline⟩, -, hst1⟩ := Library.bind_ok_inv hst1
+            obtain ⟨⟨newDead, back2⟩, hbr, hst1⟩ := Library.bind_ok_inv hst1
             simp only [Std.uncurry_apply_pair] at hst1
             cases Library.ok_inj hst1
+            have hback2 : back2 = id := by
+              split at hbr
+              · obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
+                exact (Prod.mk.inj (Library.ok_inj hbr)).2.symm
+              · exact (Prod.mk.inj (Library.ok_inj hbr)).2.symm
+            subst hback2
             have hb := LinkLayerResCap.slice_index_mut_ok_bounds st.nd.cache place entry put hidx
             refine ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
             unfold nsAtCount
-            dsimp only
+            dsimp only [id]
             rw [hb.2.2]
             exact countP_set_le st.nd.cache.val place.val hb.2.1 (fun ht => by
               unfold nsSlotCanSend at ht ⊢; exact ht)
