@@ -174,6 +174,26 @@ theorem prepare_tcp_ip_ready_eq (s : Stack R MB)
   prepare_tcp_ip_ready_after_lower tcp udp s t next u uIdle holder ⟨s.link, s.ip, inner⟩ nextInner
     outer offer header total tcpReady udpIdle quiet medium carried ipReady enabled fits size noPad
 
+/-- The ready Ethernet and IP headers determine the joined header and the
+prepared network state while retaining the pending network reservation. -/
+theorem ethernet_network_header (s : Stack R MB)
+    (pending : layer.Pending (Frame U32)) (request : IpSend U32 Unit)
+    (header : layer.Header (Frame U32)) (link ip : _) (offset : Usize)
+    (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, ip))
+    (linkReady : linkTakes.LayerInst.header s.link header.requested =
+      ok (.Now ⟨HEADER, (), MIN_FRAME⟩, link))
+    (minFits : ¬ MIN_FRAME < HEADER) (ipLeast : HEADER + header.least = ok HEADER)
+    (offsetSize : HEADER + header.len = ok offset) :
+    (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
+      ok (.Now ⟨offset, (), MIN_FRAME⟩, ⟨link, ip, pending⟩) := by
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+    linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _
+  unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+  rw [ipReady, bind_ok]
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+    linkMem s.link header.requested = _ at linkReady
+  simp only [linkReady, ipLeast, offsetSize, minFits, ↓reduceIte, bind_ok, uncurry_apply_pair]
+
 /-- Ethernet uses the joined TCP choice and Link writeback, with the same padding. -/
 theorem prepare_tcp_eth_ready_after_lower (s : Stack R MB)
     (t next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
@@ -204,13 +224,8 @@ theorem prepare_tcp_eth_ready_after_lower (s : Stack R MB)
   dsimp only []
   obtain ⟨sendTo, linkHeader⟩ := LinkEffect.send_to_header_now linkMem s.link link header.requested
     HEADER MIN_FRAME mac linkReady
-  have ready : (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, nextInner⟩ offer.requested =
-      ok (.Now ⟨offset, (), MIN_FRAME⟩, ⟨link, s.ip, nextInner⟩) := by
-    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
-    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
-    rw [ipReady, bind_ok]
-    simp only [linkHeader, ipLeast, headerLength, minFits, ↓reduceIte, bind_ok, uncurry_apply_pair]
+  have ready := ethernet_network_header s nextInner offer.requested header link s.ip offset
+    ipReady linkHeader minFits ipLeast headerLength
   constructor
   · have answer := tx_ip_header_now s offer.requested header carried ipReady
     unfold linkMem at sendTo

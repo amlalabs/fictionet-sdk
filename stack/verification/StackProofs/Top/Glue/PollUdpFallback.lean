@@ -215,13 +215,8 @@ theorem prepare_udp_eth_ready_after_lower (s : Stack R MB)
   dsimp only []
   obtain ⟨sendTo, linkHeader⟩ := LinkEffect.send_to_header_now linkMem s.link link ipHeader.requested
     HEADER MIN_FRAME mac linkReady
-  have ready : (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, nextInner⟩ offer.requested =
-      ok (.Now ⟨offset, (), MIN_FRAME⟩, ⟨link, ip, nextInner⟩) := by
-    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
-    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
-    rw [ipReady, bind_ok]
-    simp only [linkHeader, ipLeast, headerLength, minFits, ↓reduceIte, bind_ok, uncurry_apply_pair]
+  have ready := ethernet_network_header s nextInner offer.requested ipHeader link ip offset
+    ipReady linkHeader minFits ipLeast headerLength
   constructor
   · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
       (ipMem R MB) s.ip offer.requested = _ at ipReady

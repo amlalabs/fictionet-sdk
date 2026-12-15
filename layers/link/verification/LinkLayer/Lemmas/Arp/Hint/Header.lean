@@ -171,6 +171,33 @@ theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets
     header_from_run_with_destination s rq coh answer read
   exact ⟨prepared, header, stable, frame, coherent⟩
 
+/-- The native Ethernet send returns the prepared Link header with its
+frame lengths and neighbour writeback. -/
+theorem ethernet_send_to_prepared {s prepared : ArrayLink}
+    {rq : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize}
+    (medium : s.medium = .Ethernet)
+    (sent : Link.send_to Mem s rq = ok (.Now mac, prepared)) :
+    Link.prepare_header Mem s rq = ok (.Now ⟨HEADER, mac, MIN_FRAME⟩, prepared) := by
+  unfold Link.send_to at sent
+  obtain ⟨⟨answer, next⟩, ready, sent⟩ := Library.bind_ok_inv sent
+  cases answer with
+  | Later | Never _ => cases (Library.ok_pair_inj sent).1
+  | Now header =>
+    obtain ⟨destination, writeback⟩ := Library.ok_pair_inj sent
+    have macEq := SendTo.Now.inj destination
+    subst mac
+    subst next
+    obtain ⟨len, mac, least⟩ := header
+    have paired := (send_to_header_now Mem s _ rq len least mac ready).2
+    have ran := (header_effect Mem s rq _).mp (header_answer_of_ok Mem s _ rq _ paired)
+    have lengths : len = HEADER ∧ least = MIN_FRAME := by
+      cases ran with
+      | bare _ _ ip => rw [medium] at ip; cases ip
+      | v4 _ _ _ run => cases run; exact ⟨rfl, rfl⟩
+      | v6 _ _ _ _ run => cases run; exact ⟨rfl, rfl⟩
+    obtain ⟨rfl, rfl⟩ := lengths
+    exact ready
+
 /-- Ethernet wrapping reads the destination recorded by the native
 header preparation and preserves the prepared Link state. -/
 theorem ethernet_header_destination {s prepared : ArrayLink}
@@ -190,6 +217,7 @@ theorem ethernet_header_destination {s prepared : ArrayLink}
     (congrArg (fun state : ArrayLink => state.medium) frame).trans medium⟩
 
 #print axioms ethernet_header_destination
+#print axioms ethernet_send_to_prepared
 
 /-- All parts of the station invariant other than coherence of the
 hint read the same fields after it is updated. -/

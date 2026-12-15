@@ -14,6 +14,7 @@ open Machines Machines.Calls Machines.Storage
 open StackEffect.Tx (ipMem)
 open StackGlue (tcpLayer)
 open StackIpTold (ipLessonCall)
+open fictionet_layer_link (HEADER MIN_FRAME)
 
 set_option autoImplicit false
 
@@ -334,19 +335,204 @@ theorem bare_udp_sent_replay_of_layerStatesLive
       (show joined = joinedView after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } from outRelated)
     change joined.pending = .Nothing at settled
-    have form : (⟨joined.lower, joined.upper, .Nothing⟩ : Layers) = joined := by
-      cases joined
-      cases settled
-      rfl
-    rw [← form] at wrote
     obtain ⟨room, assembled, replay⟩ := scheduled_upper_send_of_live_emitter live prepared ready
-      totalLen grantLength wrote
-    rw [form] at replay
+      totalLen grantLength wrote settled
     have reached : PollReach tcp udp
         (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
         point.joined joined := scheduled_upper_send_reaches .start replay
     exact ⟨joined, _, reached, layerStatesLive_of_schedule_from live reached, outRelated,
       .sent transmit exactGrant wire (.nil _)⟩
+
+/-- Replay an Ethernet send with UDP selected using the actual prepared
+neighbour, granted buffer, and padded frame from the native step. -/
+theorem ethernet_udp_sent_replay_of_layerStatesLive
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {point : Point} {after : State}
+    (live : LayerStatesLive bundle point.joined)
+    (related : point.related)
+    (second : point.concrete.ifaceState.stack.turn = .Second)
+    (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
+    (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (sent : iface.egress.InterfaceOf.udp_step false driver tcp udp point.concrete.ifaceState now
+      point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    ∃ joined op,
+      PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        point.joined joined ∧
+      LayerStatesLive bundle joined ∧
+      Related after.ifaceState after.sockets { point.control with transportPending := .Nothing } joined ∧
+      TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
+  let s := point.concrete.ifaceState.stack
+  let u := udp.fictionet_layer_udpmemoryMemoryInst
+  obtain ⟨unit, header, link, mac, offset, total, written, grant, frame, _, offered, ipHeader, sentTo,
+    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩ :=
+      udp_eth_step_sent_operations driver tcp udp sent
+  have offsetSize : HEADER.val + header.len.val < 2 ^ UScalarTy.Usize.numBits ∧
+      offset.val = HEADER.val + header.len.val := by
+    have added := UScalar.add_equiv HEADER header.len
+    rw [headerSize] at added
+    exact ⟨added.1, added.2.1⟩
+  obtain ⟨offsetBound, offsetLen⟩ := offsetSize
+  have totalLen : total.val = offset.val + unit.len.val := by
+    have added := UScalar.add_equiv offset unit.len
+    rw [packetSize] at added
+    exact added.2.1
+  have linkReady := LinkLayerArp.ethernet_send_to_prepared medium sentTo
+  have firstHeader := (LinkEffect.send_to_header_now StackEffect.Tx.linkMem s.link link header.requested
+    HEADER MIN_FRAME mac linkReady).2
+  obtain ⟨linkHeader, chosen, stagedMedium⟩ := LinkLayerArp.ethernet_header_destination coherent medium linkReady
+  obtain ⟨_, _, _, _, _, _, udpLog, _, _, _, ipLive, _, udpLive, _, _⟩ := live.unpacked
+  rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+    at ipLive udpLive
+  obtain ⟨actual, udpOut, _, ranPrepare, _, _, gave⟩ :=
+    bundle.m₄.lawful.prepare s.last_now trivial ⟨udpLog, udpLive⟩
+  obtain ⟨offerEq, stateEq⟩ := Library.ok_pair_inj (ranPrepare.symm.trans offered)
+  subst actual
+  subst udpOut
+  have sized := (gave unit rfl).2.1
+  let frameLen := if total < MIN_FRAME then MIN_FRAME else total
+  let plan : tx.EthPlan := ⟨offset, total, frameLen, mac, unit.requested, header.requested⟩
+  let stagedState : State := { point.concrete with
+    ifaceState := { point.concrete.ifaceState with stack := { s with turn := .Second, link } }
+    sockets := { point.concrete.sockets with udp := { point.concrete.sockets.udp with udp := written } } }
+  let control : Control := { point.control with transportPending := .Upper offset unit.requested total }
+  let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
+  cases transmit_receipt_of_lent lent with
+  | granted transmit enough =>
+    have exactGrant := deviceExact transmit enough
+    have roomLink : HEADER ≤ plan.hdr_len := by change HEADER.val ≤ offset.val; omega
+    have roomIp : plan.hdr_len ≤ plan.total := by change offset.val ≤ total.val; omega
+    have frameFits : plan.total ≤ plan.frame_len := by
+      change total ≤ frameLen
+      unfold frameLen
+      split
+      · exact le_of_lt (by assumption)
+      · exact le_rfl
+    have wrapLength : ∀ {packet bytes : Slice U8} {ip},
+        packet.length + HEADER.val = plan.total.val →
+        (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now unit.requested packet =
+          ok (ip, bytes) → bytes.length = packet.length := by
+      intro packet bytes ip packetLen wrapped
+      change packet.length + HEADER.val = total.val at packetLen
+      have payloadLength : packet.length - header.len.val = unit.len.val := by omega
+      exact ip_live_wrap_length (packet := packet) bundle.m₂ ipLive ipHeader (by omega)
+        (payloadLength.symm ▸ sized) wrapped
+    obtain ⟨joined, wrote, kept⟩ := udp_ethernet_emit_to_joined (staged := staged) (plan := plan)
+      rfl rfl rfl stagedMedium ipHeader linkHeader chosen wrapLength roomLink roomIp frameFits exactGrant emitted
+    have outRelated : Related after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } joined := by
+      change joined = _ at kept ⊢
+      rw [stateWrite, socketsWrite]
+      exact kept
+    let outer : layer.Header fictionet_interface_frames.Device := ⟨offset, (), MIN_FRAME⟩
+    have ipLeast : HEADER + header.least = ok HEADER := by
+      rw [(ip_ready_header_state ipHeader).2]
+      have zero : (0#usize : Usize).val = 0 := rfl
+      obtain ⟨sum, added, len⟩ :=
+        Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := 0#usize)
+          (by rw [Usize.max, Usize.numBits, zero, Nat.add_zero]; omega))
+      rw [added, show sum = HEADER from UScalar.eq_of_val_eq (len.trans (Nat.add_zero _))]
+    have ready : (NetworkOps).LayerInst.header point.joined.lower unit.requested =
+        ok (.Now outer, staged.joined.lower) := by
+      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+      have minFits : ¬ MIN_FRAME < HEADER := by rw [MIN_FRAME, HEADER]; decide
+      exact ethernet_network_header s point.control.networkPending unit.requested header link s.ip offset
+        ipHeader firstHeader minFits ipLeast headerSize
+    have prepared : (TransportOps).LayerInst.prepare point.joined.upper s.last_now =
+        ok (some unit, staged.joined.upper) := by
+      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+      have selected := pair_prepare_udp_ready Tcp u point.concrete.sockets.tcp.host
+        point.concrete.sockets.tcp.host point.concrete.sockets.udp.udp written .Second point.control.holder
+        s.last_now unit offered (by intro impossible; cases impossible)
+      simp only [joinedView, second]
+      exact selected
+    have grantLength : grant.length = max total.val outer.least.val := by
+      change grant.len.val = max total.val MIN_FRAME.val
+      rw [exactGrant]
+      change frameLen.val = max total.val MIN_FRAME.val
+      unfold frameLen
+      split
+      · rename_i short
+        change total.val < MIN_FRAME.val at short
+        exact (max_eq_right (le_of_lt short)).symm
+      · rename_i enough
+        change ¬ total.val < MIN_FRAME.val at enough
+        exact (max_eq_left (le_of_not_gt enough)).symm
+    have settled := congrArg (fun state : Layers => state.pending)
+      (show joined = joinedView after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } from outRelated)
+    obtain ⟨room, assembled, replay⟩ := scheduled_upper_send_of_live_emitter live prepared ready
+      totalLen grantLength wrote settled
+    have reached : PollReach tcp udp
+        (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        point.joined joined := scheduled_upper_send_reaches .start replay
+    exact ⟨joined, _, reached, layerStatesLive_of_schedule_from live reached, outRelated,
+      .sent transmit exactGrant wire (.nil _)⟩
+
+/-- A native UDP send preserves the caller's TCP table and the joined
+table's observation relation while advancing the complete scheduler. -/
+theorem udp_sent_replay_by_rows
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {isIp : Bool} {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
+    (live : LayerStatesLive bundle point.joined)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (second : point.concrete.ifaceState.stack.turn = .Second)
+    (medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
+    (own : isIp = true → StackDriven.Own
+      (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
+        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+    (ipInv : isIp = true →
+      IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (coherent : isIp = false → LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (sent : iface.egress.InterfaceOf.udp_step isIp driver tcp udp point.concrete.ifaceState now
+      point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    ∃ joined op,
+      PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        point.joined joined ∧
+      LayerStatesLive bundle joined ∧
+      RelatedByRows TcpRows after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } joined ∧
+      TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
+  let replacement : sockets.tcp.TcpSockets TM TE B G C O := { point.concrete.sockets.tcp with
+    host := { point.concrete.sockets.tcp.host with rows := point.joined.upper.first.rows } }
+  let view : Point := { point with concrete := { point.concrete with
+    sockets := { point.concrete.sockets with tcp := replacement } } }
+  let out : State := { after with sockets := { after.sockets with tcp := replacement } }
+  have matchView : view.related := related.2
+  have framed : iface.egress.InterfaceOf.udp_step isIp driver tcp udp view.concrete.ifaceState now
+      view.concrete.dev view.concrete.sockets = ok (.Sent, out.toTuple) :=
+    udp_step_with_tcp isIp sent replacement
+  have ran : ∃ joined op,
+      PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        point.joined joined ∧ LayerStatesLive bundle joined ∧
+      Related out.ifaceState out.sockets { point.control with transportPending := .Nothing } joined ∧
+      TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
+    cases isIp with
+    | false =>
+      exact ethernet_udp_sent_replay_of_layerStatesLive (point := view)
+        live matchView second medium (coherent rfl) deviceExact framed
+    | true =>
+      refine bare_udp_sent_replay_of_layerStatesLive (point := view)
+        live matchView second medium ?_ (ipInv rfl) deviceExact framed
+      have invariants := own rfl
+      exact ⟨invariants.link_due, invariants.link_clock, invariants.ip_fits_link, invariants.ip_clock⟩
+  obtain ⟨joined, op, reached, kept, written, trace⟩ := ran
+  have writtenView : joined = joinedView out.ifaceState out.sockets
+      { point.control with transportPending := .Nothing } := written
+  have postRows : joined.upper.first.rows = point.joined.upper.first.rows := by
+    rw [writtenView]
+    rfl
+  refine ⟨joined, op, reached, kept, ⟨?_, ?_⟩, trace⟩
+  · rw [postRows, udp_step_tcp_eq isIp sent]
+    exact related.1
+  · rw [postRows, writtenView]
+    simp only [joinedView, withTcpRows]
+    rw [udp_step_tcp_eq isIp sent]
 
 /-- Replay a native lower step from the two network histories and the stack's
 clock and cached-deadline facts. -/
@@ -749,6 +935,8 @@ end LiveHistory
 #print axioms UdpStepReplay.with_socket_live
 #print axioms lower_step_replay_of_network_live
 #print axioms bare_udp_sent_replay_of_layerStatesLive
+#print axioms ethernet_udp_sent_replay_of_layerStatesLive
+#print axioms udp_sent_replay_by_rows
 #print axioms lower_step_replay_of_network_history
 #print axioms lower_step_replay_of_layerStatesLive
 #print axioms lower_step_replay_of_reached

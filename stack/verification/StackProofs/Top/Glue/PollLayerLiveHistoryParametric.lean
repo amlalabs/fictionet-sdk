@@ -292,9 +292,9 @@ theorem scheduled_upper_send_of_live_emitter
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {before : Joined R MB TM UM B G C O U P Rows Addr} {tick : U64} {total : Usize}
-    {upperPrepared upperWritten : TransportPair TM UM B G C O U P Rows Addr}
-    {lowerPrepared lowerWritten : Network R MB}
+    {before after : Joined R MB TM UM B G C O U P Rows Addr} {tick : U64} {total : Usize}
+    {upperPrepared : TransportPair TM UM B G C O U P Rows Addr}
+    {lowerPrepared : Network R MB}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {outer : layer.Header fictionet_interface_frames.Device}
     {input frame : Slice U8}
@@ -309,11 +309,12 @@ theorem scheduled_upper_send_of_live_emitter
     (emitted : StackDriven.Prepare.ifaceEmit tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst R MB
       ⟨lowerPrepared, upperPrepared, .Upper outer.len unit.requested total⟩ tick input =
-        ok (⟨lowerWritten, upperWritten, .Nothing⟩, frame)) :
+        ok (after, frame))
+    (settled : after.pending = .Nothing) :
     ∃ room assembled, scheduledUpperSend (networkTakes R MB).LayerInst
       (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).LayerInst before tick room assembled =
-      ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, frame.val)) := by
+      ok (some (after, frame.val)) := by
   have networkLaws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
     bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
     (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
@@ -322,8 +323,11 @@ theorem scheduled_upper_send_of_live_emitter
   obtain ⟨_, inv⟩ := live.outerInv
   obtain ⟨emitLength, wrapLength⟩ := scheduledUpperSend.write_lengths
     networkLaws.unlessoned transportLaws trivial inv prepared header totalLen
-  exact scheduled_upper_send_of_iface_emit prepared header totalLen inputLen
-    emitLength wrapLength emitted
+  cases after with
+  | mk lower upper pending =>
+    cases settled
+    exact scheduled_upper_send_of_iface_emit prepared header totalLen inputLen
+      emitLength wrapLength emitted
 
 /-- Transfer live component histories across any segment of scheduler reach. -/
 theorem layerStatesLive_of_schedule_from

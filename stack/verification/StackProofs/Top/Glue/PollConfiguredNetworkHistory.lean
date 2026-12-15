@@ -4,12 +4,13 @@ import StackProofs.Top.Glue.PollTcpActiveNetworkHistory
 import StackProofs.Top.Glue.PollUdpActiveNetworkHistory
 import StackProofs.Top.Glue.PollEgressLowerReadiness
 import StackProofs.Top.Glue.PollMultiPoll
+import StackProofs.Top.Glue.PollIpPrepareIdleFixedPoint
 
 /-! Network history and scheduler readiness for configured poll egress. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines Machines.Calls Machines.Storage
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (linkTakes ipTakes ipLayer)
 
 set_option autoImplicit false
 
@@ -18,6 +19,24 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+/-- If both component prepares return idle directly, the native lower
+writeback remains quiet at this tick once Link has settled. -/
+theorem prepare_lower_both_idle_keeps_quiet
+    {s : Stack R MB} {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    (ready : LowerStackReady s)
+    (publicTime : s.last_now ≤ facade.MAX_INSTANT_MS)
+    (ring : IpIcmpRingWf s.ip.host.icmp) (floor : IpPmtu6Floor s.ip.host)
+    (linkIdle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
+    (linkFixed : linkTakes.LayerInst.prepare link s.last_now = ok (none, link))
+    (ipIdle : (ipLayer R MB).prepare s.ip s.last_now = ok (none, ip)) :
+    ∃ after, tx.Stack.prepare_lower s = ok (none, after) ∧ NetworkPrepareQuiet after := by
+  have ran := prepare_lower_both_idle s link ip .Nothing ready.linkDue ready.linkClock ready.ipClock
+    linkIdle ipIdle
+  have ipFixed := (ip_prepare_idle_fixed_point_of_poll_clock publicTime ready.ipClock ring floor ipIdle).1
+  exact ⟨_, ran.1, NetworkPrepareQuiet.of_fixed_points linkFixed ipFixed⟩
+
+#print axioms prepare_lower_both_idle_keeps_quiet
 
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
