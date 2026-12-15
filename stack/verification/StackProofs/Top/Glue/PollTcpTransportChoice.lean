@@ -231,22 +231,30 @@ theorem lift_tcp_active_skip_from_cursor
   exact ⟨selected, priorOps, control, joined, ops, reached, selectedTx, clock.symm, replayed,
     advance (before := before) (readyPt := readyPt) liveBefore liveReady replayed⟩
 
+/-- The active TCP witness continues from the reached point selected for the native call. -/
+abbrev TcpActiveReplayAtCursor
+    (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers) (inv : Point → Prop)
+    (isIp : Bool) (dev0 : D) : Prop :=
+  ∀ {start out : State} {w : iface.Went},
+    EgressCursor driver now tcp udp api initial inv dev0 start → w ≠ .Nothing →
+    iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets =
+      ok (w, out.toTuple) →
+    ∃ (selected : Point), ∃ priorOps control joined ops,
+      PollReach tcp udp api initial selected.joined ∧
+      TxDeviceTrace driver now dev0 priorOps selected.concrete.dev ∧
+      selected.concrete.ifaceState.stack.last_now = start.ifaceState.stack.last_now ∧
+      TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
+        selected.concrete.sockets selected.control selected.joined w ops
+        out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩
+
 /-- Replay a native TCP turn using addressed active prepares and the observed idle writeback. -/
 theorem tcp_turn_with_addressed_replay
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ready after : State} {udpMay changed marked : Bool} {went : iface.Went}
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
-    (replayActive : ∀ {start out : State} {w : iface.Went},
-      EgressCursor driver now tcp udp api initial inv dev0 start → w ≠ .Nothing →
-      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets =
-        ok (w, out.toTuple) →
-      ∃ (selected : Point), ∃ priorOps control joined ops,
-        PollReach tcp udp api initial selected.joined ∧
-        TxDeviceTrace driver now dev0 priorOps selected.concrete.dev ∧
-        selected.concrete.ifaceState.stack.last_now = start.ifaceState.stack.last_now ∧
-        TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
-          selected.concrete.sockets selected.control selected.joined w ops
-          out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩)
+    (replayActive : TcpActiveReplayAtCursor driver now tcp udp api initial inv isIp dev0)
     (replayIdle : ∀ {start : State} {active : Bool}
       {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
       {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpTransportChoice
 import StackProofs.Top.Glue.PollTransportIdleReplay
+import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 
 /-! Replay a native transport selection and any addressed idle prepare in the same scheduler. -/
 
@@ -79,17 +80,8 @@ theorem tcp_turn_of_addressed_transports
       RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (invIdle : TcpIdleInv tcp inv inv)
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
-    (replayActive : ∀ {start out : State} {w : iface.Went},
-      EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base) initial inv dev0 start → w ≠ .Nothing →
-      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets =
-        ok (w, out.toTuple) →
-      ∃ (selected : Point), ∃ priorOps control joined ops,
-        PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial selected.joined ∧
-        TxDeviceTrace driver now dev0 priorOps selected.concrete.dev ∧
-        selected.concrete.ifaceState.stack.last_now = start.ifaceState.stack.last_now ∧
-        TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
-          selected.concrete.sockets selected.control selected.joined w ops
-          out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩)
+    (replayActive : TcpActiveReplayAtCursor driver now tcp udp
+      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
     (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base) initial inv dev0 ready)
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets udpMay changed =
@@ -99,6 +91,35 @@ theorem tcp_turn_of_addressed_transports
     (fun cursor idle done =>
       terminal_tcp_idle_of_addressed_transport_api scheduleLift rows related invIdle doneInv cursor idle done)
     cursor returned
+
+/-- Use addressed TCP replay for every egress round where UDP is skipped. -/
+theorem egress_turn_of_addressed_transports
+    {isIp udpEmpty tcpIdle : Bool} {Q A Q' A' : Type}
+    {base : Api Layers Q A} {scheduler : Api Layers Q' A'} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went}
+    (scheduleLift : ∀ {before after}, PollReach tcp udp
+      (chainScheduleApi NetworkOps (TransportOps).LayerInst scheduler) before after →
+      PollReach tcp udp base before after)
+    (tcpSpec : TcpEgressTurnSpec driver now tcp udp isIp
+      (pollAddressedTransportApi tcp udp base) initial inv)
+    (invIdle : TcpIdleInv tcp inv inv)
+    (replayActive : TcpActiveReplayAtCursor driver now tcp udp
+      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
+    (udpHooks : UdpActiveTurnHooks driver now tcp udp isIp udpEmpty tcpIdle
+      (pollAddressedTransportApi tcp udp base) initial inv)
+    (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base)
+      initial inv dev0 ready)
+    (eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits)
+    (active : (due || waits) = true)
+    (returned : iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now
+      ready.dev ready.sockets (due, waits) changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base)
+      initial inv dev0 went after :=
+  egress_turn_of_transport_replay tcpSpec
+    (fun _ tcpRun => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
+      invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor tcpRun)
+    udpHooks cursor eligibility active returned
 
 section LiveHistory
 
@@ -124,7 +145,23 @@ variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → Li
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 
-/-- Preserve each native operation in the joined component histories. -/
+/-- Addressed prepares and selections preserve the live histories of the base API. -/
+theorem layerStatesLive_of_reach_addressed_transport_of
+    {Q A : Type} {base : Api Layers Q A}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    (baseStep : ∀ {before after}, PollReach tcp udp base before after →
+      OuterChainInv bundle before → OuterChainInv bundle after)
+    (run : PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial s) :
+    LayerStatesLive bundle s :=
+  layerStatesLive_of_reach_transport_idle_of
+    (fun ran outer => poll_transport_choice_invariant ran outer baseStep
+      (fun _ turn live =>
+        (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)) run
+
+/-- Preserve acquisition and addressed transport operations in the joined component histories. -/
 theorem layerStatesLive_of_reach_addressed_transport
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
@@ -141,9 +178,58 @@ theorem layerStatesLive_of_reach_addressed_transport
         (chainAcquireApi (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))))
       initial s) :
     LayerStatesLive bundle s :=
-  layerStatesLive_of_reach_transport_idle_of
-    (fun ran outer => (layerStatesLive_of_acquire_transport_choice_from acquire
+  layerStatesLive_of_reach_addressed_transport_of
+    (fun ran outer => (layerStatesLive_of_acquire_from acquire
       (layerStatesLive_of_outerChainInv outer) ran).outerInv) run
+
+/-- Transport configuration transitions preserve the outer history when their
+member relations admit the concrete socket writes. -/
+theorem outerChainInv_of_socket_sync_from
+    {Q A : Type} {base : Api Layers Q A}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {pre s : Joined R MB TM UM B G C O U P Rows Addr}
+    (baseStep : ∀ {before after}, PollReach tcp udp base before after →
+      OuterChainInv bundle before → OuterChainInv bundle after)
+    (tcpSync : TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₃ state log history))
+    (udpSync : UdpSyncStep udp.fictionet_layer_udpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₄ state log history))
+    (live : OuterChainInv bundle pre)
+    (run : PollReach tcp udp (chainSocketSyncApi tcp udp base) pre s) :
+    OuterChainInv bundle s := by
+  obtain ⟨_, outer⟩ := live
+  exact chain_socket_sync_reach_of (fun ran _ before => baseStep ran ⟨_, before⟩)
+    tcpSync udpSync run.socketSync_to_pairSync outer
+
+/-- Compose the acquisition, socket configuration, and addressed transport schedules. -/
+theorem layerStatesLive_of_reach_addressed_transport_with_sync
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {event : Bool → E₂}
+    (acquire : IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      event RfcFormIpReading.IpCall.acquiring Rel₂)
+    (tcpSync : TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₃ state log history))
+    (udpSync : UdpSyncStep udp.fictionet_layer_udpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₄ state log history))
+    (run : PollReach tcp udp
+      (pollAddressedTransportApi tcp udp
+        (chainSocketSyncApi tcp udp
+          (chainAcquireApi (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄))))))
+      initial s) :
+    LayerStatesLive bundle s :=
+  layerStatesLive_of_reach_addressed_transport_of
+    (fun ran outer => outerChainInv_of_socket_sync_from
+      (fun baseRan baseOuter => (layerStatesLive_of_acquire_from acquire
+        (layerStatesLive_of_outerChainInv baseOuter) baseRan).outerInv)
+      tcpSync udpSync outer ran) run
 
 end LiveHistory
 
@@ -151,6 +237,10 @@ end LiveHistory
 #print axioms choose_tcp_reaches_of_addressed_transport_api
 #print axioms terminal_tcp_idle_of_addressed_transport_api
 #print axioms tcp_turn_of_addressed_transports
+#print axioms egress_turn_of_addressed_transports
+#print axioms layerStatesLive_of_reach_addressed_transport_of
 #print axioms layerStatesLive_of_reach_addressed_transport
+#print axioms outerChainInv_of_socket_sync_from
+#print axioms layerStatesLive_of_reach_addressed_transport_with_sync
 
 end StackGlue.Poll

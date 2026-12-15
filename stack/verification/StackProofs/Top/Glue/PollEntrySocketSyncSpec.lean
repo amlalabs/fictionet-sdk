@@ -542,6 +542,59 @@ theorem chain_outer_socket_sync_step
              exact ⟨hLo, hUp, loInv, pair_socket_sync_step (runFirst := runFirst) (runSecond := runSecond)
                upInv firstStep secondStep (.inr q : Sum QSync₁ QSync₂) ⟨b', hb', rfl⟩, frame⟩
 
+/-- Lift socket synchronization over any joined API whose calls preserve the layer histories. -/
+theorem chain_socket_sync_reach_of
+    {lo : layer.Takes L Bl Ab' Rf (layer.PairRefusal Ab' Rf') Rq₀ Rd N KL}
+    {up : layer.Takes PairS Ab' (layer.Either Ab₁ Ab₂) (layer.PairRefusal Ab' Rf') (layer.Either Ur₁ Ur₂) (layer.Either Rq₁ Rq₂) Rq₀ N K}
+    {chain : layer.Takes ChainS Bl (layer.Either Ab₁ Ab₂) Rf (layer.Either Ur₁ Ur₂) (layer.Either Rq₁ Rq₂) Rd N KC}
+    {num : layer.Routed Ab'} {runFirst : A₀ → QSync₁ → Result A₀} {runSecond : B₀ → QSync₂ → Result B₀}
+    {QB AB : Type} {baseApi : Api ChainS QB AB}
+    {backUp : layer.Either Ur₁ Ur₂ → layer.Either Ab₁ Ab₂ → Prop}
+    {sizedUp : layer.Either Rq₁ Rq₂ → Nat → Prop}
+    {lowerInv : L → List (Ev Bl Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rd Rf Q₂ A₂ N) → Prop}
+    {I₃ : A₀ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃ N) → Prop} {I₄ : B₀ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
+    (baseStep : ∀ {before after}, Reach chain baseApi backUp before sizedUp after →
+      ∀ {history}, ChainInv lo up lowerInv (PairInv num I₃ I₄) before history →
+        ∃ nextHistory, ChainInv lo up lowerInv (PairInv num I₃ I₄) after nextHistory)
+    (firstStep : LayerSyncStep runFirst I₃) (secondStep : LayerSyncStep runSecond I₄) {initial final : ChainS}
+    (run : Reach chain (chainPairSyncApi runFirst runSecond baseApi) backUp initial sizedUp final)
+    {history} (start : ChainInv lo up lowerInv (PairInv num I₃ I₄) initial history) :
+    ∃ nextHistory, ChainInv lo up lowerInv (PairInv num I₃ I₄) final nextHistory := by
+  let Inv := ChainInv lo up lowerInv (PairInv num I₃ I₄)
+  refine run.oneCall (P := fun state => ∃ h, Inv state h) ⟨history, start⟩ ?_
+  intro before after now _ witnessed step
+  obtain ⟨h, inv⟩ := witnessed
+  have keep (ordinary : Reach chain baseApi backUp before sizedUp after) : ∃ h', Inv after h' :=
+    baseStep ordinary inv
+  cases step with
+  | @call _ request answer admitted returned =>
+    cases request with
+    | inl schedReq =>
+      obtain ⟨⟨a, state⟩, hsched, hok⟩ := Library.bind_ok_inv returned; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+      exact keep (.call (now := now) (q := schedReq) (x := a) .start admitted hsched)
+    | inr syncReq =>
+      cases syncReq with
+      | inl q1 =>
+        obtain ⟨a', ha', hok⟩ := Library.bind_ok_inv returned; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+        exact ⟨h, chain_outer_socket_sync_step (runFirst := runFirst) (runSecond := runSecond)
+          inv firstStep secondStep (.inl q1 : Sum QSync₁ QSync₂) ⟨a', ha', rfl⟩⟩
+      | inr q2 =>
+        obtain ⟨b', hb', hok⟩ := Library.bind_ok_inv returned; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+        exact ⟨h, chain_outer_socket_sync_step (runFirst := runFirst) (runSecond := runSecond)
+          inv firstStep secondStep (.inr q2 : Sum QSync₁ QSync₂) ⟨b', hb', rfl⟩⟩
+  | arrive e neq => exact keep (.arrive .start e neq)
+  | refused arrive backs refuse => exact keep (.refused .start arrive backs refuse)
+  | release arrive release => exact keep (.release .start arrive release)
+  | heldRefused arrive held backs refuse release => exact keep (.heldRefused .start arrive held backs refuse release)
+  | pull e => exact keep (.pull .start e)
+  | pulledRefused pull backs refuse => exact keep (.pulledRefused .start pull backs refuse)
+  | want e => exact keep (.want .start e)
+  | prepare e => exact keep (.prepare .start e)
+  | emit prepare len emit => exact keep (.emit .start prepare len emit)
+  | unsent prepare unsent => exact keep (.unsent .start prepare unsent)
+  | deferred prepare defer => exact keep (.deferred .start prepare defer)
+  | wrap header len sized wrap => exact keep (.wrap .start header len sized wrap)
+
 /-- Standalone reach induction over `chainPairSyncApi runFirst runSecond (chainScheduleApi ...)`,
 mirroring `Machines.Calls.chain_schedule_reach` without modifying `ChainIdle.lean`. -/
 theorem chain_socket_sync_schedule_reach
@@ -564,41 +617,10 @@ theorem chain_socket_sync_schedule_reach
     (firstStep : LayerSyncStep runFirst I₃) (secondStep : LayerSyncStep runSecond I₄) {initial final : ChainS}
     (run : Reach chain (chainPairSyncApi runFirst runSecond (chainScheduleApi lo up.LayerInst baseApi)) backUp initial sizedUp final)
     {history} (start : ChainInv lo up lowerInv (PairInv num I₃ I₄) initial history) :
-    ∃ nextHistory, ChainInv lo up lowerInv (PairInv num I₃ I₄) final nextHistory := by
-  let Inv := ChainInv lo up lowerInv (PairInv num I₃ I₄)
-  refine run.oneCall (P := fun state => ∃ h, Inv state h) ⟨history, start⟩ ?_
-  intro before after now kind witnessed step; obtain ⟨h, inv⟩ := witnessed
-  have keep {k} (ordinary : OneCall chain baseApi backUp sizedUp now before after k) : ∃ h', Inv after h' :=
-    let ⟨h', _, _, kept⟩ := chainLaws.oneCall answers trivial ordinary inv; ⟨h', kept⟩
-  cases step with
-  | @call _ request answer admitted returned =>
-    cases request with
-    | inl schedReq =>
-      obtain ⟨⟨a, state⟩, hsched, hok⟩ := Library.bind_ok_inv returned; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-      exact chain_schedule_reach lowerLaws upperLaws res chainLaws answers
-        (Reach.call (now := now) (q := schedReq) (x := a) Reach.start admitted hsched) inv
-    | inr syncReq =>
-      cases syncReq with
-      | inl q1 =>
-        obtain ⟨a', ha', hok⟩ := Library.bind_ok_inv returned; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-        exact ⟨h, chain_outer_socket_sync_step (runFirst := runFirst) (runSecond := runSecond)
-          inv firstStep secondStep (.inl q1 : Sum QSync₁ QSync₂) ⟨a', ha', rfl⟩⟩
-      | inr q2 =>
-        obtain ⟨b', hb', hok⟩ := Library.bind_ok_inv returned; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-        exact ⟨h, chain_outer_socket_sync_step (runFirst := runFirst) (runSecond := runSecond)
-          inv firstStep secondStep (.inr q2 : Sum QSync₁ QSync₂) ⟨b', hb', rfl⟩⟩
-  | arrive e neq => exact keep (.arrive e neq)
-  | refused arrive backs refuse => exact keep (.refused arrive backs refuse)
-  | release arrive release => exact keep (.release arrive release)
-  | heldRefused arrive held backs refuse release => exact keep (.heldRefused arrive held backs refuse release)
-  | pull e => exact keep (.pull e)
-  | pulledRefused pull backs refuse => exact keep (.pulledRefused pull backs refuse)
-  | want e => exact keep (.want e)
-  | prepare e => exact keep (.prepare e)
-  | emit prepare len emit => exact keep (.emit prepare len emit)
-  | unsent prepare unsent => exact keep (.unsent prepare unsent)
-  | deferred prepare defer => exact keep (.deferred prepare defer)
-  | wrap header len sized wrap => exact keep (.wrap header len sized wrap)
+    ∃ nextHistory, ChainInv lo up lowerInv (PairInv num I₃ I₄) final nextHistory :=
+  chain_socket_sync_reach_of
+    (fun step _ inv => chain_schedule_reach lowerLaws upperLaws res chainLaws answers step inv)
+    firstStep secondStep run start
 
 /-- Standalone counterpart of `ReachRecorded.iface_reach_joined_recorded` over
 `chainPairSyncApi runFirst runSecond (chainScheduleApi ...)` under the narrow
@@ -685,6 +707,7 @@ end NarrowSeamsAndChainLift
 #print axioms udp_zero_send_reconfig_sim
 #print axioms pair_socket_sync_step
 #print axioms chain_outer_socket_sync_step
+#print axioms chain_socket_sync_reach_of
 #print axioms chain_socket_sync_schedule_reach
 #print axioms iface_reach_joined_recorded_with_socket_sync
 
