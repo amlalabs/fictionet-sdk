@@ -216,7 +216,7 @@ private theorem ip_expire_eq_self {ip : StackDriven.IpState R MB} {h2 : _} {eff 
   have hfv6 : ip.failed_v6 = rfv6 := (congrArg Ip.failed_v6 heq).symm
   cases ip; simp only at h1 hdef hret hfv6; subst h1 hdef hret hfv6; rfl
 
-private theorem host_tick_monotone {h h' : StackHost R MB} {now res : U64}
+private theorem host_tick_monotone {h h' : IpWrapStackHost R MB} {now res : U64}
     (ht : Host.tick (ipMem R MB) h now = ok (res, h')) :
     h' = { h with now := h'.now } ∧ h.now.val ≤ h'.now.val := by
   unfold Host.tick at ht
@@ -229,7 +229,7 @@ private theorem host_tick_monotone {h h' : StackHost R MB} {now res : U64}
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ht
     exact ⟨rfl, le_refl _⟩
 
-private theorem host_path_mtu_clock_monotone {h h' : StackHost R MB} {now : U64}
+private theorem host_path_mtu_clock_monotone {h h' : IpWrapStackHost R MB} {now : U64}
     (hp : Host.path_mtu_clock (ipMem R MB) h now = ok h') :
     h' = { h with now := h'.now } ∧ h.now.val ≤ h'.now.val := by
   unfold Host.path_mtu_clock at hp
@@ -238,7 +238,7 @@ private theorem host_path_mtu_clock_monotone {h h' : StackHost R MB} {now : U64}
     cases Library.ok_inj hp; exact host_tick_monotone ht
   · cases Library.ok_inj hp; exact ⟨rfl, le_refl _⟩
 
-private theorem host_settle_owed_monotone {h h' : StackHost R MB} {now : U64}
+private theorem host_settle_owed_monotone {h h' : IpWrapStackHost R MB} {now : U64}
     (hs : Host.settle_owed (ipMem R MB) h now = ok h') :
     h' = { h with icmp := h'.icmp, path_mtu_entries := h'.path_mtu_entries, now := h'.now } ∧
     h.now.val ≤ h'.now.val := by
@@ -309,7 +309,7 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
               exact (Library.ok_pair_inj hprep).2
   subst self1
   have h2AndReasm : h2 = ip.host ∧
-      ∀ (h' : StackHost R MB),
+      ∀ (h' : IpWrapStackHost R MB),
         core.cmp.impls.OrdU64.max now1 h'.now = core.cmp.impls.OrdU64.max now1 ip.host.now →
         (if ip.reasm.earliest != core.num.U64.MAX then do
           let eff ← if now1 > h'.now then ok now1 else ok h'.now
@@ -467,7 +467,7 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
           have hle2 : h1.now.val ≤ ip.host.now.val := hh2Mono.1
           -- check if ip.host.now > now1: impossible because Host.set_now sets hr.now := now1
           -- and every subsequent Host.tick at now1 leaves now = now1!
-          have htickNoop : ∀ {a b : StackHost R MB} {r : U64},
+          have htickNoop : ∀ {a b : IpWrapStackHost R MB} {r : U64},
               a.now = now1 → Host.tick (ipMem R MB) a now1 = ok (r, b) → b.now = now1 := by
             intro a b r ha ht
             unfold Host.tick at ht

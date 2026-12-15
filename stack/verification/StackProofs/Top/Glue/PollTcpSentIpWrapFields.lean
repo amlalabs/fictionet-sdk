@@ -30,7 +30,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-abbrev StackHost (R MB : Usize) :=
+abbrev IpWrapStackHost (R MB : Usize) :=
   Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize)
     (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB) (Array PathMtu4 61#usize)
@@ -142,7 +142,7 @@ theorem if_gt_eq_max (a b : U64) :
     have : ¬ (b.val < a.val) := h
     omega
 
-private theorem cache_hop4_fields {h h' : StackHost R MB} {src dst : U32} {tos : U8}
+private theorem cache_hop4_fields {h h' : IpWrapStackHost R MB} {src dst : U32} {tos : U8}
     (hc : Host.cache_hop4 (ipMem R MB) h src dst tos = ok h') :
     h' = {
       h with
@@ -386,7 +386,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
 
 /-! ## Section 2: Unconditional transfer of `IpPrepareQuietAt` across `Ip.wrap` -/
 
-theorem set_now_eq_self_inv {h : StackHost R MB} {tick : U64}
+theorem set_now_eq_self_inv {h : IpWrapStackHost R MB} {tick : U64}
     (hsn : Host.set_now (ipMem R MB) h (Machines.callNow tick) = ok h) :
     h.now = Machines.callNow tick ∧
     Machines.callNow tick < h.last4_until ∧
@@ -416,7 +416,7 @@ theorem set_now_eq_self_inv {h : StackHost R MB} {tick : U64}
       show (Machines.callNow tick).val < h.last6_until.val; omega
     exact ⟨hnow.symm, hu4 ▸ hlt4, hlt6⟩
 
-theorem set_now_eq_self_of_parts {h : StackHost R MB} {tick : U64}
+theorem set_now_eq_self_of_parts {h : IpWrapStackHost R MB} {tick : U64}
     (hnow : h.now = Machines.callNow tick)
     (hlt4 : Machines.callNow tick < h.last4_until)
     (hlt6 : Machines.callNow tick < h.last6_until) :
