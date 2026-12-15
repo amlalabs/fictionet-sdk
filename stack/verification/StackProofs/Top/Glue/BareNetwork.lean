@@ -52,6 +52,34 @@ theorem tx_ip_header_nonready_eq (s : Stack R MB) (nextTurn : layer.Turn)
   | Later => simp
   | Never why => simp
 
+/-- A ready fast header witnesses both the family check and the IP offer. -/
+theorem tx_ip_header_now_inv {s : Stack R MB}
+    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {header : layer.Header (fictionet_interface_packets.Frame U32)}
+    (ran : tx.Stack.tx_ip_header s request = ok (.Now header)) :
+    Link.supports_family linkMem s.link request.destination = ok true ∧
+      (ipLayer R MB).header s.ip request = ok (.Now header, s.ip) := by
+  have unitOptions : { request with options := () } = request := by
+    cases request with
+    | mk source destination protocol tos hopLimit dfMode options payload receiverLimit initializing =>
+      cases options
+      rfl
+  unfold tx.Stack.tx_ip_header at ran
+  rw [unitOptions] at ran
+  obtain ⟨carried, family, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨answer, offered, ran⟩ := Library.bind_ok_inv ran
+  cases carried with
+  | false => cases answer <;> simp [bind_ok] at ran
+  | true =>
+    simp only [↓reduceIte, ok.injEq] at ran
+    subst answer
+    refine ⟨family, ?_⟩
+    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+      (ipMem R MB) s.ip request = _
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    unfold ipMem
+    rw [offered, bind_ok]
+
 /-- With a representable IP header length, the fused and joined conversions
 of a Link refusal give the same transport limit. -/
 theorem ip_prepared_refusal_eq (ip : _)
@@ -164,5 +192,6 @@ theorem bare_network_wrap (s : Stack R MB)
 
 #print axioms bare_network_header
 #print axioms bare_network_wrap
+#print axioms tx_ip_header_now_inv
 
 end StackGlue

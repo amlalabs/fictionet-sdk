@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Top.Glue.PollEgressNetworkHistory
+import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 
 /-! Replay a native transport selection and any addressed idle prepare in the same scheduler. -/
 
@@ -239,6 +240,113 @@ variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄
 variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
+
+/-- A successful bare UDP step with UDP selected advances the transport
+scheduler at the current tick and records the transmitted frame. -/
+theorem bare_udp_sent_replay_of_layerStatesLive
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
+    (live : LayerStatesLive bundle point.joined)
+    (related : point.related)
+    (second : point.concrete.ifaceState.stack.turn = .Second)
+    (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
+    (own : StackDriven.Own
+      (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
+        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (sent : iface.egress.InterfaceOf.udp_step true driver tcp udp point.concrete.ifaceState now
+      point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    ∃ joined op,
+      PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        point.joined joined ∧
+      LayerStatesLive bundle joined ∧
+      Related after.ifaceState after.sockets { point.control with transportPending := .Nothing } joined ∧
+      TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
+  let s := point.concrete.ifaceState.stack
+  let u := udp.fictionet_layer_udpmemoryMemoryInst
+  obtain ⟨unit, header, total, written, grant, frame, _, offered, fast, size, lent, emitted, wire,
+    stateWrite, socketsWrite⟩ := udp_ip_step_sent_operations driver tcp udp sent
+  have totalLen : total.val = header.len.val + unit.len.val := by
+    have added := UScalar.add_equiv header.len unit.len
+    rw [size] at added
+    exact added.2.1
+  obtain ⟨carried, ipHeader⟩ := StackGlue.tx_ip_header_now_inv fast
+  have least := (ip_ready_header_state ipHeader).2
+  have enabled := ip_ready_next_hop_enabled carried ipHeader
+  have fits := bare_ip_offer_fits_link own medium ipInv ipHeader
+  obtain ⟨_, _, _, _, _, _, udpLog, _, _, _, ipLive, _, udpLive, _, _⟩ := live.unpacked
+  rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+    at ipLive udpLive
+  obtain ⟨actual, udpOut, _, ranPrepare, _, _, gave⟩ :=
+    bundle.m₄.lawful.prepare s.last_now trivial ⟨udpLog, udpLive⟩
+  obtain ⟨offerEq, stateEq⟩ := Library.ok_pair_inj (ranPrepare.symm.trans offered)
+  subst actual
+  subst udpOut
+  have sized := (gave unit rfl).2.1
+  let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
+  let stagedState : State := { point.concrete with
+    ifaceState := { point.concrete.ifaceState with stack := { s with turn := .Second } }
+    sockets := { point.concrete.sockets with udp := { point.concrete.sockets.udp with udp := written } } }
+  let control : Control := { point.control with transportPending := .Upper header.len unit.requested total }
+  let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
+  change DeviceTransmitExact driver staged.concrete.dev now at deviceExact
+  cases transmit_receipt_of_lent lent with
+  | granted transmit enough =>
+    have exactGrant := deviceExact transmit enough
+    have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
+    have wrapLength : ∀ {packet bytes : Slice U8} {ip}, packet.length = plan.total.val →
+        (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now plan.request packet =
+          ok (ip, bytes) → bytes.length = packet.length := by
+      intro packet bytes ip packetLen wrapped
+      change packet.length = total.val at packetLen
+      exact ip_live_wrap_length (packet := packet) bundle.m₂ ipLive ipHeader (by omega)
+        (by simpa only [packetLen, totalLen, Nat.add_sub_cancel_left] using sized) wrapped
+    obtain ⟨joined, wrote, kept⟩ := udp_bare_emit_to_joined (staged := staged) (plan := plan)
+      (header := header) rfl rfl rfl medium ipHeader enabled fits
+      wrapLength head exactGrant emitted
+    have outRelated : Related after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } joined := by
+      change joined = _ at kept ⊢
+      rw [stateWrite, socketsWrite]
+      exact kept
+    let outer : layer.Header fictionet_interface_frames.Device := ⟨header.len, (), header.least⟩
+    have ready : (NetworkOps).LayerInst.header point.joined.lower unit.requested =
+        ok (.Now outer, staged.joined.lower) := by
+      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+      exact StackGlue.bare_network_header s point.control.networkPending unit.requested header
+        medium ipHeader enabled fits
+    have prepared : (TransportOps).LayerInst.prepare point.joined.upper s.last_now =
+        ok (some unit, staged.joined.upper) := by
+      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+      have selected := pair_prepare_udp_ready Tcp u point.concrete.sockets.tcp.host
+        point.concrete.sockets.tcp.host point.concrete.sockets.udp.udp written .Second point.control.holder
+        s.last_now unit offered (by intro impossible; cases impossible)
+      simp only [joinedView, second]
+      exact selected
+    have grantLength : grant.length = max total.val outer.least.val := by
+      change grant.len.val = max total.val header.least.val
+      rw [exactGrant, least]
+      exact (max_eq_left (Nat.zero_le _)).symm
+    have settled := congrArg (fun state : Layers => state.pending)
+      (show joined = joinedView after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } from outRelated)
+    change joined.pending = .Nothing at settled
+    have form : (⟨joined.lower, joined.upper, .Nothing⟩ : Layers) = joined := by
+      cases joined
+      cases settled
+      rfl
+    rw [← form] at wrote
+    obtain ⟨room, assembled, replay⟩ := scheduled_upper_send_of_live_emitter live prepared ready
+      totalLen grantLength wrote
+    rw [form] at replay
+    have reached : PollReach tcp udp
+        (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        point.joined joined := scheduled_upper_send_reaches .start replay
+    exact ⟨joined, _, reached, layerStatesLive_of_schedule_from live reached, outRelated,
+      .sent transmit exactGrant wire (.nil _)⟩
 
 /-- Replay a native lower step from the two network histories and the stack's
 clock and cached-deadline facts. -/
@@ -640,6 +748,7 @@ end LiveHistory
 #print axioms egress_turn_of_addressed_transports
 #print axioms UdpStepReplay.with_socket_live
 #print axioms lower_step_replay_of_network_live
+#print axioms bare_udp_sent_replay_of_layerStatesLive
 #print axioms lower_step_replay_of_network_history
 #print axioms lower_step_replay_of_layerStatesLive
 #print axioms lower_step_replay_of_reached
