@@ -266,14 +266,8 @@ theorem bare_udp_sent_replay_of_layerStatesLive
       LayerStatesLive bundle joined ∧
       Related after.ifaceState after.sockets { point.control with transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
-  have ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point := by
-    intro unit upper header packet bytes ip prepared headed fits length wrapped
-    have sized := scheduled_transport_offer_sized_of_live live prepared
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
-    rw [(show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related)] at ipLive
-    exact ip_live_wrap_length bundle.m₂ ipLive headed fits (length.symm ▸ sized) wrapped
   obtain ⟨joined, op, _, ⟨_, _, _, _, _, _, prepared, header, total, input, emitted, settled⟩,
-    written, trace⟩ := bare_udp_sent_emission related second medium own payloadFits ipWrap deviceExact sent
+    written, trace⟩ := bare_udp_sent_emission related second medium own payloadFits deviceExact sent
   obtain ⟨_, _, replay⟩ := scheduled_upper_send_of_live_emitter live prepared header total input emitted settled
   have reached : PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst
       (chainApi (pairApi a₃ a₄))) point.joined joined := scheduled_upper_send_reaches .start replay
@@ -300,14 +294,8 @@ theorem ethernet_udp_sent_replay_of_layerStatesLive
       LayerStatesLive bundle joined ∧
       Related after.ifaceState after.sockets { point.control with transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
-  have ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point := by
-    intro unit upper header packet bytes ip prepared headed fits length wrapped
-    have sized := scheduled_transport_offer_sized_of_live live prepared
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
-    rw [(show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related)] at ipLive
-    exact ip_live_wrap_length bundle.m₂ ipLive headed fits (length.symm ▸ sized) wrapped
   obtain ⟨joined, op, _, ⟨_, _, _, _, _, _, prepared, header, total, input, emitted, settled⟩,
-    written, trace⟩ := ethernet_udp_sent_emission related second medium coherent ipWrap deviceExact sent
+    written, trace⟩ := ethernet_udp_sent_emission related second medium coherent deviceExact sent
   obtain ⟨_, _, replay⟩ := scheduled_upper_send_of_live_emitter live prepared header total input emitted settled
   have reached : PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst
       (chainApi (pairApi a₃ a₄))) point.joined joined := scheduled_upper_send_reaches .start replay
@@ -338,14 +326,8 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
       RelatedByRows TcpRows after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
-  have ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point := by
-    intro unit upper header packet bytes ip prepared headed fits length wrapped
-    have sized := scheduled_transport_offer_sized_of_live live prepared
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
-    rw [related.2] at ipLive
-    exact ip_live_wrap_length bundle.m₂ ipLive headed fits (length.symm ▸ sized) wrapped
   obtain ⟨joined, op, _, ⟨_, _, _, _, _, _, prepared, header, total, input, emitted, settled⟩,
-    written, trace⟩ := bare_tcp_sent_emission rows related first medium own payloadFits ipWrap deviceExact sent
+    written, trace⟩ := bare_tcp_sent_emission rows related first medium own payloadFits deviceExact sent
   obtain ⟨_, _, replay⟩ := scheduled_upper_send_of_live_emitter live prepared header total input emitted settled
   have reached : PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst
       (chainApi (pairApi a₃ a₄))) point.joined joined := scheduled_upper_send_reaches .start replay
@@ -374,14 +356,8 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
       RelatedByRows TcpRows after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
-  have ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point := by
-    intro unit upper header packet bytes ip prepared headed fits length wrapped
-    have sized := scheduled_transport_offer_sized_of_live live prepared
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
-    rw [related.2] at ipLive
-    exact ip_live_wrap_length bundle.m₂ ipLive headed fits (length.symm ▸ sized) wrapped
   obtain ⟨joined, op, _, ⟨_, _, _, _, _, _, prepared, header, total, input, emitted, settled⟩,
-    written, trace⟩ := ethernet_tcp_sent_emission rows related first medium coherent ipWrap deviceExact sent
+    written, trace⟩ := ethernet_tcp_sent_emission rows related first medium coherent deviceExact sent
   obtain ⟨_, _, replay⟩ := scheduled_upper_send_of_live_emitter live prepared header total input emitted settled
   have reached : PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst
       (chainApi (pairApi a₃ a₄))) point.joined joined := scheduled_upper_send_reaches .start replay

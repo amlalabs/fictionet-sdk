@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Top.Glue.PollEgressNetworkHistory
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
+import StackProofs.Top.Glue.PollDeviceGrantLengths
 
 /-! Exact transport emitters and device traces from a successful native member step. -/
 
@@ -48,21 +49,6 @@ abbrev NativeTransportEmission (before after : Layers) (tick : U64) (frame : Sli
         ⟨lower, upper, .Upper outer.len unit.requested total⟩ tick input = ok (after, frame) ∧
     after.pending = .Nothing
 
-/-- A transport offer and the matching IP header suffice to prove that
-the native IP wrap preserves the length of its actual input slice. -/
-abbrev TransportIpWrapLength (point : Point) : Prop :=
-  ∀ {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {upper}
-    {header : layer.Header (fictionet_interface_packets.Frame U32)} {packet bytes : Slice U8} {ip},
-    (TransportOps).LayerInst.prepare point.joined.upper point.concrete.ifaceState.stack.last_now =
-      ok (some unit, upper) →
-    (StackDriven.Prepare.ipLayer R MB).header point.concrete.ifaceState.stack.ip unit.requested =
-      ok (.Now header, point.concrete.ifaceState.stack.ip) →
-    header.len.val ≤ packet.length → packet.length - header.len.val = unit.len.val →
-    (StackDriven.Prepare.ipLayer R MB).wrap point.concrete.ifaceState.stack.ip
-      point.concrete.ifaceState.stack.last_now unit.requested packet = ok (ip, bytes) →
-    bytes.length = packet.length
-
-
 theorem bare_udp_sent_emission
     {point : Point} {after : State}
     (related : point.related)
@@ -72,7 +58,6 @@ theorem bare_udp_sent_emission
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
     (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
-    (ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.udp_step true driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
@@ -113,15 +98,9 @@ theorem bare_udp_sent_emission
   | granted transmit enough =>
     have exactGrant := deviceExact transmit enough
     have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
-    have wrapLength : ∀ {packet bytes : Slice U8} {ip}, packet.length = plan.total.val →
-        (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now plan.request packet =
-          ok (ip, bytes) → bytes.length = packet.length := by
-      intro packet bytes ip packetLen wrapped
-      change packet.length = total.val at packetLen
-      exact ipWrap prepared ipHeader (by omega) (by omega) wrapped
     obtain ⟨joined, wrote, kept⟩ := udp_bare_emit_to_joined (staged := staged) (plan := plan)
       (header := header) rfl rfl rfl medium ipHeader enabled fits
-      wrapLength head exactGrant emitted
+      (fun _ wrapped => ip_wrap_length wrapped) head exactGrant emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
@@ -151,7 +130,6 @@ theorem ethernet_udp_sent_emission
     (second : point.concrete.ifaceState.stack.turn = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
-    (ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.udp_step false driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
@@ -206,16 +184,8 @@ theorem ethernet_udp_sent_emission
       split
       · exact le_of_lt (by assumption)
       · exact le_rfl
-    have wrapLength : ∀ {packet bytes : Slice U8} {ip},
-        packet.length + HEADER.val = plan.total.val →
-        (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now unit.requested packet =
-          ok (ip, bytes) → bytes.length = packet.length := by
-      intro packet bytes ip packetLen wrapped
-      change packet.length + HEADER.val = total.val at packetLen
-      have payloadLength : packet.length - header.len.val = unit.len.val := by omega
-      exact ipWrap prepared ipHeader (by omega) payloadLength wrapped
     obtain ⟨joined, wrote, kept⟩ := udp_ethernet_emit_to_joined (staged := staged) (plan := plan)
-      rfl rfl rfl stagedMedium ipHeader linkHeader chosen wrapLength roomLink roomIp frameFits exactGrant emitted
+      rfl rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => ip_wrap_length wrapped) roomLink roomIp frameFits exactGrant emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
@@ -263,7 +233,6 @@ theorem bare_tcp_sent_emission
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
     (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
-    (ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.tcp_step true driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
@@ -306,15 +275,9 @@ theorem bare_tcp_sent_emission
   | granted transmit enough =>
     have exactGrant := deviceExact transmit enough
     have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
-    have wrapLength : ∀ {packet bytes : Slice U8} {ip}, packet.length = plan.total.val →
-        (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now plan.request packet =
-          ok (ip, bytes) → bytes.length = packet.length := by
-      intro packet bytes ip packetLen wrapped
-      change packet.length = total.val at packetLen
-      exact ipWrap prepared ipHeader (by omega) (by omega) wrapped
     obtain ⟨joined, wrote, kept⟩ := tcp_bare_emit_to_joined (staged := staged) (plan := plan)
       (header := header) rfl rfl rfl medium ipHeader enabled fits
-      wrapLength head exactGrant emitted
+      (fun _ wrapped => ip_wrap_length wrapped) head exactGrant emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
@@ -347,7 +310,6 @@ theorem ethernet_tcp_sent_emission
     (first : point.concrete.ifaceState.stack.turn = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
-    (ipWrap : TransportIpWrapLength (tcp := tcp) (udp := udp) point)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.tcp_step false driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
@@ -405,16 +367,8 @@ theorem ethernet_tcp_sent_emission
       split
       · exact le_of_lt (by assumption)
       · exact le_rfl
-    have wrapLength : ∀ {packet bytes : Slice U8} {ip},
-        packet.length + HEADER.val = plan.total.val →
-        (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now unit.requested packet =
-          ok (ip, bytes) → bytes.length = packet.length := by
-      intro packet bytes ip packetLen wrapped
-      change packet.length + HEADER.val = total.val at packetLen
-      have payloadLength : packet.length - header.len.val = unit.len.val := by omega
-      exact ipWrap prepared ipHeader (by omega) payloadLength wrapped
     obtain ⟨joined, wrote, kept⟩ := tcp_ethernet_emit_to_joined (staged := staged) (plan := plan)
-      rfl rfl rfl stagedMedium ipHeader linkHeader chosen wrapLength roomLink roomIp frameFits exactGrant emitted
+      rfl rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => ip_wrap_length wrapped) roomLink roomIp frameFits exactGrant emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢

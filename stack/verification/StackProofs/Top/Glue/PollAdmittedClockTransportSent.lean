@@ -57,24 +57,6 @@ local notation "Bundle" =>
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
 
-/-- The successful native transport emitter can use IP's admitted wrap law at
-the actual bounded poll tick. -/
-theorem admitted_transport_ip_wrap_length
-    {bundle : Bundle} {point : Point}
-    (outer : OuterChainInvAtIpCeiling bundle point.concrete.ifaceState.stack.last_now point.joined)
-    (rows : RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
-    (cap : point.concrete.ifaceState.stack.last_now.val < U64.max)
-    (clock : point.concrete.ifaceState.stack.ip.host.now.val ≤ point.concrete.ifaceState.stack.last_now.val) :
-    TransportIpWrapLength (tcp := tcp) (udp := udp) point := by
-  intro unit upper header packet bytes ip prepared headed fits length wrapped
-  have udpAndTcp := outer.to_layerStatesLive
-  have sized := scheduled_transport_offer_sized_of_admitted_live udpAndTcp prepared
-  obtain ⟨_, _, _, ⟨_, ⟨_, _, _, ⟨⟨_, ipLive⟩, _⟩, _⟩, _⟩, _, _⟩ := outer
-  rw [congrArg (fun j : Layers => j.lower.upper) rows.2] at ipLive
-  obtain ⟨_, _, _, normal, keptLength, _⟩ :=
-    ip_admitted_wrap_length bundle.m₂ cap clock ipLive headed fits (length.symm ▸ sized)
-  exact (Library.ok_pair_inj (normal.symm.trans wrapped)).2 ▸ keptLength
-
 /-- Recover the actual successful native member writeback, its wire trace and
 all admitted histories. Native UDP replay frames the caller's TCP row table. -/
 theorem admitted_transport_sent_at_cursor
@@ -117,8 +99,6 @@ theorem admitted_transport_sent_at_cursor
     change OuterChainInvAtIpCeiling bundle point.concrete.ifaceState.stack.last_now (chooseTransport point.joined turn)
     rw [live.2.2.1]
     exact live.2.2.2.chooseTransport turn
-  have wrapLength : TransportIpWrapLength (tcp := tcp) (udp := udp) selected :=
-    admitted_transport_ip_wrap_length selectedHistory selectedRows actualCap live.2.1.lowerReady.ipClock
   have inputHistory := live.2.2.2
   obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, linkLive⟩, ⟨⟨_, ipLive⟩, _⟩, _⟩, _⟩, _, _⟩ := inputHistory
   rw [congrArg (fun j : Layers => j.lower.lower) live.1.2] at linkLive
@@ -161,10 +141,10 @@ theorem admitted_transport_sent_at_cursor
       cases isIp with
       | true =>
         exact bare_tcp_sent_emission (point := selected) tcpRows selectedRows rfl medium (bareOwn rfl)
-          (ipPayloadFits rfl ipLive) wrapLength exactDev sent
+          (ipPayloadFits rfl ipLive) exactDev sent
       | false =>
         exact ethernet_tcp_sent_emission (point := selected) tcpRows selectedRows rfl medium (coherent rfl)
-          wrapLength exactDev sent
+          exactDev sent
     | Second =>
       have offered : ∃ unit written, (udpLayer Udp).prepare point.concrete.sockets.udp.udp
           point.concrete.ifaceState.stack.last_now = ok (some unit, written) := by
@@ -198,10 +178,10 @@ theorem admitted_transport_sent_at_cursor
           have own := bareOwn rfl
           exact bare_udp_sent_emission (point := view) selectedRows.2 rfl medium
             ⟨own.link_due, own.link_clock, own.ip_fits_link, own.ip_clock⟩
-            (ipPayloadFits rfl ipLive) wrapLength exactDev framed
+            (ipPayloadFits rfl ipLive) exactDev framed
         | false =>
           exact ethernet_udp_sent_emission (point := view) selectedRows.2 rfl medium (coherent rfl)
-            wrapLength exactDev framed
+            exactDev framed
       obtain ⟨joined, op, frame, emission, written, trace⟩ := replay
       have writtenView : joined = joinedView out.ifaceState out.sockets
           { selected.control with transportPending := .Nothing } := written
@@ -224,7 +204,6 @@ theorem admitted_transport_sent_at_cursor
   exact .settled (pt := next) (by intro h; cases h) (reach.append (selectedReach.append (embed sentReach)))
     (trace.append tx) ⟨rows, native, clock.trans live.2.2.1, live.2.2.1 ▸ stable⟩
 
-#print axioms admitted_transport_ip_wrap_length
 #print axioms admitted_transport_sent_at_cursor
 
 end StackGlue.Poll
