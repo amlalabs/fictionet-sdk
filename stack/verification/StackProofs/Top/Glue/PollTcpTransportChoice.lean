@@ -177,7 +177,7 @@ theorem lift_tcp_active_skip_from_cursor
           networkPending⟩))
     (advance : ∀ {before readyPt : Point} {control joined ops},
       let selected := before.chooseTransport .First
-      inv before → inv readyPt →
+      inv before → inv readyPt → readyPt.concrete = ready →
       TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
         selected.concrete.sockets selected.control selected.joined went ops
         out.ifaceState out.dev out.sockets control joined →
@@ -229,7 +229,7 @@ theorem lift_tcp_active_skip_from_cursor
     reach.append (selectTcp before.joined readyPt.concrete.ifaceState.stack.last_now)
   have selectedTx : TxDeviceTrace driver now dev0 priorOps selected.concrete.dev := device ▸ tx
   exact ⟨selected, priorOps, control, joined, ops, reached, selectedTx, clock.symm, replayed,
-    advance (before := before) (readyPt := readyPt) liveBefore liveReady replayed⟩
+    advance (before := before) (readyPt := readyPt) liveBefore liveReady rfl replayed⟩
 
 /-- The active TCP witness continues from the reached point selected for the native call. -/
 abbrev TcpActiveReplayAtCursor

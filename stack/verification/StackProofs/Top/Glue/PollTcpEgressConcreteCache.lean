@@ -543,7 +543,25 @@ theorem PrefixSockets.tcp_step_active
   rw [clock] at later
   exact Or.inl (dueAt.symm ▸ Nat.le_trans due later)
 
+/-- A matched active TCP step gives both the row relation and the socket
+facts at the exact point returned by the device operation. -/
+theorem liveEgressPoint_of_tcp_step_active
+    {driver : device.Device D} {now : time.Instant} {isIp : Bool} {went : iface.Went}
+    {before : Point} {ready after : State} {control : Control} {joined : Layers} {ops : List (FrameOp D)}
+    (rows : RowsLawful TcpRows)
+    (live : ConcreteSocketsReady tcp udp ready)
+    (legal : ready.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (active : went ≠ .Nothing)
+    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp ready.ifaceState now
+      ready.dev ready.sockets = ok (went, after.toTuple))
+    (matched : TurnStepJoinedByRows driver tcp udp now
+      before.concrete.ifaceState before.concrete.dev before.concrete.sockets before.control before.joined
+      went ops after.ifaceState after.dev after.sockets control joined) :
+    LiveEgressPoint tcp (ConcreteSocketsReady tcp udp) ⟨after, control, joined⟩ :=
+  ⟨matched.post_related, PrefixSockets.tcp_step_active rows live legal active step⟩
+
 #print axioms PrefixSockets.tcp_step_active
+#print axioms liveEgressPoint_of_tcp_step_active
 #print axioms exactLowerQuiet_of_settled
 #print axioms prefixUdp_of_prepare_none
 #print axioms prefixSockets_of_single_row_idle_wake

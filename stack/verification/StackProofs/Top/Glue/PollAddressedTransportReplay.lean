@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpTransportChoice
 import StackProofs.Top.Glue.PollTransportIdleReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncSpec
+import StackProofs.Top.Glue.PollUdpActiveReplay
 
 /-! Replay a native transport selection and any addressed idle prepare in the same scheduler. -/
 
@@ -120,6 +121,36 @@ theorem egress_turn_of_addressed_transports
     (fun _ tcpRun => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
       invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor tcpRun)
     udpHooks cursor eligibility active returned
+
+/-- Use the actual UDP step to preserve the socket facts alongside the
+caller's layer invariant. -/
+theorem UdpStepReplay.with_socket_live
+    {Q A : Type} {api : Api Layers Q A} {extra : Point → Prop}
+    {before : Point} {ready : State} {isIp due : Bool}
+    (rows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (live : ConcreteSocketsReady tcp udp ready)
+    (activeReadable : ∀ {after : State} {went : iface.Went} {control joined ops},
+      went ≠ .Nothing →
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went ops
+        after.ifaceState after.dev after.sockets control joined →
+      ∃ count, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+        after.sockets.udp.udp.rows = ok count)
+    (replay : UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+      api extra isIp due before ready) :
+    UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+      api (fun p => LiveEgressPoint tcp (ConcreteSocketsReady tcp udp) p ∧ extra p)
+      isIp due before ready := by
+  intro after went selected returned
+  obtain ⟨control, joined, ops, matched, reached, kept⟩ := replay selected returned
+  have sockets : ConcreteSocketsReady tcp udp after := by
+    by_cases quiet : went = .Nothing
+    · subst went
+      rcases after with ⟨s, dev, set⟩
+      obtain ⟨rfl, rfl, _, prepared, rfl⟩ := udp_step_nothing_inv returned
+      exact prefixSockets_of_udp_prepare_none rows live prepared
+    · exact PrefixSockets.udp_step_active rows live (activeReadable quiet matched) quiet returned
+  exact ⟨control, joined, ops, matched, reached, ⟨matched.post_related, sockets⟩, kept⟩
 
 section LiveHistory
 
@@ -269,6 +300,7 @@ end LiveHistory
 #print axioms terminal_tcp_idle_of_addressed_transport_api
 #print axioms tcp_turn_of_addressed_transports
 #print axioms egress_turn_of_addressed_transports
+#print axioms UdpStepReplay.with_socket_live
 #print axioms tcpStepSpecs_of_joined_bundle
 #print axioms layerStatesLive_of_reach_addressed_transport_of
 #print axioms layerStatesLive_of_reach_addressed_transport
