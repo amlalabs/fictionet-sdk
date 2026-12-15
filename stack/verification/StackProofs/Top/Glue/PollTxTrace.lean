@@ -50,7 +50,8 @@ variable {went : iface.Went} {frames : List (FrameOp D)}
 theorem turn_step_tx_trace
     {state state' : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : SocketState}
     {control control' : Control} {j j' : LayerState}
-    (step : TurnStepJoined driver tcp udp now state dev ss control j went frames
+    {relatedState : TurnRelation R MB TM UM TE UE B G C O U P Rows Addr}
+    (step : TransportStep driver tcp udp now relatedState state dev ss control j went frames
       state' dev' ss' control' j') :
     TxDeviceTrace driver now dev frames dev' := by
   cases step with

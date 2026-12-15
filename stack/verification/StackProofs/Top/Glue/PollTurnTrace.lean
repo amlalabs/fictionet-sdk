@@ -34,14 +34,20 @@ structure FrameOp (D : Type) where
   bytes : Slice U8
   devOut : D
 
+abbrev TurnRelation (R MB : Usize) (TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
+  iface.InterfaceOf R MB →
+  sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
+  Control → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop
+
 /-- Per-iteration joined transition witness for one `tcp_step` or `udp_step`,
 exposing exact `ifacePrepare`, `ifaceEmit`, `Device` I/O, transmitted bytes,
 TX denial writebacks, and retry `Control` handoff to `lower_step`. -/
-inductive TurnStepJoined
+inductive TransportStep
     (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (ts : time.Instant) :
+    (ts : time.Instant)
+    (relatedState : TurnRelation R MB TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses) :
     iface.InterfaceOf R MB → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
     Control → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses →
@@ -56,11 +62,11 @@ inductive TurnStepJoined
       {joined midJoined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {header : layer.Header fictionet_interface_frames.Device}
       {buf bytes : Slice U8} {back : Option (Slice U8) → D}
-      (preRel : Related s set control joined)
+      (preRel : relatedState s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (some header, midJoined))
-      (midRel : Related midS midSet midControl midJoined)
+      (midRel : relatedState midS midSet midControl midJoined)
       (clockSame : midS.stack.last_now = s.stack.last_now)
       (transmit : driver.transmit dev ts header.len = ok (some buf, back))
       (exactLen : buf.len = header.len)
@@ -68,9 +74,9 @@ inductive TurnStepJoined
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB midJoined s.stack.last_now buf =
         ok (joined', bytes))
       (send : driver.send (back (some bytes)) = ok dev')
-      (postRel : Related s' set' control' joined')
+      (postRel : relatedState s' set' control' joined')
       (cleared : control'.transportPending = .Nothing) :
-      TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [⟨dev, header.len, buf, bytes, dev'⟩] s' dev' set' control' joined'
   | fullNone
       {s s' : iface.InterfaceOf R MB} {dev dev' : D}
@@ -79,15 +85,15 @@ inductive TurnStepJoined
       {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {header : layer.Header fictionet_interface_frames.Device}
       {back : Option (Slice U8) → D}
-      (preRel : Related s set control joined)
+      (preRel : relatedState s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (some header, joined'))
       (transmit : driver.transmit dev ts header.len = ok (none, back))
       (devEq : dev' = back none)
-      (postRel : Related s' set' control' joined')
+      (postRel : relatedState s' set' control' joined')
       (pendingUpper : ∃ off req tot, control'.transportPending = .Upper off req tot) :
-      TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Full [] s' dev' set' control' joined'
   | fullShort
       {s s' : iface.InterfaceOf R MB} {dev dev' : D}
@@ -96,16 +102,16 @@ inductive TurnStepJoined
       {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {header : layer.Header fictionet_interface_frames.Device}
       {buf : Slice U8} {back : Option (Slice U8) → D}
-      (preRel : Related s set control joined)
+      (preRel : relatedState s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (some header, joined'))
       (transmit : driver.transmit dev ts header.len = ok (some buf, back))
       (tooShort : buf.len < header.len)
       (devEq : dev' = back (some buf))
-      (postRel : Related s' set' control' joined')
+      (postRel : relatedState s' set' control' joined')
       (pendingUpper : ∃ off req tot, control'.transportPending = .Upper off req tot) :
-      TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Full [] s' dev' set' control' joined'
   | retry
       {s s' : iface.InterfaceOf R MB} {dev : D}
@@ -114,46 +120,87 @@ inductive TurnStepJoined
       {joined joinedPreLower joinedAfterLower :
         Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
-      (preRel : Related s set control joined)
+      (preRel : relatedState s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (lowerOffer, joinedAfterLower))
-      (postRel : Related s' set' control' joinedPreLower)
+      (postRel : relatedState s' set' control' joinedPreLower)
       (lowerSplit : (networkTakes R MB).LayerInst.prepare
         ⟨s'.stack.link, s'.stack.ip, control'.networkPending⟩ s.stack.last_now =
         ok (lowerOffer, joinedAfterLower.lower))
       (upperSame : joinedAfterLower.upper = joinedPreLower.upper)
       (pendingAfter : joinedAfterLower.pending = lowerOffer.elim .Nothing (fun _ => .Lower))
       (cleared : control'.transportPending = .Nothing) :
-      TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Retry [] s' dev set' control' joinedPreLower
   | nothingJoined
       {s s' : iface.InterfaceOf R MB} {dev : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {control control' : Control}
       {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-      (preRel : Related s set control joined)
+      (preRel : relatedState s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (none, joined'))
-      (postRel : Related s' set' control' joined')
+      (postRel : relatedState s' set' control' joined')
       (cleared : control'.transportPending = .Nothing) :
-      TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Nothing [] s' dev set' control' joined'
   | nothingHalf
       {s : iface.InterfaceOf R MB} {dev : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {control : Control}
       {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-      (preRel : Related s set control joined)
+      (preRel : relatedState s set control joined)
       (halfIdle :
         ((tcpLayer tcpMem.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now =
           ok (none, set'.tcp.host) ∧ set'.udp.udp = set.udp.udp) ∨
         ((udpLayer udpMem.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now =
           ok (none, set'.udp.udp) ∧ set'.tcp.host = set.tcp.host))
-      (postRel : Related s set' control joined') :
-      TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (postRel : relatedState s set' control joined') :
+      TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Nothing [] s dev set' control joined'
+
+abbrev TurnStepJoined
+    (driver : device.Device D)
+    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses) (ts : time.Instant) :=
+  TransportStep (R := R) (MB := MB) driver tcpMem udpMem ts Related
+
+abbrev TurnStepJoinedByRows
+    (driver : device.Device D)
+    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses) (ts : time.Instant) :=
+  TransportStep (R := R) (MB := MB) driver tcpMem udpMem ts
+    (RelatedByRows tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+
+/-- An exact witness supplies the corresponding row-agreement witness. -/
+theorem TurnStepJoined.byRows
+    {driver : device.Device D} {ts : time.Instant}
+    {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
+    {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
+    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+    {control control' : Control}
+    {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {went : iface.Went} {ops : List (FrameOp D)}
+    (step : TurnStepJoined driver tcpMem udpMem ts s dev set control joined went ops
+      s' dev' set' control' joined') :
+    TurnStepJoinedByRows driver tcpMem udpMem ts s dev set control joined went ops
+      s' dev' set' control' joined' := by
+  cases step with
+  | sent pre prepare mid clock transmit size emit send post clear =>
+    exact .sent pre.byRows prepare mid.byRows clock transmit size emit send post.byRows clear
+  | fullNone pre prepare transmit dev post pending =>
+    exact .fullNone pre.byRows prepare transmit dev post.byRows pending
+  | fullShort pre prepare transmit short dev post pending =>
+    exact .fullShort pre.byRows prepare transmit short dev post.byRows pending
+  | retry pre prepare post lower upper pending clear =>
+    exact .retry pre.byRows prepare post.byRows lower upper pending clear
+  | nothingJoined pre prepare post clear =>
+    exact .nothingJoined pre.byRows prepare post.byRows clear
+  | nothingHalf pre idle post =>
+    exact .nothingHalf pre.byRows idle post.byRows
 
 /-- Every `TurnStepJoined` witness establishes `Related` for its post-state. -/
 theorem TurnStepJoined.post_related

@@ -109,7 +109,8 @@ theorem turn_transmit_reaches
     {before after : Point} {initial : Layers}
     {Q A : Type} {api : Api Layers Q A} {went : iface.Went} {frames : List (FrameOp D)}
     (run : PollReach tcp udp api initial before.joined)
-    (step : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+    {relatedState : TurnRelation R MB TM UM TE UE B G C O U P Rows Addr}
+    (step : TransportStep driver tcp udp now relatedState before.concrete.ifaceState before.concrete.dev
       before.concrete.sockets before.control before.joined went frames
       after.concrete.ifaceState after.concrete.dev after.concrete.sockets after.control after.joined)
     (attempted : went = .Sent ∨ went = .Full) :

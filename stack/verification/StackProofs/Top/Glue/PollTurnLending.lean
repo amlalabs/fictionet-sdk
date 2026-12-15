@@ -268,7 +268,7 @@ theorem turn_step_retry_tcp_wait
     initial headerState waiting finalNetwork lowerOffer tcpReady udpIdle quiet header want
     token resolving recorded deferred lower
   rw [← joinedView, ← related] at hPrep
-  refine TurnStepJoined.retry related hPrep rfl ?_ rfl rfl rfl
+  refine TransportStep.retry related hPrep rfl ?_ rfl rfl rfl
   simpa only [] using lower
 
 /-- Package a UDP wait retry (`iface_prepare_udp_wait`) into `TurnStepJoined.retry`,
@@ -324,7 +324,7 @@ theorem turn_step_retry_udp_wait
     initial headerState waiting finalNetwork lowerOffer udpReady tcpIdle quiet header want
     token resolving recorded deferred lower
   rw [← joinedView, ← related] at hPrep
-  refine TurnStepJoined.retry related hPrep rfl ?_ rfl rfl rfl
+  refine TransportStep.retry related hPrep rfl ?_ rfl rfl rfl
   simpa only [] using lower
 
 /-- Package a TCP refusal retry (`iface_prepare_tcp_refused`) into `TurnStepJoined.retry`,
@@ -373,7 +373,7 @@ theorem turn_step_retry_tcp_refused
     set.udp.udp uIdle control.holder control.networkPending control.transportPending offer why
     initial headerState finalNetwork lowerOffer tcpReady udpIdle quiet header refused lower
   rw [← joinedView, ← related] at hPrep
-  refine TurnStepJoined.retry related hPrep rfl ?_ rfl rfl rfl
+  refine TransportStep.retry related hPrep rfl ?_ rfl rfl rfl
   simpa only [] using lower
 
 /-- Package a UDP refusal retry (`iface_prepare_udp_refused`) into `TurnStepJoined.retry`,
@@ -422,7 +422,7 @@ theorem turn_step_retry_udp_refused
     nextUdp control.holder control.networkPending control.transportPending offer why
     initial headerState finalNetwork lowerOffer udpReady tcpIdle quiet header refused lower
   rw [← joinedView, ← related] at hPrep
-  refine TurnStepJoined.retry related hPrep rfl ?_ rfl rfl rfl
+  refine TransportStep.retry related hPrep rfl ?_ rfl rfl rfl
   simpa only [] using lower
 
 end RetryHandoffs
