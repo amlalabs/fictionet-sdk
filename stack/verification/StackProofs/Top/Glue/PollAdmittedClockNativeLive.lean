@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollEntryAdmittedClockHeadline
-import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
+import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 
 /-! Native readiness and admitted history at public poll boundaries. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
 open Machines Machines.Calls Machines.Storage
+open StackDriven.Prepare (chainPrepare ifacePrepare ifaceEmit)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackHeadlineJoin (ipUpRouted)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
@@ -97,6 +98,85 @@ theorem AdmittedNativePollReady.of_closing
   unfold PrefixUdp.socketReady at readyUdp ⊢
   rw [sweep.udpKept]
   exact readyUdp
+
+/-- Lower egress changes the stack and device while preserving the native
+readiness needed by the next egress step. -/
+theorem AdmittedNativePollReady.of_lower_step
+    {s : iface.InterfaceOf R MB} {ss : Sockets} {stack : Stack R MB}
+    {now : time.Instant} {dev dev' : D} {answer : iface.Went}
+    (ready : AdmittedNativePollReady udp s ss)
+    (step : iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (answer, stack, dev')) :
+    AdmittedNativePollReady udp { s with stack } ss := by
+  obtain ⟨lower, clock⟩ := lower_step_keeps_ready step ready.lowerReady
+  obtain ⟨sources, addresses⟩ := lower_step_keeps_udp_source_fields step
+  exact ⟨ready.socketsReady, lower, clock ▸ ready.lastNowLeMax,
+    ready.udpSources.of_cache_eq sources addresses⟩
+
+/-- The admitted outer chain replay preserves history through native lower idle,
+a denied reservation, and an emitted frame. -/
+theorem LowerCall.keeps_admitted_outer_at
+    {bundle : Bundle} {before after : Point} {now : time.Instant} {answer : iface.Went}
+    {frame : Option (Slice U8)}
+    (cap : before.concrete.ifaceState.stack.last_now.val < U64.max)
+    (outer : OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now before.joined)
+    (call : LowerCall driver now Tcp Udp before answer frame after) :
+    OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now after.joined := by
+  let tick := before.concrete.ifaceState.stack.last_now
+  have preserveIdle {lower} (idle : chainPrepare R MB before.joined.lower tick = ok (none, lower)) :
+      OuterChainInvAtIpCeiling bundle tick { before.joined with lower } :=
+    outerChainInvAtIpCeiling_of_lower_prepare_none cap outer idle
+  obtain ⟨_, initial⟩ := outer
+  have laws := bundle.outerLawfulAt tick cap
+  obtain ⟨offer, staged, _, prepare, _, stageInv, emit⟩ := laws.prepare tick rfl initial
+  change ifacePrepare Tcp Udp R MB before.joined tick = ok (offer, staged) at prepare
+  cases call with
+  | idle _ idle upper pending _ =>
+    have same : after.joined = { before.joined with lower := after.joined.lower } := by
+      cases hBefore : before.joined
+      cases hAfter : after.joined
+      rw [hAfter, hBefore] at upper pending
+      simpa using And.intro upper pending
+    rw [same]
+    exact preserveIdle idle
+  | denied _ _ prepared _ _ _ _ =>
+    exact ⟨_, (Library.ok_pair_inj (prepare.symm.trans prepared)).2 ▸ stageInv⟩
+  | @sent _ _ header len buf _ _ _ _ prepared length _ grant emitted _ =>
+    obtain ⟨sameOffer, sameStage⟩ := Library.ok_pair_inj (prepare.symm.trans prepared)
+    have bytesFit : buf.length = header.len.val := congrArg UScalar.val (grant.trans length.symm)
+    obtain ⟨written, bytes, write, _, kept⟩ := (emit header sameOffer).2.2.1 buf bytesFit
+    rw [sameStage] at write
+    change ifaceEmit Tcp Udp R MB _ tick buf = ok (written, bytes) at write
+    exact ⟨_, (Library.ok_pair_inj (write.symm.trans emitted)).1 ▸ kept⟩
+
+/-- Replay one stable native lower step and return its exact writeback with the
+native readiness and the original poll tick's admitted history. -/
+theorem lower_step_replay_of_admitted_native_live
+    {bundle : Bundle} {before : Point} {now : time.Instant} {answer : iface.Went}
+    {stack : Stack R MB} {dev : D}
+    (ready : AdmittedNativePollReady udp before.concrete.ifaceState before.concrete.sockets)
+    (outer : OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now before.joined)
+    (rows : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets
+      before.control before.joined)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (deviceExact : DeviceTransmitExact driver before.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+      before.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined output,
+      let after : Point :=
+        ⟨{ before.concrete with ifaceState := { before.concrete.ifaceState with stack }, dev },
+          control, joined⟩
+      LowerCall driver now Tcp Udp before answer output after ∧
+      RelatedByRows rowOps after.concrete.ifaceState after.concrete.sockets after.control after.joined ∧
+      AdmittedNativePollReady udp after.concrete.ifaceState after.concrete.sockets ∧
+      OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now after.joined := by
+  have cap := Nat.lt_of_le_of_lt ready.lastNowLeMax max_instant_lt_u64_max
+  have beforeHistory := outer
+  obtain ⟨_, _, _, ⟨_, network, _⟩, _, _⟩ := beforeHistory
+  obtain ⟨control, joined, output, call, related, _⟩ :=
+    lower_step_replay_of_network_history_at (bundle := bundle) cap network rows
+      ready.lowerReady sizeBound deviceExact step
+  exact ⟨control, joined, output, call, related, ready.of_lower_step step,
+    LowerCall.keeps_admitted_outer_at cap outer call⟩
 
 /-- Build the native admitted receipts from the prefix and egress proofs.
 The closing branch derives final readiness and history from the native sweep. -/
@@ -210,6 +290,9 @@ def AdmittedClockPublicPollAssembly.of_native_live
 
 #print axioms admittedNativePollReady_of_new
 #print axioms AdmittedNativePollReady.of_closing
+#print axioms AdmittedNativePollReady.of_lower_step
+#print axioms LowerCall.keeps_admitted_outer_at
+#print axioms lower_step_replay_of_admitted_native_live
 #print axioms AdmittedPollStepReceipts.of_native_staged_egress
 #print axioms AdmittedClockPublicPollAssembly.of_native_live
 
