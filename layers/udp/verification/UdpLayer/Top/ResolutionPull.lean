@@ -215,10 +215,10 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
   obtain ⟨p, result, native⟩ := pull_sim_from_rows mem metaLaw rows related.sim now facts view sendFacts
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (native.returns.symm.trans run))
   obtain ⟨es, udp, proof, dequeue⟩ := native.after
-  obtain ⟨selected, request, source, reason, selection, selectedSim, rfl, nextSim, consumed⟩ :=
+  obtain ⟨selected, request, source, ended, reason, selection, selectedSim, rfl, nextSim, consumed⟩ :=
     dequeue emptySlot x rfl
   let ev : Udp.Host.Ev Msg :=
-    .failSend (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source reason
+    refuseEv (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source ended reason
   have selectedRel := related.selected rows selectedSim selection
   obtain ⟨earlier, packet, later, position, key, finish⟩ :=
     selectedRel.consumed_send canonical consumed nextSim (fun _ _ _ _ _ => rfl)
@@ -228,36 +228,59 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
   have factual : ev.Factual facts q.udp := proof.factual ev List.mem_cons_self
   have steps := proof.steps
   change PullRun mem s.rows n _ q.udp [ev] udp at steps
-  dsimp only [ev] at steps
-  cases steps with
-  | one _ _ ordinary =>
-    have fields := Udp.Host.runStep_failSend_iff.mp ordinary
+  have ordinary : Udp.Host.RunStep (Message := Msg) q.udp ev udp := by
+    generalize hes : [ev] = es at steps
+    cases steps with
+    | none => cases hes
+    | one e q' step =>
+      obtain rfl := (List.cons.inj hes).1
+      exact step
+    | refill reason' cleared popped delivered room failed removed =>
+      exact absurd (List.cons.inj hes).1 (refuseEv_ne_deliver _ _ _ _ _ _)
+  · have kreq : packet.request = request := congrArg Udp.Host.Taken.req key
+    have ksrc : packet.reportedSource = source := congrArg Udp.Host.Taken.source key
+    have kend : packet.ended = ended := congrArg Udp.Host.Taken.ended key
     have actual : q.udp.sending =
         (earlier.map Prod.snd).map Udp.Host.PendingSend.taken ++
-          (request, source) :: (later.map Prod.snd).map Udp.Host.PendingSend.taken := by
+          ⟨request, source, ended⟩ :: (later.map Prod.snd).map Udp.Host.PendingSend.taken := by
       rw [← related.agrees, position, List.map_append, List.map_cons, key]
-    have reindexed : Udp.Host.RunStep q.udp ev after.udp := Udp.Host.runStep_failSend_iff.mpr
-      { fields with held := ⟨_, _, actual, List.map_append⟩ }
+    have reindexed : Udp.Host.RunStep q.udp ev after.udp := by
+      have hre := refuseEv_reindex ordinary actual
+      rw [← List.map_append] at hre
+      exact hre
+    have occurrences : Udp.Host.pendingSendsStep q.udp.host ev q.pending after.pending := by
+      rw [position]
+      exact refuseEv_pending (by simp [Udp.Host.PendingSend.requestAndSource, kreq, ksrc]) kend
+        (noDebt packet (by rw [position]; simp))
     have step : Udp.Host.ResolutionEvent.step facts q (.ordinary ev) after :=
-      ⟨related.agrees, rfl, factual, reindexed, _, packet, _, position, key,
-        noDebt packet (by rw [position]; simp), rfl⟩
+      ⟨related.agrees, rfl, factual, reindexed, occurrences⟩
     have advanced := Rfc.Runs.snoc related.run step
     have kept := extend_kept related.kept ⟨after, advanced⟩ (xs := [.up (.record x)])
-      rfl rfl
+      (by
+        change (refuseEv _ _ _ _ _).below.map Sum.inl ++ [] = _
+        rw [(refuseEv_below _ _ _ _ _).1]
+        rfl)
+      (by
+        change (refuseEv _ _ _ _ _).above ++ [] = _
+        rw [(refuseEv_below _ _ _ _ _).2.1]
+        rfl)
       (by
         change List.Forall₂ Udp.Host.udpResolutionReading.up [.record x] (ev.up ++ [])
         rw [List.append_nil]
         have visible : List.Forall₂ upRel [.record x] ev.up := by
           simpa only [List.flatMap_cons, List.flatMap_nil, List.append_nil] using proof.up
         exact visible.imp (fun a u reads => (udpReading_up_iff a u).2 reads))
-      .nil
+      (by
+        change List.Forall₂ _ _ ((refuseEv _ _ _ _ _).down ++ [])
+        rw [(refuseEv_below _ _ _ _ _).2.2]
+        exact .nil)
     have handles : ∀ i, handlePort (ups (h ++ [.up (.record x)])) i = handlePort (ups h) i := by
       intro i
       rw [ups_append]
       change handlePort (ups h ++ [.record x]) i = _
       rw [handlePort_append]
     refine ⟨[.ordinary ev], after, earlier ++ later, ?_,
-      fun stable => stable.ordinary step (fun _ h => by dsimp only [ev] at h; cases h)⟩
+      fun stable => stable.ordinary step (fun r h => refuseEv_ne_deliver _ _ _ _ _ r h)⟩
     have finished := finish (l ++ [.ordinary ev]) _ handles (by simpa only [after, List.map_append] using advanced) kept
     simpa only [after, List.map_append] using finished
 

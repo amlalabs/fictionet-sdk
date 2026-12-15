@@ -41,6 +41,25 @@ theorem refuseEv_step {q : Udp.Host.Run} {f : Udp.Host.SendFacts} {req : Udp.Hos
   · exact Udp.Host.runStep_failEnded_iff.mpr
       { held := ⟨pre, post, split, rfl⟩, step := ⟨refusal, rfl⟩, errors := rfl, ephemeral_binds := rfl }
 
+/-- A refusal step taken again on another split of the same sends taken. -/
+theorem refuseEv_reindex {q q' : Udp.Host.Run} {f : Udp.Host.SendFacts}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
+    {r : Udp.Host.SendRefusal} {pre post : List Udp.Host.Taken}
+    (step : Udp.Host.RunStep (Message := Msg) q (refuseEv f req rep ended r) q')
+    (split : q.sending = pre ++ ⟨req, rep, ended⟩ :: post) :
+    Udp.Host.RunStep (Message := Msg) q (refuseEv f req rep ended r)
+      { q' with sending := pre ++ post } := by
+  cases ended
+  · have fields := Udp.Host.runStep_failSend_iff.mp step
+    exact Udp.Host.runStep_failSend_iff.mpr { fields with held := ⟨pre, post, split, rfl⟩ }
+  · have fields := Udp.Host.runStep_failEnded_iff.mp step
+    exact Udp.Host.runStep_failEnded_iff.mpr { fields with held := ⟨pre, post, split, rfl⟩ }
+
+theorem refuseEv_ne_deliver (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
+    (rep : Option Udp.Host.Address) (ended : Bool) (r : Udp.Host.SendRefusal)
+    (reason : StackBoundary.SendRefusal) : refuseEv f req rep ended r ≠ .deliverError reason := by
+  cases ended <;> exact fun h => by cases h
+
 theorem refuseEv_factual {facts : Udp.Host.Facts} {q : Udp.Host.Run} {f : Udp.Host.SendFacts}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
     {r : Udp.Host.SendRefusal}
