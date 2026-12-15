@@ -82,7 +82,7 @@ private theorem link_new_initial_fields
   match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
       arenas medium address sources deviceMtu (some link) hnew with
   | .created (ndCall := hnd) (nbMut := hmut) (nbFill := hfill) (fields := f) .. =>
-    obtain ⟨_, ndRun⟩ := LinkEffect.Nd.nd_new_to_run linkMem sources.nd sources.dad
+    obtain ⟨_, ndRun⟩ := LinkEffect.nd_new_to_run linkMem sources.nd sources.dad
       arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
     have hmutEq : (_, _) = (arenas.neighbours.to_slice, LinkLayerState.arrayMutBack arenas.neighbours) := by
       rw [LinkLayerState.mem_nb_mut, LinkLayerState.array_as_mut_eq arenas.neighbours, ok.injEq] at hmut
@@ -231,7 +231,7 @@ private theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_i
     obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R MB) _ _ _ _ _ _ _ _).mp hostNew
     obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (ipMem R MB) _ _ _ _).mp icmpNew
     rw [hostEq, host.outEq]
-    simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6]
+    simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
 
 private theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
@@ -468,7 +468,8 @@ theorem stack_new_initial_parts {R MB : Usize}
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
         change fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg at hipConf
         obtain ⟨_, configured⟩ := IpEffect.configured_to_run _ _ _ hipConf
-        have hcfgGw6 : ipCfg.host.config.gateway6 = 0#u128 := by rw [configured.outEq, hipCfg]; rfl
+        have hcfgGw6 : ipCfg.host.config.gateway6 = 0#u128 := by
+          rw [configured.outEq]; change ip.host.config.gateway6 = 0#u128; rw [hipCfg]; rfl
         have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configured.outEq]; exact hipNow
         have hcfgC : ipCfg.host.config = initStackIpConfig mtu false := by rw [configured.outEq]; exact hipCfg
         simp only [Std.bind_ok] at hconf
@@ -479,7 +480,7 @@ theorem stack_new_initial_parts {R MB : Usize}
             { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } :=
           Library.ok_inj (hipC6.symm.trans (ip_configure6_empty_on_fresh ipCfg initMs
             (by rw [configured.outEq]; exact hipV6) (by rw [configured.outEq]; exact hipIcmp)
-            hcfgGw6 (by rw [configured.outEq]) (by rw [configured.outEq])
+            hcfgGw6 (by rw [configured.outEq]; rfl) (by rw [configured.outEq]; rfl)
             (by rw [configured.outEq]; exact hipSlen) (by rw [configured.outEq]; exact hipSgw)
             (by rw [configured.outEq]; exact hipSrt) (by rw [configured.outEq]; exact hipSch)))
         obtain ⟨self1, hcopied, hconf⟩ := bindOk hconf
@@ -492,7 +493,7 @@ theorem stack_new_initial_parts {R MB : Usize}
           have ha1 : self1.link.arp_due = core.num.U64.MAX := by rw [hs1Link]; exact hlArp
           rw [hd1, ha1] at hconf
           simp only [lt_irrefl, ↓reduceIte, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hconf
-          rw [← hconf.2]; exact ⟨rfl, rfl, rfl, rfl, ha1⟩
+          rw [← hconf.2]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         refine ⟨⟨larenas, link0, hlarenas, hlinkNew, hsync.1.trans hs1Link⟩,
           hsync.2.2.1.trans hs1Now, hsync.2.2.2.1.trans hs1Turn, hsync.2.2.2.2,
           by rw [hsync.1, hs1Link]; exact hlDue,
