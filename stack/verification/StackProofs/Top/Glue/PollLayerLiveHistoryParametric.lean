@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollLowerIdle
+import StackProofs.Top.Glue.PollTransportChoice
 
 /-! API-parametric reach-to-layer-invariant extraction and transfer across
 typed poll egress receipts (`LowerCall`, `TurnStepJoinedByRows`,
@@ -264,16 +265,36 @@ theorem layerStatesLive_of_outerChainInv
   · rw [← lk.up, ups_unlesson, ups_unlesson, ← eu, outs_of_losts _ nl]
   · rw [← lk.down, aboves_unlesson, aboves_unlesson, ea]
 
-/-- Parametric reach extraction under `chainScheduleApi`. -/
-theorem layerStatesLive_of_reach_schedule
+/-- The concrete component start relations give the live joined starting point. -/
+theorem layerStatesLive_start
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    : LayerStatesLive bundle initial := by
+  have hStart : ChainInv (networkTakes R MB)
+      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
+      (Unlessoned ipLessonCall ipLessonAnswer
+        (ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
+          (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)))
+      (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
+      initial [] :=
+    ⟨[], [], ⟨[], ⟨[], [], ⟨[], bundle.start₁⟩, ⟨[], bundle.start₂⟩, Linked.nil, rfl, rfl,
+      rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩,
+      ⟨[], [], ⟨[], bundle.start₃⟩, ⟨[], bundle.start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
+      rfl, Or.inl rfl, KeepsDeferrals.nil⟩
+  exact layerStatesLive_of_outerChainInv ⟨[], hStart⟩
+
+/-- Transfer live component histories across any segment of scheduler reach. -/
+theorem layerStatesLive_of_schedule_from
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {pre s : Joined R MB TM UM B G C O U P Rows Addr}
+    (before : LayerStatesLive bundle pre)
     (run : PollReach tcp udp
       (chainScheduleApi (networkTakes R MB)
         (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
-          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄))) initial s) :
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄))) pre s) :
     LayerStatesLive bundle s := by
   have hC := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
     bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
@@ -289,20 +310,49 @@ theorem layerStatesLive_of_reach_schedule
     (pair_padsNothing bundle.p₃.ofRel bundle.p₄.ofRel) bundle.hb bundle.hand.unlessoned
   have ha := chain_answers bundle.join (bundle.res.unlessoned ipLessonCall ipLessonAnswer)
     hC.unlessoned haC.unlessoned hP haP bundle.hand.unlessoned
-  have hStart : ChainInv (networkTakes R MB)
-      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
-      (Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
-          (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)))
-      (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
-      initial [] :=
-    ⟨[], [], ⟨[], ⟨[], [], ⟨[], bundle.start₁⟩, ⟨[], bundle.start₂⟩, Linked.nil, rfl, rfl,
-      rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩,
-      ⟨[], [], ⟨[], bundle.start₃⟩, ⟨[], bundle.start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
-      rfl, Or.inl rfl, KeepsDeferrals.nil⟩
+  obtain ⟨_, hStart⟩ := before.outerInv
   obtain ⟨H, hInv⟩ := chain_schedule_reach hC.unlessoned hP (bundle.res.unlessoned ipLessonCall ipLessonAnswer)
     hc ha run hStart
   exact layerStatesLive_of_outerChainInv ⟨H, hInv⟩
+
+/-- Parametric reach extraction under `chainScheduleApi`. -/
+theorem layerStatesLive_of_reach_schedule
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    (run : PollReach tcp udp
+      (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄))) initial s) :
+    LayerStatesLive bundle s :=
+  layerStatesLive_of_schedule_from layerStatesLive_start run
+
+/-- Transport selection frames all four component histories and the join records. -/
+theorem layerStatesLive_choose_transport
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    (live : LayerStatesLive bundle s) (turn : layer.Turn) :
+    LayerStatesLive bundle (chooseTransport s turn) := by
+  obtain ⟨H, h₁, h₂, lower, upper, frame⟩ := live.outerInv
+  exact layerStatesLive_of_outerChainInv ⟨H, h₁, h₂, lower, upper, frame⟩
+
+/-- Full scheduler reach keeps live component histories across addressed selections. -/
+theorem layerStatesLive_of_reach_transport_choice
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    (run : PollReach tcp udp
+      (pollTransportChoiceApi (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄)))) initial s) :
+    LayerStatesLive bundle s :=
+  poll_transport_choice_invariant run layerStatesLive_start
+    (fun reached before => layerStatesLive_of_schedule_from before reached)
+    (fun _ turn live => layerStatesLive_choose_transport live turn)
 
 /-- Parametric reach extraction under the base `chainApi (pairApi a₃ a₄)`
 (without `chainScheduleApi`), via `Reach.withScheduleCalls`. -/
