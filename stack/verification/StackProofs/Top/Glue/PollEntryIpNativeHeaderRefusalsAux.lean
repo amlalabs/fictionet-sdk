@@ -163,6 +163,105 @@ theorem ipNative_header_never_variant_cases
     · exact ⟨Or.inr (Or.inl rfl), (fun h => by cases h), (fun h => by cases h)⟩
     · exact ⟨Or.inr (Or.inr ⟨most, rfl⟩), (fun h => by cases h), (fun h => by cases h)⟩
 
+/-- An IPv4 header result other than Arguments has passed the native
+source, destination, and hop-limit checks. -/
+theorem ipNative_header_v4_arguments
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {answer : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hdst_eq : rq.destination = .V4 da) (hsrc_eq : rq.source = .V4 sa)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok answer)
+    (allowed : answer ≠ .Never .Arguments) :
+    let src32 := core.num.U32.from_be_bytes sa
+    let dst32 := core.num.U32.from_be_bytes da
+    (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
+    ((src32.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
+        src32.val = 0 ∧ dst32.val = 4294967295) ∨
+     (src32.val / 2 ^ 24 ≠ 0 ∧ e4.any (fun e => e.address == src32) = true)) ∧
+    dst32.val / 2 ^ 24 ≠ 0 ∧ dst32.val / 2 ^ 24 ≠ 127 := by
+  have hrun := (IpEffect.header_for_effect (ipMem R MB) s.host rq answer).mp header
+  set src32 := core.num.U32.from_be_bytes sa
+  set dst32 := core.num.U32.from_be_bytes da
+  have extractRoute :
+      ∀ {top : U32}, IpEffect.Route4 (ipMem R MB) s.host rq top src32 dst32 answer →
+        dst32.val / 2 ^ 24 ≠ 0 ∧ dst32.val / 2 ^ 24 ≠ 127 := by
+    intro top hroute
+    cases hroute with
+    | badDestination _ _ => exact (allowed rfl).elim
+    | routed hdt hne0 hne127 _ _ _ =>
+      obtain ⟨d24, hd24, hd24v⟩ := ok_of_spec (show dst32 >>> 24#i32 ⦃ r => r.val = dst32.val / 2 ^ 24 ⦄ by
+        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+      have hsame : _ = d24 := Library.ok_inj (hdt.symm.trans hd24)
+      subst hsame
+      exact ⟨fun h => hne0 (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)),
+        fun h => hne127 (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl))⟩
+  cases hrun with
+  | mixed _ source => rw [hsrc_eq] at source; cases source
+  | zeroTtl _ _ _ => exact (allowed rfl).elim
+  | unspecifiedRefused _ _ _ _ _ _ => exact (allowed rfl).elim
+  | unowned _ _ _ _ _ _ _ => exact (allowed rfl).elim
+  | unspecified hde hse httl hst htop0 hinit hroute =>
+    have hda : _ = da := addresses.Address.V4.inj (hde.symm.trans hdst_eq)
+    have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
+    subst hda hsa
+    obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
+      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+    have hsEq : _ = s24 := Library.ok_inj (hst.symm.trans hs24)
+    subst hsEq
+    have hs0 : src32.val / 2 ^ 24 = 0 := by rw [← hs24v, htop0]; rfl
+    rw [IpEffect.initialization4_eq] at hinit
+    have hboot : (rq.initializing && decide (rq.protocol = UDP) &&
+        decide (src32 = 0#u32) && decide (dst32 = core.num.U32.MAX)) = true := Library.ok_inj hinit
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hboot
+    obtain ⟨⟨⟨hi, hp⟩, hsz⟩, hdm⟩ := hboot
+    obtain ⟨hd0, hdlb⟩ := extractRoute hroute
+    have httl' : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
+      intro h0
+      apply httl
+      unfold IpEffect.ttl4
+      rw [hinv.cfgEq]
+      exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
+    exact ⟨httl', Or.inl ⟨hs0, hi, by rw [hp]; unfold UDP; rfl, by rw [hsz]; rfl, by rw [hdm]; rfl⟩,
+      hd0, hdlb⟩
+  | held hde hse httl hst htopne hholds hroute =>
+    have hda : _ = da := addresses.Address.V4.inj (hde.symm.trans hdst_eq)
+    have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
+    subst hda hsa
+    obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
+      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+    have hsEq : _ = s24 := Library.ok_inj (hst.symm.trans hs24)
+    subst hsEq
+    have hsne0 : src32.val / 2 ^ 24 ≠ 0 := fun h =>
+      htopne (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl))
+    obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
+    obtain ⟨r, hr, hrv⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host s4 hs4 hs4le src32)
+    have hrTrue : r = true := Library.ok_inj (hr.symm.trans hholds)
+    rw [hrTrue, hs4eq] at hrv
+    have hany : e4.any (fun e => e.address == src32) = true := by
+      have hcongr : (e4.any fun e => e.address == src32) =
+          (e4.any fun c => decide (c.address = src32)) :=
+        List.any_congr rfl fun e => by by_cases h : e.address = src32 <;> simp [h]
+      rw [hcongr, ← hrv]
+    obtain ⟨hd0, hdlb⟩ := extractRoute hroute
+    have httl' : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
+      intro h0
+      apply httl
+      unfold IpEffect.ttl4
+      rw [hinv.cfgEq]
+      exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
+    exact ⟨httl', Or.inr ⟨hsne0, hany⟩, hd0, hdlb⟩
+  | anyIp _ hse _ _ _ _ hours _ =>
+    have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
+    subst hsa
+    have hoff := IpLayerAnyIpOff.any_ip_ours4_off (ipMem R MB) s.host src32
+      (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+    have hcontra : true = false := Library.ok_inj (hours.symm.trans hoff)
+    cases hcontra
+  | v6 hde _ _ => rw [hdst_eq] at hde; cases hde
+  | v6Refused hde _ => rw [hdst_eq] at hde; cases hde
+
 /-- Any IPv4 `.Never (.TooLarge most4)` answer from `Host.header_for` passes
 all IPv4 argument checks and therefore yields the `Ipv4Built` witness required
 by `SendResultUp4 ... .tooLarge`. -/
@@ -180,87 +279,8 @@ theorem ipNative_header_tooLarge_v4_built
       (20 + (sendOf rq pay).payload.length > 65535 ∧
         ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0
           { sendOf rq pay with payload := [] } dg (floorHeld := floorHeld)) := by
-  have hrun := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Never (.TooLarge most4))).mp hHeader
-  set src32 := core.num.U32.from_be_bytes sa
-  set dst32 := core.num.U32.from_be_bytes da
-  have extractRoute :
-      ∀ {top : U32}, IpEffect.Route4 (ipMem R MB) s.host rq top src32 dst32 (.Never (.TooLarge most4)) →
-        dst32.val / 2 ^ 24 ≠ 0 ∧ dst32.val / 2 ^ 24 ≠ 127 := by
-    intro top hroute
-    cases hroute with
-    | routed hdt hne0 hne127 _ _ _ =>
-      obtain ⟨d24, hd24, hd24v⟩ := ok_of_spec (show dst32 >>> 24#i32 ⦃ r => r.val = dst32.val / 2 ^ 24 ⦄ by
-        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-      have hsame : _ = d24 := Library.ok_inj (hdt.symm.trans hd24)
-      subst hsame
-      exact ⟨fun h => hne0 (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)),
-        fun h => hne127 (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl))⟩
-  have ⟨httl_nz, hsrc_ok, hdst0, hdst_nlb⟩ :
-      (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
-      ((src32.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
-          src32.val = 0 ∧ dst32.val = 4294967295) ∨
-       (src32.val / 2 ^ 24 ≠ 0 ∧ e4.any (fun e => e.address == src32) = true)) ∧
-      dst32.val / 2 ^ 24 ≠ 0 ∧ dst32.val / 2 ^ 24 ≠ 127 := by
-    cases hrun with
-    | unspecified hde hse httl hst htop0 hinit hroute =>
-      have hda : _ = da := addresses.Address.V4.inj (hde.symm.trans hdst_eq)
-      have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
-      subst hda hsa
-      obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
-        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-      have hsEq : _ = s24 := Library.ok_inj (hst.symm.trans hs24)
-      subst hsEq
-      have hs0 : src32.val / 2 ^ 24 = 0 := by rw [← hs24v, htop0]; rfl
-      rw [IpEffect.initialization4_eq] at hinit
-      have hboot : (rq.initializing && decide (rq.protocol = UDP) &&
-          decide (src32 = 0#u32) && decide (dst32 = core.num.U32.MAX)) = true := Library.ok_inj hinit
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hboot
-      obtain ⟨⟨⟨hi, hp⟩, hsz⟩, hdm⟩ := hboot
-      obtain ⟨hd0, hdlb⟩ := extractRoute hroute
-      have httl' : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
-        intro h0
-        apply httl
-        unfold IpEffect.ttl4
-        rw [hinv.cfgEq]
-        exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
-      exact ⟨httl', Or.inl ⟨hs0, hi, by rw [hp]; unfold UDP; rfl, by rw [hsz]; rfl, by rw [hdm]; rfl⟩,
-        hd0, hdlb⟩
-    | held hde hse httl hst htopne hholds hroute =>
-      have hda : _ = da := addresses.Address.V4.inj (hde.symm.trans hdst_eq)
-      have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
-      subst hda hsa
-      obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
-        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-      have hsEq : _ = s24 := Library.ok_inj (hst.symm.trans hs24)
-      subst hsEq
-      have hsne0 : src32.val / 2 ^ 24 ≠ 0 := fun h =>
-        htopne (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl))
-      obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-      obtain ⟨r, hr, hrv⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host s4 hs4 hs4le src32)
-      have hrTrue : r = true := Library.ok_inj (hr.symm.trans hholds)
-      rw [hrTrue, hs4eq] at hrv
-      have hany : e4.any (fun e => e.address == src32) = true := by
-        have hcongr : (e4.any fun e => e.address == src32) =
-            (e4.any fun c => decide (c.address = src32)) :=
-          List.any_congr rfl fun e => by by_cases h : e.address = src32 <;> simp [h]
-        rw [hcongr, ← hrv]
-      obtain ⟨hd0, hdlb⟩ := extractRoute hroute
-      have httl' : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
-        intro h0
-        apply httl
-        unfold IpEffect.ttl4
-        rw [hinv.cfgEq]
-        exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
-      exact ⟨httl', Or.inr ⟨hsne0, hany⟩, hd0, hdlb⟩
-    | anyIp _ hse _ _ _ _ hours _ =>
-      have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
-      subst hsa
-      have hoff := IpLayerAnyIpOff.any_ip_ours4_off (ipMem R MB) s.host src32
-        (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-      have hcontra : true = false := Library.ok_inj (hours.symm.trans hoff)
-      cases hcontra
-    | v6 hde _ _ => rw [hdst_eq] at hde; cases hde
-    | v6Refused hde _ => rw [hdst_eq] at hde; cases hde
+  obtain ⟨httl_nz, hsrc_ok, hdst0, hdst_nlb⟩ :=
+    ipNative_header_v4_arguments hinv hdst_eq hsrc_eq hHeader (by intro impossible; cases impossible)
   intro pay hpay
   by_cases h65 : rq.payload.val ≤ 65515
   · left
@@ -528,6 +548,7 @@ end NativeHeaderRefusalsAux
 #print axioms IpNativeEvolvedAt.step_routed
 #print axioms ipNativeEvolvedRel_never_clause_of_step
 #print axioms ipNative_header_never_variant_cases
+#print axioms ipNative_header_v4_arguments
 #print axioms ipNative_header_tooLarge_v4_built
 #print axioms ipNative_send4_no_fit_of_tooLarge
 #print axioms ipNative_header_tooLarge_v6_built
