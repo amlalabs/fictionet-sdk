@@ -87,7 +87,7 @@ theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
                   obtain ⟨⟨n2, put⟩, hidx, hst1⟩ := Library.bind_ok_inv hst1
                   simp only [Std.uncurry_apply_pair] at hst1
                   cases Library.ok_inj hst1
-                  have hnbEq : st2.neighbours = st.neighbours := hqKeep.eq .neighbours (by decide)
+                  have hnbEq : st2.neighbours = st.neighbours := (hqKeep .neighbours (by decide)).symm
                   have hb2 := LinkLayerResCap.slice_index_mut_ok_bounds st2.neighbours at_ n2 put hidx
                   have hn2 : n2 = n := by
                     have hg2 := hb2.2.1

@@ -110,7 +110,7 @@ theorem lower_step_keeps_last_now
                 obtain ⟨at', count, _, _, hsame, hrow⟩ := LinkEffect.write_request_effect Mem hlemit
                 by_cases hEq : at' = count
                 · rw [hsame hEq]; exact hndRet
-                · have hNd := (hrow hEq).keeps.eq .nd (by decide)
+                · have hNd := ((hrow hEq).keeps .nd (by decide)).symm
                   rw [hNd]; exact hndRet
             · rw [ite_eq_right howed0] at hlemit
               obtain ⟨⟨owed, sPop⟩, hpop, hlemit⟩ := Library.bind_ok_inv hlemit

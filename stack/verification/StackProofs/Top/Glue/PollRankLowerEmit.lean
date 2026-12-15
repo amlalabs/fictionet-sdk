@@ -308,9 +308,9 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
     · unfold arpSlotCanAsk; rw [hasksP.1]; exact hsp
     · unfold arpSlotCanAsk; rw [hasksP.1, hNow]
       exact whenSpaced_at_self (by decide)
-  have hOwed : s'.owed_len = s.owed_len := wr.keeps.eq .owedLen (by decide)
-  have hNd : s'.nd = s.nd := wr.keeps.eq .nd (by decide)
-  have hNow' : s'.now = s.now := wr.keeps.eq .now (by decide)
+  have hOwed : s'.owed_len = s.owed_len := (wr.keeps .owedLen (by decide)).symm
+  have hNd : s'.nd = s.nd := (wr.keeps .nd (by decide)).symm
+  have hNow' : s'.now = s.now := (wr.keeps .now (by decide)).symm
   refine ⟨?_, hNow', by rw [hNd]⟩
   unfold lowerLinkWork dadAtCount nsAtCount nsSlotCanSend rsBurst
   rw [hOwed, hNd]
