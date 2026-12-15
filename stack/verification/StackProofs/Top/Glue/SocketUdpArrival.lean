@@ -39,16 +39,14 @@ def finishUdpArrival (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
 
 private theorem socket_arrive_udp_cold_eq
     (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
-    (now : U64) (record : Above) (answer : UdpEffect.TakeArrival)
-    (nextUdp : fictionet_layer_udp.Udp UM U P D A)
-    (arrived : (udpTakes udp).arrive s.udp.udp now record = ok (answer, nextUdp)) :
-    sockets.upper.SocketSet.arrive_udp_cold tcp udp s now record =
-      finishUdpArrival udp s answer nextUdp := by
+    (now : U64) (record : Above) :
+    sockets.upper.SocketSet.arrive_udp_cold tcp udp s now record = (do
+      let (answer, nextUdp) ← (udpTakes udp).arrive s.udp.udp now record
+      finishUdpArrival udp s answer nextUdp) := by
   unfold sockets.upper.SocketSet.arrive_udp_cold
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    udp.fictionet_layer_udpmemoryMemoryInst s.udp.udp now record =
-      ok (answer, nextUdp) at arrived
-  simp only [arrived, Std.bind_ok, uncurry_apply_pair, finishUdpArrival]
+  congr 1
+  funext result
+  obtain ⟨answer, next⟩ := result
   cases answer with
   | Done | Held | Refused => rfl
   | Up report => cases report <;> rfl
@@ -71,7 +69,8 @@ theorem socket_arrive_udp_eq
     (arrived : (udpTakes udp).arrive s.udp.udp now record = ok (answer, nextUdp)) :
     sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp s now record =
       finishUdpArrival udp s answer nextUdp := by
-  have cold := socket_arrive_udp_cold_eq tcp udp s now record answer nextUdp arrived
+  have cold := socket_arrive_udp_cold_eq tcp udp s now record
+  rw [arrived, Std.bind_ok] at cold
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive
   simp only [routed, Std.bind_ok]
   have different : fictionet_layer_udp.PROTOCOL ≠ fictionet_layer_tcp.PROTOCOL := by
@@ -124,16 +123,14 @@ theorem finishUdpArrival_transports
     simp only [noted, Std.bind_ok, next, written]
     rfl
 
-/-- A successfully taken UDP record has the same refusal and transport
-writebacks through the typed socket callback and the core pair. -/
+/-- Both callbacks bind the same UDP operation. Projection keeps the
+refusal and both layer states, including on the datagram shortcut. -/
 theorem socket_arrive_udp_pair_eq
     (law : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
     (turn holder : layer.Turn) (now : U64) (record : Above)
-    (answer : UdpEffect.TakeArrival) (nextUdp : fictionet_layer_udp.Udp UM U P D A)
-    (routed : Up.Insts.Fictionet_coreLayerRouted.protocol record = ok fictionet_layer_udp.PROTOCOL)
-    (arrived : (udpTakes udp).arrive s.udp.udp now record = ok (answer, nextUdp)) :
+    (routed : Up.Insts.Fictionet_coreLayerRouted.protocol record = ok fictionet_layer_udp.PROTOCOL) :
     (do
       let (refusal, next) ← sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp s now record
       ok (refusal, socketTransports next)) =
@@ -145,17 +142,45 @@ theorem socket_arrive_udp_pair_eq
       ok (arrivalRefusal answer, { tcp := pair.first, udp := pair.second })) := by
   rw [← transport_arrive_eq tcp.fictionet_layer_tcpmemoryMemoryInst
     udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder now record]
-  obtain ⟨next, written, hosts⟩ := finishUdpArrival_transports udp law s answer nextUdp
-  rw [socket_arrive_udp_eq tcp udp s now record answer nextUdp routed arrived, written]
-  unfold upper.Transports.Insts.Fictionet_stackUpper.arrive
   have different : fictionet_layer_udp.PROTOCOL ≠ fictionet_layer_tcp.PROTOCOL := by
     simp only [fictionet_layer_udp.PROTOCOL, fictionet_layer_tcp.PROTOCOL]
     decide
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    udp.fictionet_layer_udpmemoryMemoryInst s.udp.udp now record =
-      ok (answer, nextUdp) at arrived
-  simp only [Std.bind_tc_eq, Std.bind_ok, uncurry_apply_pair, hosts, routed, different, ↓reduceIte, arrived]
-  cases answer <;> rfl
+  have cold : (do
+      let (refusal, next) ← sockets.upper.SocketSet.arrive_udp_cold tcp udp s now record
+      ok (refusal, socketTransports next)) =
+      upper.Transports.Insts.Fictionet_stackUpper.arrive tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) now record := by
+    rw [socket_arrive_udp_cold_eq]
+    unfold upper.Transports.Insts.Fictionet_stackUpper.arrive
+    simp only [routed, different, ↓reduceIte, Std.bind_ok, Std.bind_assoc]
+    congr 1
+    funext result
+    obtain ⟨answer, nextUdp⟩ := result
+    obtain ⟨next, written, hosts⟩ := finishUdpArrival_transports udp law s answer nextUdp
+    simp only [uncurry_apply_pair, written, Std.bind_ok, hosts]
+    cases answer <;> rfl
+  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive
+  simp only [routed, different, ↓reduceIte, Std.bind_ok]
+  cases record with
+  | ProbeDue => exact cold
+  | Upward record =>
+    cases record with
+    | Error => exact cold
+    | Transport protocol d =>
+      obtain ⟨packet, endpoints, trafficClass, delivery, sourceClass, start, stop, specific,
+        link, replyAllowed, broadcast, sourceBroadcast, outside, anycast⟩ := d
+      cases specific
+      case Acquiring =>
+        simp only [sockets.upper.SocketSet.arrive_udp, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
+        exact cold
+      all_goals
+        unfold upper.Transports.Insts.Fictionet_stackUpper.arrive
+        simp only [sockets.upper.SocketSet.arrive_udp, Std.bind_tc_eq, Std.bind_ok, uncurry_apply_pair,
+          Bool.false_eq_true, routed, different, ↓reduceIte, Std.bind_assoc]
+        congr 1
+        funext result
+        obtain ⟨answer, next⟩ := result
+        cases answer <;> simp only [uncurry_apply_pair, Std.bind_ok, socketTransports]
 
 #print axioms socket_arrive_udp_eq
 #print axioms socket_arrive_udp_pair_eq

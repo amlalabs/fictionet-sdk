@@ -264,9 +264,8 @@ theorem upward_protocol_total
     | Error p _ => exact ⟨p, rfl⟩
   | ProbeDue p _ => exact ⟨p, rfl⟩
 
-/-- Construct `SocketDispatchHyp` from lawful UDP entry storage and totality of
-UDP arrival at the current state and clock. -/
-theorem socket_dispatch_of_udp_total
+/-- Lawful socket entry storage suffices for dispatch on every record. -/
+theorem socket_dispatch_of_entries
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {s : iface.InterfaceOf R MB}
@@ -274,19 +273,15 @@ theorem socket_dispatch_of_udp_total
     {control : Control}
     (udpEntriesLaw : Machines.Storage.SliceLawful
       udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpArriveTotal : ∀ record, ∃ answer nextUdp,
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-        (udpMem udp) ss.udp.udp s.stack.last_now record = ok (answer, nextUdp)) :
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
     SocketDispatchHyp tcp udp s ss control := by
   refine ⟨StackGlue.socket_unblocked_eq tcp udp ss s.stack.turn control.holder, ?_, ?_⟩
   · intro record
     obtain ⟨number, hproto⟩ := upward_protocol_total record
     by_cases hUdp : number = fictionet_layer_udp.PROTOCOL
     · subst hUdp
-      obtain ⟨answer, nextUdp, harr⟩ := udpArriveTotal record
       exact StackGlue.socket_arrive_udp_pair_eq tcp udp udpEntriesLaw ss s.stack.turn control.holder
-        s.stack.last_now record answer nextUdp hproto harr
+        s.stack.last_now record hproto
     · exact StackGlue.socket_arrive_except_udp_eq tcp udp ss s.stack.turn control.holder
         s.stack.last_now record number hproto hUdp
   · intro ss1 holder1
@@ -348,9 +343,8 @@ theorem deliver_frame_syncs_link_due
     show s1.link.arp_due.val = min s1.link.due.val s1.link.arp_due.val
     omega
 
-/-- Receive-loop simulation directly into `PollReach`, `Related`, and
-`RelatedByRows`, discharging `SocketDispatchHyp` from lawful UDP entries and a
-step-preserved liveness invariant supplying UDP arrival totality. -/
+/-- Receive-loop simulation from lawful UDP entries, carrying the caller's
+invariant through the actual frame deliveries. -/
 theorem receive_frames_reaches
     (IS_IP ACQUIRING : Bool)
     (dev : device.Device D)
@@ -364,11 +358,6 @@ theorem receive_frames_reaches
     (udpEntriesLaw : Machines.Storage.SliceLawful
       udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpTotalOf : ∀ s ss control joined,
-      Related s ss control joined → Live s ss control joined →
-      ∀ record, ∃ answer nextUdp,
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-          (udpMem udp) ss.udp.udp s.stack.last_now record = ok (answer, nextUdp))
     (liveStep : ∀ s ss control joined frame st' ss' answer joined',
       Related s ss control joined → Live s ss control joined →
       Stack.deliver_frame (socketUpper tcp udp) s.stack ss frame = ok (st', ss') →
@@ -414,8 +403,7 @@ theorem receive_frames_reaches
   obtain ⟨frames, control', joined', hrx, hflag, hjoin, hrel', hqt', hqu', hnp', htp',
       hnow', hcx', hchg', hlast', hturn', hmed', hinv'⟩ :=
     receive_frames_of_ok_sim IS_IP ACQUIRING dev tcp udp timestamp Inv
-      (fun st sk ctrl j hrel hinv =>
-        socket_dispatch_of_udp_total tcp udp udpEntriesLaw (udpTotalOf st sk ctrl j hrel hinv.2.2))
+      (fun _ _ _ _ _ _ => socket_dispatch_of_entries tcp udp udpEntriesLaw)
       (fun st sk ctrl j frame st1 sk1 ans j1 hrel hinv hdel harr hrel1 =>
         ⟨Reach.arrive hinv.1 harr (iface_arrive_ne_held (tcpMem tcp) (udpMem udp) harr),
          deliver_frame_syncs_link_due (socketUpper tcp udp) hdel,
@@ -431,7 +419,7 @@ theorem receive_frames_reaches
 #print axioms transports_arrive_ne_held
 #print axioms iface_arrive_ne_held
 #print axioms join_arrive_run_reaches
-#print axioms socket_dispatch_of_udp_total
+#print axioms socket_dispatch_of_entries
 #print axioms udp_arrive_total_of_meets_rfc
 #print axioms deliver_frame_syncs_link_due
 #print axioms receive_frames_reaches

@@ -43,10 +43,6 @@ structure PrefixConfigBridge
   udpEntriesLaw : Machines.Storage.SliceLawful
     udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
     udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst
-  udpTotalOf : ∀ s ss control joined,
-    Related s ss control joined → Live s ss control joined →
-    ∀ record, ∃ answer nextUdp,
-      (udpLayerTakes (udpMem udp)).arrive ss.udp.udp s.stack.last_now record = ok (answer, nextUdp)
   liveArrive : ∀ s ss control joined frame st' ss' answer joined',
     Related s ss control joined → Live s ss control joined →
     Stack.deliver_frame (socketUpper tcp udp) s.stack ss frame = ok (st', ss') →
@@ -277,7 +273,7 @@ theorem ordinary_before_egress_prefix
   obtain ⟨frames, ctrlRx, jRx, htrace, hflag, hreachRx, hrelRx, _, hqtRx, hquRx, hnpRx, htpRx,
       hnowRx, _, hchgRx, hlastRx, _, hmedRx, hdueRx, hliveRx⟩ :=
     receive_frames_reaches isIp false driver tcp udp now Live bridge.udpEntriesLaw
-      bridge.udpTotalOf bridge.liveArrive prior hrx (fun _ => mediumMatch) related quiet linkDue live
+      bridge.liveArrive prior hrx (fun _ => mediumMatch) related quiet linkDue live
   obtain ⟨hreachP, hrelP, hrelRowsP, hnowP, _, hchgP, hlastP, _, hmedP, hdueP, hroP,
       htbTP, htbUP, hqP, hliveP⟩ :=
     pull_phase_reaches tcp udp Live bridge hreachRx hrelRx hdueRx hliveRx hpull
@@ -357,7 +353,7 @@ theorem acquisition_before_egress_prefix
   obtain ⟨frames, ctrlRx, jRx, htrace, hflag, hreachRx, hrelRx, _, hqtRx, hquRx, hnpRx, htpRx,
       hnowRx, _, hchgRx, hlastRx, _, _, hdueRx, hliveRx⟩ :=
     receive_frames_reaches false true driver tcp udp now Live bridge.udpEntriesLaw
-      bridge.udpTotalOf bridge.liveArrive hreach4 hrx (fun hc => by cases hc) rfl
+      bridge.liveArrive hreach4 hrx (fun hc => by cases hc) rfl
       ⟨htbT3.trans (htbT2.trans (htbT1.trans quiet.1)), htbU3.trans (htbU2.trans (htbU1.trans quiet.2))⟩
       hdueAcq hlive4
   obtain ⟨hreach5, hlive5⟩ :=
@@ -493,10 +489,6 @@ theorem poll_before_egress_steady_reaches
     (udpEntriesLaw : Machines.Storage.SliceLawful
       udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (udpTotalOf : ∀ s ss control joined,
-      Related s ss control joined → Live s ss control joined →
-      ∀ record, ∃ answer nextUdp,
-        (udpLayerTakes (udpMem udp)).arrive ss.udp.udp s.stack.last_now record = ok (answer, nextUdp))
     (liveArrive : ∀ s ss control joined frame st' ss' answer joined',
       Related s ss control joined → Live s ss control joined →
       Stack.deliver_frame (socketUpper tcp udp) s.stack ss frame = ok (st', ss') →
@@ -584,7 +576,7 @@ theorem poll_before_egress_steady_reaches
   cases Library.ok_inj hrun
   obtain ⟨frames, ctrlRx, jRx, htrace, hflag, hreachRx, hrelRx, _, hqtRx, hquRx, hnpRx, htpRx,
       hnowRx, _, hchgRx, hlastRx, _, hmedRx, hdueRx, hliveRx⟩ :=
-    receive_frames_reaches isIp false driver tcp udp now Live udpEntriesLaw udpTotalOf liveArrive
+    receive_frames_reaches isIp false driver tcp udp now Live udpEntriesLaw liveArrive
       prior hrx (fun _ => hmedTime) hrelTime quiet hdueTime hliveTime
   have hpull0 := hpull
   unfold iface.InterfaceOf.pull_phase at hpull
