@@ -342,9 +342,9 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
           rw [hasked] at hnew
           cases n.kept <;> simp [hnew]
       exact ⟨by rw [haskKeep, hforgetEq],
-        by rw [haskKeep, hforgetEq],
-        by rw [haskKeep, hforgetEq],
-        by rw [haskKeep, hforgetEq],
+        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
         harp,
         by rw [haskKeep, hforgetEq],
         by rw [haskKeep, hforgetEq]⟩
