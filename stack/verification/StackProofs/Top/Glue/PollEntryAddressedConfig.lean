@@ -611,13 +611,10 @@ theorem egress_history_of_addressed_config_with_network
           udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
         RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
         networkLive stack joined.lower)
-    (tcpActive : ∀ {dev0 : D}, TcpActiveReplayAtCursor driver now tcp udp
+    (tcpOutcome : ∀ {dev0 : D}, TcpActiveOutcomeAtCursor driver now tcp udp
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
     (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
-    (tcpOutcome : ∀ {dev0 : D}, TcpActiveOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0 :=
-      fun {dev0} => TcpActiveReplayAtCursor.activeOutcome (tcpActive (dev0 := dev0))) :
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
   refine egressHistorySpec_of_udp_network_ready
@@ -634,8 +631,7 @@ theorem egress_history_of_addressed_config_with_network
       (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))
     (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
     tcpRows (fun _ live => live.1.1) ?_ ?_ ?_
-    (fun cursor' activeStep step => tcpActive cursor' activeStep step) tcpCursor tcpRan
-    (replayOutcome := fun cursor' active step => tcpOutcome cursor' active step)
+    tcpOutcome tcpCursor tcpRan
   · intro _ _ _ live _ sameLower _ _ related
     exact ⟨⟨related, live.1.2⟩, sameLower.symm ▸ live.2⟩
   · intro _ tick live _ _
@@ -671,7 +667,7 @@ theorem egress_history_of_addressed_config
     (deviceMtu := deviceMtu) (initial := initial) (isIp := isIp) (udpEmpty := udpEmpty) (tcpIdle := tcpIdle)
     (networkLive := fun _ _ => True) tcpRows udpRows ?_
   · rw [udpNetworkLiveEgressPoint_true] at history
-    exact history tcpActive udpReplay
+    exact history (fun {dev0} => TcpActiveReplayAtCursor.activeOutcome (tcpActive (dev0 := dev0))) udpReplay
   · intro point answer stack dev live step
     obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live.1 step
     exact ⟨control, joined, output, call, kept, trivial⟩

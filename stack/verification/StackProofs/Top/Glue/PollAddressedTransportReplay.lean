@@ -87,19 +87,17 @@ theorem tcp_turn_of_addressed_transports
       RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (invIdle : TcpIdleInv tcp inv inv)
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
-    (replayActive : TcpActiveReplayAtCursor driver now tcp udp
+    (replayOutcome : TcpActiveOutcomeAtCursor driver now tcp udp
       (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
     (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base) initial inv dev0 ready)
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets udpMay changed =
-      ok (went, after.ifaceState, after.dev, after.sockets, marked))
-    (replayOutcome : TcpActiveOutcomeAtCursor driver now tcp udp
-      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0 := replayActive.activeOutcome) :
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base) initial inv dev0 went after :=
-  tcp_turn_with_addressed_replay wakeInv doneInv replayActive
+  tcp_turn_with_addressed_replay wakeInv doneInv replayOutcome
     (fun cursor idle done =>
       terminal_tcp_idle_of_addressed_transport_api scheduleLift rows related invIdle doneInv cursor idle done)
-    cursor returned (replayOutcome := replayOutcome)
+    cursor returned
 
 /-- Replay the UDP step under the same API used by addressed TCP and entry. -/
 theorem udp_step_of_addressed_transports
@@ -185,7 +183,7 @@ theorem egress_turn_of_addressed_transports
       initial inv dev0 went after :=
   egress_turn_of_native_turns
     (fun cursor' step => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
-      invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor' step)
+      invIdle tcpSpec.wakeInv tcpSpec.doneInv (TcpActiveReplayAtCursor.activeOutcome replayActive) cursor' step)
     (fun cursor' step => udp_turn_with_addressed_replay
       (fun cursor'' ran => replayUdp cursor'' ran) cursor' step)
     cursor active returned

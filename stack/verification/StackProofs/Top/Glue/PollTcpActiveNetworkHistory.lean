@@ -493,7 +493,8 @@ theorem tcp_turn_with_network_history
       dev0 went after :=
   tcp_turn_of_addressed_transports scheduleLift hooks.rowsLaw (fun _ live => live.1.1)
     tcpIdleInv_udpNetworkLive liveTcpWakeInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
-    (tcpActiveReplayAtCursor_with_network extract hooks keepStackReady exactLowerQuiet)
+    (TcpActiveReplayAtCursor.activeOutcome
+      (tcpActiveReplayAtCursor_with_network extract hooks keepStackReady exactLowerQuiet))
     cursor returned
 
 /-- Addressed UDP-idle fallback: when UDP runs first and returns `.Nothing`,
@@ -646,11 +647,13 @@ theorem tcp_fallback_turn_with_network_history
   refine tcp_turn_of_replay (api := api) (initial := initial) (inv := inv) (dev0 := dev0)
     liveTcpWakeInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive ?_ ?_ ?_ returned
   · intro out w active step
-    obtain ⟨control, joined, ops, replayed, hOutLive, _⟩ :=
+    obtain ⟨control, joined, _, replayed, hOutLive, _⟩ :=
       tcp_fallback_step_with_network_history udpRows extract hooks keepStackReady beforeReach
         readyLive prep readyIface readyDev readyTcp readyUdpCount readyUdpSame active step
-    exact ⟨before, ops0, control, joined, ops, beforeReach, hBeforeTx, prep.clockEq.symm,
-      replayed, hOutLive⟩
+    exact turnHistoryOutcome_of_turnStepJoined (before := before) (after := ⟨out, control, joined⟩)
+      beforeReach hBeforeTx replayed
+      (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans prep.clockEq)
+      (fun impossible => (active impossible).elim) hOutLive
   · intro idleTcp tcpDone _ hTcpIdle hDone
     let idleSockets := { nativeStart.sockets with tcp := { nativeStart.sockets.tcp with host := idleTcp } }
     let idleControl : Control :=
@@ -706,18 +709,18 @@ theorem tcp_fallback_turn_with_network_history
         (fun _ quiet' => tcp_active_exact_with_network (fun p t => choose_tcp_reaches_of_addressed_transport_api p t)
           extract hooks keepStackReady reach' tx' live' quiet' active' step')
     refine tcp_turn_run_tail_of_guard liveTcpWakeInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
-      (fun _ => NetworkPrepareQuiet) keepSentQuiet replay ?_ run (replayOutcome := ?_) (pt := pt)
+      (fun _ => NetworkPrepareQuiet) keepSentQuiet ?_ ?_ run (pt := pt)
       same reach txPt livePt (firstSentQuiet first) done output
-    · intro pt' _ _ _ _ reach' tx' live' _ hIdle' hDone'
-      exact terminal_tcp_idle_of_addressed_transport_api scheduleLift hooks.rowsLaw
-        (fun _ h => h.1.1) tcpIdleInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
-        (.exact reach' tx' live') hIdle' hDone'
     · intro pt' out' w' _ reach' tx' live' quiet active' step'
       obtain ⟨selected, _, control, joined, _, reached, trace, clock, witness, kept⟩ :=
         replay reach' tx' live' quiet active' step'
       exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out', control, joined⟩)
         reached trace witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step').2.trans clock.symm)
         (fun impossible => (active' impossible).elim) kept
+    · intro pt' _ _ _ _ reach' tx' live' _ hIdle' hDone'
+      exact terminal_tcp_idle_of_addressed_transport_api scheduleLift hooks.rowsLaw
+        (fun _ h => h.1.1) tcpIdleInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
+        (.exact reach' tx' live') hIdle' hDone'
 
 /-- Direct consumer compatibility check: supplies `tcpActive` to
 `PollEntryAddressedConfig.egress_history_of_addressed_config_with_network`
@@ -752,8 +755,8 @@ theorem egress_history_of_addressed_config_with_tcp_network
       (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) :=
   egress_history_of_addressed_config_with_network hooks.rowsLaw udpRows lower
-    (fun {_} => tcpActiveReplayAtCursor_of_addressed_config_with_network extract hooks
-      keepStackReady exactLowerQuiet)
+    (fun {_} => TcpActiveReplayAtCursor.activeOutcome
+      (tcpActiveReplayAtCursor_of_addressed_config_with_network extract hooks keepStackReady exactLowerQuiet))
     udpReplay
 
 end ActiveTcpNetworkHistory

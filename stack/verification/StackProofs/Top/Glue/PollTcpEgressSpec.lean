@@ -38,17 +38,10 @@ theorem tcp_turn_of_replay
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {nativeStart after : State} {udpMay changed marked : Bool} {went : iface.Went}
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
-    (firstActive : ∀ (out : State) (w : iface.Went), w ≠ .Nothing →
+    (firstOutcome : ∀ (out : State) (w : iface.Went), w ≠ .Nothing →
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
         nativeStart.dev nativeStart.sockets = ok (w, out.toTuple) →
-      ∃ (pre : Point), ∃ ops0 c j ops1,
-        PollReach tcp udp api initial pre.joined ∧
-        TxDeviceTrace driver now dev0 ops0 pre.concrete.dev ∧
-        pre.concrete.ifaceState.stack.last_now = nativeStart.ifaceState.stack.last_now ∧
-        TurnStepJoinedByRows driver tcp udp now pre.concrete.ifaceState pre.concrete.dev
-          pre.concrete.sockets pre.control pre.joined w ops1
-          out.ifaceState out.dev out.sockets c j ∧
-        inv ⟨out, c, j⟩)
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 w out)
     (firstIdle : ∀ (idleTcp : fictionet_layer_tcp.Tcp TM B G C O)
       (tcpDone : sockets.tcp.TcpSockets TM TE B G C O),
       went = .Nothing →
@@ -74,17 +67,7 @@ theorem tcp_turn_of_replay
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after)
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets udpMay changed =
-      ok (went, after.ifaceState, after.dev, after.sockets, marked))
-    (firstOutcome : ∀ (out : State) (w : iface.Went), w ≠ .Nothing →
-      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
-        nativeStart.dev nativeStart.sockets = ok (w, out.toTuple) →
-      TurnHistoryOutcome driver now tcp udp api initial inv dev0 w out :=
-      fun out w active step => by
-        obtain ⟨pre, _, control, joined, _, reach, tx, clock, witness, live⟩ :=
-          firstActive out w active step
-        exact turnHistoryOutcome_of_turnStepJoined (before := pre) (after := ⟨out, control, joined⟩)
-          reach tx witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
-          (fun impossible => (active impossible).elim) live) :
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   obtain ⟨setMid, finalSent, tcpDone, run, swept, hSetOut, _⟩ := tcp_turn_to_run returned
   have hAfterEq : after = ⟨after.ifaceState, after.dev, { setMid with tcp := tcpDone }⟩ := by
@@ -184,12 +167,17 @@ private theorem tcp_turn_of_first_and_tail
       nativeStart.dev nativeStart.sockets udpMay changed =
       ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
-  refine tcp_turn_of_replay spec.wakeInv spec.doneInv firstActive firstIdle ?_ returned
-  intro s _ _ _ set _ _ _ _ noYield _ run pt _ _ starts reach tx live udpSame clock done afterEq
-  have idle : (udpLayer Udp).prepare set.udp.udp s.stack.last_now = ok (none, set.udp.udp) := by
-    rw [udpSame, clock]
-    exact udpIdem noYield
-  exact tcp_turn_run_tail_udp_idle spec run (pt := pt) starts reach tx live idle done afterEq
+  refine tcp_turn_of_replay spec.wakeInv spec.doneInv ?_ firstIdle ?_ returned
+  · intro out w active step
+    obtain ⟨pre, _, control, joined, _, reach, tx, clock, witness, live⟩ := firstActive out w active step
+    exact turnHistoryOutcome_of_turnStepJoined (before := pre) (after := ⟨out, control, joined⟩)
+      reach tx witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
+      (fun impossible => (active impossible).elim) live
+  · intro s _ _ _ set _ _ _ _ noYield _ run pt _ _ starts reach tx live udpSame clock done afterEq
+    have idle : (udpLayer Udp).prepare set.udp.udp s.stack.last_now = ok (none, set.udp.udp) := by
+      rw [udpSame, clock]
+      exact udpIdem noYield
+    exact tcp_turn_run_tail_udp_idle spec run (pt := pt) starts reach tx live idle done afterEq
 
 private theorem tcp_fallback_turn_of_prep
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}

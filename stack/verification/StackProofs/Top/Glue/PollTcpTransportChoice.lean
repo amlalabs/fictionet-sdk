@@ -261,6 +261,17 @@ abbrev TcpActiveOutcomeAtCursor
       start.dev start.sockets = ok (went, out.toTuple) →
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went out
 
+/-- The successful-send callback needed by terminal idle replay. -/
+abbrev TcpSentOutcomeAtCursor
+    (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers) (inv : Point → Prop)
+    (isIp : Bool) (dev0 : D) : Prop :=
+  ∀ {start out : State}, EgressCursor driver now tcp udp api initial inv dev0 start →
+    iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now
+      start.dev start.sockets = ok (.Sent, out.toTuple) →
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent out
+
 /-- The original joined active receipt supplies the same cursor outcome. -/
 theorem TcpActiveReplayAtCursor.activeOutcome
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
@@ -278,7 +289,7 @@ theorem tcp_turn_with_addressed_replay
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ready after : State} {udpMay changed marked : Bool} {went : iface.Went}
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
-    (replayActive : TcpActiveReplayAtCursor driver now tcp udp api initial inv isIp dev0)
+    (replayOutcome : TcpActiveOutcomeAtCursor driver now tcp udp api initial inv isIp dev0)
     (replayIdle : ∀ {start : State} {active : Bool}
       {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
       {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},
@@ -291,23 +302,17 @@ theorem tcp_turn_with_addressed_replay
     (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets udpMay changed =
-      ok (went, after.ifaceState, after.dev, after.sockets, marked))
-    (replayOutcome : TcpActiveOutcomeAtCursor driver now tcp udp api initial inv isIp dev0 :=
-      replayActive.activeOutcome) :
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   refine tcp_turn_of_replay wakeInv doneInv
-    (fun _ _ active step => replayActive cursor active step)
+    (fun _ _ active step => replayOutcome cursor active step)
     (fun _ _ _ idle done => replayIdle cursor idle done) ?_ returned
-    (firstOutcome := fun _ _ active step => replayOutcome cursor active step)
   intro _ _ _ _ _ _ _ _ _ _ _ run pt _ _ same reach tx live _ _ done output
-  refine tcp_turn_run_tail_of_guard wakeInv doneInv (fun _ _ => True) (fun _ _ => trivial) ?_ ?_
-    run (replayOutcome := fun reach tx live _ active step => replayOutcome (.exact reach tx live) active step)
-    (pt := pt) same reach tx live trivial done output
-  · intro pt out w _ reach tx live _ active returned
-    exact replayActive (start := pt.concrete) (out := out) (w := w)
-      (.exact reach tx live) active returned
-  · intro pt _ _ _ _ reach tx live _ idle done
-    exact replayIdle (start := pt.concrete) (.exact reach tx live) idle done
+  refine tcp_turn_run_tail_of_guard wakeInv doneInv (fun _ _ => True) (fun _ _ => trivial)
+    (fun reach tx live _ active step => replayOutcome (.exact reach tx live) active step)
+    ?_ run (pt := pt) same reach tx live trivial done output
+  intro pt _ _ _ _ reach tx live _ idle done
+  exact replayIdle (start := pt.concrete) (.exact reach tx live) idle done
 
 #print axioms tcp_step_with_preferred_turn
 #print axioms tcp_active_step_after_udp_skip

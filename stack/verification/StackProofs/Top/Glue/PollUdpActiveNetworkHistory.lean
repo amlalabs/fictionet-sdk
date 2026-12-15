@@ -715,7 +715,8 @@ theorem egress_history_of_addressed_config_with_udp_network
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle
       (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (UdpNetworkLiveEgressPoint tcp udp (UdpNetworkReadyHistory Rel₁ Rel₂ stackReady)) :=
-  egress_history_of_addressed_config_with_network hooks.tcpRows hooks.udpRows lower tcpActive
+  egress_history_of_addressed_config_with_network hooks.tcpRows hooks.udpRows lower
+    (fun {dev0} => TcpActiveReplayAtCursor.activeOutcome (tcpActive (dev0 := dev0)))
     (udpStepOutcomeAtCursor_of_addressed_config_with_network hooks keepStackReady extract exactLowerQuiet)
 
 end ActiveNetworkHistory

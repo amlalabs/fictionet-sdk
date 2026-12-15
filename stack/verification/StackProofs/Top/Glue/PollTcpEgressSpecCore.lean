@@ -487,20 +487,14 @@ theorem tcp_turn_run_tail_of_guard
     (keepGuard : ∀ {s₁ s₂ : iface.InterfaceOf R MB} {dev₁ dev₂ : D} {set₁ set₂ : Sockets},
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s₁ now dev₁ set₁ = ok (.Sent, s₂, dev₂, set₂) →
       Guard set₁.udp.udp s₁.stack → Guard set₂.udp.udp s₂.stack)
-    (replayActive : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
+    (replayOutcome : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
       PollReach tcp udp api initial pt.joined →
       TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
       Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack →
       w ≠ .Nothing →
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
         pt.concrete.dev pt.concrete.sockets = ok (w, out.toTuple) →
-      ∃ (selected : Point), ∃ priorOps' control joined ops,
-        PollReach tcp udp api initial selected.joined ∧
-        TxDeviceTrace driver now dev0 priorOps' selected.concrete.dev ∧
-        selected.concrete.ifaceState.stack.last_now = pt.concrete.ifaceState.stack.last_now ∧
-        TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
-          selected.concrete.sockets selected.control selected.joined w ops
-          out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩)
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 w out)
     (replayIdle : ∀ {pt : Point} {ops : List (FrameOp D)} {active : Bool}
       {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
       {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},
@@ -513,21 +507,7 @@ theorem tcp_turn_run_tail_of_guard
         { pt.concrete.sockets.tcp with host := idleTcp } active = ok tcpDone →
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Nothing
         { pt.concrete with sockets := { pt.concrete.sockets with tcp := tcpDone } })
-    (run : TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went)
-    (replayOutcome : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
-      PollReach tcp udp api initial pt.joined →
-      TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
-      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack →
-      w ≠ .Nothing →
-      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
-        pt.concrete.dev pt.concrete.sockets = ok (w, out.toTuple) →
-      TurnHistoryOutcome driver now tcp udp api initial inv dev0 w out :=
-      fun {_ out _ _} reach tx live guarded active step => by
-        obtain ⟨selected, _, control, joined, _, reached, trace, clock, witness, kept⟩ :=
-          replayActive reach tx live guarded active step
-        exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out, control, joined⟩)
-          reached trace witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
-          (fun impossible => (active impossible).elim) kept) :
+    (run : TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went) :
     ∀ {pt : Point} {ops0 : List (FrameOp D)} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
       {after : State},
       pt.concrete = ⟨s, dev, set⟩ →
@@ -634,7 +614,13 @@ theorem tcp_turn_run_tail
       have kept := tcp_step_keeps_udp isIp driver tcp udp step
       rw [kept.2, congrArg (fun u => u.udp) kept.1]
       exact guarded)
-    replayActive replayIdle run
+    (fun {_ out _ _} reach tx live guarded active step => by
+      obtain ⟨selected, _, control, joined, _, reached, trace, clock, witness, kept⟩ :=
+        replayActive reach tx live guarded active step
+      exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out, control, joined⟩)
+        reached trace witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
+        (fun impossible => (active impossible).elim) kept)
+    replayIdle run
 
 theorem tcp_turn_run_tail_udp_idle
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
