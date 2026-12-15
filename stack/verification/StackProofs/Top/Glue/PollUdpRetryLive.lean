@@ -337,20 +337,10 @@ private theorem udp_unresolved_ethernet_receipt
   refine ⟨waiting, token, marked, want, read, recorded, wrote, ?_⟩
   exact stackEq.symm.trans (congrArg (fun state : Stack R MB => { state with turn := .First }) cache)
 
-/-- Network writes on a native UDP retry before the shared lower prepare. -/
-inductive UdpRetryNetworkWrite (before after : Stack R MB) : Prop
-  | unchanged (link : after.link = before.link) (ip : after.ip = before.ip)
-  | ipWant (request : IpSend U32 Unit)
-      (link : after.link = before.link)
-      (run : (ipLayer R MB).want before.ip before.last_now request = ok after.ip)
-  | linkWant (request : Frame U32)
-      (ip : after.ip = before.ip)
-      (run : linkTakes.LayerInst.want before.link before.last_now request = ok after.link)
-
 private theorem udp_prepare_ip_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_udp.Udp UM U P Rows Addr}
     (run : tx.Stack.prepare_udp_ip Udp before host = ok (.Retry, after, updated)) :
-    UdpRetryNetworkWrite before after := by
+    TransportRetryNetworkWrite before after := by
   unfold tx.Stack.prepare_udp_ip at run
   obtain ⟨⟨offer, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases offer with
@@ -380,7 +370,7 @@ private theorem udp_prepare_eth_unit_retry_network_write
     {offer : layer.Header (IpSend U32 Unit)}
     (run : tx.Stack.prepare_udp_eth_unit Udp { before with turn := .Second }
       host before.last_now offer = ok (.Retry, after, updated)) :
-    UdpRetryNetworkWrite before after := by
+    TransportRetryNetworkWrite before after := by
   unfold tx.Stack.prepare_udp_eth_unit at run
   obtain ⟨⟨decision, ip⟩, ipRead, run⟩ := Library.bind_ok_inv run
   have sameIp := udp_ip_header_keeps_state (s := before.ip) ipRead
@@ -437,7 +427,7 @@ theorem udp_step_retry_network_write
     {isIp : Bool} {before after : State}
     (run : iface.egress.InterfaceOf.udp_step isIp driver tcp udp before.ifaceState now
       before.dev before.sockets = ok (.Retry, after.toTuple)) :
-    UdpRetryNetworkWrite before.ifaceState.stack after.ifaceState.stack := by
+    TransportRetryNetworkWrite before.ifaceState.stack after.ifaceState.stack := by
   unfold iface.egress.InterfaceOf.udp_step at run
   cases isIp with
   | true =>

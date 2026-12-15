@@ -10,14 +10,14 @@ denial), and retry `Control` handoff, with `changed` threaded across all exits. 
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
-open fictionet_interface_datagrams (IpSend)
+open fictionet_interface_datagrams (IpSend SendRefusal)
 open fictionet_interface_packets (Frame)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open StackDriven.Prepare (ifacePrepare ifaceEmit networkTakes)
+open StackDriven.Prepare (ifacePrepare ifaceEmit ipLayer linkTakes networkTakes)
 open StackGlue (tcpLayer udpLayer)
 
 section TurnTraces
@@ -33,6 +33,36 @@ structure FrameOp (D : Type) where
   grantBuf : Slice U8
   bytes : Slice U8
   devOut : D
+
+/-- Network writes on a transport retry before the shared lower prepare. -/
+inductive TransportRetryNetworkWrite (before after : Stack R MB) : Prop
+  | unchanged (link : after.link = before.link) (ip : after.ip = before.ip)
+  | ipWant (request : IpSend U32 Unit)
+      (link : after.link = before.link)
+      (run : (ipLayer R MB).want before.ip before.last_now request = ok after.ip)
+  | linkWant (request : Frame U32)
+      (ip : after.ip = before.ip)
+      (run : linkTakes.LayerInst.want before.link before.last_now request = ok after.link)
+
+/-- Waiting and refused Link headers leave the Link state in place. -/
+theorem link_prepare_nonready_keeps_link {before after : StackDriven.LinkState}
+    {request : Frame U32}
+    {answer : layer.Sending (Std.Array U8 6#usize) SendRefusal}
+    (quiet : ∀ h, answer ≠ .Now h)
+    (returned : fictionet_layer_link.Link.prepare_header StackEffect.Tx.linkMem before request = ok (answer, after)) :
+    after = before := by
+  unfold fictionet_layer_link.Link.prepare_header at returned
+  obtain ⟨decision, _, returned⟩ := Library.bind_ok_inv returned
+  cases decision with
+  | Later | Never _ =>
+    exact (Library.ok_pair_inj returned).2.symm
+  | Now header =>
+    rcases header with ⟨len, ⟨mac, slot⟩, least⟩
+    change (if (slot != core.num.Usize.MAX) = true then _ else _) = _ at returned
+    split at returned
+    · obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
+      exact (quiet _ (Library.ok_pair_inj returned).1.symm).elim
+    · exact (quiet _ (Library.ok_pair_inj returned).1.symm).elim
 
 abbrev TurnRelation (R MB : Usize) (TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
   iface.InterfaceOf R MB →

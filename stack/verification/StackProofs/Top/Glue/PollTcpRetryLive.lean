@@ -346,6 +346,124 @@ private theorem tcp_unresolved_ethernet_receipt
   refine ⟨waiting, token, marked, want, read, recorded, wrote, ?_⟩
   exact stackEq.symm.trans (congrArg (fun state : Stack R MB => { state with turn := .Second }) cache)
 
+private theorem tcp_prepare_ip_retry_network_write
+    {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
+    (run : tx.Stack.prepare_tcp_ip Tcp before host = ok (.Retry, after, updated)) :
+    TransportRetryNetworkWrite before after := by
+  unfold tx.Stack.prepare_tcp_ip at run
+  obtain ⟨⟨offer, _⟩, _, run⟩ := Library.bind_ok_inv run
+  cases offer with
+  | none => cases (Library.ok_pair_inj run).1
+  | some offer =>
+    obtain ⟨decision, _, run⟩ := Library.bind_ok_inv run
+    cases decision with
+    | Now header =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).1
+    | Later =>
+      obtain ⟨waiting, want, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, afterEq, _⟩ := by
+        simpa only [Prod.mk.injEq] using Library.ok_inj run
+      subst after
+      exact .ipWant offer.requested rfl (show _ = ok waiting from want)
+    | Never why =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, afterEq, _⟩ := by
+        simpa only [Prod.mk.injEq] using Library.ok_inj run
+      subst after
+      exact .unchanged rfl rfl
+
+private theorem tcp_prepare_eth_retry_network_write
+    {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
+    (run : tx.Stack.prepare_tcp_eth Tcp before host = ok (.Retry, after, updated)) :
+    TransportRetryNetworkWrite before after := by
+  unfold tx.Stack.prepare_tcp_eth at run
+  obtain ⟨⟨offer, _⟩, _, run⟩ := Library.bind_ok_inv run
+  cases offer with
+  | none => cases (Library.ok_pair_inj run).1
+  | some offer =>
+    obtain ⟨decision, _, run⟩ := Library.bind_ok_inv run
+    cases decision with
+    | Later =>
+      obtain ⟨waiting, want, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, afterEq, _⟩ := by
+        simpa only [Prod.mk.injEq] using Library.ok_inj run
+      subst after
+      exact .ipWant offer.requested rfl (show _ = ok waiting from want)
+    | Never why =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, afterEq, _⟩ := by
+        simpa only [Prod.mk.injEq] using Library.ok_inj run
+      subst after
+      exact .unchanged rfl rfl
+    | Now header =>
+      obtain ⟨⟨sending, link⟩, sent, run⟩ := Library.bind_ok_inv run
+      unfold Link.send_to at sent
+      obtain ⟨⟨linkAnswer, written⟩, linkRead, sent⟩ := Library.bind_ok_inv sent
+      cases linkAnswer with
+      | Now header =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        split at run <;> cases (Library.ok_pair_inj run).1
+      | Later =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
+        have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
+        subst written
+        obtain ⟨⟨written, next⟩, deferred, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, afterEq, _⟩ := by
+          simpa only [Prod.mk.injEq] using Library.ok_inj run
+        subst after
+        obtain ⟨_, _, _, want, _, _, _, stack⟩ := tcp_unresolved_ethernet_receipt deferred
+        rw [stack]
+        exact .linkWant header.requested rfl want
+      | Never why =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
+        have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
+        subst written
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, afterEq, _⟩ := by
+          simpa only [Prod.mk.injEq] using Library.ok_inj run
+        subst after
+        exact .unchanged rfl rfl
+
+/-- Classify the Link and IP writes in an actual TCP retry, before the
+following native lower step executes its prepare. -/
+theorem tcp_step_retry_network_write
+    {isIp : Bool} {before after : State}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before.ifaceState now
+      before.dev before.sockets = ok (.Retry, after.toTuple)) :
+    TransportRetryNetworkWrite before.ifaceState.stack after.ifaceState.stack := by
+  unfold iface.egress.InterfaceOf.tcp_step at run
+  cases isIp with
+  | true =>
+    simp only [↓reduceIte] at run
+    obtain ⟨⟨action, stack, host⟩, prepared, run⟩ := Library.bind_ok_inv run
+    cases action with
+    | None => cases (Library.ok_pair_inj run).1
+    | Retry =>
+      have same := congrArg (fun p => p.2.1.stack) (Library.ok_inj run)
+      exact same ▸ tcp_prepare_ip_retry_network_write prepared
+    | Emit plan =>
+      obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases sent <;> cases (Library.ok_pair_inj run).1
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨⟨action, stack, host⟩, prepared, run⟩ := Library.bind_ok_inv run
+    cases action with
+    | None => cases (Library.ok_pair_inj run).1
+    | Retry =>
+      have same := congrArg (fun p => p.2.1.stack) (Library.ok_inj run)
+      exact same ▸ tcp_prepare_eth_retry_network_write prepared
+    | Emit plan =>
+      obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases sent <;> cases (Library.ok_pair_inj run).1
+
+#print axioms tcp_step_retry_network_write
+
 /-- An Ethernet Link wait takes its retry, resolution token and TCP
 writeback directly from the returned native step. -/
 theorem tcp_ethernet_link_wait_live
