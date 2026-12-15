@@ -30,26 +30,26 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact hR
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       exact hR.trans (give_up_place_work_le eff giveUp)
-    | @forget s1 _ _ _ _ pl _ sl evicted s2 sl2 sl3 back _ hslice hrow hnote hborrow hclear =>
-      rename_i hfound
+    | forget _ hslice hrow hnote hborrow hclear =>
+      rename_i pl _ sl evicted s2 sl2 sl3 back
       simp only [array_as_ref_eq, ok.injEq] at hslice; subst hslice
-      have hget : s1.nd.cache.val[pl.val]? = some evicted :=
-        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl evicted hrow).2
+      have hget : _[pl.val]? = some evicted :=
+        (LinkLayerResCap.slice_index_ok_bounds _ pl evicted hrow).2
       unfold discovery.Link.note_ns_evicted at hnote
       obtain ⟨w, hw, hnote⟩ := Library.bind_ok_inv hnote
       cases Library.ok_inj hnote
       simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hborrow
       obtain ⟨rfl, rfl⟩ := hborrow
-      obtain ⟨_, hc_val⟩ := LinkLayerResCap.slice_update_ok_bounds s1.nd.cache pl nd.NO_NEIGHBOUR6 sl3 hclear
-      have hwl := whenSpaced_latest (eff := eff) (dur := s1.nd.retrans_ms.val) hw
-      have hns : nsAtCount eff { s1 with nd := { s1.nd with ns_unheld := w, cache := arrayMutBack s1.nd.cache sl3 } } ≤
-          nsAtCount eff s1 := by
+      obtain ⟨_, hc_val⟩ := LinkLayerResCap.slice_update_ok_bounds _ pl nd.NO_NEIGHBOUR6 sl3 hclear
+      have hwl := whenSpaced_latest (eff := eff) (dur := _.nd.retrans_ms.val) hw
+      have hns : nsAtCount eff { _ with nd := { _.nd with ns_unheld := w, cache := arrayMutBack _.nd.cache sl3 } } ≤
+          nsAtCount eff _ := by
         unfold nsAtCount
-        change (arrayMutBack s1.nd.cache sl3).val.countP
-          (fun n => if n.address = 0#u128 then whenSpaced eff s1.nd.retrans_ms.val w
-            else whenSpaced eff s1.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s1
+        change (arrayMutBack _.nd.cache sl3).val.countP
+          (fun n => if n.address = 0#u128 then whenSpaced eff _.nd.retrans_ms.val w
+            else whenSpaced eff _.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff _
         rw [hc_val]
-        refine nsAtCount_evict_set_le eff s1 w pl.val evicted nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
+        refine nsAtCount_evict_set_le eff _ w pl.val evicted nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
         have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := rfl
         rw [if_pos hzero] at hn
         unfold nsSlotCanSend
@@ -59,9 +59,12 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
       exact hR.trans ⟨Nat.le_refl _, Nat.le_refl _, hns, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
     | fresh _ _ _ _ place =>
       rename_i s1 _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      simp only [array_as_ref_eq, ok.injEq] at place
+      have hslice := place.slice
+      simp only [array_as_ref_eq, ok.injEq] at hslice
+      have hrow := place.row
+      rw [hslice] at hrow
       have hget : s1.nd.cache.val[_]? = some _ :=
-        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache _ _ place.row).2
+        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache _ _ hrow).2
       have hfin := finish_apply6_set_work_le eff place.finish
       have hresSt := LinkEffect.resolution_for_state Mem place.allocation
       cases hev : place.evict with
@@ -126,11 +129,14 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-    | @update _ _ _ _ _ _ pl len _ _ before _ _ _ _ _ _ _ found place =>
-      rename_i s1 _ _
-      simp only [array_as_ref_eq, ok.injEq] at place
+    | update found place =>
+      rename_i s1 pl len _ sl before _ _ _ _ _ _ _
+      have hslice := place.slice
+      simp only [array_as_ref_eq, ok.injEq] at hslice
+      have hrow := place.row
+      rw [hslice] at hrow
       have hget : s1.nd.cache.val[pl.val]? = some before :=
-        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl before place.row).2
+        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl before hrow).2
       have hlen8 : len = 8#usize := by
         have hs := settle.size
         rw [LinkLayerNdCore.nd_cache_len_spec, ok.injEq] at hs
@@ -215,8 +221,11 @@ theorem dad_timer_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {at_ : Usiz
   obtain ⟨own, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at h
+  obtain ⟨b, -, h⟩ := Library.bind_ok_inv h
+  cases b with
+  | true =>
+    rw [ite_eq_left rfl] at h
+    simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at h
     obtain ⟨⟨o1, put1⟩, hidx1, h⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at h
     obtain ⟨⟨o2, put2⟩, hidx2, h⟩ := Library.bind_ok_inv h
@@ -263,39 +272,41 @@ theorem dad_timer_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {at_ : Usiz
                           generation := _ } } :=
       ⟨Nat.le_refl _, hdad, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
     exact hmid.trans hOwe
-  · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
+  | false =>
+    rw [ite_eq_right Bool.false_ne_true] at h
+    cases Library.ok_inj h; exact LinkWorkLe.refl eff s
+
+/-- Reconstruct an `ArrayLink` from a full `LinkTuple38` tuple returned by `timers_loop0`. -/
+def linkOfTuple38 (r : LinkLayerTop.LinkTuple38) : ArrayLink :=
+  let (medium, receive_limit, device_mtu, address, addresses, addresses_len,
+       ipv4_broadcasts, broadcasts_capacity, broadcasts_len, neighbours, neighbours_used,
+       neighbour_hint, keep_ms, unreachable_ms, resolution_serial,
+       own, own_len, cache, routers, base_reachable_ms, reachable_ms, retrans_ms,
+       cur_hop_limit, link_mtu, dad_transmits, solicitations, solicit_at,
+       random, nonces, generation, router_told, router_next, dests,
+       enabled, enabled_at, rs_delay, last_rs, ns_unheld, dest_next,
+       owed, owed_start, owed_len, owed_up, owed_up_start, owed_up_len,
+       upward_notices, now, due, arp_due, deferred, last_deferral, prior_deferral) := r
+  { medium, receive_limit, device_mtu, address, addresses, addresses_len,
+    ipv4_broadcasts, broadcasts_capacity, broadcasts_len, neighbours, neighbours_used,
+    neighbour_hint, keep_ms, unreachable_ms, resolution_serial,
+    nd := { own, own_len, cache, routers, base_reachable_ms, reachable_ms, retrans_ms,
+            cur_hop_limit, link_mtu, dad_transmits, solicitations, solicit_at,
+            random, nonces, generation, router_told, router_next, dests,
+            enabled, enabled_at, rs_delay, last_rs, ns_unheld, dest_next },
+    owed, owed_start, owed_len, owed_up, owed_up_start, owed_up_len,
+    upward_notices, now, due, arp_due, deferred, last_deferral, prior_deferral }
 
 theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : LinkWorkLe eff s s' := by
-  have hloop0 : ∀ (st : ArrayLink) (at_ : Usize) (res : LinkLayerArp.LinkTuple38),
+  have hloop0 : ∀ (st : ArrayLink) (at_ : Usize) (res : LinkLayerTop.LinkTuple38),
       discovery.Link.timers_loop0 Mem st now at_ = ok res →
-      LinkWorkLe eff st
-        { st with
-          resolution_serial := res.1,
-          nd := res.2.1,
-          owed := res.2.2.1,
-          owed_start := res.2.2.2.1,
-          owed_len := res.2.2.2.2.1,
-          owed_up := res.2.2.2.2.2.1,
-          owed_up_start := res.2.2.2.2.2.2.1,
-          owed_up_len := res.2.2.2.2.2.2.2.1,
-          due := res.2.2.2.2.2.2.2.2.1 } := by
+      LinkWorkLe eff st (linkOfTuple38 res) := by
     delta discovery.Link.timers_loop0
     unfold discovery.Link.timers_loop0.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerArp.LinkTuple38) =>
-        ∀ st at_ res, f st at_ = ok res →
-          LinkWorkLe eff st
-            { st with
-              resolution_serial := res.1,
-              nd := res.2.1,
-              owed := res.2.2.1,
-              owed_start := res.2.2.2.1,
-              owed_len := res.2.2.2.2.1,
-              owed_up := res.2.2.2.2.2.1,
-              owed_up_start := res.2.2.2.2.2.2.1,
-              owed_up_len := res.2.2.2.2.2.2.2.1,
-              due := res.2.2.2.2.2.2.2.2.1 })
+      (motive := fun (f : ArrayLink → Usize → Result LinkLayerTop.LinkTuple38) =>
+        ∀ st at_ res, f st at_ = ok res → LinkWorkLe eff st (linkOfTuple38 res))
       (Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
         LinkLayerTop.result_admissible_ok _)
       ?_
@@ -310,24 +321,8 @@ theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
         split at hst1
         · exact dad_timer_work_le eff hst1
         · cases Library.ok_inj hst1; exact LinkWorkLe.refl eff st
-      have hnb1 : st1.neighbours = st.neighbours := by
-        split at hst1
-        · exact (LinkLayerArp.dad_timer_arp_unchanged hst1).1
-        · cases Library.ok_inj hst1; rfl
-      have hnow1 : st1.now = st.now := h1.now
       obtain ⟨at1, -, hres⟩ := Library.bind_ok_inv hres
-      have h2 := ih st1 at1 res hres
-      have hsame : LinkWorkLe eff
-          { st1 with resolution_serial := res.1, nd := res.2.1, owed := res.2.2.1,
-            owed_start := res.2.2.2.1, owed_len := res.2.2.2.2.1,
-            owed_up := res.2.2.2.2.2.1, owed_up_start := res.2.2.2.2.2.2.1,
-            owed_up_len := res.2.2.2.2.2.2.2.1, due := res.2.2.2.2.2.2.2.2.1 }
-          { st with resolution_serial := res.1, nd := res.2.1, owed := res.2.2.1,
-            owed_start := res.2.2.2.1, owed_len := res.2.2.2.2.1,
-            owed_up := res.2.2.2.2.2.1, owed_up_start := res.2.2.2.2.2.2.1,
-            owed_up_len := res.2.2.2.2.2.2.2.1, due := res.2.2.2.2.2.2.2.2.1 } :=
-        LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl hnb1.symm hnow1.symm rfl
-      exact h1.trans (h2.trans hsame)
+      exact h1.trans (ih st1 at1 res hres)
     · cases Library.ok_inj hres
       exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
   have hloop1 : ∀ (st : ArrayLink) (place : Usize) (res : LinkLayerNdCore.LinkStateFields),
