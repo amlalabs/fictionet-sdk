@@ -1,48 +1,50 @@
 import TcpLayer.Top.Join.ResolutionActiveFailure
 import RfcFormTcpReading
 
-/-! RFC 9293 §3.10 extended TCP call specification with in-place closed-row
-settlement (`Tcp::settle`), wrapper RFC `openResolutionFormWithSettle`,
-reading `tcpReadingWithSettle`, and transfer lemmas from `openResolutionForm`. -/
+/-! The TCP call specification for closed-row settlement (RFC 9293 §3.10)
+and an addressed pull of the reports TCP already owes. -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Aeneas Aeneas.Std Result fictionet_layer_tcp fictionet_core
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls TcpLayerTopInv
 
 set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-/-- Extended TCP host API call: an ordinary `TcpHostCall` with its in-place
-octet slice, or an in-place settlement of slot `at_` (`Tcp::settle`). -/
+/-- An ordinary TCP host call, a closed-row settlement, or an addressed report pull. -/
 abbrev TcpSettleCall :=
-  Sum (fictionet_interface_streams.tcp.TcpHostCall × Slice U8) Usize
+  Sum (fictionet_interface_streams.tcp.TcpHostCall × Slice U8) (Sum Usize Unit)
 
-/-- Extended TCP host API answer: an ordinary `TcpHostAnswer` with its read
-octets, or the boolean result of `Tcp::settle`. -/
+/-- The ordinary answer, the settlement result, or the report that was pulled. -/
 abbrev TcpSettleAnswer :=
-  Sum (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) Bool
+  Sum (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) (Sum Bool (layer.Pulled Ab))
 
-/-- Layer-boundary event stream for TCP extended with `Tcp::settle`. -/
+/-- TCP boundary events with settlement and addressed report calls. -/
 abbrev LayerEvSettle :=
   Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf TcpSettleCall TcpSettleAnswer Nr
 
 inductive TcpSettleAbove where
   | base (a : HostForm.Above)
   | settle (slot : Nat)
+  | pullReport
 
 inductive TcpSettleUp where
   | base (u : HostForm.Up)
   | settled (did : Bool)
+  | emptyReport (taken : Bool)
 
 inductive TcpSettleEv where
   | base (e : CallsEv Msg)
   | settleNoop (slot : Nat)
   | settleClean (slot : Nat)
   | settleFlush (slot : Nat) (t : Nat) (nm : Nat)
+  /-- The pull request and, when no record came up, its empty answer.
+  The TCP report itself keeps its original event and timing. -/
+  | pullReport (empty : Option Bool)
 
 def TcpSettleEv.toBase : TcpSettleEv → List (CallsEv Msg)
   | .base e => [e]
-  | .settleNoop _ | .settleClean _ => []
+  | .settleNoop _ | .settleClean _ | .pullReport _ => []
   | .settleFlush _ t nm => [.flushAbort t nm]
 
 def project (l : List TcpSettleEv) : List (CallsEv Msg) :=
@@ -67,7 +69,8 @@ theorem project_settleFlush (slot t nm : Nat) :
 def settleLatest : List TcpSettleEv → Nat
   | [] => 0
   | .base e :: rest => max ((CallsEv.time e).getD 0) (settleLatest rest)
-  | .settleNoop _ :: rest | .settleClean _ :: rest | .settleFlush _ _ _ :: rest =>
+  | .settleNoop _ :: rest | .settleClean _ :: rest | .settleFlush _ _ _ :: rest
+  | .pullReport _ :: rest =>
       settleLatest rest
 
 /-- Timestamp invariant ensuring every `.settleFlush` carries a timestamp at or
@@ -75,7 +78,7 @@ below the latest base timestamp seen before it. -/
 def SettleFlushTimeOkFrom (seen : Nat) : List TcpSettleEv → Prop
   | [] => True
   | .base e :: rest => SettleFlushTimeOkFrom (max ((CallsEv.time e).getD 0) seen) rest
-  | .settleNoop _ :: rest | .settleClean _ :: rest => SettleFlushTimeOkFrom seen rest
+  | .settleNoop _ :: rest | .settleClean _ :: rest | .pullReport _ :: rest => SettleFlushTimeOkFrom seen rest
   | .settleFlush _ t _ :: rest => t ≤ seen ∧ SettleFlushTimeOkFrom seen rest
 
 def SettleFlushTimeOk (l : List TcpSettleEv) : Prop := SettleFlushTimeOkFrom 0 l
@@ -94,10 +97,12 @@ noncomputable def openResolutionFormWithSettle
     above := fun
       | .base e => (base.above e).map TcpSettleAbove.base
       | .settleNoop s | .settleClean s | .settleFlush s _ _ => [.settle s]
+      | .pullReport _ => [.pullReport]
     up := fun
       | .base e => (base.up e).map TcpSettleUp.base
       | .settleNoop _ => [.settled false]
       | .settleClean _ | .settleFlush _ _ _ => [.settled true]
+      | .pullReport empty => empty.toList.map TcpSettleUp.emptyReport
     down := fun | .base e => base.down e | _ => []
     time := fun | .base e => base.time e | _ => none
     Due := fun l t => base.Due (project l) t
@@ -116,13 +121,17 @@ def tcpReadingWithSettle :
     match w with
     | .unit rq _ => nomatch rq | .request rq => nomatch rq
     | .call (.inl q) => .base (tcpReading.above [] (.call q))
-    | .call (.inr at_) => .settle at_.val
+    | .call (.inr (.inl at_)) => .settle at_.val
+    | .call (.inr (.inr ())) => .pullReport
     | .refusal why => .base (tcpReading.above [] (.refusal why))
   up := fun t u =>
     match t, u with
     | .record r, .base u₀ => tcpReading.up (.record r) u₀
     | .answer (.inl a), .base u₀ => tcpReading.up (.answer a) u₀
-    | .answer (.inr did), .settled did' => did = did'
+    | .answer (.inr (.inl did)), .settled did' => did = did'
+    | .answer (.inr (.inr (.Up record))), .base u₀ => tcpReading.up (.record record) u₀
+    | .answer (.inr (.inr .Nothing)), .emptyReport taken => taken = false
+    | .answer (.inr (.inr .Taken)), .emptyReport taken => taken = true
     | _, _ => False
   down := tcpReading.down
   waiting := tcpReading.waiting
@@ -157,7 +166,7 @@ theorem openResolutionFormWithSettle_latest (l : List TcpSettleEv) :
     | base e₀ =>
       rw [Rfc.latest, ih]
       rfl
-    | settleNoop _ | settleClean _ | settleFlush _ _ _ =>
+    | settleNoop _ | settleClean _ | settleFlush _ _ _ | pullReport _ =>
       rw [Rfc.latest, ih]
       change max 0 (settleLatest rest) = settleLatest rest
       exact Nat.zero_max _
@@ -175,7 +184,7 @@ theorem settleFlushTimeOkFrom_append (seen : Nat) (l₁ l₂ : List TcpSettleEv)
       have hEq : max (settleLatest tail) (max ((CallsEv.time e₀).getD 0) seen) =
           max (max ((CallsEv.time e₀).getD 0) (settleLatest tail)) seen := by omega
       rw [hEq]
-    | settleNoop _ | settleClean _ =>
+    | settleNoop _ | settleClean _ | pullReport _ =>
       simp only [List.cons_append, SettleFlushTimeOkFrom, ih, settleLatest]
     | settleFlush _ _ _ =>
       simp only [List.cons_append, SettleFlushTimeOkFrom, ih, settleLatest, and_assoc]
@@ -221,7 +230,7 @@ private theorem baseLatest_eq_settleLatest_max (seen : Nat) (l : List TcpSettleE
       change max (max ((CallsEv.time e₀).getD 0)
         ((openResolutionForm config deviceMtu key cookieKey).latest (project tail))) seen = _
       omega
-    | settleNoop _ | settleClean _ =>
+    | settleNoop _ | settleClean _ | pullReport _ =>
       simpa [project_cons, TcpSettleEv.toBase, settleLatest] using ih seen hok
     | settleFlush _ t _ =>
       obtain ⟨hle, hrest⟩ := hok
@@ -517,7 +526,7 @@ private theorem kept_append_settle_ev {l : List TcpSettleEv} {h : List LayerEvSe
     (hUp : (openResolutionFormWithSettle config deviceMtu key cookieKey).up ev = [.settled did])
     (hDown : (openResolutionFormWithSettle config deviceMtu key cookieKey).down ev = []) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
-      (l ++ [ev]) (h ++ [.above (.call (.inr slot)), .up (.answer (.inr did))]) :=
+      (l ++ [ev]) (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl did)))]) :=
   ⟨hAllow,
    by simp [before.below, tookBelow_append, tookBelow, hBelow],
    by simp [before.above, tookAbove_append, tookAbove, hAbove, tcpReadingWithSettle],
@@ -533,7 +542,7 @@ theorem kept_append_settle_noop {l : List TcpSettleEv} {h : List LayerEvSettle} 
       tcpReadingWithSettle l h) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
       (l ++ [.settleNoop slot.val])
-      (h ++ [.above (.call (.inr slot)), .up (.answer (.inr false))]) :=
+      (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl false)))]) :=
   kept_append_settle_ev slot false (.settleNoop slot.val) before
     ⟨by simpa only [project_append, project_settleNoop, List.append_nil] using before.allowed.1,
      (settleFlushTimeOk_append_settleNoop l slot.val).mpr before.allowed.2⟩ rfl rfl rfl rfl
@@ -543,7 +552,7 @@ theorem kept_append_settle_clean {l : List TcpSettleEv} {h : List LayerEvSettle}
       tcpReadingWithSettle l h) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
       (l ++ [.settleClean slot.val])
-      (h ++ [.above (.call (.inr slot)), .up (.answer (.inr true))]) :=
+      (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl true)))]) :=
   kept_append_settle_ev slot true (.settleClean slot.val) before
     ⟨by simpa only [project_append, project_settleClean, List.append_nil] using before.allowed.1,
      (settleFlushTimeOk_append_settleClean l slot.val).mpr before.allowed.2⟩ rfl rfl rfl rfl
@@ -557,12 +566,88 @@ theorem kept_append_settle_flush {l : List TcpSettleEv} {h : List LayerEvSettle}
     (tLe : t ≤ (openResolutionFormWithSettle config deviceMtu key cookieKey).latest l) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
       (l ++ [.settleFlush slot.val t nm])
-      (h ++ [.above (.call (.inr slot)), .up (.answer (.inr true))]) :=
+      (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl true)))]) :=
   kept_append_settle_ev slot true (.settleFlush slot.val t nm) before
     ⟨by simpa only [project_append, project_settleFlush] using allowedAfter,
      (settleFlushTimeOk_append_settleFlush l slot.val t nm).mpr
        ⟨before.allowed.2, by rwa [← openResolutionFormWithSettle_latest]⟩⟩ rfl rfl rfl rfl
 
+/-- Preserve the ordinary pull events and record which call asked for them. -/
+def addressedReportEvents (report : layer.Pulled Ab) (events : List (CallsEv Msg)) :
+    List TcpSettleEv :=
+  .pullReport (match report with
+    | .Up _ => none
+    | .Nothing => some false
+    | .Taken => some true) :: events.map TcpSettleEv.base
+
+@[simp] theorem project_addressedReportEvents (report : layer.Pulled Ab) (events : List (CallsEv Msg)) :
+    project (addressedReportEvents report events) = events := by
+  simp [addressedReportEvents, TcpSettleEv.toBase]
+
+theorem settleFlushTimeOk_addressedReportEvents {l : List TcpSettleEv}
+    (hok : SettleFlushTimeOk l) (report : layer.Pulled Ab) (events : List (CallsEv Msg)) :
+    SettleFlushTimeOk (l ++ addressedReportEvents report events) :=
+  (settleFlushTimeOk_append_iff l _).mpr ⟨hok, settleFlushTimeOkFrom_map_base _ events⟩
+
+/-- The report's existing RFC events read back as the response to the addressed
+call. An empty native answer records one response even though it has no
+TCP report to put on the boundary. -/
+theorem kept_append_addressed_pull
+    {l : List TcpSettleEv} {events : List (CallsEv Msg)}
+    {h : List LayerEvSettle} {base : List LayerEv} {report : layer.Pulled Ab}
+    (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle l h)
+    (baseBefore : Kept (openResolutionForm config deviceMtu key cookieKey) tcpReading (project l) base)
+    (baseAfter : Kept (openResolutionForm config deviceMtu key cookieKey) tcpReading
+      (project l ++ events) (base ++ pulled report)) :
+    Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
+      (l ++ addressedReportEvents report events)
+      (h ++ [.above (.call (.inr (.inr ()))), .up (.answer (.inr (.inr report)))]) := by
+  let r := openResolutionFormWithSettle config deviceMtu key cookieKey
+  have unsplit : Kept r tcpReadingWithSettle (l ++ events.map TcpSettleEv.base) (h ++ pulled report) := by
+    simpa only [liftEv_pulled] using kept_append_base before baseBefore baseAfter
+  obtain ⟨below, above, up, down⟩ := Kept.step before unsplit
+  have noBelow : (events.map TcpSettleEv.base).flatMap r.below = [] := by
+    cases report <;> exact below
+  have noAbove : (events.map TcpSettleEv.base).flatMap r.above = [] := by
+    cases report <;> exact above
+  have noDown : r.madeDown (events.map TcpSettleEv.base) = [] := by
+    cases report <;> exact List.forall₂_nil_left_iff.mp down
+  refine ⟨⟨by simpa only [project_append, project_addressedReportEvents] using baseAfter.allowed,
+    settleFlushTimeOk_addressedReportEvents before.allowed.2 _ _⟩, ?_, ?_, ?_, ?_⟩
+  · rw [List.flatMap_append, before.below, tookBelow_append]
+    change _ ++ ([] ++ (events.map TcpSettleEv.base).flatMap r.below) = _
+    rw [List.nil_append, noBelow]
+    rfl
+  · rw [List.flatMap_append, before.above, tookAbove_append]
+    change _ ++ ([.pullReport] ++ (events.map TcpSettleEv.base).flatMap r.above) = _
+    rw [noAbove]
+    rfl
+  · rw [ups_append, Rfc.madeUp, List.flatMap_append]
+    apply forall₂_append before.up
+    cases report with
+    | Nothing | Taken =>
+      have nil : (events.map TcpSettleEv.base).flatMap r.up = [] :=
+        List.forall₂_nil_left_iff.mp up
+      change List.Forall₂ tcpReadingWithSettle.up
+        [.answer (.inr (.inr _))] ([.emptyReport _] ++ (events.map TcpSettleEv.base).flatMap r.up)
+      rw [nil]
+      exact .cons rfl .nil
+    | Up record =>
+      change List.Forall₂ tcpReadingWithSettle.up [.record record] _ at up
+      change List.Forall₂ tcpReadingWithSettle.up
+        [.answer (.inr (.inr (.Up record)))] ((events.map TcpSettleEv.base).flatMap r.up)
+      obtain ⟨answer, tail, read, rest, eq⟩ := List.forall₂_cons_left_iff.mp up
+      rw [eq]
+      have same : tcpReadingWithSettle.up (.answer (.inr (.inr (.Up record)))) answer := by
+        cases answer <;> exact read
+      exact .cons same rest
+  · rw [downs_append, Rfc.madeDown, List.flatMap_append]
+    change List.Forall₂ tcpReadingWithSettle.down (downs h ++ [])
+      (r.madeDown l ++ ([] ++ r.madeDown (events.map TcpSettleEv.base)))
+    simpa only [noDown, List.nil_append, List.append_nil] using before.down
+
 end ReadingAndKept
+
+#print axioms kept_append_addressed_pull
 
 end TcpLayerTopJoin

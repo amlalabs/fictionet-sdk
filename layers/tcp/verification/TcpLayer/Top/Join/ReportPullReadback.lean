@@ -39,26 +39,6 @@ theorem tcp_report_pull_readback
   · cases p <;> exact above
   · exact List.length_eq_zero_iff.mp (down.length_eq.symm.trans (by cases p <;> rfl))
 
-/-- The settlement API also addresses a report pull to TCP's own row table. -/
-abbrev TcpPollCall := Sum TcpSettleCall Unit
-abbrev TcpPollAnswer := Sum TcpSettleAnswer (layer.Pulled Ab)
-
-/-- The report operation is the translated TCP pull at the supplied clock. -/
-abbrev tcpHostApiWithPollOn (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : U32) :
-    Api (Tcp M Bf Rn Rw Ow) TcpPollCall TcpPollAnswer :=
-  { call := fun s now q =>
-      match q with
-      | .inl earlier => do
-          let (answer, next) ← (tcpHostApiWithSettleOn mem deviceMtu).call s now earlier
-          ok (.inl answer, next)
-      | .inr () => do
-          let (report, next) ← (tcpTakes mem).pull s now
-          ok (.inr report, next)
-    admits := fun s q =>
-      match q with
-      | .inl earlier => (tcpHostApiWithSettleOn mem deviceMtu).admits s earlier
-      | .inr () => True }
-
 #print axioms tcp_report_pull_readback
 
 end TcpLayerTopJoin

@@ -51,7 +51,7 @@ theorem tcp_settle_reaches_joined
     (step : fictionet_layer_tcp.Tcp.settle Tcp j.upper.first at_ = ok (true, nextHost)) :
     PollReach tcp udp (pollSettleApi tcp deviceMtu udpApi) j
       { j with upper := { j.upper with first := nextHost } } := by
-  refine Reach.call (now := 0#u64) (q := .First (.inr at_)) (x := .First (.inr true))
+  refine Reach.call (now := 0#u64) (q := .First (.inr (.inl at_))) (x := .First (.inr (.inl true)))
     Reach.start trivial ?_
   simp [pollSettleApi, chainApi, pairApi, step]
 

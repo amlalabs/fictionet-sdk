@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollClosingSweep
+import StackProofs.Top.Glue.PollSettleReach
 import TcpLayer.Top.Join.ReportPullReadback
 
 /-! Closing the native TCP sweep through the joined API. -/
@@ -25,8 +25,8 @@ the transport pair. -/
 abbrev pollTcpCallsApi
     (tcp : sockets.TcpMemory TM TE B G C O) (deviceMtu : U32)
     {QU AU : Type} (udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU) :
-    Api Layers (layer.Either TcpPollCall QU) (layer.Either TcpPollAnswer AU) :=
-  chainApi (pairApi (tcpHostApiWithPollOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu) udpApi)
+    Api Layers (layer.Either TcpSettleCall QU) (layer.Either TcpSettleAnswer AU) :=
+  pollSettleApi tcp deviceMtu udpApi
 
 /-- A native report pull changes exactly the TCP state in the join. -/
 theorem tcp_report_pull_reaches_joined
@@ -36,10 +36,10 @@ theorem tcp_report_pull_reaches_joined
     (read : (tcpTakesOf Tcp).pull joined.upper.first now = ok (report, next)) :
     PollReach tcp udp (pollTcpCallsApi tcp deviceMtu udpApi) joined
       { joined with upper := { joined.upper with first := next } } := by
-  refine Reach.call (now := now) (q := .First (.inr ())) (x := .First (.inr report))
+  refine Reach.call (now := now) (q := .First (.inr (.inr ()))) (x := .First (.inr (.inr report)))
     Reach.start trivial ?_
   dsimp only [tcpTakesOf] at read
-  simp [pollTcpCallsApi, chainApi, pairApi, read]
+  simp [pollTcpCallsApi, pollSettleApi, chainApi, pairApi, read]
 
 /-- A finite native report drain replays all TCP writes, including the
 last empty pull that clears the owed-report flag. -/
@@ -77,10 +77,7 @@ theorem finish_egress_poll_reaches_with_tcp_calls
   refine finish_egress_poll_reaches_of_tcp_calls rowsLaw run related sweep ifaceEq ?_ ?_
   · intro _ _ _ _ steps _
     exact tcp_report_pulls_reach_joined steps
-  · intro j slot next _ settled
-    refine Reach.call (now := 0#u64) (q := .First (.inl (.inr slot))) (x := .First (.inl (.inr true)))
-      Reach.start trivial ?_
-    simp [pollTcpCallsApi, chainApi, pairApi, settled]
+  · exact tcp_settle_reaches_joined
 
 #print axioms tcp_report_pull_reaches_joined
 #print axioms tcp_report_pulls_reach_joined

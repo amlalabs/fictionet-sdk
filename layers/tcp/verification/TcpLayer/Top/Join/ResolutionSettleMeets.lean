@@ -3,8 +3,8 @@ import TcpLayer.Top.Join.ResolutionCallbacks
 import TcpLayer.Top.Join.SettleSpec
 import TcpLayer.Lemmas.Seat.SettleKeeps
 
-/-! Lift the open TCP resolution `MeetsRfc` proof to the extended host API that
-includes in-place closed-row settlement (`Tcp::settle`). -/
+/-! The open TCP resolution proof with closed-row settlement and addressed
+report pulls. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls TcpLayerTopInv TcpLayerTopRowsInvPlus
@@ -17,8 +17,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
-/-- Extended TCP host API on a device of IP MTU `deviceMtu`: ordinary host
-calls admitted by `tcpAdmits`, plus in-place slot settlement (`Tcp::settle`). -/
+/-- The TCP host API on a device of IP MTU `deviceMtu`, with closed-row
+settlement and addressed report pulls. -/
 abbrev tcpHostApiWithSettleOn (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : U32) :
     Api (Tcp M Bf Rn Rw Ow) TcpSettleCall TcpSettleAnswer :=
   { call := fun s now q =>
@@ -26,9 +26,12 @@ abbrev tcpHostApiWithSettleOn (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : U
       | .inl q₀ => do
           let (a, s') ← inPlaceCall mem s now q₀
           ok (.inl a, s')
-      | .inr at_ => do
+      | .inr (.inl at_) => do
           let (did, s') ← Tcp.settle mem s at_
-          ok (.inr did, s')
+          ok (.inr (.inl did), s')
+      | .inr (.inr ()) => do
+          let (report, s') ← (tcpTakes mem).pull s now
+          ok (.inr (.inr report), s')
     admits := fun _ q =>
       match q with
       | .inl q₀ => tcpAdmits deviceMtu q₀
@@ -84,7 +87,7 @@ theorem tcp_settle_keeps_open_resolution
     let r := openResolutionFormWithSettle config deviceMtu key cookieKey
     ∃ did next es, Tcp.settle mem s at_ = ok (did, next) ∧
       OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next
-        (log ++ es) (h ++ [.above (.call (.inr at_)), .up (.answer (.inr did))]) ∧
+        (log ++ es) (h ++ [.above (.call (.inr (.inl at_))), .up (.answer (.inr (.inl did)))]) ∧
       r.At (r.clock log now) es ∧
       OnTime r log es (r.clock log now) (r.clock log now) := by
   intro r
@@ -135,8 +138,8 @@ theorem tcp_settle_keeps_open_resolution
       settle_onTime_settleFlush hk.allowed.2 tLe hOT_res⟩
     simpa only [project_append, project_settleFlush] using baseRel'
 
-/-- The translated TCP layer with ordinary host calls and `Tcp::settle` meets
-`openResolutionFormWithSettle`. -/
+/-- Ordinary host calls, settlements and report pulls keep the open TCP
+resolution relation. -/
 theorem tcp_meets_open_resolution_with_settle :
     MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu)
       (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
@@ -191,14 +194,39 @@ theorem tcp_meets_open_resolution_with_settle :
         step_base hk baseRel baseAfter, ?_, ?_⟩
       · rw [settle_clock_eq hk.allowed.2]; exact settle_at_map_base hat
       · rw [settle_clock_eq hk.allowed.2]; exact settle_onTime_of_base hk.allowed.2 hon
-    | inr at_ =>
-      obtain ⟨did, next, es, hrun, nextRel, hat, hon⟩ :=
-        tcp_settle_keeps_open_resolution now at_ rel
-      have hcall : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inr at_) = ok (.inr did, next) := by
-        dsimp only [tcpHostApiWithSettleOn]
-        rw [hrun, bind_ok]
-        rfl
-      exact ⟨.inr did, next, es, hcall, nextRel, hat, hon⟩
+    | inr internal =>
+      cases internal with
+      | inl at_ =>
+        obtain ⟨did, next, es, hrun, nextRel, hat, hon⟩ :=
+          tcp_settle_keeps_open_resolution now at_ rel
+        have hcall : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inr (.inl at_)) =
+            ok (.inr (.inl did), next) := by
+          dsimp only [tcpHostApiWithSettleOn]
+          rw [hrun, bind_ok]
+          rfl
+        exact ⟨.inr (.inl did), next, es, hcall, nextRel, hat, hon⟩
+      | inr request =>
+        cases request
+        obtain ⟨kept, prior, before⟩ := rel
+        obtain ⟨report, next, es, hread, after, timed, deadline, _⟩ := base.pull now before
+        refine ⟨.inr (.inr report), next, addressedReportEvents report es, ?_, ?_, ?_, ?_⟩
+        · dsimp only [tcpHostApiWithSettleOn]
+          dsimp only [tcpTakes] at hread
+          rw [hread, bind_ok]
+          rfl
+        · exact ⟨kept_append_addressed_pull kept (open_resolution_kept before) (open_resolution_kept after),
+            prior ++ pulled report, by simpa only [project_append, project_addressedReportEvents] using after⟩
+        · intro event member t ht
+          rcases List.mem_cons.mp member with old | later
+          · cases old
+            cases ht
+          · rw [settle_clock_eq kept.allowed.2]
+            exact settle_at_map_base timed event later t ht
+        · rw [settle_clock_eq kept.allowed.2]
+          intro recover
+          have ok' := settleFlushTimeOk_addressedReportEvents kept.allowed.2 report es
+          rw [settle_recoverable_iff ok', project_append, project_addressedReportEvents]
+          exact deadline ((settle_recoverable_iff kept.allowed.2 _).mp recover)
   · intro s log h now rel
     obtain ⟨hk, hBase, baseRel⟩ := rel
     obtain ⟨p, s', es, hrun, baseAfter, hat, hon, href⟩ := base.pull now baseRel
@@ -314,7 +342,7 @@ theorem tcp_meets_open_resolution_with_settle :
             · intro e hw
               cases e with
               | base e₀ => exact settle_asks_base (hwaitsD e₀ hw)
-              | settleNoop _ | settleClean _ | settleFlush _ _ _ => cases hw
+              | settleNoop _ | settleClean _ | settleFlush _ _ _ | pullReport _ => cases hw
         · rw [settle_clock_eq hok', project_append, project_map_base]
           exact settle_at_map_base hat'
         · rw [settle_clock_eq hok']
