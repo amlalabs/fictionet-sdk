@@ -97,7 +97,8 @@ theorem send_addrs : ∃ v4 v6, listAd.ipv4 sendLayer.addresses = ok v4 ∧
     (∀ x ∈ v6.val, group6 x = ok false) ∧
     ∀ i s met m, i.val < (1#usize).val → oneRow.row sendLayer.rows i = ok (some s) →
       s.tx.len ≠ 0#usize → (refS Meta).as_ref s.tx.meta = ok met → met.val[s.tx.start.val]? = some m →
-      ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df) ∧ Bootstrap.Off = .Acquiring) ∨
+      ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df ∨
+          m.entry = .Outbound sp .Revoked tos hl df) ∧ Bootstrap.Off = .Acquiring) ∨
       source_ok m.local m.remote sendLayer.source4 sendLayer.source6 = ok true ∨
         (match (generalizing := false) m.local, m.remote with
           | .V4 u, .V4 _ =>

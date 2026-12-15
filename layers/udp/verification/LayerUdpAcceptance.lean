@@ -75,9 +75,10 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
           have := List.mem_of_getElem? hmm
           simpa [sl] using this
         subst hm1
-        rcases huns with ⟨-, hs⟩ | ⟨⟨-, hboot⟩, -⟩ | hs
+        rcases huns with ⟨-, hs⟩ | ⟨⟨-, hboot⟩, -⟩ | ⟨-, hboot⟩ | hs
         · rw [ex_source_ok] at hs
           exact Bool.noConfusion (Result.ok_injective hs)
+        · cases hboot
         · cases hboot
         · apply hs { hostAddresses := [], ownsSourcePort := true, chosenSource := none, route := [], mmsS := 1500 }
             { srcPort := 1234, destination := .v4 [198, 51, 100, 2] rfl, dstPort := 53,
