@@ -1,9 +1,10 @@
-import StackProofs.Top.Glue.PollHeadline
+import StackProofs.Lemmas.HeadlineJoinCore
+import StackProofs.Top.Glue.PollStackReach
 
 /-! A control frame exposes a difference between the two chain shapes. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_core fictionet_stack
+open fictionet_core fictionet_stack fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (linkTakes networkTakes)
 
 set_option autoImplicit false
@@ -18,6 +19,16 @@ local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "ipMem" => StackEffect.Tx.ipMem R MB
+
+/-- Read the same four layer states in the stack's own chain shape.
+That shape has its own reservations. -/
+private def pollStackView (joined : Layers) (linkPending : layer.Pending (Frame U32))
+    (ipPending : layer.Pending (IpSend U32 Unit)) :
+    layer.Chain StackDriven.LinkState
+      (layer.Chain (StackDriven.IpState R MB) (TransportPair TM UM B G C O U P Rows Addr)
+        (layer.Either layer.NoUnit layer.NoUnit) (IpSend U32 Unit) SendRefusal)
+      (layer.Either layer.NoUnit layer.NoUnit) (Frame U32) SendRefusal :=
+  ⟨joined.lower.lower, ⟨joined.lower.upper, joined.upper, ipPending⟩, linkPending⟩
 
 /-- When Link consumes a frame itself, the interface also unblocks IP.
 The stack nesting unblocks its upper chain, which only unblocks the transports. -/
