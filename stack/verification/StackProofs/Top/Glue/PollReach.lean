@@ -110,7 +110,11 @@ theorem retry_then_lower_transmit_reaches
       ok (some header, network))
     (lower : LowerCall driver now Tcp Udp mid went frame after)
     (attempted : went ≠ .Nothing) :
-    PollReach tcp udp api initial after.joined := by
+    ∃ ops, PollReach tcp udp api initial after.joined ∧
+      TxDeviceTrace driver now before.concrete.dev ops after.concrete.dev ∧
+      ops.map FrameOp.bytes = frame.toList := by
+  obtain ⟨ops, observed, bytes⟩ := lower_call_tx_trace lower
+  refine ⟨ops, ?_, by simpa only [List.nil_append] using (turn_step_tx_trace retry).append observed, bytes⟩
   rcases before with ⟨⟨s, dev, sockets⟩, control, joined⟩
   rcases mid with ⟨⟨sMid, devMid, socketsMid⟩, controlMid, joinedMid⟩
   cases retry with
@@ -155,7 +159,15 @@ theorem retry_then_lower_idle_reaches
       mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
     (clock : mid.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
     (lower : LowerCall driver now Tcp Udp mid .Nothing none after) :
-    PollReach tcp udp api initial after.joined := by
+    PollReach tcp udp api initial after.joined ∧
+      TxDeviceTrace driver now before.concrete.dev [] after.concrete.dev := by
+  obtain ⟨ops, observed, bytes⟩ := lower_call_tx_trace lower
+  have noFrames : ops = [] := by
+    cases ops with
+    | nil => rfl
+    | cons _ _ => cases bytes
+  subst ops
+  refine ⟨?_, (turn_step_tx_trace retry).append observed⟩
   rcases before with ⟨⟨s, dev, sockets⟩, control, joined⟩
   rcases mid with ⟨⟨sMid, devMid, socketsMid⟩, controlMid, joinedMid⟩
   cases retry with
