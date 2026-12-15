@@ -68,6 +68,8 @@ structure PrefixSteps
     (changed : Bool) (control : Control) (joined : Layers),
     Related s ss control joined → Live s ss control joined →
     Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
+    PollReach tcp udp api initial (joinedView { s with stack := s1 } ss1 control) →
+    s1.last_now = s.stack.last_now →
     Live { s with stack := s1 } ss1 control (joinedView { s with stack := s1 } ss1 control)
   routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (control : Control) (joined : Layers),
@@ -198,7 +200,7 @@ theorem pull_phase_reaches
       (fun l0 afterLink hq hEq hneed =>
         bridge.udpIdleWhenQuiet self s1 ss afterLink ss1 l0 changed control joined related live hmaint hq hEq hneed)
   have hmed1 := maintenance_keeps_medium tcp udp (self := self) hmaint
-  have hlive1 := bridge.liveMaint self s1 ss ss1 changed control joined related live hmaint
+  have hlive1 := bridge.liveMaint self s1 ss ss1 changed control joined related live hmaint hreach1 hnow1
   cases changed with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hpull0
@@ -525,6 +527,8 @@ theorem poll_before_egress_steady_reaches
       (changed : Bool) (control : Control) (joined : Layers),
       Related s ss control joined → Live s ss control joined →
       Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
+      PollReach tcp udp api initial (joinedView { s with stack := s1 } ss1 control) →
+      s1.last_now = s.stack.last_now →
       Live { s with stack := s1 } ss1 control (joinedView { s with stack := s1 } ss1 control))
     {start : EState} {timestamp : time.Instant} {input : EInput} {control : Control}
     (prior : PollReach tcp udp api initial joined)
@@ -588,7 +592,7 @@ theorem poll_before_egress_steady_reaches
       (fun l0 afterLink hq hEq hneed =>
         udpIdleWhenQuiet stRx s1 ssRx afterLink ss1 l0 changed ctrlRx jRx hrelRx hliveRx hmaint hq hEq hneed)
   have hmed1 := maintenance_keeps_medium tcp udp (self := stRx) hmaint
-  have hlive1 := liveMaint stRx s1 ssRx ss1 changed ctrlRx jRx hrelRx hliveRx hmaint
+  have hlive1 := liveMaint stRx s1 ssRx ss1 changed ctrlRx jRx hrelRx hliveRx hmaint hreach1 hnow1
   have hfin : udpEmpty = ss1.udp_quiet ∧ stPull = { stRx with stack := s1 } ∧ ssPull = ss1 := by
     cases changed with
     | false =>
