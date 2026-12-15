@@ -258,11 +258,11 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
     have kept := extend_kept related.kept ⟨after, advanced⟩ (xs := [.up (.record x)])
       (by
         change (refuseEv _ _ _ _ _).below.map Sum.inl ++ [] = _
-        rw [(refuseEv_below _ _ _ _ _).1]
+        rw [(refuseEv_below _ _ _ _ _)]
         rfl)
       (by
         change (refuseEv _ _ _ _ _).above ++ [] = _
-        rw [(refuseEv_below _ _ _ _ _).2.1]
+        rw [(refuseEv_above _ _ _ _ _)]
         rfl)
       (by
         change List.Forall₂ Udp.Host.udpResolutionReading.up [.record x] (ev.up ++ [])
@@ -272,7 +272,7 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
         exact visible.imp (fun a u reads => (udpReading_up_iff a u).2 reads))
       (by
         change List.Forall₂ _ _ ((refuseEv _ _ _ _ _).down ++ [])
-        rw [(refuseEv_below _ _ _ _ _).2.2]
+        rw [(refuseEv_down _ _ _ _ _)]
         exact .nil)
     have handles : ∀ i, handlePort (ups (h ++ [.up (.record x)])) i = handlePort (ups h) i := by
       intro i

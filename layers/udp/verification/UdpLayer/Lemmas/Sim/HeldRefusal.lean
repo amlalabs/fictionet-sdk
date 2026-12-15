@@ -74,9 +74,18 @@ theorem refuseEv_up (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
 
 theorem refuseEv_below (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
     (rep : Option Udp.Host.Address) (ended : Bool) (r : Udp.Host.SendRefusal) :
-    (refuseEv f req rep ended r).below = [] ∧ (refuseEv f req rep ended r).above = [] ∧
-      (refuseEv f req rep ended r).down = [] := by
-  cases ended <;> exact ⟨rfl, rfl, rfl⟩
+    (refuseEv f req rep ended r).below = [] := by
+  cases ended <;> rfl
+
+theorem refuseEv_above (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
+    (rep : Option Udp.Host.Address) (ended : Bool) (r : Udp.Host.SendRefusal) :
+    (refuseEv f req rep ended r).above = [] := by
+  cases ended <;> rfl
+
+theorem refuseEv_down (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
+    (rep : Option Udp.Host.Address) (ended : Bool) (r : Udp.Host.SendRefusal) :
+    (refuseEv f req rep ended r).down = [] := by
+  cases ended <;> rfl
 
 /-- The occurrence of a held send refused up leaves the occurrences. -/
 theorem refuseEv_pending {host : Udp.Host.State} {f : Udp.Host.SendFacts}

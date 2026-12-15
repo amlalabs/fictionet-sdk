@@ -333,16 +333,16 @@ theorem pull_sim_from_rows
                               steps := .one _ _ (refuseEv_step hsplit hnotfit),
                               below := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                                exact (refuseEv_below _ _ _ _ _).1,
+                                exact (refuseEv_below _ _ _ _ _),
                               above := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                                exact (refuseEv_below _ _ _ _ _).2.1,
+                                exact (refuseEv_above _ _ _ _ _),
                               up := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, refuseEv_up]
                                 exact .cons rfl .nil,
                               down := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                                exact (refuseEv_below _ _ _ _ _).2.2,
+                                exact (refuseEv_down _ _ _ _ _),
                               sim := hsim_next,
                               not_taken := (fun h => by cases h),
                               shrinks := (fun _ _ => by simp [q_next, hsplit]),
@@ -408,16 +408,16 @@ theorem pull_sim_from_rows
                               steps := .one _ _ (refuseEv_step hsplit hnotlocal),
                               below := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                                exact (refuseEv_below _ _ _ _ _).1,
+                                exact (refuseEv_below _ _ _ _ _),
                               above := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                                exact (refuseEv_below _ _ _ _ _).2.1,
+                                exact (refuseEv_above _ _ _ _ _),
                               up := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, refuseEv_up]
                                 exact .cons rfl .nil,
                               down := by
                                 simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-                                exact (refuseEv_below _ _ _ _ _).2.2,
+                                exact (refuseEv_down _ _ _ _ _),
                               sim := hsim_next,
                               not_taken := (fun h => by cases h),
                               shrinks := (fun _ _ => by simp [q_next, hsplit]),

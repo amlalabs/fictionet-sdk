@@ -176,7 +176,7 @@ theorem recoverable_udp
         refine ⟨e :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
         · intro e' he'
           rcases List.mem_cons.1 he' with rfl | he'
-          · exact ⟨(refuseEv_below _ _ _ _ _).1, (refuseEv_below _ _ _ _ _).2.1⟩
+          · exact ⟨(refuseEv_below _ _ _ _ _), (refuseEv_above _ _ _ _ _)⟩
           · exact hown e' he'
         · intro e' he' t' ht'
           rcases List.mem_cons.1 he' with rfl | he'

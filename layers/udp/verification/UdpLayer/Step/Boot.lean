@@ -149,7 +149,7 @@ abbrev permitTaken (q : Udp.Host.Run) (p : Udp.Host.ReceivePort) (r : Udp.Host.B
     Udp.Host.Taken → Udp.Host.Taken :=
   Udp.Host.Taken.after q.host (.permitBootstrap (Message := Msg) p) (.bootstrap r)
 
-/-- The state a granting permission call leaves before it sets the permission:
+/-- The state a permission call that permits leaves before it sets the permission:
 the layer's state `s1` (the rows of `s`, each send queue revoked on the
 socket's port when the socket held no permission), standing for the sends
 taken each after the permission (`A`), with the socket `s0'` at `at'`. -/

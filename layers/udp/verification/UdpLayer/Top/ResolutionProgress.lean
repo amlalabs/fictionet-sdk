@@ -137,9 +137,9 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
                 ⟨agrees, rfl, factual, refused, occurrences⟩
                 ⟨show (refuseEv f packet.request packet.reportedSource packet.ended reason).below.map
                     Sum.inl = [] by
-                    rw [(refuseEv_below f packet.request packet.reportedSource packet.ended reason).1]
+                    rw [(refuseEv_below f packet.request packet.reportedSource packet.ended reason)]
                     rfl,
-                  (refuseEv_below f packet.request packet.reportedSource packet.ended reason).2.1⟩
+                  (refuseEv_above f packet.request packet.reportedSource packet.ended reason)⟩
               · simp only [measure, next, ← measured, pending, List.length_cons]
                 omega
               · exact enough
