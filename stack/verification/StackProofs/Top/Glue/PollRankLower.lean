@@ -69,7 +69,7 @@ theorem lower_step_keeps_last_now
               obtain ⟨⟨wrote, sm, _⟩, hnd, hlemit⟩ := Library.bind_ok_inv hlemit
               simp only [Std.uncurry_apply_pair] at hlemit
               have hndRet : sm.nd.retrans_ms = mid.link.nd.retrans_ms := by
-                unfold discovery.Link.write_nd_ready at hnd
+                unfold fictionet_layer_link.discovery.Link.write_nd_ready at hnd
                 obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
                 split at hnd
                 · obtain ⟨⟨s1, _⟩, hed, hnd⟩ := Library.bind_ok_inv hnd
@@ -85,7 +85,7 @@ theorem lower_step_keeps_last_now
                     simp only [Std.uncurry_apply_pair] at hnd
                     have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                     subst hs1
-                    unfold discovery.Link.emit_ns at hens
+                    unfold fictionet_layer_link.discovery.Link.emit_ns at hens
                     simp only [array_as_ref_eq, Std.bind_ok] at hens
                     obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
                     obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
@@ -109,7 +109,7 @@ theorem lower_step_keeps_last_now
                       simp only [Std.uncurry_apply_pair] at hnd
                       have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                       subst hs1
-                      unfold discovery.Link.emit_rs at hers
+                      unfold fictionet_layer_link.discovery.Link.emit_rs at hers
                       obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
                       obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
                       obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
@@ -153,6 +153,7 @@ theorem lower_step_keeps_last_now
                   obtain ⟨_, -, hlemit⟩ := Library.bind_ok_inv hlemit
                   exact (Prod.mk.inj (Library.ok_inj hlemit)).1.symm
               rw [hl2Pop, hNd]
+              rfl
           exact ⟨hN.trans hMidN, by rw [hL, hRet2, hMidR]⟩
         · cases Library.ok_inj hemit
           exact ⟨hMidN, hMidR⟩
@@ -259,6 +260,7 @@ theorem lower_step_sent_rank_lt
           exact hIpLe
         unfold lowerDrainRank
         rw [hEffFinal, hL]
+        dsimp only
         have hLinkLt : lowerLinkWork (lowerEffNow s.last_now s.link.now) l2 <
             lowerLinkWork (lowerEffNow s.last_now s.link.now) s.link :=
           Nat.lt_of_lt_of_le hEmitLt hWorkPre
@@ -309,6 +311,7 @@ theorem lower_step_sent_rank_lt
           exact hWrapEff
         unfold lowerDrainRank
         rw [hEffFinal, hL, hI]
+        dsimp only
         have hLinkLe := hWrapLe.trans hLinkMid
         omega
 
