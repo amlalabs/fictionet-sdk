@@ -71,7 +71,7 @@ theorem PollPrefixLive.of_socketEntry
     (hSock : PollSocketEntryInvariants tcp udp ss) :
     PrefixLive tcp udp layers s ss control joined :=
   ⟨hRel, hLay, fun tick _ hMax => hSock.tcpCache tick hMax,
-    hSock.udpCount, hSock.udpNoNamed, hSock.udpUnchosen⟩
+    hSock.udpCount, hSock.udpNoNamed⟩
 
 /-- Unified 7-premise poll-entry state invariant packaging ALL 7 initial
 premises of `public_poll_history_joined_open_api` (`PollHeadline.lean:122-129`)
@@ -107,7 +107,6 @@ structure PollPrefixLiveByRows
     udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
       ss.udp.udp.rows = ok count
   udpNoNamed : UdpNoNamedEmpty udp ss.udp
-  udpUnchosen : ss.udp.udp.chosen = core.num.Usize.MAX
 
 /-- Upgrade `PrefixLive` to `PollPrefixLiveByRows` via `Related.byRows`. -/
 theorem PollPrefixLive.toByRows
@@ -115,7 +114,7 @@ theorem PollPrefixLive.toByRows
     {control : Control} {joined : Layers}
     (h : PrefixLive tcp udp layers s ss control joined) :
     PollPrefixLiveByRows tcp udp layers s ss control joined :=
-  ⟨h.related.byRows, h.invariant, h.cache, h.udpCount, h.udpNoNamed, h.udpUnchosen⟩
+  ⟨h.related.byRows, h.invariant, h.cache, h.udpCount, h.udpNoNamed⟩
 
 /-- Row-agreement counterpart of `PollLiveState`: identical 7 fields with
 `RelatedByRows` in place of exact `Related`, so multi-poll preservation relies
@@ -311,7 +310,7 @@ theorem poll_headline_of_live_state
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of (Udp).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
+    let r₄ := UdpLayerTop.udpPullForm
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount (Udp).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -326,7 +325,7 @@ theorem poll_headline_of_live_state
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
-          r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
+          r₄ UdpLayerTop.udpPullReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   public_poll_history_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
     hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey hUM hUP hURows udpCfg udpHost udpArenas

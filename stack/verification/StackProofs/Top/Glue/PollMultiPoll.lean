@@ -224,7 +224,7 @@ theorem pollLiveState_first_step
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of (Udp).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
+    let r₄ := UdpLayerTop.udpPullForm
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount (Udp).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -236,7 +236,7 @@ theorem pollLiveState_first_step
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
-          r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+          r₄ UdpLayerTop.udpPullReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   obtain ⟨input, mid, changed, swept, prepared, egressRun, sweep, _, ifaceEq, devEq⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
   obtain ⟨rx, controlEntry, joinedEntry, hRx, hFlag, hEntryReach, hEntryInv⟩ :=
@@ -476,7 +476,8 @@ theorem poll_sequence_reaches_and_rfc
       groups4 groups6 = ok (some (joinedView s0 ss0 initControl).lower.upper))
     (live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop)
     (hInitLive : live s0 ss0 initControl (joinedView s0 ss0 initControl))
-    (receipts : PollStepReceipts driver tcp udp (udpApi Udp) deviceMtu
+    (receipts : PollStepReceipts driver tcp udp
+      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp)) deviceMtu
       (joinedView s0 ss0 initControl) live)
     (seq : PollSequence driver tcp udp ⟨s0, dev0, ss0⟩ calls out) :
     let initial := joinedView s0 ss0 initControl
@@ -500,7 +501,7 @@ theorem poll_sequence_reaches_and_rfc
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of (Udp).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
+    let r₄ := UdpLayerTop.udpPullForm
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount (Udp).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -514,7 +515,7 @@ theorem poll_sequence_reaches_and_rfc
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
-          r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+          r₄ UdpLayerTop.udpPullReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   obtain ⟨hDev, _, hInitByRows, _, _, hSockFacts⟩ :=
     pollLiveState_of_new (api := openPollApi tcp udp deviceMtu) (live := live)
       hTRows hURows hIfaceNew startTcp installed onDevice startUdp hSockNew hInitLive

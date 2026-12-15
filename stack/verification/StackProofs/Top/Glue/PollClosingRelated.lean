@@ -496,7 +496,7 @@ theorem public_poll_history_joined_live_egress
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of (Udp).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
+    let r₄ := UdpLayerTop.udpPullForm
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
@@ -512,7 +512,7 @@ theorem public_poll_history_joined_live_egress
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
-          r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
+          r₄ UdpLayerTop.udpPullReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   public_poll_history_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
     hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6
     groups4 groups6 hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey
