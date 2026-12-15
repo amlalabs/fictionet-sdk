@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollTcpActiveNetworkHistory
 import StackProofs.Top.Glue.PollUdpActiveNetworkHistory
+import StackProofs.Top.Glue.PollEgressLowerReadiness
 
 /-! Network history and scheduler readiness for configured poll egress. -/
 
@@ -170,5 +171,37 @@ theorem configured_egress_history_of_native_steps
   exact ⟨control, joined, output, call, related, written, keepsLowerReady ready step⟩
 
 #print axioms configured_egress_history_of_native_steps
+
+/-- The native lower, TCP, and UDP proofs discharge all three readiness
+transfers and preserve the public poll clock bound through each step. -/
+theorem configured_egress_history_of_bounded_native_steps
+    {deviceMtu : U32} {isIp udpEmpty tcpIdle : Bool}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+      LayerStatesLive bundle s)
+    (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle
+      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
+    (udpHooks : UdpActiveNetworkHooks driver now bundle isIp
+      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
+    (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)))) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+      initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))) := by
+  refine configured_egress_history_of_native_steps extract tcpHooks udpHooks ?_ ?_ ?_ exactLowerQuiet
+  · intro _ _ _ _ _ ready step
+    obtain ⟨kept, clock⟩ := lower_step_keeps_ready step ready.1
+    exact ⟨kept, clock.symm ▸ ready.2⟩
+  · intro _ _ _ _ ready step
+    obtain ⟨kept, _, clock⟩ := tcp_step_keeps_ready isIp driver tcp udp step ready.1
+    exact ⟨kept, clock.symm ▸ ready.2⟩
+  · intro _ _ _ _ ready step
+    obtain ⟨kept, _, clock⟩ := udp_step_keeps_ready isIp driver tcp udp step ready.1
+    exact ⟨kept, clock.symm ▸ ready.2⟩
+
+#print axioms configured_egress_history_of_bounded_native_steps
 
 end StackGlue.Poll
