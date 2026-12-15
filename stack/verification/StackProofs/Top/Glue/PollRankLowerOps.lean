@@ -13,6 +13,12 @@ namespace StackGlue.Poll
 
 /-! ## ARP failure scan and `request_header` -/
 
+theorem link_neighbours_len_eq (s : ArrayLink) : Link.neighbours_len Mem s = ok 8#usize := by
+  unfold Link.neighbours_len
+  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+  apply UScalar.eq_of_val_eq
+  simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+
 theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
     (h : Link.fail_due_arp Mem s eff = ok s') : LinkWorkLe eff s s' := by
   have hloop : ∀ (fuel : Nat) (st st' : ArrayLink) (at_ : Usize),
@@ -23,7 +29,7 @@ theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
     | zero =>
       intro st st' at_ hfuel hl
       rw [Link.fail_due_arp_loop] at hl
-      rw [LinkLayerState.neighbours_len_eq, Std.bind_ok] at hl
+      rw [link_neighbours_len_eq, Std.bind_ok] at hl
       have hge : ¬ (at_ < 8#usize) := by scalar_tac
       rw [ite_eq_right hge, ok.injEq] at hl
       subst hl
@@ -31,7 +37,7 @@ theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
     | succ k ih =>
       intro st st' at_ hfuel hl
       rw [Link.fail_due_arp_loop] at hl
-      rw [LinkLayerState.neighbours_len_eq, Std.bind_ok] at hl
+      rw [link_neighbours_len_eq, Std.bind_ok] at hl
       by_cases hlt : at_ < 8#usize
       · rw [ite_eq_left hlt, LinkLayerState.mem_nb_ref, Std.bind_ok] at hl
         obtain ⟨n, hread, hl⟩ := Library.bind_ok_inv hl
@@ -123,18 +129,18 @@ theorem request_header_work_le (eff : U64) {s s' : ArrayLink}
     (∀ hd, o = some hd → ∃ idx, Link.wanted Mem s' eff = ok idx ∧ idx ≠ 8#usize) := by
   cases (LinkEffect.request_header_effect Mem s o s').mp h with
   | early _ => exact ⟨LinkWorkLe.refl eff s, fun _ hc => by cases hc⟩
-  | scanned _ fail scan =>
+  | @scanned s1 _ _ _ fail scan =>
     rw [hNow] at fail
     have hfail := fail_due_arp_work_le eff fail
     have hframe := scan.frame
-    have hscanLe : LinkWorkLe eff _ s' := by
+    have hscanLe : LinkWorkLe eff s1 s' := by
       rw [hframe]
       exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     refine ⟨hfail.trans hscanLe, ?_⟩
     intro hd ho
     subst ho
     obtain ⟨hs', _, idx, count, hwanted, hlen, hne⟩ := scan.ready_of_some
-    rw [LinkLayerState.neighbours_len_eq, ok.injEq] at hlen
+    rw [link_neighbours_len_eq, ok.injEq] at hlen
     subst hlen
     rw [hs', hfail.now, hNow] at hwanted ⊢
     exact ⟨idx, hwanted, hne⟩
@@ -145,7 +151,7 @@ private theorem oldest_of_gives_way {s : ArrayLink} {now : U64} {origin : Origin
     (h : Link.oldest_of Mem s now origin = ok p) (hlt : p.val < 8) :
     ∃ row, s.neighbours.val[p.val]? = some row ∧ whenSpaced now 1000 row.asked = true := by
   cases (LinkEffect.oldest_of_effect Mem s now origin p).mp h with
-  | @scan _ _ _ rows last hasRef hfold =>
+  | @scan rows last hasRef hfold =>
     simp only [array_as_ref_eq, ok.injEq] at hasRef
     subst hasRef
     have hlen : Slice.len s.neighbours.to_slice = 8#usize := by
@@ -188,7 +194,7 @@ private theorem oldest_of_gives_way {s : ArrayLink} {now : U64} {origin : Origin
 private theorem oldest_of_le_eight {s : ArrayLink} {now : U64} {origin : Origin} {p : Usize}
     (h : Link.oldest_of Mem s now origin = ok p) : p.val ≤ 8 := by
   cases (LinkEffect.oldest_of_effect Mem s now origin p).mp h with
-  | @scan _ _ _ rows last hasRef hfold =>
+  | @scan rows last hasRef hfold =>
     simp only [array_as_ref_eq, ok.injEq] at hasRef
     subst hasRef
     have hlen : (Slice.len s.neighbours.to_slice).val = 8 := by
@@ -216,7 +222,7 @@ private theorem place_for_can_ask {s : ArrayLink} {now : U64} {origin : Origin} 
     ∃ row, s.neighbours.val[p.val]? = some row ∧ arpSlotCanAsk now row = true := by
   cases (LinkEffect.place_for_effect Mem s now origin p).mp h with
   | free hlen hfree hins =>
-    rw [LinkLayerState.neighbours_len_eq, ok.injEq] at hlen; subst hlen
+    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
     obtain ⟨idx, hpost⟩ := LinkLayerState.free_arp_place_read s now
     have heq : idx = p := Library.ok_inj (hpost.run.symm.trans hfree)
     subst heq
@@ -238,13 +244,13 @@ private theorem place_for_can_ask {s : ArrayLink} {now : U64} {origin : Origin} 
       unfold arpSlotCanAsk
       cases row.kept <;> simp [hsp]
   | peer hlen _ _ holdest _ =>
-    rw [LinkLayerState.neighbours_len_eq, ok.injEq] at hlen; subst hlen
+    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
     have hle := oldest_of_le_eight holdest
     have hneVal : p.val ≠ 8 := fun heq => hne (UScalar.eq_of_val_eq heq)
     obtain ⟨row, hget, hsp⟩ := oldest_of_gives_way holdest (by omega)
     exact ⟨row, hget, by unfold arpSlotCanAsk; cases row.kept <;> simp [hsp]⟩
   | ours hlen _ _ _ _ _ howned =>
-    rw [LinkLayerState.neighbours_len_eq, ok.injEq] at hlen; subst hlen
+    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
     have hle := oldest_of_le_eight howned
     have hneVal : p.val ≠ 8 := fun heq => hne (UScalar.eq_of_val_eq heq)
     obtain ⟨row, hget, hsp⟩ := oldest_of_gives_way howned (by omega)
@@ -275,10 +281,10 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
       (by rw [hf.2.1]) (by rw [hf.2.1]) (by rw [hf.2.1]) (by rw [hf.2.1])
       (by rw [hf.2.1]) (by rw [hf.2.1]) hf.1 hnow (by rw [hf.2.1])
   | taken _ _ _ hlen _ hspot htail =>
-    rw [LinkLayerState.neighbours_len_eq, ok.injEq] at hlen; subst hlen
+    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
     cases htail with
     | noCredit _ _ _ _ => exact LinkWorkLe.refl eff s
-    | @write _ _ _ _ _ _ rows rowsMut before n back put used1 ready s1 s'
+    | @write rows rowsMut before n back put used1 ready s1 s2
         hasRef hread _ _ hforget hasMut hwrite _ hask =>
       simp only [array_as_ref_eq, ok.injEq] at hasRef; subst hasRef
       have hforgetEq : s1 = { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used used1,
@@ -296,17 +302,17 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
         have hg := hb.2.1
         rw [hget, Option.some.injEq] at hg
         exact hg.symm
-      have haskKeep : s' = { s1 with
+      have haskKeep : s2 = { s1 with
           neighbours := arrayMutBack s.neighbours
             (put (LinkEffect.lookupRow _ 8#usize (LinkEffect.pendingAt _ 8#usize before) address n)),
-          arp_due := s'.arp_due } := by
+          arp_due := s2.arp_due } := by
         unfold Link.ask_at at hask
         split_ifs at hask
         · obtain ⟨_, -, hask⟩ := Library.bind_ok_inv hask
           split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
         · rw [Std.bind_ok] at hask
           split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
-      have harp : arpAtCount eff s' ≤ arpAtCount eff s := by
+      have harp : arpAtCount eff s2 ≤ arpAtCount eff s := by
         rw [haskKeep]
         unfold arpAtCount
         change (arrayMutBack s.neighbours (put _)).val.countP (arpSlotCanAsk eff) ≤
@@ -435,11 +441,12 @@ theorem link_want_work_le {s s' : ArrayLink} {now : U64}
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at h
   cases hm : s.medium with
   | Ip =>
-    simp only [hm, Std.bind_ok, ↓reduceIte, ok.injEq] at h
-    subst h
+    simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte, ok.injEq] at h
+    have hsEq : s' = s := by rw [← h]; cases s; cases hm; rfl
+    subst hsEq
     exact ⟨Nat.le_refl _, fun hc => by cases hc, fun _ => rfl, rfl⟩
   | Ethernet =>
-    simp only [hm, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+    simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
     rw [LinkEffect.advance_eq, Std.bind_ok] at h
     let s1 := LinkEffect.advancedLink { s with medium := .Ethernet } now
     have hs1Work : lowerLinkWork (lowerEffNow now s.now) s1 = lowerLinkWork (lowerEffNow now s.now) s := by
@@ -487,8 +494,8 @@ theorem link_header_work_eq (eff : U64) {s s' : ArrayLink}
   have hs1Eq : s' = s1 := by
     cases ans1 <;> exact (Prod.mk.inj (Library.ok_inj h)).2.symm
   subst hs1Eq
-  rcases LinkEffect.prepare_header_frame Mem s s1 req ans1 hprep with rfl | ⟨_, hrem⟩
-  · exact LinkWorkLe.refl eff s
+  rcases LinkEffect.prepare_header_frame Mem s s1 req ans1 hprep with hEq | ⟨_, hrem⟩
+  · subst hEq; exact LinkWorkLe.refl eff s
   · rw [hrem.frame]
     exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
@@ -513,19 +520,15 @@ theorem sending6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address des
           simp only [array_as_ref_eq, Std.bind_ok] at hn1
           split_ifs at hn1
           · cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           · obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
             obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-            split_ifs at hn1
-            · obtain ⟨⟨_, _⟩, -, hn1⟩ := Library.bind_ok_inv hn1
-              simp only [Std.uncurry_apply_pair] at hn1
-              obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-              cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-            · obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-              obtain ⟨⟨_, _⟩, -, hn1⟩ := Library.bind_ok_inv hn1
-              simp only [Std.uncurry_apply_pair] at hn1
-              obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-              obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-              cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            obtain ⟨⟨_, _⟩, -, hn1⟩ := Library.bind_ok_inv hn1
+            simp only [Std.uncurry_apply_pair] at hn1
+            obtain ⟨⟨_, _⟩, -, hn1⟩ := Library.bind_ok_inv hn1
+            simp only [Std.uncurry_apply_pair] at hn1
+            obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
+            cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         exact LinkWorkLe.of_same_parts rfl hdest.1 hdest.2.1 hdest.2.2.1 hdest.2.2.2.1
           hdest.2.2.2.2.1 hdest.2.2.2.2.2.1 rfl rfl hdest.2.2.2.2.2.2
       · cases Library.ok_inj hs1; exact LinkWorkLe.refl eff s
@@ -565,11 +568,12 @@ theorem link_wrap_work_le {s s' : ArrayLink} {now : U64}
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at h
   cases hm : s.medium with
   | Ip =>
-    simp only [hm, Std.bind_ok, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
+    simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    have hsEq : s' = s := by rw [← h.1]; cases s; cases hm; rfl
+    subst hsEq
     exact ⟨Nat.le_refl _, rfl, rfl⟩
   | Ethernet =>
-    simp only [hm, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+    simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨⟨o, s1⟩, hdst, h⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at h
     have hs1Le : LinkWorkLe (lowerEffNow now s.now) s s1 := by
@@ -623,12 +627,12 @@ theorem link_prepare_work_le {s s' : ArrayLink} {now : U64}
     subst hadv
     have htimers : LinkWorkLe (lowerEffNow now s.now) (LinkEffect.advancedLink s now) s2 := by
       cases settle.timers with
-      | run _ ht => exact timers_work_le (lowerEffNow now s.now) ht
-      | skip _ => exact LinkWorkLe.refl _ _
+      | due _ ht => exact timers_work_le (lowerEffNow now s.now) ht
+      | early _ => exact LinkWorkLe.refl _ _
     have hprune : LinkWorkLe (lowerEffNow now s.now) s2 s3 := by
       cases settle.prune with
-      | run _ hp => exact prune_owed_work_le (lowerEffNow now s.now) hp
-      | skip _ => exact LinkWorkLe.refl _ _
+      | owed _ hp => exact prune_owed_work_le (lowerEffNow now s.now) hp
+      | empty _ => exact LinkWorkLe.refl _ _
     exact htimers.trans hprune
   cases LinkEffect.prepare_to_run Mem s now o s' h with
   | owed settle _ howed _ _ _ =>

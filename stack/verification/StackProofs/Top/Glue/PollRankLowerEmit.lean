@@ -253,7 +253,7 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
     (h : Link.write_request Mem s out = ok (s', out')) :
     lowerLinkWork eff s' < lowerLinkWork eff s ∧ s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms := by
   obtain ⟨at', count, hw, hlen, _, hrow⟩ := LinkEffect.write_request_effect Mem h
-  rw [LinkLayerState.neighbours_len_eq, ok.injEq] at hlen; subst hlen
+  rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
   rw [hNow] at hw
   have hatEq : at' = idx := Library.ok_inj (hw.symm.trans hwanted)
   subst hatEq
