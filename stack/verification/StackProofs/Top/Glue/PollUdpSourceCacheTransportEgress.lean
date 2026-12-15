@@ -174,7 +174,7 @@ private theorem emit_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Memor
   · cases (Library.ok_pair_inj returned).1
     exact ⟨rfl, rfl⟩
 
-private theorem tcp_step_keeps_cache {isIp : Bool} {now : time.Instant}
+theorem tcp_step_keeps_cache {isIp : Bool} {now : time.Instant}
     {before out : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before now dev ss =
       ok (went, out, dev', ss')) : UdpSourceCacheEq before.stack out.stack := by
@@ -395,7 +395,7 @@ private theorem emit_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Memor
   · cases (Library.ok_pair_inj returned).1
     exact ⟨rfl, rfl⟩
 
-private theorem udp_step_keeps_cache {isIp : Bool} {now : time.Instant}
+theorem udp_step_keeps_cache {isIp : Bool} {now : time.Instant}
     {before out : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp before now dev ss =
       ok (went, out, dev', ss')) : UdpSourceCacheEq before.stack out.stack := by
@@ -654,6 +654,8 @@ theorem public_poll_preserves_prefix_udp_sources {before out : State}
   rw [← final]
   exact valid.of_cache_eq primary addresses
 
+#print axioms tcp_step_keeps_cache
+#print axioms udp_step_keeps_cache
 #print axioms egress_loop_keeps_udp_source_fields
 #print axioms public_poll_preserves_prefix_udp_sources
 
