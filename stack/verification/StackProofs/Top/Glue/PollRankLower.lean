@@ -48,6 +48,7 @@ theorem lower_step_keeps_last_now
       cases lowerStep with
       | Link lplan =>
         unfold tx.Stack.emit_link at hemit
+        dsimp only at hemit
         split_ifs at hemit
         · obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
           simp only [Std.uncurry_apply_pair] at hemit
@@ -85,9 +86,23 @@ theorem lower_step_keeps_last_now
                     have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                     subst hs1
                     unfold discovery.Link.emit_ns at hens
-                    iterate 13 obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
+                    simp only [array_as_ref_eq, Std.bind_ok] at hens
+                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
+                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
+                    obtain ⟨⟨_, _, _⟩, -, hens⟩ := Library.bind_ok_inv hens
+                    simp only [Std.uncurry_apply_pair] at hens
+                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
+                    obtain ⟨⟨_, _⟩, -, hens⟩ := Library.bind_ok_inv hens
+                    simp only [Std.uncurry_apply_pair] at hens
+                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
+                    obtain ⟨⟨_, _⟩, -, hens⟩ := Library.bind_ok_inv hens
+                    simp only [Std.uncurry_apply_pair] at hens
+                    simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hens
+                    obtain ⟨⟨_, _⟩, -, hens⟩ := Library.bind_ok_inv hens
+                    simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at hens
+                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
                     have hfr := (Prod.mk.inj (Library.ok_inj hens)).1
-                    subst hfr; rfl
+                    rw [← hfr]
                   · obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
                     split at hnd
                     · obtain ⟨⟨s1, _⟩, hers, hnd⟩ := Library.bind_ok_inv hnd
@@ -95,9 +110,18 @@ theorem lower_step_keeps_last_now
                       have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                       subst hs1
                       unfold discovery.Link.emit_rs at hers
-                      iterate 9 obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨⟨_, _⟩, -, hers⟩ := Library.bind_ok_inv hers
+                      simp only [Std.uncurry_apply_pair] at hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
+                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
                       have hfr := (Prod.mk.inj (Library.ok_inj hers)).1
-                      subst hfr; rfl
+                      rw [← hfr]
                     · have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                       subst hs1; rfl
               cases wrote with
@@ -110,8 +134,9 @@ theorem lower_step_keeps_last_now
                 obtain ⟨at', count, _, _, hsame, hrow⟩ := LinkEffect.write_request_effect Mem hlemit
                 by_cases hEq : at' = count
                 · rw [hsame hEq]; exact hndRet
-                · have hNd := ((hrow hEq).keeps .nd (by decide)).symm
-                  rw [hNd]; exact hndRet
+                · have hRet : l2.nd.retrans_ms = sm.nd.retrans_ms := by
+                    simpa [LinkRecord.Part.Same] using (hrow hEq).keeps .ndRetransMs (by decide)
+                  rw [hRet]; exact hndRet
             · rw [ite_eq_right howed0] at hlemit
               obtain ⟨⟨owed, sPop⟩, hpop, hlemit⟩ := Library.bind_ok_inv hlemit
               simp only [Std.uncurry_apply_pair] at hlemit
@@ -133,6 +158,7 @@ theorem lower_step_keeps_last_now
           exact ⟨hMidN, hMidR⟩
       | Ip iplan =>
         unfold tx.Stack.emit_ip at hemit
+        dsimp only at hemit
         split_ifs at hemit
         · obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
           simp only [Std.uncurry_apply_pair] at hemit
@@ -188,6 +214,7 @@ theorem lower_step_sent_rank_lt
         cases o with
         | none => cases Library.ok_inj hlent
         | some b =>
+          dsimp only at hlent
           by_cases hge : b.len ≥ len
           · rw [ite_eq_left hge] at hlent
             have hbEq := Option.some.inj (Prod.mk.inj (Library.ok_inj hlent)).1
@@ -207,6 +234,7 @@ theorem lower_step_sent_rank_lt
         have hcond : ((lplan.len <= lplan.frame_len) && (lplan.frame_len <= Slice.len buf)) = true := by
           simp only [Bool.and_eq_true, decide_eq_true_eq]
           exact ⟨hPlanBnd, hbufGe⟩
+        dsimp only at hemit
         rw [ite_eq_left hcond] at hemit
         obtain ⟨⟨sl, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
@@ -243,23 +271,24 @@ theorem lower_step_sent_rank_lt
             (iplan.frame_len <= Slice.len buf)) = true := by
           simp only [Bool.and_eq_true, decide_eq_true_eq]
           exact ⟨hPlanBnd, hbufGe⟩
+        dsimp only at hemit
         rw [ite_eq_left hcond] at hemit
         obtain ⟨⟨body, _⟩, hslice, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
         have hbodyLen : body.length = hd.len.val := by
-          unfold core.slice.index.Slice.index_mut
-            core.slice.index.SliceIndexRangeUsizeSlice.index_mut at hslice
-          split_ifs at hslice
-          · have hb := (Prod.mk.inj (Library.ok_inj hslice)).1
-            subst hb
-            simp [Slice.length, List.length_drop, List.length_take]
-            have hle : iplan.total.val ≤ buf.val.length := by
-              have h1 : iplan.total.val ≤ iplan.frame_len.val := hPlanBnd.2
-              have h2 : iplan.frame_len.val ≤ buf.len.val := hbufGe
-              have h3 : buf.len.val = buf.val.length := by simp [Slice.len]
-              omega
+          have hle : iplan.total.val ≤ buf.length := by
+            have h1 : iplan.total.val ≤ iplan.frame_len.val := hPlanBnd.2
+            have h2 : iplan.frame_len.val ≤ buf.len.val := hbufGe
+            have h3 : buf.len.val = buf.length := by simp [Slice.len, Slice.length]
             omega
-          · cases hslice
+          obtain ⟨range, _, rangeRun, rangeVal, _⟩ :=
+            Machines.Calls.index_range_mut buf iplan.link_len iplan.total ⟨hPlanBnd.1, hle⟩
+          have hbodyEq : body = range :=
+            (Prod.mk.inj (Library.ok_inj (hslice.symm.trans rangeRun))).1
+          subst hbodyEq
+          rw [Slice.length, rangeVal, List.length_slice]
+          have hlenEq : buf.val.length = buf.length := rfl
+          omega
         obtain ⟨⟨ip2, _⟩, hipEmit, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
         obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
@@ -350,9 +379,9 @@ theorem egressCalls_lower_of_step_progress
       live { start with ifaceState := { start.ifaceState with stack }, dev } :=
   lower_drain_of_step_progress driver now
     (live := fun s d => live { start with ifaceState := { start.ifaceState with stack := s }, dev := d })
-    (fun s d h => retransPos _ h)
-    (fun s d h => ipLive _ h)
-    (fun s d h => stepOk _ h)
+    (fun _ _ h => retransPos _ h)
+    (fun _ _ h => ipLive _ h)
+    (fun _ _ h => stepOk _ h)
     before initial
 
 #print axioms lower_step_keeps_last_now
