@@ -16,7 +16,7 @@ Proves:
    each event occurred.
 4. An internal `UNFIT`-tracking state relation (`UdpSizeStateRel`) with exact
    step transitions for `Udp.set_sizes`, `UNFIT` `Udp.pull` (emitting
-   `FromUdp.Sent (.Refused .DoesNotFit)` / `.failSend`), and pending IP refusal
+   `FromUdp.Sent (.Refused .DoesNotFit)`), and pending IP refusal
    `Udp.pull` (emitting `FromUdp.IpResult` / `.deliverError`), for
    `PollEntryUdpSizeReplay.lean` to drive the `set_sizes_loop1` drain and
    discharge the `setSizes` branch of `LayerSyncStep`. -/
@@ -343,6 +343,24 @@ theorem cfgWithSizes_ok {c₀ : Cfg} (sz : Option (Usize × Usize)) (hok : CfgOk
     exact ⟨hok.min_receive_buffer, hok.s4_not_group, hok.s6_not_group,
       hok.addrs4, hok.addrs6_not_group, hok.no_any_ip⟩
 
+private theorem sendOf_with_sizes {c : Cfg} {pay : List U8} {m : Meta} {packet : Udp.Host.Taken}
+    (z4 z6 : Usize) (send : SendOf c pay m packet) :
+    SendOf { c with z4 := z4, z6 := z6 } pay m packet := by
+  obtain ⟨out, parts⟩ := send.outbound
+  let c' : Cfg := { c with z4 := z4, z6 := z6 }
+  have source : CheckedSource c' m out.check ∨ BootSource c' m packet.req out.check ∨
+      RevokedSource c' m packet.req out.check := by
+    rcases parts.source with checked | permitted | revoked
+    · exact .inl ⟨checked.specified, checked.not_revoked, checked.resolved, checked.held⟩
+    · exact .inr (.inl ⟨permitted.unspecified, permitted.acquiring, permitted.v4, permitted.zero,
+        permitted.boot_send, permitted.asked⟩)
+    · have boot := revoked.boot
+      exact .inr (.inr ⟨revoked.revoked, ⟨boot.unspecified, boot.acquiring, boot.v4, boot.zero,
+        boot.boot_send, boot.asked⟩⟩)
+  exact { send with
+    outbound := ⟨out, ⟨parts.entry, parts.src_port, parts.tos, parts.ttl, parts.df, source⟩⟩
+    source := send.source }
+
 /-- Changing `(size4_max, size6_max)` preserves `UdpLayerSim.Sim` for arbitrary
 queued datagrams when addresses and bootstrap mode stay fixed. -/
 theorem sim_with_sizes {UM U P Rows Addr : Type}
@@ -351,17 +369,6 @@ theorem sim_with_sizes {UM U P Rows Addr : Type}
     (hSim : Sim mem c u q ups n) :
     Sim mem { c with z4 := z4, z6 := z6 } { u with size4_max := z4, size6_max := z6 } q ups n := by
   let c' : Cfg := { c with z4 := z4, z6 := z6 }
-  have hSend : ∀ pay m p, SendOf c pay m p → SendOf c' pay m p := by
-    intro pay m p hs
-    obtain ⟨o, ho⟩ := hs.outbound
-    have hSrc : CheckedSource c' m o.check ∨ BootSource c' m p.1 o.check := by
-      rcases ho.source with hc | hb
-      · exact Or.inl ⟨hc.specified, hc.resolved, hc.held⟩
-      · exact Or.inr ⟨hb.unspecified, hb.acquiring, hb.v4, hb.zero, hb.boot_send, hb.asked⟩
-    exact
-      { outbound := ⟨o, ⟨ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, hSrc⟩⟩
-        destination := hs.destination, dst_port := hs.dst_port, data := hs.data,
-        no_options := hs.no_options, reported := hs.reported, source := hs.source, fits := hs.fits }
   have hCfgOk : CfgOk c' := cfgWithSizes_ok (some (z4, z6)) hSim.config.cfg_ok
   have hBoot : BootOk mem c' u.rows q.host.bootstrap n :=
     { mode := hSim.boot.mode
@@ -384,7 +391,7 @@ theorem sim_with_sizes {UM U P Rows Addr : Type}
   obtain ⟨esRx, metRx, payRx, hrx⟩ := hr.rx
   obtain ⟨es, met, pay, htx⟩ := hr.tx
   exact ⟨hr.handle, ⟨esRx, metRx, payRx, ⟨hrx.view, hrx.cap, hrx.datagrams, hrx.unbound, hrx.held⟩⟩,
-    es, met, pay, ⟨htx.view, htx.cap, htx.sends.imp (hSend pay.val)⟩⟩
+    es, met, pay, ⟨htx.view, htx.cap, htx.sends.imp (fun _ _ send => sendOf_with_sizes z4 z6 send)⟩⟩
 
 /-- Host state for dynamic UDP size changes: records the applied `(size4_max,
 size6_max)` pair alongside `RunWithResolution`. -/
@@ -529,7 +536,7 @@ structure UdpSizeNormalBody (mem : memory.Memory UM U P Rows Addr)
   fifo : ∀ i sock, i.val < n.val →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
     Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      c q.udp ups i sock ((pendingAtRow i tagged).map Udp.Host.PendingSend.requestAndSource)
+      c q.udp ups i sock ((pendingAtRow i tagged).map Udp.Host.PendingSend.taken)
   tailsReady : ∀ i packet, packet ∈ (pendingAtRow i tagged).drop 1 → packet.resolution = .ready
   tagPresent : ∀ entry ∈ tagged, entry.1.val < n.val ∧
     ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows entry.1 = ok (some sock)
@@ -538,28 +545,28 @@ structure UdpSizeNormalBody (mem : memory.Memory UM U P Rows Addr)
     sock.tx.len = 0#usize → sock.wait_v6 = .None
 
 private def sendsAtIdx (tagged : List (Usize × Udp.Host.PendingSend)) (i : Nat) :=
-  tagged.filterMap fun e => if e.1.val = i then some e.2.requestAndSource else none
+  tagged.filterMap fun e => if e.1.val = i then some e.2.taken else none
 
 private theorem sendsAtIdx_val (tagged : List (Usize × Udp.Host.PendingSend)) (i : Usize) :
-    sendsAtIdx tagged i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.requestAndSource := by
+    sendsAtIdx tagged i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.taken := by
   induction tagged with
   | nil => rfl
   | cons p rest ih =>
     by_cases h : p.1 = i
     · simp only [sendsAtIdx, pendingAtRow, List.filterMap_cons, h, ↓reduceIte, List.map_cons]
-      exact congrArg (List.cons p.2.requestAndSource) ih
+      exact congrArg (List.cons p.2.taken) ih
     · have hne : p.1.val ≠ i.val := fun eq => h (UScalar.eq_of_val_eq eq)
       simpa only [sendsAtIdx, pendingAtRow, List.filterMap_cons, h, hne, ↓reduceIte] using ih
 
 private theorem sendsAtIdx_perm (n : Nat) (tagged : List (Usize × Udp.Host.PendingSend))
     (inside : ∀ e ∈ tagged, e.1.val < n) :
-    ((List.range n).flatMap (sendsAtIdx tagged)).Perm (tagged.map fun e => e.2.requestAndSource) := by
+    ((List.range n).flatMap (sendsAtIdx tagged)).Perm (tagged.map fun e => e.2.taken) := by
   induction tagged with
   | nil => simp [sendsAtIdx]
   | cons entry rest ih =>
     have row : entry.1.val < n := inside entry List.mem_cons_self
     have first : sendsAtIdx (entry :: rest) entry.1.val =
-        entry.2.requestAndSource :: sendsAtIdx rest entry.1.val := by simp [sendsAtIdx]
+        entry.2.taken :: sendsAtIdx rest entry.1.val := by simp [sendsAtIdx]
     refine (perm_flatMap_head (sendsAtIdx (entry :: rest)) n entry.1.val _
       (sendsAtIdx rest entry.1.val) row first).trans (.cons _ ?_)
     have buckets : (fun i => if i = entry.1.val then sendsAtIdx rest entry.1.val
@@ -572,8 +579,8 @@ theorem UdpSizeNormalBody.row_witness {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (b : UdpSizeNormalBody mem c s q ups n tagged) :
-    ∃ g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address),
-      (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.requestAndSource) ∧
+    ∃ g : Nat → List Udp.Host.Taken,
+      (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.taken) ∧
       RowsWithSends mem c s q.udp ups n g := by
   refine ⟨sendsAtIdx tagged, sendsAtIdx_val tagged, ?_, ?_, ?_⟩
   · intro i sock hi hr; rw [sendsAtIdx_val]; exact b.fifo i sock hi hr
@@ -593,7 +600,6 @@ theorem UdpSizeNormalBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
     (b : UdpSizeNormalBody mem c s q ups n tagged) :
     UdpSizeNormalBody mem { c with z4 := z4, z6 := z6 }
       { s with size4_max := z4, size6_max := z6 } q ups n tagged := by
-  let c' : Cfg := { c with z4 := z4, z6 := z6 }
   refine ⟨sim_with_sizes z4 z6 b.sim, b.agrees, b.queueMap, b.heads, ?_, b.tailsReady,
     b.tagPresent, b.emptyReady⟩
   intro i sock hi hr
@@ -601,16 +607,7 @@ theorem UdpSizeNormalBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨esRx, metRx, payRx, hrx⟩ := orig.rx
   obtain ⟨es, met, pay, htx⟩ := orig.tx
   refine ⟨orig.handle, ⟨esRx, metRx, payRx, ⟨hrx.view, hrx.cap, hrx.datagrams, hrx.unbound, hrx.held⟩⟩,
-    es, met, pay, ⟨htx.view, htx.cap, htx.sends.imp ?_⟩⟩
-  intro m p hs
-  obtain ⟨o, ho⟩ := hs.outbound
-  have hSrc : CheckedSource c' m o.check ∨ BootSource c' m p.1 o.check := by
-    rcases ho.source with hc | hb
-    · exact Or.inl ⟨hc.specified, hc.resolved, hc.held⟩
-    · exact Or.inr ⟨hb.unspecified, hb.acquiring, hb.v4, hb.zero, hb.boot_send, hb.asked⟩
-  exact { outbound := ⟨o, ⟨ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, hSrc⟩⟩
-          destination := hs.destination, dst_port := hs.dst_port, data := hs.data,
-          no_options := hs.no_options, reported := hs.reported, source := hs.source, fits := hs.fits }
+    es, met, pay, ⟨htx.view, htx.cap, htx.sends.imp (fun _ _ send => sendOf_with_sizes z4 z6 send)⟩⟩
 
 theorem UdpSizeNormalBody.with_ups {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups ups' : List Up'} {n : Usize}
