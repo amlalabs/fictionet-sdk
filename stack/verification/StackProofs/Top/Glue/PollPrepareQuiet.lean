@@ -4,7 +4,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import UdpLayer.Lemmas.Rfc.SendQueue
-import StorageLaws
+import StackProofs.Top.Glue.PollRowStorage
 
 /-! Empty transport prepares that the native poll can skip. -/
 
@@ -174,6 +174,35 @@ theorem tcp_prepare_before_single_row_wake_reads
   · rw [selected, read, ite_eq_left rfl]
   · exact ite_eq_right selected
 
+/-- The joined quiet prepare can start from a TCP table that already
+differs from the native one. Keep the writeback produced by that table. -/
+theorem tcp_prepare_before_single_row_wake_related
+    (mem : fictionet_layer_tcp.memory.Memory T B G C O)
+    (rowsLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {host : Tcp T B G C O} {row : conn.Conn B G} {now : U64} {joinedRows : C}
+    (same : RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows joinedRows)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok 1#usize)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows 0#usize = ok (some row))
+    (quiet : row.owes = false)
+    (early : TcpLayerStepClock.clockAt now < row.incarnation.timers.wake)
+    (hostEarly : host.clock < row.incarnation.timers.wake)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
+    (noReservation : host.prepared = .Nothing) :
+    ∃ writtenRows,
+      (tcpLayer mem).prepare { host with rows := joinedRows } now =
+        ok (none, { host with rows := writtenRows }) ∧
+      RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows writtenRows := by
+  obtain ⟨writtenRows, prepared, writtenCount, writtenRowsEq⟩ :=
+    tcp_prepare_before_single_row_wake_reads mem rowsLaw
+      (host := { host with rows := joinedRows }) (same.count.symm.trans count)
+      ((same.row _).symm.trans read) quiet early hostEarly owed deferred
+  refine ⟨writtenRows, ?_, ⟨count.trans writtenCount.symm, fun i => ?_⟩⟩
+  · have sameHost : ({ host with rows := writtenRows, prepared := .Nothing } : Tcp T B G C O) =
+        { host with rows := writtenRows } := by rw [← noReservation]
+    exact prepared.trans (congrArg (fun next => ok (none, next)) sameHost)
+  · exact (same.row i).trans (writtenRowsEq i).symm
+
+#print axioms tcp_prepare_before_single_row_wake_related
 #print axioms tcp_prepare_before_single_row_wake_reads
 #print axioms tcp_prepare_before_single_row_wake
 #print axioms tcp_prepare_empty

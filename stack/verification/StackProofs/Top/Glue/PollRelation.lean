@@ -1,4 +1,5 @@
 import StackProofs.Top.Driven.Call
+import StackProofs.Top.Glue.PollRowStorage
 import FictionetCore.Groups.layer_Either
 import FictionetCore.Groups.layer_Pending
 import FictionetStack.Groups.iface_InterfaceOf
@@ -66,6 +67,48 @@ def Related (s : iface.InterfaceOf R MB)
     (control : Control) (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) :
     Prop :=
   joined = joinedView s sockets control
+
+/-- Change the TCP table in a joined view, retaining all other state. -/
+def withTcpRows (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
+    (rows : Rows) : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
+  { joined with upper := { joined.upper with first := { joined.upper.first with rows } } }
+
+/-- The matching state keeps every field of the native view except that
+the joined TCP table may have an observationally equivalent writeback. -/
+def RelatedByRows (rowOps : layer.Rows Rows (fictionet_layer_tcp.conn.Conn B Runs))
+    (s : iface.InterfaceOf R MB)
+    (sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
+    (control : Control)
+    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : Prop :=
+  RowsAgree rowOps sockets.tcp.host.rows joined.upper.first.rows ∧
+    joined = withTcpRows (joinedView s sockets control) joined.upper.first.rows
+
+theorem Related.byRows
+    {rowOps : layer.Rows Rows (fictionet_layer_tcp.conn.Conn B Runs)}
+    {s : iface.InterfaceOf R MB}
+    {sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+    {control : Control} {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    (related : Related s sockets control joined) :
+    RelatedByRows rowOps s sockets control joined := by
+  rw [related]
+  exact ⟨RowsAgree.refl _ _, rfl⟩
+
+/-- Use the actual TCP row writeback in the joined state. The native
+socket set is the original value, and the two table views still agree. -/
+theorem RelatedByRows.writeTcpRows
+    {rowOps : layer.Rows Rows (fictionet_layer_tcp.conn.Conn B Runs)}
+    {s : iface.InterfaceOf R MB}
+    {sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+    {control : Control} {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {rows : Rows}
+    (related : RelatedByRows rowOps s sockets control joined)
+    (same : RowsAgree rowOps joined.upper.first.rows rows) :
+    RelatedByRows rowOps s sockets control (withTcpRows joined rows) := by
+  refine ⟨related.1.trans same, ?_⟩
+  conv_lhs => rw [related.2]
+  rfl
+
+#print axioms RelatedByRows.writeTcpRows
 
 /-- Frame a step by updating the existing joined state with exactly the
 change to the public view. This also applies to a facade-only stutter. -/
