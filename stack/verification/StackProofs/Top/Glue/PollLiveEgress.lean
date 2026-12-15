@@ -1,11 +1,14 @@
 import StackProofs.Top.Glue.PollEgressReceipts
 import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollTcpPrepareRows
 
 /-! Live socket and clock facts for the scheduler's quiet branch. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines.Calls Machines.Storage
-open StackGlue (udpLayer)
+open StackGlue (tcpLayer udpLayer prepare_idle_transports_eq)
+open StackDriven.Prepare (chainPrepare ifacePrepare)
+open fictionet_core
 
 set_option autoImplicit false
 
@@ -110,8 +113,83 @@ theorem egress_quiet_round_with_caches {Q A : Type} {api : Api Layers Q A}
       networkPending := post.control.networkPending, transportPending := .Nothing }, joined⟩,
       ops, rfl, finished, tx, related, postLive.2⟩
 
+/-- Complete an idle pair when either native turn performed an actual
+prepare. The join retains each transport's complete writeback, with the
+TCP prepare replayed on its own row table. -/
+theorem egress_complete_idle_pair
+    {before after : Point}
+    (rowsLaw : RowsLawful rowOps)
+    (related : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets
+      before.control before.joined)
+    (lowerIdle : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨after.concrete.ifaceState.stack.link, after.concrete.ifaceState.stack.ip,
+        after.control.networkPending⟩))
+    (turn : after.concrete.ifaceState.stack.turn = before.concrete.ifaceState.stack.turn)
+    (tcpIdle : (tcpLayer Tcp).prepare before.concrete.sockets.tcp.host
+      before.concrete.ifaceState.stack.last_now = ok (none, after.concrete.sockets.tcp.host))
+    (udpIdle : (udpLayer Udp).prepare before.concrete.sockets.udp.udp
+      before.concrete.ifaceState.stack.last_now = ok (none, after.concrete.sockets.udp.udp)) :
+    ∃ joined, ifacePrepare Tcp Udp R MB before.joined before.concrete.ifaceState.stack.last_now =
+      ok (none, joined) ∧
+      RelatedByRows rowOps after.concrete.ifaceState after.concrete.sockets
+        { before.control with networkPending := after.control.networkPending, transportPending := .Nothing }
+        joined := by
+  obtain ⟨written, prepared, agrees⟩ := tcp_prepare_rows (tcp := Tcp) rowsLaw related.1 tcpIdle
+  have lowerState : before.joined.lower = ⟨before.concrete.ifaceState.stack.link,
+      before.concrete.ifaceState.stack.ip, before.control.networkPending⟩ :=
+    congrArg (fun joined : Layers => joined.lower) related.2
+  rw [lowerState] at lowerIdle
+  have idle := (prepare_idle_transports_eq Tcp Udp before.concrete.ifaceState.stack
+    { before.concrete.sockets.tcp.host with rows := before.joined.upper.first.rows }
+    { after.concrete.sockets.tcp.host with rows := written }
+    before.concrete.sockets.udp.udp after.concrete.sockets.udp.udp
+    before.control.holder before.control.networkPending before.control.transportPending _
+    lowerIdle prepared udpIdle).2.2.2.2
+  refine ⟨_, (congrArg (fun joined => ifacePrepare Tcp Udp R MB joined
+    before.concrete.ifaceState.stack.last_now) related.2).trans idle, agrees, ?_⟩
+  simp only [withTcpRows, joinedView, turn]
+
+/-- Two idle transport writebacks after a native idle lower step advance
+the join once, including the earlier lower prepare and both writebacks. -/
+theorem egress_idle_pair_after_lower {Q A : Type} {api : Api Layers Q A} {initial : Layers}
+    {before lowerOut after : Point}
+    (rowsLaw : RowsLawful rowOps)
+    (reached : PollReach tcp udp api initial before.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none lowerOut)
+    (related : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets
+      before.control before.joined)
+    (lowerRelated : RelatedByRows rowOps lowerOut.concrete.ifaceState lowerOut.concrete.sockets
+      lowerOut.control lowerOut.joined)
+    (ifaceEq : after.concrete.ifaceState = lowerOut.concrete.ifaceState)
+    (pendingEq : after.control.networkPending = lowerOut.control.networkPending)
+    (tcpIdle : (tcpLayer Tcp).prepare before.concrete.sockets.tcp.host
+      before.concrete.ifaceState.stack.last_now = ok (none, after.concrete.sockets.tcp.host))
+    (udpIdle : (udpLayer Udp).prepare before.concrete.sockets.udp.udp
+      before.concrete.ifaceState.stack.last_now = ok (none, after.concrete.sockets.udp.udp)) :
+    ∃ joined, PollReach tcp udp api initial joined ∧
+      RelatedByRows rowOps after.concrete.ifaceState after.concrete.sockets
+        { before.control with networkPending := after.control.networkPending, transportPending := .Nothing }
+        joined := by
+  cases lower with
+  | idle _ prepared upper _ _ =>
+    have lowerState : lowerOut.joined.lower = ⟨lowerOut.concrete.ifaceState.stack.link,
+        lowerOut.concrete.ifaceState.stack.ip, lowerOut.control.networkPending⟩ :=
+      congrArg (fun joined : Layers => joined.lower) lowerRelated.2
+    rw [lowerState, ← ifaceEq, ← pendingEq] at prepared
+    have oldTurn : before.joined.upper.turn = before.concrete.ifaceState.stack.turn :=
+      congrArg (fun joined : Layers => joined.upper.turn) related.2
+    have lowerTurn : lowerOut.joined.upper.turn = lowerOut.concrete.ifaceState.stack.turn :=
+      congrArg (fun joined : Layers => joined.upper.turn) lowerRelated.2
+    have turn := (congrArg (fun s : iface.InterfaceOf R MB => s.stack.turn) ifaceEq).trans
+      (lowerTurn.symm.trans ((congrArg (fun pair => pair.turn) upper).trans oldTurn))
+    obtain ⟨joined, prepare, kept⟩ := egress_complete_idle_pair (after := after)
+      rowsLaw related prepared turn tcpIdle udpIdle
+    exact ⟨joined, Reach.prepare reached prepare, kept⟩
+
 #print axioms egress_entry_skipped_guards
 #print axioms egress_quiet_prepares
 #print axioms egress_quiet_round_with_caches
+#print axioms egress_complete_idle_pair
+#print axioms egress_idle_pair_after_lower
 
 end StackGlue.Poll
