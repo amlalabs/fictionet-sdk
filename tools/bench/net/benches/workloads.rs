@@ -450,6 +450,17 @@ mod ours {
         IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001)
     }
 
+    /// Reads what the server's socket holds into `rx[*got..end]`, inline at
+    /// each call as the loop it stands for.
+    #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
+    #[inline(always)]
+    fn read(b: &mut OwnedNet, server: &TcpStream, rx: &mut [u8], got: &mut usize, end: usize) {
+        let mut tcp = b.tcp(server);
+        while let Ok(n @ 1..) = tcp.recv(&mut rx[*got..end]) {
+            *got += n;
+        }
+    }
+
     pub struct World {
         a: OwnedNet,
         b: OwnedNet,
@@ -507,14 +518,6 @@ mod ours {
             world
         }
 
-        /// The connection, taken out for a call and put back after it.
-        const fn ends(&mut self) -> (TcpStream, TcpStream) {
-            (
-                self.client.take().expect("connected"),
-                self.server.take().expect("connected"),
-            )
-        }
-
         fn poll_until_quiet(&mut self) {
             let now = Instant::from_millis(self.now);
             loop {
@@ -526,71 +529,60 @@ mod ours {
             }
         }
 
-        /// Reads what the server's socket holds into `rx_buf[*got..end]`,
-        /// inline at each call as the loop it stands for.
-        #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
-        #[inline(always)]
-        fn read_server(&mut self, server: &TcpStream, got: &mut usize, end: usize) {
-            let mut tcp = self.b.tcp(server);
-            while let Ok(n @ 1..) = tcp.recv(&mut self.rx_buf[*got..end]) {
-                *got += n;
-            }
-        }
-
         /// Sustained streaming of `total` bytes from client to server,
         /// verifying exact byte equality.
         pub fn stream(&mut self, total: usize) {
-            let (client, server) = self.ends();
+            let (Some(client), Some(server)) = (&self.client, &self.server) else {
+                panic!("connected")
+            };
             self.now += 1;
             let mut sent = 0;
             let mut recv = 0;
             let now = Instant::from_millis(self.now);
             while recv < total {
                 if sent < total {
-                    sent += self.a.tcp(&client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
-                self.read_server(&server, &mut recv, total);
+                read(&mut self.b, server, &mut self.rx_buf, &mut recv, total);
             }
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
-            self.client = Some(client);
-            self.server = Some(server);
         }
 
         /// Bidirectional RPC ping-pong: client sends `len` bytes, server
         /// reads and verifies, server replies `len` bytes, client reads
         /// and verifies.
         pub fn rpc_pingpong(&mut self, len: usize) {
-            let (client, server) = self.ends();
+            let (Some(client), Some(server)) = (&self.client, &self.server) else {
+                panic!("connected")
+            };
             self.now += 1;
             let now = Instant::from_millis(self.now);
-            assert_eq!(self.a.tcp(&client).send(&self.tx_buf[..len]).unwrap(), len);
+            assert_eq!(self.a.tcp(client).send(&self.tx_buf[..len]).unwrap(), len);
             let mut request_got = 0;
             while request_got < len {
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
-                self.read_server(&server, &mut request_got, len);
+                read(&mut self.b, server, &mut self.rx_buf, &mut request_got, len);
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
             assert_eq!(
-                self.b.tcp(&server).send(&self.reply_buf[..len]).unwrap(),
+                self.b.tcp(server).send(&self.reply_buf[..len]).unwrap(),
                 len
             );
             let mut reply_got = 0;
             while reply_got < len {
                 self.b.poll(now, &mut self.db);
                 self.a.poll(now, &mut self.da);
-                let mut tcp = self.a.tcp(&client);
+                let mut tcp = self.a.tcp(client);
                 while let Ok(n @ 1..) = tcp.recv(&mut self.rx_buf[reply_got..len]) {
                     reply_got += n;
                 }
             }
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..len], &self.reply_buf[..len]);
-            self.client = Some(client);
-            self.server = Some(server);
         }
 
         /// Full TCP connection lifecycle: 3-way handshake, 256-byte
@@ -636,7 +628,7 @@ mod ours {
             while got < len {
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
-                self.read_server(&server, &mut got, len);
+                read(&mut self.b, &server, &mut self.rx_buf, &mut got, len);
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
 
@@ -697,14 +689,16 @@ mod ours {
 
         /// Sustained stream with deterministic adjacent-packet reordering.
         pub fn stream_reordered(&mut self, total: usize) {
-            let (client, server) = self.ends();
+            let (Some(client), Some(server)) = (&self.client, &self.server) else {
+                panic!("connected")
+            };
             self.now += 1;
             let now = Instant::from_millis(self.now);
             let mut sent = 0;
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    sent += self.a.tcp(&client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 {
@@ -715,17 +709,17 @@ mod ours {
                     }
                 }
                 self.b.poll(now, &mut self.db);
-                self.read_server(&server, &mut recv, total);
+                read(&mut self.b, server, &mut self.rx_buf, &mut recv, total);
             }
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
-            self.client = Some(client);
-            self.server = Some(server);
         }
 
         /// Sustained stream with deterministic mid-burst packet drop & recovery.
         pub fn stream_loss_recovery(&mut self, total: usize) {
-            let (client, server) = self.ends();
+            let (Some(client), Some(server)) = (&self.client, &self.server) else {
+                panic!("connected")
+            };
             self.now += 1;
             let mut sent = 0;
             let mut recv = 0;
@@ -733,7 +727,7 @@ mod ours {
             while recv < total {
                 let now = Instant::from_millis(self.now);
                 if sent < total {
-                    sent += self.a.tcp(&client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 if !dropped {
@@ -746,7 +740,7 @@ mod ours {
                     }
                 }
                 self.b.poll(now, &mut self.db);
-                self.read_server(&server, &mut recv, total);
+                read(&mut self.b, server, &mut self.rx_buf, &mut recv, total);
                 if recv < total
                     && self.da.rx.borrow().queue.is_empty()
                     && self.db.rx.borrow().queue.is_empty()
@@ -757,8 +751,6 @@ mod ours {
             assert!(dropped, "expected deterministic mid-burst drop");
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
-            self.client = Some(client);
-            self.server = Some(server);
         }
     }
 }
