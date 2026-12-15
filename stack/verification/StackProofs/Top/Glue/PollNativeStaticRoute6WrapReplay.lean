@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeStaticRoute6Replay
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderWrap
+import StackProofs.Top.Glue.PollNativeStaticRoutes4Clean
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams
@@ -44,7 +44,9 @@ theorem ipNative_static_route6_wrap_replay
       s'.host.now.val = now ∧ Last6Fresh r6 s' ∧
       LongestPrefixRoute6 (r6.map toSpecRoute6) (addr6 (destination6 frame.bytes)) now (some gateway.bv) ∧
       StaticRouteSendReplay cfg q (redirOf s.ip.host) true (.send6 now req [frame] .sent) after ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after := by
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+      redirOf s'.host = redirOf s.ip.host ∧
+      (IpNativeStaticRoutes4Clean e4 r4 s.ip q.paths → IpNativeStaticRoutes4Clean e4 r4 s' after.paths) := by
   let dst := core.num.U128.from_be_bytes da
   let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)
   let req := sendOf rq (wire (out.val.drop 40))
@@ -97,10 +99,11 @@ theorem ipNative_static_route6_wrap_replay
     simp [empty, selectRoute6_nil] at chosen
   have clock : s.ip.host.now.val = callTime s.last_now :=
     ready.1 (by rwa [inv.routes6Take])
-  obtain ⟨host', wrapped, clock', _, fresh, inv'⟩ := ipNativeEvolvedInv_wrap6_exact inv
+  obtain ⟨host', wrapped, clock', _, redirect, fresh, inv'⟩ := ipNativeEvolvedInv_wrap6_exact_with_redirect inv
     (fun _ => clock.le) source destination written.write_eq
   refine ⟨{ s.ip with host := host' }, wrapped, written.length_eq, written.drop_eq, ?_,
-    fresh, ?_, replay.1, { inv' with pmax := inv'.pmax.frame rfl rfl rfl }⟩
+    fresh, ?_, replay.1, { inv' with pmax := inv'.pmax.frame rfl rfl rfl }, redirect,
+    fun clean => clean.of_same_redir_routes redirect rfl⟩
   · rw [clock', clock, Nat.max_self]
     exact (callNow_val s.last_now).symm
   · rw [packetDst, addr6_natBytes]

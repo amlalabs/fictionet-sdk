@@ -348,8 +348,8 @@ theorem ipNativeEvolvedInv_wrap4_exact
 /-- Exact native IPv6 `Ip.wrap` writeback on `IpNativeEvolvedInv` across the
 full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`,
 under `r6 ≠ [] → s.host.now.val ≤ callTime now`. Preserves `IpNativeEvolvedInv`
-and refreshes `last6`/`last6_until` with `Last6Fresh r6`. -/
-theorem ipNativeEvolvedInv_wrap6_exact
+and refreshes `last6`/`last6_until` with `Last6Fresh r6`, retaining the IPv4 Redirect. -/
+theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
@@ -365,6 +365,7 @@ theorem ipNativeEvolvedInv_wrap6_exact
       (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       host_new.icmp = s.host.icmp ∧
+      redirOf host_new = redirOf s.host ∧
       Last6Fresh r6 { s with host := host_new } ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
@@ -465,7 +466,7 @@ theorem ipNativeEvolvedInv_wrap6_exact
             hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
         fun (_, out1) => ok ({ hBase with last6 := (a, b, c0), last6_until := hBase.last6_until }, out1)) = _
       rw [hw, bind_tc_ok]
-    refine ⟨{ hBase with last6 := last6_new }, ?_, heff_val, rfl, fun hne => absurd rfl hne,
+    refine ⟨{ hBase with last6 := last6_new }, ?_, heff_val, rfl, rfl, fun hne => absurd rfl hne,
       { hinvBase with
         pmax := hinvBase.pmax.frame rfl rfl rfl
         routeCache := {
@@ -561,7 +562,11 @@ theorem ipNativeEvolvedInv_wrap6_exact
       · simpa [host_new, href] using hdead_gt
       · simp only [host_new, href, ↓reduceIte] at hne ⊢
         exact hfresh1 hr6 hne
-    refine ⟨host_new, ?_, hnow_new, ?_, hfresh_new, {
+    have preserved : host_new.icmp = s.host.icmp ∧ redirOf host_new = redirOf s.host := by
+      rw [set_now_route_cache_eq] at hset1
+      cases Library.ok_inj hset1
+      exact ⟨rfl, rfl⟩
+    refine ⟨host_new, ?_, hnow_new, preserved.1, preserved.2, hfresh_new, {
       hinv1 with
       pmax := hinv1.pmax.frame rfl rfl rfl
       routeCache := {
@@ -581,11 +586,37 @@ theorem ipNativeEvolvedInv_wrap6_exact
       change (wrap6 (ipMem R MB) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out >>=
         fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
       rw [hwrap6, bind_tc_ok]
-    · rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1; rfl
+
+/-- Exact native IPv6 `Ip.wrap` writeback on `IpNativeEvolvedInv` across the
+full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`,
+under `r6 ≠ [] → s.host.now.val ≤ callTime now`. Preserves `IpNativeEvolvedInv`
+and refreshes `last6`/`last6_until` with `Last6Fresh r6`. -/
+theorem ipNativeEvolvedInv_wrap6_exact
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {rq : IpSend U32 Unit} {sa da : Array U8 16#usize} {now : U64} {out out' : Slice U8}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hMono6 : r6 ≠ [] → s.host.now.val ≤ Machines.callTime now)
+    (hsrc_eq : rq.source = .V6 sa) (hdst_eq : rq.destination = .V6 da)
+    (hw : fictionet_proto_ip.ipv6.write out
+        { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
+          hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
+          destination := core.num.U128.from_be_bytes da } = ok (true, out')) :
+    ∃ host_new,
+      (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
+      host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
+      host_new.icmp = s.host.icmp ∧
+      Last6Fresh r6 { s with host := host_new } ∧
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
+  obtain ⟨host', wrapped, clock, icmp, _, fresh, inv⟩ :=
+    ipNativeEvolvedInv_wrap6_exact_with_redirect hinv hMono6 hsrc_eq hdst_eq hw
+  exact ⟨host', wrapped, clock, icmp, fresh, inv⟩
 
 end NativeHeaderWraps
 
 #print axioms ipNativeEvolvedInv_wrap4_exact
+#print axioms ipNativeEvolvedInv_wrap6_exact_with_redirect
 #print axioms ipNativeEvolvedInv_wrap6_exact
 
 end StackGlue.Poll
