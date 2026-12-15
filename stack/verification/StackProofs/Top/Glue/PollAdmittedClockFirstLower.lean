@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollAdmittedClockTransportRetry
+import StackProofs.Top.Glue.PollAdmittedClockTransportFull
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 
 /-! Recover the admitted outer history from the staged Link state at the first lower call. -/
@@ -198,7 +198,7 @@ theorem recovering_first_lower_step_of_admitted_staged_outer
       exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
   exact ⟨control, joined, frame, actual, rows, nextReady, nextOuter⟩
 
-/-- Build native admitted receipts from the staged prefix and selected Sent and Full transport steps.
+/-- Build native admitted receipts from the staged prefix and the selected successful transport send.
 The first lower call and closing sweep supply their histories directly. -/
 def AdmittedPollStepReceipts.of_native_staged_egress
     {deviceMtu : U32} {initial : Layers}
@@ -224,6 +224,13 @@ def AdmittedPollStepReceipts.of_native_staged_egress
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
     (ipHeaderBound : b₂ ≤ U32.max)
     (exactGrants : ∀ now, ExactTxGrant driver now)
+    (linkMedium : ∀ {start : State} {timestamp : time.Instant} {input : Input},
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      ∀ {link log history}, Rel₁ link log history → link.medium = if input.isIp then .Ip else .Ethernet)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
     (prefixByRows : ∀ {start : State} {timestamp : time.Instant} {control : Control} {joined : Layers}
       {input : Input},
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
@@ -237,24 +244,23 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         (AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
           AdmittedStagedOuter bundle linkLaws input.state.ifaceState.stack joinedEntry) ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
-    (activeStep : ∀ {start : State} {timestamp : time.Instant} {input : Input}
+    (sentStep : ∀ {start : State} {timestamp : time.Instant} {input : Input}
       {control : Control} {joined : Layers} {tcpIdle : Bool},
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
         (AdmittedNativePollLive bundle deviceMtu) initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      ∀ {dev0 : D} {turn : layer.Turn} {before after : State} {went : iface.Went},
+      ∀ {dev0 : D} {turn : layer.Turn} {before after : State},
         EgressCursor driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
           (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 before →
-        went ≠ .Nothing → went ≠ .Retry →
         (match turn with
           | .First => iface.egress.InterfaceOf.tcp_step input.isIp driver tcp udp before.ifaceState input.now
               before.dev before.sockets
           | .Second => iface.egress.InterfaceOf.udp_step input.isIp driver tcp udp before.ifaceState input.now
-              before.dev before.sockets) = ok (went, after.toTuple) →
+              before.dev before.sockets) = ok (.Sent, after.toTuple) →
         TurnHistoryOutcome driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-          (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 went after)
+          (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 .Sent after)
     : AdmittedPollStepReceipts driver tcp udp
       (openPollAddressedConfigApi tcp udp deviceMtu false) initial
       bundle (AdmittedNativePollLive bundle deviceMtu) :=
@@ -273,10 +279,14 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       intro _ _ _ _ _ _ _ _ cursor _ active returned
       refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
       intro turn _ _ went cursor nonIdle step
-      by_cases retry : went = .Retry
-      · subst went
+      cases went with
+      | Nothing => exact (nonIdle rfl).elim
+      | Retry =>
         exact admitted_transport_retry_at_cursor (turn := turn) tcpRows udpRows ipHeaderBound cursor step
-      · exact activeStep live prepared choice (turn := turn) cursor nonIdle retry step)
+      | Full =>
+        exact admitted_transport_full_at_cursor (turn := turn) tcpRows udpRows (linkMedium prepared)
+          (fun _ => ipPayloadFits) (fun _ => bareIpMtus) cursor step
+      | Sent => exact sentStep live prepared choice (turn := turn) cursor step)
     (by
       intro start timestamp input _ control _ joined answer stack dev _ _ _ related entry returned
       obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
