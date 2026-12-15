@@ -5,8 +5,11 @@ import StackProofs.Top.Glue.BareNetwork
 /-! Match a prepared transport offer's native device call and its joined emit. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open fictionet_core
 open fictionet_interface_datagrams (IpSend)
+open fictionet_layer_link (HEADER MIN_FRAME)
 open StackDriven.Prepare (ifacePrepare ifaceEmit ipLayer networkTakes)
+open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
@@ -36,6 +39,190 @@ def transportSend {Host : Type} (driver : device.Device D) (now : time.Instant)
     let (stack, host, bytes) ← emit buf
     let transmitted ← driver.send (back (some bytes))
     ok (true, stack, write host, transmitted)
+
+/-- A successful device call exposes its grant, emitted bytes and socket write. -/
+theorem transport_send_sent_inv {Host : Type}
+    {staged : State} {len : Usize} {stack : Stack R MB} {sockets : SocketState} {done : D}
+    {emit : Slice U8 → Result (Stack R MB × Host × Slice U8)} {write : Host → SocketState}
+    (sent : transportSend driver now staged len emit write = ok (true, stack, sockets, done)) :
+    ∃ grant bytes back host, iface.egress.lent driver staged.dev now len = ok (some grant, back) ∧
+      emit grant = ok (stack, host, bytes) ∧ driver.send (back (some bytes)) = ok done ∧
+      sockets = write host := by
+  unfold transportSend at sent
+  obtain ⟨⟨loan, back⟩, lent, sent⟩ := Library.bind_ok_inv sent
+  cases loan with
+  | none => cases (Library.ok_pair_inj sent).1
+  | some grant =>
+    obtain ⟨⟨_, host, bytes⟩, emitted, sent⟩ := Library.bind_ok_inv sent
+    obtain ⟨_, wire, sent⟩ := Library.bind_ok_inv sent
+    simp only [ok.injEq, Prod.mk.injEq] at sent
+    obtain ⟨_, rfl, rfl, rfl⟩ := sent
+    exact ⟨grant, bytes, back, host, lent, emitted, wire, rfl⟩
+
+/-- A successful bare TCP step supplies its actual transport offer, header,
+grant, emitted frame, and device writeback. -/
+theorem tcp_ip_step_sent_operations (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (step : iface.egress.InterfaceOf.tcp_step true driver tcp udp s ts dev set =
+      ok (.Sent, s', dev', set')) :
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+      (header : layer.Header (fictionet_interface_packets.Frame U32))
+      (total : Usize) (prepared : fictionet_layer_tcp.Tcp TM B G C O)
+      (grant frame : Slice U8) (back : Option (Slice U8) → D),
+      let staged := { s.stack with turn := layer.Turn.First }
+      let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
+      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+        tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
+        set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
+      tx.Stack.tx_ip_header staged unit.requested = ok (.Now header) ∧
+      header.len + unit.len = ok total ∧
+      iface.egress.lent driver dev ts total = ok (some grant, back) ∧
+      tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
+        ok (s'.stack, set'.tcp.host, frame) ∧
+      driver.send (back (some frame)) = ok dev' ∧
+      s' = { s with stack := s'.stack } ∧
+      set' = { set with tcp := { set.tcp with host := set'.tcp.host } } := by
+  unfold iface.egress.InterfaceOf.tcp_step at step
+  simp only [↓reduceIte] at step
+  obtain ⟨⟨offer, staged, prepared⟩, ranPrepare, step⟩ := Library.bind_ok_inv step
+  simp only [uncurry_apply_pair] at step
+  cases offer with
+  | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Emit plan =>
+    obtain ⟨⟨sent, _, _, _⟩, sentRun, step⟩ := Library.bind_ok_inv step
+    cases sent with
+    | false => simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq,
+        Prod.mk.injEq] at step; cases step.1
+    | true =>
+      simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
+      obtain ⟨_, rfl, rfl, rfl⟩ := step
+      unfold tx.Stack.prepare_tcp_ip at ranPrepare
+      obtain ⟨⟨found, next⟩, tcpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+      cases found with
+      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+      | some unit =>
+        obtain ⟨answer, fastHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+        cases answer with
+        | Later =>
+          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+        | Never _ =>
+          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+        | Now header =>
+          obtain ⟨total, size, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
+          obtain ⟨planEq, rfl, rfl⟩ := ranPrepare
+          cases planEq
+          let staged : State := ⟨{ s with stack := { s.stack with turn := .First } }, dev,
+            { set with tcp := { set.tcp with host := next } }⟩
+          let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
+          obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
+            transport_send_sent_inv (staged := staged) (len := total)
+              (emit := tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst
+                staged.ifaceState.stack next plan)
+              (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
+          exact ⟨unit, header, total, next, grant, frame, back, tcpOffer, fastHeader,
+            size, lent, by rw [written]; exact emitted, wire, rfl, by rw [written]⟩
+
+/-- A successful Ethernet TCP step exposes the prepared neighbour, lengths
+including the padding minimum, exact device grant and emitted frame. -/
+theorem tcp_eth_step_sent_operations (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (step : iface.egress.InterfaceOf.tcp_step false driver tcp udp s ts dev set =
+      ok (.Sent, s', dev', set')) :
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+      (header : layer.Header (fictionet_interface_packets.Frame U32))
+      (link : StackDriven.LinkState) (mac : Std.Array U8 6#usize) (offset total : Usize)
+      (prepared : fictionet_layer_tcp.Tcp TM B G C O)
+      (grant frame : Slice U8) (back : Option (Slice U8) → D),
+      let staged := { s.stack with turn := layer.Turn.First, link }
+      let plan : tx.EthPlan := ⟨offset, total, if total < MIN_FRAME
+        then MIN_FRAME else total, mac, unit.requested, header.requested⟩
+      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+        tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
+        set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
+      tx.Stack.tx_ip_header { s.stack with turn := .First } unit.requested = ok (.Now header) ∧
+      fictionet_layer_link.Link.send_to linkMem s.stack.link header.requested = ok (.Now mac, link) ∧
+      HEADER + header.len = ok offset ∧ offset + unit.len = ok total ∧
+      iface.egress.lent driver dev ts plan.frame_len = ok (some grant, back) ∧
+      tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
+        ok (s'.stack, set'.tcp.host, frame) ∧
+      driver.send (back (some frame)) = ok dev' ∧
+      s' = { s with stack := s'.stack } ∧
+      set' = { set with tcp := { set.tcp with host := set'.tcp.host } } := by
+  unfold iface.egress.InterfaceOf.tcp_step at step
+  simp only [Bool.false_eq_true, ↓reduceIte] at step
+  obtain ⟨⟨packet, staged, prepared⟩, ranPrepare, step⟩ := Library.bind_ok_inv step
+  simp only [uncurry_apply_pair] at step
+  cases packet with
+  | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Emit plan =>
+    obtain ⟨⟨sent, _, _, _⟩, sentRun, step⟩ := Library.bind_ok_inv step
+    cases sent with
+    | false => simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq,
+        Prod.mk.injEq] at step; cases step.1
+    | true =>
+      simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
+      obtain ⟨_, rfl, rfl, rfl⟩ := step
+      unfold tx.Stack.prepare_tcp_eth at ranPrepare
+      obtain ⟨⟨found, next⟩, tcpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+      cases found with
+      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+      | some unit =>
+        simp only [uncurry_apply_pair] at ranPrepare
+        obtain ⟨answer, ipHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+        cases answer with
+        | Later =>
+          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+        | Never _ =>
+          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+        | Now header =>
+          obtain ⟨⟨sendTo, link⟩, sentTo, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+          cases sendTo with
+          | Later =>
+            obtain ⟨⟨_, _⟩, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+          | Never _ =>
+            iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
+          | Now mac =>
+            obtain ⟨offset, headerSize, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+            obtain ⟨total, packetSize, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
+            have matched : (plan, staged, prepared) =
+                (⟨offset, total, if total < MIN_FRAME
+                    then MIN_FRAME else total, mac, unit.requested, header.requested⟩,
+                  { s.stack with turn := .First, link }, next) := by
+              by_cases padded : total < MIN_FRAME
+              · simp only [padded, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare ⊢
+                exact ⟨tx.TcpEthStep.Emit.inj ranPrepare.1.symm, ranPrepare.2.1.symm, ranPrepare.2.2.symm⟩
+              · simp only [padded, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare ⊢
+                exact ⟨tx.TcpEthStep.Emit.inj ranPrepare.1.symm, ranPrepare.2.1.symm, ranPrepare.2.2.symm⟩
+            simp only [Prod.mk.injEq] at matched
+            obtain ⟨planEq, stackEq, hostEq⟩ := matched
+            subst plan
+            subst staged
+            subst prepared
+            let staged : State := ⟨{ s with stack := { s.stack with turn := .First, link } }, dev,
+              { set with tcp := { set.tcp with host := next } }⟩
+            let plan : tx.EthPlan := ⟨offset, total, if total < MIN_FRAME then MIN_FRAME else total,
+              mac, unit.requested, header.requested⟩
+            obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
+              transport_send_sent_inv (staged := staged) (len := plan.frame_len)
+                (emit := tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst
+                  staged.ifaceState.stack next plan)
+                (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
+            exact ⟨unit, header, link, mac, offset, total, next, grant, frame, back, tcpOffer, ipHeader,
+              sentTo, headerSize, packetSize, lent, by rw [written]; exact emitted, wire, rfl, by rw [written]⟩
+
+#print axioms tcp_ip_step_sent_operations
+#print axioms tcp_eth_step_sent_operations
 
 /-- Recover a transport step's complete refusal or send receipt. Refusal
 holds the prepared upper reservation and returns the actual device loan,
