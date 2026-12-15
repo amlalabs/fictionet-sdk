@@ -69,7 +69,7 @@ what prints with `{}`, and what dropping the network does.
 | `sockets.remove(h)` | `net.close(handle)?` |
 | `udp::Socket::bind(port)` | `net.udp_bind(port)?` |
 | `udp.send_slice(data, meta)` | `net.udp(&socket).send_slice(data, meta)?`: an `IpEndpoint`, `(address, port)` or `UdpMetadata` |
-| `udp.recv()` / `recv_slice` / `peek` | the same, giving a `UdpMetadata` (`endpoint`, `local_address`) |
+| `udp.recv()` / `recv_slice` / `peek` | the same, giving a `UdpMetadata`: its fields are the methods `endpoint()` and `local_address()` |
 | `dhcpv4::Socket`, `dns::Socket` | A DHCP or DNS engine (`fictionet-engine-dhcp`, `fictionet-engine-dns`) over a UDP socket; a DHCP client sends from 0.0.0.0 through `net.begin_ipv4_bootstrap(socket)` |
 | `icmp::Socket`, `raw::Socket` | none yet |
 

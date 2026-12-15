@@ -277,7 +277,7 @@ fn a_udp_exchange_through_every_call() {
     let (data, from) = u.peek().unwrap();
     assert_eq!(data, b"one");
     assert_eq!(
-        from.endpoint,
+        from.endpoint(),
         IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 5000)
     );
     assert_eq!(format!("{from}"), "10.0.0.1:5000");

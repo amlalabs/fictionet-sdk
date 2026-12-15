@@ -12,57 +12,63 @@ use crate::socket::tcp::{TcpOptions, TcpStatus};
 use crate::socket::udp::{UdpOptions, UdpStatus, UdpTo};
 use crate::wire::{IpAddress, IpEndpoint};
 
-/// The addresses of a datagram, as smoltcp's.
+/// The addresses of a datagram, as smoltcp's `UdpMetadata`.
 ///
-/// The remote end, and the local address it goes from or came to (`None`:
-/// the socket's, or the interface's source for the remote). Prints as the
-/// remote end with `{}`.
+/// The remote end ([`Self::endpoint`]) and the local address it goes from
+/// or came to ([`Self::local_address`]; `None`: the socket's, or the
+/// interface's source for the remote). Prints as the remote end with
+/// `{}`. A send takes an [`IpEndpoint`], an `(address, port)` pair or one
+/// of these; make it once for many sends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UdpMetadata {
+pub struct UdpMetadata(UdpTo);
+
+impl UdpMetadata {
+    /// The addresses `endpoint` and, when given, the local address `local`.
+    #[must_use]
+    pub fn new(endpoint: IpEndpoint, local: Option<IpAddress>) -> Self {
+        Self(UdpTo {
+            remote: endpoint.into(),
+            local: local.map(address_of),
+        })
+    }
+
     /// The remote address and port.
-    pub endpoint: IpEndpoint,
-    /// The local address.
-    pub local_address: Option<IpAddress>,
+    #[must_use]
+    pub fn endpoint(&self) -> IpEndpoint {
+        self.0.remote.into()
+    }
+
+    /// The local address, when one was given or the datagram came to one.
+    #[must_use]
+    pub fn local_address(&self) -> Option<IpAddress> {
+        self.0.local.map(ip_of)
+    }
 }
 
 impl From<IpEndpoint> for UdpMetadata {
+    #[inline]
     fn from(endpoint: IpEndpoint) -> Self {
-        Self {
-            endpoint,
-            local_address: None,
-        }
+        Self(UdpTo::from(endpoint))
     }
 }
 
 impl<T: Into<IpAddress>> From<(T, u16)> for UdpMetadata {
+    #[inline]
     fn from((address, port): (T, u16)) -> Self {
         IpEndpoint::new(address.into(), port).into()
     }
 }
 
-impl core::fmt::Display for UdpMetadata {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        core::fmt::Display::fmt(&self.endpoint, f)
+impl From<UdpTo> for UdpMetadata {
+    #[inline]
+    fn from(to: UdpTo) -> Self {
+        Self(to)
     }
 }
 
-impl UdpMetadata {
-    /// The stack's form.
-    #[inline]
-    pub(super) fn to(self) -> UdpTo {
-        UdpTo {
-            remote: self.endpoint.into(),
-            local: self.local_address.map(address_of),
-        }
-    }
-
-    /// From the stack's form.
-    #[inline]
-    pub(super) fn of(to: UdpTo) -> Self {
-        Self {
-            endpoint: to.remote.into(),
-            local_address: to.local.map(ip_of),
-        }
+impl core::fmt::Display for UdpMetadata {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Display::fmt(&self.endpoint(), f)
     }
 }
 
@@ -340,7 +346,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// unspecified remote.
     #[inline]
     pub fn send_slice(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
-        Ok(self.table.send_slice(self.h, data, &to.into().to())?)
+        Ok(self.table.send_slice(self.h, data, &to.into().0)?)
     }
 
     /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
@@ -356,7 +362,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
         to: impl Into<UdpMetadata>,
         fill: impl FnOnce(&mut [u8]) -> Option<R>,
     ) -> Result<Option<R>, Error> {
-        let room = self.table.send_room(self.h, len, &to.into().to())?;
+        let room = self.table.send_room(self.h, len, &to.into().0)?;
         match fill(room) {
             Some(r) => {
                 self.table.send_written(self.h)?;
@@ -374,7 +380,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     #[inline]
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), Error> {
         let (data, to) = self.table.recv(self.h)?;
-        Ok((data, UdpMetadata::of(to)))
+        Ok((data, UdpMetadata(to)))
     }
 
     /// Copies the oldest datagram into `out` and takes it: its length and
@@ -387,7 +393,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     #[inline]
     pub fn recv_slice(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
         let (n, to) = self.table.recv_slice(self.h, out)?;
-        Ok((n, UdpMetadata::of(to)))
+        Ok((n, UdpMetadata(to)))
     }
 
     /// The oldest datagram, left in the queue.
@@ -398,7 +404,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     #[inline]
     pub fn peek(&self) -> Result<(&[u8], UdpMetadata), Error> {
         let (data, to) = self.table.peek(self.h)?;
-        Ok((data, UdpMetadata::of(to)))
+        Ok((data, UdpMetadata(to)))
     }
 
     /// Copies the oldest datagram into `out`, leaving it in the queue.
@@ -410,7 +416,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     #[inline]
     pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
         let (n, to) = self.table.peek_slice(self.h, out)?;
-        Ok((n, UdpMetadata::of(to)))
+        Ok((n, UdpMetadata(to)))
     }
 
     /// The `len` octets of the next datagram to `to`, for
@@ -426,7 +432,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
         len: usize,
         to: impl Into<UdpMetadata>,
     ) -> Result<&mut [u8], Error> {
-        Ok(self.table.send_room(self.h, len, &to.into().to())?)
+        Ok(self.table.send_room(self.h, len, &to.into().0)?)
     }
 
     /// Queues the datagram [`Self::send_room`] placed.

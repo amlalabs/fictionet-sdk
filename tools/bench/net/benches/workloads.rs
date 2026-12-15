@@ -409,7 +409,7 @@ mod ours {
     use super::support::{net_config, net_limits};
     use fictionet_net::socket::tcp;
     use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-    use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
+    use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
 
     super::pipe::pipe!(fictionet_net, 128);
 
@@ -690,12 +690,12 @@ mod ours {
         /// together, polled once, and verified in order.
         pub fn udp_burst(&mut self, count: usize, len: usize) {
             self.now += 1;
+            let to = UdpMetadata::from(udp_end());
             {
                 let mut udp = self.a.udp(&self.ua);
                 for i in 0..count {
                     let off = i * len;
-                    udp.send_slice(&self.tx_buf[off..off + len], udp_end())
-                        .unwrap();
+                    udp.send_slice(&self.tx_buf[off..off + len], to).unwrap();
                 }
             }
             self.poll_until_quiet();
