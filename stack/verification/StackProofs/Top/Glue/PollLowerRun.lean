@@ -2,6 +2,7 @@ import Admission.Run
 import Library
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollLowerStep
+import StackProofs.Top.Glue.TransportIdle
 import StackProofs.Top.Glue.PollEgressState
 
 /-! Matching a lower-only drain to its actual ordered joined calls. -/
@@ -18,7 +19,7 @@ variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- A concrete point of the lower drain and its joined counterpart. -/
-structure LowerPoint (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
+structure EgressPoint (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
   concrete : EgressState R MB D TM UM TE UE B G C O U P Rows Addr
   control : Control
   joined : Joined R MB TM UM B G C O U P Rows Addr
@@ -30,9 +31,9 @@ inductive LowerCall
     (driver : device.Device D) (now : time.Instant)
     (tcp : fictionet_layer_tcp.memory.Memory TM B G C O)
     (udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr) :
-    LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr → iface.Went →
-      Option (Slice U8) → LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr → Prop
-  | idle {before after : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr → iface.Went →
+      Option (Slice U8) → EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr → Prop
+  | idle {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
       (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
         before.concrete.dev = ok (.Nothing, after.concrete.ifaceState.stack, after.concrete.dev))
       (prepared : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
@@ -40,7 +41,7 @@ inductive LowerCall
       (upper : after.joined.upper = before.joined.upper)
       (device : after.concrete.dev = before.concrete.dev) :
       LowerCall driver now tcp udp before .Nothing none after
-  | denied {before after : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+  | denied {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
       {header : layer.Header fictionet_interface_frames.Device} {len : Usize}
       {lent : Option (Slice U8)} {back : Option (Slice U8) → D}
       (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
@@ -52,7 +53,7 @@ inductive LowerCall
       (noBuffer : lent = none ∨ ∃ bytes, lent = some bytes ∧ bytes.len < len)
       (writeback : after.concrete.dev = back lent) :
       LowerCall driver now tcp udp before .Full none after
-  | sent {before after : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+  | sent {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
       {staged : Joined R MB TM UM B G C O U P Rows Addr}
       {header : layer.Header fictionet_interface_frames.Device} {len : Usize}
       {buf bytes : Slice U8} {back : Option (Slice U8) → D}
@@ -102,21 +103,21 @@ theorem lower_drain_lift
     {driver : device.Device D} {now : time.Instant}
     {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
     {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    (inv : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr → Prop)
-    (matchStep : ∀ (point : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr)
+    (inv : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr → Prop)
+    (matchStep : ∀ (point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr)
       (answer : iface.Went) (stack : Stack R MB) (dev : D), inv point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
         point.concrete.dev = ok (answer, stack, dev) →
       ∃ control joined output,
         let concrete := { point.concrete with
           ifaceState := { point.concrete.ifaceState with stack }, dev := dev }
-        let next := (⟨concrete, control, joined⟩ : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr)
+        let next := (⟨concrete, control, joined⟩ : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr)
         LowerCall driver now tcp udp point answer output next ∧ inv next)
     {s out : Stack R MB} {dev outDev : D} {changed continued marked : Bool}
     (run : LowerDrain driver now s dev changed out outDev continued marked) :
-    ∀ point : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr,
+    ∀ point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr,
       point.concrete.ifaceState.stack = s → point.concrete.dev = dev → inv point →
-      ∃ (final : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr) (calls : List iface.Went) (frames : List (Option (Slice U8))),
+      ∃ (final : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr) (calls : List iface.Went) (frames : List (Option (Slice U8))),
         Admission.Run (LowerCall driver now tcp udp) point calls frames final ∧
         final.concrete = { point.concrete with
           ifaceState := { point.concrete.ifaceState with stack := out }, dev := outDev } ∧ inv final := by
@@ -135,6 +136,34 @@ theorem lower_drain_lift
     obtain ⟨control, joined, output, call, kept⟩ := matchStep point .Sent mid midDev live (by simpa only [st, d] using step)
     obtain ⟨final, calls, frames, matched, finish, kept⟩ := ih _ rfl rfl kept
     exact ⟨final, .Sent :: calls, output :: frames, .cons call matched, finish, kept⟩
+
+/-- When both transport preparations are empty, combine that pair of writebacks
+with the earlier network writeback into one full joined prepare. -/
+theorem lower_idle_then_transport_idle
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
+    {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {nextTcp : fictionet_layer_tcp.Tcp TM B G C O}
+    {nextUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (related : Related before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (lower : LowerCall driver now tcp udp before .Nothing none after)
+    (tcpIdle : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      tcp before.concrete.sockets.tcp.host before.concrete.ifaceState.stack.last_now = ok (none, nextTcp))
+    (udpIdle : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      udp before.concrete.sockets.udp.udp before.concrete.ifaceState.stack.last_now = ok (none, nextUdp)) :
+    ifacePrepare tcp udp R MB before.joined before.concrete.ifaceState.stack.last_now =
+      ok (none, { after.joined with
+        upper := { before.joined.upper with first := nextTcp, second := nextUdp }, pending := .Nothing }) := by
+  cases lower with
+  | idle _ chain _ _ =>
+    rw [related] at chain ⊢
+    exact (prepare_idle_transports_eq tcp udp before.concrete.ifaceState.stack
+      before.concrete.sockets.tcp.host nextTcp before.concrete.sockets.udp.udp nextUdp
+      before.control.holder before.control.networkPending before.control.transportPending
+      after.joined.lower chain tcpIdle udpIdle).2.2.2.2
+
+#print axioms lower_idle_then_transport_idle
 
 #print axioms lower_step_not_retry
 #print axioms lower_drain_lift
