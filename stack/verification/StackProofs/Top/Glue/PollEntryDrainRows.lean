@@ -18,10 +18,12 @@ local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "SocketOps" => socketUpper tcp udp
 
-private def socketWithRows (set : Socks) (rows : C) : Socks :=
+/-- Replace the TCP row table while retaining both sockets and their scheduling fields. -/
+def socketWithRows (set : Socks) (rows : C) : Socks :=
   { set with tcp := { set.tcp with host := { set.tcp.host with rows } } }
 
-private theorem socket_unblocked_rows (law : RowsLawful TcpRows)
+/-- Native unblocking uses the same deferral updates on row-agreeing tables. -/
+theorem socket_unblocked_rows (law : RowsLawful TcpRows)
     {before after : Socks} {other : C} (same : RowsAgree TcpRows before.tcp.host.rows other)
     (run : (SocketOps).unblocked before = ok after) :
     ∃ written, (SocketOps).unblocked (socketWithRows before other) = ok (socketWithRows after written) ∧
