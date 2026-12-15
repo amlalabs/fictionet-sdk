@@ -308,17 +308,8 @@ theorem chain_pair_first_prepare_none
     (idle : la.LayerInst.prepare state.upper.first tick = ok (none, written)) :
     ∃ nextHistory, GrownOnly (dA state.upper.first tick) (callTime tick) history nextHistory ∧
       ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB)
-        { state with upper := { state.upper with first := written } } nextHistory := by
-  obtain ⟨lowerHistory, upperHistory, loInv, upInv, linked, belowsEq, cameEq, downsEq,
-    outsEq, abovesEq, losts, deferrals⟩ := inv
-  obtain ⟨upperHistory', grownUp, upInv'⟩ := pair_first_prepare_none hA timeOk upInv idle
-  obtain ⟨nextHistory, grownChain, linked, belowsEq, cameEq, downsEq, outsEq, abovesEq,
-    losts, deferrals⟩ :=
-    chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grownUp
-      linked belowsEq cameEq downsEq outsEq abovesEq losts deferrals
-  exact ⟨nextHistory, grownChain.mono (fun reason => reason.resolve_left id),
-    lowerHistory, upperHistory', loInv, upInv', linked, belowsEq, cameEq, downsEq,
-    outsEq, abovesEq, losts, deferrals⟩
+        { state with upper := { state.upper with first := written } } nextHistory :=
+  chain_upper_writeback inv (fun _ related => pair_first_prepare_none hA timeOk related idle)
 
 /-- Lift an actual idle `prepare` of the second pair member through outer
 `ChainInv`, keeping lower state/history and the incoming outer reservation
@@ -331,17 +322,8 @@ theorem chain_pair_second_prepare_none
     (idle : lb.LayerInst.prepare state.upper.second tick = ok (none, written)) :
     ∃ nextHistory, GrownOnly (dB state.upper.second tick) (callTime tick) history nextHistory ∧
       ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB)
-        { state with upper := { state.upper with second := written } } nextHistory := by
-  obtain ⟨lowerHistory, upperHistory, loInv, upInv, linked, belowsEq, cameEq, downsEq,
-    outsEq, abovesEq, losts, deferrals⟩ := inv
-  obtain ⟨upperHistory', grownUp, upInv'⟩ := pair_second_prepare_none hB timeOk upInv idle
-  obtain ⟨nextHistory, grownChain, linked, belowsEq, cameEq, downsEq, outsEq, abovesEq,
-    losts, deferrals⟩ :=
-    chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grownUp
-      linked belowsEq cameEq downsEq outsEq abovesEq losts deferrals
-  exact ⟨nextHistory, grownChain.mono (fun reason => reason.resolve_left id),
-    lowerHistory, upperHistory', loInv, upInv', linked, belowsEq, cameEq, downsEq,
-    outsEq, abovesEq, losts, deferrals⟩
+        { state with upper := { state.upper with second := written } } nextHistory :=
+  chain_upper_writeback inv (fun _ related => pair_second_prepare_none hB timeOk related idle)
 
 /-! ## Section 4: Composable `Reach` preservation and four-layer headline -/
 

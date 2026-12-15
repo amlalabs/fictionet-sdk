@@ -41,6 +41,31 @@ theorem chain_lower_prepare_none
   exact ⟨nextHistory, grownChain.mono (fun reason => reason.resolve_right id),
     _, _, kept, upInv, linked, belowsEq, cameEq, downsEq, outsEq, abovesEq, losts, deferrals⟩
 
+/-- A scheduled upper writeback that grows only its internal history
+leaves the lower work and prior reservation in place. -/
+theorem chain_upper_writeback
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {state : layer.Chain L U Rq' Rq N} {upper : U} {now : Nat} {reason : Prop}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    (inv : ChainInv lo up lowerInv upperInv state history)
+    (writeback : ∀ prior, upperInv state.upper prior →
+      ∃ next, GrownOnly reason now prior next ∧ upperInv upper next) :
+    ∃ nextHistory, GrownOnly reason now history nextHistory ∧
+      ChainInv lo up lowerInv upperInv { state with upper } nextHistory := by
+  obtain ⟨lowerHistory, upperHistory, loInv, upInv, linked, belowsEq, cameEq, downsEq,
+    outsEq, abovesEq, losts, deferrals⟩ := inv
+  obtain ⟨next, grown, kept⟩ := writeback upperHistory upInv
+  obtain ⟨nextHistory, grownChain, linked, belowsEq, cameEq, downsEq, outsEq, abovesEq,
+    losts, deferrals⟩ :=
+    chain_grown (GrownOnly.refl (P := False) (now := now) lowerHistory) grown
+      linked belowsEq cameEq downsEq outsEq abovesEq losts deferrals
+  exact ⟨nextHistory, grownChain.mono (fun why => why.resolve_left id),
+    lowerHistory, next, loInv, kept, linked, belowsEq, cameEq, downsEq,
+    outsEq, abovesEq, losts, deferrals⟩
+
 /-- Scheduler operations performed separately from the ordinary chain calls. -/
 inductive ChainScheduleCall where
   | prepare (tick : U64)
@@ -337,6 +362,7 @@ theorem chain_schedule_reach
   | wrap header len sized wrap => exact keep (.wrap header len sized wrap)
 
 #print axioms chain_lower_prepare_none
+#print axioms chain_upper_writeback
 #print axioms Reach.withScheduleCalls
 #print axioms chain_schedule_reach
 
