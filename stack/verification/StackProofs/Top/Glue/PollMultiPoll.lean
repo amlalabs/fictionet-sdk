@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollClosingRelated
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollEgressPathNoticeReplay
+import StackProofs.Top.Glue.PollFixedDeviceContext
 
 /-! Base assembly (`InterfaceOf::new` + `SocketSet::new`), single-poll
 preservation of all 7 poll-entry premises (using strictly `RowsLawful`, zero
@@ -302,7 +303,9 @@ structure PollStepReceiptsOf
     egressLive start timestamp input mid →
     mid.concrete.sockets.tcp.host.too_big = none ∧ mid.concrete.sockets.udp.udp.too_big = none
   liveAfterClosing : ∀ {start out : State} {timestamp : time.Instant} {input : Input}
-    {mid : Point} {swept : Bool} {final : Layers},
+    {mid : Point} {swept : Bool} {control : Control} {joined final : Layers},
+    live start.ifaceState start.sockets control joined →
+    out.ifaceState.cx = start.ifaceState.cx →
     egressLive start timestamp input mid →
     RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       mid.concrete.ifaceState mid.concrete.sockets mid.control mid.joined →
@@ -336,47 +339,81 @@ def PollStepReceiptsOf.of_configured_prefix
     exact ⟨control, joined, reached, entry.live.1, entry.ifaceInv, entry.live.2, entry.pathNoticesEmpty⟩
   egress _ run choice := egress run choice
   egressTooBigQuiet run quiet _ := egress_loop_keeps_empty_notices run quiet
-  liveAfterClosing ready _ _ _ sweep _ _ := by
+  liveAfterClosing _ _ ready _ _ _ sweep _ _ := by
     unfold PrefixUdp.socketReady at ready ⊢
     rw [sweep.udpKept]
     exact ready
+
+def WithPollContext (allowTcp : Bool) (context live : Prop) : Prop :=
+  if allowTcp then live else live ∧ context
+
+namespace WithPollContext
+
+theorem ready {allowTcp : Bool} {context live : Prop} : WithPollContext allowTcp context live → live := by
+  cases allowTcp
+  · exact And.left
+  · exact id
+
+theorem context {allowTcp : Bool} {context live : Prop} :
+    WithPollContext allowTcp context live → (allowTcp = false → context) := by
+  rintro kept rfl
+  exact kept.2
+
+theorem intro_parts {allowTcp : Bool} {context live : Prop} :
+    live → (allowTcp = false → context) → WithPollContext allowTcp context live := by
+  cases allowTcp
+  · exact fun kept fromContext => ⟨kept, fromContext rfl⟩
+  · exact fun kept _ => kept
+
+end WithPollContext
+
+/-- The restricted configured history carries the constructor MTU across poll rounds. -/
+abbrev ConfiguredPollLive
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (deviceMtu : U32) (allowTcp : Bool)
+    (networkLive : Stack R MB → Network R MB → Prop)
+    (s : iface.InterfaceOf R MB) (ss : Sockets) (_ : Control) (joined : Layers) : Prop :=
+  WithPollContext allowTcp (s.cx.device_ip_mtu = deviceMtu)
+    (PrefixUdp.socketReady udp ss ∧ networkLive s.stack joined.lower)
 
 /-- Carry the configured network history from the native prefix through the
 egress loop and the closing sweep. Closing changes the socket table while
 retaining the native stack and the joined Link/IP chain. -/
 def PollStepReceiptsOf.of_configured_prefix_with_network
-    {deviceMtu : U32} {initial : Layers} {networkLive : Stack R MB → Network R MB → Prop}
+    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {networkLive : Stack R MB → Network R MB → Prop}
     (tcpRows : RowsLawful rowOps)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (entryNetwork : ∀ {start : State} {timestamp : time.Instant} {input : Input}
       {control : Control} {joined : Layers} {controlEntry : Control} {joinedEntry : Layers},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
-        (fun s ss _ layers => PrefixUdp.socketReady udp ss ∧ networkLive s.stack layers.lower) initial
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
+        (ConfiguredPollLive udp deviceMtu allowTcp networkLive) initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joinedEntry →
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joinedEntry →
       EgressEntryByRows tcp udp input control controlEntry joinedEntry →
       networkLive input.state.ifaceState.stack joinedEntry.lower)
     (egress : ∀ {start : State} {timestamp : time.Instant} {input : Input} {tcpIdle : Bool}
       {control : Control} {joined : Layers},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
-        (fun s ss _ layers => PrefixUdp.socketReady udp ss ∧ networkLive s.stack layers.lower) initial
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
+        (ConfiguredPollLive udp deviceMtu allowTcp networkLive) initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
       EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-        (openPollAddressedConfigApi tcp udp deviceMtu) initial
-        (UdpNetworkLiveEgressPoint tcp udp networkLive)) :
-    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-      (fun s ss _ layers => PrefixUdp.socketReady udp ss ∧ networkLive s.stack layers.lower) where
+        (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
+        (UdpNetworkLiveEgressPoint tcp udp networkLive))
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
+    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
+      (ConfiguredPollLive udp deviceMtu allowTcp networkLive) where
   egressLive := fun _ _ _ point =>
     PrefixUdp.socketReady udp point.concrete.sockets ∧ networkLive point.concrete.ifaceState.stack point.joined.lower
   prefixByRows state run := by
     obtain ⟨_, control, joined, _, _, reached, entry⟩ :=
-      poll_prefix_of_addressed_config tcpRows udpRows entries state.prior state.related state.startLive.1
+      poll_prefix_of_addressed_config tcpRows udpRows entries state.prior state.related (WithPollContext.ready state.startLive).1
         ⟨state.lastNowLeMax, state.clockMicros, state.linkDue⟩ state.quiet run
+        (WithPollContext.context state.startLive) admitSync
     exact ⟨control, joined, reached, entry.live.1, entry.ifaceInv,
       ⟨entry.live.2, entryNetwork state run reached entry⟩, entry.pathNoticesEmpty⟩
   egress state run choice := by
@@ -389,19 +426,22 @@ def PollStepReceiptsOf.of_configured_prefix_with_network
     exact sameInv ▸ egress state run choice
   egressTooBigQuiet run quiet _ := egress_loop_keeps_empty_notices run quiet
   liveAfterClosing := by
-    intro _ out _ _ mid _ final ready midRelated _ finalRelated sweep ifaceEq _
+    intro _ out _ _ mid _ _ _ final startLive context ready midRelated _ finalRelated sweep ifaceEq _
     have lowerEq : final.lower = mid.joined.lower := by
       have before := congrArg (fun layers : Layers => layers.lower) midRelated.2
       have after := congrArg (fun layers : Layers => layers.lower) finalRelated.2
       rw [before, after, ifaceEq]
       rfl
-    refine ⟨?_, ?_⟩
+    refine WithPollContext.intro_parts ⟨?_, ?_⟩ ?_
     · have udpReady := ready.1
       unfold PrefixUdp.socketReady at udpReady ⊢
       rw [sweep.udpKept]
       exact udpReady
     · rw [lowerEq, ← ifaceEq]
       exact ready.2
+    · intro disabled
+      rw [context]
+      exact (WithPollContext.context startLive) disabled
 
 /-- Receipts for the original TCP settlement and UDP report API. -/
 abbrev PollStepReceipts
@@ -473,7 +513,8 @@ theorem pollLiveStateByRows_step_of
     ⟨hTooBigTcp.trans (by simpa only [hMidConc] using hMidQuietTcp),
       by rw [hUdpEq]; simpa only [hMidConc] using hMidQuietUdp⟩
   have hOutLive : live out.ifaceState out.sockets midPt.control final :=
-    receipts.liveAfterClosing hMidLive.2 hMidLive.1 hFinalReach hFinalRel hBook hIface' hDev'
+    receipts.liveAfterClosing stateInv.startLive (public_poll_keeps_context returned)
+      hMidLive.2 hMidLive.1 hFinalReach hFinalRel hBook hIface' hDev'
   exact ⟨midPt.control, final, ⟨input, rx, tx, prepared, hRx, hFlag, hTx⟩,
     PollLiveStateByRows.of_parts hFinalRel hFinalReach hOutIface hOutQuiet hOutLive,
     headline final hFinalReach⟩
@@ -514,6 +555,16 @@ inductive PollSequence
         ok (ans, mid.toTuple))
       (tail : PollSequence driver tcp udp mid rest out) :
       PollSequence driver tcp udp s ((ts, ans) :: rest) out
+
+/-- Thread the constructor's context through every successful native poll. -/
+theorem poll_sequence_keeps_context {before after : State} {calls : List (time.Instant × iface.PollResult)}
+    (run : PollSequence driver tcp udp before calls after) :
+    after.ifaceState.cx = before.ifaceState.cx := by
+  induction run with
+  | nil => rfl
+  | cons step _ ih => exact ih.trans (public_poll_keeps_context step)
+
+#print axioms poll_sequence_keeps_context
 
 /-- Complete per-poll ordered RX/TX device traces paired with a `PollSequence`. -/
 inductive PollSequenceTraces
@@ -582,22 +633,22 @@ theorem poll_sequence_step_induction
 
 /-- Fold native poll sequences through configured entry, egress, and closing. -/
 theorem poll_sequence_addressed_config
-    {deviceMtu : U32} {initial joined : Layers} {start out : State} {control : Control}
+    {deviceMtu : U32} {allowTcp : Bool} {initial joined : Layers} {start out : State} {control : Control}
     {calls : List (time.Instant × iface.PollResult)}
     {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
     {rfc : Layers → Prop}
     (hTRows : RowsLawful rowOps)
-    (receipts : PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial live)
-    (headline : ∀ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final → rfc final)
+    (receipts : PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial live)
+    (headline : ∀ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final → rfc final)
     (seq : PollSequence driver tcp udp start calls out)
-    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) live initial
+    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
       start.ifaceState start.sockets control joined) :
     ∃ controlOut final,
       PollSequenceTraces driver tcp udp start calls out ∧
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) live initial
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
         out.ifaceState out.sockets controlOut final ∧
       rfc final :=
-  poll_sequence_step_induction_of hTRows with_addressed_config_api receipts headline seq stateInv
+  poll_sequence_step_induction_of hTRows (fun ran => with_addressed_config_api ran allowTcp) receipts headline seq stateInv
 
 /-- Start the configured poll sequence with a live predicate on the actual
 constructed native and joined state. UDP readiness follows from construction. -/
@@ -607,7 +658,7 @@ theorem poll_sequence_addressed_config_of_new_with_live
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
-    {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {allowTcp : Bool}
     {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpCfg : fictionet_layer_udp.memory.Config}
     {udpHost : fictionet_layer_udp.memory.HostConfig}
@@ -625,20 +676,20 @@ theorem poll_sequence_addressed_config_of_new_with_live
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok ss))
     (startedLive : PrefixUdp.socketReady udp ss → live s ss initControl (joinedView s ss initControl))
-    (receipts : PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+    (receipts : PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       (joinedView s ss initControl) live)
-    (headline : ∀ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+    (headline : ∀ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       (joinedView s ss initControl) final → rfc final)
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     ∃ control final,
       dev' = dev ∧ PollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out ∧
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
         live (joinedView s ss initControl)
         out.ifaceState out.sockets control final ∧ rfc final := by
   have sockets := initial_sockets_of_new tcpRows udpRows startTcp installed onDevice startUdp sockNew
   have ready : PrefixUdp.socketReady udp ss := ⟨sockets.udpCount, sockets.udpNoNamed⟩
   obtain ⟨device, _, initial, _, _, _⟩ := pollLiveState_of_new
-    (api := openPollAddressedConfigApi tcp udp deviceMtu)
+    (api := openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
     (live := live)
     tcpRows udpRows ifaceNew startTcp installed onDevice startUdp sockNew (startedLive ready)
   obtain ⟨control, final, trace, state, proof⟩ :=

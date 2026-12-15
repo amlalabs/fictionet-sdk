@@ -114,19 +114,19 @@ theorem udp_step_nothing_outcome_at_cursor
 `udpStepOutcomeAtCursor_of_configured_transport_with_network` with zero
 `ExactLowerQuiet` premise. -/
 theorem udp_step_nothing_outcome_of_addressed_config
-    {deviceMtu : U32} {isIp : Bool} {initial : Layers}
+    {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {initial : Layers}
     {networkLive : Stack R MB → Network R MB → Prop} {dev0 : D} {ready after : State}
     (udpRows : RowsLawful UdpRows)
-    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) dev0 ready)
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets = ok (.Nothing, after.toTuple)) :
-    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) dev0 .Nothing after :=
   udp_step_nothing_outcome_at_cursor
-    (base := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu)))
+    (base := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp))
     (scheduler := pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu))
-    (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+    (fun ran => (ran.withAcquireCalls.withSocketSyncCalls allowTcp).withRoutesCalls)
     (fun _ live => live.1.1) (udpActive_udpIdleInv_udpNetworkLive udpRows) cursor step
 
 private theorem udpTurnRun_sent_mono {isIp tcpDue : Bool}

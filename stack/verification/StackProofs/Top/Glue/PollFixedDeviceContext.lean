@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollMultiPoll
+import StackProofs.Top.Glue.PollEntryAddressedConfig
+import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
@@ -310,15 +311,5 @@ theorem public_poll_keeps_context {before after : State} {timestamp : time.Insta
   | true => exact (resume_keeps_context tail).trans context
 
 #print axioms public_poll_keeps_context
-
-/-- Thread the constructor's context through every successful native poll. -/
-theorem poll_sequence_keeps_context {before after : State} {calls : List (time.Instant × iface.PollResult)}
-    (run : PollSequence driver tcp udp before calls after) :
-    after.ifaceState.cx = before.ifaceState.cx := by
-  induction run with
-  | nil => rfl
-  | cons step _ ih => exact ih.trans (public_poll_keeps_context step)
-
-#print axioms poll_sequence_keeps_context
 
 end StackGlue.Poll

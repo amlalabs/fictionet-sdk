@@ -54,10 +54,10 @@ local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_co
 /-- A native UDP Full result reserves its actual packet and replays the
 denial on the configured history with the original device writeback. -/
 theorem configured_udp_full_reaches_by_rows
-    {deviceMtu : U32} {initial : Layers} {isIp : Bool} {point : Point} {after : State}
+    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {isIp : Bool} {point : Point} {after : State}
     {ipCfg e4 e6 g4 g6 q}
     (rows : RowsLawful TcpRows)
-    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial point.joined)
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (second : point.concrete.ifaceState.stack.turn = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
@@ -69,7 +69,7 @@ theorem configured_udp_full_reaches_by_rows
     (full : iface.egress.InterfaceOf.udp_step isIp driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Full, after.toTuple)) :
     ∃ offset request total joined,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
       RelatedByRows TcpRows after.ifaceState after.sockets
         { point.control with transportPending := .Upper offset request total } joined ∧
       TxDeviceTrace driver now point.concrete.dev [] after.dev := by
@@ -130,10 +130,10 @@ theorem configured_udp_full_reaches_by_rows
 /-- A native TCP Full result reserves its actual packet and replays the
 denial on the configured history with the original device writeback. -/
 theorem configured_tcp_full_reaches_by_rows
-    {deviceMtu : U32} {initial : Layers} {isIp : Bool} {point : Point} {after : State}
+    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {isIp : Bool} {point : Point} {after : State}
     {ipCfg e4 e6 g4 g6 q}
     (rows : RowsLawful TcpRows)
-    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial point.joined)
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (first : point.concrete.ifaceState.stack.turn = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
@@ -145,7 +145,7 @@ theorem configured_tcp_full_reaches_by_rows
     (full : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Full, after.toTuple)) :
     ∃ offset request total joined,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
       RelatedByRows TcpRows after.ifaceState after.sockets
         { point.control with transportPending := .Upper offset request total } joined ∧
       TxDeviceTrace driver now point.concrete.dev [] after.dev := by
@@ -318,7 +318,7 @@ theorem configured_lower_step_replay
 /-- Assemble the native lower replay and both transport outcomes on the
 same Link/IP history. -/
 theorem configured_egress_history_of_native_steps
-    {deviceMtu : U32} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
+    {deviceMtu : U32} {allowTcp : Bool} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
@@ -328,12 +328,12 @@ theorem configured_egress_history_of_native_steps
       iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
       stackReady s')
     (tcpOutcome : ∀ {dev0 : D}, TcpActiveOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) isIp dev0)
     (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) isIp dev0) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
   refine egress_history_of_addressed_config_with_network udpHooks.tcpRows udpHooks.udpRows ?_ tcpOutcome udpReplay
   intro point answer stack dev live step
@@ -351,28 +351,28 @@ theorem configured_egress_history_of_native_steps
 /-- Consume any recorded lower writeback and settle one native transport
 denial with its prepared reservation and original device loan return. -/
 theorem configured_full_outcome_at_cursor
-    {deviceMtu : U32} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {stackReady : Stack R MB → Prop}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
     {dev0 : D} {start after : State} {turn : layer.Turn}
-    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
     (hooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
     (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
     (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
-    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
     (full : (match turn with
       | .First => iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets
       | .Second => iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets) =
         ok (.Full, after.toTuple)) :
-    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Full after := by
   obtain ⟨point, _, rfl, reach, tx, live⟩ :=
-    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_config_api ran) cursor
+    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_config_api ran allowTcp) cursor
   let selected := point.chooseTransport turn
-  have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial selected.joined :=
+  have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial selected.joined :=
     reach.append ((choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls)
   have selectedRelated : RelatedByRows TcpRows selected.concrete.ifaceState selected.concrete.sockets
       selected.control selected.joined := live.1.1.chooseTransport turn
@@ -388,7 +388,7 @@ theorem configured_full_outcome_at_cursor
       ⟨linkLog, linkHistory, linkLive⟩ ⟨ipLog, ipHistory, ipLive⟩ bare
     exact ⟨native.link_due, native.link_clock, native.ip_fits_link, native.ip_clock⟩
   have replay : ∃ offset request total joined,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
       RelatedByRows TcpRows after.ifaceState after.sockets
         { selected.control with transportPending := .Upper offset request total } joined ∧
       TxDeviceTrace driver now selected.concrete.dev [] after.dev := by
@@ -440,28 +440,28 @@ theorem configured_full_outcome_at_cursor
 /-- Settle a native transport retry from either cursor position. The
 transport writeback is already reached when the next lower call arrives. -/
 theorem configured_retry_outcome_at_cursor
-    {deviceMtu : U32} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {stackReady : Stack R MB → Prop}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
     {dev0 : D} {start after : State} {turn : layer.Turn}
-    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
     (hooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
     (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
     (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
-    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
     (retry : (match turn with
       | .First => iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets
       | .Second => iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets) =
         ok (.Retry, after.toTuple)) :
-    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Retry after := by
   obtain ⟨point, _, rfl, reach, tx, live⟩ :=
-    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_config_api ran) cursor
+    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_config_api ran allowTcp) cursor
   let selected := point.chooseTransport turn
-  have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial selected.joined :=
+  have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial selected.joined :=
     reach.append ((choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls)
   have selectedRelated := live.1.1.chooseTransport turn
   obtain ⟨_, ⟨_, _, ipLive⟩⟩ := link_ip_live_of_networkChainHistory live.1.1 live.2.1
@@ -481,14 +481,14 @@ theorem configured_retry_outcome_at_cursor
         keepsUdpReady (by intro impossible; cases impossible) live.2.2 retry⟩
   let mid : Point := ⟨after, { selected.control with transportPending := .Nothing }, joined⟩
   exact .retry (preRetry := mid) (mid := mid) reached (device ▸ tx)
-    (retryHandoff_of_scheduled_lower (fun ran => with_addressed_config_api ran))
+    (retryHandoff_of_scheduled_lower (fun ran => with_addressed_config_api ran allowTcp))
     ⟨⟨related, post.1⟩, ⟨networkChainHistory_of_layerStatesLive (extract reached), post.2⟩⟩
 
 #print axioms configured_retry_outcome_at_cursor
 
 /-- Replay every configured egress branch from its native cursor and writeback. -/
 theorem configured_egress_history_of_scheduled_sends
-    {deviceMtu : U32} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
+    {deviceMtu : U32} {allowTcp : Bool} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
     {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
@@ -503,7 +503,7 @@ theorem configured_egress_history_of_scheduled_sends
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
     (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
     (udpHooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
@@ -513,7 +513,7 @@ theorem configured_egress_history_of_scheduled_sends
       stackReady s')
     (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
     (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
   refine configured_egress_history_of_native_steps udpHooks keepsLowerReady ?_ ?_
   · intro _ start after went cursor active step
@@ -528,7 +528,7 @@ theorem configured_egress_history_of_scheduled_sends
     cases went with
     | Sent =>
       exact udp_sent_outcome_at_cursor_with_network
-        (fun run => run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+        (fun run => (run.withAcquireCalls.withSocketSyncCalls allowTcp).withRoutesCalls)
         udpHooks keepsUdpReady extract cursor step
     | Full =>
       exact configured_full_outcome_at_cursor (turn := .Second) extract udpHooks keepsTcpReady keepsUdpReady cursor step
@@ -595,7 +595,7 @@ theorem configured_bounded_network_live_of_iface_new
 /-- The native prefix gives the joined network history, the bounded clock,
 and the socket facts on the actual egress point. -/
 theorem configured_bounded_egress_point_after_prefix
-    {deviceMtu : U32}
+    {deviceMtu : U32} {allowTcp : Bool}
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
     {timestamp : time.Instant} {startControl control : Control}
@@ -603,11 +603,11 @@ theorem configured_bounded_egress_point_after_prefix
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    (extract : ∀ {final}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final →
+    (extract : ∀ {final}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final →
       LayerStatesLive bundle final)
     (ready : LowerStackReady start.ifaceState.stack)
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input)
-    (reached : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (reached : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (entry : EgressEntryByRows tcp udp input startControl control joined) :
     UdpNetworkLiveEgressPoint tcp udp
       (NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
@@ -661,7 +661,7 @@ def PollStepReceiptsOf.of_bounded_configured_network
 /-- Use the scheduled transport outcomes from the public poll prefix
 through egress and the closing sweep. -/
 def PollStepReceiptsOf.of_bounded_configured_scheduled_network
-    {deviceMtu : U32}
+    {deviceMtu : U32} {allowTcp : Bool}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
     {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
@@ -679,27 +679,27 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (extract : ∀ {joined}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined →
+    (extract : ∀ {joined}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined →
       LayerStatesLive bundle joined)
     (hooks : ∀ {start : State} {timestamp : time.Instant}
       {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
       {control : Control} {joined : Layers},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
-        (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
-          NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
-            s.stack joined.lower) initial start.ifaceState start.sockets control joined →
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
+        (ConfiguredPollLive udp deviceMtu allowTcp
+          (NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))) initial start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
         (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
       UdpActiveNetworkHooks driver input.now bundle input.isIp
-        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)) :
-    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-      (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
-        NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
-          s.stack joined.lower) :=
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
+    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
+      (ConfiguredPollLive udp deviceMtu allowTcp
+        (NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))) :=
   PollStepReceiptsOf.of_configured_prefix_with_network tcpRows udpRows entries
     (fun state run reached entry =>
-      (configured_bounded_egress_point_after_prefix extract state.startLive.2.2.1 run reached entry).2)
+      (configured_bounded_egress_point_after_prefix extract (WithPollContext.ready state.startLive).2.2.1 run reached entry).2)
     (fun {_ _ input _ _ _} state run _ => by
       obtain ⟨tcpHooks, udpHooks⟩ := hooks state run
       refine configured_egress_history_of_scheduled_sends extract tcpHooks udpHooks ?_ ?_ ?_
@@ -711,7 +711,7 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
         exact ⟨kept, clock.symm ▸ ready.2⟩
       · intro _ _ _ _ ready step
         obtain ⟨kept, _, clock⟩ := udp_step_keeps_ready input.isIp driver tcp udp step ready.1
-        exact ⟨kept, clock.symm ▸ ready.2⟩)
+        exact ⟨kept, clock.symm ▸ ready.2⟩) admitSync
 
 #print axioms PollStepReceiptsOf.of_bounded_configured_scheduled_network
 #print axioms PollStepReceiptsOf.of_bounded_configured_network

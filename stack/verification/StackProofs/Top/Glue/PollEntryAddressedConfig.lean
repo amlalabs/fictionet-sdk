@@ -117,13 +117,13 @@ theorem scheduled_upper_denial_of_addressed_config
 /-- Replay a native denied reservation on the joined TCP table and retain
 the exact denial and socket writebacks in the configured history. -/
 theorem scheduled_upper_denial_of_addressed_config_by_rows
-    {deviceMtu : U32} {initial : Layers} {point : Point}
+    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {point : Point}
     {after : State} {now : time.Instant}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {outer : layer.Header fictionet_interface_frames.Device} {total : Usize}
     {raw : Option (Slice U8)} {back : Option (Slice U8) → D}
     (rows : RowsLawful TcpRows)
-    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial point.joined)
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (prepared : (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare
@@ -141,7 +141,7 @@ theorem scheduled_upper_denial_of_addressed_config_by_rows
     (denial : raw = none ∨ ∃ buf, raw = some buf ∧ buf.len < (if total < outer.least then outer.least else total))
     (writeback : after.dev = back raw) :
     ∃ joined,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
       RelatedByRows TcpRows after.ifaceState after.sockets
         { point.control with transportPending := .Upper outer.len unit.requested total } joined ∧
       TxDeviceTrace driver now point.concrete.dev [] after.dev := by
@@ -149,17 +149,17 @@ theorem scheduled_upper_denial_of_addressed_config_by_rows
   rw [← related.2] at reserved
   have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) point.joined _ :=
     scheduled_upper_reservation_reaches .start reserved
-  refine ⟨_, reach.append (with_addressed_config_api ran), Related.byRows rfl |>.writeTcpRows agrees, ?_⟩
+  refine ⟨_, reach.append (with_addressed_config_api ran allowTcp), Related.byRows rfl |>.writeTcpRows agrees, ?_⟩
   rw [writeback]
   exact .denied transmit denial (.nil _)
 
 /-- Replay the transport retry with the actual joined TCP table and leave
 the following lower step to the handoff. -/
 theorem scheduled_upper_retry_of_addressed_config_by_rows
-    {deviceMtu : U32} {initial : Layers} {point : Point} {after : State}
+    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {point : Point} {after : State}
     {networkPending : layer.Pending (fictionet_interface_packets.Frame U32)}
     (rows : RowsLawful TcpRows)
-    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial point.joined)
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (retried : scheduledUpperRetry (StackDriven.Prepare.networkTakes R MB).LayerInst
       (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -169,14 +169,14 @@ theorem scheduled_upper_retry_of_addressed_config_by_rows
       ok (some (joinedView after.ifaceState after.sockets
         { point.control with networkPending, transportPending := .Nothing }))) :
     ∃ joined,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
       RelatedByRows TcpRows after.ifaceState after.sockets
         { point.control with networkPending, transportPending := .Nothing } joined := by
   obtain ⟨_, replayed, agrees⟩ := scheduled_upper_retry_by_rows rows related.1 retried
   rw [← related.2] at replayed
   have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) point.joined _ :=
     scheduled_upper_retry_reaches .start replayed
-  exact ⟨_, reach.append (with_addressed_config_api ran), Related.byRows rfl |>.writeTcpRows agrees⟩
+  exact ⟨_, reach.append (with_addressed_config_api ran allowTcp), Related.byRows rfl |>.writeTcpRows agrees⟩
 
 /-- The entry report replay stays available after adding the native config calls. -/
 theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
@@ -664,7 +664,7 @@ theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
 /-- Assemble configured egress with the live network history on native and
 joined states. The idle transport steps and socket writes frame that history. -/
 theorem egress_history_of_addressed_config_with_network
-    {deviceMtu : U32} {initial : Layers} {now : time.Instant}
+    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {now : time.Instant}
     {isIp udpEmpty tcpIdle : Bool} {networkLive : Stack R MB → Network R MB → Prop}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -680,24 +680,24 @@ theorem egress_history_of_addressed_config_with_network
         RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
         networkLive stack joined.lower)
     (tcpOutcome : ∀ {dev0 : D}, TcpActiveOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
+      (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
     (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+      (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
   refine egressHistorySpec_of_udp_network_ready
     (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    udpRows with_addressed_config_api lower ?_
+    udpRows (fun run => with_addressed_config_api run allowTcp) lower ?_
   intro _ _ _ _ _ _ _ _ cursor _ active returned
   refine egress_turn_of_native_turns ?_
     (fun cursor' udpRan => udp_turn_with_addressed_replay
       (fun cursor'' step => udpReplay cursor'' step) cursor' udpRan) cursor active returned
   intro _ _ _ _ _ _ tcpCursor tcpRan
   refine tcp_turn_of_addressed_transports
-    (base := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu)))
+    (base := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp))
     (scheduler := pollUdpCallsApi udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))
-    (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+    (fun ran => (ran.withAcquireCalls.withSocketSyncCalls allowTcp).withRoutesCalls)
     tcpRows (fun _ live => live.1.1) ?_ ?_ ?_
     tcpOutcome tcpCursor tcpRan
   · intro _ _ _ live _ sameLower _ _ related
@@ -731,7 +731,8 @@ theorem egress_history_of_addressed_config
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpLiveEgressPoint tcp udp) isIp dev0) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpLiveEgressPoint tcp udp) := by
-  have history := egress_history_of_addressed_config_with_network (driver := driver) (now := now)
+  have history := egress_history_of_addressed_config_with_network (allowTcp := true)
+    (driver := driver) (now := now)
     (deviceMtu := deviceMtu) (initial := initial) (isIp := isIp) (udpEmpty := udpEmpty) (tcpIdle := tcpIdle)
     (networkLive := fun _ _ => True) tcpRows udpRows ?_
   · rw [udpNetworkLiveEgressPoint_true] at history

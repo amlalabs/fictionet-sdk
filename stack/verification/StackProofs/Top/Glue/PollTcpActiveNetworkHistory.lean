@@ -321,7 +321,7 @@ theorem tcp_sent_outcome_at_cursor_with_network
 
 /-- Settle a native successful send in the configured poll history. -/
 theorem tcp_sent_outcome_at_cursor_of_addressed_config
-    {deviceMtu : U32} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {stackReady : Stack R MB → Prop}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
     {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
@@ -336,18 +336,18 @@ theorem tcp_sent_outcome_at_cursor_of_addressed_config
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
     {dev0 : D} {start after : State}
-    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
     (hooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
     (keepStackReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
-    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
     (sent : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now
       start.dev start.sockets = ok (.Sent, after.toTuple)) :
-    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Sent after :=
   tcp_sent_outcome_at_cursor_with_network
-    (fun run => run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+    (fun run => (run.withAcquireCalls.withSocketSyncCalls allowTcp).withRoutesCalls)
     extract hooks keepStackReady cursor sent
 
 /-- Full `TcpActiveReplayAtCursor` over `pollAddressedTransportApi` for
