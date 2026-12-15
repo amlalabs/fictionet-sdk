@@ -303,13 +303,13 @@ theorem prepare_lower_ip_spec {R MB : Usize}
               cases Library.ok_inj hs3
               exact ⟨rfl, rfl, rfl⟩
             | some r1 =>
-              obtain ⟨⟨s4, r2⟩, hs4, hs3⟩ := Library.bind_ok_inv hs3
+              obtain ⟨⟨s4, r2⟩, hs4, hs3'⟩ := Library.bind_ok_inv hs3
               have hs4Eq : s4 = s2 := by
                 simp only [core.option.Option.is_none] at hs4
                 exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
               subst hs4Eq
-              obtain ⟨ip3, hdef, hs3⟩ := Library.bind_ok_inv hs3
-              cases Library.ok_inj hs3
+              obtain ⟨ip3, hdef, hs3''⟩ := Library.bind_ok_inv hs3'
+              cases Library.ok_inj hs3''
               exact ⟨rfl, rfl, ip_deferred_for_burst_eq hdef⟩
           cases Library.ok_inj h
           obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
@@ -477,7 +477,7 @@ theorem prepare_lower_keeps_last_now {R MB : Usize} {s mid : Stack R MB}
           cases retry with
           | none => cases Library.ok_inj hs3; exact ⟨rfl, rfl⟩
           | some _ =>
-            obtain ⟨⟨s4, r2⟩, hs4, hs3⟩ := Library.bind_ok_inv hs3
+            obtain ⟨⟨s4, r2⟩, hs4, hs3'⟩ := Library.bind_ok_inv hs3
             have hs4Eq : s4 = s2 := by
               split_ifs at hs4
               · obtain ⟨b1, -, hs4⟩ := Library.bind_ok_inv hs4
@@ -488,8 +488,8 @@ theorem prepare_lower_keeps_last_now {R MB : Usize} {s mid : Stack R MB}
                 · exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
               · exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
             subst hs4Eq
-            obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-            cases Library.ok_inj hs3
+            obtain ⟨_, -, hs3''⟩ := Library.bind_ok_inv hs3'
+            cases Library.ok_inj hs3''
             exact ⟨rfl, rfl⟩
         cases next <;> (cases Library.ok_inj hp; exact ⟨hs3Eq.1.trans (hs2N.trans hs1.1), by rw [hs3Eq.2]; exact hs2Ret.trans hs1.2⟩)
   unfold tx.Stack.prepare_lower at h
