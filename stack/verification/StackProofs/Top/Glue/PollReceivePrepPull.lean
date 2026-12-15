@@ -355,6 +355,82 @@ private theorem clear_deferred_loop_keeps_noTx
       simp only [hmut, Std.bind_ok, uncurry_apply_pair, hadd]
       exact htail
 
+private theorem udp_empty_sender_reads
+    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
+    (rowsLaw : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (u : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses)
+    {n : Usize}
+    (countRead : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
+    (noTx : ∀ (i : Usize) sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) →
+      sock.tx.len = 0#usize) :
+    fictionet_layer_udp.Udp.next_sender mem u = ok none ∧
+      fictionet_layer_udp.Udp.next_sender_deferred mem u = ok none := by
+  constructor
+  · unfold fictionet_layer_udp.Udp.next_sender
+    rw [countRead, Std.bind_ok]
+    split
+    · rename_i hlt
+      simp only [Std.bind_ok]
+      exact next_sender_loop_none mem rowsLaw u.rows n noTx n.val u.turn 0#usize (by simp) (fun _ => hlt)
+    · simp only [Std.bind_ok]
+      exact next_sender_loop_none mem rowsLaw u.rows n noTx n.val 0#usize 0#usize (by simp) (fun h => by scalar_tac)
+  · unfold fictionet_layer_udp.Udp.next_sender_deferred
+    rw [countRead, Std.bind_ok]
+    split
+    · rename_i hlt
+      simp only [Std.bind_ok]
+      exact next_sender_deferred_loop_none mem rowsLaw u.rows n noTx n.val u.turn 0#usize (by simp) (fun _ => hlt)
+    · simp only [Std.bind_ok]
+      exact next_sender_deferred_loop_none mem rowsLaw u.rows n noTx n.val 0#usize 0#usize (by simp) (fun h => by scalar_tac)
+
+/-- With every UDP TX queue empty, an actual prepare offers nothing and
+writes precisely its selection and any expired deferrals. -/
+theorem udp_prepare_no_frame_when_rows_empty
+    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
+    (rowsLaw : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (u : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses) (now : U64)
+    {n : Usize}
+    (countRead : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
+    (noTx : ∀ (i : Usize) sock, i.val < n.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) →
+      sock.tx.len = 0#usize) :
+    ∃ written,
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        mem u now = ok (none, written) := by
+  have ⟨nextNone, nextDefNone⟩ := udp_empty_sender_reads mem rowsLaw u countRead noTx
+  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  cases hError : u.send_error with
+  | some error =>
+    refine ⟨{u with chosen := core.num.Usize.MAX}, ?_⟩
+    change ok (none, {u with chosen := core.num.Usize.MAX, send_error := some error}) = _
+    rw [← hError]
+  | none =>
+    by_cases hMax : u.deferred_at = core.num.U64.MAX
+    · refine ⟨{u with chosen := core.num.Usize.MAX}, ?_⟩
+      simp only [hMax, ↓reduceIte, nextNone, bind_ok, uncurry_apply_pair]
+    · have selected : ∃ written,
+          fictionet_layer_udp.Udp.next_sender_maybe_deferred mem u now = ok (none, written) := by
+        by_cases hNow : now = u.deferred_at
+        · refine ⟨u, ?_⟩
+          unfold fictionet_layer_udp.Udp.next_sender_maybe_deferred
+          simp only [hNow, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, nextDefNone, bind_ok]
+        · obtain ⟨rows, cleared, count, empty⟩ :=
+            clear_deferred_loop_keeps_noTx mem rowsLaw n n.val u.rows 0#usize (by simp) countRead noTx
+          let reset : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses :=
+            { u with rows := rows, deferred_at := core.num.U64.MAX }
+          have clear : fictionet_layer_udp.Udp.clear_deferred mem u = ok reset := by
+            unfold fictionet_layer_udp.Udp.clear_deferred
+            rw [countRead, bind_ok, cleared, bind_ok]
+          have next := (udp_empty_sender_reads mem rowsLaw reset count empty).1
+          have later : (now != u.deferred_at) = true := by simpa using hNow
+          refine ⟨reset, ?_⟩
+          unfold fictionet_layer_udp.Udp.next_sender_maybe_deferred
+          simp only [later, ↓reduceIte, clear, bind_ok, next]
+      obtain ⟨written, selected⟩ := selected
+      refine ⟨{written with chosen := core.num.Usize.MAX}, ?_⟩
+      simp only [hMax, ↓reduceIte, selected, bind_ok, uncurry_apply_pair]
+
 /-- With no pending UDP send error and every UDP row's transmit queue empty,
 a UDP layer pull always returns `Pulled.Nothing` (and leaves the UDP host
 exact when `deferred_at` is settled at `U64.MAX` or equals `now`). -/
@@ -370,30 +446,8 @@ theorem udp_quiet_pull_general
       sock.tx.len = 0#usize) :
     ∃ u', (udpLayerTakes mem).pull u now = ok (.Nothing, u') ∧
       (u.deferred_at = core.num.U64.MAX ∨ now = u.deferred_at → u' = u) := by
-  have nextNone : ∀ (v : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses),
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.count v.rows = ok n →
-      (∀ (i : Usize) sock, i.val < n.val →
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row v.rows i = ok (some sock) →
-        sock.tx.len = 0#usize) →
-      fictionet_layer_udp.Udp.next_sender mem v = ok none := by
-    intro v hcnt hno
-    unfold fictionet_layer_udp.Udp.next_sender
-    rw [hcnt, Std.bind_ok]
-    split
-    · rename_i hlt
-      simp only [Std.bind_ok]
-      exact next_sender_loop_none mem rowsLaw v.rows n hno n.val v.turn 0#usize (by simp) (fun _ => hlt)
-    · simp only [Std.bind_ok]
-      exact next_sender_loop_none mem rowsLaw v.rows n hno n.val 0#usize 0#usize (by simp) (fun h => by scalar_tac)
-  have nextDefNone : fictionet_layer_udp.Udp.next_sender_deferred mem u = ok none := by
-    unfold fictionet_layer_udp.Udp.next_sender_deferred
-    rw [countRead, Std.bind_ok]
-    split
-    · rename_i hlt
-      simp only [Std.bind_ok]
-      exact next_sender_deferred_loop_none mem rowsLaw u.rows n noTx n.val u.turn 0#usize (by simp) (fun _ => hlt)
-    · simp only [Std.bind_ok]
-      exact next_sender_deferred_loop_none mem rowsLaw u.rows n noTx n.val 0#usize 0#usize (by simp) (fun h => by scalar_tac)
+  have nextNone := (udp_empty_sender_reads mem rowsLaw u countRead noTx).1
+  have nextDefNone := (udp_empty_sender_reads mem rowsLaw u countRead noTx).2
   dsimp only [udpLayerTakes,
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple]
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
@@ -401,7 +455,7 @@ theorem udp_quiet_pull_general
   dsimp only
   by_cases hmax : u.deferred_at = core.num.U64.MAX
   · refine ⟨u, ?_, fun _ => rfl⟩
-    simp only [hmax, ↓reduceIte, nextNone u countRead noTx, Std.bind_ok]
+    simp only [hmax, ↓reduceIte, nextNone, Std.bind_ok]
     rfl
   · rw [ite_eq_right hmax]
     by_cases hnow : now = u.deferred_at
@@ -425,7 +479,7 @@ theorem udp_quiet_pull_general
         rw [countRead, Std.bind_ok, hclear, Std.bind_ok]
       have hmid : fictionet_layer_udp.Udp.next_sender_maybe_deferred mem u now = ok (none, u') := by
         unfold fictionet_layer_udp.Udp.next_sender_maybe_deferred
-        simp only [hbne, ↓reduceIte, hcd, Std.bind_ok, nextNone u' hcnt' hnoTx']
+        simp only [hbne, ↓reduceIte, hcd, Std.bind_ok, (udp_empty_sender_reads mem rowsLaw u' hcnt' hnoTx').1]
       have hbind : (do
           let (at1, self2) ← fictionet_layer_udp.Udp.next_sender_maybe_deferred mem u now
           ok (self2, at1)) = ok (u', none) := by
@@ -770,6 +824,7 @@ theorem pull_phase_with_sync_related
 end PullPhase
 
 #print axioms udp_waiting_false_iff
+#print axioms udp_prepare_no_frame_when_rows_empty
 #print axioms udp_quiet_pull_general
 #print axioms udp_quiet_pull_nothing
 #print axioms set_sizes_loop0_of_drain

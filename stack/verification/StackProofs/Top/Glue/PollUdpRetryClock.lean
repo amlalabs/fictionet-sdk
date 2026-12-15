@@ -172,14 +172,14 @@ private theorem udp_ethernet_emit_clock
     rfl
 
 /-- UDP's native step keeps the poll's last clock on either medium. -/
-theorem udp_step_keeps_clock
+theorem udp_step_schedule_frame
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set =
       ok (went, s', dev', set')) :
-    s'.stack.last_now = s.stack.last_now := by
+    s'.stack.last_now = s.stack.last_now ∧ set'.udp.count = set.udp.count := by
   unfold iface.egress.InterfaceOf.udp_step at returned
   cases isIp with
   | true =>
@@ -189,27 +189,27 @@ theorem udp_step_keeps_clock
     have clock := udp_bare_prepare_clock _ prepare
     cases step with
     | None | Retry =>
-      obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj tail)
-      exact clock
+      obtain ⟨_, rfl, _, rfl⟩ := Prod.mk.inj (Library.ok_inj tail)
+      exact ⟨clock, rfl⟩
     | Emit plan =>
-      obtain ⟨⟨sent, after, _, _⟩, run, tail⟩ := Library.bind_ok_inv tail
+      obtain ⟨⟨sent, after, written, _⟩, run, tail⟩ := Library.bind_ok_inv tail
       simp only [uncurry_apply_pair] at tail
-      have sentClock : after.last_now = stack.last_now := by
+      have sentFrame : after.last_now = stack.last_now ∧ written.udp.count = set.udp.count := by
         unfold iface.egress.InterfaceOf.send_udp_ip at run
         obtain ⟨⟨loan, _⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         cases loan with
         | none =>
-          obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj run)
-          rfl
+          obtain ⟨_, rfl, rfl, _⟩ := Prod.mk.inj (Library.ok_inj run)
+          exact ⟨rfl, rfl⟩
         | some _ =>
           obtain ⟨⟨_, _, _⟩, emitted, run⟩ := Library.bind_ok_inv run
           simp only [uncurry_apply_pair] at run
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj run)
-          exact udp_bare_emit_clock _ emitted
-      split at tail <;> obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj tail) <;>
-        exact sentClock.trans clock
+          obtain ⟨_, rfl, rfl, _⟩ := Prod.mk.inj (Library.ok_inj run)
+          exact ⟨udp_bare_emit_clock _ emitted, rfl⟩
+      split at tail <;> obtain ⟨_, rfl, _, rfl⟩ := Prod.mk.inj (Library.ok_inj tail) <;>
+        exact ⟨sentFrame.1.trans clock, sentFrame.2⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at returned
     obtain ⟨⟨step, stack, _⟩, prepare, tail⟩ := Library.bind_ok_inv returned
@@ -217,27 +217,38 @@ theorem udp_step_keeps_clock
     have clock := udp_ethernet_prepare_clock _ prepare
     cases step with
     | None | Retry =>
-      obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj tail)
-      exact clock
+      obtain ⟨_, rfl, _, rfl⟩ := Prod.mk.inj (Library.ok_inj tail)
+      exact ⟨clock, rfl⟩
     | Emit plan =>
-      obtain ⟨⟨sent, after, _, _⟩, run, tail⟩ := Library.bind_ok_inv tail
+      obtain ⟨⟨sent, after, written, _⟩, run, tail⟩ := Library.bind_ok_inv tail
       simp only [uncurry_apply_pair] at tail
-      have sentClock : after.last_now = stack.last_now := by
+      have sentFrame : after.last_now = stack.last_now ∧ written.udp.count = set.udp.count := by
         unfold iface.egress.InterfaceOf.send_udp_eth at run
         obtain ⟨⟨loan, _⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         cases loan with
         | none =>
-          obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj run)
-          rfl
+          obtain ⟨_, rfl, rfl, _⟩ := Prod.mk.inj (Library.ok_inj run)
+          exact ⟨rfl, rfl⟩
         | some _ =>
           obtain ⟨⟨_, _, _⟩, emitted, run⟩ := Library.bind_ok_inv run
           simp only [uncurry_apply_pair] at run
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj run)
-          exact udp_ethernet_emit_clock _ emitted
-      split at tail <;> obtain ⟨_, rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj tail) <;>
-        exact sentClock.trans clock
+          obtain ⟨_, rfl, rfl, _⟩ := Prod.mk.inj (Library.ok_inj run)
+          exact ⟨udp_ethernet_emit_clock _ emitted, rfl⟩
+      split at tail <;> obtain ⟨_, rfl, _, rfl⟩ := Prod.mk.inj (Library.ok_inj tail) <;>
+        exact ⟨sentFrame.1.trans clock, sentFrame.2⟩
+
+/-- UDP prepares, retries and sends use the current poll clock. -/
+theorem udp_step_keeps_clock
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set =
+      ok (went, s', dev', set')) :
+    s'.stack.last_now = s.stack.last_now :=
+  (udp_step_schedule_frame returned).1
 
 /-- A retry preserves the native poll clock before the lower handoff. -/
 theorem udp_step_retry_keeps_clock
@@ -250,6 +261,7 @@ theorem udp_step_retry_keeps_clock
     s'.stack.last_now = s.stack.last_now :=
   udp_step_keeps_clock returned
 
+#print axioms udp_step_schedule_frame
 #print axioms udp_step_keeps_clock
 #print axioms udp_step_retry_keeps_clock
 

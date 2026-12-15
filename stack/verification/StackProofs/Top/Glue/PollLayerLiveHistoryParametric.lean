@@ -885,6 +885,44 @@ theorem layerStatesLive_of_transportStep_retry_upper
     · have hSecond := congrArg (fun p => p.second) upperSame
       exact ⟨g₄, h₄, hSecond ▸ rel₄⟩
 
+/-- Each active transport step yields both upper-layer relations, including
+the native retry point before its lower continuation commits the reach. -/
+theorem layerStatesLive_of_active_transport_upper
+    {Q A : Type} {api : Api (Joined R MB TM UM B G C O U P Rows Addr) Q A}
+    {driver : device.Device D} {now : time.Instant}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {went : iface.Went} {ops : List (FrameOp D)}
+    (extract : ∀ {s}, PollReach tcp udp api initial s → LayerStatesLive bundle s)
+    (reach : PollReach tcp udp api initial before.joined)
+    (step : TurnStepJoinedByRows driver tcp udp now
+      before.concrete.ifaceState before.concrete.dev before.concrete.sockets before.control before.joined
+      went ops after.concrete.ifaceState after.concrete.dev after.concrete.sockets after.control after.joined)
+    (active : went ≠ .Nothing) :
+    (∃ log calls, Rel₃ after.joined.upper.first log calls) ∧
+      (∃ log calls, Rel₄ after.joined.upper.second log calls) := by
+  by_cases retry : went = .Retry
+  · subst went
+    have noFrames : ops = [] := by
+      rcases before with ⟨⟨_, _, _⟩, _, _⟩
+      rcases after with ⟨⟨_, _, _⟩, _, _⟩
+      cases step
+      rfl
+    subst ops
+    obtain ⟨_, _, _, _, tcpLive, udpLive⟩ := layerStatesLive_of_transportStep_retry_upper extract reach step
+    exact ⟨tcpLive, udpLive⟩
+  · have transmits : went = .Sent ∨ went = .Full := by
+      cases went with
+      | Nothing => exact (active rfl).elim
+      | Retry => exact (retry rfl).elim
+      | Sent => exact Or.inl rfl
+      | Full => exact Or.inr rfl
+    obtain ⟨reached, _⟩ := turn_transmit_reaches reach step transmits
+    obtain ⟨_, _, _, _, g₃, h₃, g₄, h₄, _, _, _, tcpLive, udpLive, _, _⟩ := (extract reached).unpacked
+    exact ⟨⟨g₃, h₃, tcpLive⟩, ⟨g₄, h₄, udpLive⟩⟩
+
 end Parametric
 
 #print axioms layerStatesLive_of_outerChainInv
@@ -910,5 +948,6 @@ end Parametric
 #print axioms layerStatesLive_of_egressCursor_chainScheduleApi
 #print axioms layerStatesLive_of_turnHistoryOutcome_retry
 #print axioms layerStatesLive_of_transportStep_retry_upper
+#print axioms layerStatesLive_of_active_transport_upper
 
 end StackGlue.Poll
