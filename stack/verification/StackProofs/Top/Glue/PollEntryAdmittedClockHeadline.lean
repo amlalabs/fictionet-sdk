@@ -172,13 +172,6 @@ structure AdmittedPollStepReceipts
       RelatedByRows rowOps mid.concrete.ifaceState mid.concrete.sockets mid.control mid.joined ∧
       egressLive start timestamp input mid ∧
       OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now mid.joined
-  egressTooBigQuiet : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-    {mid : Point} {changed : Bool},
-    EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid.concrete
-      input.received changed →
-    (input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none) →
-    egressLive start timestamp input mid →
-    mid.concrete.sockets.tcp.host.too_big = none ∧ mid.concrete.sockets.udp.udp.too_big = none
   liveAfterClosing : ∀ {start out : State} {timestamp : time.Instant} {input : Input}
     {mid : Point} {swept : Bool} {control : Control} {joined final : Layers},
     live start.ifaceState start.sockets control joined →
@@ -248,17 +241,9 @@ theorem admitted_public_poll_step_of_receipts
     bundle.finish_egress_poll_preserves_outerChainInvAtIpCeiling hTRows embedClosing
       hMidReach hMidRel hMidCeil hSweep' hIface'
   have hDev' : midPt.concrete.dev = out.dev := by rw [hMidConc, devEq]
-  have hEgressRun' : EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty
-      input.state midPt.concrete input.received changed := by
-    simpa only [hMidConc] using egressRun
   have hTx : TxDeviceTrace driver input.now input.state.dev tx out.dev := by
     rw [← devEq]; exact hTxMid
-  obtain ⟨hTooBigTcp, hUdpEq⟩ := finish_egress_poll_keeps_too_big hTRows sweep
-  obtain ⟨hMidQuietTcp, hMidQuietUdp⟩ :=
-    receipts.egressTooBigQuiet hEgressRun' hEntryQuiet hMidLive
-  have hOutQuiet : out.sockets.tcp.host.too_big = none ∧ out.sockets.udp.udp.too_big = none :=
-    ⟨hTooBigTcp.trans (by simpa only [hMidConc] using hMidQuietTcp),
-      by rw [hUdpEq]; simpa only [hMidConc] using hMidQuietUdp⟩
+  have hOutQuiet := egress_and_closing_keep_empty_notices hTRows egressRun sweep hEntryQuiet
   have hOutLive : live out.ifaceState out.sockets midPt.control final :=
     receipts.liveAfterClosing stateInv.startLive (public_poll_keeps_context returned)
       hMidLive hMidRel hFinalReach hFinalRel hBook hIface' hDev' hFinalCeil hFinalLayers
@@ -376,13 +361,6 @@ def AdmittedPollStepReceipts.of_staged_recovering_egress
         LowerCall driver input.now Tcp Udp ⟨input.state, controlEntry, joinedEntry⟩ answer output post ∧
         RelatedByRows rowOps post.concrete.ifaceState post.concrete.sockets post.control post.joined ∧
         egressLive start timestamp input post)
-    (egressTooBigQuiet : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {mid : Point} {changed : Bool},
-      EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid.concrete
-        input.received changed →
-      (input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none) →
-      egressLive start timestamp input mid →
-      mid.concrete.sockets.tcp.host.too_big = none ∧ mid.concrete.sockets.udp.udp.too_big = none)
     (liveAfterClosing : ∀ {start out : State} {timestamp : time.Instant} {input : Input}
       {mid : Point} {swept : Bool} {control : Control} {joined final : Layers},
       live start.ifaceState start.sockets control joined →
@@ -415,7 +393,6 @@ def AdmittedPollStepReceipts.of_staged_recovering_egress
           recoverFirstLower answer stack dev state prepared reached related prefixReady step)
         reached run
     exact ⟨mid, tx, hConc, hReach, hTx, hRel, hLive, egressLiveToCeiling hLive⟩
-  egressTooBigQuiet := egressTooBigQuiet
   liveAfterClosing := liveAfterClosing
 
 end AdmittedTickAndReceipts
@@ -510,7 +487,6 @@ def AdmittedClockPublicPollAssembly.of_configured
         obtain ⟨mid, tx, hConc, hReach, hTx, hRel, hLive⟩ :=
           cfg.receipts.egressHistory state prepared reached related ready run
         exact ⟨mid, tx, hConc, hReach, hTx, hRel, hLive, egressToOuter hLive⟩
-      egressTooBigQuiet := cfg.receipts.egressTooBigQuiet
       liveAfterClosing := fun startLive cx midLive midRel finalReach finalRel book ifaceEq devEq _ _ =>
         cfg.receipts.liveAfterClosing startLive cx midLive midRel finalReach finalRel book ifaceEq devEq }
   liveToLayers := fun h => admittedLayerStatesLive_of_outerChainInv (cfg.liveToLayers h).outerInv
