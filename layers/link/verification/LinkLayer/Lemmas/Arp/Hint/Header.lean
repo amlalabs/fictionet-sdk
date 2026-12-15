@@ -179,14 +179,15 @@ theorem ethernet_header_destination {s prepared : ArrayLink}
     (ready : Link.prepare_header Mem s rq = ok (.Now ⟨len, mac, least⟩, prepared)) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem prepared rq =
       ok (.Now ⟨len, (), least⟩, prepared) ∧
-    Link.destination_for_send Mem prepared rq.next_hop = ok (some mac, prepared) := by
+    Link.destination_for_send Mem prepared rq.next_hop = ok (some mac, prepared) ∧ prepared.medium = .Ethernet := by
   have header := (send_to_header_now Mem s prepared rq len least mac ready).2
   have answer := header_answer_of_ok Mem s prepared rq _ header
-  obtain ⟨next, first, stable, _, _, destination⟩ := header_from_run_with_destination s rq coh _
+  obtain ⟨next, first, stable, frame, _, destination⟩ := header_from_run_with_destination s rq coh _
     ((header_effect Mem s rq _).mp answer)
   rw [header] at first
   cases Library.ok_inj first
-  exact ⟨stable, destination len least mac medium ready⟩
+  exact ⟨stable, destination len least mac medium ready,
+    (congrArg (fun state : ArrayLink => state.medium) frame).trans medium⟩
 
 #print axioms ethernet_header_destination
 
