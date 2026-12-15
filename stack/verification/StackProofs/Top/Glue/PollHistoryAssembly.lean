@@ -16,6 +16,7 @@ variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -25,9 +26,9 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 private theorem cursor_setTcpNow
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {isIp udpEmpty tcpIdle : Bool} {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {start : State}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (cur : EgressCursor driver now tcp udp api initial inv dev0 start) :
     EgressCursor driver now tcp udp api initial inv dev0
       { start with sockets := { start.sockets with
@@ -63,7 +64,7 @@ theorem egress_round_history
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {start : State} {before : Bool} {adv : EgressAdvance State}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (cur : EgressCursor driver now tcp udp api initial inv dev0 start)
     (ran : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok adv) :
     match adv with
@@ -221,7 +222,7 @@ theorem until_run_history
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {entry finish : State} {marked after again : Bool}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
       entry marked finish after again)
     (cur : EgressCursor driver now tcp udp api initial inv dev0 entry) :
@@ -246,7 +247,7 @@ theorem until_blocked_history
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ops0 : List (FrameOp D)}
     {startPt : Point} {out : State} {before changed resume : Bool}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (hReach : PollReach tcp udp api initial startPt.joined)
     (hTx : TxDeviceTrace driver now dev0 ops0 startPt.concrete.dev)
     (hInv : inv startPt)
@@ -288,10 +289,10 @@ theorem until_blocked_history
 theorem pull_after_retry_history
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool}
+    {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {pt : Point} {ready : Sockets}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (hReach : PollReach tcp udp api initial pt.joined)
     (hInv : inv pt)
     (pulled : pullAfterRetry udp pt.concrete = ok ready) :
@@ -323,7 +324,7 @@ theorem resume_run_history
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D}
     {start out : State}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
     ∀ {startPt : Point} {ops0 : List (FrameOp D)},
       startPt.concrete = start →
@@ -374,7 +375,8 @@ theorem egress_loop_history
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop}
     {startPt : Point} {out : State} {before changed : Bool}
-    (spec : EgressHistorySpec driver now tcp udp isIp api initial inv)
+    (egressSpec : ∀ tcpIdle, EgressQueueChoice tcp startPt.concrete udpEmpty tcpIdle →
+      EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (hReach : PollReach tcp udp api initial startPt.joined)
     (hInv : inv startPt)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty startPt.concrete out before changed) :
@@ -383,7 +385,8 @@ theorem egress_loop_history
       PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now startPt.concrete.dev ops out.dev ∧
       inv final := by
-  obtain ⟨tcpIdle, mid, resume, _, blocking, tail⟩ := run
+  obtain ⟨tcpIdle, mid, resume, queueChoice, blocking, tail⟩ := run
+  have spec := egressSpec tcpIdle queueChoice
   obtain ⟨midPt, ops1, hMidConc, hMidReach, hMidTx, hMidInv⟩ :=
     until_blocked_history spec hReach (.nil _) hInv blocking
   cases resume with
@@ -403,7 +406,7 @@ theorem public_poll_history_and_rfc
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {rfc : Layers → Prop}
     {initial : Layers} {start out : State}
     {timestamp : time.Instant} {answer : iface.PollResult}
-    (inv : time.Instant → Bool → Point → Prop)
+    (inv : Input → Point → Prop)
     (headline : ∀ final, PollReach tcp udp api initial final → rfc final)
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple))
@@ -412,13 +415,14 @@ theorem public_poll_history_and_rfc
       ∃ entryPt : Point,
         entryPt.concrete = input.state ∧
         PollReach tcp udp api initial entryPt.joined ∧
-        inv input.now input.isIp entryPt)
-    (egressSpec : ∀ input,
+        inv input entryPt)
+    (egressSpec : ∀ input tcpIdle,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressHistorySpec driver input.now tcp udp input.isIp api initial (inv input.now input.isIp))
+      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
+      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle api initial (inv input))
     (closingMatch : ∀ input (midPt : Point) swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      inv input.now input.isIp midPt →
+      inv input midPt →
       PollReach tcp udp api initial midPt.joined →
       sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets = ok (swept, out.sockets) →
       midPt.concrete.ifaceState = out.ifaceState →
@@ -444,7 +448,8 @@ theorem public_poll_history_and_rfc
       entryPt.concrete mid input.received changed := by
     simpa only [hEntryConc] using egress
   obtain ⟨midPt, tx, hMidConc, hMidReach, hTx, hMidInv⟩ :=
-    egress_loop_history (egressSpec input prepared) hEntryReach hEntryInv hEgress'
+    egress_loop_history (fun tcpIdle choice => egressSpec input tcpIdle prepared
+      (by simpa only [hEntryConc] using choice)) hEntryReach hEntryInv hEgress'
   have hSweep' : sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets =
       ok (swept, out.sockets) := by
     simpa only [hMidConc] using sweep

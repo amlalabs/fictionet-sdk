@@ -33,12 +33,13 @@ theorem public_poll_history_of_live_receipts
     {start out : State} {control : Control} {timestamp : time.Instant} {answer : iface.PollResult}
     (live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop)
     (entry : PrefixConfigBridge tcp udp api initial live)
-    (inv : time.Instant → Bool → Point → Prop)
+    (inv : Input → Point → Prop)
     (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
-      inv input.now input.isIp ⟨input.state, control', joined'⟩)
-    (egress : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressHistorySpec driver input.now tcp udp input.isIp api initial (inv input.now input.isIp))
+      inv input ⟨input.state, control', joined'⟩)
+    (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
+      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle api initial (inv input))
     (related : Related start.ifaceState start.sockets control joined)
     (prior : PollReach tcp udp api initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
@@ -48,14 +49,14 @@ theorem public_poll_history_of_live_receipts
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
     (startLive : live start.ifaceState start.sockets control joined)
     (rowsLaw : Machines.Storage.RowsLawful rowOps)
-    (closingRelated : ∀ (input : Input) (point : Point), inv input.now input.isIp point →
+    (closingRelated : ∀ (input : Input) (point : Point), inv input point →
       RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
-    (networkIdle : ∀ (input : Input) (point : Point), inv input.now input.isIp point →
+    (networkIdle : ∀ (input : Input) (point : Point), inv input point →
       point.concrete.sockets.tcp.touched = true → point.concrete.sockets.tcp.pending = true →
       point.concrete.sockets.tcp.host.reports_owed = true →
       (networkTakes R MB).pull point.joined.lower point.concrete.sockets.tcp.now =
         ok (.Nothing, point.joined.lower))
-    (udpNoop : ∀ (input : Input) (point : Point), inv input.now input.isIp point →
+    (udpNoop : ∀ (input : Input) (point : Point), inv input point →
       point.concrete.sockets.tcp.touched = true → point.concrete.sockets.tcp.pending = true →
       point.concrete.sockets.tcp.host.reports_owed = true →
       ∃ report, (StackDriven.udpTakes Udp).pull point.joined.upper.second point.concrete.sockets.tcp.now =

@@ -307,7 +307,7 @@ live layer invariants without coupling to Lane 4 internals. -/
 structure EgressHistorySpec
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp : Bool)
+    (isIp udpEmpty tcpIdle : Bool)
     {Q A : Type} (api : Machines.Calls.Api Layers Q A) (initial : Layers)
     (inv : Point → Prop) : Prop where
   lowerStep : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
@@ -345,7 +345,7 @@ structure EgressHistorySpec
       post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := us' } } ∧
       post'.concrete.sockets = pre'.concrete.sockets ∧
       inv pre' ∧ inv post'
-  quietRound : ∀ {dev0 : D} {ready : State} {udpEmpty tcpIdle due waits : Bool},
+  quietRound : ∀ {dev0 : D} {ready : State} {due waits : Bool},
     EgressCursor driver now tcp udp api initial inv dev0 ready →
     EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
     (due || waits) = false →
@@ -355,7 +355,7 @@ structure EgressHistorySpec
       TxDeviceTrace driver now dev0 ops ready.dev ∧
       inv pt
   turn : ∀ {dev0 : D} {ready after : State}
-      {udpEmpty tcpIdle due waits changed marked : Bool} {went : iface.Went},
+      {due waits changed marked : Bool} {went : iface.Went},
     EgressCursor driver now tcp udp api initial inv dev0 ready →
     EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
     (due || waits) = true →
