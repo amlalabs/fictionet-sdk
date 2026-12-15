@@ -482,14 +482,18 @@ input_file layerTcpAcceptanceTopPins where
   path := "layers/tcp/verification/LayerTcpAcceptanceTop.pins"
   text := true
 
+input_file layerTcpAcceptanceDischargedPins where
+  path := "layers/tcp/verification/LayerTcpAcceptanceDischarged.pins"
+  text := true
+
 -- One acceptance file per topic, each with its manifest beside it; the
 -- examples they share are in `LayerTcpAcceptance/`.
 @[default_target] lean_lib layerTcpAcceptance where
   srcDir := "layers/tcp/verification"
   roots := #[`LayerTcpAcceptance, `LayerTcpAcceptanceCongestion, `LayerTcpAcceptanceTier1,
-    `LayerTcpAcceptanceTop]
+    `LayerTcpAcceptanceTop, `LayerTcpAcceptanceDischarged]
   needs := #[libraries, layerTcpAcceptancePins, layerTcpAcceptanceCongestionPins,
-    layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins]
+    layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins, layerTcpAcceptanceDischargedPins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerTcpRfcForm where
