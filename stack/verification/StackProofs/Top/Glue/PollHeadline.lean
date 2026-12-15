@@ -183,12 +183,17 @@ theorem public_poll_history_joined_open_api
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
           r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
-    clockMicros linkDue quiet startLive hTRows closingRelated networkIdle udpNoop tcp_settle_reaches_joined ?_ returned
-  intro final run
-  exact iface_reach_joined_with_settle linkCfg linkArenas medium linkAddr linkSources deviceMtu
-    ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6
-    groups4 groups6 Tcp hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey
-    Udp hUM hUP hURows udpCfg udpHost udpArenas startLink startIp startTcp installed onDevice startUdp run
+    clockMicros linkDue quiet startLive ?_ ?_ returned
+  · intro input point swept invariant reach sweep ifaceEq
+    obtain ⟨final, _, reached, kept, _⟩ := finish_egress_poll_reaches_settle hTRows reach
+      (closingRelated input point invariant) sweep ifaceEq
+      (networkIdle input point invariant) (udpNoop input point invariant)
+    exact ⟨final, reached, kept⟩
+  · intro final run
+    exact iface_reach_joined_with_settle linkCfg linkArenas medium linkAddr linkSources deviceMtu
+      ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6
+      groups4 groups6 Tcp hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey
+      Udp hUM hUP hURows udpCfg udpHost udpArenas startLink startIp startTcp installed onDevice startUdp run
 
 #print axioms public_poll_history_joined_open_api
 
