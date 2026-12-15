@@ -56,8 +56,12 @@ structure SocketSetNewFields
   configGen : ss.config_gen = 0#u64
   arrivedChanged : ss.arrived_changed = false
   udpQuiet : ss.udp_quiet = false
-  tcpRowsCount : ∃ n, (rowOps).count ss.tcp.host.rows = ok n
-  udpRowsCount : ∃ n, (udpRowOps).count ss.udp.udp.rows = ok n
+  tcpRowsCount : ∃ n,
+    tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      ss.tcp.host.rows = ok n
+  udpRowsCount : ∃ n,
+    udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+      ss.udp.udp.rows = ok n
 
 private theorem tcp_entries_match_true_shape
     {ts ts' : sockets.tcp.TcpSockets TM TE B G C O}
@@ -98,13 +102,13 @@ theorem socket_set_new_fields
   unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hNew
   simp only [Std.bind_ok] at hNew
   obtain ⟨⟨b, tcp2⟩, hTcpMatch, hNew⟩ := Library.bind_ok_inv hNew
-  change (if b = true then _ else _) = ok (.Ok ss) at hNew
+  change (if b = true then _ else _) = ok (core.result.Result.Ok ss) at hNew
   cases b with
   | false => cases Library.ok_inj hNew
   | true =>
     simp only [↓reduceIte] at hNew
     obtain ⟨⟨b1, udp2⟩, hUdpMatch, hNew⟩ := Library.bind_ok_inv hNew
-    change (if b1 = true then _ else _) = ok (.Ok ss) at hNew
+    change (if b1 = true then _ else _) = ok (core.result.Result.Ok ss) at hNew
     cases b1 with
     | false => cases Library.ok_inj hNew
     | true =>
@@ -426,7 +430,9 @@ structure InitialSocketsFacts
   reportsOwed : ss.tcp.host.reports_owed = false
   tcpDueRaw : ∀ tick : U64, TcpDueCacheRaw tcp ss.tcp tick
   tcpDueOk : ∀ tick : U64, TcpDueCacheOk tcp ss.tcp tick
-  udpCount : ∃ n, (udpRowOps).count ss.udp.udp.rows = ok n
+  udpCount : ∃ n,
+    udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+      ss.udp.udp.rows = ok n
   udpNoNamed : UdpNoNamedEmpty udp ss.udp
   udpUnchosen : ss.udp.udp.chosen = core.num.Usize.MAX
   udpQuietOk : UdpQuietCacheOk udp ss
