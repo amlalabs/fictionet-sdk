@@ -250,6 +250,106 @@ theorem tcp_active_exact_with_network
       active replayed returned).1
   exact ⟨selected, priorOps, control, joined, ops, hSelectedReach, tx, rfl, replayed, hOutLive⟩
 
+/-- Settle a successful native TCP send from either cursor position.
+The cursor records any completed lower write, then TCP uses its own
+scheduled send and the granted device frame. -/
+theorem tcp_sent_outcome_at_cursor_with_network
+    {isIp : Bool} {Q A : Type} {base : Api Layers Q A}
+    {stackReady : Stack R MB → Prop}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {dev0 : D} {start after : State}
+    (scheduleLift : ∀ {before after}, PollReach tcp udp
+      (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄))) before after →
+      PollReach tcp udp base before after)
+    (extract : ∀ {s}, PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial s →
+      LayerStatesLive bundle s)
+    (hooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
+    (keepStackReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
+    (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now
+      start.dev start.sockets = ok (.Sent, after.toTuple)) :
+    TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Sent after := by
+  obtain ⟨point, _, rfl, reached, tx, live⟩ :=
+    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_transport_api (scheduleLift ran)) cursor
+  let selected := point.chooseTransport .First
+  have selectedReach : PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial selected.joined :=
+    reached.append (choose_tcp_reaches_of_addressed_transport_api point.joined point.concrete.ifaceState.stack.last_now)
+  have selectedRelated : RelatedByRows TcpRows selected.concrete.ifaceState selected.concrete.sockets
+      selected.control selected.joined := live.1.1.chooseTransport .First
+  have existsOffer : ∃ unit next, (tcpLayer Tcp).prepare point.concrete.sockets.tcp.host
+      point.concrete.ifaceState.stack.last_now = ok (some unit, next) := by
+    cases isIp with
+    | true =>
+      obtain ⟨unit, _, _, next, _, _, _, offered, _⟩ := tcp_ip_step_sent_operations driver tcp udp returned
+      exact ⟨unit, next, offered⟩
+    | false =>
+      obtain ⟨unit, _, _, _, _, _, next, _, _, _, offered, _⟩ := tcp_eth_step_sent_operations driver tcp udp returned
+      exact ⟨unit, next, offered⟩
+  obtain ⟨_, _, offered⟩ := existsOffer
+  have sent : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp selected.concrete.ifaceState now
+      selected.concrete.dev selected.concrete.sockets = ok (.Sent, after.toTuple) :=
+    (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
+      point.concrete.dev point.concrete.sockets offered).trans returned
+  have facts := (tcpStepLiveAt_of_ready_point extract hooks reached live.1.1 live.1.1 live.2 rfl).chooseTransport .First
+  have ran : ∃ joined op,
+      PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
+        selected.joined joined ∧ LayerStatesLive bundle joined ∧
+      RelatedByRows TcpRows after.ifaceState after.sockets
+        { selected.control with transportPending := .Nothing } joined ∧
+      TxDeviceTrace driver now selected.concrete.dev [op] after.dev := by
+    cases isIp with
+    | false =>
+      exact ethernet_tcp_sent_replay_of_layerStatesLive (point := selected)
+        (extract selectedReach) hooks.rowsLaw selectedRelated rfl facts.medium
+        (facts.ethLive rfl) facts.deviceSize sent
+    | true =>
+      obtain ⟨own, _, _, _, _, _, _, ipInv⟩ := facts.bareLive rfl
+      exact bare_tcp_sent_replay_of_layerStatesLive (point := selected)
+        (extract selectedReach) hooks.rowsLaw selectedRelated rfl facts.medium
+        own ipInv facts.deviceSize sent
+  obtain ⟨joined, _, added, postLive, postRelated, device⟩ := ran
+  obtain ⟨_, _, _, ⟨history, network, _⟩, _, _⟩ := postLive.outerInv
+  have udpKept := tcp_step_keeps_prefixUdp live.1.2 returned
+  have stackKept := keepStackReady (by intro impossible; cases impossible) live.2.2 returned
+  exact .settled (pt := ⟨after, { selected.control with transportPending := .Nothing }, joined⟩)
+    (by intro impossible; cases impossible) (selectedReach.append (with_addressed_transport_api (scheduleLift added)))
+    (tx.append device) ⟨⟨postRelated, udpKept⟩, ⟨⟨history, network⟩, stackKept⟩⟩
+
+/-- Settle a native successful send in the configured poll history. -/
+theorem tcp_sent_outcome_at_cursor_of_addressed_config
+    {deviceMtu : U32} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
+    {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
+    {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
+      List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop}
+    {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
+    {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
+    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
+      List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
+    {bundle : ParametricJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
+      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {dev0 : D} {start after : State}
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+      LayerStatesLive bundle s)
+    (hooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
+    (keepStackReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
+    (sent : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now
+      start.dev start.sockets = ok (.Sent, after.toTuple)) :
+    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Sent after :=
+  tcp_sent_outcome_at_cursor_with_network
+    (fun run => run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+    extract hooks keepStackReady cursor sent
+
 /-- Full `TcpActiveReplayAtCursor` over `pollAddressedTransportApi` for
 `UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)`.
 Splits directly on `EgressCursor` so `afterLowerIdle` needs no `ExactLowerQuiet`
@@ -654,6 +754,8 @@ end ActiveTcpNetworkHistory
 #print axioms liveTcpDoneInv_udpNetworkLive
 #print axioms tcp_active_after_lower_idle_with_network
 #print axioms tcp_active_exact_with_network
+#print axioms tcp_sent_outcome_at_cursor_with_network
+#print axioms tcp_sent_outcome_at_cursor_of_addressed_config
 #print axioms tcpActiveReplayAtCursor_with_network
 #print axioms tcpActiveReplayAtCursor_with_network_lowerReady
 #print axioms tcpActiveReplayAtCursor_of_addressed_config_with_network

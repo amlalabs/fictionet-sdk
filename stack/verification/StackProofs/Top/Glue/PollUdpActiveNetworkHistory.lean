@@ -301,6 +301,70 @@ theorem udpStepOutcomeAtCursor_with_network
     (choose_udp_reaches_of_addressed_transport_api (base := base))
     liveBefore.1.1 reachBefore txReady lower liveReady.1.2 hReadyNet active step
 
+/-- Settle a successful native UDP send through the scheduler after consuming
+any lower writeback already recorded by the cursor. -/
+theorem udp_sent_outcome_at_cursor_with_network
+    {Q A : Type} {base : Api Layers Q A}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun rq n => n = rq.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {isIp : Bool} {stackReady : Stack R MB → Prop} {dev0 : D} {start after : State}
+    (scheduleLift : ∀ {before after}, PollReach tcp udp
+      (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst (chainApi (pairApi a₃ a₄))) before after →
+      PollReach tcp udp base before after)
+    (hooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
+    (keepStackReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (extract : ∀ {s}, PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial s →
+      LayerStatesLive bundle s)
+    (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base) initial
+      (UdpNetworkLiveEgressPoint tcp udp (UdpNetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
+    (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now
+      start.dev start.sockets = ok (.Sent, after.toTuple)) :
+    TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base) initial
+      (UdpNetworkLiveEgressPoint tcp udp (UdpNetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Sent after := by
+  obtain ⟨point, _, rfl, reached, tx, live⟩ :=
+    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_transport_api (scheduleLift ran)) cursor
+  let selected := point.chooseTransport .Second
+  have selectedReach : PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial selected.joined :=
+    reached.append (choose_udp_reaches_of_addressed_transport_api point.joined point.concrete.ifaceState.stack.last_now)
+  have selectedRelated : RelatedByRows TcpRows selected.concrete.ifaceState selected.concrete.sockets
+      selected.control selected.joined := live.1.1.chooseTransport .Second
+  have existsOffer : ∃ unit next,
+      (StackGlue.udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare point.concrete.sockets.udp.udp
+        point.concrete.ifaceState.stack.last_now = ok (some unit, next) := by
+    cases isIp with
+    | true =>
+      obtain ⟨unit, _, _, next, _, _, _, offered, _⟩ := udp_ip_step_sent_operations driver tcp udp returned
+      exact ⟨unit, next, offered⟩
+    | false =>
+      obtain ⟨unit, _, _, _, _, _, next, _, _, _, offered, _⟩ := udp_eth_step_sent_operations driver tcp udp returned
+      exact ⟨unit, next, offered⟩
+  obtain ⟨_, _, offered⟩ := existsOffer
+  have sent : iface.egress.InterfaceOf.udp_step isIp driver tcp udp selected.concrete.ifaceState now
+      selected.concrete.dev selected.concrete.sockets = ok (.Sent, after.toTuple) :=
+    (udp_step_with_preferred_turn (ready := point.concrete) isIp offered).trans returned
+  obtain ⟨⟨linkLog, linkHistory, linkLive⟩, ⟨ipLog, ipHistory, ipLive⟩⟩ :=
+    link_ip_live_of_udpNetworkChainHistory live.1.1 live.2.1
+  have medium := hooks.linkMedium linkLive
+  obtain ⟨_, _, _, _, _, _, ipInv⟩ := hooks.ipInvariant ipLive
+  have ipOwn (bare : isIp = true) : StackDriven.Own
+      (⟨selected.concrete.ifaceState.stack,
+        ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
+          StackDriven.State R MB TM B G C O UM U P Rows Addr) := by
+    have native := own_of_udp_ready_point (ready := point.concrete) hooks live.2.2
+      ⟨linkLog, linkHistory, linkLive⟩ ⟨ipLog, ipHistory, ipLive⟩ bare
+    exact ⟨native.link_due, native.link_clock, native.ip_fits_link, native.ip_clock⟩
+  have coherent (ethernet : isIp = false) :=
+    hooks.coherent (by simpa only [ethernet, Bool.false_eq_true, ↓reduceIte] using medium) linkLive
+  obtain ⟨joined, _, added, postLive, postRelated, device⟩ :=
+    udp_sent_replay_by_rows (point := selected) (extract selectedReach) selectedRelated rfl medium
+      ipOwn (fun _ => ipInv) coherent (deviceTransmitExact_of_exactTxGrant _ hooks.exactTx) sent
+  have udpKept := udp_step_keeps_prefixUdp hooks.udpRows live.1.2 returned
+  have stackKept := keepStackReady (by intro impossible; cases impossible) live.2.2 returned
+  exact .settled (pt := ⟨after, { selected.control with transportPending := .Nothing }, joined⟩)
+    (by intro impossible; cases impossible) (selectedReach.append (with_addressed_transport_api (scheduleLift added)))
+    (tx.append device) ⟨⟨postRelated, udpKept⟩, ⟨udpNetworkChainHistory_of_layerStatesLive postLive, stackKept⟩⟩
+
 /-- Specialization of `udpStepOutcomeAtCursor_with_network` to
 `UdpLowerStackReadyUnderMax`, taking only pure `LowerStackReady` preservation
 on active `InterfaceOf.udp_step` (independent of Lane 18). -/
@@ -402,11 +466,19 @@ theorem udpStepOutcomeAtCursor_of_configured_transport_with_network
         ok (none, ⟨pt.concrete.ifaceState.stack.link, pt.concrete.ifaceState.stack.ip, pending⟩)) :
     UdpStepOutcomeAtCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (UdpNetworkLiveEgressPoint tcp udp (UdpNetworkReadyHistory Rel₁ Rel₂ stackReady))
-      isIp dev0 :=
-  udpStepOutcomeAtCursor_of_addressed_config_with_network hooks keepStackReady
-    (fun run => layerStatesLive_of_reach_configured_transport
-      acquire tcpSync udpSync linkStep ipStep internalCall run)
-    exactLowerQuiet
+      isIp dev0 := by
+  have extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+      LayerStatesLive bundle s := fun run => layerStatesLive_of_reach_configured_transport
+        acquire tcpSync udpSync linkStep ipStep internalCall run
+  intro ready after went cursor step
+  cases went with
+  | Sent =>
+    exact udp_sent_outcome_at_cursor_with_network
+      (fun run => run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+      hooks keepStackReady extract cursor step
+  | Nothing | Full | Retry =>
+    exact udpStepOutcomeAtCursor_of_addressed_config_with_network hooks keepStackReady
+      extract exactLowerQuiet cursor step
 
 /-! ## Section 4: Full UDP turn, addressed TCP-idle fallback, and direct `UdpPrepareStart` replay -/
 
@@ -655,6 +727,7 @@ end ActiveNetworkHistory
 #print axioms udp_step_after_lower_idle_with_network
 #print axioms udp_step_exact_with_network
 #print axioms udpStepOutcomeAtCursor_with_network
+#print axioms udp_sent_outcome_at_cursor_with_network
 #print axioms udpStepOutcomeAtCursor_with_network_lowerReady
 #print axioms udpStepOutcomeAtCursor_of_addressed_config_with_network
 #print axioms udpStepOutcomeAtCursor_of_configured_transport_with_network
