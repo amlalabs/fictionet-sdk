@@ -62,6 +62,49 @@ theorem scheduled_upper_send_reaches
 
 #print axioms scheduled_upper_send_reaches
 
+/-- The staged transport emitter supplies the room and assembled packet for
+a scheduled send, including padding in the transmitted frame. -/
+theorem scheduled_upper_send_of_iface_emit
+    {before : Layers} {tick : U64} {total : Usize}
+    {upperPrepared upperWritten : TransportPair TM UM B G C O U P Rows Addr}
+    {lowerPrepared lowerWritten : Network R MB}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {outer : layer.Header fictionet_interface_frames.Device}
+    {input frame : Slice U8}
+    (prepared : (transportsTakes Tcp Udp).LayerInst.prepare before.upper tick =
+      ok (some unit, upperPrepared))
+    (header : (networkTakes R MB).LayerInst.header before.lower unit.requested =
+      ok (.Now outer, lowerPrepared))
+    (totalLen : total.val = outer.len.val + unit.len.val)
+    (inputLen : input.length = max total.val outer.least.val)
+    (emitLength : ∀ {room payload state},
+      room.length = unit.len.val →
+      (transportsTakes Tcp Udp).LayerInst.emit upperPrepared tick room = ok (state, payload) →
+      payload.length = room.length)
+    (wrapLength : ∀ {assembled wrapped state},
+      assembled.length = total.val →
+      (networkTakes R MB).LayerInst.wrap lowerPrepared tick unit.requested assembled = ok (state, wrapped) →
+      wrapped.length = assembled.length)
+    (emitted : StackDriven.Prepare.ifaceEmit Tcp Udp R MB
+      ⟨lowerPrepared, upperPrepared, .Upper outer.len unit.requested total⟩ tick input =
+        ok (⟨lowerWritten, upperWritten, .Nothing⟩, frame)) :
+    ∃ room assembled,
+      scheduledUpperSend (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+        before tick room assembled = ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, frame.val)) := by
+  unfold StackDriven.Prepare.ifaceEmit layer.Chain.Insts.Fictionet_coreLayerLayer.emit at emitted
+  obtain ⟨⟨lower, upper, pending, bytes⟩, ran, result⟩ := Library.bind_ok_inv emitted
+  have equal := Library.ok_inj result
+  have chain := congrArg Prod.fst equal
+  have frameEq := congrArg Prod.snd equal
+  have lowerEq := congrArg (fun s : Layers => s.lower) chain
+  have upperEq := congrArg (fun s : Layers => s.upper) chain
+  have pendingEq := congrArg (fun s : Layers => s.pending) chain
+  dsimp only at lowerEq upperEq pendingEq frameEq
+  rw [lowerEq, upperEq, pendingEq, frameEq] at ran
+  exact scheduledUpperSend.of_emit_through prepared header totalLen inputLen emitLength wrapLength ran
+
+#print axioms scheduled_upper_send_of_iface_emit
+
 /-- TX denial retains the prepared state. A granted lower frame extends
 the joined history with the prepare and its exact-length emit. -/
 theorem lower_transmit_reaches {before after : Point} {initial : Layers}

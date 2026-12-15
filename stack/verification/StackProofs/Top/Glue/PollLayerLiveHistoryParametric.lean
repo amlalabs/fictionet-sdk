@@ -286,6 +286,45 @@ theorem layerStatesLive_start
       rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   exact layerStatesLive_of_outerChainInv ⟨[], hStart⟩
 
+/-- Turn a staged emitter result into a scheduled send using the live
+component histories to justify both slice lengths. -/
+theorem scheduled_upper_send_of_live_emitter
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {before : Joined R MB TM UM B G C O U P Rows Addr} {tick : U64} {total : Usize}
+    {upperPrepared upperWritten : TransportPair TM UM B G C O U P Rows Addr}
+    {lowerPrepared lowerWritten : Network R MB}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {outer : layer.Header fictionet_interface_frames.Device}
+    {input frame : Slice U8}
+    (live : LayerStatesLive bundle before)
+    (prepared : (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare before.upper tick =
+      ok (some unit, upperPrepared))
+    (header : (networkTakes R MB).LayerInst.header before.lower unit.requested =
+      ok (.Now outer, lowerPrepared))
+    (totalLen : total.val = outer.len.val + unit.len.val)
+    (inputLen : input.length = max total.val outer.least.val)
+    (emitted : StackDriven.Prepare.ifaceEmit tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst R MB
+      ⟨lowerPrepared, upperPrepared, .Upper outer.len unit.requested total⟩ tick input =
+        ok (⟨lowerWritten, upperWritten, .Nothing⟩, frame)) :
+    ∃ room assembled, scheduledUpperSend (networkTakes R MB).LayerInst
+      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst).LayerInst before tick room assembled =
+      ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, frame.val)) := by
+  have networkLaws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
+    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
+    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
+  have transportLaws := pair_lawful (num := ipUpRouted) bundle.m₃.lawful bundle.m₄.lawful
+    (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
+  obtain ⟨_, inv⟩ := live.outerInv
+  obtain ⟨emitLength, wrapLength⟩ := scheduledUpperSend.write_lengths
+    networkLaws.unlessoned transportLaws trivial inv prepared header totalLen
+  exact scheduled_upper_send_of_iface_emit prepared header totalLen inputLen
+    emitLength wrapLength emitted
+
 /-- Transfer live component histories across any segment of scheduler reach. -/
 theorem layerStatesLive_of_schedule_from
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
@@ -949,5 +988,6 @@ end Parametric
 #print axioms layerStatesLive_of_turnHistoryOutcome_retry
 #print axioms layerStatesLive_of_transportStep_retry_upper
 #print axioms layerStatesLive_of_active_transport_upper
+#print axioms scheduled_upper_send_of_live_emitter
 
 end StackGlue.Poll
