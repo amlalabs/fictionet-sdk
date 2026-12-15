@@ -75,9 +75,13 @@ calls of `sync_sockets_slow`, leaving Link, IP, pending reservations, and
 pair numbers/turn/holder unchanged. -/
 def chainSocketSyncApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {Q A : Type} (api : Api Layers Q A) :
+    {Q A : Type} (api : Api Layers Q A) (allowTcp : Bool := true) :
     Api Layers (Sum Q (SocketSyncCall Addr)) (Sum A Unit) where
-  admits state request := match request with | .inl q => api.admits state q | .inr _ => True
+  admits state request := match request with
+    | .inl q => api.admits state q
+    | .inr sync => if allowTcp then True else match sync with
+      | .udp _ => True
+      | .tcp _ => False
   call state now request := match request with
     | .inl q => do let (answer, next) ← api.call state now q; ok (.inl answer, next)
     | .inr (.udp req) => do
@@ -120,8 +124,8 @@ private theorem pollReach_map_call
 theorem _root_.Machines.Calls.Reach.withSocketSyncCalls
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {initial final : Layers}
-    (run : PollReach tcp udp api initial final) :
-    PollReach tcp udp (chainSocketSyncApi tcp udp api) initial final :=
+    (run : PollReach tcp udp api initial final) (allowTcp : Bool := true) :
+    PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) initial final :=
   pollReach_map_call (fun {_ _ _ q x} adm ret => ⟨.inl q, .inl x, adm, by simp [chainSocketSyncApi, ret]⟩) run
 
 /-- Embed a `chainSocketSyncApi` trace into the generic `chainPairSyncApi` trace. -/
@@ -138,34 +142,49 @@ theorem _root_.Machines.Calls.Reach.socketSync_to_pairSync
     | .inr (.tcp tReq) => ⟨.inr (.inl tReq), x, trivial, ret⟩
     | .inr (.udp uReq) => ⟨.inr (.inr uReq), x, trivial, ret⟩) run
 
+/-- A trace with TCP synchronization disabled embeds into a pair API with
+any TCP sync runner, since every recorded sync request targets UDP. -/
+theorem _root_.Machines.Calls.Reach.socketSyncWithoutTcp_to_pairSync
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A QTcp : Type} {api : Api Layers Q A} {initial final : Layers}
+    (run : PollReach tcp udp (chainSocketSyncApi tcp udp api false) initial final)
+    (runFirst : TcpState → QTcp → Result TcpState) :
+    PollReach tcp udp
+      (chainPairSyncApi runFirst (runUdpSyncCall udp.fictionet_layer_udpmemoryMemoryInst) api)
+      initial final :=
+  pollReach_map_call (fun {_ _ _ q x} adm ret => match q with
+    | .inl q0 => ⟨.inl q0, x, adm, ret⟩
+    | .inr (.tcp _) => False.elim adm
+    | .inr (.udp uReq) => ⟨.inr (.inr uReq), x, trivial, ret⟩) run
+
 theorem udp_set_sources_reaches_joined
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {joined : Layers}
-    (tick : U64) (source4 : U32) (source6 : U128) (addresses : Addr) :
-    PollReach tcp udp (chainSocketSyncApi tcp udp api) joined
+    (tick : U64) (source4 : U32) (source6 : U128) (addresses : Addr) (allowTcp : Bool := true) :
+    PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) joined
       { joined with upper := { joined.upper with second := { joined.upper.second with source4, source6, addresses } } } :=
   Reach.call (now := tick) (q := .inr (.udp (.setSources source4 source6 addresses))) (x := .inr ())
-    Reach.start trivial (by simp [chainSocketSyncApi, runUdpSyncCall])
+    Reach.start (by cases allowTcp <;> trivial) (by simp [chainSocketSyncApi, runUdpSyncCall])
 
 theorem udp_set_sizes_reaches_joined
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {joined : Layers} {size4_max size6_max : Usize} {next : UdpState} (tick : U64)
     (run : fictionet_layer_udp.Udp.set_sizes udp.fictionet_layer_udpmemoryMemoryInst
-      joined.upper.second size4_max size6_max = ok next) :
-    PollReach tcp udp (chainSocketSyncApi tcp udp api) joined
+      joined.upper.second size4_max size6_max = ok next) (allowTcp : Bool := true) :
+    PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) joined
       { joined with upper := { joined.upper with second := next } } :=
   Reach.call (now := tick) (q := .inr (.udp (.setSizes size4_max size6_max))) (x := .inr ())
-    Reach.start trivial (by simp [chainSocketSyncApi, runUdpSyncCall, run])
+    Reach.start (by cases allowTcp <;> trivial) (by simp [chainSocketSyncApi, runUdpSyncCall, run])
 
 theorem udp_check_sources_reaches_joined
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {joined : Layers} {next : UdpState} (tick : U64)
     (run : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
-      joined.upper.second = ok next) :
-    PollReach tcp udp (chainSocketSyncApi tcp udp api) joined
+      joined.upper.second = ok next) (allowTcp : Bool := true) :
+    PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) joined
       { joined with upper := { joined.upper with second := next } } :=
   Reach.call (now := tick) (q := .inr (.udp .checkSources)) (x := .inr ())
-    Reach.start trivial (by simp [chainSocketSyncApi, runUdpSyncCall, run])
+    Reach.start (by cases allowTcp <;> trivial) (by simp [chainSocketSyncApi, runUdpSyncCall, run])
 
 theorem tcp_set_device_mtu_reaches_joined
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}

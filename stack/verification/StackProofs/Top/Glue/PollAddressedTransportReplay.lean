@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpTransportChoice
 import StackProofs.Top.Glue.PollTransportIdleReplay
-import StackProofs.Top.Glue.PollEntrySocketSyncSpec
+import StackProofs.Top.Glue.PollEntrySocketSyncRows
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -1063,6 +1063,34 @@ theorem outerChainInv_of_socket_sync_from
   exact chain_socket_sync_reach_of (fun ran _ before => baseStep ran ⟨_, before⟩)
     tcpSync udpSync run.socketSync_to_pairSync outer
 
+/-- Native socket sync at a matching TCP MTU preserves the outer history
+using ordinary poll steps and the UDP sync law. -/
+theorem outerChainInv_of_native_socket_sync_same_mtu
+    {Q A : Type} {base : Api Layers Q A} {deviceMtu : U32}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : iface.InterfaceOf R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {control : Control} {before : Layers}
+    (rows : RowsLawful TcpRows)
+    (embed : ∀ {pre post}, PollReach tcp udp (openPollApi tcp udp deviceMtu) pre post →
+      PollReach tcp udp base pre post)
+    (baseStep : ∀ {pre post}, PollReach tcp udp base pre post →
+      OuterChainInv bundle pre → OuterChainInv bundle post)
+    (udpSync : UdpSyncStep udp.fictionet_layer_udpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₄ state log history))
+    (live : OuterChainInv bundle before)
+    (related : RelatedByRows TcpRows s ss control before)
+    (same : s.cx.device_ip_mtu = ss.tcp.host.device_mtu)
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    ∃ after, RelatedByRows TcpRows s ss' control after ∧ OuterChainInv bundle after := by
+  obtain ⟨after, replay, matched⟩ :=
+    sync_sockets_slow_reaches_by_rows_of_lift (allowTcp := false) rows embed .start related run (.inr same)
+  obtain ⟨_, outer⟩ := live
+  refine ⟨after, matched, chain_socket_sync_reach_of (fun reached _ inv => baseStep reached ⟨_, inv⟩)
+    ?_ udpSync (replay.socketSyncWithoutTcp_to_pairSync (fun state (_ : Unit) => ok state)) outer⟩
+  exact fun inv returned => (Library.ok_inj returned) ▸ inv
+
 /-- Direct route commands preserve the outer history when the component
 relations admit their native state changes. -/
 theorem outerChainInv_of_routes_from
@@ -1179,5 +1207,7 @@ end LiveHistory
 #print axioms outerChainInv_of_routes_from
 #print axioms layerStatesLive_of_reach_addressed_transport_with_sync
 #print axioms layerStatesLive_of_reach_configured_transport
+
+#print axioms outerChainInv_of_native_socket_sync_same_mtu
 
 end StackGlue.Poll

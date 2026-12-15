@@ -29,10 +29,13 @@ theorem sync_sockets_slow_reaches_by_rows_of_lift
     (rows : RowsLawful TcpRows)
     (embed : ∀ {before after}, PollReach tcp udp (openPollApi tcp udp deviceMtu) before after →
       PollReach tcp udp api before after)
-    (prior : PollReach tcp udp (chainSocketSyncApi tcp udp api) initial joined)
+    {allowTcp : Bool}
+    (prior : PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    ∃ final, PollReach tcp udp (chainSocketSyncApi tcp udp api) initial final ∧
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss')
+    (admission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu := by
+      exact .inl rfl) :
+    ∃ final, PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) initial final ∧
       RelatedByRows TcpRows s ss' control final := by
   obtain ⟨addrs, pre, sized, drained, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
   have mtu := steps.setDeviceMtu
@@ -74,7 +77,9 @@ theorem sync_sockets_slow_reaches_by_rows_of_lift
         ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
           turn, holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _
       simp only [Std.bind_tc_eq, joinedUnblocked, udpUnblocked, Std.bind_ok, afterView]
-  exact ⟨_, sync_sockets_slow_steps_reach_of_lift embed prior exactView observed, rowsAgree, rfl⟩
+  have reached := sync_sockets_slow_steps_reach_with_sync_admission
+    (ss := beforeView) (ss' := afterView) admission embed prior exactView observed
+  exact ⟨_, reached, rowsAgree, rfl⟩
 
 #print axioms sync_sockets_slow_reaches_by_rows_of_lift
 
