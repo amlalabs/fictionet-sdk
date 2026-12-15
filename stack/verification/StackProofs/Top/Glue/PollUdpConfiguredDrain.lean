@@ -412,6 +412,44 @@ theorem UdpConfiguredRel.clear_too_big
   | pendingCheck p sm => exact .pendingCheck ⟨p.raw4, p.raw6, p.rawAddrs, p.old4, p.old6, p.oldAddrs, p.targetAddrs,
       p.src4Eq, p.src6Eq, p.addrsEq, p.readsTarget, p.targetOk, p.queueCompat⟩ (modeTooBig sm)
 
+/-- Native unblocking preserves the normal configured UDP state and its pending error. -/
+theorem UdpConfiguredRel.unblocked_normal_step
+    {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+    {s : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
+    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (hRows : RowsLawful (uRows mem)) (rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
+    (hSynced : UdpSizeMode mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged)
+    (hNotUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT) :
+    ∃ s', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s' ∧
+      UdpConfiguredRel mem c₀ facts₀ n s' l h q tagged ∧
+      UdpSizeMode mem (cfgWithLive c₀ q.live) s' q.res (ups (projectUdpHistory h)) n tagged ∧
+      s'.send_error = s.send_error := by
+  have rows := udpRowsOkOfLawful hRows
+  have body : UdpSizeNormalBody mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged := by
+    cases hSynced with
+    | normal _ b => exact b
+    | unfit _ err atU _ _ _ _ => cases hNotUnfit with | inl h0 => rw [err] at h0; cases h0 | inr hne => exact (hne atU).elim
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  by_cases quiet : s.deferred_at = core.num.U64.MAX
+  · exact ⟨s, by simp [quiet], rel, .normal hNotUnfit body, rfl⟩
+  · obtain ⟨next, cleared⟩ := clear_deferred_spec mem rows body.sim
+    have original : ∀ {i nextSock}, i.val < n.val → (uRows mem).row next.rows i = ok (some nextSock) →
+        ∃ sock, (uRows mem).row s.rows i = ok (some sock) ∧ nextSock = { sock with deferred := false } := by
+      intro i nextSock inside slot; obtain ⟨old, _, access⟩ := rows.law.agree s.rows i
+      cases old with
+      | none => rw [(cleared.rows i inside).1 access.row] at slot; cases Library.ok_inj slot
+      | some sock => rw [(cleared.rows i inside).2 sock access.row] at slot
+                     exact ⟨sock, access.row, (Option.some.inj (Library.ok_inj slot)).symm⟩
+    have mode : UdpSizeMode mem (cfgWithLive c₀ q.live) next q.res (ups (projectUdpHistory h)) n tagged := by
+      refine .normal cleared.sim.config.send_error
+        ⟨cleared.sim, body.agrees, body.queueMap, ?_, ?_, body.tailsReady, ?_, ?_⟩
+      · intro i sock inside slot hne; obtain ⟨before, read, rfl⟩ := original inside slot; exact body.heads i before inside read hne
+      · intro i sock inside slot; obtain ⟨before, read, rfl⟩ := original inside slot; exact row_deferred_congr (body.fifo i before inside read) false
+      · intro entry present; obtain ⟨inside, sock, read⟩ := body.tagPresent entry present
+        exact ⟨inside, { sock with deferred := false }, (cleared.rows entry.1 inside).2 sock read⟩
+      · intro i sock inside slot hempty; obtain ⟨before, read, rfl⟩ := original inside slot; exact body.emptyReady i before inside read hempty
+    exact ⟨next, by simp [quiet, cleared.clear], ⟨rel.run, rel.kept, .synced mode⟩, mode, cleared.send_error⟩
+
 /-- Local ordinary-call preservation: `Layer.unblocked` preserves `.synced` + `.normal` `UdpConfiguredRel`. -/
 theorem UdpConfiguredRel.unblocked_step
     {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
@@ -422,29 +460,8 @@ theorem UdpConfiguredRel.unblocked_step
     (hNotUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT) :
     ∃ s', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s' ∧
       UdpConfiguredRel mem c₀ facts₀ n s' l h q tagged := by
-  have rows := udpRowsOkOfLawful hRows
-  have body : UdpSizeNormalBody mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged := by
-    cases hSynced with
-    | normal _ b => exact b
-    | unfit _ err atU _ _ _ _ => cases hNotUnfit with | inl h0 => rw [err] at h0; cases h0 | inr hne => exact (hne atU).elim
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-  by_cases quiet : s.deferred_at = core.num.U64.MAX
-  · exact ⟨s, by simp [quiet], rel⟩
-  · obtain ⟨next, cleared⟩ := clear_deferred_spec mem rows body.sim
-    have original : ∀ {i nextSock}, i.val < n.val → (uRows mem).row next.rows i = ok (some nextSock) →
-        ∃ sock, (uRows mem).row s.rows i = ok (some sock) ∧ nextSock = { sock with deferred := false } := by
-      intro i nextSock inside slot; obtain ⟨old, _, access⟩ := rows.law.agree s.rows i
-      cases old with
-      | none => rw [(cleared.rows i inside).1 access.row] at slot; cases Library.ok_inj slot
-      | some sock => rw [(cleared.rows i inside).2 sock access.row] at slot
-                     exact ⟨sock, access.row, (Option.some.inj (Library.ok_inj slot)).symm⟩
-    refine ⟨next, by simp [quiet, cleared.clear], rel.run, rel.kept, .synced (.normal cleared.sim.config.send_error
-      ⟨cleared.sim, body.agrees, body.queueMap, ?_, ?_, body.tailsReady, ?_, ?_⟩)⟩
-    · intro i sock inside slot hne; obtain ⟨before, read, rfl⟩ := original inside slot; exact body.heads i before inside read hne
-    · intro i sock inside slot; obtain ⟨before, read, rfl⟩ := original inside slot; exact row_deferred_congr (body.fifo i before inside read) false
-    · intro entry present; obtain ⟨inside, sock, read⟩ := body.tagPresent entry present
-      exact ⟨inside, { sock with deferred := false }, (cleared.rows entry.1 inside).2 sock read⟩
-    · intro i sock inside slot hempty; obtain ⟨before, read, rfl⟩ := original inside slot; exact body.emptyReady i before inside read hempty
+  obtain ⟨s', returned, live, _, _⟩ := rel.unblocked_normal_step hRows hSynced hNotUnfit
+  exact ⟨s', returned, live⟩
 
 end ConfiguredDrain
 
@@ -452,6 +469,7 @@ end ConfiguredDrain
 #print axioms UdpConfiguredRel.pull_ip_refusal_step
 #print axioms udp_send_error_drain_preserves_configured_rel
 #print axioms UdpConfiguredRel.clear_too_big
+#print axioms UdpConfiguredRel.unblocked_normal_step
 #print axioms UdpConfiguredRel.unblocked_step
 
 end StackGlue.Poll

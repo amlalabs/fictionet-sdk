@@ -236,6 +236,165 @@ theorem udpConfiguredInv_valid_sync_step
     obtain ⟨es, q', rel', _, _, _⟩ := rel.check_sources_step hM hRows valid run
     exact ⟨l ++ es, q', tagged, rel'⟩
 
+/-- The two UDP drains, source check, and transport unblock extend the
+existing configured ledger, including after earlier configurations. -/
+theorem udpConfiguredRel_sync_steps
+    {R MB : Usize} {TM TE UE B G C O : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s : iface.InterfaceOf R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {addrs' : Addr} {uPre uSized uDrained uChecked : UdpState}
+    {tMtu : fictionet_layer_tcp.Tcp TM B G C O}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {l : List UdpConfiguredEvent}
+    {h : List UdpPullHistoryItem} {q0 : RunWithConfig}
+    {tagged0 : List (Usize × Udp.Host.PendingSend)} {targetAddrs : UdpEffect.AddressLists}
+    (hM : SliceLawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsLawful (uRowsSync udp.fictionet_layer_udpmemoryMemoryInst))
+    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
+    (rel0 : UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h q0 tagged0)
+    (sm0 : UdpSizeMode udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q0.live)
+      ss.udp.udp q0.res (ups (projectUdpHistory h)) n tagged0)
+    (hSlot0 : q0.res.ReportSlotSound)
+    (hReads : UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs' targetAddrs)
+    (hOk : CfgOk { cfgWithLive c₀ q0.live with
+      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2, addrs := targetAddrs })
+    (hCompat0 : QueueSourcesCompatible { cfgWithLive c₀ q0.live with
+      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2, addrs := targetAddrs } q0.res.udp)
+    (control : Control)
+    (steps : SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu) :
+    let lv : UdpLiveCfg :=
+      { s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2,
+        addrs := targetAddrs, z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 }
+    ∃ es q tagged preReports postReports k ipReports,
+      let history := h ++ pullHistoryOfReports (preReports ++ postReports)
+      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uChecked (l ++ es) history q tagged ∧
+      UdpSizeMode udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ (some lv))
+        uChecked q.res (ups (projectUdpHistory history)) n tagged ∧
+      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
+        (l ++ es) history q tagged ∧
+      UdpSizeMode udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ (some lv))
+        ss'.udp.udp q.res (ups (projectUdpHistory history)) n tagged ∧
+      q.live = some lv ∧ uChecked.send_error = none ∧ ss'.udp.udp.send_error = none ∧ q.res.ReportSlotSound ∧
+      postReports = List.replicate k (.Sent (.Refused .DoesNotFit)) ++ ipReports ∧
+      (∀ r ∈ ipReports, ∃ hd why, r = .IpResult (some hd) (.Refused why)) := by
+  have pair := steps.unblocked s.stack.turn control.holder
+  obtain ⟨_, hpre, hpreNone, hset, hpost, hpostNone, hchk, _, _⟩ := steps
+  have relSrc := rel0.set_sources_pending sm0 hReads hOk hCompat0
+  have hPendSrc : HasPendingSources udp.fictionet_layer_udpmemoryMemoryInst c₀
+      { ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' }
+      q0 (ups (projectUdpHistory h)) n tagged0
+      s.stack.sources.1 s.stack.sources.2 targetAddrs :=
+    ⟨⟨s.stack.sources.1, s.stack.sources.2, addrs', ss.udp.udp.source4, ss.udp.udp.source6, ss.udp.udp.addresses,
+      targetAddrs, rfl, rfl, rfl, hReads, hOk, hCompat0⟩, rfl, rfl, rfl,
+      by
+        have hsId : ({ ({ ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' } : UdpState) with
+            source4 := ss.udp.udp.source4, source6 := ss.udp.udp.source6, addresses := ss.udp.udp.addresses } : UdpState) = ss.udp.udp := by
+          cases ss.udp.udp; rfl
+        rw [hsId]; exact sm0⟩
+  obtain ⟨esPre, qPre, taggedPre, preRep, relPre, hPendPreFn, _, hLvPre, hIdlePre, hSlotPreFn, _⟩ :=
+    udp_send_error_drain_preserves_configured_rel hRows hSendFacts relSrc hpre
+  have hPendPre := hPendPreFn _ _ _ hPendSrc
+  have hSlotPre : qPre.res.ReportSlotSound := by
+    cases hErr0 : ss.udp.udp.send_error with
+    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePre hErr0; rw [hQEq]; exact hSlot0
+    | some _ => exact hSlotPreFn (by rw [hErr0]; simp)
+  obtain ⟨relSized, hPendSizedFn, _⟩ :=
+    relPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful hRows) (Or.inl hpreNone) hset
+  have hPendSized := hPendSizedFn _ _ _ hPendPre
+  obtain ⟨esPost, qDrained, taggedDrained, postRep, relDrained, hPendDrainedFn, _, hLvDrained, hIdlePost,
+    hSlotDrainedFn, k, ipR, hPostEq, hIpAll, _⟩ :=
+    udp_send_error_drain_preserves_configured_rel hRows hSendFacts relSized hpost
+  have hPendDrained := hPendDrainedFn _ _ _ hPendSized
+  have hSlotDrained : qDrained.res.ReportSlotSound := by
+    cases hErrS : uSized.send_error with
+    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePost hErrS; rw [hQEq]; exact hSlotPre
+    | some _ => exact hSlotDrainedFn (by rw [hErrS]; simp)
+  obtain ⟨relChecked, smChecked, _⟩ :=
+    relDrained.check_sources_pending_step hM hRows hPendDrained (Or.inl hpostNone) hchk
+  have hChkNone : uChecked.send_error = none := by
+    unfold Udp.check_sources at hchk; obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk
+    obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk; obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk
+    cases Library.ok_inj hchk; exact hpostNone
+  have hZ4 : (cfgWithLive c₀ qDrained.live).z4 = s.stack.sizes.1 := by rw [hLvDrained]; rfl
+  have hZ6 : (cfgWithLive c₀ qDrained.live).z6 = s.stack.sizes.2 := by rw [hLvDrained]; rfl
+  let lvFinal : UdpLiveCfg :=
+    { s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs,
+      s6 := s.stack.sources.2,
+      addrs := targetAddrs,
+      z4 := s.stack.sizes.1,
+      z6 := s.stack.sizes.2 }
+  have hLvEq : ({
+      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs,
+      s6 := s.stack.sources.2,
+      addrs := targetAddrs,
+      z4 := (cfgWithLive c₀ qDrained.live).z4,
+      z6 := (cfgWithLive c₀ qDrained.live).z6 } : UdpLiveCfg) = lvFinal := by
+    rw [hZ4, hZ6]
+  rw [hLvEq] at relChecked smChecked
+  change (do
+    let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
+    let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
+    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+      s.stack.turn, control.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
+  obtain ⟨t, _, pair⟩ := Library.bind_ok_inv pair
+  obtain ⟨u, udpUnblocked, pair⟩ := Library.bind_ok_inv pair
+  have sameUdp : u = ss'.udp.udp :=
+    congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
+  obtain ⟨released, unblock, relReleased, modeReleased, errReleased⟩ :=
+    relChecked.unblocked_normal_step hRows smChecked (.inl hChkNone)
+  have sameReleased : released = u := Library.ok_inj (unblock.symm.trans udpUnblocked)
+  rw [sameReleased, sameUdp] at relReleased modeReleased errReleased
+  refine ⟨esPre ++ .configure ((UdpLiveCfg.ofCfg (cfgWithLive c₀ qPre.live)).withSizes s.stack.sizes.1 s.stack.sizes.2) ::
+      esPost ++ [.configure lvFinal],
+    { qDrained with live := some lvFinal }, taggedDrained, preRep, postRep, k, ipR, ?_, ?_, ?_, ?_, rfl,
+    hChkNone, errReleased.trans hChkNone, hSlotDrained, hPostEq, hIpAll⟩
+  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using relChecked
+  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc] using smChecked
+  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using relReleased
+  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc] using modeReleased
+
+/-- A successful native socket sync returns a normal configured UDP state
+at the new effective configuration, extending its pre-existing ledger. -/
+theorem sync_sockets_slow_udp_configured_return
+    {R MB : Usize} {TM TE UE B G C O : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s : iface.InterfaceOf R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {l : List UdpConfiguredEvent}
+    {h : List UdpPullHistoryItem} {before : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {targetAddrs : UdpEffect.AddressLists}
+    (hM : SliceLawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsLawful (uRowsSync udp.fictionet_layer_udpmemoryMemoryInst))
+    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
+    (rel : UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h before tagged)
+    (mode : UdpSizeMode udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ before.live)
+      ss.udp.udp before.res (ups (projectUdpHistory h)) n tagged)
+    (sound : before.res.ReportSlotSound)
+    (reads : ∀ addrs, udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs →
+      UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs targetAddrs)
+    (okCfg : CfgOk { cfgWithLive c₀ before.live with
+      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2, addrs := targetAddrs })
+    (compat : QueueSourcesCompatible { cfgWithLive c₀ before.live with
+      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2, addrs := targetAddrs }
+      before.res.udp)
+    (control : Control)
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    let lv : UdpLiveCfg :=
+      { s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2,
+        addrs := targetAddrs, z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 }
+    ∃ es after tagged' preReports postReports,
+      let history := h ++ pullHistoryOfReports (preReports ++ postReports)
+      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
+        (l ++ es) history after tagged' ∧
+      UdpSizeMode udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ (some lv))
+        ss'.udp.udp after.res (ups (projectUdpHistory history)) n tagged' ∧
+      after.live = some lv ∧ ss'.udp.udp.send_error = none ∧ after.res.ReportSlotSound := by
+  obtain ⟨addrs, _, _, _, _, _, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨es, after, tagged', preReports, postReports, _, _, _, _, recovered, synced, live, _, quiet, slot, _, _⟩ :=
+    udpConfiguredRel_sync_steps hM hRows hSendFacts rel mode sound (reads addrs steps.setAddresses)
+      okCfg compat control steps
+  exact ⟨es, after, tagged', preReports, postReports, recovered, synced, live, quiet, slot⟩
+
 /-- Whole-call replay of the exact native `InterfaceOf.sync_sockets_slow` order
 (`setSources → set_sizes_loop0 → Udp.set_sizes → set_sizes_loop1 → Udp.check_sources`)
 for evolving UDP sources, addresses, and size limits on arbitrary queued datagrams. -/
@@ -285,8 +444,7 @@ theorem sync_sockets_slow_udp_configured_replay
       postReports = List.replicate k (.Sent (.Refused .DoesNotFit)) ++ ipReports ∧
       (∀ r ∈ ipReports, ∃ hd why, r = .IpResult (some hd) (.Refused why)) := by
   have ⟨hReach', _, _, _, _, hLive'⟩ := sync_sockets_slow_prefix_step hRows prior related live run
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, _, haddr, hpre, hpreNone, hset, hpost, hpostNone, hchk, _, _⟩ :=
-    sync_sockets_slow_factor run
+  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, _, steps⟩ := sync_sockets_slow_factor run
   obtain ⟨kept0, q0, tagged0, rcr0, hSlot0⟩ := rel
   have hCompat0 := hCompat q0 tagged0 ⟨rcr0, hSlot0⟩
   obtain ⟨liftedRun, liftedKept⟩ := udpConfiguredForm_lift_pull (c₀ := c₀) rcr0.run kept0
@@ -295,65 +453,12 @@ theorem sync_sockets_slow_udp_configured_replay
       rcr0.tailsReady, rcr0.tagPresent, rcr0.emptyReady⟩
   let rel0 : UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp
       (l.map UdpConfiguredEvent.pull) h { res := q0, live := none } tagged0 := ⟨liftedRun, liftedKept, .synced sm0⟩
-  have relSrc := rel0.set_sources_pending sm0 (hReads addrs' haddr) hOk hCompat0
-  have hPendSrc : HasPendingSources udp.fictionet_layer_udpmemoryMemoryInst c₀
-      { ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' }
-      { res := q0, live := none } (ups (projectUdpHistory h)) n tagged0
-      s.stack.sources.1 s.stack.sources.2 targetAddrs :=
-    ⟨⟨s.stack.sources.1, s.stack.sources.2, addrs', ss.udp.udp.source4, ss.udp.udp.source6, ss.udp.udp.addresses,
-      targetAddrs, rfl, rfl, rfl, hReads addrs' haddr, hOk, hCompat0⟩, rfl, rfl, rfl,
-      by
-        have hsId : ({ ({ ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' } : UdpState) with
-            source4 := ss.udp.udp.source4, source6 := ss.udp.udp.source6, addresses := ss.udp.udp.addresses } : UdpState) = ss.udp.udp := by
-          cases ss.udp.udp; rfl
-        rw [hsId]; exact sm0⟩
-  obtain ⟨esPre, qPre, taggedPre, preRep, relPre, hPendPreFn, _, hLvPre, hIdlePre, hSlotPreFn, _⟩ :=
-    udp_send_error_drain_preserves_configured_rel hRows hSendFacts relSrc hpre
-  have hPendPre := hPendPreFn _ _ _ hPendSrc
-  have hSlotPre : qPre.res.ReportSlotSound := by
-    cases hErr0 : ss.udp.udp.send_error with
-    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePre hErr0; rw [hQEq]; exact hSlot0
-    | some _ => exact hSlotPreFn (by rw [hErr0]; simp)
-  obtain ⟨relSized, hPendSizedFn, _⟩ :=
-    relPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful hRows) (Or.inl hpreNone) hset
-  have hPendSized := hPendSizedFn _ _ _ hPendPre
-  obtain ⟨esPost, qDrained, taggedDrained, postRep, relDrained, hPendDrainedFn, _, hLvDrained, hIdlePost,
-    hSlotDrainedFn, k, ipR, hPostEq, hIpAll, _⟩ :=
-    udp_send_error_drain_preserves_configured_rel hRows hSendFacts relSized hpost
-  have hPendDrained := hPendDrainedFn _ _ _ hPendSized
-  have hSlotDrained : qDrained.res.ReportSlotSound := by
-    cases hErrS : uSized.send_error with
-    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePost hErrS; rw [hQEq]; exact hSlotPre
-    | some _ => exact hSlotDrainedFn (by rw [hErrS]; simp)
-  obtain ⟨relChecked, smChecked, _⟩ :=
-    relDrained.check_sources_pending_step hM hRows hPendDrained (Or.inl hpostNone) hchk
-  have hChkNone : uChecked.send_error = none := by
-    unfold Udp.check_sources at hchk; obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk
-    obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk; obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk
-    cases Library.ok_inj hchk; exact hpostNone
-  have hZ4 : (cfgWithLive c₀ qDrained.live).z4 = s.stack.sizes.1 := by rw [hLvDrained]; rfl
-  have hZ6 : (cfgWithLive c₀ qDrained.live).z6 = s.stack.sizes.2 := by rw [hLvDrained]; rfl
-  let lvFinal : UdpLiveCfg :=
-    { s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs,
-      s6 := s.stack.sources.2,
-      addrs := targetAddrs,
-      z4 := s.stack.sizes.1,
-      z6 := s.stack.sizes.2 }
-  have hLvEq : ({
-      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs,
-      s6 := s.stack.sources.2,
-      addrs := targetAddrs,
-      z4 := (cfgWithLive c₀ qDrained.live).z4,
-      z6 := (cfgWithLive c₀ qDrained.live).z6 } : UdpLiveCfg) = lvFinal := by
-    rw [hZ4, hZ6]
-  rw [hLvEq] at relChecked smChecked
-  refine ⟨hReach', hLive', uChecked,
-    esPre ++ .configure ((UdpLiveCfg.ofCfg (cfgWithLive c₀ qPre.live)).withSizes s.stack.sizes.1 s.stack.sizes.2) ::
-      esPost ++ [.configure lvFinal],
-    { qDrained with live := some lvFinal }, taggedDrained, preRep, postRep, k, ipR, ?_, ?_, rfl,
-    hChkNone, hSlotDrained, hPostEq, hIpAll⟩
-  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using relChecked
-  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc] using smChecked
+  obtain ⟨es, q', tagged', preReports, postReports, k, ipReports, checked, sized, _, _, live, quiet, _, sound,
+    reports, refused⟩ :=
+    udpConfiguredRel_sync_steps hM hRows hSendFacts rel0 sm0 hSlot0
+      (hReads addrs' steps.setAddresses) hOk hCompat0 control steps
+  exact ⟨hReach', hLive', uChecked, es, q', tagged', preReports, postReports, k, ipReports,
+    checked, sized, live, quiet, sound, reports, refused⟩
 
 end SyncReplayAndGuardedStep
 
@@ -361,6 +466,8 @@ end SyncReplayAndGuardedStep
 #print axioms UdpConfiguredRel.check_sources_step
 #print axioms UdpConfiguredRel.set_sources_empty_send
 #print axioms udpConfiguredInv_valid_sync_step
+#print axioms udpConfiguredRel_sync_steps
+#print axioms sync_sockets_slow_udp_configured_return
 #print axioms sync_sockets_slow_udp_configured_replay
 
 end StackGlue.Poll
