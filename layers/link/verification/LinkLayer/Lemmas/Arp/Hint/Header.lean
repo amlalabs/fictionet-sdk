@@ -42,15 +42,30 @@ private theorem fits_ready (s : ArrayLink) (rq : fictionet_interface_packets.Fra
     cases impossible
   | bare _ fits _ | v4 fits _ _ _ | v6 _ fits _ _ _ => exact fits
 
+private theorem prepare_header_after_decide (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
+    (mac : Std.Array U8 6#usize) (slot : Usize)
+    (decided : Link.decide Mem s rq = ok (.Now ⟨HEADER, (mac, slot), MIN_FRAME⟩)) :
+    Link.prepare_header Mem s rq =
+      if (slot != core.num.Usize.MAX) = true then do
+        let prepared ← Link.remember_neighbour Mem s slot
+        ok (layer.Sending.Now ⟨HEADER, mac, MIN_FRAME⟩, prepared)
+      else ok (layer.Sending.Now ⟨HEADER, mac, MIN_FRAME⟩, s) := by
+  unfold Link.prepare_header
+  rw [decided, Std.bind_ok]
+  rfl
+
 /-- A valid Link decision preserves the station's history. The only
 possible state change is the coherent IPv4 hint, and a second header call
 for the same request returns the same decision and state. -/
-theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
+private theorem header_from_run_with_destination (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
     (coh : LinkCoherent s) (answer : Sending) (read : HeaderRun Mem s rq answer) :
     ∃ prepared : ArrayLink,
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (answer, prepared) ∧
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem prepared rq = ok (answer, prepared) ∧
-      prepared = { s with neighbour_hint := prepared.neighbour_hint } ∧ LinkCoherent prepared := by
+      prepared = { s with neighbour_hint := prepared.neighbour_hint } ∧ LinkCoherent prepared ∧
+      (∀ len least mac, s.medium = .Ethernet →
+        Link.prepare_header Mem s rq = ok (.Now ⟨len, mac, least⟩, prepared) →
+        Link.destination_for_send Mem prepared rq.next_hop = ok (some mac, prepared)) := by
   obtain ⟨mac, slot, decision⟩ := decide_of_header Mem read
   generalize placedDecision : placed answer mac slot = decided at decision
   cases decision with
@@ -62,13 +77,24 @@ theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets
     | Now header =>
       obtain ⟨len, ⟨⟩, least⟩ := header
       have same := header_at_max_slot s rq len least noMac decide
-      exact ⟨s, same, same, rfl, coh⟩
+      refine ⟨s, same, same, rfl, coh, ?_⟩
+      intro _ _ _ medium _
+      rw [noDest _ rfl] at medium
+      cases medium
     | Later =>
       have same := header_without_destination Mem s rq .Later run (by intro hd h; cases h)
-      exact ⟨s, same, same, rfl, coh⟩
+      refine ⟨s, same, same, rfl, coh, ?_⟩
+      intro len least mac _ ready
+      have header := (send_to_header_now Mem s s rq len least mac ready).2
+      rw [same] at header
+      cases Library.ok_inj header
     | Never why =>
       have same := header_without_destination Mem s rq (.Never why) run (by intro hd h; cases h)
-      exact ⟨s, same, same, rfl, coh⟩
+      refine ⟨s, same, same, rfl, coh, ?_⟩
+      intro len least mac _ ready
+      have header := (send_to_header_now Mem s s rq len least mac ready).2
+      rw [same] at header
+      cases Library.ok_inj header
   | @now mac slot run eth slotted =>
     have same := placed_answer placedDecision
     subst answer
@@ -76,7 +102,12 @@ theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets
     by_cases known : slot = core.num.Usize.MAX
     · subst slot
       have same := header_at_max_slot s rq HEADER MIN_FRAME mac decide
-      exact ⟨s, same, same, rfl, coh⟩
+      refine ⟨s, same, same, rfl, coh, ?_⟩
+      intro _ _ planned _ ready
+      simp only [prepare_header_after_decide s rq mac core.num.Usize.MAX decide, bne_self_eq_false,
+        Bool.false_eq_true, ↓reduceIte] at ready
+      cases Library.ok_inj ready
+      exact destination_for_send_of_run Mem (.kept slotted rfl)
     cases hop : rq.next_hop with
     | V6 a =>
       rw [hop] at slotted
@@ -119,11 +150,45 @@ theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets
       have afterRun : HeaderRun Mem prepared rq (.Now resolvedHeader) :=
         .v4 within eth hop (.resolved afterDestination (stale_v4 Mem prepared a))
       have repeated := decide_of_run Mem (DecideRun.now afterRun eth afterSlot)
-      refine ⟨prepared, ?_, header_at_max_slot prepared rq HEADER MIN_FRAME mac repeated, rfl,
-        destination_for_send_preserves_coherent coh sendsSome⟩
-      rw [header_prepared_now Mem s rq HEADER MIN_FRAME mac slot decide]
       have willWrite : (slot != core.num.Usize.MAX) = true := by simpa using known
-      simp only [willWrite, ↓reduceIte, remember, bind_ok, resolvedHeader]
+      have native : Link.prepare_header Mem s rq = ok (.Now ⟨HEADER, mac, MIN_FRAME⟩, prepared) := by
+        simp only [prepare_header_after_decide s rq mac slot decide, willWrite, ↓reduceIte, remember, bind_ok]
+      refine ⟨prepared, (send_to_header_now Mem s prepared rq HEADER MIN_FRAME mac native).2,
+        header_at_max_slot prepared rq HEADER MIN_FRAME mac repeated, rfl,
+        destination_for_send_preserves_coherent coh sendsSome, ?_⟩
+      intro _ _ planned _ ready
+      rw [native] at ready
+      cases Library.ok_inj ready
+      exact destination_for_send_of_run Mem (.kept (by simpa only [hop] using afterSlot) rfl)
+
+theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
+    (coh : LinkCoherent s) (answer : Sending) (read : HeaderRun Mem s rq answer) :
+    ∃ prepared : ArrayLink,
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (answer, prepared) ∧
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem prepared rq = ok (answer, prepared) ∧
+      prepared = { s with neighbour_hint := prepared.neighbour_hint } ∧ LinkCoherent prepared := by
+  obtain ⟨prepared, header, stable, frame, coherent, _⟩ :=
+    header_from_run_with_destination s rq coh answer read
+  exact ⟨prepared, header, stable, frame, coherent⟩
+
+/-- Ethernet wrapping reads the destination recorded by the native
+header preparation and preserves the prepared Link state. -/
+theorem ethernet_header_destination {s prepared : ArrayLink}
+    {rq : fictionet_interface_packets.Frame U32} {len least : Usize} {mac : Std.Array U8 6#usize}
+    (coh : LinkCoherent s) (medium : s.medium = .Ethernet)
+    (ready : Link.prepare_header Mem s rq = ok (.Now ⟨len, mac, least⟩, prepared)) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem prepared rq =
+      ok (.Now ⟨len, (), least⟩, prepared) ∧
+    Link.destination_for_send Mem prepared rq.next_hop = ok (some mac, prepared) := by
+  have header := (send_to_header_now Mem s prepared rq len least mac ready).2
+  have answer := header_answer_of_ok Mem s prepared rq _ header
+  obtain ⟨next, first, stable, _, _, destination⟩ := header_from_run_with_destination s rq coh _
+    ((header_effect Mem s rq _).mp answer)
+  rw [header] at first
+  cases Library.ok_inj first
+  exact ⟨stable, destination len least mac medium ready⟩
+
+#print axioms ethernet_header_destination
 
 /-- All parts of the station invariant other than coherence of the
 hint read the same fields after it is updated. -/
