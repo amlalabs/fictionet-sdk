@@ -19,20 +19,26 @@ private theorem Ipv4SendsReady.remove {earlier later : List PendingSend} {packet
   · exact List.mem_append_left _ here
   · exact List.mem_append_right _ (List.mem_cons_of_mem _ there)
 
-private theorem Ipv4SendsReady.ordinary {Message : Type} {ev : Ev Message}
+private theorem Ipv4SendsReady.ordinary {Message : Type} {host : State} {ev : Ev Message}
     {before after : List PendingSend} (ready : Ipv4SendsReady before)
-    (advance : pendingSendsStep ev before after) : Ipv4SendsReady after := by
+    (advance : pendingSendsStep host ev before after) : Ipv4SendsReady after := by
   cases ev with
+  | step e r =>
+    change after = before.map (PendingSend.after host e r) at advance
+    subst after
+    intro entry member ipv4
+    obtain ⟨old, here, rfl⟩ := List.mem_map.mp member
+    exact ready old here ipv4
   | take f request source =>
-    change after = before ++ [⟨request, source, .ready⟩] at advance
+    change after = before ++ [⟨request, source, .ready, false⟩] at advance
     subst after
     intro entry member ipv4
     rcases List.mem_append.mp member with prior | appended
     · exact ready entry prior ipv4
     · obtain rfl := List.mem_singleton.mp appended
       rfl
-  | send _ _ _ _ | failSend _ _ _ _ =>
-    obtain ⟨earlier, packet, later, rfl, _, _, rfl⟩ := advance
+  | send _ _ _ _ | failSend _ _ _ _ | failEnded _ _ _ _ =>
+    obtain ⟨earlier, packet, later, rfl, _, _, _, rfl⟩ := advance
     exact ready.remove
   | _ =>
     change after = before at advance

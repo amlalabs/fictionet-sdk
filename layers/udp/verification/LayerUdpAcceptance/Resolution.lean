@@ -44,20 +44,26 @@ private theorem no_failed_remove {a b : List PendingSend} {packet : PendingSend}
   · exact List.mem_append_left _ first
   · exact List.mem_append_right _ (List.mem_cons_of_mem _ last)
 
-private theorem no_failed_ordinary {M : Type} {before after : List PendingSend}
-    {event : Ev M} (step : pendingSendsStep event before after) (clean : NoFailed before) :
+private theorem no_failed_ordinary {M : Type} {host : State} {before after : List PendingSend}
+    {event : Ev M} (step : pendingSendsStep host event before after) (clean : NoFailed before) :
     NoFailed after := by
   cases event with
+  | step e r =>
+    change after = before.map (PendingSend.after host e r) at step
+    subst after
+    intro packet member
+    obtain ⟨old, here, rfl⟩ := List.mem_map.mp member
+    exact clean old here
   | take _ request source =>
-    change after = before ++ [⟨request, source, .ready⟩] at step
+    change after = before ++ [⟨request, source, .ready, false⟩] at step
     subst after
     intro packet member
     rcases List.mem_append.mp member with first | last
     · exact clean packet first
     · obtain rfl := List.mem_singleton.mp last
       rfl
-  | send _ _ _ _ | failSend _ _ _ _ =>
-    obtain ⟨_, _, _, rfl, _, _, rfl⟩ := step
+  | send _ _ _ _ | failSend _ _ _ _ | failEnded _ _ _ _ =>
+    obtain ⟨_, _, _, rfl, _, _, _, rfl⟩ := step
     exact no_failed_remove clean
   | _ =>
     change after = before at step

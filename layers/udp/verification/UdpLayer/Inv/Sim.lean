@@ -410,6 +410,14 @@ theorem revokedEntry_iff {m : Meta} {sp : U16} {sc : SourceCheck} {tos : U8} {tt
     revokedEntry m = true ↔ sc = SourceCheck.Revoked := by
   unfold revokedEntry; rw [h]; cases sc <;> simp
 
+/-- An `Entry::Outbound` entry whose source check is not `Revoked` is not revoked. -/
+theorem revokedEntry_false {m : Meta} {sp : U16} {sc : SourceCheck} {tos : U8} {ttl : Option U8}
+    {df : fictionet_interface_datagrams.DfMode} (h : m.entry = .Outbound sp sc tos ttl df)
+    (hr : sc ≠ SourceCheck.Revoked) : false = revokedEntry m := by
+  symm
+  rw [Bool.eq_false_iff]
+  exact fun h' => hr ((revokedEntry_iff h).1 h')
+
 /-- A send queue's entry, its run in `pay`, stands for the accepted send `p`
 (its request, reported source, and whether its permission ended): its Source
 Port, TOS, TTL, and DF flag (`OutboundOk`), destination and port, data, empty

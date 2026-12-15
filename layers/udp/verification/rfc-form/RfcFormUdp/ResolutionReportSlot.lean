@@ -31,7 +31,10 @@ theorem RunWithResolution.ReportSlotSound.ordinary {Message : Type}
   cases event with
   | step e answer =>
     have same := (runStep_step_iff.mp ordinary).errors
-    exact pending ▸ sound (same.symm.trans empty)
+    rw [pending]
+    intro entry member
+    obtain ⟨old, here, rfl⟩ := List.mem_map.mp member
+    exact sound (same.symm.trans empty) old here
   | take f request source =>
     have same := (runStep_take_iff.mp ordinary).errors
     rw [pending]
@@ -42,14 +45,21 @@ theorem RunWithResolution.ReportSlotSound.ordinary {Message : Type}
       rfl
   | send f request source unit =>
     have same := (runStep_send_iff.mp ordinary).errors
-    obtain ⟨earlier, packet, later, position, _, _, remaining⟩ := pending
+    obtain ⟨earlier, packet, later, position, _, _, _, remaining⟩ := pending
     rw [remaining]
     apply reportSlot_remove (packet := packet)
     rw [← position]
     exact sound (same.symm.trans empty)
   | failSend f request source reason =>
     have same := (runStep_failSend_iff.mp ordinary).errors
-    obtain ⟨earlier, packet, later, position, _, _, remaining⟩ := pending
+    obtain ⟨earlier, packet, later, position, _, _, _, remaining⟩ := pending
+    rw [remaining]
+    apply reportSlot_remove (packet := packet)
+    rw [← position]
+    exact sound (same.symm.trans empty)
+  | failEnded f request source reason =>
+    have same := (runStep_failEnded_iff.mp ordinary).errors
+    obtain ⟨earlier, packet, later, position, _, _, _, remaining⟩ := pending
     rw [remaining]
     apply reportSlot_remove (packet := packet)
     rw [← position]

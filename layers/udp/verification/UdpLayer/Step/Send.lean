@@ -79,7 +79,7 @@ theorem send_sim_from_rows
         { returns := by simp [Udp.call, hsend],
           after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .optionsUnsupported)), q,
                   { factual := hstepFact,
-                    step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨⟨0, rfl, hoptPos⟩, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
+                    step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨⟨0, rfl, hoptPos⟩, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
                     below := rfl,
                     above := rfl,
                     up := .cons rfl .nil,
@@ -136,7 +136,7 @@ theorem send_sim_from_rows
         { returns := by simp [Udp.call, hsend],
           after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .doesNotFit)), q,
                   { factual := hstepFact,
-                    step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨hnotfit, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
+                    step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨hnotfit, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
                     below := rfl,
                     above := rfl,
                     up := .cons rfl .nil,
@@ -173,7 +173,7 @@ theorem send_sim_from_rows
           { returns := by simp [Udp.call, hsend],
             after := ⟨.step (.send stepF (sendOf req)) (.send (.refused (udpSendRefusalOf why))), q,
                     { factual := hstepFact,
-                      step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨hrcm, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
+                      step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨hrcm, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
                       below := rfl,
                       above := rfl,
                       up := .cons rfl .nil,
@@ -276,7 +276,7 @@ theorem send_sim_from_rows
             { returns := by simp [Udp.call, hsend],
               after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
                       { factual := hstepFact,
-                        step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨href_bf, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
+                        step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨href_bf, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
                         below := rfl,
                         above := rfl,
                         up := .cons rfl .nil,
@@ -335,18 +335,20 @@ theorem send_sim_from_rows
         have hkeep := hpq.keeps
         have hread := hpq.reads
         have hsendOf : SendOf c pay'.val (UdpBuild.queueMeta loc req.destination req.dst_port at' (Slice.len req.data) (.Outbound req.src_port sc tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)))
-            (sendOf req, some (toAddress loc)) := by
+            ⟨sendOf req, some (toAddress loc), false⟩ := by
           refine
             { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := UdpBuild.explicitDfMode req.dont_fragment },
                 { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := by simp [sendOf, UdpBuild.explicitDfMode]
                   source := Or.inl
                     { specified := fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hscv,
+                      not_revoked := fun hR => by subst hR; exact check_not_revoked c.s4 c.s6 c.addrs loc hscv,
                       resolved := hres,
                       held := hsok.imp id (fun ho => ⟨ho, by
                         rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1] at hscv
                         exact hscv.symm⟩) } }⟩
               destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
-              source := hssrc, fits := hsmall_req }
+              source := hssrc, fits := hsmall_req
+              ended := revokedEntry_false rfl (fun hR => by subst hR; exact check_not_revoked c.s4 c.s6 c.addrs loc hscv) }
           · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [h, sendOf]
           · rw [hread]; rfl
@@ -396,9 +398,9 @@ theorem send_sim_from_rows
             · subst e; simp only [↓reduceIte]; exact ⟨fun _ => ⟨s0, hjs0⟩, fun _ => ⟨_, rfl⟩⟩
             · simp [e]), hs.slots]
         have nextRows : RowsWithSends mem c { s with rows := t' }
-            { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] }
+            { q with sending := q.sending ++ [⟨sendOf req, some (toAddress loc), false⟩] }
             (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) n
-            (fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i) := by
+            (fun i => if i = j.val then g i ++ [⟨sendOf req, some (toAddress loc), false⟩] else g i) := by
           refine ⟨(fun i si hi hsi => ?_), (fun i hi hsi => ?_), ?_⟩
           · rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hrow'] at hsi
             by_cases e : i = j
@@ -435,12 +437,12 @@ theorem send_sim_from_rows
               simp only [hev, ↓reduceIte]
               obtain ⟨h1, h2⟩ := hgn i hi hsi
               exact ⟨h1, by rw [hup]; exact h2⟩
-          · exact (perm_flatMap_set g n.val j.val (sendOf req, some (toAddress loc)) hjn).trans
+          · exact (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress loc), false⟩ hjn).trans
               (hperm.append_right _)
         refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := t' },
             { returns := by simp [Udp.call, hsend],
               after := ⟨.take (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req) (some (toAddress loc)),
-                { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },
+                { q with sending := q.sending ++ [⟨sendOf req, some (toAddress loc), false⟩] },
                       { factual := by show sendFactsOf c q.host.ports q.host.bootstrap (sendOf req) = facts.sendFacts _ _ _; rw [hsendFacts],
                         step := (Udp.Host.runStep_take_iff.mpr { allowed := hallow_take, host := rfl, sending := rfl, errors := rfl, ephemeral_binds := rfl }),
                         below := rfl,
@@ -487,7 +489,7 @@ theorem send_sim_from_rows
               exact hs.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
             · rw [ite_eq_right e2] at hs2
               exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-        case rows => exact Exists.intro (fun k => if k = j.val then g k ++ [(sendOf req, some (toAddress loc))] else g k) nextRows
+        case rows => exact Exists.intro (fun k => if k = j.val then g k ++ [⟨sendOf req, some (toAddress loc), false⟩] else g k) nextRows
         case boot => exact boot_replace hs.boot rfl j s0 { s0 with tx := q' } hjs0 hrow' rfl rfl rfl rfl
 
 theorem send_sim

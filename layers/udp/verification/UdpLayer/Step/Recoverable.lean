@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Sim.HeldRefusal
 
 /-! # The layer recovers
 
@@ -19,16 +20,18 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 variable {mem} in
-/-- Every queued datagram can be sent or refused under the current host facts. -/
+/-- Every queued datagram can be sent or refused under the current host facts;
+one whose bootstrap permission ended can be refused with the permission off. -/
 theorem send_allowed_in_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) :
     ∀ p ∈ q.sending,
       ∀ st : Udp.Host.State,
-        (∃ o : Udp.Host.IpSend,
-          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.sent o p.2)) ∨
-        ∃ r, Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.refused r) := by
+        (p.ended = false ∧ ∃ o : Udp.Host.IpSend,
+          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.req) p.req (.sent o p.source)) ∨
+        ∃ r, Udp.Host.SendAllowed (heldFacts (sendFactsOf c st.ports st.bootstrap p.req) p.ended) p.req
+          (.refused r) := by
   intro p hp st
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hmem := hperm.symm.mem_iff.1 hp
@@ -60,11 +63,16 @@ theorem send_allowed_in_sim
             exact ⟨m, List.mem_cons_of_mem _ hm, hsm⟩
       exact hmem hfa hpg
     obtain ⟨m, -, hsm⟩ := hex
-    by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap p.1) p.1
-    · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hsf with h | h
-      · exact Or.inl h
-      · exact Or.inr ⟨.sourceNotLocal, h⟩
-    · exact Or.inr ⟨.doesNotFit, hsf⟩
+    rcases p with ⟨req, rep, ended⟩
+    by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req
+    · cases ended
+      · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hsf with h | h
+        · exact Or.inl ⟨rfl, h⟩
+        · exact Or.inr ⟨.sourceNotLocal, h⟩
+      · exact Or.inr ⟨.sourceNotLocal, hsm.ended_not_local rfl _ rfl⟩
+    · cases ended
+      · exact Or.inr ⟨.doesNotFit, hsf⟩
+      · exact Or.inr ⟨.doesNotFit, hsf⟩
 
 variable {mem} in
 /-- Every reachable `Sim` state in `Udp.Host.form Msg facts` is `Recoverable`
@@ -118,9 +126,10 @@ theorem recoverable_udp
       (l : List (Udp.Host.Ev Msg)) (q : Udp.Host.Run),
       q.sending = ss → q.errors.length ≤ q.host.sent →
       (∀ p ∈ ss, ∀ st : Udp.Host.State,
-        (∃ o : Udp.Host.IpSend,
-          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.sent o p.2)) ∨
-        ∃ r, Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.1) p.1 (.refused r)) →
+        (p.ended = false ∧ ∃ o : Udp.Host.IpSend,
+          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.req) p.req (.sent o p.source)) ∨
+        ∃ r, Udp.Host.SendAllowed (heldFacts (sendFactsOf c st.ports st.bootstrap p.req) p.ended) p.req
+          (.refused r)) →
       Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
         (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q →
       (Udp.Host.form Msg facts).Recoverable l t := by
@@ -131,9 +140,11 @@ theorem recoverable_udp
       exact hdrainErrs q.errors l q hq rfl hle hr
     | cons p rest ih =>
       intro l q hq hle hall hr
-      rcases p with ⟨req, rep⟩
-      rcases hall (req, rep) List.mem_cons_self q.host with ⟨o, hallow⟩ | ⟨rf, hrefuse⟩
-      · set e : Udp.Host.Ev Msg := .send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep o
+      rcases p with ⟨req, rep, ended⟩
+      rcases hall ⟨req, rep, ended⟩ List.mem_cons_self q.host with ⟨hend, o, hallow⟩ | ⟨rf, hrefuse⟩
+      · dsimp only at hend
+        subst hend
+        set e : Udp.Host.Ev Msg := .send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep o
         set q1 : Udp.Host.Run :=
           { q with host := { q.host with sent := q.host.sent + 1 }, sending := rest }
         have hf : e.Factual facts q := by
@@ -153,12 +164,11 @@ theorem recoverable_udp
           rcases List.mem_cons.1 he' with rfl | he'
           · cases ht'
           · exact hfrom e' he' t' ht'
-      · set e : Udp.Host.Ev Msg := .failSend (sendFactsOf c q.host.ports q.host.bootstrap req) req rep rf
+      · set e : Udp.Host.Ev Msg := refuseEv (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ended rf
         set q1 : Udp.Host.Run := { q with sending := rest }
-        have hf : e.Factual facts q := by
-          show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]
+        have hf : e.Factual facts q := refuseEv_factual (by rw [hsendFacts])
         have hstep : Udp.Host.RunStep (Message := Msg) q e q1 :=
-          (Udp.Host.runStep_failSend_iff.mpr { held := ⟨[], rest, hq, rfl⟩, step := ⟨hrefuse, rfl⟩, errors := rfl, ephemeral_binds := rfl })
+          refuseEv_step (pre := []) hq hrefuse
         obtain ⟨ext, hown, hfrom, hfin⟩ :=
           ih (l ++ [e]) q1 rfl hle
             (fun p' hp' => hall p' (List.mem_cons_of_mem _ hp'))
@@ -166,7 +176,7 @@ theorem recoverable_udp
         refine ⟨e :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
         · intro e' he'
           rcases List.mem_cons.1 he' with rfl | he'
-          · exact ⟨rfl, rfl⟩
+          · exact ⟨(refuseEv_below _ _ _ _ _).1, (refuseEv_below _ _ _ _ _).2.1⟩
           · exact hown e' he'
         · intro e' he' t' ht'
           rcases List.mem_cons.1 he' with rfl | he'

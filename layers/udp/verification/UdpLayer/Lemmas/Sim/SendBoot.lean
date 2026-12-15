@@ -39,7 +39,7 @@ def SendQueueUpdate {c : Cfg} (s next : Udp X M P R AD) (before after : Udp.Host
         if j = i then ok (some { sock with tx }) else
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j) ∧
       RowsWithSends mem c next after history n
-        (fun j => if j = i.val then g j ++ [(request, source)] else g j)
+        (fun j => if j = i.val then g j ++ [⟨request, source, false⟩] else g j)
   | .step .. => after = before ∧ ∀ i,
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows i =
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i
@@ -187,7 +187,7 @@ theorem send_boot_sim
             { factual := hstepFact,
               step := Udp.Host.runStep_step_iff.2
                 { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h),
-                  step := ⟨href_bf, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl },
+                  step := ⟨href_bf, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl },
               below := rfl,
               above := rfl,
               up := .cons rfl .nil,
@@ -234,19 +234,19 @@ theorem send_boot_sim
         some (toAddress loc) := by
       simp [Udp.Host.sendSource, sendOf, hsrc, hsrcEq]
     have hsendOf : SendOf c pay'.val (UdpBuild.queueMeta loc req.destination req.dst_port at' (Slice.len req.data) e)
-        (sendOf req, some (toAddress loc)) := by
+        ⟨sendOf req, some (toAddress loc), false⟩ := by
       refine
         { outbound :=
             ⟨{ srcPort := req.src_port, check := SourceCheck.Unspecified, tos := tos, ttl := req.ttl,
                 df := UdpBuild.explicitDfMode req.dont_fragment },
               { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := by simp [sendOf, UdpBuild.explicitDfMode]
-                source := Or.inr
+                source := Or.inr (Or.inl
                   { unspecified := rfl, acquiring := hcb, v4 := by rw [hlocA]; rfl
                     zero := by rw [hlocA]; rfl
                     boot_send := bootSendOf_of (by rw [hlocA]; rfl) (by rw [hlocA]; rfl) hbca
-                    asked := by simp [sendOf, hsrc, hsrcEq] } }⟩
+                    asked := by simp [sendOf, hsrc, hsrcEq] }) }⟩
           destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
-          source := hssrc, fits := hsmall_req }
+          source := hssrc, fits := hsmall_req, ended := revokedEntry_false rfl (fun h => nomatch h) }
       · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
       · cases h : req.ttl <;> simp [h, sendOf]
       · rw [hread]; rfl
@@ -296,9 +296,9 @@ theorem send_boot_sim
     have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some { s0 with tx := q1 })) = c.slotCount := by
       rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots]
     have nextRows : RowsWithSends mem c { s with rows := back (some { s0 with tx := q1 }) }
-        { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] }
+        { q with sending := q.sending ++ [⟨sendOf req, some (toAddress loc), false⟩] }
         (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) n
-        (fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i) := by
+        (fun i => if i = j.val then g i ++ [⟨sendOf req, some (toAddress loc), false⟩] else g i) := by
       refine ⟨(fun i si hi hsi => ?_), (fun i hi hsi => ?_), ?_⟩
       · rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
           back (some { s0 with tx := q1 }) from rfl, hrow1] at hsi
@@ -337,11 +337,11 @@ theorem send_boot_sim
           simp only [hev, ↓reduceIte]
           obtain ⟨h1, h2⟩ := hgn i hi hsi
           exact ⟨h1, by rw [hup]; exact h2⟩
-      · exact (perm_flatMap_set g n.val j.val (sendOf req, some (toAddress loc)) hjn).trans
+      · exact (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress loc), false⟩ hjn).trans
           (hperm.append_right _)
     refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := back (some { s0 with tx := q1 }) },
         { returns := by simp [Udp.call, hsend],
-          after := ⟨.take effF (sendOf req) (some (toAddress loc)), { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },
+          after := ⟨.take effF (sendOf req) (some (toAddress loc)), { q with sending := q.sending ++ [⟨sendOf req, some (toAddress loc), false⟩] },
             { factual := by show effF = facts.sendFacts _ _ _; rw [heffF, hsendFacts],
               step := Udp.Host.runStep_take_iff.2
                 { allowed := hallow_take, host := rfl, sending := rfl, errors := rfl, ephemeral_binds := rfl },
@@ -392,7 +392,7 @@ theorem send_boot_sim
           exact hs.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
         · rw [ite_eq_right e2] at hs2
           exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-    case rows => exact Exists.intro (fun k => if k = j.val then g k ++ [(sendOf req, some (toAddress loc))] else g k) nextRows
+    case rows => exact Exists.intro (fun k => if k = j.val then g k ++ [⟨sendOf req, some (toAddress loc), false⟩] else g k) nextRows
     case boot => exact boot_replace hs.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow1 rfl rfl rfl rfl
 
 end UdpLayerSim

@@ -152,7 +152,7 @@ theorem prepare_sim
           · -- Queued from 0.0.0.0 under the bootstrap permission: `prepare_unspecified`.
             have hus : unspecified_source mem m s0.bootstrap = ok true := by rw [hunsp, hU]
             obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified mem s0 m = ok b ∧
-                (b = true ↔ (unspecOf m.entry && acquiringOf c.boot) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s0.rows n m ∧
+                (b = true ↔ (bootOf m.entry && acquiringOf c.boot) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s0.rows n m ∧
                   fits_family m.remote m.len s0.size4_max s0.size6_max = ok true) := by
               rw [← UdpLayerMemory.with_boot mem hB]; exact sendable_unspecified_spec mem c.boot s0 hsim0.bootstrapMode m n
                 hsim0.count hrow0
@@ -231,8 +231,8 @@ theorem prepare_sim
               have hile : i.val ≤ 65535 := by
                 have := UdpLayerSend.header_val
                 simp only [Udp.maxLength] at hsmall; omega
-              have hun1 : unspecOf m.entry = true := by
-                simp only [Bool.and_eq_true] at hU; exact hU.1
+              have hun1 : bootOf m.entry = true := by
+                simp only [Bool.and_eq_true] at hUb; exact hUb.1
               have hB' : mem.BOOTSTRAP = ok .Acquiring := by
                 rw [hB]
                 simp only [Bool.and_eq_true] at hU
@@ -299,11 +299,12 @@ theorem prepare_sim
                   apply Bool.false_ne_true
                   apply hbv.2
                   refine ⟨?_, hf⟩
-                  rcases hsrc with hck | hbs
+                  rcases hsrc with hck | hbs | hrv
                   · rcases hck.held with h0 | hoth
                     · right; rw [hs4, hs6]; exact h0
                     · left; rw [hent, hoth.2]; rfl
                   · exfalso; apply hU; rw [hent, hbs.unspecified, hbs.acquiring]; rfl
+                  · exfalso; apply hU; rw [hent, hrv.revoked, hrv.boot.acquiring]; rfl
               have hsel' := hidem { s0 with chosen := core.num.Usize.MAX } rfl rfl rfl
               have hfirst' : Udp.first mem
                   { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
@@ -355,10 +356,12 @@ theorem prepare_sim
               obtain ⟨ob', hob'⟩ := hsendOf.outbound
               have hent := hob'.entry
               have hsrc := hob'.source
-              rcases hsrc with hck | hbs
+              rcases hsrc with hck | hbs | hrv
               · rw [hs4, hs6]; exact hck.resolved
               · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
                   rw [hent, hbs.unspecified, hbs.acquiring]; rfl) hU
+              · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
+                  rw [hent, hrv.revoked, hrv.boot.acquiring]; rfl) hU
             obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
               unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
             obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i false = ok rq := by

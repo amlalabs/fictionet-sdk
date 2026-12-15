@@ -77,6 +77,7 @@ theorem ev_side_nonempty {M : Type} (e : Udp.Host.Ev M) :
   | take _ _ _ => simp [Udp.Host.Ev.above]
   | send _ _ _ _ => simp [Udp.Host.Ev.down]
   | failSend _ _ _ _ => simp [Udp.Host.Ev.up]
+  | failEnded _ _ _ _ => simp [Udp.Host.Ev.up]
   | takeError _ => simp [Udp.Host.Ev.below]
   | deliverError _ => simp [Udp.Host.Ev.up]
   | upperRefusal => simp [Udp.Host.Ev.above]
