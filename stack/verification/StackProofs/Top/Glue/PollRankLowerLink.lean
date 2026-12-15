@@ -279,14 +279,38 @@ theorem owe_parameters_work_le (eff : U64) {s s' : ArrayLink}
   · exact h1
   · exact h1.trans (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
 
+/-- Reconstruct an `ArrayLink` from a full `LinkStateFields` tuple returned by Aeneas loops. -/
+def linkOfStateFields (r : LinkLayerNdCore.LinkStateFields) : ArrayLink :=
+  { medium := r.1, receive_limit := r.2.1, device_mtu := r.2.2.1, address := r.2.2.2.1,
+    addresses := r.2.2.2.2.1, addresses_len := r.2.2.2.2.2.1,
+    ipv4_broadcasts := r.2.2.2.2.2.2.1, broadcasts_capacity := r.2.2.2.2.2.2.2.1,
+    broadcasts_len := r.2.2.2.2.2.2.2.2.1, neighbours := r.2.2.2.2.2.2.2.2.2.1,
+    neighbours_used := r.2.2.2.2.2.2.2.2.2.2.1, neighbour_hint := r.2.2.2.2.2.2.2.2.2.2.2.1,
+    keep_ms := r.2.2.2.2.2.2.2.2.2.2.2.2.1, unreachable_ms := r.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    resolution_serial := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    nd := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    owed := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    owed_start := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    owed_len := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    owed_up := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    owed_up_start := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    owed_up_len := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    upward_notices := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    now := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    due := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    arp_due := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    deferred := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    last_deferral := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    prior_deferral := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+
 theorem routers_changed_work_le (eff : U64) {s s' : ArrayLink} {count : U64}
     (h : discovery.Link.routers_changed Mem s count = ok s') : LinkWorkLe eff s s' := by
   unfold discovery.Link.routers_changed at h
   simp only [lift, Std.bind_ok] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   split at h
-  · exact (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans
-      (owe_parameters_work_le eff h)
+  · have h2 := owe_parameters_work_le eff h
+    exact (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans h2
   · cases Library.ok_inj h
     exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
@@ -300,8 +324,8 @@ theorem pass_router_work_le (eff : U64) {s s' : ArrayLink} {router : U128}
     exact LinkWorkLe.refl eff s
   · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    exact (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans
-      (routers_changed_work_le eff h)
+    have h2 := routers_changed_work_le eff h
+    exact (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans h2
 
 theorem remove_router_work_le (eff : U64) {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.remove_router Mem s router = ok s') : LinkWorkLe eff s s' := by
@@ -323,9 +347,9 @@ theorem remove_router_work_le (eff : U64) {s s' : ArrayLink} {router : U128}
       · obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
         obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
         cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have h2 := routers_changed_work_le eff h
     exact (LinkWorkLe.of_same_parts rfl hdrop.1 hdrop.2.1 hdrop.2.2.1 hdrop.2.2.2.1
-      hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2).trans
-      (routers_changed_work_le eff h)
+      hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2).trans h2
 
 theorem pop_owed_work_le (eff : U64) {s s' : ArrayLink} {offset : Usize} {item : Owed}
     (h : Link.pop_owed Mem s offset = ok (item, s')) :
@@ -337,24 +361,24 @@ theorem pop_owed_work_le (eff : U64) {s s' : ArrayLink} {offset : Usize} {item :
   · unfold nsAtCount nsSlotCanSend; rw [fields.2.1]
   · unfold rsBurst; rw [fields.2.1]
   · unfold arpAtCount; rw [fields.1]
-  · exact (keep .now (by decide)).symm
+  · exact keep .now (by decide)
   · rw [fields.2.1]
 
 theorem drop_owed_na_to_work_le (eff : U64) {s s' : ArrayLink} {target : U128}
     (h : discovery.Link.drop_owed_na_to Mem s target = ok s') : LinkWorkLe eff s s' := by
   have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.drop_owed_na_to_loop Mem st target size k = ok res →
-      LinkWorkLe eff st (LinkLayerNdCore.withStateFields st res) := by
+      LinkWorkLe eff st (linkOfStateFields res) := by
     intro size
     delta discovery.Link.drop_owed_na_to_loop
     unfold discovery.Link.drop_owed_na_to_loop.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
         ∀ st k res, f st k = ok res →
-          LinkWorkLe eff st (LinkLayerNdCore.withStateFields st res))
+          LinkWorkLe eff st (linkOfStateFields res))
       (Lean.Order.admissible_pi_apply _ fun _ =>
         Lean.Order.admissible_pi_apply _ fun _ =>
-        LinkLayerArp.result_admissible_ok _)
+        LinkLayerTop.result_admissible_ok _)
       ?_
     intro f ih st k res hl
     dsimp only at hl
@@ -366,13 +390,7 @@ theorem drop_owed_na_to_work_le (eff : U64) {s s' : ArrayLink} {target : U128}
       split at hl
       · obtain ⟨⟨_, st1⟩, hpop, hl⟩ := Library.bind_ok_inv hl
         simp only [Std.uncurry_apply_pair] at hl
-        have h1 := (pop_owed_work_le eff hpop).1
-        have hnb1 := (LinkLayerResCap.pop_owed_fields hpop).1
-        have h2 := ih st1 k res hl
-        have hsame : LinkWorkLe eff (LinkLayerNdCore.withStateFields st1 res)
-            (LinkLayerNdCore.withStateFields st res) :=
-          LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl hnb1.symm h1.now.symm rfl
-        exact h1.trans (h2.trans hsame)
+        exact (pop_owed_work_le eff hpop).1.trans (ih st1 k res hl)
       · obtain ⟨k1, -, hl⟩ := Library.bind_ok_inv hl
         exact ih st k1 res hl
     · cases Library.ok_inj hl
@@ -440,21 +458,21 @@ theorem resolve_owed_na_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
   have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize)
       (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.resolve_owed_na_loop Mem st now dest link size k = ok res →
-      LinkWorkLe eff st (LinkLayerNdCore.withStateFields st res) ∧
-        (LinkLayerNdCore.withStateFields st res).nd = st.nd ∧
-        (LinkLayerNdCore.withStateFields st res).neighbours = st.neighbours := by
+      LinkWorkLe eff st (linkOfStateFields res) ∧
+        (linkOfStateFields res).nd = st.nd ∧
+        (linkOfStateFields res).neighbours = st.neighbours := by
     intro link size
     delta discovery.Link.resolve_owed_na_loop
     unfold discovery.Link.resolve_owed_na_loop.mutual
     refine Lean.Order.fix_induct _
       (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
         ∀ st k res, f st k = ok res →
-          LinkWorkLe eff st (LinkLayerNdCore.withStateFields st res) ∧
-            (LinkLayerNdCore.withStateFields st res).nd = st.nd ∧
-            (LinkLayerNdCore.withStateFields st res).neighbours = st.neighbours)
+          LinkWorkLe eff st (linkOfStateFields res) ∧
+            (linkOfStateFields res).nd = st.nd ∧
+            (linkOfStateFields res).neighbours = st.neighbours)
       (Lean.Order.admissible_pi_apply _ fun _ =>
         Lean.Order.admissible_pi_apply _ fun _ =>
-        LinkLayerArp.result_admissible_ok _)
+        LinkLayerTop.result_admissible_ok _)
       ?_
     intro f ih st k res hl
     dsimp only at hl
@@ -478,17 +496,14 @@ theorem resolve_owed_na_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
             have h1 := (pop_owed_work_le eff hpop).1
             have hf := LinkLayerResCap.pop_owed_fields hpop
             obtain ⟨h2, hnd2, hnb2⟩ := ih st1 k res hl
-            have hsame : LinkWorkLe eff (LinkLayerNdCore.withStateFields st1 res)
-                (LinkLayerNdCore.withStateFields st res) :=
-              LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl hf.1.symm h1.now.symm rfl
-            exact ⟨h1.trans (h2.trans hsame), by simpa [hf.2.1] using hnd2, rfl⟩
+            exact ⟨h1.trans h2, hnd2.trans hf.2.1, hnb2.trans hf.1⟩
           · obtain ⟨⟨_, _⟩, -, hl⟩ := Library.bind_ok_inv hl
             simp only [Std.uncurry_apply_pair] at hl
             obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
             obtain ⟨k1, -, hl⟩ := Library.bind_ok_inv hl
-            obtain ⟨h2, hnd2, _⟩ := ih _ k1 res hl
+            obtain ⟨h2, hnd2, hnb2⟩ := ih _ k1 res hl
             exact ⟨(LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans h2,
-              hnd2, rfl⟩
+              hnd2, hnb2⟩
         · obtain ⟨k1, -, hl⟩ := Library.bind_ok_inv hl
           exact ih st k1 res hl
     · cases Library.ok_inj hl
@@ -633,7 +648,6 @@ theorem finish_apply6_set_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     by rw [hres.now, hs2_eq.2.2.2, ← hsch],
     by rw [hres.retrans, hs2_eq.2.1, ← hsch],
     ⟨{ p with since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl⟩⟩
-  rw [hresNd, hs2_eq.2.1, ← hsch]
-  exact hc_val
+  simpa [hresNd, hs2_eq.2.1, ← hsch] using hc_val
 
 end StackGlue.Poll
