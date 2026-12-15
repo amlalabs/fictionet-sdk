@@ -256,6 +256,108 @@ theorem pull_phase_preserves_udp_sources
       rw [← returned.2.1]
       exact kept
 
+private theorem StackUdpSourcesValid.advance_time
+    {before out : iface.InterfaceOf R MB} {timestamp effective : time.Instant} (ss : Sockets)
+    (valid : StackUdpSourcesValid before.stack)
+    (returned : iface.InterfaceOf.advance_time before timestamp = ok (effective, out)) :
+    StackUdpSourcesValid out.stack := by
+  obtain ⟨tick, next, result, _, _, _, stackEq, _, _, _, _⟩ :=
+    advance_time_related before timestamp ss
+      (control := initControl) (joined := joinedView before ss initControl) rfl
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (result.symm.trans returned)
+  have primary := congrArg Stack.sources stackEq
+  have addresses := congrArg Stack.addresses stackEq
+  exact valid.of_cache_eq primary addresses
+
+private theorem StackUdpSourcesValid.set_acquiring4
+    {before out : Stack R MB} {active : Bool} (valid : StackUdpSourcesValid before)
+    (returned : Stack.set_acquiring4 before active = ok out) :
+    StackUdpSourcesValid out := by
+  unfold Stack.set_acquiring4 at returned
+  cases medium : before.link.medium <;>
+    rw [medium] at returned <;>
+    obtain ⟨_, _, result⟩ := Library.bind_ok_inv returned <;>
+    cases Library.ok_inj result <;> exact valid.of_cache_eq rfl rfl
+
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
+
+/-- The entire prefix carries valid cached UDP sources, using the native
+configuration and IP address-copy evidence at the steps that may refresh them. -/
+theorem poll_before_egress_preserves_udp_sources
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {start : State} {input : Input} {timestamp : time.Instant}
+    (valid : StackUdpSourcesValid start.ifaceState.stack)
+    (configuration : ∀ {effective timed out applied},
+      iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (effective, timed) →
+      Stack.configure timed.stack timed.cx.addressing.v4 timed.cx.addressing.n4
+        timed.cx.addressing.v6 timed.cx.addressing.n6 timed.cx.addressing.routing = ok (applied, out) →
+      StackUdpSourcesValid timed.stack → StackUdpSourcesValid out)
+    (maintenanceCopies : ∀ {before out : iface.InterfaceOf R MB}
+      {ss ss' : Sockets} {empty : Bool} {lower cached : Stack R MB},
+      iface.InterfaceOf.pull_phase tcp udp before ss = ok (empty, out, ss') →
+      (lower = before.stack ∨
+        ∃ drained, Stack.drain_link_up (socketUpper tcp udp) before.stack ss = ok (lower, drained)) →
+      Stack.copied lower = ok cached → StackUdpSourcesValid cached)
+    (returned : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    StackUdpSourcesValid input.state.ifaceState.stack := by
+  have pullValid : ∀ {s next : iface.InterfaceOf R MB} {ss nextSockets : Sockets} {empty : Bool},
+      StackUdpSourcesValid s.stack →
+      iface.InterfaceOf.pull_phase tcp udp s ss = ok (empty, next, nextSockets) →
+      StackUdpSourcesValid next.stack :=
+    fun h pull => pull_phase_preserves_udp_sources tcp udp h (maintenanceCopies pull) pull
+  have receivePull : ∀ {isIp : Bool} {ready : State} {time : time.Instant},
+      StackUdpSourcesValid ready.ifaceState.stack →
+      (do
+        let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
+          driver tcp udp ready.ifaceState time ready.dev ready.sockets
+        let (empty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
+        ok (PollEgressInput.mk ⟨state, dev, sockets⟩ time isIp received empty)) = ok input →
+      StackUdpSourcesValid input.state.ifaceState.stack := by
+    intro isIp ready time cache run
+    obtain ⟨⟨_, _, _, _⟩, receive, rest⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, pull, rest⟩ := Library.bind_ok_inv rest
+    cases Library.ok_inj rest
+    obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields isIp false driver tcp udp receive
+    exact pullValid (cache.of_cache_eq primary addresses) pull
+  unfold pollBeforeEgress at returned
+  obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
+  obtain ⟨⟨effective, timed⟩, advance, returned⟩ := Library.bind_ok_inv returned
+  have timedValid := valid.advance_time start.sockets advance
+  obtain ⟨configured, routes, returned⟩ := Library.bind_ok_inv returned
+  have configuredValid : StackUdpSourcesValid configured.stack := by
+    split at routes
+    · unfold iface.InterfaceOf.routes_due at routes
+      obtain ⟨⟨applied, stack⟩, config, routes⟩ := Library.bind_ok_inv routes
+      cases Library.ok_inj routes
+      exact configuration advance config timedValid
+    · cases Library.ok_inj routes
+      exact timedValid
+  obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
+  split at returned
+  · obtain ⟨boot, _, returned⟩ := Library.bind_ok_inv returned
+    cases boot with
+    | false =>
+      obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
+      exact receivePull configuredValid returned
+    | true =>
+      obtain ⟨⟨_, _⟩, _, returned⟩ := Library.bind_ok_inv returned
+      obtain ⟨⟨_, _, _⟩, beforeReceive, returned⟩ := Library.bind_ok_inv returned
+      have pulled := pullValid configuredValid beforeReceive
+      obtain ⟨⟨_, _⟩, _, returned⟩ := Library.bind_ok_inv returned
+      obtain ⟨_, enable, returned⟩ := Library.bind_ok_inv returned
+      have enabled := pulled.set_acquiring4 enable
+      obtain ⟨⟨_, _, _, _⟩, receive, returned⟩ := Library.bind_ok_inv returned
+      obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp receive
+      obtain ⟨_, disable, returned⟩ := Library.bind_ok_inv returned
+      have disabled := (enabled.of_cache_eq primary addresses).set_acquiring4 disable
+      obtain ⟨⟨_, _, _⟩, afterReceive, returned⟩ := Library.bind_ok_inv returned
+      obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
+      cases Library.ok_inj returned
+      exact pullValid disabled afterReceive
+  · exact receivePull configuredValid returned
+
 #print axioms deliver_frame_keeps_udp_source_fields
 #print axioms deliver_frame_eth_keeps_udp_source_fields
 #print axioms deliver_frame_ip_keeps_udp_source_fields
@@ -264,5 +366,6 @@ theorem pull_phase_preserves_udp_sources
 #print axioms StackUdpSourcesValid.of_cache_eq
 #print axioms poll_maintenance_now_preserves_udp_sources
 #print axioms pull_phase_preserves_udp_sources
+#print axioms poll_before_egress_preserves_udp_sources
 
 end StackGlue.Poll
