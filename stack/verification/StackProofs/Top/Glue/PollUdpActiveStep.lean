@@ -8,7 +8,7 @@ joined step on the earlier reachable row table. -/
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_core fictionet_layer_link
 open fictionet_interface_datagrams fictionet_interface_packets
 open Machines.Calls Machines.Storage
-open StackDriven.Prepare (ipLayer ipTakes networkTakes)
+open StackDriven.Prepare (ipLayer ipTakes networkTakes linkTakes)
 open StackEffect.Tx (ipMem linkMem)
 
 set_option autoImplicit false
@@ -37,13 +37,12 @@ structure UdpRetryNetwork (ready after : State) (pending : layer.Pending (Frame 
     (ipLayer R MB).header ready.ifaceState.stack.ip request = ok (.Later, ready.ifaceState.stack.ip) →
     (ipLayer R MB).want ready.ifaceState.stack.ip ready.ifaceState.stack.last_now request = ok waiting →
     UdpRetryPrepare ⟨ready.ifaceState.stack.link, waiting, pending⟩ ready.ifaceState.stack.last_now
-  linkWait : ∀ {request : Frame U32} {link : StackDriven.LinkState},
-    Link.prepare_header linkMem ready.ifaceState.stack.link request = ok (.Later, link) →
+  linkWait : ∀ {request : Frame U32},
+    linkTakes.LayerInst.want ready.ifaceState.stack.link ready.ifaceState.stack.last_now request =
+      ok after.ifaceState.stack.link →
+    after.ifaceState.stack.ip = ready.ifaceState.stack.ip →
     UdpRetryPrepare ⟨after.ifaceState.stack.link, after.ifaceState.stack.ip, pending⟩
       ready.ifaceState.stack.last_now
-  linkRefused : ∀ {request : Frame U32} {link : StackDriven.LinkState} {why : SendRefusal},
-    Link.prepare_header linkMem ready.ifaceState.stack.link request = ok (.Never why, link) →
-    UdpRetryPrepare ⟨link, ready.ifaceState.stack.ip, pending⟩ ready.ifaceState.stack.last_now
 
 /-- Every active native UDP result selects one matching send, device
 denial or retry receipt. Match actual lower headers and returned states
@@ -127,12 +126,16 @@ theorem udp_active_step_replay
     exact udp_ethernet_ready_replay udpSpec ipSpec udpLive ipLive (linkLive rfl)
       rows related start ethernet udpReady header route frameBound deviceSize returned
   | ethernetWait header route =>
-    obtain ⟨_, _, lower⟩ := retry.linkWait route
+    obtain ⟨wanted, ipKept⟩ := udp_ethernet_link_wait_wants udpReady header route returned
+    have linkKept := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) route
+    rw [linkKept] at wanted
+    obtain ⟨_, _, lower⟩ := retry.linkWait wanted ipKept
     exact udp_ethernet_link_wait_replay rows related start udpReady header route lower returned
   | ethernetRefused header route =>
-    obtain ⟨_, _, lower⟩ := retry.linkRefused route
+    have linkKept := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) route
+    obtain ⟨_, _, lower⟩ := retry.unchanged
     exact udp_ethernet_link_refused_replay ipSpec ipLive udpSpec udpLive rows related start
-      udpReady header route ipHeaderBound lower returned
+      udpReady header route ipHeaderBound (by simpa only [linkKept] using lower) returned
 
 #print axioms udp_active_step_replay
 

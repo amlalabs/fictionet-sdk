@@ -305,6 +305,28 @@ theorem udp_turn_outcome_with_first
   obtain ⟨_, run, _⟩ := udp_turn_to_run returned
   exact udp_turn_run_outcome (ready := ready) exactStep run clock first selected reach tx
 
+private theorem udp_turn_run_keeps_tcp_clock
+    {isIp due sent finalSent : Bool}
+    {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went}
+    (run : UdpTurnRun isIp driver tcp udp now due s dev set sent s' dev' set' finalSent went) :
+    set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now := by
+  induction run with
+  | stop _ step | sentYield step _ =>
+    exact ⟨udp_step_tcp_eq isIp step, udp_step_keeps_clock step⟩
+  | sentMore step _ _ rest =>
+    exact ⟨rest.1.trans (udp_step_tcp_eq isIp step), rest.2.trans (udp_step_keeps_clock step)⟩
+
+/-- A whole UDP leg preserves the TCP scheduler state and poll clock.
+A TCP quiet reason therefore stays valid through the burst. -/
+theorem udp_turn_keeps_tcp_clock
+    {isIp due changed marked : Bool} {before after : State} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp before.ifaceState
+      now before.dev before.sockets due changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    after.sockets.tcp = before.sockets.tcp ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
+  obtain ⟨_, run, _⟩ := udp_turn_to_run returned
+  exact udp_turn_run_keeps_tcp_clock run
+
 #print axioms udp_active_step_with_skipped_tcp
 #print axioms udp_turn_run_lift_by_rows
 #print axioms udp_turn_history_from_reached
@@ -312,5 +334,6 @@ theorem udp_turn_outcome_with_first
 #print axioms udp_active_turn_run_after_idle_lower
 #print axioms udp_turn_run_outcome
 #print axioms udp_turn_outcome_with_first
+#print axioms udp_turn_keeps_tcp_clock
 
 end StackGlue.Poll

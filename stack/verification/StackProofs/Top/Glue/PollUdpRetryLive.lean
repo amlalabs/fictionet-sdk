@@ -336,6 +336,81 @@ private theorem udp_unresolved_ethernet_receipt
   refine ⟨waiting, token, marked, want, read, recorded, wrote, ?_⟩
   exact stackEq.symm.trans (congrArg (fun state : Stack R MB => { state with turn := .First }) cache)
 
+/-- Recover the exact native Link wait subroutine and its writeback. -/
+theorem udp_ethernet_link_wait_run
+    {nativeStart out : State} {went : iface.Went}
+    {offered : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
+    {link : StackDriven.LinkState}
+    (udpReady : (StackDriven.udpTakes Udp).LayerInst.prepare nativeStart.sockets.udp.udp
+      nativeStart.ifaceState.stack.last_now = ok (some offer, offered))
+    (ready : (ipLayer R MB).header nativeStart.ifaceState.stack.ip offer.requested =
+      ok (.Now header, nativeStart.ifaceState.stack.ip))
+    (unresolved : Link.prepare_header linkMem nativeStart.ifaceState.stack.link header.requested =
+      ok (.Later, link))
+    (returned : iface.egress.InterfaceOf.udp_step false driver tcp udp nativeStart.ifaceState now
+      nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
+    tx.Stack.prepare_udp_unresolved_eth Udp
+      { nativeStart.ifaceState.stack with link, turn := .Second } offered
+      nativeStart.ifaceState.stack.last_now header.requested =
+        ok (out.ifaceState.stack, out.sockets.udp.udp) := by
+  let s := nativeStart.ifaceState.stack
+  have actual := returned
+  unfold iface.egress.InterfaceOf.udp_step at actual
+  simp only [Bool.false_eq_true, ↓reduceIte] at actual
+  obtain ⟨⟨action, final, host⟩, nativePrep, actual⟩ := Library.bind_ok_inv actual
+  have udpRead : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Udp nativeStart.sockets.udp.udp nativeStart.ifaceState.stack.last_now = _ := udpReady
+  have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (ipMem R MB) nativeStart.ifaceState.stack.ip offer.requested = _ := ready
+  have linkRead :=
+    (LinkEffect.send_to_header linkMem nativeStart.ifaceState.stack.link header.requested .Later link unresolved).1
+  unfold ipMem at ipRead
+  unfold linkMem at linkRead
+  have shape : tx.Stack.prepare_udp_eth Udp s nativeStart.sockets.udp.udp =
+      (do
+        let (stack, host) ← tx.Stack.prepare_udp_unresolved_eth Udp
+          { s with link, turn := .Second } offered s.last_now header.requested
+        ok (.Retry, stack, host)) := by
+    unfold s tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
+    simp only [udpRead, ipRead, linkRead, Std.bind_ok, uncurry_apply_pair]
+    rfl
+  rw [shape] at nativePrep
+  obtain ⟨⟨stackOut, next⟩, deferredNative, inspect⟩ := Library.bind_ok_inv nativePrep
+  have same := Library.ok_inj inspect
+  simp only [Prod.mk.injEq] at same
+  obtain ⟨actionEq, finalEq, hostEq⟩ := same
+  subst action
+  subst final
+  subst host
+  have stackEq : out.ifaceState.stack = stackOut :=
+    congrArg (fun result => result.2.1.stack) (Library.ok_inj actual).symm
+  have udpEq : out.sockets.udp.udp = next :=
+    congrArg (fun result => result.2.2.2.udp.udp) (Library.ok_inj actual).symm
+  rwa [stackEq, udpEq]
+
+/-- The lower state reached during a native Ethernet retry is the Link
+state returned by its actual want and the unchanged IP state. -/
+theorem udp_ethernet_link_wait_wants
+    {nativeStart out : State} {went : iface.Went}
+    {offered : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
+    {link : StackDriven.LinkState}
+    (udpReady : (StackDriven.udpTakes Udp).LayerInst.prepare nativeStart.sockets.udp.udp
+      nativeStart.ifaceState.stack.last_now = ok (some offer, offered))
+    (ready : (ipLayer R MB).header nativeStart.ifaceState.stack.ip offer.requested =
+      ok (.Now header, nativeStart.ifaceState.stack.ip))
+    (unresolved : Link.prepare_header linkMem nativeStart.ifaceState.stack.link header.requested =
+      ok (.Later, link))
+    (returned : iface.egress.InterfaceOf.udp_step false driver tcp udp nativeStart.ifaceState now
+      nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
+    linkTakes.LayerInst.want link nativeStart.ifaceState.stack.last_now header.requested =
+      ok out.ifaceState.stack.link ∧ out.ifaceState.stack.ip = nativeStart.ifaceState.stack.ip := by
+  obtain ⟨_, _, _, want, _, _, _, stack⟩ :=
+    udp_unresolved_ethernet_receipt (udp_ethernet_link_wait_run udpReady ready unresolved returned)
+  rw [stack]
+  exact ⟨want, rfl⟩
+
 /-- An Ethernet Link wait takes its retry, resolution token and UDP
 writeback directly from the returned native step. -/
 theorem udp_ethernet_link_wait_live
@@ -374,43 +449,14 @@ theorem udp_ethernet_link_wait_live
         start.concrete.sockets start.control start.joined went frames
         out.ifaceState out.dev out.sockets control joined := by
   let s := nativeStart.ifaceState.stack
-  have actual := returned
-  unfold iface.egress.InterfaceOf.udp_step at actual
-  simp only [Bool.false_eq_true, ↓reduceIte] at actual
-  obtain ⟨⟨action, final, host⟩, nativePrep, actual⟩ := Library.bind_ok_inv actual
-  have udpRead : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    Udp nativeStart.sockets.udp.udp nativeStart.ifaceState.stack.last_now = _ := udpReady
-  have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) nativeStart.ifaceState.stack.ip offer.requested = _ := ready
-  have linkRead :=
-    (LinkEffect.send_to_header linkMem nativeStart.ifaceState.stack.link header.requested .Later link unresolved).1
-  unfold ipMem at ipRead
-  unfold linkMem at linkRead
-  have shape : tx.Stack.prepare_udp_eth Udp s nativeStart.sockets.udp.udp =
-      (do
-        let (stack, host) ← tx.Stack.prepare_udp_unresolved_eth Udp
-          { s with link, turn := .Second } offered s.last_now header.requested
-        ok (.Retry, stack, host)) := by
-    unfold s tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
-    simp only [udpRead, ipRead, linkRead, Std.bind_ok, uncurry_apply_pair]
-    rfl
-  rw [shape] at nativePrep
-  obtain ⟨⟨stackOut, next⟩, deferredNative, inspect⟩ := Library.bind_ok_inv nativePrep
-  have same := Library.ok_inj inspect
-  simp only [Prod.mk.injEq] at same
-  obtain ⟨actionEq, finalEq, hostEq⟩ := same
-  subst action
-  subst final
-  subst host
-  have exactStack : out.ifaceState.stack = stackOut :=
-    congrArg (fun result => result.2.1.stack) (Library.ok_inj actual).symm
+  have deferredNative := udp_ethernet_link_wait_run udpReady ready unresolved returned
   obtain ⟨waiting, token, marked, want, resolving, recorded, deferred, stackEq⟩ :=
     udp_unresolved_ethernet_receipt deferredNative
   have downstream : (networkTakes R MB).LayerInst.prepare ⟨waiting, s.ip, networkPending⟩ s.last_now =
       ok (lowerOffer, finalNetwork) := by
-    rwa [exactStack, stackEq] at lower
+    rwa [stackEq] at lower
   obtain ⟨native, joinedPrep⟩ := prepare_udp_eth_link_wait_after_lower Tcp Udp s
-    start.concrete.sockets.tcp.host idleTcp nativeStart.sockets.udp.udp offered marked next
+    start.concrete.sockets.tcp.host idleTcp nativeStart.sockets.udp.udp offered marked out.sockets.udp.udp
     start.control.holder start.joined.lower networkPending start.control.transportPending
     offer header link waiting finalNetwork lowerOffer udpReady tcpIdle quiet ready unresolved want
     token resolving recorded deferred downstream
@@ -419,7 +465,7 @@ theorem udp_ethernet_link_wait_live
     turn := .First
     link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due }
   let ifaceOut : iface.InterfaceOf R MB := { nativeStart.ifaceState with stack := stackOut }
-  let socketsOut := { nativeStart.sockets with udp := { nativeStart.sockets.udp with udp := next } }
+  let socketsOut := { nativeStart.sockets with udp := { nativeStart.sockets.udp with udp := out.sockets.udp.udp } }
   let control : Control := { start.control with networkPending, transportPending := .Nothing }
   let nextJoined := joinedView ifaceOut socketsOut control
   have prior : start.joined = ⟨start.joined.lower,
@@ -433,6 +479,8 @@ theorem udp_ethernet_link_wait_live
   exact udp_retry_matches (isIp := false) related device rfl native stagedPrep
     (by simpa only [← clock] using downstream) returned
 
+#print axioms udp_ethernet_link_wait_run
+#print axioms udp_ethernet_link_wait_wants
 #print axioms udp_ethernet_link_wait_live
 
 /-- A Link refusal is translated to transport payload units before
