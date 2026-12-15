@@ -40,8 +40,6 @@ variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → Li
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -178,81 +176,6 @@ theorem lower_step_replay_of_admitted_native_live
   exact ⟨control, joined, output, call, related, ready.of_lower_step step,
     LowerCall.keeps_admitted_outer_at cap outer call⟩
 
-/-- Build the native admitted receipts from the prefix and egress proofs.
-The closing branch derives final readiness and history from the native sweep. -/
-def AdmittedPollStepReceipts.of_native_staged_egress
-    {deviceMtu : U32} {initial : Layers}
-    {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-    {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
-    {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-      List (PollTcpEv TcpSettleCall TcpSettleAnswer) → Prop}
-    {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-    {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-    {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer} {b₄ : Nat}
-    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
-    {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-    {bundle : AdmittedClockJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn Tcp deviceMtu)
-      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (egressPrefixLive : State → time.Instant → Input → Point → Prop)
-    (prefixByRows : ∀ {start : State} {timestamp : time.Instant} {control : Control} {joined : Layers}
-      {input : Input},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedNativePollLive bundle deviceMtu) initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      ∃ controlEntry joinedEntry,
-        PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial joinedEntry ∧
-        RelatedByRows rowOps input.state.ifaceState input.state.sockets controlEntry joinedEntry ∧
-        PollIfaceInvariants input.state.ifaceState ∧
-        egressPrefixLive start timestamp input ⟨input.state, controlEntry, joinedEntry⟩ ∧
-        input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
-    (stableEgress : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control : Control} {joined : Layers} {tcpIdle : Bool},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedNativePollLive bundle deviceMtu) initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-        (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-        (fun point => RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets
-            point.control point.joined ∧
-          (AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets ∧
-            OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now point.joined)))
-    (recoverFirstLower : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control controlEntry : Control} {joined joinedEntry : Layers}
-      (answer) (stack : Stack R MB) (dev : D),
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedNativePollLive bundle deviceMtu) initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial joinedEntry →
-      RelatedByRows rowOps input.state.ifaceState input.state.sockets controlEntry joinedEntry →
-      egressPrefixLive start timestamp input ⟨input.state, controlEntry, joinedEntry⟩ →
-      iface.egress.InterfaceOf.lower_step driver input.state.ifaceState.stack input.now
-        input.state.dev = ok (answer, stack, dev) →
-      ∃ controlPost joinedPost output,
-        let post : Point := ⟨{ input.state with
-          ifaceState := { input.state.ifaceState with stack }, dev }, controlPost, joinedPost⟩
-        LowerCall driver input.now Tcp Udp ⟨input.state, controlEntry, joinedEntry⟩ answer output post ∧
-        RelatedByRows rowOps post.concrete.ifaceState post.concrete.sockets post.control post.joined ∧
-        (AdmittedNativePollReady udp post.concrete.ifaceState post.concrete.sockets ∧
-          OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now post.joined))
-    : AdmittedPollStepReceipts driver tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-      bundle (AdmittedNativePollLive bundle deviceMtu) :=
-  AdmittedPollStepReceipts.of_staged_recovering_egress
-    (fun _ _ input point =>
-      AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets ∧
-        OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now point.joined)
-    egressPrefixLive (fun live => live.2) prefixByRows stableEgress recoverFirstLower
-    (fun startLive context midLive _ _ _ sweep sameIface _ _ finalLive =>
-      ⟨midLive.1.of_closing sameIface sweep, by rw [context]; exact startLive.2.1, finalLive.outerInv⟩)
-
 /-- Assemble the native public poll headline from the successful constructor
 and native per-step receipts. Socket readiness is supplied by the public
 headline's socket constructor proof. -/
@@ -293,7 +216,6 @@ def AdmittedClockPublicPollAssembly.of_native_live
 #print axioms AdmittedNativePollReady.of_lower_step
 #print axioms LowerCall.keeps_admitted_outer_at
 #print axioms lower_step_replay_of_admitted_native_live
-#print axioms AdmittedPollStepReceipts.of_native_staged_egress
 #print axioms AdmittedClockPublicPollAssembly.of_native_live
 
 end StackGlue.Poll
