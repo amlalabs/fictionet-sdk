@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
+import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
+import StackProofs.Top.Glue.PollIpPrepareIdleStages
 
 /-! Replay the prepared ICMP wire output at the clock written by native emit. -/
 
@@ -75,6 +77,92 @@ def IpNativePreparedFrameFits
       (decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
         let cfg := state.q.cfg6 (state.hostConfig c₀ g4 g6)
         frame.bytes.length ≤ cfg.mtu6 ∧ frame.bytes.length ≤ state.q.paths.sendLimit cfg (Whole.key6 frame.bytes))
+
+/-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
+theorem ipNativePreparedFrameFits_of_mtu_le_1280
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    (small : s.host.config.mtu.val ≤ 1280) :
+    IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
+  intro c e4 e6 r4 r6 state related frame rest queue _
+  have bound := (related.inv.owedWire frame (by rw [queue]; exact List.mem_cons_self)).1
+  have mtu : c.mtu.val ≤ 1280 := by rwa [related.inv.cfgEq] at small
+  have fits := fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl related.inv.paths
+    (le_min bound (bound.trans mtu)) related.inv.pmax.mtu6_floor related.inv.pmax.mtu6_le
+  rw [show state.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 by
+    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
+    rw [related.addrs4Eq]
+    exact hostsOfConfig_now related.cfgBase related.inv.six]
+  exact Nat.le_min.mp fits
+
+/-- With the PMTU table aligned to the written clock, the native head check
+certifies the model's link and path bounds for the returned queue. -/
+theorem ipNativePreparedFrameFits_of_head_check
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {entries active : Slice Pmtu6}
+    (read : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries)
+    (prefixRead : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
+      entries { «end» := IpLayerPmtu.owedCount s.host } = ok active)
+    (headFits : IpHeadFitsAt (ipMem R MB) s.host.icmp active s.host.payload_max.2
+      s.host.now s.host.config.path_mtu_expiry_ms.2) :
+    IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
+  intro c e4 e6 r4 r6 state related frame rest queue ipv6
+  have owed := queue ▸ related.inv.owed
+  rcases headFits with empty | ⟨first, _, gotFirst, check, _⟩
+  · have count := owed.frames_len
+    rw [empty] at count
+    simp at count
+  obtain ⟨buffer, bufferRead, wire⟩ := first_bytes_spec (ipMem R MB) s.host.icmp frame rest owed
+  have firstEq := Library.ok_inj (bufferRead.symm.trans gotFirst)
+  subst first
+  have length : buffer.length = frame.bytes.length := by rw [← wire, wire_length]
+  obtain ⟨fixed, parsed, parses⟩ := ok_of_spec
+    (Ipv6Write.ipv6_fixed_read ⟨fun _ => false, fun _ => true, fun _ => 0⟩ buffer)
+  have decoded : List.map (fun x : U8 => ({ toBitVec := x.bv } : UInt8)) buffer.val = frame.bytes := wire
+  rw [decoded] at parses
+  have is6 := decide_eq_true_eq.mp ipv6
+  cases fixed with
+  | none =>
+    rcases parses with ⟨short, _⟩ | ⟨_, version⟩
+    · omega
+    · exact (version.2 (show v6Version frame.bytes = 6 from is6.2)).elim
+  | some v6 =>
+    obtain ⟨forty, _, _, _, _, _, destination⟩ := parses
+    obtain ⟨stored, view, _, _, _⟩ := related.inv.pmtu
+    have entriesEq := Library.ok_inj (view.read.symm.trans read)
+    subst entries
+    obtain ⟨cachePrefix, otherRead, payloadRead, _⟩ := IpLayerPmtu.owed_cache6_spec (ipMem R MB) s.host stored view
+    cases Library.ok_inj (otherRead.symm.trans prefixRead)
+    obtain ⟨limit, limitRead, limitValue⟩ :=
+      ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 related.inv.cfgOk).1 related.inv.pmax related.inv.pmtu
+        s.host.now (fun _ => related.aged) v6.destination (source6 frame.bytes) (trafficClass6 frame.bytes)
+    simp only [parsed, bind_ok] at check
+    change Host.payload_max6 (ipMem R MB) s.host v6.destination = ok limit at limitRead
+    rw [payloadRead v6.destination, limitRead, bind_ok] at check
+    simp only [lift, bind_ok] at check
+    obtain ⟨total, added, checked⟩ := Library.bind_ok_inv check
+    have totalValue := UScalar.add_equiv (UScalar.cast .Usize limit) 40#usize
+    rw [added] at totalValue
+    have accepted : buffer.length ≤ total.val := by
+      have yes := Library.ok_inj checked
+      exact decide_eq_true_eq.mp yes
+    have key : (⟨true, source6 frame.bytes, natBytes 16 v6.destination.val,
+        trafficClass6 frame.bytes⟩ : PathKey) = Whole.key6 frame.bytes := by
+      show _ = (⟨true, source6 frame.bytes, destination6 frame.bytes, trafficClass6 frame.bytes⟩ : PathKey)
+      rw [IpLayerV6.destination6_eq frame.bytes forty, ← destination]
+    rw [key] at limitValue
+    have modelCfg : state.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
+      rw [related.addrs4Eq]
+      exact hostsOfConfig_now related.cfgBase related.inv.six
+    rw [modelCfg]
+    have totalSize : total.val = limit.val + 40 := by
+      simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
+    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 frame.bytes)) by omega)
 
 /-- Consume the exact prepared head and record its actual emitted bytes. -/
 theorem ipNativeEvolvedRel_prepared_emit
@@ -218,6 +306,8 @@ theorem ipNativeEvolvedRel_prepared_emit
         (fun f member => by simpa only [mtu] using agedInv.owedWire f member) atTime
 
 #print axioms IpNativeEvolvedInv.age_step
+#print axioms ipNativePreparedFrameFits_of_mtu_le_1280
+#print axioms ipNativePreparedFrameFits_of_head_check
 #print axioms ipNativeEvolvedRel_prepared_emit
 
 end StackGlue.Poll

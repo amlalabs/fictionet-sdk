@@ -552,20 +552,19 @@ section Pmtu6AndAge
 
 variable {R MB : Usize}
 
-/-- `Host.payload_max6` read at clock `T` under `IpConfiguredSendInv` (zero
-empty-route precondition). -/
-theorem ipConfiguredSendInv_payload_max6_at
+/-- Read the exact IPv6 path payload limit from the native MTU, payload cap and cache. -/
+theorem ip_payload_max6_of_readback
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
+    (mtu : 68 ≤ c.mtu.val) (pmax : PayloadMax c e4 e6 g4 g6 s q)
+    (pmtu : Pmtu6Related (ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 (ipMem R MB) { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) := by
-  obtain ⟨hlo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries, view, sameCount, records, bounds⟩ := hinv.pmtu
+  obtain ⟨entries, view, sameCount, records, bounds⟩ := pmtu
   let t := entries.val.take s.host.path_mtu_entries.2.val
   have size : t.length = q.pmtu6Slots := by
     simp [t, List.length_take, sameCount, Nat.min_eq_left view.fits]
@@ -591,8 +590,8 @@ theorem ipConfiguredSendInv_payload_max6_at
   dsimp only at hrv ⊢
   have hslot := IpLayerPmtu.slotOf_natBytes q.pmtu6Slots d.val (by have := d.hmax; simpa using this)
   rw [hslot, sameCount, IpLayerPmtu.slot_held6]
-  have hm2 := hinv.pmax.payload6
-  have floor := hinv.pmax.mtu6_floor
+  have hm2 := pmax.payload6
+  have floor := pmax.mtu6_floor
   change r.val = (if IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
       T s.host.config.path_mtu_expiry_ms.2
     then min ((IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val - 40)
@@ -608,9 +607,25 @@ theorem ipConfiguredSendInv_payload_max6_at
     have bounds' : IpLayerPmtu.TableOk c.mtu.val t := by simpa [t, sameCount] using bounds
     have hbound := bounds' _ (IpLayerPmtu.slot_mem hin) holds.1
     simp only [holds, ↓reduceIte, holds.1] at hrv ⊢
-    have hlo' := hinv.cfgOk.mtu_ge; have hc := hinv.cfgEq; split at hlo' <;> omega
+    omega
   · simp only [holds, ↓reduceIte] at hrv ⊢
     simp only [show IpLayerPmtu.none6.mtu.val = 0 from rfl, ↓reduceIte]; omega
+
+/-- `Host.payload_max6` read at clock `T` under `IpConfiguredSendInv` (zero
+empty-route precondition). -/
+theorem ipConfiguredSendInv_payload_max6_at
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
+    (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
+    (d : U128) (src : List UInt8) (tos : Nat) :
+    ∃ r : U32, Host.payload_max6 (ipMem R MB) { s.host with now := T } d = ok r ∧
+      r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+        (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
+  ip_payload_max6_of_readback
+    (le_trans (by decide : 68 ≤ 576) (hostOf_mtu4_ge_576 hinv.cfgOk).1)
+    hinv.pmax hinv.pmtu T aged d src tos
 
 /-- Silent timed PMTU age step (`Whole.Ev.age`) lifted to `IpConfiguredSendInv`
 (zero empty-route precondition). -/

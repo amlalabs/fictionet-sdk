@@ -548,7 +548,7 @@ structure IpNativeAdmittedOperations (R MB : Usize)
         Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
         (∀ hd, o = some hd →
           OnTime r l es (r.clock l now) (r.clock l now) ∧
-          IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h) ∧
+          (1280 < s'.host.config.mtu.val → IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h)) ∧
         (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
           ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
             (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
@@ -596,7 +596,7 @@ theorem ipNativeEvolvedRel_admittedClockSpec
   want := fun now rq rel => by
     obtain ⟨o, header, _⟩ := operations.header rq rel
     exact ipNativeEvolvedRel_want_of_header now rq rel ⟨o, _, layer_header_of_host header⟩
-  prepareAt := fun now rel hclk => by
+  prepareAt := fun {_ l h} now rel hclk => by
     obtain ⟨offer, written, events, prepare, reached, atTime, ready, idle⟩ :=
       operations.prepare now rel hclk
     refine ⟨offer, written, events, prepare, reached, atTime, ?_, idle⟩
@@ -605,7 +605,11 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     have front := ip_prepare_some_front prepare
     have unsent := fun why => ipNativeEvolvedRel_prepared_unsent now why reached front
     have deferred := ipNativeEvolvedRel_prepared_deferred now hd.requested reached
-    obtain ⟨timely, fits⟩ := ready hd rfl
+    obtain ⟨timely, fitLarge⟩ := ready hd rfl
+    have fits : IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor written (l ++ events) h := by
+      by_cases small : written.host.config.mtu.val ≤ 1280
+      · exact ipNativePreparedFrameFits_of_mtu_le_1280 small
+      · exact fitLarge (by omega)
     have emit := fun input inputLength => ipNativeEvolvedRel_prepared_emit now input reached front fits inputLength
     obtain ⟨_, _, _, _, _, state, post⟩ := reached
     obtain ⟨candidate, read, empty, nonempty⟩ :=
