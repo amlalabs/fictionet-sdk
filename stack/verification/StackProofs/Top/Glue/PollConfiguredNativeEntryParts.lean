@@ -132,7 +132,7 @@ theorem stagedOuter_prepare_bootstrap
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨joined', reached, byRows, ready', flag, tcpNotice, udpNotice, st'⟩
 
-private theorem ifaceArrive_eq_of_linkArrive_eq
+theorem ifaceArrive_eq_of_linkArrive_eq
     {j : Layers} {link' : StackDriven.LinkState} {now : U64}
     {frame : Slice U8}
     (hArr : linkTakes.arrive j.lower.lower now { bytes := frame } =
