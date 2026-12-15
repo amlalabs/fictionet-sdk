@@ -330,8 +330,7 @@ theorem ResolutionCallRel.permit_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
       rw [len] at empty
       rw [wait]
       exact related.emptyReady i old inside oldRead empty
-  · intro sound empty
-    intro packet member
+  · intro sound empty packet member
     obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
     exact sound empty old oldMember
 
