@@ -403,6 +403,28 @@ theorem layerStatesLive_of_reach_transport_choice
     (fun _ turn live => layerStatesLive_choose_transport live turn)
 
 /-- Acquisition and addressed transport choices preserve the same joined histories. -/
+theorem layerStatesLive_of_acquire_transport_choice_from
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {pre s : Joined R MB TM UM B G C O U P Rows Addr}
+    {event : Bool → E₂}
+    (acquire : IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      event RfcFormIpReading.IpCall.acquiring Rel₂)
+    (before : LayerStatesLive bundle pre)
+    (run : PollReach tcp udp
+      (pollTransportChoiceApi (chainAcquireApi (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄))))) pre s) :
+    LayerStatesLive bundle s :=
+  poll_transport_choice_invariant run before
+    (fun reached before => layerStatesLive_of_acquire_from acquire before reached)
+    (fun _ turn live => layerStatesLive_choose_transport live turn)
+
+/-- Recover the ordinary layer histories from the constructor start through both call families. -/
 theorem layerStatesLive_of_reach_acquire_transport_choice
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
@@ -419,9 +441,7 @@ theorem layerStatesLive_of_reach_acquire_transport_choice
         (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
           udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄))))) initial s) :
     LayerStatesLive bundle s :=
-  poll_transport_choice_invariant run layerStatesLive_start
-    (fun reached before => layerStatesLive_of_acquire_from acquire before reached)
-    (fun _ turn live => layerStatesLive_choose_transport live turn)
+  layerStatesLive_of_acquire_transport_choice_from acquire layerStatesLive_start run
 
 /-- Parametric reach extraction under the base `chainApi (pairApi a₃ a₄)`
 (without `chainScheduleApi`), via `Reach.withScheduleCalls`. -/
@@ -454,6 +474,24 @@ theorem layerStatesLive_of_lower_idle_prepare
   exact layerStatesLive_of_outerChainInv ⟨H', hInv'⟩
 
 /-- The live Link/IP history at the ready point determines every UDP retry re-prepare. -/
+theorem LayerStatesLive.udpRetryNetworkOfLower
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {joined : Joined R MB TM UM B G C O U P Rows Addr}
+    {ready after : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {pending : layer.Pending (fictionet_interface_packets.Frame U32)}
+    (live : LayerStatesLive bundle joined)
+    (network : joined.lower = ⟨ready.ifaceState.stack.link, ready.ifaceState.stack.ip, pending⟩) :
+    UdpRetryNetwork ready after pending := by
+  have networkLaws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
+    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
+    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
+  obtain ⟨_, _, _, ⟨_, lowerInv, _⟩, _, _⟩ := live.outerInv
+  rw [network] at lowerInv
+  exact udp_retry_network_of_chain_inv bundle.m₁.lawful bundle.m₂.lawful networkLaws lowerInv
+
+/-- Read UDP retry receipts from the exact lower state in a related point. -/
 theorem LayerStatesLive.udpRetryNetwork
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
@@ -464,16 +502,77 @@ theorem LayerStatesLive.udpRetryNetwork
     (related : RelatedByRows
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined) :
-    UdpRetryNetwork ready.concrete after ready.control.networkPending := by
-  have networkLaws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
-    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
-    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
-  obtain ⟨_, _, _, ⟨_, lowerInv, _⟩, _, _⟩ := live.outerInv
-  have network : ready.joined.lower = ⟨ready.concrete.ifaceState.stack.link,
-      ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩ :=
-    congrArg (fun s : Joined R MB TM UM B G C O U P Rows Addr => s.lower) related.2
-  rw [network] at lowerInv
-  exact udp_retry_network_of_chain_inv bundle.m₁.lawful bundle.m₂.lawful networkLaws lowerInv
+    UdpRetryNetwork ready.concrete after ready.control.networkPending :=
+  live.udpRetryNetworkOfLower (congrArg (fun s : Joined R MB TM UM B G C O U P Rows Addr => s.lower)
+    related.2)
+
+/-- The verified lower prepare carries the native UDP step's Link and IP inputs
+through the live layer laws, including the lower re-prepare on every retry. -/
+theorem udp_active_step_replay_of_layerStatesLive
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun rq n => n = rq.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {driver : device.Device D} {now : time.Instant} {isIp : Bool} {went : iface.Went}
+    {before : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {ready after : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
+    {pending : layer.Pending (fictionet_interface_packets.Frame U32)}
+    (rows : Machines.Storage.RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (related : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (live : LayerStatesLive bundle before.joined)
+    (start : UdpPrepareStart (tcp := tcp) before ready idleTcp pending)
+    (medium : ready.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
+    (own : isIp = true → StackDriven.Own
+      (⟨ready.ifaceState.stack, ⟨ready.sockets.tcp.host, ready.sockets.udp.udp⟩⟩ :
+        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+    (ipInvariant : ∀ {ip log calls}, Rel₂ ip log calls →
+      ∃ cfg v4 v6 g4 g6 q, IpLayerSend.IpInv (ipMem R MB) cfg v4 v6 g4 g6 ip q)
+    (coherent : ∀ {link : StackDriven.LinkState} {log calls}, link.medium = .Ethernet → Rel₁ link log calls →
+      LinkLayerArp.LinkCoherent link)
+    (frameBound : fictionet_layer_link.HEADER.val + b₂ + b₄ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back},
+      driver.transmit before.concrete.dev now len = ok (some buf, back) →
+        len ≤ buf.len → buf.len = len)
+    (active : went ≠ .Nothing)
+    (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.ifaceState now
+      ready.dev ready.sockets = ok (went, after.toTuple)) :
+    ∃ control joined ops,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went ops
+        after.ifaceState after.dev after.sockets control joined := by
+  let lower : Network R MB := ⟨ready.ifaceState.stack.link, ready.ifaceState.stack.ip, pending⟩
+  have sameBefore := congrArg (fun point : Joined R MB TM UM B G C O U P Rows Addr => point.lower) related.2
+  have prepared : (networkTakes R MB).LayerInst.prepare before.joined.lower
+      ready.ifaceState.stack.last_now = ok (none, lower) := by
+    rw [sameBefore]
+    exact start.lower
+  have atReady := layerStatesLive_of_lower_idle_prepare live prepared
+  have retries : UdpRetryNetwork ready after pending := atReady.udpRetryNetworkOfLower rfl
+  obtain ⟨_, _, _, _, _, _, _, _, _, linkLive, ipLive, _, udpLive, _, _⟩ := atReady.unpacked
+  have readyUdp : before.joined.upper.second = ready.sockets.udp.udp :=
+    (congrArg (fun point : Joined R MB TM UM B G C O U P Rows Addr => point.upper.second) related.2).trans
+      start.udpSame.symm
+  change Rel₄ before.joined.upper.second _ _ at udpLive
+  rw [readyUdp] at udpLive
+  obtain ⟨cfg, v4, v6, g4, g6, q, ipInv⟩ := ipInvariant ipLive
+  have eth (h : isIp = false) : ready.ifaceState.stack.link.medium = .Ethernet := by
+    simpa only [h, Bool.false_eq_true, ↓reduceIte] using medium
+  have linkRead (_ : isIp = false) (req : fictionet_interface_packets.Frame U32) :
+      ∃ answer link, fictionet_layer_link.Link.prepare_header (StackEffect.Tx.linkMem)
+        ready.ifaceState.stack.link req = ok (answer, link) := by
+    obtain ⟨_, _, native, _, _, _, _⟩ := bundle.m₁.header req linkLive
+    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+      StackEffect.Tx.linkMem ready.ifaceState.stack.link req = _ at native
+    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at native
+    obtain ⟨⟨answer, written⟩, read, _⟩ := Library.bind_ok_inv native
+    exact ⟨answer, written, read⟩
+  exact udp_active_step_replay bundle.m₄ bundle.m₂ udpLive ipLive rows related start retries
+    medium (fun h => ⟨own h, ipInv⟩) (fun h => coherent (eth h) linkLive)
+    linkRead frameBound ipHeaderBound deviceSize active returned
 
 /-! ## Section 2: Transfer receipts across lower calls, transport turns, and deferred cursors -/
 
@@ -792,12 +891,15 @@ end Parametric
 #print axioms layerStatesLive_of_reach_schedule
 #print axioms layerStatesLive_of_schedule_from
 #print axioms layerStatesLive_of_acquire_from
+#print axioms layerStatesLive_of_acquire_transport_choice_from
 #print axioms layerStatesLive_of_reach_acquire_transport_choice
 #print axioms layerStatesLive_choose_transport
 #print axioms layerStatesLive_of_reach_transport_choice
 #print axioms layerStatesLive_of_reach_base
 #print axioms layerStatesLive_of_lower_idle_prepare
+#print axioms LayerStatesLive.udpRetryNetworkOfLower
 #print axioms LayerStatesLive.udpRetryNetwork
+#print axioms udp_active_step_replay_of_layerStatesLive
 #print axioms layerStatesLive_of_lowerCall_attempted
 #print axioms layerStatesLive_of_lowerCall_idle_chainScheduleApi
 #print axioms layerStatesLive_of_lowerCall_idle_arbitrary_api

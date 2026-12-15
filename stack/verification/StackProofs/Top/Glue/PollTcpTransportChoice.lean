@@ -164,6 +164,8 @@ theorem lift_tcp_active_skip_from_cursor
       linkApi linkRfc (linkReading := linkReading) (linkBound := linkBound)
       (linkBack := linkBack) (linkBackUp := linkBackUp) (linkRel := linkRel)
       (linkSized := linkSized) (linkSizedDown := linkSizedDown))
+    (selectTcp : ∀ (point : Layers) (_tick : U64),
+      PollReach tcp udp api point (chooseTransport point .First))
     (related : ∀ pt : Point, inv pt →
       RelatedByRows rowOps pt.concrete.ifaceState pt.concrete.sockets pt.control pt.joined)
     (liveAt : ∀ pt : Point, inv pt → TcpStepLiveAt driver now isIp tcpRel ipRel linkRel pt.concrete)
@@ -180,12 +182,12 @@ theorem lift_tcp_active_skip_from_cursor
         selected.concrete.sockets selected.control selected.joined went ops
         out.ifaceState out.dev out.sockets control joined →
       inv ⟨out, control, joined⟩)
-    (cursor : EgressCursor driver now tcp udp (pollTransportChoiceApi api) initial inv dev0 ready)
+    (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
     (active : went ≠ .Nothing)
     (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets = ok (went, out.toTuple)) :
     ∃ (selected : Point), ∃ priorOps control joined ops,
-      PollReach tcp udp (pollTransportChoiceApi api) initial selected.joined ∧
+      PollReach tcp udp api initial selected.joined ∧
       TxDeviceTrace driver now dev0 priorOps selected.concrete.dev ∧
       selected.concrete.ifaceState.stack.last_now = ready.ifaceState.stack.last_now ∧
       TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
@@ -193,7 +195,7 @@ theorem lift_tcp_active_skip_from_cursor
         out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩ := by
   have inputs : ∃ (before readyPt : Point), ∃ priorOps networkPending,
       readyPt.concrete = ready ∧ inv before ∧ inv readyPt ∧
-      PollReach tcp udp (pollTransportChoiceApi api) initial before.joined ∧
+      PollReach tcp udp api initial before.joined ∧
       TxDeviceTrace driver now dev0 priorOps readyPt.concrete.dev ∧
       readyPt.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now ∧
       readyPt.concrete.dev = before.concrete.dev ∧
@@ -223,8 +225,8 @@ theorem lift_tcp_active_skip_from_cursor
     (congrArg (fun s => s.tcp.host) sockets) (congrArg (fun s => s.udp.udp) sockets)
     quiet active returned
   let selected := before.chooseTransport .First
-  have reached : PollReach tcp udp (pollTransportChoiceApi api) initial selected.joined :=
-    choose_transport_reaches reach readyPt.concrete.ifaceState.stack.last_now .First
+  have reached : PollReach tcp udp api initial selected.joined :=
+    reach.append (selectTcp before.joined readyPt.concrete.ifaceState.stack.last_now)
   have selectedTx : TxDeviceTrace driver now dev0 priorOps selected.concrete.dev := device ▸ tx
   exact ⟨selected, priorOps, control, joined, ops, reached, selectedTx, clock.symm, replayed,
     advance (before := before) (readyPt := readyPt) liveBefore liveReady replayed⟩
