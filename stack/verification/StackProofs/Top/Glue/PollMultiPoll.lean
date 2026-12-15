@@ -593,6 +593,52 @@ theorem poll_sequence_addressed_config
       rfc final :=
   poll_sequence_step_induction_of hTRows with_addressed_config_api receipts headline seq stateInv
 
+/-- Start the configured poll sequence with a live predicate on the actual
+constructed native and joined state. UDP readiness follows from construction. -/
+theorem poll_sequence_addressed_config_of_new_with_live
+    {address : Option (Std.Array U8 6#usize)}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
+    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
+    {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
+    {udpCfg : fictionet_layer_udp.memory.Config}
+    {udpHost : fictionet_layer_udp.memory.HostConfig}
+    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
+    {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
+    {caps : sockets.Capacities} {ss : Sockets} {out : State}
+    {calls : List (time.Instant × iface.PollResult)} {rfc : Layers → Prop}
+    {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
+    (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful udpRowOps)
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
+    (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
+    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
+    (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpLayer))
+    (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
+      ok (.Ok ss))
+    (startedLive : PrefixUdp.socketReady udp ss → live s ss initControl (joinedView s ss initControl))
+    (receipts : PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+      (joinedView s ss initControl) live)
+    (headline : ∀ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+      (joinedView s ss initControl) final → rfc final)
+    (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
+    ∃ control final,
+      dev' = dev ∧ PollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out ∧
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+        live (joinedView s ss initControl)
+        out.ifaceState out.sockets control final ∧ rfc final := by
+  have sockets := initial_sockets_of_new tcpRows udpRows startTcp installed onDevice startUdp sockNew
+  have ready : PrefixUdp.socketReady udp ss := ⟨sockets.udpCount, sockets.udpNoNamed⟩
+  obtain ⟨device, _, initial, _, _, _⟩ := pollLiveState_of_new
+    (api := openPollAddressedConfigApi tcp udp deviceMtu)
+    (live := live)
+    tcpRows udpRows ifaceNew startTcp installed onDevice startUdp sockNew (startedLive ready)
+  obtain ⟨control, final, trace, state, proof⟩ :=
+    poll_sequence_addressed_config tcpRows receipts headline seq initial
+  exact ⟨control, final, device, trace, state, proof⟩
+
 /-- Start the configured poll sequence from the actual interface and socket
 constructors. UDP readiness and empty path notices follow from construction. -/
 theorem poll_sequence_addressed_config_of_new
@@ -626,16 +672,9 @@ theorem poll_sequence_addressed_config_of_new
       dev' = dev ∧ PollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out ∧
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
         (fun _ sockets _ _ => PrefixUdp.socketReady udp sockets) (joinedView s ss initControl)
-        out.ifaceState out.sockets control final ∧ rfc final := by
-  have sockets := initial_sockets_of_new tcpRows udpRows startTcp installed onDevice startUdp sockNew
-  have ready : PrefixUdp.socketReady udp ss := ⟨sockets.udpCount, sockets.udpNoNamed⟩
-  obtain ⟨device, _, initial, _, _, _⟩ := pollLiveState_of_new
-    (api := openPollAddressedConfigApi tcp udp deviceMtu)
-    (live := fun _ sockets _ _ => PrefixUdp.socketReady udp sockets)
-    tcpRows udpRows ifaceNew startTcp installed onDevice startUdp sockNew ready
-  obtain ⟨control, final, trace, state, proof⟩ :=
-    poll_sequence_addressed_config tcpRows receipts headline seq initial
-  exact ⟨control, final, device, trace, state, proof⟩
+        out.ifaceState out.sockets control final ∧ rfc final :=
+  poll_sequence_addressed_config_of_new_with_live tcpRows udpRows ifaceNew startTcp installed onDevice
+    startUdp sockNew (fun ready => ready) receipts headline seq
 
 /-- End-to-end multi-poll theorem from construction (`InterfaceOf::new` +
 `SocketSet::new`): for an arbitrary finite sequence of `InterfaceOf::poll`
@@ -767,6 +806,7 @@ theorem poll_sequence_reaches_and_rfc
 #print axioms PollStepReceiptsOf.of_configured_prefix
 #print axioms PollStepReceiptsOf.of_configured_prefix_with_network
 #print axioms poll_sequence_addressed_config
+#print axioms poll_sequence_addressed_config_of_new_with_live
 #print axioms poll_sequence_addressed_config_of_new
 #print axioms poll_sequence_reaches_and_rfc
 

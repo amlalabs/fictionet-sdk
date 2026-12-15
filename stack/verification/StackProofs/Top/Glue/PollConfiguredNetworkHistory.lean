@@ -1,0 +1,134 @@
+import StackProofs.Top.Glue.PollEntryAddressedConfig
+import StackProofs.Top.Glue.PollInitialIface
+
+/-! Network history and scheduler readiness for configured poll egress. -/
+
+open Aeneas Aeneas.Std Result fictionet_stack
+open Machines Machines.Calls
+open StackDriven.Prepare (linkTakes ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {driver : device.Device D} {now : time.Instant}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
+local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+
+variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ Q₃ A₃ Q₄ A₄ : Type}
+variable {a₃ : Api (fictionet_layer_tcp.Tcp TM B G C O) Q₃ A₃}
+variable {a₄ : Api (fictionet_layer_udp.Udp UM U P Rows Addr) Q₄ A₄}
+variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
+variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
+variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
+variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
+variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
+variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
+variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
+  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
+variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
+variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
+variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
+variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃} {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ Q₃ A₃} {b₃ : Nat}
+variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop}
+variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
+variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄} {b₄ : Nat}
+variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
+variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
+variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
+
+/-- The bound on the native scheduler clocks and the joined Link/IP history. -/
+abbrev ConfiguredNetworkLive
+    (linkRel : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop)
+    (ipRel : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop)
+    (stack : Stack R MB) (network : Network R MB) : Prop :=
+  LowerStackReady stack ∧ ∃ history, ChainInv linkTakes (ipTakes R MB)
+    (fun state h => ∃ log, linkRel state log h) (fun state h => ∃ log, ipRel state log h) network history
+
+/-- Combine native scheduler readiness with the component histories of the
+same joined point. -/
+theorem LayerStatesLive.configuredNetworkLive
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {joined : Joined R MB TM UM B G C O U P Rows Addr} {stack : Stack R MB}
+    (live : LayerStatesLive bundle joined) (ready : LowerStackReady stack) :
+    ConfiguredNetworkLive Rel₁ Rel₂ stack joined.lower := by
+  obtain ⟨_, _, _, ⟨history, lowerLive, _⟩, _, _⟩ := live.outerInv
+  exact ⟨ready, history, lowerLive⟩
+
+/-- The actual interface constructor supplies native readiness for the
+initialized joined network history. -/
+theorem configured_network_live_of_iface_new
+    {address : Option (Std.Array U8 6#usize)}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {dev dev' : D} {s : iface.InterfaceOf R MB}
+    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ (joinedView s ss initControl)}
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    ConfiguredNetworkLive Rel₁ Rel₂ s.stack (joinedView s ss initControl).lower := by
+  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
+  have own := facts.own ⟨ss.tcp.host, ss.udp.udp⟩
+  exact (layerStatesLive_start (bundle := bundle)).configuredNetworkLive
+    ⟨own.link_due, own.link_clock.trans (Nat.min_le_left _ _), own.ip_clock⟩
+
+/-- The exact configured receive prefix supplies the network history at
+egress entry from the joined reach and the native readiness transfer. -/
+theorem configured_network_live_after_prefix
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {deviceMtu : U32}
+    (extract : ∀ {joined}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined →
+      LayerStatesLive bundle joined)
+    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+    {timestamp : time.Instant} {joined : Joined R MB TM UM B G C O U P Rows Addr}
+    (keepsReady : LowerStackReady start.ifaceState.stack →
+      pollBeforeEgress driver tcp udp start timestamp = ok input → LowerStackReady input.state.ifaceState.stack)
+    (ready : LowerStackReady start.ifaceState.stack)
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input)
+    (reached : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined) :
+    ConfiguredNetworkLive Rel₁ Rel₂ input.state.ifaceState.stack joined.lower :=
+  (extract reached).configuredNetworkLive (keepsReady ready run)
+
+/-- Discharge the configured history builder's lower-step input using the
+native buffer grant and readiness contracts. -/
+theorem configured_lower_step_replay
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (deviceGrant : ExactTxGrant driver now)
+    (keepsReady : ∀ {s s' : Stack R MB} {dev dev' : D} {answer : iface.Went},
+      LowerStackReady s →
+      iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
+      LowerStackReady s')
+    (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D)
+    (live : UdpNetworkLiveEgressPoint tcp udp (ConfiguredNetworkLive Rel₁ Rel₂) point)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined output,
+      let next : Point := ⟨{ point.concrete with
+        ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now Tcp udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
+      RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+      ConfiguredNetworkLive Rel₁ Rel₂ stack joined.lower := by
+  obtain ⟨ready, _, network⟩ := live.2
+  obtain ⟨control, joined, output, call, kept, written⟩ :=
+    lower_step_replay_of_network_history (bundle := bundle) network live.1.1 ready sizeBound
+      (deviceTransmitExact_of_exactTxGrant point.concrete.dev deviceGrant) step
+  exact ⟨control, joined, output, call, kept, keepsReady ready step, written⟩
+
+#print axioms LayerStatesLive.configuredNetworkLive
+#print axioms configured_network_live_of_iface_new
+#print axioms configured_network_live_after_prefix
+#print axioms configured_lower_step_replay
+
+end StackGlue.Poll
