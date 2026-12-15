@@ -32,6 +32,7 @@ fn stalls(outcome: &Outcome, who: Direction) -> usize {
 }
 
 /// Runs `name` on link seed `seed` the way the suite does.
+#[cfg(not(feature = "smoltcp-main"))]
 fn run_on(
     name: &str,
     seed: u64,
@@ -49,6 +50,9 @@ fn run_on(
 /// smoltcp as the peer takes a stale win=0 ACK the link reordered, its
 /// retransmission timer runs out into the zero window and it arms no
 /// probe: the peer stalled, and the stack under test is not blamed.
+/// smoltcp's main branch fixed that stall (its zero-window probe timer,
+/// PR 1219), so the run is 0.14.0's only.
+#[cfg(not(feature = "smoltcp-main"))]
 #[test]
 fn a_peer_that_stops_probing_is_the_peers_failure() {
     let (name, seed) = ("half-close-subject-first-loss", 300_001_064_302);
@@ -81,7 +85,8 @@ fn a_peer_that_stops_probing_is_the_peers_failure() {
 /// hldefault v4`. smoltcp takes the reordered win=0 ACK although its TSval
 /// is older than TS.Recent (it has no PAWS, RFC 7323 5.3), so the window it
 /// holds is the last one offered, not the one RFC 9293 3.10.7.4 with PAWS
-/// keeps: the stall is still the peer's.
+/// keeps: the stall is still the peer's. 0.14.0's only, as above.
+#[cfg(not(feature = "smoltcp-main"))]
 #[test]
 fn a_peer_without_paws_that_stops_probing_is_the_peers_failure() {
     use fictionet_difftest::configs::{apply, every_setting};

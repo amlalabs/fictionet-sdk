@@ -30,6 +30,11 @@ cargo xtask difftest --part tcp --only duplex --verbose
   µs to tell such a stall from a stuck connection; `--one-frame-per-poll`
   polls after each frame to tell a burst problem).
 
+smoltcp is 0.14.0 from crates.io, the release the benches use. With
+`--features smoltcp-main` (or `cargo xtask difftest --smoltcp-main`) it is
+smoltcp's main branch at the commit `Cargo.toml` pins instead; the run's
+first line on stderr names which.
+
 Between the two runs an emulated link: a delay, and loss, duplication and
 reordering drawn from a seed (`--seed`, `--seeds`: in-process runs repeat over
 that many seeds), plus drops aimed at chosen segments (the first SYN, the

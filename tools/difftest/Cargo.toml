@@ -42,6 +42,10 @@ freertos = ["dep:cc", "dep:libc"]
 # clock; needs the go command, at least the version go.mod's `go` line names
 # (1.27.3 for the current pin; see README.md). Off by default.
 gvisor = []
+# smoltcp's main branch (`smoltcp-main` below) as the `smol` stack in place
+# of 0.14.0, to see which of smoltcp's failures its later fixes clear. Off by
+# default; the benches stay on 0.14.0.
+smoltcp-main = ["dep:smoltcp-main"]
 
 [build-dependencies]
 cc = { version = "1.2", optional = true }
@@ -65,3 +69,6 @@ fictionet-stack = { path = "../../stack", default-features = false }
 # sockets for the scenarios that need them. No congestion-control features:
 # those change smoltcp's default controller in every build that shares it.
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "proto-ipv6-fragmentation", "socket-tcp", "socket-udp", "socket-dhcpv4", "socket-dns", "auto-icmp-echo-reply"] }
+# smoltcp's main branch at 7de37764f7 (2026-11-24), with the same features,
+# for the `smoltcp-main` feature.
+smoltcp-main = { package = "smoltcp", git = "https://github.com/smoltcp-rs/smoltcp", rev = "7de37764f793ad70c44096d746f9f8715496709b", optional = true, default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "proto-ipv6-fragmentation", "socket-tcp", "socket-udp", "socket-dhcpv4", "socket-dns", "auto-icmp-echo-reply"] }

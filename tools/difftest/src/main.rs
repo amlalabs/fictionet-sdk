@@ -164,6 +164,7 @@ fn main() -> ExitCode {
         }
     };
     let started = Instant::now();
+    eprintln!("difftest: smol is {}", fictionet_difftest::smol::VERSION);
     let vm = |name: &str, user_net: bool| {
         args.guest
             .as_ref()

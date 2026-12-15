@@ -98,9 +98,20 @@ pub mod ours {
     include!("fictionet_services.rs");
 }
 
-/// smoltcp 0.14 as a [`stack::Stack`].
+/// smoltcp as a [`stack::Stack`]: 0.14.0, or its main branch with the
+/// `smoltcp-main` feature.
 pub mod smol {
+    #[cfg(not(feature = "smoltcp-main"))]
     use smoltcp as net;
+    #[cfg(feature = "smoltcp-main")]
+    use smoltcp_main as net;
+
+    /// Which smoltcp this build runs.
+    #[cfg(not(feature = "smoltcp-main"))]
+    pub const VERSION: &str = "smoltcp 0.14.0";
+    /// Which smoltcp this build runs.
+    #[cfg(feature = "smoltcp-main")]
+    pub const VERSION: &str = "smoltcp main 7de37764f7";
 
     /// What `SocketSet::get` gives for a TCP socket.
     type TcpRef<'s> = &'s tcp::Socket<'static>;
