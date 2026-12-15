@@ -360,6 +360,63 @@ private theorem ip_expire_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   cases Library.ok_inj h
   exact hLoop n1 hn1 s 0#usize _ hrun hs
 
+/-- An offered header is the head of the returned native ICMP queue. -/
+theorem ip_prepare_some_front {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    {header : layer.Header (fictionet_interface_packets.Frame U32)}
+    (run : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+      mem s now = ok (some header, s')) :
+    fictionet_layer_ip.icmp.Icmp.front mem s'.host.icmp = ok (some header) := by
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  obtain ⟨tick, _, run⟩ := Library.bind_ok_inv run
+  iterate 6 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨offered, front, run⟩ := Library.bind_ok_inv run
+  cases offered with
+  | none =>
+    cases (Library.ok_pair_inj run).1
+  | some unit =>
+    simp only [lift, bind_ok] at run
+    have unblocked {next}
+        (clear : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+          mem ready = ok next)
+        (result : ok (some unit, next) = ok (some header, s')) :
+        fictionet_layer_ip.icmp.Icmp.front mem s'.host.icmp = ok (some header) := by
+      unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at clear
+      cases Library.ok_inj clear
+      obtain ⟨head, state⟩ := Library.ok_pair_inj result
+      rw [← head, ← state]
+      exact front
+    cases retry : ready.retry with
+    | none =>
+      simp only [retry] at run
+      split at run
+      · cases (Library.ok_pair_inj run).1
+      · obtain ⟨head, state⟩ := Library.ok_pair_inj run
+        rw [← head, ← state]
+        exact front
+    | some pair =>
+      obtain ⟨hop, waiting⟩ := pair
+      simp only [retry, Std.uncurry_apply_pair] at run
+      obtain ⟨same, _, run⟩ := Library.bind_ok_inv run
+      cases same with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at run
+        obtain ⟨_, clear, result⟩ := Library.bind_ok_inv run
+        exact unblocked clear result
+      | true =>
+        simp only [↓reduceIte] at run
+        cases waiting with
+        | OnLowerProgress => cases (Library.ok_pair_inj run).1
+        | At time =>
+          by_cases due : core.cmp.impls.OrdU64.max tick ready.host.now ≥ time
+          · simp only [due, ↓reduceIte] at run
+            obtain ⟨_, clear, result⟩ := Library.bind_ok_inv run
+            exact unblocked clear result
+          · simp only [due, ↓reduceIte] at run
+            cases (Library.ok_pair_inj run).1
+
 /-- `Ip.prepare` preserves `ip.host.now ≤ bound` whenever `now ≤ bound`. -/
 theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -629,6 +686,7 @@ theorem ip_want_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 #print axioms ip_host_path_mtu_clock_le
 #print axioms ip_header_keeps_ip
 #print axioms ip_want_keeps_now
+#print axioms ip_prepare_some_front
 #print axioms ip_prepare_clock_le
 #print axioms ip_emit_clock_le
 #print axioms ip_wrap_clock_le

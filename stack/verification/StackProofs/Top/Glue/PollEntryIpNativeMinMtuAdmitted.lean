@@ -578,11 +578,9 @@ structure IpNativeAdmittedOperations (R MB : Usize)
       ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
         Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
         (∀ hd, o = some hd →
-          hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.len.val = hd.requested.bytes.val ∧
           OnTime r l es (r.clock l now) (r.clock l now) ∧
           (∀ out : Slice U8, out.length = hd.len.val →
             ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
-              out'.length = hd.len.val ∧
               Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
               r.At (r.clock (l ++ es) now) es' ∧
               OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
@@ -641,7 +639,29 @@ theorem ipNativeEvolvedRel_admittedClockSpec
   want := fun now rq rel => by
     obtain ⟨o, header, _⟩ := operations.header rq rel
     exact ipNativeEvolvedRel_want_of_header now rq rel ⟨o, _, layer_header_of_host header⟩
-  prepareAt := fun now rel hclk => operations.prepare now rel hclk
+  prepareAt := fun now rel hclk => by
+    obtain ⟨offer, written, events, prepare, reached, atTime, ready, idle⟩ :=
+      operations.prepare now rel hclk
+    refine ⟨offer, written, events, prepare, reached, atTime, ?_, idle⟩
+    intro hd offered
+    subst offer
+    have front := ip_prepare_some_front prepare
+    obtain ⟨_, _, _, _, _, state, post⟩ := reached
+    obtain ⟨candidate, read, empty, nonempty⟩ :=
+      front_spec (ipMem R MB) written.host.icmp state.q.owed post.inv.owed
+    have candidateEq := Library.ok_inj (read.symm.trans front)
+    cases queue : state.q.owed with
+    | nil => rw [empty queue] at candidateEq; cases candidateEq
+    | cons frame rest =>
+      obtain ⟨actual, actualEq, size, bounded, _, bytes, _, _⟩ := nonempty frame rest queue
+      have same := Option.some.inj (actualEq.symm.trans candidateEq)
+      obtain ⟨timely, emit, unsent, deferred⟩ := ready hd rfl
+      refine ⟨same ▸ bounded.trans post.inv.icmpSizeMax, same ▸ size.trans bytes.symm,
+        timely, ?_, unsent, deferred⟩
+      intro input inputLength
+      obtain ⟨next, output, more, wrote, nextRel, moreAt, moreTime⟩ := emit input inputLength
+      exact ⟨next, output, more, wrote, (ip_emit_length wrote).trans inputLength,
+        nextRel, moreAt, moreTime⟩
   unblocked := fun rel => ipNativeEvolvedRel_unblocked_spec rel
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel
 
