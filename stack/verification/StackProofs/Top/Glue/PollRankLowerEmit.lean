@@ -19,14 +19,14 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
     lowerLinkWork eff s' < lowerLinkWork eff s ∧ s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms := by
   have hownLe : s.nd.own_len.val ≤ 4 := by
     unfold discovery.Link.ready_dad at hready
+    obtain ⟨_, -, hready⟩ := Library.bind_ok_inv hready
     obtain ⟨_, howned, _⟩ := Library.bind_ok_inv hready
     unfold nd.Nd.owned at howned
     simp only [array_as_ref_eq, Std.bind_ok] at howned
-    obtain ⟨_, hsub, _⟩ := Library.bind_ok_inv howned
-    unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeToUsizeSlice.index at hsub
-    split_ifs at hsub
+    unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
+    split_ifs at howned
     · simpa [Slice.len, Array.val_to_slice, s.nd.own.property] using ‹_›
-    · cases hsub
+    · cases howned
   obtain ⟨ridx, rpost⟩ := LinkLayerNdWire.ready_dad_spec s eff hownLe
   have hidxEq : ridx = idx := Library.ok_inj (rpost.run.symm.trans hready)
   subst hidxEq
@@ -48,9 +48,8 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
     intro h0
     have : sent.val = 0 := by rw [h0]; rfl
     omega
-  rw [← hframe]
-  have hdadLt : dadAtCount eff { s with nd.own := arrayMutBack s.nd.own (back _), due := due } <
-      dadAtCount eff s := by
+  have hdadLt : dadAtCount eff s' < dadAtCount eff s := by
+    rw [← hframe]
     unfold dadAtCount
     dsimp only
     rw [hb.2.2, List.take_set]
@@ -69,9 +68,13 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
       rw [htestedEq, ho0Tent]
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
       exact ⟨hsentNz, by omega⟩
-  refine ⟨?_, rfl, rfl⟩
+  refine ⟨?_, by rw [← hframe], by rw [← hframe]⟩
   unfold lowerLinkWork
-  dsimp only
+  have h1 : s'.owed_len = s.owed_len := by rw [← hframe]
+  have h2 : nsAtCount eff s' = nsAtCount eff s := by rw [← hframe]; rfl
+  have h3 : rsBurst s' = rsBurst s := by rw [← hframe]; rfl
+  have h4 : arpAtCount eff s' = arpAtCount eff s := by rw [← hframe]; rfl
+  rw [h1, h2, h3, h4]
   omega
 
 private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {out out' : Slice U8}
@@ -88,11 +91,10 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
     obtain ⟨_, howned, _⟩ := Library.bind_ok_inv hsrc
     unfold nd.Nd.owned at howned
     simp only [array_as_ref_eq, Std.bind_ok] at howned
-    obtain ⟨_, hsub, _⟩ := Library.bind_ok_inv howned
-    unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeToUsizeSlice.index at hsub
-    split_ifs at hsub
+    unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
+    split_ifs at howned
     · simpa [Slice.len, Array.val_to_slice, s.nd.own.property] using ‹_›
-    · cases hsub
+    · cases howned
   obtain ⟨rpl, _, rpost⟩ := LinkLayerNdWire.ready_ns_spec s eff hownLe
   have hplEq : rpl = place := Library.ok_inj (rpost.run.symm.trans hready)
   subst hplEq
@@ -115,15 +117,13 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   have hframe := (Prod.mk.inj (Library.ok_inj h)).1
-  subst hframe
   have hb := LinkLayerResCap.slice_index_mut_ok_bounds s.nd.cache rpl entry put hidx
   have hentryEq : entry = n0 := by
     have hg := hb.2.1
     rw [hn0Get, Option.some.injEq] at hg
     exact hg.symm
-  have hnsLt : nsAtCount eff { s with nd := { s.nd with cache := arrayMutBack s.nd.cache
-      (put { entry with deadline := _, since := eff, sent := _, want_ns := .Nothing, ns_spaced_from := .At eff }) },
-      due := _ } < nsAtCount eff s := by
+  have hnsLt : nsAtCount eff s' < nsAtCount eff s := by
+    rw [← hframe]
     unfold nsAtCount
     change (arrayMutBack s.nd.cache (put _)).val.countP (nsSlotCanSend eff s) <
       s.nd.cache.val.countP (nsSlotCanSend eff s)
@@ -142,9 +142,13 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
     · unfold nsSlotCanSend
       rw [hentryEq, ite_eq_right hn0Pred.1]
       exact whenSpaced_at_self retransPos
-  refine ⟨?_, rfl, rfl⟩
+  refine ⟨?_, by rw [← hframe], by rw [← hframe]⟩
   unfold lowerLinkWork
-  dsimp only
+  have h1 : s'.owed_len = s.owed_len := by rw [← hframe]
+  have h2 : dadAtCount eff s' = dadAtCount eff s := by rw [← hframe]; rfl
+  have h3 : rsBurst s' = rsBurst s := by rw [← hframe]; rfl
+  have h4 : arpAtCount eff s' = arpAtCount eff s := by rw [← hframe]; rfl
+  rw [h1, h2, h3, h4]
   omega
 
 private theorem emit_rs_work_lt {s s' : ArrayLink} {eff : U64} {out out' : Slice U8}
@@ -166,14 +170,13 @@ private theorem emit_rs_work_lt {s s' : ArrayLink} {eff : U64} {out out' : Slice
   obtain ⟨solAt1, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   have hframe := (Prod.mk.inj (Library.ok_inj h)).1
-  subst hframe
   have hsolVal : sol1.val = s.nd.solicitations.val + 1 := by
     have hlt3 := hpred.2.1
     have hs := U8.add_spec (x := s.nd.solicitations) (y := 1#u8) (by scalar_tac)
     rw [hsol1] at hs
     simpa using hs
-  have hrsLt : rsBurst { s with nd := { s.nd with solicitations := sol1, last_rs := .At eff, solicit_at := solAt1 }, due := _ } <
-      rsBurst s := by
+  have hrsLt : rsBurst s' < rsBurst s := by
+    rw [← hframe]
     unfold rsBurst
     dsimp only
     have hne : (s.nd.solicit_at == core.num.U64.MAX) = false := by
@@ -181,9 +184,13 @@ private theorem emit_rs_work_lt {s s' : ArrayLink} {eff : U64} {out out' : Slice
     rw [hne]
     have hlt3 := hpred.2.1
     split_ifs <;> omega
-  refine ⟨?_, rfl, rfl⟩
+  refine ⟨?_, by rw [← hframe], by rw [← hframe]⟩
   unfold lowerLinkWork
-  dsimp only
+  have h1 : s'.owed_len = s.owed_len := by rw [← hframe]
+  have h2 : dadAtCount eff s' = dadAtCount eff s := by rw [← hframe]; rfl
+  have h3 : nsAtCount eff s' = nsAtCount eff s := by rw [← hframe]; rfl
+  have h4 : arpAtCount eff s' = arpAtCount eff s := by rw [← hframe]; rfl
+  rw [h1, h2, h3, h4]
   omega
 
 private theorem write_nd_ready_work {s s' : ArrayLink} {eff : U64} {out out' : Slice U8} {wrote : Bool}
@@ -238,7 +245,7 @@ private theorem write_nd_ready_work {s s' : ArrayLink} {eff : U64} {out out' : S
         cases (Prod.mk.inj heq).1
         have hs1 := (Prod.mk.inj (Prod.mk.inj heq).2).1
         subst hs1
-        refine ⟨fun hc => by cases hc, fun _ => ⟨rfl, fun len hlen => ?_⟩⟩
+        refine ⟨(fun hc => by cases hc), fun _ => ⟨rfl, fun len hlen => ?_⟩⟩
         unfold discovery.Link.nd_ready_len at hlen
         rw [hdad, Std.bind_ok, ite_eq_right hdadLt, hns, Std.bind_ok,
           hclen8, Std.bind_ok, ite_eq_right hnsLt,
@@ -266,36 +273,21 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
   have hrun := (LinkEffect.wanted_effect Mem s eff at').mp hwanted
   have hasks : LinkEffect.asksNow n1 eff = true := by
     cases hrun with
-    | unaddressed => exact absurd rfl hne
-    | @scanned _ _ _ _ rows hasRef hfold =>
-      simp only [array_as_ref_eq, ok.injEq] at hasRef; subst hasRef
-      -- Find `n1` at `at'` in `WantedStep`
-      have hfound : ∀ {i r : Usize},
-          Loop.LoopFind (LinkEffect.WantedStep Mem s eff) (Slice.len s.neighbours.to_slice) i r →
-          r ≠ 8#usize →
-          ∃ n, s.neighbours.val[r.val]? = some n ∧ LinkEffect.asksNow n eff = true := by
-        intro i r hf
-        induction hf with
-        | done hge =>
-          intro hne'
-          have hlen8 : (Slice.len s.neighbours.to_slice).val = 8 := by
-            simp [Slice.len, Array.val_to_slice, s.neighbours.property]
-          -- `r = Slice.len = 8`
-          have : r = 8#usize := by
-            apply UScalar.eq_of_val_eq
-            have := hge
-            omega
-          exact absurd this hne'
-        | found hstep =>
-          intro _
-          cases hstep with
-          | hit _ hread hasks' =>
-            exact ⟨_, (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).2, hasks'⟩
-        | next _ _ ih => exact ih
-      obtain ⟨n0, hget0, hasks0⟩ := hfound hfold hne
-      rw [hb.2.1, Option.some.injEq] at hget0
-      rw [← hget0]
-      exact hasks0
+    | unaddressed hlen _ =>
+      rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
+      exact absurd rfl hne
+    | scan hlen _ hfirst =>
+      rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
+      cases hfirst with
+      | none _ => exact absurd rfl hne
+      | hit _ _ _ hhit =>
+        cases hhit with
+        | hit hasRef hread hasks' =>
+          simp only [array_as_ref_eq, ok.injEq] at hasRef; subst hasRef
+          have hget0 := (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).2
+          rw [hb.2.1, Option.some.injEq] at hget0
+          rw [← hget0]
+          exact hasks'
   have hasksP := LinkEffect.asksNow_eq_true n1 eff |>.mp hasks
   have hsp : whenSpaced eff 1000 n1.asked = true := by
     have hiff := (LinkEffect.spacedNow_iff n1.asked eff).mp hasksP.2.2.2
@@ -304,7 +296,7 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
     | At t =>
       rw [hw] at hiff
       simp only [whenSpaced, decide_eq_true_eq]
-      have h1000 : RETRY_MS.val = 1000 := rfl
+      have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
       omega
   have harpLt : arpAtCount eff s' < arpAtCount eff s := by
     unfold arpAtCount
@@ -313,12 +305,18 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
     · unfold arpSlotCanAsk; rw [hasksP.1]; exact hsp
     · unfold arpSlotCanAsk; rw [hasksP.1, hNow]
       exact whenSpaced_at_self (by decide)
-  have hOwed : s'.owed_len = s.owed_len := (wr.keeps .owedLen (by decide)).symm
-  have hNd : s'.nd = s.nd := (wr.keeps .nd (by decide)).symm
-  have hNow' : s'.now = s.now := (wr.keeps .now (by decide)).symm
-  refine ⟨?_, hNow', by rw [hNd]⟩
+  have hOwed : s'.owed_len = s.owed_len := by simpa [LinkRecord.Part.Same] using wr.keeps .owedLen (by decide)
+  have hOwn : s'.nd.own = s.nd.own := by simpa [LinkRecord.Part.Same] using wr.keeps .ndOwn (by decide)
+  have hOwnLen : s'.nd.own_len = s.nd.own_len := by simpa [LinkRecord.Part.Same] using wr.keeps .ndOwnLen (by decide)
+  have hCache : s'.nd.cache = s.nd.cache := by simpa [LinkRecord.Part.Same] using wr.keeps .ndCache (by decide)
+  have hUnheld : s'.nd.ns_unheld = s.nd.ns_unheld := by simpa [LinkRecord.Part.Same] using wr.keeps .ndNsUnheld (by decide)
+  have hSolAt : s'.nd.solicit_at = s.nd.solicit_at := by simpa [LinkRecord.Part.Same] using wr.keeps .ndSolicitAt (by decide)
+  have hSols : s'.nd.solicitations = s.nd.solicitations := by simpa [LinkRecord.Part.Same] using wr.keeps .ndSolicitations (by decide)
+  have hRet : s'.nd.retrans_ms = s.nd.retrans_ms := by simpa [LinkRecord.Part.Same] using wr.keeps .ndRetransMs (by decide)
+  have hNow' : s'.now = s.now := by simpa [LinkRecord.Part.Same] using wr.keeps .now (by decide)
+  refine ⟨?_, hNow', hRet⟩
   unfold lowerLinkWork dadAtCount nsAtCount nsSlotCanSend rsBurst
-  rw [hOwed, hNd]
+  rw [hOwed, hOwn, hOwnLen, hCache, hUnheld, hSolAt, hSols, hRet]
   omega
 
 /-- **`Link.emit` strictly decreases `lowerLinkWork` after `Link.prepare = some`.** -/
@@ -361,8 +359,7 @@ theorem link_emit_after_prepare_lowerLinkWork_lt
       exact ⟨Nat.lt_of_lt_of_le hLt hPrepLe, hNow2.trans hNow1, hRet2.trans hRet1⟩
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at hemit
-      obtain ⟨hEq, hNoNd⟩ := hFalse rfl
-      subst hEq
+      obtain ⟨rfl, hNoNd⟩ := hFalse rfl
       have hArpReady : ∃ idx, Link.wanted Mem s1 (lowerEffNow now s.now) = ok idx ∧ idx ≠ 8#usize := by
         rcases hReady1 with hO | ⟨len, hNdLen, hPos⟩ | hW
         · exact absurd howed0 hO
@@ -387,7 +384,7 @@ theorem link_emit_after_prepare_lowerLinkWork_lt
         obtain ⟨_, -, hemit⟩ := Library.bind_ok_inv hemit
         exact (Prod.mk.inj (Library.ok_inj hemit)).1.symm
     subst hs2Eq
-    have hLt : lowerLinkWork (lowerEffNow now s.now) sPop < lowerLinkWork (lowerEffNow now s.now) s1 := by
+    have hLt : lowerLinkWork (lowerEffNow now s.now) s2 < lowerLinkWork (lowerEffNow now s.now) s1 := by
       unfold lowerLinkWork
       have := hPopLe.dad; have := hPopLe.ns; have := hPopLe.rs; have := hPopLe.arp
       omega
