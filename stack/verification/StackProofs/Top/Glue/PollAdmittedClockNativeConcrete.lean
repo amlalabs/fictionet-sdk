@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollAdmittedClockConstructor
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 import StackProofs.Top.Glue.PollConfiguredUdpBundle
 import StackProofs.Top.Glue.PollConfiguredBareIpHooks
+import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 
 /-! Constructor-selected Link, IP and UDP relations for the admitted poll sequence. -/
 
@@ -85,9 +86,7 @@ theorem admitted_native_configured_public_poll_sequence
         RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
         (IpNativeEvolvedRel cfg [] [] [] initialSix ctor)
         (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none)
-    (ipConfigureOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
-      IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpConfigureCommitStep (R := R) (MB := MB) (IpNativeEvolvedRel cfg [] [] [] initialSix ctor))
+    (ipConfigureReadback : NativeIpConfigureReadbackBelow576 R MB)
     (queuedSources : ∀ c facts n, LayerFactsOf c facts →
       UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
       ∀ {state : iface.InterfaceOf R MB} {before after : Socks} {log history q tagged},
@@ -150,9 +149,14 @@ theorem admitted_native_configured_public_poll_sequence
   subst udpState
   obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
     udpConfiguredBundlePack_of_new udpLaws startUdp
-  obtain ⟨_, _, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
+  obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
-  have ipSpec := ipSpecOfStart _ _ ipStart
+  let ipCfg := initStackIpConfig mtu loopback
+  let ipCtor : Whole.State → Prop := fun q =>
+    q = IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
+      (some s.stack.ip.reasm.data_max.val) initialSix
+  have ipSpec := ipSpecOfStart ipCfg ipCtor ipStart
   rw [StackHeadlineJoin.ipBackUp_eq_pairBack] at ipSpec
   obtain ⟨bundle, _, _, _, seed⟩ :=
     admitted_joined_seed_of_new tcpLaws ifaceNew startTcp installed onDevice sockNew
@@ -162,8 +166,8 @@ theorem admitted_native_configured_public_poll_sequence
         exact IpNativeEvolvedRel.v6_transport_from_below rel handed endpoint) udpPack
   have batch :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
-      ipAcquire := ipNativeEvolvedRel_acquireStep _ [] [] [] initialSix _
-      ipConfigure := ipConfigureOfStart _ _ ipStart
+      ipAcquire := ipNativeEvolvedRel_acquireStep ipCfg [] [] [] initialSix ipCtor
+      ipConfigure := ipConfigureCommitStep_of_native_readback ipConfigureReadback
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
       udpSyncBatch := by
         rw [udpRel]
@@ -175,12 +179,12 @@ theorem admitted_native_configured_public_poll_sequence
         exact top.clock_inv.device_mtu_eq
       tcpSync := by simp :
       NativeConfigBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
-        (IpNativeEvolvedRel _ [] [] [] initialSix _)
+        (IpNativeEvolvedRel ipCfg [] [] [] initialSix ipCtor)
         (TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
         udpPack.Rel₄ StackUdpSourcesValid }
   have media {link log history} (related : linkPack.Rel₁ link log history) :=
     configuredLinkRelForMedium_media (linkRel ▸ related)
-  refine ⟨linkCfg, freshLink, linkPack, _, _, udpCfgLive, _, udpCount, udpPack,
+  refine ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, ?_⟩
   exact admitted_native_public_poll_sequence (bundle := bundle)
     tcpLaws.rows udpLaws.rows ifaceNew startTcp installed onDevice startUdp sockNew batch entries
