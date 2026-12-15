@@ -274,7 +274,7 @@ theorem ip_prepare_fixed_of_stages
 
 /-- Bridge the 40-tuple returned by Stage 3 of generated `Ip.prepare` to the
 clean `Host` expression accepted by `prepare_ident4_fixed`. -/
-private theorem stage3_ident4_extract {hR : StackHost R MB} {tick : U64}
+theorem prepare_ident4_fields {hR : StackHost R MB} {tick : U64}
     {hId : StackHost R MB}
     (hS3Raw :
       (if hR.ident4_wake != 0#u64 then
@@ -468,7 +468,7 @@ theorem prepare_none_post
   simp only [uncurry_apply_pair] at hPrep
   rw [← hIdDef] at hPrep
   obtain ⟨hIdEq, hIdNowGe, hIdMax, hIdFut⟩ :=
-    stage3_ident4_extract (hId := hId) (by rw [hIdDef]; exact hS3Raw)
+    prepare_ident4_fields (hId := hId) (by rw [hIdDef]; exact hS3Raw)
   obtain ⟨hPmtu, hStage4, hPrep⟩ := Library.bind_ok_inv hPrep
   obtain ⟨hPmtuEq, hPmtuNowGe, hPmtuMax, hPmtuClk, _⟩ := path_mtu_clock_fixed hStage4
   have hPmtuNowLt : hPmtu.now.val < U64.max := by
@@ -674,6 +674,7 @@ theorem prepare_none_post
 end StagePost
 
 #print axioms ip_prepare_fixed_of_stages
+#print axioms prepare_ident4_fields
 #print axioms prepare_none_post
 
 end StackGlue.Poll
