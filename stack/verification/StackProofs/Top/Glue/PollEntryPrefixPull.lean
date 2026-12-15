@@ -367,11 +367,10 @@ theorem pull_transports_reaches
 /-- Hook for the optional `SocketSet.report_failed_v6_loop` drain that runs
 inside `SocketSet.failed_v6` before `unblocked` only when `Udp.failed_v6` leaves
 `send_error = some why`. Vacuous whenever `failure = none` or `uFail.send_error = none`. -/
-def FailedV6ReportHook
+def FailedV6ReportReplay
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} (api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A)
-    (initial : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : Prop :=
+    (Inv : U64 → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop) : Prop :=
   ∀ (l0 l1 : StackDriven.LinkState) (i0 i1 i2 : StackDriven.IpState R MB)
     (u0 u1 u2 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control) (turn : layer.Turn) (now hop : U64)
@@ -379,7 +378,7 @@ def FailedV6ReportHook
     (tFail : fictionet_layer_tcp.Tcp TM B Runs Rows Owed)
     (uFail : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses)
     (why : fictionet_interface_datagrams.SendRefusal),
-    PollReach tcp udp api initial
+    Inv now
       ⟨⟨l0, i0, control.networkPending⟩,
        ⟨u0.tcp.host, fictionet_layer_tcp.PROTOCOL, u0.udp.udp, fictionet_layer_udp.PROTOCOL, turn, control.holder⟩,
        control.transportPending⟩ →
@@ -393,10 +392,17 @@ def FailedV6ReportHook
     uFail.send_error = some why →
     (socketUpper tcp udp).failed_v6 u0 now hop = ok u1 →
     (socketUpper tcp udp).unblocked u1 = ok u2 →
-    PollReach tcp udp api initial
+    Inv now
       ⟨⟨l1, i2, control.networkPending⟩,
        ⟨u2.tcp.host, fictionet_layer_tcp.PROTOCOL, u2.udp.udp, fictionet_layer_udp.PROTOCOL, turn, control.holder⟩,
        control.transportPending⟩
+
+def FailedV6ReportHook
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A)
+    (initial : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : Prop :=
+  FailedV6ReportReplay tcp udp (fun _ => PollReach tcp udp api initial)
 
 theorem pair_unblocked_socket_eq
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
@@ -462,26 +468,27 @@ theorem deliver_link_up_notice_true_to_arrive
   | Done => cases (Library.ok_pair_inj h).2; exact harr
   | Up _ | Held | Refused _ => cases (Library.ok_pair_inj h).1
 
-/-- Decompose `Stack.drain_link_up` into `PollReach` steps up to the final
-`.stop (linkPull lLast now = ok (.Nothing, st'.link))` step ready to fuse with
-`pull_transports_reaches`. -/
-theorem drain_link_up_reaches
+/-- Replay each native drain step with its exact clock and the native socket writebacks. -/
+theorem drain_link_up_replays
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} {api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A}
-    {initial : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {Inv : U64 → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop}
     {st st' : Stack R MB}
     {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {control : Control}
-    (prior : PollReach tcp udp api initial
+    (pullStep : ∀ {tick : U64} {before after},
+      Inv tick before →
+      (pollTakes tcp udp R MB).pull before tick = ok (.Taken, after) →
+      Inv tick after)
+    (prior : Inv st.last_now
       ⟨⟨st.link, st.ip, control.networkPending⟩,
        ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
          st.turn, control.holder⟩,
        control.transportPending⟩)
     (hdrain : Stack.drain_link_up (socketUpper tcp udp) st ss = ok (st', ss'))
-    (reportHook : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial) :
+    (reportHook : FailedV6ReportReplay tcp udp Inv) :
     ∃ lLast,
-      PollReach tcp udp api initial
+      Inv st.last_now
         ⟨⟨lLast, st'.ip, control.networkPending⟩,
          ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
            st'.turn, control.holder⟩,
@@ -517,13 +524,13 @@ theorem drain_link_up_reaches
         sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses},
       StackEffect.DrainRun (socketUpper tcp udp) st.last_now l0 i0 u0 r →
       r = (lFin, iFin, ssFin) →
-      PollReach tcp udp api initial
+      Inv st.last_now
         ⟨⟨l0, i0, control.networkPending⟩,
          ⟨u0.tcp.host, fictionet_layer_tcp.PROTOCOL, u0.udp.udp, fictionet_layer_udp.PROTOCOL,
            st.turn, control.holder⟩,
          control.transportPending⟩ →
       ∃ lLast,
-        PollReach tcp udp api initial
+        Inv st.last_now
           ⟨⟨lLast, iFin, control.networkPending⟩,
            ⟨ssFin.tcp.host, fictionet_layer_tcp.PROTOCOL, ssFin.udp.udp, fictionet_layer_udp.PROTOCOL,
              st.turn, control.holder⟩,
@@ -564,7 +571,7 @@ theorem drain_link_up_reaches
         (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
         (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
         (pending := control.transportPending) hnetPull hnetRead rfl hunbPair
-      obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (Reach.pull hreach hstep)
+      obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hstep)
       exact ⟨lLast, hreach', hstop, htbT.trans htbUnbT, htbU.trans htbUnbU⟩
     | some hop =>
       have hhandedOrig : (socketUpper tcp udp).failed_v6 u0 st.last_now hop = ok u1 := hhanded
@@ -605,7 +612,7 @@ theorem drain_link_up_reaches
           (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
           (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
           (pending := control.transportPending) hnetPull hnetRead hfailPair hunbPair
-        obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (Reach.pull hreach hstep)
+        obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hstep)
         exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans htbFailT), htbU.trans (htbUnbU.trans htbFailU)⟩
       | some why =>
         have hstep := reportHook l0 l1 i0 i1 i2 u0 _ u2 control st.turn st.last_now hop rec
@@ -613,6 +620,37 @@ theorem drain_link_up_reaches
         obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr hstep
         exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans htbFailT),
           htbU.trans (htbUnbU.trans (htbRepU.trans htbFailU))⟩
+
+theorem drain_link_up_reaches
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} {api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A}
+    {initial : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {st st' : Stack R MB}
+    {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+    {control : Control}
+    (prior : PollReach tcp udp api initial
+      ⟨⟨st.link, st.ip, control.networkPending⟩,
+       ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
+         st.turn, control.holder⟩,
+       control.transportPending⟩)
+    (hdrain : Stack.drain_link_up (socketUpper tcp udp) st ss = ok (st', ss'))
+    (reportHook : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial) :
+    ∃ lLast,
+      PollReach tcp udp api initial
+        ⟨⟨lLast, st'.ip, control.networkPending⟩,
+         ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
+           st'.turn, control.holder⟩,
+         control.transportPending⟩ ∧
+      StackEffect.linkPull lLast st.last_now = ok (.Nothing, st'.link) ∧
+      st'.last_now = st.last_now ∧
+      st'.turn = st.turn ∧
+      st'.link_due.val = min st'.link.due.val st'.link.arp_due.val ∧
+      ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
+      ss'.udp.udp.too_big = ss.udp.udp.too_big :=
+  drain_link_up_replays tcp udp
+    (Inv := fun _ => PollReach tcp udp api initial)
+    (fun live pulled => Reach.pull live pulled) prior hdrain reportHook
 
 local notation "PullLayers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
 local notation "PullSocks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses

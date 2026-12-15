@@ -52,7 +52,7 @@ theorem link_pull_keeps_medium {s after : ArrayLink} {now : U64} {result}
 
 variable {R MB : Usize}
 
-private theorem drain_medium {U : Type} {upper : Upper U} {s after : Stack R MB} {u u' : U}
+theorem drain_link_up_keeps_medium {U : Type} {upper : Upper U} {s after : Stack R MB} {u u' : U}
     (run : Stack.drain_link_up upper s u = ok (after, u')) :
     after.link.medium = s.link.medium := by
   unfold Stack.drain_link_up at run
@@ -87,7 +87,7 @@ theorem maintenance_keeps_medium
     (control := ⟨.First, .Nothing, .Nothing⟩) rfl).1
   rw [kept]
   split at branch
-  · exact drain_medium branch
+  · exact drain_link_up_keeps_medium branch
   · cases (Library.ok_pair_inj branch).1
     rfl
 

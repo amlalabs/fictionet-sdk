@@ -109,7 +109,7 @@ theorem OuterChainInvAtIpCeiling.chooseTransport {bundle : Bundle} {T : U64} {s 
   obtain ⟨H, h₁, h₂, lower, upper, frame⟩ := inv
   exact ⟨H, h₁, h₂, lower, upper, frame⟩
 
-private theorem reachAt_weaken_sized {S Bl Ab Rf Ur Rq Rd N K Q A : Type}
+theorem reachAt_weaken_sized {S Bl Ab Rf Ur Rq Rd N K Q A : Type}
     {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     {backUp : Ur → Ab → Prop} {okT : U64 → Prop} {s₀ s : S} {sz₁ sz₂ : Rq → Nat → Prop}
     (imp : ∀ rq n, sz₁ rq n → sz₂ rq n) (run : ReachAt m api backUp okT s₀ sz₁ s) :

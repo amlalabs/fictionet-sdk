@@ -476,6 +476,52 @@ theorem stagedOuter_pull_transports
       · exact Or.inr ⟨target, bounded, stagedOuter_udp_pull_run steps staged⟩)
     st run
 
+/-- Replacing the initial Link state leaves the native drain return intact
+when the first pull has the same result. -/
+theorem drain_link_up_of_first_pull_eq {S : Type} {upper : Upper S}
+    {stack next : Stack R MB} {before after : S} {shifted : StackDriven.LinkState}
+    (pull : StackEffect.linkPull stack.link stack.last_now = StackEffect.linkPull shifted stack.last_now)
+    (native : Stack.drain_link_up upper stack before = ok (next, after)) :
+    Stack.drain_link_up upper { stack with link := shifted } before = ok (next, after) := by
+  unfold Stack.drain_link_up at native ⊢
+  obtain ⟨⟨link1, ip1, middle1⟩, hLoop, native⟩ := Library.bind_ok_inv native
+  obtain ⟨_, hSync, native⟩ := Library.bind_ok_inv native
+  obtain ⟨hNextEq, hAfterEq⟩ := Library.ok_pair_inj native
+  have hRun := (StackEffect.drain_link_up_loop_iff upper stack.link stack.ip
+    before stack.last_now (link1, ip1, middle1)).1 hLoop
+  have hRunT : StackEffect.DrainRun upper stack.last_now
+      shifted stack.ip
+      before (link1, ip1, middle1) := by
+    cases hRun with
+    | stop hRead => exact .stop (pull.symm.trans hRead)
+    | taken hRead hUnb hRest => exact .taken (pull.symm.trans hRead) hUnb hRest
+    | up hRead hDel hFail hHand hUnb hRest =>
+      exact .up (pull.symm.trans hRead) hDel hFail hHand hUnb hRest
+  have hLoopT := (StackEffect.drain_link_up_loop_iff upper
+    shifted stack.ip
+    before stack.last_now (link1, ip1, middle1)).2 hRunT
+  simp only [hLoopT, Std.bind_ok, uncurry_apply_pair, hSync, hNextEq, hAfterEq]
+
+/-- An idle first pull that leaves Link untouched only updates the due cache. -/
+theorem drain_link_up_idle_keeps_layers {S : Type} {upper : Upper S}
+    {stack next : Stack R MB} {before after : S}
+    (pull : StackEffect.linkPull stack.link stack.last_now = ok (.Nothing, stack.link))
+    (native : Stack.drain_link_up upper stack before = ok (next, after)) :
+    next.link = stack.link ∧ next.ip = stack.ip ∧ next.turn = stack.turn ∧ after = before := by
+  unfold Stack.drain_link_up at native
+  obtain ⟨⟨link, ip, middle⟩, loop, native⟩ := Library.bind_ok_inv native
+  obtain ⟨_, sync, native⟩ := Library.bind_ok_inv native
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj native
+  have run := (StackEffect.drain_link_up_loop_iff upper stack.link stack.ip before
+    stack.last_now (link, ip, middle)).1 loop
+  cases run with
+  | stop read =>
+    have same := (Library.ok_pair_inj (read.symm.trans pull)).2
+    rw [StackEffect.sync_link_due_eq] at sync
+    split at sync <;> (cases Library.ok_inj sync; exact ⟨same, rfl, rfl, rfl⟩)
+  | taken read _ _ => cases (Library.ok_pair_inj (read.symm.trans pull)).1
+  | up read _ _ _ _ _ => cases (Library.ok_pair_inj (read.symm.trans pull)).1
+
 /-- Native `Stack.drain_link_up`: fast-path `linkTakes.pull = ok (.Nothing, link)`
 leaves `StagedOuter` untouched; slow-path `linkTakes.pull` recovers full
 `OuterChainInv` via `laws.linkLaws.pull_bridge`. -/
@@ -530,50 +576,15 @@ theorem stagedOuter_drain_link_up
       have hReachT : t₀.val ≤ (Machines.callNow s.stack.last_now).val := by
         rw [hCallEq]; exact ht₀
       rcases linkLaws.pull_bridge hL hReachT with hFast | hSlow
-      · unfold Stack.drain_link_up at native
-        obtain ⟨⟨link1, ip1, middle1⟩, hLoop, native⟩ := Library.bind_ok_inv native
-        obtain ⟨_, hSync, native⟩ := Library.bind_ok_inv native
-        obtain ⟨hNextEq, hAfterEq⟩ := Library.ok_pair_inj native
-        have hRun := (StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) s.stack.link s.stack.ip
-          (socketWithRows before joined.upper.first.rows) s.stack.last_now (link1, ip1, middle1)).1 hLoop
-        cases hRun with
-        | stop hRead =>
-          have hSameL : link1 = s.stack.link := (Library.ok_pair_inj (hRead.symm.trans hFast)).2
-          rw [StackEffect.sync_link_due_eq] at hSync
-          have hJoinedSame : joinedView { s with stack := next } (socketWithRows after written) control = joined := by
-            rw [related.2, ← hAfterEq, ← hNextEq]
-            split at hSync <;> (cases Library.ok_inj hSync; rw [hSameL]; rfl)
-          rw [hJoinedSame]
-          exact Or.inr ⟨t₀, by rw [clock]; exact ht₀, hClkKeep⟩
-        | taken hRead _ _ =>
-          have hImp := (Library.ok_pair_inj (hRead.symm.trans hFast)).1
-          cases hImp
-        | up hRead _ _ _ _ _ =>
-          have hImp := (Library.ok_pair_inj (hRead.symm.trans hFast)).1
-          cases hImp
+      · obtain ⟨linkSame, ipSame, turnSame, socketsSame⟩ :=
+          drain_link_up_idle_keeps_layers hFast native
+        have hJoinedSame : joinedView { s with stack := next } (socketWithRows after written) control = joined := by
+          rw [hView0, ← socketsSame]
+          simp only [joinedView, linkSame, ipSame, turnSame]
+        rw [hJoinedSame]
+        exact Or.inr ⟨t₀, by rw [clock]; exact ht₀, hClkKeep⟩
       · left
-        have hNativeT : Stack.drain_link_up (socketUpper tcp udp)
-            { s.stack with link := linkLaws.atTarget s.stack.link t₀ }
-            (socketWithRows before joined.upper.first.rows) =
-            ok (next, socketWithRows after written) := by
-          unfold Stack.drain_link_up at native ⊢
-          obtain ⟨⟨link1, ip1, middle1⟩, hLoop, native⟩ := Library.bind_ok_inv native
-          obtain ⟨_, hSync, native⟩ := Library.bind_ok_inv native
-          obtain ⟨hNextEq, hAfterEq⟩ := Library.ok_pair_inj native
-          have hRun := (StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) s.stack.link s.stack.ip
-            (socketWithRows before joined.upper.first.rows) s.stack.last_now (link1, ip1, middle1)).1 hLoop
-          have hRunT : StackEffect.DrainRun (socketUpper tcp udp) s.stack.last_now
-              (linkLaws.atTarget s.stack.link t₀) s.stack.ip
-              (socketWithRows before joined.upper.first.rows) (link1, ip1, middle1) := by
-            cases hRun with
-            | stop hRead => exact .stop (hSlow.symm.trans hRead)
-            | taken hRead hUnb hRest => exact .taken (hSlow.symm.trans hRead) hUnb hRest
-            | up hRead hDel hFail hHand hUnb hRest =>
-              exact .up (hSlow.symm.trans hRead) hDel hFail hHand hUnb hRest
-          have hLoopT := (StackEffect.drain_link_up_loop_iff (socketUpper tcp udp)
-            (linkLaws.atTarget s.stack.link t₀) s.stack.ip
-            (socketWithRows before joined.upper.first.rows) s.stack.last_now (link1, ip1, middle1)).2 hRunT
-          simp only [hLoopT, Std.bind_ok, uncurry_apply_pair, hSync, hNextEq, hAfterEq]
+        have hNativeT := drain_link_up_of_first_pull_eq hSlow native
         have hTargetView : joinedWithLinkStage linkLaws joined t₀ =
             joinedView { s with stack := { s.stack with link := linkLaws.atTarget s.stack.link t₀ } }
               (socketWithRows before joined.upper.first.rows) control := by
