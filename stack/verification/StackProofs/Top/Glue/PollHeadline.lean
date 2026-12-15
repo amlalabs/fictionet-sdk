@@ -1,7 +1,7 @@
 import StackProofs.Top.HeadlineJoinSettle
 import StackProofs.Effect.Stack.New
 import StackProofs.Top.Glue.PollHistoryComposition
-import StackProofs.Top.Glue.PollSettleReach
+import StackProofs.Top.Glue.PollClosingTcpCalls
 
 /-! The public poll refines Link and IP joined below the TCP/UDP pair, the
 nesting used by the native receive and egress paths. When Link consumes a
@@ -12,7 +12,6 @@ same nesting and writebacks as public poll. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_core
 open Machines.Calls StackHeadlineJoin StackIpTold StackIpLessons
-open StackDriven.Prepare (networkTakes)
 
 set_option autoImplicit false
 
@@ -36,7 +35,7 @@ local notation "UdpQuery" => fictionet_interface_datagrams_with_ports.ToUdp Usiz
 local notation "UdpAnswer" => Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
   fictionet_interface_datagrams.IcmpMessage) × Slice U8
 
-/-- The open TCP and UDP calls and TCP's internal closing sweep call. -/
+/-- The open TCP and UDP APIs with addressed TCP closing calls. -/
 abbrev openPollApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) : Api Layers
@@ -130,16 +129,6 @@ theorem public_poll_history_joined_open_api
     (startLive : live start.ifaceState start.sockets control joined)
     (closingRelated : ∀ (input : Input) (point : Point), inv input point →
       RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
-    (networkIdle : ∀ (input : Input) (point : Point), inv input point →
-      point.concrete.sockets.tcp.touched = true → point.concrete.sockets.tcp.pending = true →
-      point.concrete.sockets.tcp.host.reports_owed = true →
-      (networkTakes R MB).pull point.joined.lower point.concrete.sockets.tcp.now =
-        ok (.Nothing, point.joined.lower))
-    (udpNoop : ∀ (input : Input) (point : Point), inv input point →
-      point.concrete.sockets.tcp.touched = true → point.concrete.sockets.tcp.pending = true →
-      point.concrete.sockets.tcp.host.reports_owed = true →
-      ∃ report, (StackDriven.udpTakes Udp).pull point.joined.upper.second point.concrete.sockets.tcp.now =
-        ok (report, point.joined.upper.second))
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     let r₁ := _root_.Link.Calls.rfc
@@ -185,9 +174,8 @@ theorem public_poll_history_joined_open_api
   refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
     clockMicros linkDue quiet startLive ?_ ?_ returned
   · intro input point swept invariant reach sweep ifaceEq
-    obtain ⟨final, _, reached, kept, _⟩ := finish_egress_poll_reaches_settle hTRows reach
+    obtain ⟨final, _, reached, kept, _⟩ := finish_egress_poll_reaches_with_tcp_calls hTRows reach
       (closingRelated input point invariant) sweep ifaceEq
-      (networkIdle input point invariant) (udpNoop input point invariant)
     exact ⟨final, reached, kept⟩
   · intro final run
     exact iface_reach_joined_with_settle linkCfg linkArenas medium linkAddr linkSources deviceMtu
