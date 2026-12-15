@@ -2,12 +2,13 @@ import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollEntryUdpCalls
 import StackProofs.Top.Glue.PollEntryMaintenance
+import StackProofs.Top.Glue.PollTcpReportRows
 
 /-! Replay the prefix report drains at their actual transport addresses.
 An empty TCP report does not run an unrequested UDP pull. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
-open Machines.Calls
+open Machines.Calls Machines.Storage
 open StackDriven.Prepare (networkTakes ipTakes linkTakes linkTold ipLearns)
 
 set_option autoImplicit false
@@ -20,6 +21,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 private theorem tcp_pull_run_steps
@@ -70,6 +72,77 @@ theorem pull_transports_addressed_reaches
       (udp_report_pulls_reach_joined
         (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu) udpSteps).withScheduleCalls
     exact reached.append calls
+
+private theorem tcp_report_steps_by_rows
+    (law : RowsLawful TcpRows)
+    {tick : U64} {before after : fictionet_layer_tcp.Tcp TM B G C O} {reports : List _}
+    (steps : TcpPullSteps Tcp tick before reports after) :
+    ∀ {other : C}, RowsAgree TcpRows before.rows other →
+      ∃ written, TcpPullSteps Tcp tick { before with rows := other } reports { after with rows := written } ∧
+        RowsAgree TcpRows after.rows written := by
+  induction steps with
+  | nil =>
+    intro other same
+    exact ⟨other, .nil _, same⟩
+  | cons read _ ih =>
+    intro other same
+    obtain ⟨written, pull, agreed⟩ := tcp_pull_rows law same read
+    obtain ⟨last, rest, kept⟩ := ih agreed
+    exact ⟨last, .cons pull rest, kept⟩
+
+/-- Replay the same TCP reports from the two row views, including the last
+empty read, and run the UDP drain only when the native pull did. -/
+theorem pull_transports_addressed_reaches_by_rows
+    {initial joined : Layers} {s : iface.InterfaceOf R MB} {before after : Socks}
+    {control : Control} {deviceMtu : U32}
+    (rows : RowsLawful TcpRows)
+    (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows s before control joined)
+    (run : sockets.upper.SocketSet.pull_transports tcp udp before s.stack.last_now = ok after) :
+    ∃ final, PollReach tcp udp (openPollApi tcp udp deviceMtu) initial final ∧
+      RelatedByRows TcpRows s after control final := by
+  unfold sockets.upper.SocketSet.pull_transports at run
+  obtain ⟨⟨pulled, drained⟩, tcpPull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, steps⟩ := tcp_pull_run_steps (tcp_pull_reports_to_run tcp tcpPull).1
+  obtain ⟨tcpOut, reported, run⟩ := Library.bind_ok_inv run
+  have sameHost : tcpOut.host = drained.host := by
+    cases pulled <;> (cases Library.ok_inj reported; rfl)
+  rw [← sameHost] at steps
+  obtain ⟨written, reads, agreed⟩ := tcp_report_steps_by_rows rows steps related.1
+  have joinedTcp : joined.upper.first = { before.tcp.host with rows := joined.upper.first.rows } :=
+    congrArg (fun j : Layers => j.upper.first) related.2
+  rw [← joinedTcp] at reads
+  let middle : Layers := { joined with upper := { joined.upper with first := { tcpOut.host with rows := written } } }
+  have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) joined middle :=
+    (tcp_report_pulls_reach_joined
+      (udpApi := UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp)) reads).withScheduleCalls
+  have middleRel : RelatedByRows TcpRows s { before with tcp := tcpOut } control middle := by
+    refine ⟨agreed, ?_⟩
+    dsimp only [middle]
+    rw [related.2]
+    rfl
+  have reached := prior.append calls
+  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
+  cases quiet with
+  | true =>
+    simp only [↓reduceIte, ok.injEq] at run
+    subst after
+    exact ⟨middle, reached, middleRel⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨udpOut, udpPull, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    obtain ⟨udpSteps, _⟩ := udp_pull_all_to_run udp udpPull
+    have sameUdp : middle.upper.second = before.udp.udp :=
+      congrArg (fun j : Layers => j.upper.second) middleRel.2
+    rw [← sameUdp] at udpSteps
+    have more : PollReach tcp udp (openPollApi tcp udp deviceMtu) middle
+        { middle with upper := { middle.upper with second := udpOut.udp } } :=
+      (udp_report_pulls_reach_joined
+        (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu) udpSteps).withScheduleCalls
+    refine ⟨_, reached.append more, agreed, ?_⟩
+    conv_lhs => rw [middleRel.2]
+    rfl
 
 /-- The actual final idle link read advances the lower chain without
 performing a transport report pull. -/
@@ -144,6 +217,7 @@ theorem PrefixLive.of_open_poll_operations {initial : Layers} {deviceMtu : U32}
     (prefixReplay_with_addressed_pulls entries) operations
 
 #print axioms pull_transports_addressed_reaches
+#print axioms pull_transports_addressed_reaches_by_rows
 #print axioms idle_link_pull_reaches
 #print axioms failed_v6_report_reaches
 #print axioms prefixReplay_with_addressed_pulls

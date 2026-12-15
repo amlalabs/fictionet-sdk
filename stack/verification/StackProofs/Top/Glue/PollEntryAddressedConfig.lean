@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollEntryAcquireReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncRows
 import StackProofs.Top.Glue.PollEntryRoutesReplay
+import StackProofs.Top.Glue.PollEntryDrainRows
 
 /-! Entry replay under the same configuration and transport API as egress. -/
 
@@ -156,6 +157,53 @@ theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨joined', reached, byRows, ready', flag⟩
 
+/-- Replay the actual pull phase, including optional socket sync, on both row views. -/
+theorem pull_phase_reaches_in_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {s next : iface.InterfaceOf R MB}
+    {ss after : Sockets} {control : Control} {udpEmpty : Bool}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows s ss control joined)
+    (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
+    (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, next, after)) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      RelatedByRows TcpRows next after control final ∧
+      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.udp.count after.udp.udp := by
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready ran
+  have native := ran
+  unfold iface.InterfaceOf.pull_phase at native
+  obtain ⟨⟨changed, stack, middle⟩, maintained, _⟩ := Library.bind_ok_inv native
+  obtain ⟨reached, maintainedReach, maintainedRows⟩ :=
+    poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows entries
+      Reach.start related maintained
+  have phaseReach := prior.append (with_addressed_config_api maintainedReach)
+  rw [pull_phase_eq tcp udp s ss maintained] at ran
+  cases changed with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ran
+    obtain ⟨_, rfl, rfl⟩ := ran
+    exact ⟨reached, phaseReach, maintainedRows, readyAfter⟩
+  | true =>
+    simp only [↓reduceIte] at ran
+    obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
+    cases needs with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ran
+      obtain ⟨_, rfl, rfl⟩ := ran
+      exact ⟨reached, phaseReach, maintainedRows, readyAfter⟩
+    | true =>
+      simp only [↓reduceIte] at ran
+      obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
+      have result := Library.ok_inj ran
+      simp only [Prod.mk.injEq] at result
+      obtain ⟨_, rfl, rfl⟩ := result
+      obtain ⟨final, finalReach, finalRows⟩ :=
+        sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows phaseReach maintainedRows synced
+      exact ⟨final, finalReach, finalRows, readyAfter⟩
+
 /-- The native entry execution establishes its reach and socket facts in the
 same call API that egress and closing use. -/
 theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
@@ -264,6 +312,7 @@ theorem public_poll_history_of_addressed_config
 #print axioms set_acquiring4_reaches_in_addressed_config_by_rows
 #print axioms sync_sockets_slow_reaches_in_addressed_config_by_rows
 #print axioms prepare_bootstrap_reaches_in_addressed_config_by_rows
+#print axioms pull_phase_reaches_in_addressed_config_by_rows
 #print axioms PrefixLive.of_addressed_config
 #print axioms egress_history_of_addressed_config
 #print axioms public_poll_history_of_addressed_config

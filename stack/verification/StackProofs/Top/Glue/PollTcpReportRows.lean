@@ -5,6 +5,7 @@ import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Effect.Tcp.ResolutionFailure
 
 /-! TCP reports agree across row tables that agree on their contents. -/
 
@@ -99,6 +100,39 @@ theorem tcp_pull_rows (law : Machines.Storage.RowsLawful rowOps)
     cases Library.ok_inj run
     exact ⟨other, rfl, same⟩
 
+/-- The local IPv6 resolution failure updates exactly the rows waiting for its
+token, with the same report flag in both row views. -/
+theorem tcp_failed_v6_rows (law : Machines.Storage.RowsLawful rowOps)
+    {host next : Tcp M B G C O} {other : C} (same : RowsAgree rowOps host.rows other)
+    {now token : U64}
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      tcp host now token = ok next) :
+    ∃ written, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      tcp { host with rows := other } now token = ok { next with rows := written } ∧
+      RowsAgree rowOps next.rows written := by
+  have callback := run
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at callback
+  obtain ⟨count, counted, _⟩ := Library.bind_ok_inv callback
+  have countedOther : (rowOps).count other = ok count := same.count.symm.trans counted
+  obtain ⟨actual, wrote, frame, actualCount, actualReports, actualRows⟩ :=
+    TcpEffect.failed_v6_effect tcp law host now token counted
+  obtain ⟨alt, wroteOther, frameOther, altCount, altReports, altRows⟩ :=
+    TcpEffect.failed_v6_effect tcp law { host with rows := other } now token countedOther
+  have result := Library.ok_inj (wrote.symm.trans run)
+  subst next
+  have reportEquiv : actual.reports_owed = true ↔ alt.reports_owed = true := by
+    rw [actualReports, altReports]
+    simp only [TcpEffect.failureOwesReport, ← same.row]
+  have reportEq : actual.reports_owed = alt.reports_owed := Bool.eq_iff_iff.mpr reportEquiv
+  have writeEq : alt = { actual with rows := alt.rows } := by
+    conv_lhs => rw [frameOther]
+    conv_rhs => rw [frame]
+    rw [reportEq]
+  refine ⟨alt.rows, wroteOther.trans (congrArg ok writeEq), ⟨actualCount.trans altCount.symm, ?_⟩⟩
+  intro i
+  rw [actualRows i, altRows i, same.row i]
+
 #print axioms tcp_pull_rows
+#print axioms tcp_failed_v6_rows
 
 end StackGlue.Poll
