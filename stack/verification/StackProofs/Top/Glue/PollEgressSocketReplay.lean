@@ -21,12 +21,18 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "TransportOps" => StackDriven.Prepare.transportsTakes
-  tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
 local notation "UdpSockets" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
 local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "UdpRows" => udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+/-- The selected TCP host API with the UDP report and joined scheduler calls. -/
+abbrev pollSocketReplayApi
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {Q A : Type} (tcpApi : Api TcpState Q A) :=
+  chainScheduleApi (StackDriven.Prepare.networkTakes R MB)
+    (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (pollUdpCallsApi udp tcpApi)
+
 private abbrev socketsReady (state : State) : Prop :=
   PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets
 
@@ -100,7 +106,7 @@ theorem egress_udp_pull_all_with_idle_lower {Q A : Type} {tcpApi : Api TcpState 
     (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
       point.concrete.ifaceState.stack.last_now = ok next) :
     ∃ control joined,
-      PollReach tcp udp (chainScheduleApi (StackDriven.Prepare.networkTakes R MB) (TransportOps).LayerInst (pollUdpCallsApi udp tcpApi))
+      PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
         point.joined joined ∧
       Live ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := next } }, control, joined⟩ := by
   obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed (tcpApi := tcpApi) live.1 pull
@@ -118,7 +124,7 @@ theorem egress_udp_pull_after_idle_with_idle_lower {Q A : Type} {tcpApi : Api Tc
     (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
       post.concrete.ifaceState.stack.last_now = ok next) :
     ∃ pre' post',
-      PollReach tcp udp (chainScheduleApi (StackDriven.Prepare.networkTakes R MB) (TransportOps).LayerInst (pollUdpCallsApi udp tcpApi))
+      PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
         pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst pre' .Nothing none post' ∧
@@ -132,8 +138,6 @@ theorem egress_udp_pull_after_idle_with_idle_lower {Q A : Type} {tcpApi : Api Tc
   exact ⟨pre', post', reached.withScheduleCalls, idle', preEq, postEq, same,
     ⟨preRelated, preEq.symm ▸ udp_pull_keeps_ready rows preLive.2 prePull⟩,
     ⟨postRelated, postEq.symm ▸ udp_pull_keeps_ready rows postLive.2 pull⟩⟩
-
-local notation "ApiWithIdle" api => chainScheduleApi (StackDriven.Prepare.networkTakes R MB) (TransportOps).LayerInst (pollUdpCallsApi udp api)
 
 /-- Assemble the scheduler history from its lower and active transport
 receipts. The clock write, addressed UDP drains and quiet round follow
@@ -152,13 +156,13 @@ theorem egressHistorySpec_of_socket_replay {Q A : Type} {tcpApi : Api TcpState Q
           udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
         RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined)
     (turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
-      EgressCursor driver now tcp udp (ApiWithIdle tcpApi) initial (Live) dev0 ready →
+      EgressCursor driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial (Live) dev0 ready →
       EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
       (due || waits) = true →
       iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
         (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
-      TurnHistoryOutcome driver now tcp udp (ApiWithIdle tcpApi) initial (Live) dev0 went after) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (ApiWithIdle tcpApi) initial (Live) where
+      TurnHistoryOutcome driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial (Live) dev0 went after) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollSocketReplayApi tcp udp tcpApi) initial (Live) where
   lowerStep point answer stack dev live step := by
     obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live step
     exact ⟨control, joined, output, call, kept, egress_lower_step_keeps_socket_ready live.2 step⟩
