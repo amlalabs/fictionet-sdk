@@ -44,6 +44,22 @@ theorem lower_idle_reaches {Q A : Type} {api : Api Layers Q A}
     exact (chainScheduleApi.call_idle prepared).trans
       (congrArg (fun state => ok ((Sum.inr true : Sum A Bool), state)) written)
 
+/-- Replay a lower-only quiet round in any API that embeds the schedule calls. -/
+theorem egress_idle_cursor_exact_of_schedule {Q A Q' A' : Type}
+    {base : Api Layers Q A} {api : Api Layers Q' A'}
+    {initial : Layers} {inv : Point → Prop} {dev0 : D} {ready : State}
+    (embed : ∀ {before after},
+      PollReach tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst base)
+        before after → PollReach tcp udp api before after)
+    (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready) :
+    ∃ point ops, point.concrete = ready ∧
+      PollReach tcp udp api initial point.joined ∧
+      TxDeviceTrace driver now dev0 ops ready.dev ∧ inv point := by
+  cases cursor with
+  | exact reach tx live => exact ⟨_, _, rfl, reach, tx, live⟩
+  | afterLowerIdle reach tx lower _ _ _ live =>
+    exact ⟨_, _, rfl, reach.append (embed (lower_idle_reaches .start lower)), tx, live⟩
+
 /-- The quiet continuation preserves the native device trace and the
 exact live point even when a previously selected UDP socket was removed. -/
 theorem egress_idle_cursor_exact {Q A : Type} {api : Api Layers Q A}
@@ -52,13 +68,11 @@ theorem egress_idle_cursor_exact {Q A : Type} {api : Api Layers Q A}
       initial inv dev0 ready) :
     ∃ point ops, point.concrete = ready ∧
       PollReach tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst api) initial point.joined ∧
-      TxDeviceTrace driver now dev0 ops ready.dev ∧ inv point := by
-  cases cursor with
-  | exact reach tx live => exact ⟨_, _, rfl, reach, tx, live⟩
-  | afterLowerIdle reach tx lower _ _ _ live =>
-    exact ⟨_, _, rfl, lower_idle_reaches reach lower, tx, live⟩
+      TxDeviceTrace driver now dev0 ops ready.dev ∧ inv point :=
+  egress_idle_cursor_exact_of_schedule (fun recorded => recorded) cursor
 
 #print axioms lower_idle_reaches
+#print axioms egress_idle_cursor_exact_of_schedule
 #print axioms egress_idle_cursor_exact
 
 end StackGlue.Poll
