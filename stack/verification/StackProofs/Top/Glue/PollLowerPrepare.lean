@@ -508,7 +508,9 @@ private def mkLinkOffer (header : layer.Header fictionet_interface_frames.Device
   .Link { len := header.len,
           frame_len := if header.len < header.least then header.least else header.len }
 
-private def mkOfferedRetry (next : Option (layer.Header fictionet_interface_frames.Device))
+/-- A quiet second prepare may replace a wait for lower progress by the
+finite wake reported by Link. An offered frame keeps the original retry. -/
+def lowerRetryAfterPrepare (next : Option (layer.Header fictionet_interface_frames.Device))
     (retry : layer.Retry) (now wake : U64) : layer.Retry :=
   match retry, next with
   | .OnLowerProgress, none =>
@@ -591,7 +593,7 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
     (resolving : linkTakes.LayerInst.resolving_v6 waiting unit.requested = ok (token, waiting))
     (second : linkTakes.LayerInst.prepare waiting s.last_now = ok (next, linkNext))
     (wakes : linkTakes.LayerInst.wake linkNext = ok wake)
-    (deferred : (ipLayer R MB).deferred_for ip s.last_now (mkOfferedRetry next retry s.last_now wake) = ok ipNext) :
+    (deferred : (ipLayer R MB).deferred_for ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = ok ipNext) :
     tx.Stack.prepare_lower s =
       ok (next.map mkLinkOffer,
           { s with link := linkNext, ip := ipNext, link_due := if linkNext.due < linkNext.arp_due then linkNext.due else linkNext.arp_due }) ∧
@@ -613,14 +615,14 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
       linkMem linkNext = _ at wakes
     change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-      (ipMem R MB) ip s.last_now (mkOfferedRetry next retry s.last_now wake) = _ at deferred
+      (ipMem R MB) ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = _ at deferred
     by_cases hEarlier : waiting.due < waiting.arp_due <;>
       simp only [s1, Stack.sync_link_due, hEarlier, ↓reduceIte, bind_tc_eq, Std.bind_assoc,
         Std.bind_ok, uncurry_apply_pair, tx.Stack.prepare_link, second]
     all_goals
       by_cases hNext : linkNext.due < linkNext.arp_due <;>
         cases next <;> cases retry <;>
-        simp [mkLinkOffer, hNext, mkOfferedRetry, core.option.Option.is_none, wakes] at deferred ⊢
+        simp [mkLinkOffer, hNext, lowerRetryAfterPrepare, core.option.Option.is_none, wakes] at deferred ⊢
     all_goals
       first
       | simp [deferred]
@@ -639,12 +641,12 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
     change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       (ipMem R MB) s.ip s.last_now = _ at prepared
     change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-      (ipMem R MB) ip s.last_now (mkOfferedRetry next retry s.last_now wake) = _ at deferred
+      (ipMem R MB) ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = _ at deferred
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
       linkMem waiting unit.requested = _ at resolving
     cases token <;> cases next <;> cases retry <;>
       simp [empty, prepared, resolved, requested, second, layer.prepare_lower,
-        Std.bind_ok, uncurry_apply_pair, mkOfferedRetry, core.option.Option.is_none, wakes,
+        Std.bind_ok, uncurry_apply_pair, lowerRetryAfterPrepare, core.option.Option.is_none, wakes,
         resolving, layer.Layer.waiting_for_v6.default] at deferred ⊢
     all_goals
       first
