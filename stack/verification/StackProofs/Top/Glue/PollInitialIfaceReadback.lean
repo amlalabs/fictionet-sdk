@@ -81,19 +81,20 @@ private theorem link_new_initial_fields
     link.arp_due = core.num.U64.MAX := by
   match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
       arenas medium address sources deviceMtu (some link) hnew with
-  | .created (ndCall := hnd) (nbMut := hmut) (nbFill := hfill) (fields := f) .. =>
+  | .created (nbSlice := nbSlice) (nbFilled := nbFilled) (nbBack := nbBack)
+      (ndCall := hnd) (nbMut := hmut) (nbFill := hfill) (fields := f) .. =>
     obtain ⟨_, ndRun⟩ := LinkEffect.nd_new_to_run linkMem sources.nd sources.dad
       arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
-    have hmutEq : (_, _) = (arenas.neighbours.to_slice, LinkLayerState.arrayMutBack arenas.neighbours) := by
+    have hmutEq : (nbSlice, nbBack) = (arenas.neighbours.to_slice, LinkLayerState.arrayMutBack arenas.neighbours) := by
       rw [LinkLayerState.mem_nb_mut, LinkLayerState.array_as_mut_eq arenas.neighbours, ok.injEq] at hmut
       exact hmut.symm
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hmutEq
-    obtain ⟨nbFilled, hnbOk, _, hnbVal⟩ := ok_of_spec
+    obtain ⟨nbFilled', hnbOk, _, hnbVal⟩ := ok_of_spec
       (core.slice.Slice.fill.spec fictionet_layer_link.Neighbour.Insts.CoreCloneClone
         arenas.neighbours.to_slice fictionet_layer_link.NO_NEIGHBOUR
         (LinkLayerState.nb_clone_eq fictionet_layer_link.NO_NEIGHBOUR))
     rw [hnbOk, ok.injEq] at hfill
-    subst hfill
+    subst nbFilled
     simp only [Slice.length, Std.Array.val_to_slice, arenas.neighbours.property] at hnbVal
     have hnbRep : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR := by
       rw [f.neighboursEq, LinkLayerState.arrayMutBack_val _ _ (by rw [hnbVal]; simp)]
