@@ -290,8 +290,7 @@ theorem single_row_idle_wake_eq_wake
     exact (nz rfl).elim
 
 /-- When `single_row_idle_wake` returns a nonzero wake strictly after `now` and
-`t.clock`, `Tcp.prepare t now` returns `none` with a no-op row writeback
-(preserving count and every row under `RowsLawful`). -/
+`t.clock`, `Tcp.prepare t now` returns `none` and its writeback preserves the row observations. -/
 theorem single_row_idle_wake_prepare_none
     (rowsLaw : Machines.Storage.RowsLawful
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -300,9 +299,7 @@ theorem single_row_idle_wake_prepare_none
     (nz : wake ≠ 0#u64) (before : now < wake) (clockBefore : t.clock < wake) :
     ∃ rows',
       (tcpLayer mem).prepare t now = ok (none, { t with rows := rows', prepared := .Nothing }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows' = ok 1#usize ∧
-      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows j := by
+      RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst t.rows rows' := by
   unfold fictionet_layer_tcp.Tcp.single_row_idle_wake at fast
   simp only [lift, bind_ok] at fast
   split at fast
@@ -380,7 +377,7 @@ theorem single_row_idle_wake_prepare_none
                     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
                     rw [rowEta _ hSt]
                 · rfl
-            refine ⟨back (some row), ?_, ?_, ?_⟩
+            refine ⟨back (some row), ?_, ⟨?_, ?_⟩⟩
             · change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
                 mem t now = _
               unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -394,7 +391,7 @@ theorem single_row_idle_wake_prepare_none
               simp only [hOfferNone, usize_zero_add_one, ite_self, bind_ok, uncurry_apply_pair,
                 ↓reduceIte, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
                 hOwedZero, hDefZero]
-            · rw [hBackLaws.1, hCount, hCountOne]
+            · exact hBackLaws.1.symm
             · intro j
               rw [hBackLaws.2 j]
               split

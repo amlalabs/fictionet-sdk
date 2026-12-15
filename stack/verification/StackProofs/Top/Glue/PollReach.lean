@@ -1,6 +1,7 @@
 import LayerRfc.Calls
 import LayerJoin.Pair.Merge
 import StackProofs.Top.Glue.PollLowerRun
+import StackProofs.Top.Glue.PollQuietRows
 import StackProofs.Top.Glue.PollTxTrace
 import StackProofs.Top.Glue.PollWake
 import StackProofs.Top.Glue.PollPublicRun
@@ -59,6 +60,48 @@ theorem lower_transmit_reaches {before after : Point} {initial : Layers}
   | sent _ _ prepared size _ grant emitted =>
     refine Reach.emit run prepared ?_ emitted
     exact congrArg (fun len : Usize => len.val) (grant.trans size.symm)
+
+/-- A cached TCP wake and an empty UDP prepare extend the history with
+one quiet prepare that includes the network and both transport writebacks. -/
+theorem skipped_tcp_prepare_reaches
+    {before after : Point} {initial : Layers}
+    {Q A : Type} {api : Api Layers Q A} {wake : U64}
+    {nextUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (rowsLaw : Machines.Storage.RowsLawful rowOps)
+    (run : PollReach tcp udp api initial before.joined)
+    (related : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets
+      before.control before.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none after)
+    (afterRelated : RelatedByRows rowOps after.concrete.ifaceState after.concrete.sockets
+      after.control after.joined)
+    (fast : fictionet_layer_tcp.Tcp.single_row_idle_wake Tcp before.concrete.sockets.tcp.host = ok wake)
+    (nonzero : wake ≠ 0#u64) (early : before.concrete.ifaceState.stack.last_now < wake)
+    (hostEarly : before.concrete.sockets.tcp.host.clock < wake)
+    (noReservation : before.concrete.sockets.tcp.host.prepared = .Nothing)
+    (udpIdle : (udpLayer Udp).prepare before.concrete.sockets.udp.udp
+      before.concrete.ifaceState.stack.last_now = ok (none, nextUdp)) :
+    ∃ joined, PollReach tcp udp api initial joined ∧
+      RelatedByRows rowOps after.concrete.ifaceState
+        { before.concrete.sockets with udp := { before.concrete.sockets.udp with udp := nextUdp } }
+        { before.control with networkPending := after.control.networkPending, transportPending := .Nothing }
+        joined := by
+  cases lower with
+  | idle _ prepare upper _ _ =>
+    have nextLower : after.joined.lower = ⟨after.concrete.ifaceState.stack.link,
+        after.concrete.ifaceState.stack.ip, after.control.networkPending⟩ :=
+      congrArg (fun state : Layers => state.lower) afterRelated.2
+    rw [nextLower] at prepare
+    have firstTurn : before.joined.upper.turn = before.concrete.ifaceState.stack.turn :=
+      congrArg (fun state : Layers => state.upper.turn) related.2
+    have lastTurn : after.joined.upper.turn = after.concrete.ifaceState.stack.turn :=
+      congrArg (fun state : Layers => state.upper.turn) afterRelated.2
+    have turn := lastTurn.symm.trans
+      ((congrArg (fun pair => pair.turn) upper).trans firstTurn)
+    obtain ⟨joined, prepared, kept⟩ := prepare_after_skipped_tcp rowsLaw related prepare turn
+      fast nonzero early hostEarly noReservation udpIdle
+    exact ⟨joined, Reach.prepare run prepared, kept⟩
+
+#print axioms skipped_tcp_prepare_reaches
 
 /-- A transport device call advances the joined history through the
 matched prepare and, on grant, an emit at that prepare's exact length. -/
