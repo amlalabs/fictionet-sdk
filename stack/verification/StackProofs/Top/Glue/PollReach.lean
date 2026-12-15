@@ -1,6 +1,7 @@
 import LayerRfc.Calls
 import LayerJoin.Pair.Merge
 import StackProofs.Top.Glue.PollLowerRun
+import StackProofs.Top.Glue.PollTxTrace
 import StackProofs.Top.Glue.PollWake
 import StackProofs.Top.Glue.PollPublicRun
 
@@ -57,6 +58,31 @@ theorem lower_transmit_reaches {before after : Point} {initial : Layers}
   | sent _ prepared size _ grant emitted =>
     refine Reach.emit run prepared ?_ emitted
     exact congrArg (fun len : Usize => len.val) (grant.trans size.symm)
+
+/-- A transport device call advances the joined history through the
+matched prepare and, on grant, an emit at that prepare's exact length. -/
+theorem turn_transmit_reaches
+    {before after : Point} {initial : Layers}
+    {Q A : Type} {api : Api Layers Q A} {went : iface.Went} {frames : List (FrameOp D)}
+    (run : PollReach tcp udp api initial before.joined)
+    (step : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+      before.concrete.sockets before.control before.joined went frames
+      after.concrete.ifaceState after.concrete.dev after.concrete.sockets after.control after.joined)
+    (attempted : went = .Sent ∨ went = .Full) :
+    PollReach tcp udp api initial after.joined ∧
+      TxDeviceTrace driver now before.concrete.dev frames after.concrete.dev := by
+  refine ⟨?_, turn_step_tx_trace step⟩
+  rcases before with ⟨⟨state, dev, sockets⟩, control, joined⟩
+  rcases after with ⟨⟨stateOut, devOut, socketsOut⟩, controlOut, joinedOut⟩
+  cases step with
+  | sent _ prepared _ _ _ grant emitted _ _ _ =>
+    exact Reach.emit run prepared (congrArg (fun len : Usize => len.val) grant) emitted
+  | fullNone _ prepared _ _ _ _ | fullShort _ prepared _ _ _ _ _ =>
+    exact Reach.prepare run prepared
+  | retry | nothingJoined | nothingHalf =>
+    rcases attempted with impossible | impossible <;> cases impossible
+
+#print axioms turn_transmit_reaches
 
 /-- Post-poll wake at the no-wake sentinel, read from the returned joined
 state after the closing socket sweep. -/

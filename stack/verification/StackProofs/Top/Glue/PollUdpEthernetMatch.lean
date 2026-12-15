@@ -1,7 +1,5 @@
 import StackProofs.Top.Glue.PollTransportMatch
 import StackProofs.Top.Glue.UdpEthernetEmit
-import LinkLayer.Effect.WrapResolved
-import LinkLayer.Lemmas.StationSend.Lookup
 
 /-! Read an Ethernet UDP emit back into its joined reservation. -/
 
@@ -22,33 +20,6 @@ local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "SocketState" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-
-private theorem written_header_length {packet frame : Slice U8}
-    {dst src : Std.Array U8 6#usize} {kind : U16}
-    (room : 14 ≤ packet.length)
-    (run : write_header packet dst src kind = ok frame) :
-    frame.length = packet.length := by
-  obtain ⟨out, wrote, bytes⟩ := Library.ok_of_spec (LinkStationSend.write_header_spec packet dst src kind room)
-  rw [run] at wrote
-  cases Library.ok_inj wrote
-  have kindLen : (core.num.U16.to_be_bytes kind).val.length = 2 := (core.num.U16.to_be_bytes kind).property
-  have dstLen : dst.val.length = 6 := dst.property
-  have srcLen : src.val.length = 6 := src.property
-  change frame.val.length = packet.val.length
-  rw [bytes]
-  simp only [List.length_append, List.length_drop, dstLen, srcLen, kindLen]
-  exact Nat.add_sub_of_le room
-
-private theorem resolved_frame_length
-    {link next : StackDriven.LinkState} {tick : U64}
-    {request : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize}
-    {packet frame : Slice U8} (room : 14 ≤ packet.length)
-    (run : Link.wrap_resolved linkMem link tick request mac packet = ok (next, frame)) :
-    frame.length = packet.length := by
-  cases LinkEffect.wrap_resolved_to_run linkMem run with
-  | bare => rfl
-  | v4 _ _ _ write => exact written_header_length room write
-  | v6 _ _ _ _ write => exact written_header_length room write
 
 private theorem padding_of_return {X Y : Type} {input output : Slice U8} {total frameLen : Usize}
     {x : X} {y : Y} (next : X) (host : Y)

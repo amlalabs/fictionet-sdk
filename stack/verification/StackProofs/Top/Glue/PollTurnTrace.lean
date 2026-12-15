@@ -55,15 +55,15 @@ inductive TurnStepJoined
       {control midControl control' : Control}
       {joined midJoined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {header : layer.Header fictionet_interface_frames.Device}
-      {len : Usize} {buf bytes : Slice U8} {back : Option (Slice U8) → D}
+      {buf bytes : Slice U8} {back : Option (Slice U8) → D}
       (preRel : Related s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (some header, midJoined))
       (midRel : Related midS midSet midControl midJoined)
       (clockSame : midS.stack.last_now = s.stack.last_now)
-      (transmit : driver.transmit dev ts len = ok (some buf, back))
-      (exactLen : buf.len = len)
+      (transmit : driver.transmit dev ts header.len = ok (some buf, back))
+      (exactLen : buf.len = header.len)
       (emit : ifaceEmit tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB midJoined s.stack.last_now buf =
         ok (joined', bytes))
@@ -71,19 +71,19 @@ inductive TurnStepJoined
       (postRel : Related s' set' control' joined')
       (cleared : control'.transportPending = .Nothing) :
       TurnStepJoined driver tcpMem udpMem ts s dev set control joined
-        .Sent [⟨dev, len, buf, bytes, dev'⟩] s' dev' set' control' joined'
+        .Sent [⟨dev, header.len, buf, bytes, dev'⟩] s' dev' set' control' joined'
   | fullNone
       {s s' : iface.InterfaceOf R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {control control' : Control}
       {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {header : layer.Header fictionet_interface_frames.Device}
-      {len : Usize} {back : Option (Slice U8) → D}
+      {back : Option (Slice U8) → D}
       (preRel : Related s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (some header, joined'))
-      (transmit : driver.transmit dev ts len = ok (none, back))
+      (transmit : driver.transmit dev ts header.len = ok (none, back))
       (devEq : dev' = back none)
       (postRel : Related s' set' control' joined')
       (pendingUpper : ∃ off req tot, control'.transportPending = .Upper off req tot) :
@@ -95,13 +95,13 @@ inductive TurnStepJoined
       {control control' : Control}
       {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
       {header : layer.Header fictionet_interface_frames.Device}
-      {len : Usize} {buf : Slice U8} {back : Option (Slice U8) → D}
+      {buf : Slice U8} {back : Option (Slice U8) → D}
       (preRel : Related s set control joined)
       (prep : ifacePrepare tcpMem.fictionet_layer_tcpmemoryMemoryInst
         udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined s.stack.last_now =
         ok (some header, joined'))
-      (transmit : driver.transmit dev ts len = ok (some buf, back))
-      (tooShort : buf.len < len)
+      (transmit : driver.transmit dev ts header.len = ok (some buf, back))
+      (tooShort : buf.len < header.len)
       (devEq : dev' = back (some buf))
       (postRel : Related s' set' control' joined')
       (pendingUpper : ∃ off req tot, control'.transportPending = .Upper off req tot) :

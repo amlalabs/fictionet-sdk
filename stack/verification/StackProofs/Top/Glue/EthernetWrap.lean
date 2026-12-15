@@ -1,6 +1,8 @@
 import StackProofs.Top.Driven.IfaceChain
 import FictionetStack.Groups.tx_Stack_emit_udp_eth
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Effect.WrapResolved
+import LinkLayer.Lemmas.StationSend.Lookup
 
 /-! # Reusing the prepared Ethernet destination when wrapping -/
 
@@ -63,6 +65,35 @@ theorem ethernet_network_wrap_eq {R MB : Usize} (s : Stack R MB)
     ok (layer.Chain.mk linkState ipState pending, output)) = ok (layer.Chain.mk link ip pending, bytes)
   simp only [bind_ok, uncurry_apply_pair]
 
+private theorem written_header_length {packet frame : Slice U8}
+    {dst src : Std.Array U8 6#usize} {kind : U16}
+    (room : 14 ≤ packet.length)
+    (run : write_header packet dst src kind = ok frame) :
+    frame.length = packet.length := by
+  obtain ⟨out, wrote, bytes⟩ := Library.ok_of_spec (LinkStationSend.write_header_spec packet dst src kind room)
+  rw [run] at wrote
+  cases Library.ok_inj wrote
+  have kindLen : (core.num.U16.to_be_bytes kind).val.length = 2 := (core.num.U16.to_be_bytes kind).property
+  have dstLen : dst.val.length = 6 := dst.property
+  have srcLen : src.val.length = 6 := src.property
+  change frame.val.length = packet.val.length
+  rw [bytes]
+  simp only [List.length_append, List.length_drop, dstLen, srcLen, kindLen]
+  exact Nat.add_sub_of_le room
+
+/-- A resolved Link wrap preserves the length of the borrowed frame. -/
+theorem resolved_frame_length
+    {link next : LinkLayerState.ArrayLink} {tick : U64}
+    {request : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize}
+    {packet frame : Slice U8} (room : 14 ≤ packet.length)
+    (run : Link.wrap_resolved linkMem link tick request mac packet = ok (next, frame)) :
+    frame.length = packet.length := by
+  cases LinkEffect.wrap_resolved_to_run linkMem run with
+  | bare => rfl
+  | v4 _ _ _ write => exact written_header_length room write
+  | v6 _ _ _ _ write => exact written_header_length room write
+
 #print axioms ethernet_network_wrap_eq
+#print axioms resolved_frame_length
 
 end StackGlue
