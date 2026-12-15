@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollRankTcpCore
 import StackProofs.Top.Glue.PollTcpTurn
-import StackProofs.Top.Glue.PollUdpTurn
+import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_lent
 
@@ -459,67 +459,8 @@ theorem udp_step_keeps_tcp
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcpMem udpMem s ts dev set =
       ok (went, s', dev', set')) :
-    set'.tcp = set.tcp := by
-  unfold iface.egress.InterfaceOf.udp_step at step
-  cases IS_IP with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨pstep, _, _⟩, _, rest⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at rest
-    cases pstep with
-    | None | Retry =>
-      obtain ⟨_, _, _, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      rfl
-    | Emit plan =>
-      obtain ⟨⟨sent, _, set2, _⟩, hSend, rest⟩ := Library.bind_ok_inv rest
-      simp only [uncurry_apply_pair] at rest
-      have hTcp2 : set2.tcp = set.tcp := by
-        unfold iface.egress.InterfaceOf.send_udp_ip at hSend
-        obtain ⟨⟨obuf, _⟩, _, hSend⟩ := Library.bind_ok_inv hSend
-        simp only [uncurry_apply_pair] at hSend
-        cases obuf with
-        | none =>
-          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          rfl
-        | some _ =>
-          obtain ⟨⟨_, _, _⟩, _, hSend⟩ := Library.bind_ok_inv hSend
-          simp only [uncurry_apply_pair] at hSend
-          obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
-          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          rfl
-      cases sent <;>
-        (simp only [Bool.false_eq_true, ↓reduceIte] at rest;
-         obtain ⟨_, _, _, rfl⟩ := Prod.mk.inj (Library.ok_inj rest);
-         exact hTcp2)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨pstep, _, _⟩, _, rest⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at rest
-    cases pstep with
-    | None | Retry =>
-      obtain ⟨_, _, _, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      rfl
-    | Emit plan =>
-      obtain ⟨⟨sent, _, set2, _⟩, hSend, rest⟩ := Library.bind_ok_inv rest
-      simp only [uncurry_apply_pair] at rest
-      have hTcp2 : set2.tcp = set.tcp := by
-        unfold iface.egress.InterfaceOf.send_udp_eth at hSend
-        obtain ⟨⟨obuf, _⟩, _, hSend⟩ := Library.bind_ok_inv hSend
-        simp only [uncurry_apply_pair] at hSend
-        cases obuf with
-        | none =>
-          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          rfl
-        | some _ =>
-          obtain ⟨⟨_, _, _⟩, _, hSend⟩ := Library.bind_ok_inv hSend
-          simp only [uncurry_apply_pair] at hSend
-          obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
-          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          rfl
-      cases sent <;>
-        (simp only [Bool.false_eq_true, ↓reduceIte] at rest;
-         obtain ⟨_, _, _, rfl⟩ := Prod.mk.inj (Library.ok_inj rest);
-         exact hTcp2)
+    set'.tcp = set.tcp :=
+  udp_step_tcp_eq IS_IP step
 
 private theorem udp_turn_run_keeps_tcp
     {IS_IP : Bool} {driver : device.Device D}

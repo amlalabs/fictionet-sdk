@@ -106,6 +106,17 @@ theorem udp_step_with_tcp
          obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
          rfl)
 
+theorem udp_step_tcp_eq
+    (isIp : Bool) {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+    {went : iface.Went}
+    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set =
+      ok (went, s', dev', set')) : set'.tcp = set.tcp := by
+  have kept := udp_step_with_tcp isIp step set.tcp
+  change iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set =
+    ok (went, s', dev', { set' with tcp := set.tcp }) at kept
+  exact congrArg (fun result : iface.Went × iface.InterfaceOf R MB × D × Socks => result.2.2.2.tcp)
+    (Library.ok_inj (step.symm.trans kept))
+
 /-- An active pair leg can change its native TCP tables to equal row
 observations without changing any joined operation or device receipt. -/
 theorem TurnStepJoinedByRows.withNativeTcpRows
@@ -135,6 +146,7 @@ theorem TurnStepJoinedByRows.withNativeTcpRows
   | nothingJoined | nothingHalf => exact (active rfl).elim
 
 #print axioms udp_step_with_tcp
+#print axioms udp_step_tcp_eq
 #print axioms TurnStepJoinedByRows.withNativeTcpRows
 
 end StackGlue.Poll
