@@ -16,8 +16,8 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- Replay the actual IPv4 wrap through the provisional family cache using the
-native table result. A miss keeps the normal first-hop rules, while a selected
-static gateway is used for its off-link path without a matching Redirect. -/
+native table result. The chosen hop respects on-link, Redirect, static and
+default priority. -/
 theorem ipNative_route4_wrap_replay
     {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -36,11 +36,6 @@ theorem ipNative_route4_wrap_replay
       (core.num.U32.from_be_bytes da) s.host.now = ok selected)
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos s.host.now = ok (some gateway))
-    (remote : ∀ gw, selected = some gw → direct4 (hostOf c e4 e6 g4 g6)
-      (natBytes 4 (core.num.U32.from_be_bytes sa).val)
-      (natBytes 4 (core.num.U32.from_be_bytes da).val) = false)
-    (miss : ∀ gw, selected = some gw → ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
-      ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))
     (limit : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most)
     (fits : rq.payload.val ≤ most.val)
     (now : U64) (out : Slice U8) (outSize : out.length = 20 + rq.payload.val) :
@@ -103,25 +98,7 @@ theorem ipNative_route4_wrap_replay
     have discover : (hostOf c e4 e6 g4 g6).discover4 = false := rfl
     rw [discover, ite_eq_right (by decide), sendLimit_hostOf, keyEq, dstEq]
     exact cacheLimit
-  let key : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, rq.tos.val⟩
-  have route : LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv s.host.now.val
-      (selected.map UScalar.bv) ∧
-      FirstHop cfg (staticRoutePathView q.paths (redirOf s.host) false) key
-        (natBytes 4 gateway.val) := by
-    cases chosen : selected with
-    | none =>
-        obtain ⟨checked, hop⟩ := ipNative_next_hop4_at_exact_static_lookup inv (chosen ▸ table) lookup
-        change some gateway = hop4For c e4 (redirOf s.host) src dst rq.tos at hop
-        have first := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host)
-          (staticRoutePathView q.paths (redirOf s.host) false)
-          (staticRoutePathView_pathsInv false inv.paths) src dst rq.tos
-        rw [← hop] at first
-        simpa only [cfg, chosen, hostConfigWithStatic, Option.map_none, key] using
-          And.intro checked first.1
-    | some matched =>
-        obtain ⟨checked, _, first⟩ := ipNative_static_route4_firstHop inv
-          (chosen ▸ table) lookup (remote matched chosen) (miss matched chosen)
-        simpa only [cfg, chosen, key, addr4_natBytes, Option.map_some] using And.intro checked first
+  have route := ipNative_route4_firstHop inv table lookup
   have firstReq : FirstHop cfg (staticRoutePathView q.paths (redirOf s.host) false)
       (sendKey req) (natBytes 4 gateway.val) := keyEq ▸ route.2
   obtain ⟨host', out', dg, wrapped, lengthEq, dropEq, clock, effective, _, built,
@@ -238,9 +215,13 @@ theorem ipNative_static_route4_wrap_replay
            after.paths = redirectEvictedPaths q.paths rs rd rt ∧
            after.paths.route (redirectPathKey rs rd rt) = none ∧
            StaticRouteSendReplayEvict cfg q rs rd rt rg ev after))) := by
-  exact ipNative_route4_wrap_replay inv aged source destination ttl sourceOk sourceDefined
-    destinationDefined destinationNotLoopback ready table lookup (fun _ _ => remote) (fun _ _ => miss)
-    limit fits now out outSize
+  obtain ⟨longest, _, _⟩ := ipNative_static_route4_firstHop inv table lookup remote miss
+  obtain ⟨s', out', dg, wrapped, length, payload, clock, _, replay⟩ :=
+    ipNative_route4_wrap_replay inv aged source destination ttl sourceOk sourceDefined
+      destinationDefined destinationNotLoopback ready table lookup limit fits now out outSize
+  refine ⟨s', out', dg, wrapped, length, payload, clock, ?_, replay⟩
+  simpa only [sendOf, RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf,
+    IpLayerSend.ipWire_eq_wire, u32_from_be_bytes_wire, aged] using longest
 
 #print axioms ipNative_route4_wrap_replay
 #print axioms ipNative_static_route4_wrap_replay
