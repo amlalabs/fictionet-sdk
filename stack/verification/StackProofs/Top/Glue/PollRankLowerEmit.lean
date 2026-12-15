@@ -23,9 +23,11 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
     obtain ⟨_, howned, _⟩ := Library.bind_ok_inv hready
     unfold nd.Nd.owned at howned
     simp only [array_as_ref_eq, Std.bind_ok] at howned
-    unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
+    change core.slice.index.SliceIndexRangeToUsizeSlice.index
+      { «end» := s.nd.own_len } s.nd.own.to_slice = ok _ at howned
+    unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
     split_ifs at howned
-    · simpa [Slice.len, Array.val_to_slice, s.nd.own.property] using ‹_›
+    · simpa [Slice.length, Array.val_to_slice, s.nd.own.property] using ‹_›
     · cases howned
   obtain ⟨ridx, rpost⟩ := LinkLayerNdWire.ready_dad_spec s eff hownLe
   have hidxEq : ridx = idx := Library.ok_inj (rpost.run.symm.trans hready)
@@ -54,7 +56,8 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
     dsimp only
     rw [hb.2.2, List.take_set]
     have htakeGet : (s.nd.own.val.take s.nd.own_len.val)[ridx.val]? = some tested := by
-      rw [List.getElem?_take, ite_eq_left hlt]
+      have hltVal : ridx.val < s.nd.own_len.val := hlt
+      rw [List.getElem?_take, ite_eq_left hltVal]
       exact hb.2.1
     refine countP_set_lt (s.nd.own.val.take s.nd.own_len.val) ridx.val htakeGet ?_ ?_
     · rw [htestedEq]
@@ -91,9 +94,11 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
     obtain ⟨_, howned, _⟩ := Library.bind_ok_inv hsrc
     unfold nd.Nd.owned at howned
     simp only [array_as_ref_eq, Std.bind_ok] at howned
-    unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
+    change core.slice.index.SliceIndexRangeToUsizeSlice.index
+      { «end» := s.nd.own_len } s.nd.own.to_slice = ok _ at howned
+    unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
     split_ifs at howned
-    · simpa [Slice.len, Array.val_to_slice, s.nd.own.property] using ‹_›
+    · simpa [Slice.length, Array.val_to_slice, s.nd.own.property] using ‹_›
     · cases howned
   obtain ⟨rpl, _, rpost⟩ := LinkLayerNdWire.ready_ns_spec s eff hownLe
   have hplEq : rpl = place := Library.ok_inj (rpost.run.symm.trans hready)
@@ -103,18 +108,17 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
   simp only [array_as_ref_eq, Std.bind_ok] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _, _⟩, -, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
+  simp only [Std.uncurry_apply_pair] at h
   simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at h
   obtain ⟨⟨entry, put⟩, hidx, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   have hframe := (Prod.mk.inj (Library.ok_inj h)).1
   have hb := LinkLayerResCap.slice_index_mut_ok_bounds s.nd.cache rpl entry put hidx
@@ -181,7 +185,7 @@ private theorem emit_rs_work_lt {s s' : ArrayLink} {eff : U64} {out out' : Slice
     dsimp only
     have hne : (s.nd.solicit_at == core.num.U64.MAX) = false := by
       simp [hpred.1]
-    rw [hne]
+    simp only [hne, Bool.false_eq_true, ↓reduceIte]
     have hlt3 := hpred.2.1
     split_ifs <;> omega
   refine ⟨?_, by rw [← hframe], by rw [← hframe]⟩
@@ -286,7 +290,7 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
           simp only [array_as_ref_eq, ok.injEq] at hasRef; subst hasRef
           have hget0 := (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).2
           rw [hb.2.1, Option.some.injEq] at hget0
-          rw [← hget0]
+          rw [hget0]
           exact hasks'
   have hasksP := LinkEffect.asksNow_eq_true n1 eff |>.mp hasks
   have hsp : whenSpaced eff 1000 n1.asked = true := by
@@ -359,7 +363,8 @@ theorem link_emit_after_prepare_lowerLinkWork_lt
       exact ⟨Nat.lt_of_lt_of_le hLt hPrepLe, hNow2.trans hNow1, hRet2.trans hRet1⟩
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at hemit
-      obtain ⟨rfl, hNoNd⟩ := hFalse rfl
+      obtain ⟨hEq, hNoNd⟩ := hFalse rfl
+      rw [hEq] at hemit
       have hArpReady : ∃ idx, Link.wanted Mem s1 (lowerEffNow now s.now) = ok idx ∧ idx ≠ 8#usize := by
         rcases hReady1 with hO | ⟨len, hNdLen, hPos⟩ | hW
         · exact absurd howed0 hO
