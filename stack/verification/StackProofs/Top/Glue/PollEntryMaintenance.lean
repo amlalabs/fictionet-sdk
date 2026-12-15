@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryLiveDrain
+import StackProofs.Top.Glue.PollEntryLiveArrive
 import StackProofs.Top.Glue.PollEntryTcpReports
 import StackProofs.Top.Glue.PollEgressUdpLive
 
@@ -86,6 +87,22 @@ theorem PrefixLive.maintenance {layers : Layers → Prop} {s : iface.InterfaceOf
   have result := PrefixSockets.maintenance tcpRows udpRows entries (s := s) before run clock
   exact ⟨rfl, reached, result.cache, result.ready.readable, result.ready.empty⟩
 
+/-- The common entry invariant supplies all scheduling and bookkeeping
+fields for both ordinary polls and polls acquiring an IPv4 address. -/
+theorem PrefixLive.of_operations {Q X : Type} {api : Api Layers Q X} {initial : Layers}
+    (operations : PrefixOperations tcp udp api initial
+      (PrefixLive tcp udp (PollReach tcp udp api initial))) :
+    PrefixConfigBridge tcp udp api initial (PrefixLive tcp udp (PollReach tcp udp api initial)) :=
+  PrefixLive.bridge {
+    toPrefixOperations := operations
+    udpEntriesLaw := entries
+    liveArrive := fun _ _ _ _ _ _ _ _ _ _ live run step related =>
+      PrefixLive.arrive udpRows entries live run step related
+    liveMaint := fun _ _ _ _ _ _ _ _ live run reached clock =>
+      PrefixLive.maintenance tcpRows udpRows entries live run reached clock
+  }
+
+#print axioms PrefixLive.of_operations
 #print axioms PrefixSockets.pull
 #print axioms PrefixSockets.maintenance
 #print axioms PrefixLive.maintenance

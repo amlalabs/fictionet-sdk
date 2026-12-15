@@ -33,23 +33,13 @@ local notation "EInput" => PollEgressInput R MB D TM UM TE UE B Runs Rows Owed M
 local notation "Layers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
 local notation "Socks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
 
-/-- Layer operations required when the clock and bootstrap flag can
-be handled by the entry invariant itself. -/
-structure PrefixSteps
+/-- History and configuration operations that still need a joined-layer
+argument after the concrete scheduler facts have been discharged. -/
+structure PrefixOperations
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers)
     (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop where
-  udpEntriesLaw : Machines.Storage.SliceLawful
-    udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-    udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst
-  liveArrive : ∀ s ss control joined frame st' ss' answer joined',
-    Related s ss control joined → Live s ss control joined →
-    Stack.deliver_frame (socketUpper tcp udp) s.stack ss frame = ok (st', ss') →
-    StackGlue.ifaceArrive (tcpMem tcp) (udpMem udp) R MB joined s.stack.last_now { bytes := frame } =
-      ok (answer, joined') →
-    Related { s with stack := st' } ss' { control with holder := joined'.upper.holder } joined' →
-    Live { s with stack := st' } ss' { control with holder := joined'.upper.holder } joined'
   reportFailedV6 : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial
   postDrainLinkIdle : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
     (changed : Bool) (control : Control) (joined : Layers),
@@ -64,13 +54,6 @@ structure PrefixSteps
     ss1.udp_quiet = true → afterLink.udp = ss1.udp →
     (l0 ≠ s1.link ∨ afterLink.tcp.host.reports_owed = true) →
     (udpLayerTakes (udpMem udp)).pull afterLink.udp.udp s1.last_now = ok (.Nothing, afterLink.udp.udp)
-  liveMaint : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
-    (changed : Bool) (control : Control) (joined : Layers),
-    Related s ss control joined → Live s ss control joined →
-    Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
-    PollReach tcp udp api initial (joinedView { s with stack := s1 } ss1 control) →
-    s1.last_now = s.stack.last_now →
-    Live { s with stack := s1 } ss1 control (joinedView { s with stack := s1 } ss1 control)
   routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (control : Control) (joined : Layers),
     PollReach tcp udp api initial joined →
@@ -102,6 +85,32 @@ structure PrefixSteps
     let j' := joinedView { s with stack := s' } ss control
     PollReach tcp udp api initial j' ∧
     Live { s with stack := s' } ss control j'
+
+/-- Layer operations required when the clock and bootstrap flag can
+be handled by the entry invariant itself. -/
+structure PrefixSteps
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers)
+    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
+    extends PrefixOperations tcp udp api initial Live where
+  udpEntriesLaw : Machines.Storage.SliceLawful
+    udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+    udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst
+  liveArrive : ∀ s ss control joined frame st' ss' answer joined',
+    Related s ss control joined → Live s ss control joined →
+    Stack.deliver_frame (socketUpper tcp udp) s.stack ss frame = ok (st', ss') →
+    StackGlue.ifaceArrive (tcpMem tcp) (udpMem udp) R MB joined s.stack.last_now { bytes := frame } =
+      ok (answer, joined') →
+    Related { s with stack := st' } ss' { control with holder := joined'.upper.holder } joined' →
+    Live { s with stack := st' } ss' { control with holder := joined'.upper.holder } joined'
+  liveMaint : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
+    (changed : Bool) (control : Control) (joined : Layers),
+    Related s ss control joined → Live s ss control joined →
+    Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
+    PollReach tcp udp api initial (joinedView { s with stack := s1 } ss1 control) →
+    s1.last_now = s.stack.last_now →
+    Live { s with stack := s1 } ss1 control (joinedView { s with stack := s1 } ss1 control)
 
 /-- Parametric bridge for host-level operations outside `Takes` that can occur
 on reconfiguring ordinary polls or IPv4 acquisition polls. Every configuration
