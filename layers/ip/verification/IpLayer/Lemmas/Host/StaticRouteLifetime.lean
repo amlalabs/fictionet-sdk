@@ -158,8 +158,73 @@ theorem longestPrefixRoute6_before_deadline
     exact ⟨r, member, (same r member).mp matched, value, fun r' member' new =>
       best r' member' ((same r' member').mpr new)⟩
 
+/-- A static IPv6 cache entry is refreshed on either address change or
+when the installed table's expiry deadline is reached. -/
+def refreshStaticRoute6 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : U128) : Prop :=
+  h.last6.1 ≠ src ∨ h.last6.2.1 ≠ dst ∨ h.last6_until ≤ h.now
+
+instance (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : U128) :
+    Decidable (refreshStaticRoute6 h src dst) :=
+  inferInstanceAs (Decidable (_ ∨ _ ∨ _))
+
+/-- Once IPv6 header write succeeds, native wrap either preserves the
+cache or installs the checked next hop and exact route expiry. -/
+theorem wrap6_static_route_cache_eq
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addresses : Slice Cidr6) (table : Slice routes.Route6)
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok addresses)
+    (addressBound : h.v6_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok table)
+    (routesEnabled : h.routes6_len > 0#usize)
+    (tos protocol hops : U8) (s d : Array U8 16#usize) (out out' : Slice U8) (written : Bool)
+    (writeOk : fictionet_proto_ip.ipv6.write out
+      { traffic_class := tos, flow_label := 0#u32, next_header := protocol,
+        hop_limit := hops, source := core.num.U128.from_be_bytes s,
+        destination := core.num.U128.from_be_bytes d } = ok (written, out')) :
+    let src := core.num.U128.from_be_bytes s
+    let dst := core.num.U128.from_be_bytes d
+    ∃ staticGateway : Option U128, ∃ hop deadline,
+      LongestPrefixRoute6
+        ((table.val.take h.routes6_len.val).map fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+        dst.bv h.now.val (staticGateway.map UScalar.bv) ∧
+      hop = (if (addresses.val.take h.v6_len.val).any (fun c => decide (c.address = src))
+        then hop6Of (staticGateway.getD h.config.gateway6) (addresses.val.take h.v6_len.val) dst
+        else none) ∧
+      (∀ row ∈ table.val.take h.routes6_len.val, h.now.val < row.expires_at.val →
+        deadline.val ≤ row.expires_at.val) ∧
+      (deadline = core.num.U64.MAX ∨
+        ∃ row ∈ table.val.take h.routes6_len.val,
+          h.now.val < row.expires_at.val ∧ deadline = row.expires_at) ∧
+      wrap6 mem h tos protocol hops s d out =
+        ok ({ h with
+                last6 := if refreshStaticRoute6 h src dst then (src, dst, hop) else h.last6
+                last6_until := if refreshStaticRoute6 h src dst then deadline else h.last6_until }, out') := by
+  dsimp only
+  let src := core.num.U128.from_be_bytes s
+  let dst := core.num.U128.from_be_bytes d
+  obtain ⟨selected, longest, hopSpec⟩ :=
+    next_hop6_v6_static_spec mem h addresses table readAddresses addressBound readTable src dst
+  obtain ⟨hop, hopRun, hopEq⟩ := ok_of_spec hopSpec
+  obtain ⟨deadline, expires, safe, witnessed⟩ := earliest_expiry6_readback table h.routes6_len h.now
+  refine ⟨selected, hop, deadline, longest, hopEq, safe, witnessed, ?_⟩
+  have used : h.routes6_len ≠ 0#usize := ne_of_gt routesEnabled
+  generalize cache : h.last6 = cached
+  rcases cached with ⟨cachedSrc, cachedDst, cachedHop⟩
+  unfold wrap6 refreshStaticRoute6
+  simp only [lift, bind_ok, cache, routesEnabled, readTable, expires, bne_iff_ne, ↓reduceIte, writeOk]
+  have compare (a b : U128) : a.val = b.val ↔ a = b :=
+    ⟨UScalar.eq_of_val_eq, congrArg UScalar.val⟩
+  by_cases sameSrc : cachedSrc = core.num.U128.from_be_bytes s <;>
+    by_cases sameDst : cachedDst = core.num.U128.from_be_bytes d <;>
+    by_cases due : h.last6_until ≤ h.now <;>
+    simp [src, dst, sameSrc, sameDst, due, used, hopRun] <;>
+    simp only [compare, sameSrc, sameDst, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
+
 #print axioms set_now_route_cache_eq
 #print axioms earliest_expiry6_readback
+#print axioms wrap6_static_route_cache_eq
 #print axioms longestPrefixRoute6_before_deadline
 
 end IpLayerHost

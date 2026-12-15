@@ -198,6 +198,51 @@ theorem next_hop6_at_static_spec
   rw [same]
   exact next_hop6_at_spec mem model addresses readAddresses addressBound rfl dst now
 
+/-- The IPv6 native cache fill checks that the packet's source is
+configured before applying static next-hop selection. -/
+theorem next_hop6_v6_static_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addresses : Slice Cidr6) (table : Slice routes.Route6)
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok addresses)
+    (addressBound : h.v6_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok table)
+    (src dst : U128) :
+    ∃ staticGateway : Option U128,
+      LongestPrefixRoute6
+        ((table.val.take h.routes6_len.val).map fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+        dst.bv h.now.val (staticGateway.map UScalar.bv) ∧
+      Host.next_hop6_v6 mem h src dst ⦃ r =>
+        r = if (addresses.val.take h.v6_len.val).any (fun c => decide (c.address = src))
+          then hop6Of (staticGateway.getD h.config.gateway6) (addresses.val.take h.v6_len.val) dst
+          else none ⦄ := by
+  obtain ⟨staticGateway, longest, hopSpec⟩ :=
+    next_hop6_at_static_spec mem h addresses table readAddresses addressBound readTable dst h.now
+  refine ⟨staticGateway, longest, ?_⟩
+  unfold Host.next_hop6_v6 Host.next_hop6
+  step with holds6_spec mem h addresses readAddresses addressBound src as ⟨held, heldEq⟩
+  rw [← heldEq]
+  cases held with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+  | true =>
+    simp only [↓reduceIte]
+    step with hopSpec as ⟨result, resultEq⟩
+    cases hop : hop6Of (staticGateway.getD h.config.gateway6) (addresses.val.take h.v6_len.val) dst with
+    | none =>
+      rw [hop, Option.map_none] at resultEq
+      subst result
+      simp only [WP.spec_ok]
+    | some gateway =>
+      rw [hop, Option.map_some] at resultEq
+      subst result
+      simp only [lift, bind_ok, WP.spec_ok, Option.some.injEq]
+      apply UScalar.eq_of_val_eq
+      rw [u128_from_be_bytes_val, u128_to_be_bytes_wire, beNat_natBytes]
+      have fits : gateway.val < 256 ^ 16 := by have := u128_lt gateway; norm_num at *; omega
+      exact Nat.mod_eq_of_lt fits
+
 #print axioms next_hop6_at_static_spec
+#print axioms next_hop6_v6_static_spec
 
 end IpLayerHost
