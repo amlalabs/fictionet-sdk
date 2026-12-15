@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollConfiguredUdpBundle
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 
 /-! Connect native UDP socket synchronization to the evolving poll bundle. -/
 
-open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_udp
-open UdpLayerSim UdpLayerTop StackEffect.StorageSliceVec
+open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_udp fictionet_layer_ip
+open UdpLayerSim UdpLayerTop StackEffect.StorageSliceVec IpLayerHost IpLayerTop
 
 set_option autoImplicit false
 
@@ -67,7 +68,73 @@ theorem stagedUdpSyncBatchStep_of_evolvedUdp
       initControl returned
   exact ⟨reports, log ++ events, kept⟩
 
+/-- Copying current, valid IP addresses produces the native UDP source invariant
+independently of the device MTU. -/
+theorem stack_copied_udpSourcesValid_of_readback
+    {R MB : Usize} {before out : Stack R MB}
+    (anyIpOff : before.ip.host.config.any_ip = false)
+    (v4 : ∀ e ∈ liveAddrs4 before.ip, Addr4Ok (liveAddrs4 before.ip) e)
+    (v6 : ∀ e ∈ liveAddrs6 before.ip, e.address.val / 2 ^ 120 ≠ 255)
+    (returned : Stack.copied before = ok out) :
+    StackUdpSourcesValid out := by
+  apply stack_copied_udpSourcesValid anyIpOff ?_ ?_ returned
+  · intro i withinArray stored _
+    let entry := before.ip.host.v4.val[i]'stored
+    have within : i < (before.ip.host.v4.val.take before.ip.host.v4_len.val).length := by
+      rw [List.length_take]
+      exact Nat.lt_min.mpr ⟨withinArray, stored⟩
+    have member : entry ∈ liveAddrs4 before.ip := by
+      simpa only [liveAddrs4, List.getElem_take, entry] using
+        (List.getElem_mem within)
+    have address := v4 entry member
+    have low := address.net_ne_zero
+    have high := address.net_below_multicast
+    have zero : entry.address ≠ 0#u32 := by
+      intro eq
+      rw [eq] at low
+      exact low (by decide)
+    have max : entry.address ≠ core.num.U32.MAX := by
+      intro eq
+      rw [eq] at high
+      exact (by decide : ¬ (core.num.U32.MAX.val / 16777216 < 224)) high
+    have group : entry.address.val / 268435456 ≠ 14 := by omega
+    refine ⟨zero, ?_⟩
+    change group4 entry.address = ok false
+    simp [UdpEffect.group4_eq, UdpEffect.isGroup4, group, max]
+  · intro i withinArray stored _
+    have within : i < (before.ip.host.v6.val.take before.ip.host.v6_len.val).length := by
+      rw [List.length_take]
+      exact Nat.lt_min.mpr ⟨withinArray, stored⟩
+    have member : before.ip.host.v6.val[i]'stored ∈ liveAddrs6 before.ip := by
+      simpa only [liveAddrs6, List.getElem_take] using (List.getElem_mem within)
+    simp only [UdpEffect.group6_eq, UdpEffect.isGroup6, v6 _ member, decide_false]
+
+/-- The native IP relation supplies the valid address readback consumed by
+the stack's UDP source copy. -/
+theorem IpEvolvedRel.stack_copied_udpSourcesValid
+    {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
+    {g4 : List U32} {g6 : List U128} {six : FictionetSpec.Ip.Host.Whole.Six}
+    {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
+    {before out : Stack R MB} {log : List IpEvolvedEv} {h : List IpEv}
+    (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h)
+    (returned : Stack.copied before = ok out) :
+    StackUdpSourcesValid out := by
+  obtain ⟨_, _, _, _, _, _, atIp⟩ := related
+  obtain ⟨s4, reads4, _, take4⟩ := atIp.inv.addr4
+  obtain ⟨s6, reads6, _, take6⟩ := atIp.inv.addr6
+  have read4 : s4 = before.ip.host.v4.to_slice := (Library.ok_inj reads4).symm
+  have read6 : s6 = before.ip.host.v6.to_slice := (Library.ok_inj reads6).symm
+  subst s4
+  subst s6
+  rw [Array.val_to_slice] at take4 take6
+  exact stack_copied_udpSourcesValid_of_readback (by rw [atIp.inv.cfgEq]; exact atIp.inv.anyIpOff)
+    (by simpa only [liveAddrs4, take4] using atIp.inv.cfgOk.addrs4_ok)
+    (by simpa only [liveAddrs6, take6] using fun e he => (atIp.inv.cfgOk.addrs6_ok e he).2.1)
+    returned
+
 #print axioms StackUdpSourcesValid.targetCfgOk
 #print axioms stagedUdpSyncBatchStep_of_evolvedUdp
+#print axioms stack_copied_udpSourcesValid_of_readback
+#print axioms IpEvolvedRel.stack_copied_udpSourcesValid
 
 end StackGlue.Poll
