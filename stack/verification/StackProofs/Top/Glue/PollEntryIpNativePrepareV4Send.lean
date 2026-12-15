@@ -155,18 +155,66 @@ structure NativeV4SendPost
       out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
       Icmp4Encodes (.timeExceeded 1 (wire data.val)) out.payload)
 
-/-- Native `v4.send` specification for ICMPv4 Time Exceeded (code 1) on
-`IpNativeEvolvedInv` across the full `68..65535` device MTU range. -/
-theorem native_v4_send_time_exceeded_spec
+/-- Native IPv4 response send with the message and payload encoding carried
+through to the queued frame. -/
+structure NativeV4IcmpSendPost
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (g4 : List U32) (g6 : List U128)
+    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8) (meaning : Icmp4Message)
+    (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
+  run : v4.send (ipMem R MB) s.host (from_, to_) msg data = ok h'
+  now_eq : h'.now = s.host.now
+  want_wake_eq : h'.want_wake = s.host.want_wake
+  ident4_wake_eq : h'.ident4_wake = s.host.ident4_wake
+  limit_eq : h'.limit = s.host.limit
+  last6_eq : h'.last6 = s.host.last6
+  last6_until_eq : h'.last6_until = s.host.last6_until
+  pmtu6_eq : h'.pmtu6 = s.host.pmtu6
+  has_pmtu6_eq : h'.has_pmtu6 = s.host.has_pmtu6
+  path_mtu_entries_eq : h'.path_mtu_entries = s.host.path_mtu_entries
+  payload_max_eq : h'.payload_max = s.host.payload_max
+  config_eq : h'.config = s.host.config
+  redir_eq : redirOf h' = redirOf s.host
+  icmp_count_eq : h'.icmp.count = s.host.icmp.count
+  icmp_len_le : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
+  owe_size : ∀ f ∈ owe, f.bytes.length ≤ 28 + data.length
+  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  outcome :
+    (owe = [] ∧ (c.mtu.val < 28 + data.length ∨
+      Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ 0#u8 s.host.now = ok none ∨
+      s.host.icmp.len.val = s.host.icmp.count.val)) ∨
+    (∃ nh f out, owe = [f] ∧
+      ConfiguredHop4 c e4 r4 (redirOf s.host) s.host.now from_ to_ 0#u8 (some nh) ∧
+      f.nextHop = natBytes 4 nh.val ∧ f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
+      Carries4 out f ∧ Ipv4Whole out ∧
+      out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧
+      out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
+      Icmp4Encodes meaning out.payload)
+
+/-- The native IPv4 transmit path for Echo Reply, Destination Unreachable
+and Time Exceeded uses the same MTU, first-hop and queue checks. -/
+theorem native_v4_icmp_send_spec
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (from_ to_ : U32) (data : Slice U8)
-    (hquote_ok : (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-      v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val))
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
+    (meaning : Icmp4Message)
+    (message : match msg with
+      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire data.val)
+      | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
+          meaning = .destinationUnreachable code.bv none (wire data.val)
+      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire data.val)
+      | _ => False)
+    (hquote_ok : match msg with
+      | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
+          (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
+            v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
+      | _ => True)
     (hfit_u32 : 28 + data.length ≤ Usize.max) :
-    ∃ h' owe, NativeV4SendPost c e4 e6 r4 r6 g4 g6 s q from_ to_ data h' owe := by
+    ∃ h' owe, NativeV4IcmpSendPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning h' owe := by
   obtain ⟨_, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
@@ -266,17 +314,35 @@ theorem native_v4_send_time_exceeded_spec
           have h20 : ({ start := 20#usize } : core.ops.range.RangeFrom Usize).start.val = 20 := rfl
           rw [hs2_len, h20, hout1_len]; omega
         have hs2_drop8 : s2.val.drop 8 = data.val := by rw [hs2_eq, List.drop_drop]; simpa using hout1_drop28
-        obtain ⟨s3, hw_icmp⟩ := v4_icmp_write_ok (.V4TimeExceeded 1#u8) s2 (by omega) rfl
+        obtain ⟨s3, hw_icmp⟩ := v4_icmp_write_ok msg s2 (by omega) (by
+          cases msg with
+          | V4EchoReply _ => trivial
+          | V4DestinationUnreachable _ mtu =>
+            cases mtu with
+            | Unused => exact message.1
+            | Mtu _ => exact message
+          | V4TimeExceeded _ => exact message.1
+          | _ => exact message)
         obtain ⟨_, _, _, hwr_i⟩ := IcmpWrite.written _ s2 hw_icmp
         have hlen3_s2 : s3.length = s2.length := hwr_i.length_eq
         have hlen3_eq : s3.length = 8 + data.length := hlen3_s2.trans hs2_len_eq
         obtain ⟨ok_s, s6, hseal, hsealed⟩ := IcmpChecksum.sealed4 s3
-        have hwf_msg : let q := (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8
-            q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 ∧ q.length ≥ v4HeaderLen q := by
+        have hwf_msg : match ({ checksum := 0#u16, message := msg } : fictionet_proto_ip.icmp.Header).message with
+            | .V4DestinationUnreachable _ _ | .V4Redirect _ _ | .V4TimeExceeded _ =>
+                let q := (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8
+                q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 ∧ q.length ≥ v4HeaderLen q
+            | .V4ParameterProblem c p =>
+                let q := (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8
+                (q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 ∧ q.length ≥ v4HeaderLen q) ∨
+                (c.val = 0 ∧ p.val = 0 ∧ V4BadIhlReportable q)
+            | .V4TimestampRequest _ | .V4TimestampReply _ => s2.length = 20
+            | .V4InformationRequest _ | .V4InformationReply _ => s2.length = 8
+            | _ => True := by
           have hq_eq : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8 = wire data.val := by
             rw [← List.map_drop, hs2_drop8]; rfl
-          simpa only [hq_eq] using hquote_ok
-        have hws := IcmpWrite.icmp4_write_seal { checksum := 0#u16, message := .V4TimeExceeded 1#u8 } s2 hwf_msg
+          cases msg <;> simp only [hq_eq] at message hquote_ok ⊢
+          all_goals trivial
+        have hws := IcmpWrite.icmp4_write_seal { checksum := 0#u16, message := msg } s2 hwf_msg
         rw [hw_icmp, bind_ok] at hws
         change (do let (ok', o') ← fictionet_proto_ip.icmp.seal4 s3; ok (core.result.Result.Ok (8#usize, ok'), o')) ⦃ _ ⦄ at hws
         rw [hseal, bind_ok] at hws
@@ -312,11 +378,28 @@ theorem native_v4_send_time_exceeded_spec
         obtain ⟨out4, dg, hw4, hwr4⟩ := Ipv4Write.header_written out3 og4 (by omega) (by omega)
         have hpay_eq : dg.payload = wire s6.val := by
           rw [hwr4.payload_eq, ← wire_eq, ← wire_drop, hout3_drop20]
-        have hx_eq : Icmp4Encodes (.timeExceeded 1 (wire data.val)) dg.payload := by
+        have hx_eq : Icmp4Encodes meaning dg.payload := by
           rw [hpay_eq]
+          have hbv8 : ∀ u : U8, BitVec.ofNat 8 u.val = u.bv := fun u =>
+            BitVec.eq_of_toNat_eq (by simp)
+          have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
+            BitVec.eq_of_toNat_eq (by simp)
           have hd8 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8 = wire data.val := by
             rw [← List.map_drop, hs2_drop8]; rfl
-          simpa [wire, hd8] using henc_i
+          cases msg with
+          | V4EchoReply e =>
+            simp only at message; subst message
+            simpa [wire, hd8, hbv16] using henc_i
+          | V4DestinationUnreachable code mtu =>
+            cases mtu with
+            | Unused =>
+              obtain ⟨_, hxe⟩ := message; subst hxe
+              simpa [wire, hd8, hbv8] using henc_i
+            | Mtu _ => simp at message
+          | V4TimeExceeded code =>
+            obtain ⟨_, hxe⟩ := message; subst hxe
+            simpa [wire, hd8, hbv8] using henc_i
+          | _ => simp at message
         let place1 := back0 out4
         have hplace1_len : place1.length = s.host.icmp.size.val := by
           have : place1.val.length = place.val.length := by simp [place1, hback0, List.length_setSlice!]
@@ -388,10 +471,31 @@ theorem native_v4_send_time_exceeded_spec
         refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
         exact step_bind4 hpush rfl
 
+/-- Native `v4.send` specification for ICMPv4 Time Exceeded (code 1) on
+`IpNativeEvolvedInv` across the full `68..65535` device MTU range. -/
+theorem native_v4_send_time_exceeded_spec
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (from_ to_ : U32) (data : Slice U8)
+    (hquote_ok : (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
+      v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val))
+    (hfit_u32 : 28 + data.length ≤ Usize.max) :
+    ∃ h' owe, NativeV4SendPost c e4 e6 r4 r6 g4 g6 s q from_ to_ data h' owe := by
+  obtain ⟨h', owe, result⟩ := native_v4_icmp_send_spec hinv from_ to_ (.V4TimeExceeded 1#u8) data
+    (.timeExceeded 1 (wire data.val)) ⟨rfl, rfl⟩ hquote_ok hfit_u32
+  cases result with
+  | mk run nowEq wake identWake limit last6 last6Until pmtu6 hasPmtu6 pathEntries payloadMax
+      cfg redir count len oweSize inv outcome =>
+    exact ⟨h', owe, ⟨run, nowEq, wake, identWake, limit, last6, last6Until, pmtu6, hasPmtu6, pathEntries,
+      payloadMax, cfg, redir, count, len, oweSize, inv, outcome⟩⟩
+
 end NativePrepareV4Send
 
 
 #print axioms native_v4_source_for_error4_spec
+#print axioms native_v4_icmp_send_spec
 #print axioms native_v4_send_time_exceeded_spec
 
 end StackGlue.Poll
