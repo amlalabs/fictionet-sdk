@@ -4,13 +4,7 @@ import StackProofs.Top.Glue.PollIpWantClockFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
 
-/-! # Full-range (`68..65535`) ordinary laws and `IpAdmittedClockSpec` on `IpNativeEvolvedRel`
-
-Proves the complete unconditional `68..65535` ordinary IP operations (`call` for
-`maxSizes` and IPv4/IPv6 `pathTooBig`, `pull`, `unblocked`, `deferred_for`,
-`lower_progress`, `wake`, `set_acquiring4`, `ipNativeEvolvedRel_acquireStep`,
-`take_failed_v6`, and `ipNativeEvolvedRel_admittedClockSpec`) directly on
-`IpNativeEvolvedRel` with zero edits to any existing/shared proof foundations. -/
+/-! Ordinary native IP laws and the admitted-clock specification for the full device MTU range. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams (IpSend)
@@ -151,6 +145,29 @@ theorem IpNativeEvolvedRel.with_retry
     IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor { s with deferred_at := d, retry := retry } l h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry d retry }⟩
+
+/-- Native deferral updates retry state and records the lower wait without an IP event. -/
+theorem ipNativeEvolvedRel_prepared_deferred
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    (now : U64) (frame : fictionet_interface_packets.Frame U32)
+    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' es, (ipTakes R MB).LayerInst.deferred s now = ok s' ∧
+      DeferredThen r RfcFormIpReading.ipReading (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
+        s' l es h frame now ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨d, write, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) s now
+  obtain ⟨c, e4, e6, r4, r6, state, post⟩ := rel.with_retry d none
+  refine ⟨_, [], write, ⟨?_, Or.inl (fun _ member => by cases member)⟩,
+    (fun _ member => by cases member), fun hrec => by simpa using hrec⟩
+  rw [List.append_nil]
+  exact ⟨c, e4, e6, r4, r6, state, { post with kept :=
+    ⟨post.kept.allowed, by simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading] using post.kept.below,
+      by simpa [tookAbove_append, tookAbove] using post.kept.above,
+      by simpa [ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil] using post.kept.up,
+      by simpa [downs_append, downs, Ev.asDown, List.filterMap_cons, List.filterMap_nil] using post.kept.down⟩ }⟩
 
 theorem IpNativeEvolvedRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -583,11 +600,7 @@ structure IpNativeAdmittedOperations (R MB : Usize)
             ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
               Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
               r.At (r.clock (l ++ es) now) es' ∧
-              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-          ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-            DeferredThen r RfcFormIpReading.ipReading Rel s'' (l ++ es) es' h hd.requested now ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
         (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
           ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
             (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
@@ -643,6 +656,7 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     subst offer
     have front := ip_prepare_some_front prepare
     have unsent := fun why => ipNativeEvolvedRel_prepared_unsent now why reached front
+    have deferred := ipNativeEvolvedRel_prepared_deferred now hd.requested reached
     obtain ⟨_, _, _, _, _, state, post⟩ := reached
     obtain ⟨candidate, read, empty, nonempty⟩ :=
       front_spec (ipMem R MB) written.host.icmp state.q.owed post.inv.owed
@@ -652,7 +666,7 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     | cons frame rest =>
       obtain ⟨actual, actualEq, size, bounded, _, bytes, _, _⟩ := nonempty frame rest queue
       have same := Option.some.inj (actualEq.symm.trans candidateEq)
-      obtain ⟨timely, emit, deferred⟩ := ready hd rfl
+      obtain ⟨timely, emit⟩ := ready hd rfl
       refine ⟨same ▸ bounded.trans post.inv.icmpSizeMax, same ▸ size.trans bytes.symm,
         timely, ?_, (by simpa only [List.append_assoc] using unsent), deferred⟩
       intro input inputLength
@@ -676,6 +690,7 @@ end NativeOrdinaryAndAdmitted
 #print axioms ipNativeEvolvedInv_earliest_le_first_timeout
 #print axioms ipNativeEvolvedRel_wake_spec
 #print axioms ipNativeEvolvedRel_want_of_header
+#print axioms ipNativeEvolvedRel_prepared_deferred
 #print axioms ipNativeEvolvedRel_admittedClockSpec
 
 end StackGlue.Poll
