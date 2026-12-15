@@ -291,6 +291,7 @@ private theorem pull_single_of_loops
           | true =>
             have idle := pull_sendable_single mem s.udp tick sock head sim.count
               access.row front err stamp checked
+            dsimp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at idle
             have stopped : sockets.udp.pull_once mem s.udp tick = ok (false, s.udp) := by
               simp only [sockets.udp.pull_once, idle, Std.bind_ok, Std.uncurry_apply_pair]
             have unchanged := pull_loops_stop udp (s := s) stopped rfl
