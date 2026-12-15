@@ -158,7 +158,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
       | note hfalse => cases hfalse
       | keep _ =>
         obtain ⟨p', hp'set, hp'addr, hp'sp⟩ := hfin.2.2.2.2.2.2.2.2.2
-        have hns : nsAtCount eff _ ≤ nsAtCount eff s1 := by
+        have hns : nsAtCount eff s' ≤ nsAtCount eff s1 := by
           unfold nsAtCount
           have hunheld : s'.nd.ns_unheld = s1.nd.ns_unheld := by rw [hfin.2.2.2.1, hresSt]
           have hret : s'.nd.retrans_ms = s1.nd.retrans_ms := by rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
