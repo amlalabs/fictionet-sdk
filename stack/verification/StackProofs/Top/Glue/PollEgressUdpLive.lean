@@ -411,7 +411,7 @@ theorem egress_udp_pull_after_idle_quiet {Q A : Type}
       post'.concrete.sockets = pre'.concrete.sockets ∧
       LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) pre' ∧
       LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) post' := by
-  obtain ⟨pre', post', reached, idle', preConcrete, postConcrete, same, hpre, hpost⟩ :=
+  obtain ⟨pre', post', reached, idle', preConcrete, postConcrete, same, hpre, hpost, _, _⟩ :=
     egress_udp_pull_after_idle_addressed (tcpApi := tcpApi) idle socketsEq preLive.1 postLive.1 run
   have runBefore := run
   rw [socketsEq, idle.idle_keeps_last_now] at runBefore

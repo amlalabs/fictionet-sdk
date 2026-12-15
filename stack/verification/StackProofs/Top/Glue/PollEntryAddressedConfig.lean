@@ -491,6 +491,52 @@ theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
   PrefixLive.of_operations tcpRows udpRows entries (prefixReplay_with_addressed_config entries)
     prefixOperations_of_addressed_config
 
+/-- Assemble configured egress with the live network history on native and
+joined states. The idle transport steps and socket writes frame that history. -/
+theorem egress_history_of_addressed_config_with_network
+    {deviceMtu : U32} {initial : Layers} {now : time.Instant}
+    {isIp udpEmpty tcpIdle : Bool} {networkLive : Stack R MB → Network R MB → Prop}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
+      UdpNetworkLiveEgressPoint tcp udp networkLive point →
+      iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+        point.concrete.dev = ok (answer, stack, dev) →
+      ∃ control joined output,
+        let next : Point := ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev },
+          control, joined⟩
+        LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
+        RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+        networkLive stack joined.lower)
+    (tcpActive : ∀ {dev0 : D}, TcpActiveReplayAtCursor driver now tcp udp
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
+    (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+      initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
+  refine egressHistorySpec_of_udp_network_ready
+    (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
+    udpRows with_addressed_config_api lower ?_
+  intro _ _ _ _ _ _ _ _ cursor _ active returned
+  refine egress_turn_of_native_turns ?_
+    (fun cursor' udpRan => udp_turn_with_addressed_replay
+      (fun cursor'' step => udpReplay cursor'' step) cursor' udpRan) cursor active returned
+  intro _ _ _ _ _ _ tcpCursor tcpRan
+  refine tcp_turn_of_addressed_transports
+    (base := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu)))
+    (scheduler := pollUdpCallsApi udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))
+    (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+    tcpRows (fun _ live => live.1.1) ?_ ?_ ?_
+    (fun cursor' activeStep step => tcpActive cursor' activeStep step) tcpCursor tcpRan
+  · intro _ _ _ live _ sameLower _ _ related
+    exact ⟨⟨related, live.1.2⟩, sameLower.symm ▸ live.2⟩
+  · intro _ tick live _ _
+    exact ⟨⟨tcp_due_at_keeps_relatedByRows tick live.1.1, live.1.2⟩, live.2⟩
+  · intro _ _ _ live done
+    exact ⟨⟨(egress_done_keeps_relatedByRows_point live.1.1 done).2, live.1.2⟩, live.2⟩
+
 /-- Assemble configured egress from the lower and active transport receipts.
 TCP's clock, wake, and completion writes leave the UDP readiness invariant intact,
 including when a deferred TCP host is skipped by its cached wake. -/
@@ -515,27 +561,14 @@ theorem egress_history_of_addressed_config
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpLiveEgressPoint tcp udp) isIp dev0) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpLiveEgressPoint tcp udp) := by
-  refine egressHistorySpec_of_udp_ready
-    (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    udpRows with_addressed_config_api lower ?_
-  intro _ _ _ _ _ _ _ _ cursor _ active returned
-  refine egress_turn_of_native_turns ?_
-    (fun cursor' udpRan => udp_turn_with_addressed_replay
-      (fun cursor'' step => udpReplay cursor'' step) cursor' udpRan) cursor active returned
-  intro _ _ _ _ _ _ tcpCursor tcpRan
-  refine tcp_turn_of_addressed_transports
-    (base := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu)))
-    (scheduler := pollUdpCallsApi udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))
-    (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
-    tcpRows (fun _ live => live.1) ?_ ?_ ?_
-    (fun cursor' activeStep step => tcpActive cursor' activeStep step) tcpCursor tcpRan
-  · intro _ _ _ live _ _ _ _ related
-    exact ⟨related, live.2⟩
-  · intro _ tick live _ _
-    exact ⟨tcp_due_at_keeps_relatedByRows tick live.1, live.2⟩
-  · intro _ _ _ live done
-    exact ⟨(egress_done_keeps_relatedByRows_point live.1 done).2, live.2⟩
+  have history := egress_history_of_addressed_config_with_network (driver := driver) (now := now)
+    (deviceMtu := deviceMtu) (initial := initial) (isIp := isIp) (udpEmpty := udpEmpty) (tcpIdle := tcpIdle)
+    (networkLive := fun _ _ => True) tcpRows udpRows ?_
+  · rw [udpNetworkLiveEgressPoint_true] at history
+    exact history tcpActive udpReplay
+  · intro point answer stack dev live step
+    obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live.1 step
+    exact ⟨control, joined, output, call, kept, trivial⟩
 
 /-- A public poll can use the addressed API from the native entry through the closing sweep. -/
 theorem public_poll_history_of_addressed_config
@@ -593,6 +626,7 @@ theorem public_poll_history_of_addressed_config
 #print axioms poll_before_egress_reaches_addressed_config_by_rows
 #print axioms poll_prefix_of_addressed_config
 #print axioms PrefixLive.of_addressed_config
+#print axioms egress_history_of_addressed_config_with_network
 #print axioms egress_history_of_addressed_config
 #print axioms public_poll_history_of_addressed_config
 

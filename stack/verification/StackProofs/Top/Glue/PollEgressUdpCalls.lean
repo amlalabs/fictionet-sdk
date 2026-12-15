@@ -97,7 +97,8 @@ theorem egress_udp_pull_after_idle_addressed {Q A : Type} {tcpApi : Api TcpState
       post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := nextUdp } } ∧
       post'.concrete.sockets = pre'.concrete.sockets ∧
       RelatedByRows rowOps pre'.concrete.ifaceState pre'.concrete.sockets pre'.control pre'.joined ∧
-      RelatedByRows rowOps post'.concrete.ifaceState post'.concrete.sockets post'.control post'.joined := by
+      RelatedByRows rowOps post'.concrete.ifaceState post'.concrete.sockets post'.control post'.joined ∧
+      pre'.joined.lower = pre.joined.lower ∧ post'.joined.lower = post.joined.lower := by
   have upperEq : post.joined.upper = pre.joined.upper := by
     cases idle with
     | idle _ _ upper _ _ => exact upper
@@ -118,7 +119,7 @@ theorem egress_udp_pull_after_idle_addressed {Q A : Type} {tcpApi : Api TcpState
     rw [← upperEq]
     exact ⟨postRelated.1, congrArg (fun joined : Layers =>
       (show Layers from { joined with upper := { joined.upper with second := nextUdp.udp } })) postRelated.2⟩
-  exact ⟨pre', post', reached, idle', rfl, rfl, by simp only [pre', post', socketsEq], preKept, postKept⟩
+  exact ⟨pre', post', reached, idle', rfl, rfl, by simp only [pre', post', socketsEq], preKept, postKept, rfl, rfl⟩
 
 #print axioms udp_report_pull_reaches_joined
 #print axioms udp_report_pulls_reach_joined
