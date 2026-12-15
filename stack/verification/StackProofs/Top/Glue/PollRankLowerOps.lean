@@ -76,7 +76,7 @@ theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
                   | At t =>
                     rw [hw] at hiff
                     simp only [whenSpaced, decide_eq_true_eq]
-                    have h1000 : RETRY_MS.val = 1000 := by decide
+                    have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
                     omega
                 obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
                 obtain ⟨⟨b2, st2⟩, hqu, hst1⟩ := Library.bind_ok_inv hst1
@@ -94,8 +94,8 @@ theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
                   simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at hst1
                   cases Library.ok_inj hst1
                   have hnbEq : st2.neighbours = st.neighbours := by
-                    have hsame := (hqKeep .neighbours (by decide)).symm
-                    simpa [LinkRecord.Part.Same] using hsame
+                    have hsame := hqKeep .neighbours (by decide)
+                    exact (by simpa [LinkRecord.Part.Same] using hsame : st.neighbours = st2.neighbours).symm
                   have hb2 := LinkLayerResCap.slice_index_mut_ok_bounds st2.neighbours at_ n2 put hidx
                   have hn2 : n2 = n := by
                     have hg2 := hb2.2.1
@@ -175,7 +175,7 @@ private theorem oldest_of_gives_way {s : ArrayLink} {now : U64} {origin : Origin
         apply ih
         cases hstep with
         | keep _ _ => exact hpre
-        | @take _ _ _ _ n hread hrep =>
+        | @take _ _ n hread hrep =>
           intro _
           have hget : s.neighbours.val[_]? = some n :=
             (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ n hread).2
@@ -191,7 +191,7 @@ private theorem oldest_of_gives_way {s : ArrayLink} {now : U64} {origin : Origin
           | At t =>
             rw [hw] at hiff
             simp only [whenSpaced, decide_eq_true_eq]
-            have h1000 : RETRY_MS.val = 1000 := by decide
+            have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
             omega
     exact hinv hfold (fun hbad => by dsimp only at hbad; rw [hlen] at hbad; exact absurd hbad (by decide)) hlt
 
@@ -216,7 +216,7 @@ private theorem oldest_of_le_eight {s : ArrayLink} {now : U64} {origin : Origin}
         apply ih
         cases hstep with
         | keep _ _ => exact hle
-        | take _ hread _ =>
+        | take hread _ =>
           have hb := (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).1
           rw [LinkLayerState.nb_len_8] at hb
           omega
@@ -242,7 +242,7 @@ private theorem place_for_can_ask {s : ArrayLink} {now : U64} {origin : Origin} 
         | At t =>
           rw [hw] at hReuse
           simp only [whenSpaced, decide_eq_true_eq]
-          have h1000 : RETRY_MS.val = 1000 := by decide
+          have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
           cases hk : row.kept <;> rw [hk] at hReuse
           · have hle := hReuse.2.2; dsimp only at hle; omega
           · exact False.elim (hReuse.1 rfl)
@@ -286,7 +286,7 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
           split_ifs at hask <;> (cases Library.ok_inj hask; rfl))
       (by rw [hf.2.1]) (by rw [hf.2.1]) (by rw [hf.2.1]) (by rw [hf.2.1])
       (by rw [hf.2.1]) (by rw [hf.2.1]) hf.1 hnow (by rw [hf.2.1])
-  | taken _ _ _ hlen _ hspot htail =>
+  | @taken _ at_ _ _ _ _ _ hlen _ hspot htail =>
     rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
     cases htail with
     | noCredit _ _ _ _ => exact LinkWorkLe.refl eff s
@@ -311,7 +311,7 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
         exact hg.symm
       have haskKeep : s' = { s1 with
           neighbours := arrayMutBack s.neighbours
-            (put (LinkEffect.lookupRow _ 8#usize (LinkEffect.pendingAt _ 8#usize before) address n)),
+            (put (LinkEffect.lookupRow at_ 8#usize (LinkEffect.pendingAt at_ 8#usize before) address n)),
           arp_due := s'.arp_due } := by
         unfold Link.ask_at at hask
         split_ifs at hask
@@ -502,7 +502,7 @@ theorem link_header_work_eq (eff : U64) {s s' : ArrayLink}
     cases ans1 <;> exact (Prod.mk.inj (Library.ok_inj h)).2.symm
   subst hs1Eq
   rcases LinkEffect.prepare_header_frame Mem s s' req ans1 hprep with hEq | ⟨_, hrem⟩
-  · subst hEq; exact LinkWorkLe.refl eff s'
+  · cases hEq; exact LinkWorkLe.refl eff _
   · rw [hrem.frame]
     exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
@@ -678,9 +678,9 @@ theorem link_prepare_work_le {s s' : ArrayLink} {now : U64}
       obtain ⟨hreqLe, hreqReady⟩ := request_header_work_le (lowerEffNow now s.now) hs3.now hreq
       have hall := hs3.trans hreqLe
       exact ⟨hall.work_le, hall.now, hall.retrans, fun hd ho => Or.inr (Or.inr (hreqReady hd ho))⟩
-  | held settle _ hheld =>
+  | @held _ _ s3 _ settle _ hheld =>
     have hs3 := hsettle settle
-    have hheldLe : LinkWorkLe (lowerEffNow now s.now) _ s' := by
+    have hheldLe : LinkWorkLe (lowerEffNow now s.now) s3 s' := by
       cases hheld <;> exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hall := hs3.trans hheldLe
     exact ⟨hall.work_le, hall.now, hall.retrans, fun _ hc => by cases hc⟩
