@@ -25,11 +25,11 @@ private theorem send_at_occurrence {facts : Facts} {q : RunWithResolution} {udp 
     (fact : (Udp.Host.Ev.send f request source unit : Udp.Host.Ev Msg).Factual facts q.udp)
     (step : RunAtSend (Message := Msg) q.udp f request source unit udp) :
     ResolutionEvent.step (Message := Msg) facts q (.ordinary (.send f request source unit))
-      { udp := { udp with sending := (earlier ++ later).map PendingSend.requestAndSource }
+      { udp := { udp with sending := (earlier ++ later).map PendingSend.taken }
         pending := earlier ++ later } := by
   refine ⟨agrees, rfl, fact, runStep_send_iff.mpr
-    { step with held := ⟨earlier.map PendingSend.requestAndSource,
-                          later.map PendingSend.requestAndSource, ?_, List.map_append⟩ },
+    { step with held := ⟨earlier.map PendingSend.taken,
+                          later.map PendingSend.taken, ?_, List.map_append⟩ },
     earlier, packet, later, position, key, pending, rfl⟩
   rw [← agrees, position, List.map_append, List.map_cons, key]
 
@@ -89,7 +89,7 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
     .send (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source unit
   let refused : Udp.Host.Ev Msg := .takeError (ipSendRefusalOf reason)
   let events := [sent, refused].map ResolutionEvent.ordinary
-  let newSending := (earlier.map Prod.snd ++ later.map Prod.snd).map PendingSend.requestAndSource
+  let newSending := (earlier.map Prod.snd ++ later.map Prod.snd).map PendingSend.taken
   let after : RunWithResolution :=
     { udp := { udp with sending := newSending }, pending := earlier.map Prod.snd ++ later.map Prod.snd }
   have steps := proof.steps
@@ -194,7 +194,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
   let sent : Udp.Host.Ev Msg :=
     .send (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source unit
   let after : RunWithResolution :=
-    { udp := { udp with sending := (earlier.map Prod.snd ++ later.map Prod.snd).map PendingSend.requestAndSource }
+    { udp := { udp with sending := (earlier.map Prod.snd ++ later.map Prod.snd).map PendingSend.taken }
       pending := earlier.map Prod.snd ++ later.map Prod.snd }
   have send : ResolutionEvent.step facts q (.ordinary sent) after :=
     send_at_occurrence related.agrees position key pending proof.factual (runStep_send_iff.mp proof.step)

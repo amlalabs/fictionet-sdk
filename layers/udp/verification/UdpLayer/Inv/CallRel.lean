@@ -78,7 +78,7 @@ structure ResolutionCallRel (c : Cfg) (facts : Facts) (n : Usize) (s : Udp X M P
   fifo : ∀ i sock, i.val < n.val →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
     Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q.udp
-      (ups h) i sock ((pendingAtRow i tagged).map PendingSend.requestAndSource)
+      (ups h) i sock ((pendingAtRow i tagged).map PendingSend.taken)
   tailsReady : ∀ i packet, packet ∈ (pendingAtRow i tagged).drop 1 → packet.resolution = .ready
   tagPresent : ∀ entry ∈ tagged, entry.1.val < n.val ∧
     ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows entry.1 = ok (some sock)
@@ -124,17 +124,17 @@ theorem ResolutionCallRel.initial {c n s} {facts : Facts} (coherent : facts.Cohe
 
 open Udp.Host in
 private def sendsAtIndex (tagged : List (Usize × PendingSend)) (i : Nat) :=
-  tagged.filterMap fun entry => if entry.1.val = i then some entry.2.requestAndSource else none
+  tagged.filterMap fun entry => if entry.1.val = i then some entry.2.taken else none
 
 open Udp.Host in
 private theorem sendsAtIndex_val (tagged : List (Usize × PendingSend)) (i : Usize) :
-    sendsAtIndex tagged i.val = (pendingAtRow i tagged).map PendingSend.requestAndSource := by
+    sendsAtIndex tagged i.val = (pendingAtRow i tagged).map PendingSend.taken := by
   induction tagged with
   | nil => rfl
   | cons packet rest ih =>
     by_cases selected : packet.1 = i
     · simp only [sendsAtIndex, pendingAtRow, List.filterMap_cons, selected, ↓reduceIte, List.map_cons]
-      exact congrArg (List.cons packet.2.requestAndSource) ih
+      exact congrArg (List.cons packet.2.taken) ih
     · have distinct : packet.1.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
       simpa only [sendsAtIndex, pendingAtRow, List.filterMap_cons, selected, distinct, ↓reduceIte] using ih
 
@@ -142,13 +142,13 @@ open Udp.Host in
 private theorem sendsAtIndex_perm (n : Nat) (tagged : List (Usize × PendingSend))
     (inside : ∀ e ∈ tagged, e.1.val < n) :
     ((List.range n).flatMap (sendsAtIndex tagged)).Perm
-      (tagged.map fun entry => entry.2.requestAndSource) := by
+      (tagged.map fun entry => entry.2.taken) := by
   induction tagged with
   | nil => simp [sendsAtIndex]
   | cons entry rest ih =>
     have row : entry.1.val < n := inside entry List.mem_cons_self
     have first : sendsAtIndex (entry :: rest) entry.1.val =
-        entry.2.requestAndSource :: sendsAtIndex rest entry.1.val := by
+        entry.2.taken :: sendsAtIndex rest entry.1.val := by
       simp [sendsAtIndex]
     refine (perm_flatMap_head (sendsAtIndex (entry :: rest)) n entry.1.val _
       (sendsAtIndex rest entry.1.val) row first).trans ?_
@@ -168,7 +168,7 @@ request even when other rows carry equivalent queue entries. -/
 theorem ResolutionCallRel.row_witness {c facts n s l h q tagged}
     (related : ResolutionCallRel mem c facts n s l h q tagged) :
     ∃ g : Nat → List Udp.Host.Taken,
-      (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.requestAndSource) ∧
+      (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.taken) ∧
       RowsWithSends mem c s q.udp (ups h) n g := by
   refine ⟨sendsAtIndex tagged, sendsAtIndex_val tagged, ?_, ?_, ?_⟩
   · intro i sock inside read
@@ -186,7 +186,7 @@ theorem ResolutionCallRel.row_witness {c facts n s l h q tagged}
       cases Library.ok_inj read
     · simp only [same, ↓reduceIte]
   · have perm := sendsAtIndex_perm n.val tagged (fun entry member => (related.tagPresent entry member).1)
-    have agrees : q.pending.map Udp.Host.PendingSend.requestAndSource = q.udp.sending :=
+    have agrees : q.pending.map Udp.Host.PendingSend.taken = q.udp.sending :=
       related.agrees
     rw [← agrees, ← related.queueMap, List.map_map]
     exact perm

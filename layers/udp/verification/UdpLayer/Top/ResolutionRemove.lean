@@ -44,7 +44,7 @@ theorem ResolutionCallRel.remove_head {X M P R AD : Type}
     (fifo : ∀ j new, j.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j = ok (some new) →
       Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        c after.udp (ups h') j new ((pendingAtRow j (earlier ++ later)).map PendingSend.requestAndSource)) :
+        c after.udp (ups h') j new ((pendingAtRow j (earlier ++ later)).map PendingSend.taken)) :
     ResolutionCallRel mem c facts n next l' h' after (earlier ++ later) := by
   have queues (j : Usize) := pendingAtRow_drop_head (j := j) split noEarlier
   refine ⟨run, kept, sim, agrees, pending, ?_, fifo, ?_, ?_, ?_⟩

@@ -51,8 +51,8 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
   have sameSock : old = sock := (Option.some.inj (Library.ok_inj (selected.symm.trans oldRead))).symm
   subst old
   have rowQueues (i : Usize) :
-      ((pendingAtRow i tagged').map PendingSend.requestAndSource) =
-        (pendingAtRow i tagged).map PendingSend.requestAndSource := by
+      ((pendingAtRow i tagged').map PendingSend.taken) =
+        (pendingAtRow i tagged).map PendingSend.taken := by
     by_cases chosen : i = s.chosen <;>
       simp [tagged', pendingAtRow, split, List.filterMap_append, chosen, eq_comm, marked,
         PendingSend.requestAndSource]

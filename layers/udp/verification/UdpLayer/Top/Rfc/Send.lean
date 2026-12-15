@@ -90,7 +90,7 @@ structure SendDrop (b : Bootstrap) (n : Usize) (lay lay1 : Udp X M P R AD) (i : 
   refused : ((unspecOf m.entry && acquiringOf b) = false ∧
       source_ok m.local m.remote lay.source4 lay.source6 = ok false ∨
     (unspecOf m.entry && acquiringOf b) = true ∧
-      ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst lay.rows n m ∨
+      (bootOf m.entry = false ∨ ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst lay.rows n m) ∨
     ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
       req.destination.isV4 = (match (generalizing := false) m.remote with
         | .V4 _ => true | .V6 _ => false) →
@@ -225,12 +225,13 @@ theorem send_rfc_core
     have hne := hun.nonempty
     have hmet := hun.metas
     have hmm := hun.front
-    rcases hun.refused with ⟨hu, huns⟩ | ⟨hu, hbs | hnf⟩
+    rcases hun.refused with ⟨hu, huns⟩ | ⟨hu, hbo | hbs | hnf⟩
     · refine Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := ?_ }⟩
       rcases unsendable_rfc ({ mem with BOOTSTRAP := ok b }) self m huns with h1 | h1
       · exact Or.inl ⟨hu, h1⟩
       · exact Or.inr (Or.inr h1)
-    · exact Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inl ⟨hu, hbs⟩) }⟩
+    · exact Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inl ⟨hu, Or.inl hbo⟩) }⟩
+    · exact Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inl ⟨hu, Or.inr hbs⟩) }⟩
     · refine Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inr ?_) }⟩
       exact fits_false_rfc m self.size4_max self.size6_max (fun h1 => by rw [hnf] at h1; simp at h1)
   · obtain ⟨⟨at', s, met, m⟩, i, rq, hch'⟩ := hm
@@ -351,7 +352,7 @@ theorem send_rfc_core
         simp [send_of, hl'] at hrq
         have hus : unspecified_source ({ mem with BOOTSTRAP := ok b } :
             memory.Memory X M P R AD) m self1.bootstrap = ok true := by
-          rw [unspecified_source_spec mem b m _ (hboot1 ▸ hmode), hu]
+          rw [unspecified_source_spec mem b m _ (hboot1 ▸ hmode), unspecOf_of_bootOf hu]
         have hbso := bootSendOf_true hbs.1
         have hv4 := hbso.v4
         have hz := hbso.zero
@@ -375,7 +376,7 @@ theorem send_rfc_core
           rw [← hrows1]; exact h2
         have hmark : sc = .Unspecified ∧ b = .Acquiring := by
           rw [hent] at hu
-          cases sc <;> cases b <;> simp [unspecOf, acquiringOf] at hu ⊢
+          cases sc <;> cases b <;> simp [bootOf, acquiringOf] at hu ⊢
         refine ⟨m.local, true, hrq.symm, Or.inl rfl,
           Or.inr ⟨hbo, rfl⟩, ⟨AA, hA⟩,
           Or.inr ⟨rfl, rfl, hmark.1, hmark.2, hacq, fun f hf => Or.inr ?_⟩⟩
@@ -585,7 +586,8 @@ theorem send_rfc (b : Bootstrap)
       (∀ x ∈ v6.val, group6 x = ok false) ∧
       ∀ i s met m, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → s.tx.len ≠ 0#usize →
         mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met → met.val[s.tx.start.val]? = some m →
-        ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df) ∧ b = .Acquiring) ∨
+        ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df ∨
+            m.entry = .Outbound sp .Revoked tos hl df) ∧ b = .Acquiring) ∨
         source_ok m.local m.remote self.source4 self.source6 = ok true ∨
           (match (generalizing := false) m.local, m.remote with
             | .V4 u, .V4 _ =>
@@ -609,6 +611,7 @@ theorem send_rfc (b : Bootstrap)
                   ¬ (bootstrap_send .Acquiring m.local m.remote = ok true ∧
                     ∃ j s, j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) ∧ s.port = sp ∧
                       sp ≠ 0#u16 ∧ s.bootstrap = .Acquiring)) ∨
+              ((∃ sp tos hl df, m.entry = .Outbound sp .Revoked tos hl df) ∧ b = .Acquiring) ∨
               ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
                 req.destination.isV4 = (match (generalizing := false) m.remote with
                   | .V4 _ => true | .V6 _ => false) →
@@ -660,7 +663,8 @@ theorem send_rfc (b : Bootstrap)
                 Udp.Encodes { addrs := A } ⟨sp.val, m.port.val,
                   octs ((pay.val.drop m.offset.val).take m.len.val)⟩ (octs out'.val) := by
   have hU : ∀ e : Entry, (unspecOf e && acquiringOf b) = true ↔
-      ((∃ sp tos hl df, e = .Outbound sp .Unspecified tos hl df) ∧ b = .Acquiring) := by
+      ((∃ sp tos hl df, e = .Outbound sp .Unspecified tos hl df ∨
+        e = .Outbound sp .Revoked tos hl df) ∧ b = .Acquiring) := by
     intro e
     constructor
     · intro h
@@ -670,7 +674,19 @@ theorem send_rfc (b : Bootstrap)
       rcases e with ⟨sp, sc, tos, hl, df⟩ | ⟨_, _, _⟩
       · cases sc <;> simp_all [unspecOf]
       · simp [unspecOf] at h1
-    · rintro ⟨⟨sp, tos, hl, df, rfl⟩, rfl⟩; rfl
+    · rintro ⟨⟨sp, tos, hl, df, rfl | rfl⟩, rfl⟩ <;> rfl
+  have hUb : ∀ e : Entry, (unspecOf e && acquiringOf b) = true → bootOf e = true →
+      ((∃ sp tos hl df, e = .Outbound sp .Unspecified tos hl df) ∧ b = .Acquiring) := by
+    intro e h hb
+    obtain ⟨⟨sp, tos, hl, df, he | he⟩, hacq⟩ := (hU e).1 h
+    · exact ⟨⟨sp, tos, hl, df, he⟩, hacq⟩
+    · subst he; simp [bootOf] at hb
+  have hUr : ∀ e : Entry, (unspecOf e && acquiringOf b) = true → bootOf e = false →
+      ((∃ sp tos hl df, e = .Outbound sp .Revoked tos hl df) ∧ b = .Acquiring) := by
+    intro e h hb
+    obtain ⟨⟨sp, tos, hl, df, he | he⟩, hacq⟩ := (hU e).1 h
+    · subst he; simp [bootOf] at hb
+    · exact ⟨⟨sp, tos, hl, df, he⟩, hacq⟩
   obtain ⟨v4, v6, hv4, hv6, h4, h6, hsrc⟩ := haddrs
   have hsa : SendAddrs mem b self n v4 v6 := {
     ipv4 := hv4, ipv6 := hv6, v4 := h4, v6 := h6,
@@ -687,15 +703,21 @@ theorem send_rfc (b : Bootstrap)
     · exact Or.inl hall
     · refine Or.inr ⟨i, s, met, m, hd.below, hd.row, hd.nonempty, hd.metas, hd.front, ?_⟩
       rcases hd.refused with ⟨hu, hso⟩ | ⟨hu, hbn⟩ | hnf
-      · refine Or.inl ⟨fun hx => ?_, hso⟩
-        have hx' := (hU m.entry).2 hx
+      · refine Or.inl ⟨fun ⟨⟨sp, tos, hl, df, he⟩, hacq⟩ => ?_, hso⟩
+        have hx' := (hU m.entry).2 ⟨⟨sp, tos, hl, df, Or.inl he⟩, hacq⟩
         rw [hu] at hx'
         cases hx'
-      · refine Or.inr (Or.inl ⟨(hU _).1 hu, fun sp tos hl df he ⟨hbs, hrow⟩ => hbn ⟨?_, ?_⟩⟩)
-        · rw [bootstrap_send_eq, Result.ok.injEq] at hbs; exact hbs
-        · rw [he]
-          exact (acqAt_iff _).1 hrow
-      · exact Or.inr (Or.inr hnf)
+      · cases hbo : bootOf m.entry
+        · exact Or.inr (Or.inr (Or.inl (hUr _ hu hbo)))
+        · have hbn' : ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m := by
+            rcases hbn with h | h
+            · rw [hbo] at h; cases h
+            · exact h
+          refine Or.inr (Or.inl ⟨hUb _ hu hbo, fun sp tos hl df he ⟨hbs, hrow⟩ => hbn' ⟨?_, ?_⟩⟩)
+          · rw [bootstrap_send_eq, Result.ok.injEq] at hbs; exact hbs
+          · rw [he]
+            exact (acqAt_iff _).1 hrow
+      · exact Or.inr (Or.inr (Or.inr hnf))
   · obtain ⟨hp, hgiven⟩ := h3
     exact ⟨hp, (send_arm_iff mem b n self self1 now h).2
       ((sendGiven_witness_iff mem b n self self1 now h).1 hgiven)⟩

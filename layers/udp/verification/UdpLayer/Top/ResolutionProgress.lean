@@ -76,7 +76,7 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
         | nil =>
           exact ⟨[], by simp, by simp [Rfc.From], state, by simpa using run, pending, errors⟩
         | cons packet rest =>
-          have first : state.udp.sending = packet.requestAndSource :: rest.map PendingSend.requestAndSource := by
+          have first : state.udp.sending = packet.requestAndSource :: rest.map PendingSend.taken := by
             rw [← agrees, pending, List.map_cons]
           have later : ∀ queued ∈ rest, admissible queued := by
             intro queued member
@@ -87,7 +87,7 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
               { udp := { state.udp with
                   host := { state.udp.host with sent := state.udp.host.sent + 1 }
                   errors := [.addressUnreachable6]
-                  sending := rest.map PendingSend.requestAndSource }
+                  sending := rest.map PendingSend.taken }
                 pending := rest }
             have refill : QueueResolutionError state.udp state.pending next.udp next.pending := by
               rw [pending]
@@ -109,7 +109,7 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
             · let event : Ev Msg := .send f packet.request packet.reportedSource out
               let next : RunWithResolution :=
                 { udp := { state.udp with host := { state.udp.host with sent := state.udp.host.sent + 1 }
-                                          , sending := rest.map PendingSend.requestAndSource }
+                                          , sending := rest.map PendingSend.taken }
                   pending := rest }
               have factual : event.Factual facts state.udp := by
                 change f = facts.sendFacts _ _ _
@@ -124,7 +124,7 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
               · exact later
             · let event : Ev Msg := .failSend f packet.request packet.reportedSource reason
               let next : RunWithResolution :=
-                { udp := { state.udp with sending := rest.map PendingSend.requestAndSource }, pending := rest }
+                { udp := { state.udp with sending := rest.map PendingSend.taken }, pending := rest }
               have factual : event.Factual facts state.udp := by
                 change f = facts.sendFacts _ _ _
                 rw [sendFacts]

@@ -87,7 +87,7 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
     let after : RunWithResolution := { udp, pending := q.pending ++ [packet] }
     have advanced := (runStep_take_iff.mp send.step).sending
     have agrees : after.agrees := by
-      change (q.pending ++ [packet]).map PendingSend.requestAndSource = udp.sending
+      change (q.pending ++ [packet]).map PendingSend.taken = udp.sending
       rw [List.map_append, related.agrees, advanced]
       rfl
     have step : ResolutionEvent.step facts q (.ordinary (.take f request source)) after :=
@@ -98,7 +98,7 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
     have fifo : ∀ j new, j.val < n.val →
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j = ok (some new) →
         Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-          c after.udp (ups (h ++ xs)) j new ((pendingAtRow j tagged').map PendingSend.requestAndSource) := by
+          c after.udp (ups (h ++ xs)) j new ((pendingAtRow j tagged').map PendingSend.taken) := by
       intro j new within read
       have row := nextRows.1 j new within read
       rw [ups_append, queued]

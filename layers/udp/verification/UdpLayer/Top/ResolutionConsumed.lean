@@ -18,7 +18,7 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
     {request : SendRequest} {source : Option Address} {update : WaitV6 → WaitV6}
     {g : Nat → List Taken}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
-    (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map PendingSend.requestAndSource)
+    (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map PendingSend.taken)
     (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g request source update)
     (sim : Sim mem c next udp (ups h) n)
     (reset : ∀ i sock, i.val < n.val →
@@ -29,7 +29,7 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
       packet.requestAndSource = (request, source) ∧
       let tagged' := earlier ++ later
       let after : RunWithResolution :=
-        { udp := { udp with sending := (tagged'.map Prod.snd).map PendingSend.requestAndSource }
+        { udp := { udp with sending := (tagged'.map Prod.snd).map PendingSend.taken }
           pending := tagged'.map Prod.snd }
       ∀ l' h', (∀ i, handlePort (ups h') i = handlePort (ups h) i) →
         Rfc.Runs (fun state : RunWithResolution =>
@@ -59,7 +59,7 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
   have identified := first
   rw [canonical i, actualHead, List.map_cons] at identified
   have pair : packet.requestAndSource = (request, source) := (List.cons.inj identified).1
-  have tail : (pendingAtRow i later).map PendingSend.requestAndSource = remain :=
+  have tail : (pendingAtRow i later).map PendingSend.taken = remain :=
     (List.cons.inj identified).2
   refine ⟨earlier, packet, later, pending, pair, ?_⟩
   intro tagged' after l' h' up run kept
@@ -68,13 +68,13 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
     apply (List.perm_cons (request, source)).1
     have actual := List.perm_middle (a := (request, source)) (l₁ := pre) (l₂ := post)
     have exactPosition := List.perm_middle (a := packet.requestAndSource)
-      (l₁ := (earlier.map Prod.snd).map PendingSend.requestAndSource)
-      (l₂ := (later.map Prod.snd).map PendingSend.requestAndSource)
+      (l₁ := (earlier.map Prod.snd).map PendingSend.taken)
+      (l₂ := (later.map Prod.snd).map PendingSend.taken)
     rw [← beforeSends] at actual
     rw [pair] at exactPosition
     have atPosition : q.udp.sending =
-        (earlier.map Prod.snd).map PendingSend.requestAndSource ++
-          (request, source) :: (later.map Prod.snd).map PendingSend.requestAndSource := by
+        (earlier.map Prod.snd).map PendingSend.taken ++
+          (request, source) :: (later.map Prod.snd).map PendingSend.taken := by
       rw [← related.agrees, pending, List.map_append, List.map_cons, pair]
     rw [← atPosition] at exactPosition
     simpa only [after, tagged', List.map_append] using actual.symm.trans exactPosition

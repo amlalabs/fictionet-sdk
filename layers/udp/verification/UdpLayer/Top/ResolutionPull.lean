@@ -66,7 +66,7 @@ theorem pull_refill_history {X M P R AD : Type}
       { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
                      sending := popped.pre ++ popped.post
                      errors := [.addressUnreachable6] } up count)
-    (selectedSend : ((pendingAtRow index tagged).head?).map PendingSend.requestAndSource =
+    (selectedSend : ((pendingAtRow index tagged).head?).map PendingSend.taken =
       some ⟨popped.req, popped.rep, popped.ended⟩)
     (read : udpResolutionReading.up (.record x) (.result (.sendError (.passedUp reason)))) :
     ∃ occurrence, before.pending[occurrence]? = (pendingAtRow index tagged).head? ∧
@@ -74,7 +74,7 @@ theorem pull_refill_history {X M P R AD : Type}
     let pending := before.pending.take occurrence ++ before.pending.drop (occurrence + 1)
     let next : RunWithResolution :=
       { udp := { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
-                              sending := pending.map PendingSend.requestAndSource
+                              sending := pending.map PendingSend.taken
                               errors := [.addressUnreachable6] }
         pending }
     Rfc.Runs (fun q : RunWithResolution =>
@@ -98,8 +98,8 @@ theorem pull_refill_history {X M P R AD : Type}
   obtain ⟨within, selected⟩ := List.getElem?_eq_some_iff.mp position
   let pre := before.pending.take occurrence
   let post := before.pending.drop (occurrence + 1)
-  let pop := { popped with pre := pre.map PendingSend.requestAndSource
-                           post := post.map PendingSend.requestAndSource }
+  let pop := { popped with pre := pre.map PendingSend.taken
+                           post := post.map PendingSend.taken }
   have partition : before.pending = pre ++ packet :: post := by
     rw [← selected, ← List.drop_eq_getElem_cons within]
     exact (List.take_append_drop _ _).symm
@@ -164,7 +164,7 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
       exact sim
     · intro i socket inside slot
       change Row _ _ c mid.udp (ups (h ++ [.up (.record report)])) i socket
-        ((pendingAtRow i tagged).map PendingSend.requestAndSource)
+        ((pendingAtRow i tagged).map PendingSend.taken)
       rw [ups_append]
       exact row_congr (related.fifo i socket inside slot) rfl (by
         change handlePort (ups h ++ [.record report]) i = handlePort (ups h) i
@@ -223,7 +223,7 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
   obtain ⟨earlier, packet, later, position, key, finish⟩ :=
     selectedRel.consumed_send canonical consumed nextSim (fun _ _ _ _ _ => rfl)
   let after : Udp.Host.RunWithResolution :=
-    { udp := { udp with sending := (earlier.map Prod.snd ++ later.map Prod.snd).map Udp.Host.PendingSend.requestAndSource }
+    { udp := { udp with sending := (earlier.map Prod.snd ++ later.map Prod.snd).map Udp.Host.PendingSend.taken }
       pending := earlier.map Prod.snd ++ later.map Prod.snd }
   have factual : ev.Factual facts q.udp := proof.factual ev List.mem_cons_self
   have steps := proof.steps
@@ -233,8 +233,8 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
   | one _ _ ordinary =>
     have fields := Udp.Host.runStep_failSend_iff.mp ordinary
     have actual : q.udp.sending =
-        (earlier.map Prod.snd).map Udp.Host.PendingSend.requestAndSource ++
-          (request, source) :: (later.map Prod.snd).map Udp.Host.PendingSend.requestAndSource := by
+        (earlier.map Prod.snd).map Udp.Host.PendingSend.taken ++
+          (request, source) :: (later.map Prod.snd).map Udp.Host.PendingSend.taken := by
       rw [← related.agrees, position, List.map_append, List.map_cons, key]
     have reindexed : Udp.Host.RunStep q.udp ev after.udp := Udp.Host.runStep_failSend_iff.mpr
       { fields with held := ⟨_, _, actual, List.map_append⟩ }

@@ -76,10 +76,10 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
     | some value =>
       obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
       change Row _ _ c q.udp (ups h) i (markResolutionFailed token value)
-        ((pendingAtRow i tagged').map PendingSend.requestAndSource)
+        ((pendingAtRow i tagged').map PendingSend.taken)
       rw [pendingAtRow_map]
       change Row _ _ c q.udp (ups h) i (markResolutionFailed token value)
-        ((recordResolutionFailure token.val (pendingAtRow i tagged)).map PendingSend.requestAndSource)
+        ((recordResolutionFailure token.val (pendingAtRow i tagged)).map PendingSend.taken)
       rw [recordResolutionFailure_keeps_sends]
       have original := related.fifo i value inside access.row
       exact ⟨original.handle, RxQueue.socket original.rx rfl rfl rfl rfl, original.tx⟩
@@ -128,7 +128,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
     let after : RunWithResolution :=
       { udp := { q.udp with
           host := { q.udp.host with sent := q.udp.host.sent + 1 }
-          sending := (tagged'.map Prod.snd).map PendingSend.requestAndSource
+          sending := (tagged'.map Prod.snd).map PendingSend.taken
           errors := [.addressUnreachable6] }
         pending := tagged'.map Prod.snd }
     have pending : q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd := by
@@ -138,7 +138,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
       change QueueResolutionError q.udp q.pending after.udp after.pending
       rw [pending]
       have sends : q.udp.sending =
-          (earlier.map Prod.snd ++ packet :: later.map Prod.snd).map PendingSend.requestAndSource := by
+          (earlier.map Prod.snd ++ packet :: later.map Prod.snd).map PendingSend.taken := by
         rw [← related.agrees, pending]
       simpa only [after, tagged', List.map_append] using
         QueueResolutionError.queue q.udp packet (earlier.map Prod.snd) (later.map Prod.snd) token debt room sends
@@ -178,7 +178,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
       have firstPair : ⟨removed.req, removed.rep, removed.ended⟩ = packet.requestAndSource := by
         rw [canonical i, pendingHead, List.map_cons] at first
         exact (List.cons.inj first).1.symm
-      have fifoTail : remaining = (pendingAtRow i later).map PendingSend.requestAndSource := by
+      have fifoTail : remaining = (pendingAtRow i later).map PendingSend.taken := by
         rw [canonical i, pendingHead, List.map_cons] at first
         exact (List.cons.inj first).2.symm
       have reordered : (removed.pre ++ removed.post).Perm after.udp.sending := by
@@ -186,13 +186,13 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
         have actual := List.perm_middle (a := ⟨removed.req, removed.rep, removed.ended⟩)
           (l₁ := removed.pre) (l₂ := removed.post)
         have selected := List.perm_middle (a := packet.requestAndSource)
-          (l₁ := (earlier.map Prod.snd).map PendingSend.requestAndSource)
-          (l₂ := (later.map Prod.snd).map PendingSend.requestAndSource)
+          (l₁ := (earlier.map Prod.snd).map PendingSend.taken)
+          (l₂ := (later.map Prod.snd).map PendingSend.taken)
         rw [← readback.split] at actual
         rw [← firstPair] at selected
         have current : q.udp.sending =
-            (earlier.map Prod.snd).map PendingSend.requestAndSource ++
-              ⟨removed.req, removed.rep, removed.ended⟩ :: (later.map Prod.snd).map PendingSend.requestAndSource := by
+            (earlier.map Prod.snd).map PendingSend.taken ++
+              ⟨removed.req, removed.rep, removed.ended⟩ :: (later.map Prod.snd).map PendingSend.taken := by
           rw [← related.agrees, pending, List.map_append, List.map_cons, firstPair]
         rw [← current] at selected
         simpa only [after, tagged', List.map_append] using actual.symm.trans selected
@@ -201,7 +201,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
       have fifo (j : Usize) (new : Socket M P) (within : j.val < n.val)
           (slot : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) j = ok (some new)) :
           Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-            c after.udp (ups h) j new ((pendingAtRow j tagged').map PendingSend.requestAndSource) := by
+            c after.udp (ups h) j new ((pendingAtRow j tagged').map PendingSend.taken) := by
         have queued := afterRows.1 j new within slot
         by_cases selected : j = i
         · subst j
