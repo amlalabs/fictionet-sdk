@@ -78,6 +78,45 @@ theorem scheduled_upper_denial_of_addressed_config
   | denied transmit unavailable =>
     exact ⟨reach.append (with_addressed_config_api ran), .denied transmit unavailable (.nil _)⟩
 
+/-- Replay a native denied reservation on the joined TCP table and retain
+the exact denial and socket writebacks in the configured history. -/
+theorem scheduled_upper_denial_of_addressed_config_by_rows
+    {deviceMtu : U32} {initial : Layers} {point : Point}
+    {after : State} {now : time.Instant}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {outer : layer.Header fictionet_interface_frames.Device} {total : Usize}
+    {raw : Option (Slice U8)} {back : Option (Slice U8) → D}
+    (rows : RowsLawful TcpRows)
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial point.joined)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (prepared : (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare
+      (joinedView point.concrete.ifaceState point.concrete.sockets point.control).upper
+      point.concrete.ifaceState.stack.last_now =
+        ok (some unit, (joinedView after.ifaceState after.sockets
+          { point.control with transportPending := .Upper outer.len unit.requested total }).upper))
+    (header : (StackDriven.Prepare.networkTakes R MB).LayerInst.header
+      (joinedView point.concrete.ifaceState point.concrete.sockets point.control).lower unit.requested =
+        ok (.Now outer, (joinedView after.ifaceState after.sockets
+          { point.control with transportPending := .Upper outer.len unit.requested total }).lower))
+    (added : outer.len + unit.len = ok total)
+    (transmit : driver.transmit point.concrete.dev now (if total < outer.least then outer.least else total) =
+      ok (raw, back))
+    (denial : raw = none ∨ ∃ buf, raw = some buf ∧ buf.len < (if total < outer.least then outer.least else total))
+    (writeback : after.dev = back raw) :
+    ∃ joined,
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      RelatedByRows TcpRows after.ifaceState after.sockets
+        { point.control with transportPending := .Upper outer.len unit.requested total } joined ∧
+      TxDeviceTrace driver now point.concrete.dev [] after.dev := by
+  obtain ⟨_, reserved, agrees⟩ := scheduled_upper_reservation_by_rows rows related.1 prepared header added rfl
+  rw [← related.2] at reserved
+  have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) point.joined _ :=
+    scheduled_upper_reservation_reaches .start reserved
+  refine ⟨_, reach.append (with_addressed_config_api ran), Related.byRows rfl |>.writeTcpRows agrees, ?_⟩
+  rw [writeback]
+  exact .denied transmit denial (.nil _)
+
 /-- The entry report replay stays available after adding the native config calls. -/
 theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -658,6 +697,7 @@ theorem public_poll_history_of_addressed_config
 #print axioms with_addressed_config_api
 #print axioms scheduled_upper_send_of_addressed_config
 #print axioms scheduled_upper_denial_of_addressed_config
+#print axioms scheduled_upper_denial_of_addressed_config_by_rows
 #print axioms prefixReplay_with_addressed_config
 #print axioms prefixOperations_of_addressed_config
 #print axioms routes_applied_reaches_in_addressed_config_by_rows
