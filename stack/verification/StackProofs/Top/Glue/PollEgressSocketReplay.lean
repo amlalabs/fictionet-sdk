@@ -205,6 +205,58 @@ theorem egressHistorySpec_of_socket_replay {Q A : Type} {tcpApi : Api TcpState Q
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollSocketReplayApi tcp udp tcpApi) initial (Live) :=
   egressHistorySpec_of_lifted_socket_replay rows (fun run => run) lower turn
 
+/-- The UDP queue facts and row relation needed by addressed egress. -/
+abbrev UdpLiveEgressPoint
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (point : Point) : Prop :=
+  LiveEgressPoint tcp
+    (fun state => PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.count
+      state.sockets.udp.udp) point
+
+/-- Replay native egress scheduling with the UDP socket facts.
+The selected turn receives the observed scheduling flags directly. -/
+theorem egressHistorySpec_of_udp_ready {Q A Q' A' : Type}
+    {tcpApi : Api TcpState Q A} {api : Api Layers Q' A'}
+    {initial : Layers} {isIp udpEmpty tcpIdle : Bool}
+    (rows : RowsLawful UdpRows)
+    (embed : ∀ {before after}, PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
+      before after → PollReach tcp udp api before after)
+    (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
+      UdpLiveEgressPoint tcp udp point →
+      iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+        point.concrete.dev = ok (answer, stack, dev) →
+      ∃ control joined output,
+        let concrete := { point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }
+        let next : Point := ⟨concrete, control, joined⟩
+        LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
+        RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined)
+    (turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
+      EgressCursor driver now tcp udp api initial (UdpLiveEgressPoint tcp udp) dev0 ready →
+      EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
+      (due || waits) = true →
+      iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
+        (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
+      TurnHistoryOutcome driver now tcp udp api initial (UdpLiveEgressPoint tcp udp) dev0 went after) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial (UdpLiveEgressPoint tcp udp) where
+  lowerStep point answer stack dev live step := by
+    obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live step
+    exact ⟨control, joined, output, call, kept, live.2⟩
+  setTcpNow _ live := ⟨live.1, live.2⟩
+  udpPullAll point _ live pull := by
+    obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed (tcpApi := tcpApi) live.1 pull
+    exact ⟨_, _, embed reached.withScheduleCalls, related, live.2.pull_all_ready rows pull⟩
+  udpPullAfterIdle _ _ _ idle socketsEq preLive postLive pull := by
+    obtain ⟨pre, post, reached, call, preEq, postEq, same, preRelated, postRelated⟩ :=
+      egress_udp_pull_after_idle_addressed (tcpApi := tcpApi) idle socketsEq preLive.1 postLive.1 pull
+    have prePull := pull
+    rw [socketsEq, idle.idle_keeps_last_now] at prePull
+    exact ⟨pre, post, embed reached.withScheduleCalls, call, preEq, postEq, same,
+      ⟨preRelated, preEq.symm ▸ preLive.2.pull_all_ready rows prePull⟩,
+      ⟨postRelated, postEq.symm ▸ postLive.2.pull_all_ready rows pull⟩⟩
+  quietRound := fun cursor _ _ => egress_idle_cursor_exact_of_schedule embed cursor
+  turn := turn
+
 #print axioms egress_socket_replay_of_prefix_live
 #print axioms egress_lower_step_keeps_socket_ready
 #print axioms egress_set_tcp_socket_now
@@ -213,5 +265,6 @@ theorem egressHistorySpec_of_socket_replay {Q A : Type} {tcpApi : Api TcpState Q
 #print axioms egress_udp_pull_after_idle_with_idle_lower
 #print axioms egressHistorySpec_of_lifted_socket_replay
 #print axioms egressHistorySpec_of_socket_replay
+#print axioms egressHistorySpec_of_udp_ready
 
 end StackGlue.Poll

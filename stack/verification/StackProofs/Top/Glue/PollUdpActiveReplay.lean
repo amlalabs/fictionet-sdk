@@ -329,6 +329,30 @@ theorem udp_turn_keeps_tcp_clock
   obtain ⟨_, run, _⟩ := udp_turn_to_run returned
   exact udp_turn_run_keeps_tcp_clock run
 
+/-- An active UDP step witnesses a nonempty named-socket set and preserves its readable table. -/
+theorem PrefixUdp.udp_step_active
+    {isIp : Bool} {went : iface.Went} {before after : State}
+    (rows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (live : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.count before.sockets.udp.udp)
+    (readable : ∃ count,
+      udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+        after.sockets.udp.udp.rows = ok count)
+    (active : went ≠ .Nothing)
+    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp before.ifaceState now
+      before.dev before.sockets = ok (went, after.toTuple)) :
+    PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.sockets.udp.count after.sockets.udp.udp := by
+  have namedSame := (udp_step_schedule_frame step).2
+  have named : after.sockets.udp.count ≠ 0#usize := by
+    intro zero
+    obtain ⟨_, countRead⟩ := live.readable
+    obtain ⟨written, prepared⟩ := udp_prepare_no_frame_when_rows_empty
+      udp.fictionet_layer_udpmemoryMemoryInst rows before.sockets.udp.udp
+      before.ifaceState.stack.last_now countRead (live.empty _ countRead (namedSame.symm.trans zero))
+    have idle := udp_step_nothing_eq driver tcp udp isIp before.ifaceState before.sockets
+      now before.dev written prepared
+    exact active (congrArg Prod.fst (Library.ok_inj (step.symm.trans idle)))
+  exact ⟨readable, fun _ _ zero => (named zero).elim⟩
+
 /-- An active UDP step preserves TCP scheduling facts. An offer also witnesses
 a nonempty named-socket set, since an empty set can only prepare an idle result. -/
 theorem PrefixSockets.udp_step_active
@@ -343,21 +367,13 @@ theorem PrefixSockets.udp_step_active
       before.dev before.sockets = ok (went, after.toTuple)) :
     PrefixSockets tcp udp after.ifaceState.stack.last_now after.sockets := by
   have tcpSame := udp_step_tcp_eq isIp step
-  obtain ⟨clock, namedSame⟩ := udp_step_schedule_frame step
-  have named : after.sockets.udp.count ≠ 0#usize := by
-    intro zero
-    obtain ⟨_, countRead⟩ := live.ready.readable
-    obtain ⟨written, prepared⟩ := udp_prepare_no_frame_when_rows_empty
-      udp.fictionet_layer_udpmemoryMemoryInst rows before.sockets.udp.udp
-      before.ifaceState.stack.last_now countRead (live.ready.empty _ countRead (namedSame.symm.trans zero))
-    have idle := udp_step_nothing_eq driver tcp udp isIp before.ifaceState before.sockets
-      now before.dev written prepared
-    exact active (congrArg Prod.fst (Library.ok_inj (step.symm.trans idle)))
-  refine ⟨?_, ⟨readable, fun _ _ zero => (named zero).elim⟩⟩
+  have clock := udp_step_keeps_clock step
+  refine ⟨?_, PrefixUdp.udp_step_active rows live.ready readable active step⟩
   intro tick later legal
   rw [tcpSame]
   exact live.cache tick (by simpa only [clock] using later) legal
 
+#print axioms PrefixUdp.udp_step_active
 #print axioms PrefixSockets.udp_step_active
 #print axioms udp_active_step_with_skipped_tcp
 #print axioms udp_turn_run_lift_by_rows
