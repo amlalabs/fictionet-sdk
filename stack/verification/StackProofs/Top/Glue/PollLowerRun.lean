@@ -39,6 +39,7 @@ inductive LowerCall
       (prepared : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
         ok (none, after.joined.lower))
       (upper : after.joined.upper = before.joined.upper)
+      (pending : after.joined.pending = before.joined.pending)
       (device : after.concrete.dev = before.concrete.dev) :
       LowerCall driver now tcp udp before .Nothing none after
   | denied {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
@@ -156,7 +157,7 @@ theorem lower_idle_then_transport_idle
       ok (none, { after.joined with
         upper := { before.joined.upper with first := nextTcp, second := nextUdp }, pending := .Nothing }) := by
   cases lower with
-  | idle _ chain _ _ =>
+  | idle _ chain _ _ _ =>
     rw [related] at chain ⊢
     exact (prepare_idle_transports_eq tcp udp before.concrete.ifaceState.stack
       before.concrete.sockets.tcp.host nextTcp before.concrete.sockets.udp.udp nextUdp

@@ -132,7 +132,7 @@ theorem lower_call_tx_trace {before after : Point} {frame : Option (Slice U8)}
     ∃ ops, TxDeviceTrace driver now before.concrete.dev ops after.concrete.dev ∧
       ops.map FrameOp.bytes = frame.toList := by
   cases step with
-  | idle _ _ _ unchanged =>
+  | idle _ _ _ _ unchanged =>
     rw [unchanged]
     exact ⟨[], .nil _, rfl⟩
   | denied _ _ _ transmit unavailable wrote =>

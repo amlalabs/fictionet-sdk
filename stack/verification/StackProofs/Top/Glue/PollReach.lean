@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.PollPublicRun
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines Machines.Calls
 open fictionet_core
-open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkTold)
+open StackDriven.Prepare (chainPrepare ifacePrepare prepare_network_first transportsTakes transportsLearns networkTakes networkTold)
 
 set_option autoImplicit false
 
@@ -83,6 +83,96 @@ theorem turn_transmit_reaches
     rcases attempted with impossible | impossible <;> cases impossible
 
 #print axioms turn_transmit_reaches
+
+private theorem joined_eq_of_calls {left right : Joined R MB TM UM B G C O U P Rows Addr}
+    (lower : left.lower = right.lower) (upper : left.upper = right.upper)
+    (pending : left.pending = right.pending) : left = right := by
+  cases left
+  cases right
+  cases lower
+  cases upper
+  cases pending
+  rfl
+
+/-- A transport retry already includes the second network prepare in
+its joined answer. When native egress next attempts that lower frame,
+extend the joined history using the existing prepare at the same tick. -/
+theorem retry_then_lower_transmit_reaches
+    {before mid after : Point} {initial : Layers} {network : Network R MB}
+    {Q A : Type} {api : Api Layers Q A} {went : iface.Went} {frame : Option (Slice U8)}
+    {header : layer.Header fictionet_interface_frames.Device}
+    (run : PollReach tcp udp api initial before.joined)
+    (retry : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+      before.concrete.sockets before.control before.joined .Retry []
+      mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
+    (clock : mid.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
+    (ready : chainPrepare R MB mid.joined.lower mid.concrete.ifaceState.stack.last_now =
+      ok (some header, network))
+    (lower : LowerCall driver now Tcp Udp mid went frame after)
+    (attempted : went ≠ .Nothing) :
+    PollReach tcp udp api initial after.joined := by
+  rcases before with ⟨⟨s, dev, sockets⟩, control, joined⟩
+  rcases mid with ⟨⟨sMid, devMid, socketsMid⟩, controlMid, joinedMid⟩
+  cases retry with
+  | retry _ first related split upper pending _ =>
+    have networkState : joinedMid.lower = ⟨sMid.stack.link, sMid.stack.ip, controlMid.networkPending⟩ :=
+      congrArg (fun state : Layers => state.lower) related
+    rw [← networkState, ← clock] at split
+    obtain ⟨rfl, sameNetwork⟩ := Prod.mk.inj (Library.ok_inj (ready.symm.trans split))
+    have restarted : ifacePrepare Tcp Udp R MB joinedMid sMid.stack.last_now =
+        ok (some header, ⟨network, joinedMid.upper, .Lower⟩) := by
+      cases joinedMid
+      exact prepare_network_first Tcp Udp R MB _ _ _ _ _ _ ready
+    have first : ifacePrepare Tcp Udp R MB joined s.stack.last_now =
+        ok (some header, ⟨network, joinedMid.upper, .Lower⟩) := by
+      rw [first]
+      exact congrArg (fun state : Layers => ok (some header, state))
+        (joined_eq_of_calls sameNetwork.symm upper pending)
+    cases lower with
+    | idle => exact (attempted rfl).elim
+    | denied _ prepared =>
+      have same := Library.ok_inj (restarted.symm.trans prepared)
+      obtain ⟨_, sameState⟩ := Prod.mk.inj same
+      rw [← sameState]
+      exact Reach.prepare run first
+    | sent _ prepared size _ grant emitted =>
+      have same := Library.ok_inj (restarted.symm.trans prepared)
+      obtain ⟨sameHeader, sameState⟩ := Prod.mk.inj same
+      cases sameHeader
+      rw [← sameState, clock] at emitted
+      exact Reach.emit run first (congrArg (fun len : Usize => len.val) (grant.trans size.symm)) emitted
+
+#print axioms retry_then_lower_transmit_reaches
+
+/-- A transport retry followed by a quiet lower prepare is one joined
+prepare. Its lower writeback and cleared outer reservation are both kept. -/
+theorem retry_then_lower_idle_reaches
+    {before mid after : Point} {initial : Layers}
+    {Q A : Type} {api : Api Layers Q A}
+    (run : PollReach tcp udp api initial before.joined)
+    (retry : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+      before.concrete.sockets before.control before.joined .Retry []
+      mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
+    (clock : mid.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
+    (lower : LowerCall driver now Tcp Udp mid .Nothing none after) :
+    PollReach tcp udp api initial after.joined := by
+  rcases before with ⟨⟨s, dev, sockets⟩, control, joined⟩
+  rcases mid with ⟨⟨sMid, devMid, socketsMid⟩, controlMid, joinedMid⟩
+  cases retry with
+  | retry _ first related split upper pending cleared =>
+    cases lower with
+    | idle _ chain upperIdle pendingIdle _ =>
+      have networkState : joinedMid.lower = ⟨sMid.stack.link, sMid.stack.ip, controlMid.networkPending⟩ :=
+        congrArg (fun state : Layers => state.lower) related
+      rw [← networkState, ← clock] at split
+      obtain ⟨rfl, sameNetwork⟩ := Prod.mk.inj (Library.ok_inj (chain.symm.trans split))
+      have pendingMid : joinedMid.pending = .Nothing :=
+        (congrArg (fun state : Layers => state.pending) related).trans cleared
+      have same := joined_eq_of_calls sameNetwork.symm (upper.trans upperIdle.symm)
+        (pending.trans (pendingIdle.trans pendingMid).symm)
+      exact Reach.prepare run (first.trans (congrArg (fun state : Layers => ok (none, state)) same))
+
+#print axioms retry_then_lower_idle_reaches
 
 /-- Post-poll wake at the no-wake sentinel, read from the returned joined
 state after the closing socket sweep. -/

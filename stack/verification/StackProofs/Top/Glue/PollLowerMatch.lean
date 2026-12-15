@@ -120,7 +120,7 @@ theorem lower_empty_to_call
   cases Library.ok_inj (ran.symm.trans returned)
   exact ⟨{ before.control with networkPending := .Nothing },
     ⟨⟨out.link, out.ip, .Nothing⟩, before.joined.upper, before.control.transportPending⟩,
-    .idle ran prepared rfl rfl, kept⟩
+    .idle ran prepared rfl (congrArg (fun j => j.pending) related).symm rfl, kept⟩
 
 /-- An idle network preparation still advances Link and IP. The returned
 device and the transport pair are the original ones. -/
