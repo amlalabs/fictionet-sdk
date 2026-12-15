@@ -49,7 +49,7 @@ theorem lower_step_keeps_last_now
       | Link lplan =>
         unfold tx.Stack.emit_link at hemit
         dsimp only at hemit
-        split_ifs at hemit
+        split at hemit
         · obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
           simp only [Std.uncurry_apply_pair] at hemit
           obtain ⟨⟨l2, _⟩, hlemit, hemit⟩ := Library.bind_ok_inv hemit
@@ -64,7 +64,7 @@ theorem lower_step_keeps_last_now
           have hRet2 : l2.nd.retrans_ms = mid.link.nd.retrans_ms := by
             unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hlemit
             rw [LinkEffect.advance_eq, Std.bind_ok] at hlemit
-            by_cases howed0 : mid.link.owed_len = 0#usize
+            by_cases howed0 : (LinkEffect.advancedLink mid.link mid.last_now).owed_len = 0#usize
             · rw [ite_eq_left howed0] at hlemit
               obtain ⟨⟨wrote, sm, _⟩, hnd, hlemit⟩ := Library.bind_ok_inv hlemit
               simp only [Std.uncurry_apply_pair] at hlemit
@@ -159,7 +159,7 @@ theorem lower_step_keeps_last_now
       | Ip iplan =>
         unfold tx.Stack.emit_ip at hemit
         dsimp only at hemit
-        split_ifs at hemit
+        split at hemit
         · obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
           simp only [Std.uncurry_apply_pair] at hemit
           obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
@@ -250,10 +250,10 @@ theorem lower_step_sent_rank_lt
         have hRetPosPre : 0 < lPre.nd.retrans_ms.val := by rw [hRetPre]; exact retransPos
         obtain ⟨hEmitLt, hNow2, _⟩ := link_emit_after_prepare_lowerLinkWork_lt hRetPosPre hLinkPrep hlemit
         rw [hEffPre] at hEmitLt hNow2
-        have hEffFinal : lowerEffNow final.last_now final.link.now = lowerEffNow s.last_now s.link.now := by
+        have hEffFinal : lowerEffNow s1.last_now s1.link.now = lowerEffNow s.last_now s.link.now := by
           rw [hN, hMidN, hL, hNow2]
           exact lowerEffNow_idem s.last_now s.link.now
-        have hIpFinal : IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) final.ip ≤
+        have hIpFinal : IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s1.ip ≤
             IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip := by
           rw [hI, ip_lower_progress_burst_eq hprog]
           exact hIpLe
@@ -286,7 +286,7 @@ theorem lower_step_sent_rank_lt
           have hbodyEq : body = range :=
             (Prod.mk.inj (Library.ok_inj (hslice.symm.trans rangeRun))).1
           subst hbodyEq
-          rw [Slice.length, rangeVal, List.length_slice]
+          simp only [Slice.length, rangeVal, List.slice, List.length_take, List.length_drop]
           have hlenEq : buf.val.length = buf.length := rfl
           omega
         obtain ⟨⟨ip2, _⟩, hipEmit, hemit⟩ := Library.bind_ok_inv hemit
@@ -304,7 +304,7 @@ theorem lower_step_sent_rank_lt
         have hIpLt := ip_emit_after_prepare_burst_lt ipLive hIpPrep hbodyLen hipEmit
         obtain ⟨hWrapLe, hWrapEff, _⟩ := link_wrap_work_le hwrap
         rw [hEffMid] at hWrapLe hWrapEff
-        have hEffFinal : lowerEffNow final.last_now final.link.now = lowerEffNow s.last_now s.link.now := by
+        have hEffFinal : lowerEffNow s1.last_now s1.link.now = lowerEffNow s.last_now s.link.now := by
           rw [hN, hMidN, hL]
           exact hWrapEff
         unfold lowerDrainRank
@@ -384,6 +384,9 @@ theorem egressCalls_lower_of_step_progress
     (fun _ _ h => stepOk _ h)
     before initial
 
+#print axioms topRel_retrans_pos
+#print axioms disabledV6EthRel_retrans_pos
+#print axioms bareIpRel_retrans_pos
 #print axioms lower_step_keeps_last_now
 #print axioms lower_step_sent_rank_lt
 #print axioms lower_drain_of_step_progress
