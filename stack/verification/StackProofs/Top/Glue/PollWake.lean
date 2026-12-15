@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpWakeRows
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.Wake
 import FictionetStack.Groups.Stack_lower_wake
@@ -247,7 +248,9 @@ theorem poll_at_joined_eq
     (control : Control)
     (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (timestamp : time.Instant) (wake : U64)
-    (related : Related s socketSet control joined)
+    (related : RelatedByRows
+      tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      s socketSet control joined)
     (tcpIdle : socketSet.tcp.count = 0#usize → socketSet.tcp.pending = false →
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst socketSet.tcp.host = ok core.num.U64.MAX)
@@ -275,7 +278,16 @@ theorem poll_at_joined_eq
     control.holder control.networkPending control.transportPending
   change _ = ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
     udpMem.fictionet_layer_udpmemoryMemoryInst R MB (joinedView s socketSet control) at hWakeLayers
-  rw [← related, joinedWake] at hWakeLayers
+  have hWrittenWake := StackGlue.wake_of_layers_eq
+    tcpMem.fictionet_layer_tcpmemoryMemoryInst
+    udpMem.fictionet_layer_udpmemoryMemoryInst
+    s.stack ⟨{ socketSet.tcp.host with rows := joined.upper.first.rows }, socketSet.udp.udp⟩
+    control.holder control.networkPending control.transportPending
+  change _ = ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
+    udpMem.fictionet_layer_udpmemoryMemoryInst R MB
+    (withTcpRows (joinedView s socketSet control) joined.upper.first.rows) at hWrittenWake
+  rw [related.2, ← hWrittenWake, ← tcp_wake_rows related.1, hWakeLayers] at joinedWake
+  rw [joinedWake] at hWakeLayers
   obtain ⟨lowerWake, hLower, hRest1⟩ := Library.bind_ok_inv hWakeLayers
   obtain ⟨tcpWake, hTcp, hRest2⟩ := Library.bind_ok_inv hRest1
   obtain ⟨udpWake, hUdp, hRest3⟩ := Library.bind_ok_inv hRest2
@@ -343,7 +355,9 @@ theorem poll_delay_joined_eq
     (control : Control)
     (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (timestamp : time.Instant) (wake : U64)
-    (related : Related s socketSet control joined)
+    (related : RelatedByRows
+      tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      s socketSet control joined)
     (tcpIdle : socketSet.tcp.count = 0#usize → socketSet.tcp.pending = false →
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst socketSet.tcp.host = ok core.num.U64.MAX)
@@ -421,7 +435,9 @@ theorem poll_at_none_of_joined_max
     (control : Control)
     (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (timestamp : time.Instant)
-    (related : Related s socketSet control joined)
+    (related : RelatedByRows
+      tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      s socketSet control joined)
     (tcpIdle : socketSet.tcp.count = 0#usize → socketSet.tcp.pending = false →
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst socketSet.tcp.host = ok core.num.U64.MAX)
@@ -453,7 +469,9 @@ theorem poll_delay_none_of_joined_max
     (control : Control)
     (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (timestamp : time.Instant)
-    (related : Related s socketSet control joined)
+    (related : RelatedByRows
+      tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      s socketSet control joined)
     (tcpIdle : socketSet.tcp.count = 0#usize → socketSet.tcp.pending = false →
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst socketSet.tcp.host = ok core.num.U64.MAX)

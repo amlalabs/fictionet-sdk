@@ -203,8 +203,8 @@ theorem public_poll_no_wake
       ok (answer, out.toTuple) ∧
     iface.InterfaceOf.poll_at tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) ∧
     iface.InterfaceOf.poll_delay tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) :=
-  ⟨returned, poll_at_none_of_joined_max tcp udp _ _ _ _ _ related tcpIdle udpIdle wake,
-    poll_delay_none_of_joined_max tcp udp _ _ _ _ _ related tcpIdle udpIdle wake⟩
+  ⟨returned, poll_at_none_of_joined_max tcp udp _ _ _ _ _ related.byRows tcpIdle udpIdle wake,
+    poll_delay_none_of_joined_max tcp udp _ _ _ _ _ related.byRows tcpIdle udpIdle wake⟩
 
 /-- Append the joined calls of one poll to an earlier open-API run. -/
 theorem PollReach.append {Q A : Type} {api : Api Layers Q A}
