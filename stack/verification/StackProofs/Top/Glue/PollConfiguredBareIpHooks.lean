@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
+import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 
 /-! Scheduled transport hooks for bare IP at the configured device MTU. -/
 
@@ -38,10 +39,8 @@ variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 
 /-- The reached bare-IP Link relation fixes the outgoing MTUs. The IP
 relation supplies the two native payload bounds at the same device MTU. -/
-theorem configured_bare_ip_active_network_hooks_of_live_prefix
-    {Q A E₁ E₂ : Type} {api : Api (Joined R MB TM UM B G C O U P Rows Addr) Q A}
-    {live : iface.InterfaceOf R MB → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr →
-      Control → Joined R MB TM UM B G C O U P Rows Addr → Prop}
+theorem configured_bare_ip_active_network_hooks_of_outerChainInv
+    {E₁ E₂ : Type}
     {linkRfc : Rfc E₁ B₁ U₁ W₁ D₁}
     {linkRel : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
     {ipRfc : Rfc E₂ B₂ U₂ W₂ D₂}
@@ -59,24 +58,26 @@ theorem configured_bare_ip_active_network_hooks_of_live_prefix
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr}
     {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (extract : ∀ {final}, PollReach tcp udp api initial final → LayerStatesLive bundle final)
     (linkMtu : ∀ {link log history}, linkRel link log history →
       link.medium = .Ip ∧ link.device_mtu = deviceMtu ∧ link.nd.link_mtu = deviceMtu)
     (ipMtu : ∀ {ip log history}, ipRel ip log history → IpEgressMtu (UScalar.cast .Usize deviceMtu) ip)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (exactTx : ExactTxGrant driver input.now)
-    (state : PollLiveStateByRows tcp udp api live initial start.ifaceState start.sockets control joined)
+    (related : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      start.ifaceState start.sockets control joined)
+    (outer : OuterChainInv bundle joined)
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
       (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
     UdpActiveNetworkHooks driver input.now bundle input.isIp
       (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, linkLive, _⟩ := (extract state.prior).unpacked
+  obtain ⟨_, _, _, _, _, _, _, _, _, linkLive, _⟩ := (layerStatesLive_of_outerChainInv outer).unpacked
   have startMedium : start.ifaceState.stack.link.medium = .Ip := by
     rw [← show joined.lower.lower.medium = start.ifaceState.stack.link.medium
       from congrArg (fun layers : Joined R MB TM UM B G C O U P Rows Addr =>
-        layers.lower.lower.medium) state.related.2]
+        layers.lower.lower.medium) related.2]
     exact (linkMtu linkLive).1
   have inputBare : input.isIp = true := by
     rw [(pollBeforeEgress_medium_and_isIp run).2.1, startMedium]
@@ -118,6 +119,55 @@ theorem configured_bare_ip_active_network_hooks_of_live_prefix
        toLowerReady := fun ready => ready.1
        frameBound := configured_udp_frameBound
        ipHeaderBound := configured_ipHeaderBound }⟩
+
+/-- Lift the local bare-IP transport hooks to callers that track liveness by reach. -/
+theorem configured_bare_ip_active_network_hooks_of_live_prefix
+    {Q A E₁ E₂ : Type} {api : Api (Joined R MB TM UM B G C O U P Rows Addr) Q A}
+    {live : iface.InterfaceOf R MB → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr →
+      Control → Joined R MB TM UM B G C O U P Rows Addr → Prop}
+    {linkRfc : Rfc E₁ B₁ U₁ W₁ D₁}
+    {linkRel : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
+    {ipRfc : Rfc E₂ B₂ U₂ W₂ D₂}
+    {ipRel : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      linkRfc rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+      bk₁ linkRel sz₁ sz₁d
+      ipRfc rd₂ RfcFormIpReading.ipMaxPacketLen bk₂ ipRel
+      (fun request n => n = request.payload.val) al₂ ev₂
+      r₃ rd₃ TcpProtoSpec.maxIpPayload
+      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
+        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
+      al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ bundleInitial}
+    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr}
+    {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+    (extract : ∀ {final}, PollReach tcp udp api initial final → LayerStatesLive bundle final)
+    (linkMtu : ∀ {link log history}, linkRel link log history →
+      link.medium = .Ip ∧ link.device_mtu = deviceMtu ∧ link.nd.link_mtu = deviceMtu)
+    (ipMtu : ∀ {ip log history}, ipRel ip log history → IpEgressMtu (UScalar.cast .Usize deviceMtu) ip)
+    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (exactTx : ExactTxGrant driver input.now)
+    (state : PollLiveStateByRows tcp udp api live initial start.ifaceState start.sockets control joined)
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
+      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
+    UdpActiveNetworkHooks driver input.now bundle input.isIp
+      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
+  configured_bare_ip_active_network_hooks_of_outerChainInv linkMtu ipMtu tcpRows udpRows exactTx
+    state.related (extract state.prior).outerInv run
+
+/-- The evolving bare-IP Link configuration supplies the two concrete MTUs
+used by the local transport hooks at the constructor's device MTU. -/
+theorem BareIpConfigRel.configured_link_mtus {linkCfg : _root_.Link.Calls.Config}
+    {link : StackDriven.LinkState} {log : List LinkConfigEv} {history : List PollLinkEv}
+    (mtu : linkCfg.deviceMtu = deviceMtu.val)
+    (rel : BareIpConfigRel linkCfg link log history) :
+    link.medium = .Ip ∧ link.device_mtu = deviceMtu ∧ link.nd.link_mtu = deviceMtu := by
+  obtain ⟨medium, device, _, v6, _⟩ := rel.outgoing_mtus
+  have nativeMtu : link.device_mtu = deviceMtu := UScalar.eq_of_val_eq (device.trans mtu)
+  exact ⟨medium, nativeMtu, v6.trans nativeMtu⟩
 
 /-- Assemble the native bare-IP receipts from the component
 history extractor, store laws, device grant and socket sync admission. -/
@@ -162,7 +212,9 @@ def configured_bare_ip_poll_step_receipts
     (fun state run => configured_bare_ip_active_network_hooks_of_live_prefix
       extract linkMtu ipMtu tcpRows udpRows (exactTx _) state run) admitSync
 
+#print axioms configured_bare_ip_active_network_hooks_of_outerChainInv
 #print axioms configured_bare_ip_active_network_hooks_of_live_prefix
+#print axioms BareIpConfigRel.configured_link_mtus
 #print axioms configured_bare_ip_poll_step_receipts
 
 end StackGlue.Poll
