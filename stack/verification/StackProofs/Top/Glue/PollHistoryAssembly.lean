@@ -395,10 +395,9 @@ theorem public_poll_history_and_rfc
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {rfc : Layers → Prop}
-    {initial joined : Layers} {start out : State}
+    {initial : Layers} {start out : State}
     {timestamp : time.Instant} {answer : iface.PollResult}
     (inv : time.Instant → Bool → Point → Prop)
-    (prior : PollReach tcp udp api initial joined)
     (headline : ∀ final, PollReach tcp udp api initial final → rfc final)
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple))
@@ -406,7 +405,7 @@ theorem public_poll_history_and_rfc
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       ∃ entryPt : Point,
         entryPt.concrete = input.state ∧
-        PollReach tcp udp api joined entryPt.joined ∧
+        PollReach tcp udp api initial entryPt.joined ∧
         inv input.now input.isIp entryPt)
     (egressSpec : ∀ input,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
@@ -414,6 +413,7 @@ theorem public_poll_history_and_rfc
     (closingMatch : ∀ input (midPt : Point) swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       inv input.now input.isIp midPt →
+      PollReach tcp udp api initial midPt.joined →
       sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets = ok (swept, out.sockets) →
       midPt.concrete.ifaceState = out.ifaceState →
       midPt.concrete.dev = out.dev →
@@ -433,9 +433,7 @@ theorem public_poll_history_and_rfc
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, ifaceEq, devEq⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
   obtain ⟨rx, hRx, hFlag⟩ := poll_before_egress_observes_rx driver tcp udp prepared
-  obtain ⟨entryPt, hEntryConc, hEntryStep, hEntryInv⟩ := prefixMatch input prepared
-  have hEntryReach : PollReach tcp udp api initial entryPt.joined :=
-    PollReach.append prior hEntryStep
+  obtain ⟨entryPt, hEntryConc, hEntryReach, hEntryInv⟩ := prefixMatch input prepared
   have hEgress' : EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty
       entryPt.concrete mid input.received changed := by
     simpa only [hEntryConc] using egress
@@ -447,7 +445,7 @@ theorem public_poll_history_and_rfc
   have hIface' : midPt.concrete.ifaceState = out.ifaceState := by rw [hMidConc, ifaceEq]
   have hDev' : midPt.concrete.dev = out.dev := by rw [hMidConc, devEq]
   obtain ⟨control, final, hCloseReach, hRel⟩ :=
-    closingMatch input midPt swept prepared hMidInv hSweep' hIface' hDev'
+    closingMatch input midPt swept prepared hMidInv hMidReach hSweep' hIface' hDev'
   have hFinalReach : PollReach tcp udp api initial final := PollReach.append hMidReach hCloseReach
   have hTx' : TxDeviceTrace driver input.now input.state.dev tx out.dev := by
     rw [← hEntryConc, ← devEq]
