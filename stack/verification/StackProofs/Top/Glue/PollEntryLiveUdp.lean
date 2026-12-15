@@ -19,7 +19,6 @@ local notation "ops" => mem.fictionet_corelayerRowsSelf_RowsSocketInst
 /-- The scheduler's UDP facts, indexed by the number of named sockets. -/
 structure PrefixUdp (mem : fictionet_layer_udp.memory.Memory UM U P D A)
     (named : Usize) (u : Udp) : Prop where
-  unchosen : u.chosen = core.num.Usize.MAX
   readable : ∃ n, mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n
   empty : ∀ n, mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n →
     named = 0#usize → ∀ i sock, i < n →
@@ -32,17 +31,17 @@ variable {u next : fictionet_layer_udp.Udp UM U P D A} {named : Usize}
 private theorem queued (law : RowsLawful ops) (live : PrefixUdp mem named u)
     {slot d s p port sp}
     (write : UdpEffect.QueueArrivalRun mem u slot d s p port sp next) :
-    PrefixUdp mem named next := by
+    PrefixUdp mem named next ∧ next.chosen = u.chosen := by
   cases write with
   | empty _ row =>
     rw [law.2.2.2 _ _ _ row]
-    exact live
+    exact ⟨live, rfl⟩
   | @queued _ _ old back _ q _ row _ =>
     obtain ⟨o, _, read, mutable⟩ := law.1 u.rows slot
     have same := (Library.ok_pair_inj (mutable.symm.trans row)).1
     subst o
     obtain ⟨count, writes⟩ := law.2.1 _ _ _ _ row { old with rx := q }
-    refine ⟨live.unchosen, ?_, ?_⟩
+    refine ⟨⟨?_, ?_⟩, rfl⟩
     · obtain ⟨n, counted⟩ := live.readable
       exact ⟨n, count.trans counted⟩
     · intro n counted noneNamed i sock hi present
@@ -57,28 +56,28 @@ private theorem queued (law : RowsLawful ops) (live : PrefixUdp mem named u)
 
 theorem take (law : RowsLawful ops) (live : PrefixUdp mem named u)
     {d answer} (run : UdpEffect.TakeRun mem u d (answer, next)) :
-    PrefixUdp mem named next := by
+    PrefixUdp mem named next ∧ next.chosen = u.chosen := by
   cases run with
   | acquiring_branch _ acquiring =>
     cases acquiring with
     | matched _ _ _ queue =>
       cases queue with
       | mk _ write => exact queued law live write
-    | _ => exact live
+    | _ => exact ⟨live, rfl⟩
   | matched _ _ _ write => exact queued law live write
-  | _ => exact live
+  | _ => exact ⟨live, rfl⟩
 
 theorem arrive (law : RowsLawful ops) (live : PrefixUdp mem named u)
     {tick record answer} (run : (udpLayerTakes mem).arrive u tick record = ok (answer, next)) :
-    PrefixUdp mem named next := by
+    PrefixUdp mem named next ∧ next.chosen = u.chosen := by
   cases UdpEffect.arrive_to_run (now := tick) run with
   | transport received => exact take law live received
-  | error _ _ => exact ⟨live.unchosen, live.readable, live.empty⟩
-  | probe_due => exact live
+  | error _ _ => exact ⟨⟨live.readable, live.empty⟩, rfl⟩
+  | probe_due => exact ⟨live, rfl⟩
 
 theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
     (run : (udpLayerTakes mem).LayerInst.unblocked u = ok next) :
-    PrefixUdp mem named next := by
+    PrefixUdp mem named next ∧ next.chosen = u.chosen := by
   change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     mem u = ok next at run
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
@@ -92,7 +91,7 @@ theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
     unfold fictionet_layer_udp.Udp.clear_deferred at run
     rw [counted, Std.bind_ok, clear.loop, Std.bind_ok] at run
     cases Library.ok_inj run
-    refine ⟨live.unchosen, ⟨n, clear.row_count⟩, ?_⟩
+    refine ⟨⟨⟨n, clear.row_count⟩, ?_⟩, rfl⟩
     intro n' read noneNamed i sock hi present
     cases Library.ok_inj (clear.row_count.symm.trans read)
     have atRow := clear.after i (by simp) hi
@@ -103,7 +102,7 @@ theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
       cases Option.some.inj (Library.ok_inj ((atRow.2 prev old).symm.trans present))
       exact live.empty _ counted noneNamed i prev hi old
   · cases Library.ok_inj run
-    exact live
+    exact ⟨live, rfl⟩
 
 #print axioms take
 #print axioms arrive

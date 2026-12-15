@@ -134,13 +134,13 @@ theorem PrefixLive.arrive {Q X : Type} {api : Api Layers Q X} {initial : Layers}
     PrefixLive tcp udp (PollReach tcp udp api initial) { s with stack := st' } after
       { control with holder := joined'.upper.holder } joined' := by
   have before : PrefixSockets tcp udp s.stack.last_now ss :=
-    ⟨live.cache, live.udpUnchosen, live.udpCount, live.udpNoNamed⟩
+    ⟨live.cache, live.udpCount, live.udpNoNamed⟩
   have kept := PrefixSockets.frame rows entries before run
   have clock := (deliver_frame_keeps_fields upperOps run).1
   have reached := Reach.arrive live.invariant step
     (iface_arrive_ne_held tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst step)
-  refine ⟨related, reached, ?_, kept.ready.readable, kept.ready.empty, kept.ready.unchosen⟩
+  refine ⟨related, reached, ?_, kept.ready.readable, kept.ready.empty⟩
   intro tick later
   exact kept.cache tick (by rwa [clock] at later)
 

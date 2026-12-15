@@ -160,7 +160,7 @@ theorem acquisition
   have post := IpControlAt.set live.invariant write
   obtain ⟨read, _⟩ := set_acquiring4_related s ss active live.related
   cases Library.ok_inj (write.symm.trans read)
-  exact ⟨⟨rfl, post, live.cache, live.udpCount, live.udpNoNamed, live.udpUnchosen⟩, rfl, rfl⟩
+  exact ⟨⟨rfl, post, live.cache, live.udpCount, live.udpNoNamed⟩, rfl, rfl⟩
 
 /-- If the native mode already agrees with the command, the existing
 joined reach suffices. This includes bare IP whenever acquisition is off. -/

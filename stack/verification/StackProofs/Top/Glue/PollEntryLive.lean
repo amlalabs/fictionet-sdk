@@ -30,7 +30,6 @@ structure PrefixLive
   udpCount : ∃ n, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
     ss.udp.udp.rows = ok n
   udpNoNamed : UdpNoNamedEmpty udp ss.udp
-  udpUnchosen : ss.udp.udp.chosen = core.num.Usize.MAX
 
 namespace PrefixLive
 
@@ -46,7 +45,7 @@ theorem advance {s s' : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     (related : Related s' ss control joined) :
     Live s' ss control joined :=
   ⟨related, live.invariant, fun t later => live.cache t (mono.trans later),
-    live.udpCount, live.udpNoNamed, live.udpUnchosen⟩
+    live.udpCount, live.udpNoNamed⟩
 
 theorem clear_changed {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control} {joined : Layers}
     (live : Live s ss control joined) :
@@ -58,7 +57,7 @@ scheduler facts. -/
 theorem generation {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control} {joined : Layers}
     (live : Live s ss control joined) (g : U64) :
     Live s { ss with config_gen := g } control joined :=
-  ⟨live.related, live.invariant, live.cache, live.udpCount, live.udpNoNamed, live.udpUnchosen⟩
+  ⟨live.related, live.invariant, live.cache, live.udpCount, live.udpNoNamed⟩
 
 /-- Only a native slow synchronization can change the layers. The final
 refresh updates the auxiliary flag and returns exactly the bit it set. -/

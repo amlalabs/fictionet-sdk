@@ -38,7 +38,7 @@ private theorem cold (live : Ready ss) {tick record answer}
     Ready after := by
   unfold sockets.upper.SocketSet.arrive_udp_cold at run
   obtain ⟨⟨a, u⟩, read, run⟩ := Library.bind_ok_inv run
-  have ready := PrefixUdp.arrive rows live.ready (tick := tick) read
+  obtain ⟨ready, _⟩ := PrefixUdp.arrive rows live.ready (tick := tick) read
   cases a with
   | Done | Held | Refused =>
     cases (Library.ok_pair_inj run).2
@@ -70,7 +70,7 @@ private theorem datagram (live : Ready ss) {tick record answer}
       | true => exact cold rows entries live run
       | false =>
         obtain ⟨⟨a, u⟩, read, run⟩ := Library.bind_ok_inv run
-        have ready := PrefixUdp.take rows live.ready (UdpEffect.take_to_run read)
+        obtain ⟨ready, _⟩ := PrefixUdp.take rows live.ready (UdpEffect.take_to_run read)
         cases a <;> (cases (Library.ok_pair_inj run).2; exact ⟨live.cache, ready⟩)
 
 include rows entries in
@@ -107,7 +107,7 @@ theorem unblocked_of_udp (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryI
   · unfold sockets.udp.UdpSockets.unblock_cold at clear
     obtain ⟨_, unblock, clear⟩ := Library.bind_ok_inv clear
     cases Library.ok_inj clear
-    exact ⟨fun _ _ _ => .inl (by simp), PrefixUdp.unblocked rows ready unblock⟩
+    exact ⟨fun _ _ _ => .inl (by simp), (PrefixUdp.unblocked rows ready unblock).1⟩
   · cases Library.ok_inj clear
     exact ⟨fun _ _ _ => .inl (by simp), ready⟩
 
@@ -127,7 +127,7 @@ theorem learned (live : Ready ss) {lesson}
   simp only [Std.bind_ok, uncurry_apply_pair] at run
   split at run
   · cases (Library.ok_pair_inj run).2
-    exact ⟨live.cache, ⟨live.ready.unchosen, live.ready.readable, live.ready.empty⟩⟩
+    exact ⟨live.cache, ⟨live.ready.readable, live.ready.empty⟩⟩
   · cases (Library.ok_pair_inj run).2
     exact ⟨live.cache, live.ready⟩
 

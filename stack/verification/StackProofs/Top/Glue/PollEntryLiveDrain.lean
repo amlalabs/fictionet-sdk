@@ -18,14 +18,15 @@ theorem PrefixUdp.error_drain {mem : fictionet_layer_udp.memory.Memory UM U P D 
     {u after : fictionet_layer_udp.Udp UM U P D A} {named : Usize} {tick : U64}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) (live : PrefixUdp mem named u)
     (run : UdpSendErrorDrain mem tick u after) :
-    PrefixUdp mem named after ∧ after.deferred_at = u.deferred_at := by
+    PrefixUdp mem named after ∧ after.deferred_at = u.deferred_at ∧
+      after.chosen = u.chosen := by
   induction run with
-  | done => exact ⟨live, rfl⟩
+  | done => exact ⟨live, rfl, rfl⟩
   | step err once _ ih =>
     obtain ⟨_, pull⟩ := pull_once_to_pull mem once
-    obtain ⟨kept, eq⟩ := PrefixUdp.pull_error law live err pull
-    obtain ⟨final, stamp⟩ := ih kept
-    exact ⟨final, stamp.trans eq⟩
+    obtain ⟨kept, eq, chosen⟩ := PrefixUdp.pull_error law live err pull
+    obtain ⟨final, stamp, pick⟩ := ih kept
+    exact ⟨final, stamp.trans eq, pick.trans chosen⟩
 
 namespace PrefixSockets
 
@@ -43,13 +44,14 @@ include rows entries
 
 theorem failed_udp (live : Ready ss) {tick hop}
     (run : (upperOps).failed_v6 ss tick hop = ok after) :
-    PrefixUdp mem after.udp.count after.udp.udp ∧ after.udp.udp.deferred_at = ss.udp.udp.deferred_at := by
+    PrefixUdp mem after.udp.count after.udp.udp ∧ after.udp.udp.deferred_at = ss.udp.udp.deferred_at ∧
+      after.udp.udp.chosen = ss.udp.udp.chosen := by
   obtain ⟨middle, _, failed, drain, count⟩ := socket_failed_v6_fields tcp udp entries run
   change (udpLayerTakes mem).LayerInst.failed_v6 ss.udp.udp tick hop = ok middle at failed
-  obtain ⟨kept, eq⟩ := PrefixUdp.failed_v6 rows live.ready failed
-  obtain ⟨final, stamp⟩ := PrefixUdp.error_drain rows kept drain
+  obtain ⟨kept, eq, chosen⟩ := PrefixUdp.failed_v6 rows live.ready failed
+  obtain ⟨final, stamp, pick⟩ := PrefixUdp.error_drain rows kept drain
   rw [count]
-  exact ⟨final, stamp.trans eq⟩
+  exact ⟨final, stamp.trans eq, pick.trans chosen⟩
 
 theorem drain_loop (live : Ready ss) {start ip out tick}
     (run : StackEffect.DrainRun (R := R) (MB := MB) upperOps tick start ip ss out) :
