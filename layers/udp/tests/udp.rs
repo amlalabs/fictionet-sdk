@@ -2127,6 +2127,17 @@ fn a_datagram_queued_under_an_ended_permission_never_goes_from_zero() {
     refused_from_zero(&mut u);
 }
 
+/// A permission given again while it still holds is the same one: what was
+/// queued under it goes from 0.0.0.0.
+#[test]
+fn a_permission_given_while_held_keeps_what_was_queued_under_it() {
+    let mut u = queued_from_zero();
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    let h = u.prepare(0).expect("ready");
+    assert!(h.requested.initializing);
+    assert_eq!(h.requested.source, Address::V4([0; 4]));
+}
+
 /// The same when the permission ends at close, and the same port is bound
 /// again and given it.
 #[test]
