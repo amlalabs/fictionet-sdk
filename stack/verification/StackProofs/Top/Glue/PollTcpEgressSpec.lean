@@ -282,6 +282,7 @@ theorem tcp_first_turn_nothing_handoff
     (spec : TcpEgressTurnSpec driver now tcp udp isIp api initial inv)
     (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
     (tcpFirst : ready.ifaceState.stack.turn = .First)
+    (tcpClock : ready.sockets.tcp.now = ready.ifaceState.stack.last_now)
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets true changed =
       ok (.Nothing, mid.ifaceState, mid.dev, mid.sockets, marked)) :
@@ -310,11 +311,14 @@ theorem tcp_first_turn_nothing_handoff
       ⟨⟨mid.ifaceState, mid.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
     let outPt : Point :=
       { wakedPt with concrete := { wakedPt.concrete with sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } }
-    have deadline : mid.sockets.tcp.now < mid.sockets.tcp.due_at := by
+    have deadline : mid.ifaceState.stack.last_now < mid.sockets.tcp.due_at := by
+      obtain ⟨⟨_, stackClock⟩, socketClock⟩ := tcp_step_frames isIp driver tcp udp step
+      have sameClock : mid.ifaceState.stack.last_now = setRaw.tcp.now :=
+        stackClock.trans (tcpClock.symm.trans socketClock.symm)
       have wrote := swept
       simp only [Bool.true_or, sockets.tcp.TcpSockets.egress_done, ↓reduceIte, ok.injEq] at wrote
-      rw [hMidEq]
-      change tcpDone.now < tcpDone.due_at
+      rw [sameClock, hMidEq]
+      change setRaw.tcp.now < tcpDone.due_at
       rw [← wrote]
       exact future
     exact .afterSent (pt := outPt) hMidEq.symm hReach' (tx0.append hTx1) deadline
@@ -435,7 +439,7 @@ theorem egress_turn_of_tcp_and_udp
         | true =>
           simp only [↓reduceIte] at hRest
           exact udpHooks.udpFallbackAfterTcpNothing eligibility hTurn
-            (tcp_first_turn_nothing_handoff (mid := ⟨s1, dev1, set1⟩) tcpSpec cursor hTurn hTcp)
+            (tcp_first_turn_nothing_handoff (mid := ⟨s1, dev1, set1⟩) tcpSpec cursor hTurn eligibility.tcpClock hTcp)
             hRest
       | Sent | Full | Retry =>
         have hEq := Library.ok_inj hRest

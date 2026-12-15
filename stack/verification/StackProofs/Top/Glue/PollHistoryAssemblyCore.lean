@@ -298,6 +298,7 @@ theorem turnHistoryOutcome_of_turnStepJoined
 structure EgressEligibility
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (ready : State) (udpEmpty tcpIdle due waits : Bool) : Prop where
+  tcpClock : ready.sockets.tcp.now = ready.ifaceState.stack.last_now
   tcpDue : (if tcpIdle then ok false else sockets.tcp.TcpSockets.egress_due tcp
     ready.sockets.tcp ready.ifaceState.stack.last_now) = ok due
   udpWaiting : (if udpEmpty then ok false

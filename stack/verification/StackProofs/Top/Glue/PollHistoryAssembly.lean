@@ -101,7 +101,7 @@ theorem egress_round_history
   have curReady : EgressCursor driver now tcp udp api initial inv dev0 ready :=
     cursor_setTcpNow spec cur
   have eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits :=
-    ⟨hDue, hWaiting⟩
+    ⟨rfl, hDue, hWaiting⟩
   by_cases hEn : (due || waits) = true
   · simp only [hEn, ↓reduceIte] at ran
     obtain ⟨⟨went, s1, dev1, set1, marked1⟩, hTurn, ran⟩ := Library.bind_ok_inv ran

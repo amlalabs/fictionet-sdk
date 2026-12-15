@@ -219,7 +219,7 @@ theorem udp_turn_start_of_tcp_fallback
     (tcpSpec : TcpEgressTurnSpec driver now tcp udp isIp api initial inv)
     (first : ready.ifaceState.stack.turn = .First)
     (handoff : TcpFirstNothingFallback driver now tcp udp api initial inv dev0 ready mid)
-    (afterSend : ∀ point : Point, inv point → point.concrete.sockets.tcp.now < point.concrete.sockets.tcp.due_at →
+    (afterSend : ∀ point : Point, inv point → point.concrete.ifaceState.stack.last_now < point.concrete.sockets.tcp.due_at →
       UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
         api inv isIp false point point.concrete)
     (matchActive : ∀ before : Point, inv before →
