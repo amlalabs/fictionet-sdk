@@ -220,10 +220,97 @@ theorem udp_active_turn_run_after_idle_lower {Q A : Type} {api : Api Layers Q A}
         (out := ⟨⟨finalIface, finalDev, finalSocks⟩, c2, j2⟩) tail reached1 (txBefore.append tx1))
       kept active
 
+/-- A UDP scheduler step starts from one reachable joined point, possibly
+before the lower prepare or TCP's idle prepare. A final empty step must
+close its joined prepare so that the scheduler can return immediately. -/
+abbrev UdpStepReplay {Q A : Type} (api : Api Layers Q A) (inv : Point → Prop)
+    (isIp tcpDue : Bool) (before : Point) (ready : State) : Prop :=
+  ∀ {after : State} {went : iface.Went},
+    (went ≠ .Nothing ∨ tcpDue = false) →
+    iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.ifaceState
+      now ready.dev ready.sockets = ok (went, after.toTuple) →
+    ∃ control joined ops,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went ops
+        after.ifaceState after.dev after.sockets control joined ∧
+      (went = .Nothing → PollReach tcp udp api before.joined joined) ∧
+      inv ⟨after, control, joined⟩
+
+/-- Replay every native UDP step in order. The initial step can consume
+prepares already run by the scheduler. After each send the continuation
+starts from the exact state reached by that send. -/
+theorem udp_turn_run_outcome
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {isIp tcpDue sent finalSent : Bool} {ready after : State}
+    {went : iface.Went} {dev0 : D}
+    (exactStep : ∀ pt : Point, tcpDue = false → inv pt →
+      UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+        api inv isIp tcpDue pt pt.concrete)
+    (run : UdpTurnRun isIp driver tcp udp now tcpDue ready.ifaceState ready.dev
+      ready.sockets sent after.ifaceState after.dev after.sockets finalSent went) :
+    ∀ {before : Point} {ops : List (FrameOp D)},
+      ready.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now →
+      UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+        api inv isIp tcpDue before ready →
+      (went ≠ .Nothing ∨ tcpDue = false) →
+      PollReach tcp udp api initial before.joined →
+      TxDeviceTrace driver now dev0 ops before.concrete.dev →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
+  rcases ready with ⟨s, dev, set⟩
+  rcases after with ⟨out, outDev, outSet⟩
+  dsimp only at run ⊢
+  induction run with
+  | @stop s s' dev dev' set set' sent went _ step =>
+    intro before ops clock first selected reach tx
+    let final : State := ⟨s', dev', set'⟩
+    obtain ⟨control, joined, frames, witness, idle, kept⟩ := first (after := final) selected step
+    refine turnHistoryOutcome_of_turnStepJoined (after := ⟨final, control, joined⟩)
+      reach tx witness ?_ (fun h => reach.append (idle h)) kept
+    intro retry
+    exact (udp_step_retry_keeps_clock (by simpa only [retry] using step)).trans clock
+  | @sentYield s s' dev dev' set set' sent step _ =>
+    intro before ops clock first selected reach tx
+    let final : State := ⟨s', dev', set'⟩
+    obtain ⟨control, joined, frames, witness, idle, kept⟩ := first (after := final) selected step
+    exact turnHistoryOutcome_of_turnStepJoined (after := ⟨final, control, joined⟩)
+      reach tx witness (fun h => by cases h) (fun h => reach.append (idle h)) kept
+  | @sentMore s mid s' dev midDev dev' set midSet set' sent finalSent went step noYield _ ih =>
+    intro before ops clock first selected reach tx
+    let middle : State := ⟨mid, midDev, midSet⟩
+    obtain ⟨control, joined, frames, witness, _, kept⟩ := first (after := middle) (.inl (fun h => by cases h)) step
+    let point : Point := ⟨middle, control, joined⟩
+    obtain ⟨next, sentTx⟩ :=
+      turn_transmit_reaches (after := point) reach witness (Or.inl rfl)
+    exact ih (before := point) rfl (exactStep point noYield kept) selected next (tx.append sentTx)
+
+/-- A checked first UDP step and the exact continuation close all native
+turn outcomes, including a burst that ends on an empty prepare. -/
+theorem udp_turn_outcome_with_first
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {isIp tcpDue changed marked : Bool} {before : Point} {ready after : State}
+    {went : iface.Went} {dev0 : D} {ops : List (FrameOp D)}
+    (exactStep : ∀ pt : Point, tcpDue = false → inv pt →
+      UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+        api inv isIp tcpDue pt pt.concrete)
+    (clock : ready.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
+    (first : UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+      api inv isIp tcpDue before ready)
+    (selected : went ≠ .Nothing ∨ tcpDue = false)
+    (reach : PollReach tcp udp api initial before.joined)
+    (tx : TxDeviceTrace driver now dev0 ops before.concrete.dev)
+    (returned : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp ready.ifaceState
+      now ready.dev ready.sockets tcpDue changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
+  obtain ⟨_, run, _⟩ := udp_turn_to_run returned
+  exact udp_turn_run_outcome (ready := ready) exactStep run clock first selected reach tx
+
 #print axioms udp_active_step_with_skipped_tcp
 #print axioms udp_turn_run_lift_by_rows
 #print axioms udp_turn_history_from_reached
 #print axioms udp_active_turn_outcome_from_reached
 #print axioms udp_active_turn_run_after_idle_lower
+#print axioms udp_turn_run_outcome
+#print axioms udp_turn_outcome_with_first
 
 end StackGlue.Poll
