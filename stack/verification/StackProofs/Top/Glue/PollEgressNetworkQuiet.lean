@@ -14,6 +14,35 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+private theorem link_advance_eq_self
+    {link : StackDriven.LinkState} {tick : U64} (clock : (Machines.callNow tick).val ≤ link.now.val) :
+    fictionet_layer_link.Link.advance linkMem link tick = ok link := by
+  rw [LinkEffect.advance_eq]
+  unfold LinkEffect.advancedLink LinkEffect.advancedNow
+  have notLater : ¬ (Machines.callNow tick > link.now) := fun later => Nat.not_lt_of_ge clock later
+  simp [notLater]
+
+/-- Link can be quiet with its ARP timer due if the native deferral still
+applies at the settled clock. -/
+private theorem link_prepare_none_of_settled_clock
+    {link : StackDriven.LinkState} {tick : U64}
+    (clock : (Machines.callNow tick).val ≤ link.now.val)
+    (ndFuture : link.now < link.due)
+    (empty : link.owed_len = 0#usize)
+    (arpQuiet : link.now < link.arp_due ∨ fictionet_layer_link.Link.deferred_now linkMem link = ok true) :
+    linkTakes.LayerInst.prepare link tick = ok (none, link) := by
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+    linkMem link tick = ok (none, link)
+  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+  rw [link_advance_eq_self clock, Std.bind_ok, ite_eq_right (not_le_of_gt ndFuture), Std.bind_ok]
+  have noOwed : ¬ (0#usize < link.owed_len) := by rw [empty]; exact lt_irrefl _
+  rw [ite_eq_right noOwed, Std.bind_ok, ite_eq_left empty, ite_eq_right (not_le_of_gt ndFuture)]
+  rcases arpQuiet with arpFuture | deferred
+  · rw [ite_eq_left arpFuture]
+  · split
+    · rfl
+    · simp only [deferred, bind_ok, ↓reduceIte]
+
 /-- Link can be quiet with its ARP timer due if the native deferral still
 applies at the settled clock. -/
 theorem link_prepare_none_of_settled
@@ -22,23 +51,21 @@ theorem link_prepare_none_of_settled
     (ndFuture : link.now < link.due)
     (empty : link.owed_len = 0#usize)
     (arpQuiet : link.now < link.arp_due ∨ fictionet_layer_link.Link.deferred_now linkMem link = ok true) :
-    linkTakes.LayerInst.prepare link tick = ok (none, link) := by
-  have advance : fictionet_layer_link.Link.advance linkMem link tick = ok link := by
-    rw [LinkEffect.advance_eq]
-    unfold LinkEffect.advancedLink LinkEffect.advancedNow
-    rw [← clock]
-    simp
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    linkMem link tick = ok (none, link)
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-  rw [advance, Std.bind_ok, ite_eq_right (not_le_of_gt ndFuture), Std.bind_ok]
-  have noOwed : ¬ (0#usize < link.owed_len) := by rw [empty]; exact lt_irrefl _
-  rw [ite_eq_right noOwed, Std.bind_ok, ite_eq_left empty, ite_eq_right (not_le_of_gt ndFuture)]
-  rcases arpQuiet with arpFuture | deferred
-  · rw [ite_eq_left arpFuture]
-  · split
-    · rfl
-    · simp only [deferred, bind_ok, ↓reduceIte]
+    linkTakes.LayerInst.prepare link tick = ok (none, link) :=
+  link_prepare_none_of_settled_clock (by rw [clock]) ndFuture empty arpQuiet
+
+/-- An actual Link idle result with both deadlines still ahead and no owed
+frame is unchanged by the next prepare at the same tick. -/
+theorem link_prepare_none_after_idle_of_future_deadlines
+    {before link : StackDriven.LinkState} {tick : U64}
+    (idle : linkTakes.LayerInst.prepare before tick = ok (none, link))
+    (ndFuture : link.now < link.due)
+    (arpFuture : link.now < link.arp_due)
+    (empty : link.owed_len = 0#usize) :
+    linkTakes.LayerInst.prepare link tick = ok (none, link) :=
+  link_prepare_none_of_settled_clock
+    (by rw [Machines.callNow_val]; exact LinkLayerTop.prepare_now_ge idle)
+    ndFuture empty (Or.inl arpFuture)
 
 /-- A native idle prepare reaches this tick. If ND is still early and any
 owed frames are unchanged by pruning, a current deferral keeps the entire
@@ -54,12 +81,6 @@ theorem link_prepare_none_after_idle_of_deferral
   have nowLe : (Machines.callNow tick).val ≤ link.now.val := by
     rw [Machines.callNow_val]
     exact LinkLayerTop.prepare_now_ge idle
-  have advance : fictionet_layer_link.Link.advance linkMem link tick = ok link := by
-    rw [LinkEffect.advance_eq]
-    unfold LinkEffect.advancedLink LinkEffect.advancedNow
-    have notLater : ¬ (Machines.callNow tick > link.now) := fun later =>
-      Nat.not_lt_of_ge nowLe later
-    simp [notLater]
   have early : ¬ (link.now ≥ link.due) := not_le_of_gt ndFuture
   have held : LinkEffect.deferredAt link.deferred link.now = true :=
     LinkEffect.deferredAt_true.mpr deferred
@@ -68,11 +89,24 @@ theorem link_prepare_none_after_idle_of_deferral
     · exact .owed owed (pruned owed)
     · exact .empty owed
   have settled : LinkEffect.PrepareSettle linkMem link tick link link link :=
-    ⟨advance, .early early, prune⟩
+    ⟨link_advance_eq_self nowLe, .early early, prune⟩
   apply (LinkEffect.prepare_effect linkMem link tick none link).mpr
   by_cases empty : link.owed_len = 0#usize
   · exact .held settled held (.idle empty early)
   · exact .held settled held (.owed empty)
+
+/-- On a native Link invariant, freshness of the retained owed frames
+discharges the early-timer pruning condition. -/
+theorem link_prune_owed_eq_self_of_fresh
+    {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+    {link : StackDriven.LinkState}
+    (inv : LinkLayerState.StateInv c link q)
+    (ndFuture : link.now < link.due)
+    (fresh : LinkLayerNdCore.AnycastOwedFresh link) :
+    fictionet_layer_link.discovery.Link.prune_owed linkMem link link.now = ok link := by
+  obtain ⟨_, _, _, post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv
+  rw [LinkEffect.prune_owed_eq, ite_eq_right (not_le_of_gt ndFuture), Std.bind_ok,
+    post.run, post.kept (Or.inl fresh)]
 
 /-- A returned ICMP head can be quiet because it is absent or because
 the exact native deferral still applies to that head. -/
@@ -283,7 +317,9 @@ theorem exactLowerQuiet_of_component_prepares
     point.control.networkPending linkQuiet ipQuiet.prepare_none⟩
 
 #print axioms link_prepare_none_of_settled
+#print axioms link_prepare_none_after_idle_of_future_deadlines
 #print axioms link_prepare_none_after_idle_of_deferral
+#print axioms link_prune_owed_eq_self_of_fresh
 #print axioms IpPrepareQuietAt.prepare_none
 #print axioms IpPrepareQuietAt.of_settled_clock
 #print axioms exactLowerQuiet_of_ip_prepare_quiet
