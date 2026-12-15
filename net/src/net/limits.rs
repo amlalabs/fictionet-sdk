@@ -80,7 +80,7 @@ impl Limits {
     }
 
     /// The length of each arena these limits need: what
-    /// [`Net::borrowed`](super::Net::borrowed) checks its arenas against.
+    /// [`Net::new_in`](super::Net::new_in) checks its arenas against.
     ///
     /// # Errors
     ///

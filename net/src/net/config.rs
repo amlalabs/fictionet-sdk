@@ -4,12 +4,12 @@ use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource, UdpPo
 use fictionet_layer_link::Sources;
 
 use super::Error;
-use crate::iface::Config;
+use crate::iface::Config as InterfaceConfig;
 use crate::wire::HardwareAddress;
 
-/// The first identity `Net::owned` and the other
+/// The first identity `Net::new` and the other
 /// constructors draw for a net given none: identities from here up are
-/// drawn, never chosen. [`NetConfig::id`] takes one below it.
+/// drawn, never chosen. [`Config::id`] takes one below it.
 pub const DRAWN_IDS: u32 = 1 << 31;
 
 /// A net's settings: its hardware address and secret entropy sources.
@@ -18,12 +18,12 @@ pub const DRAWN_IDS: u32 = 1 << 31;
 /// separately, none derived from another.
 ///
 /// ```
-/// use fictionet_net::NetConfig;
+/// use fictionet_net::Config;
 /// use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 /// use fictionet_net::wire::HardwareAddress;
 ///
 /// // Fixed here, so the example repeats; draw each from real randomness.
-/// let config = NetConfig::new(
+/// let config = Config::new(
 ///     HardwareAddress::Ip,
 ///     IsnKey::new([1; 32]),
 ///     PortSource::new([2; 32]),
@@ -33,7 +33,7 @@ pub const DRAWN_IDS: u32 = 1 << 31;
 /// # let _ = config;
 /// ```
 #[derive(Debug)]
-pub struct NetConfig {
+pub struct Config {
     pub(crate) hardware: HardwareAddress,
     pub(crate) isn_key: IsnKey,
     pub(crate) ports: PortSource,
@@ -44,7 +44,7 @@ pub struct NetConfig {
     pub(crate) id: Option<u32>,
 }
 
-impl NetConfig {
+impl Config {
     /// Settings on `hardware`, with the key of TCP's initial sequence
     /// numbers (RFC 6528), the source of TCP's ephemeral ports (RFC 6056)
     /// and the link's sources (RFC 4861 and RFC 7527).
@@ -76,7 +76,7 @@ impl NetConfig {
     }
 
     /// Turns on TCP SYN cookies with `key`, as
-    /// [`Config::with_cookie_key`].
+    /// [`InterfaceConfig::with_cookie_key`].
     #[must_use]
     pub const fn cookie_key(mut self, key: CookieKey) -> Self {
         self.cookie_key = Some(key);
@@ -105,8 +105,8 @@ impl NetConfig {
     /// The interface's settings. The interface reads neither the DHCP nor
     /// the DNS source, so they are left zero: a DHCP or DNS client takes its
     /// own.
-    pub(crate) const fn interface(self) -> (Config, Option<UdpPortSource>, Option<u32>) {
-        let config = Config {
+    pub(crate) const fn interface(self) -> (InterfaceConfig, Option<UdpPortSource>, Option<u32>) {
+        let config = InterfaceConfig {
             hardware_addr: self.hardware,
             receive_limit: self.receive_limit,
             isn_key: self.isn_key,
@@ -141,7 +141,7 @@ fn drawn_id() -> Result<u32, Error> {
     }
 }
 
-/// Without 32-bit atomics no identity is drawn: [`NetConfig::id`] names
+/// Without 32-bit atomics no identity is drawn: [`Config::id`] names
 /// the set.
 #[cfg(not(target_has_atomic = "32"))]
 const fn drawn_id() -> Result<u32, Error> {

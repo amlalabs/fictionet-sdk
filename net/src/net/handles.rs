@@ -56,7 +56,7 @@ pub struct TcpListener {
     pub(super) options: TcpOptions,
 }
 
-/// A TCP connection, made by `Net::tcp_connect` or `Net::accept`: its calls
+/// A TCP connection, made by `Net::connect` or `Net::accept`: its calls
 /// are on [`Net::tcp`](super::Net::tcp). It holds one TCP row.
 ///
 /// Move-only; dropping it does not close the connection: give it to
@@ -82,8 +82,8 @@ pub struct UdpSocket {
 ///
 /// It may send from 0.0.0.0 to the limited broadcast address, and receive
 /// replies to an address the interface does not hold yet. Made by
-/// `Net::begin_ipv4_bootstrap`, turned back into a [`UdpSocket`] by
-/// `Net::end_ipv4_bootstrap`.
+/// `Net::start_bootstrap`, turned back into a [`UdpSocket`] by
+/// `Net::end_bootstrap`.
 ///
 /// Move-only; dropping it does not close the socket: give it to
 /// `net.close(..)`.

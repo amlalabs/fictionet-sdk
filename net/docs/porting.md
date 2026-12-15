@@ -34,47 +34,49 @@ what prints with `{}`, and what dropping the network does.
   handle.
 - **Memory is sized once.** [`Limits`](crate::Limits) sets how many TCP and
   UDP rows a network has and their buffer sizes; every socket of a protocol
-  has the same buffers. `Net::owned` allocates once;
-  [`Net::borrowed`](crate::Net::borrowed) takes memory that
-  [`socket_storage!`](crate::socket_storage) declares. Nothing grows after.
-- **Randomness is yours.** [`NetConfig`](crate::NetConfig) takes one
+  has the same buffers. `Net::new` allocates once;
+  [`Net::new_in`](crate::Net::new_in) takes memory that
+  [`net_storage!`](crate::net_storage) declares. Nothing grows after.
+- **Randomness is yours.** [`Config`](crate::Config) takes one
   secret source per use: TCP sequence numbers, TCP ports, neighbor
   discovery, and UDP ports when the network has UDP sockets. smoltcp takes
   one `random_seed`; lwIP calls `LWIP_RAND()`.
 - **One error type.** Every call returns [`Error`](crate::Error), which
   prints with `{}`; a refused call that took a handle gives it back in
-  [`Moved`](crate::Moved).
+  [`SocketError`](crate::SocketError).
 
 ## smoltcp 0.14
 
 | smoltcp | Fictionet |
 |---|---|
-| `Interface::new` + `SocketSet::new` | `Net::owned(config, limits, &mut device, now)` |
+| `Interface::new` + `SocketSet::new` | `Net::new(config, limits, &mut device, now)` |
 | `iface.update_ip_addrs(f)` | `net.iface_mut().update_ip_addrs(f)?` (refuses an address a host may not hold) |
 | `iface.routes_mut()` | `net.iface_mut().update_routes(f)` |
 | `iface.join_multicast_group(a)` | `net.iface_mut().join_multicast_group(a)` |
 | `iface.poll(now, dev, &mut sockets)` | `net.poll(now, &mut dev)` |
 | `iface.poll_at` / `poll_delay` | `net.poll_at(now)` / `net.poll_delay(now)` |
-| `sockets.add(tcp::Socket::new(..))` then `listen(80)` | `net.tcp_listen(80)?` |
+| `sockets.add(tcp::Socket::new(..))` then `listen(80)` | `net.listen(80)?` |
 | a listening socket that became a connection | `net.accept(&mut listener)?`: `Some(stream)` once the handshake is done |
-| `socket.connect(iface.context(), remote, local)` | `net.tcp_connect(remote, local)?` |
-| setting options before `listen` or `connect` | `net.tcp_listen_with(80, \|o\| o.ack_delay = None)?`, `tcp_connect_with`, `udp_bind_with` |
+| `socket.connect(iface.context(), remote, local)` | `net.connect(remote, local)?` |
+| setting options before `listen` or `connect` | `net.listen_with(80, \|o\| o.ack_delay = None)?`, `connect_with`, `bind_udp_with` |
 | `sockets.get_mut::<tcp::Socket>(h)` | `net.tcp(&stream)` |
-| `send_slice` / `recv_slice` / `peek` / `peek_slice` | the same, on `net.tcp(&stream)` |
-| `send(\|buf\| (n, r))` / `recv(\|buf\| (n, r))` | the same, on `net.tcp(&stream)` |
+| `send_slice` / `recv_slice` | `net.tcp(&stream).send(..)` / `recv(..)` |
+| `peek` / `peek_slice` | the same, on `net.tcp(&stream)` |
+| `send(\|buf\| (n, r))` / `recv(\|buf\| (n, r))` | `net.tcp(&stream).send_with(..)` / `recv_with(..)` |
 | `state()`, `may_send()`, `can_recv()` and the other questions | `net.tcp(&stream).status()?`: one copy with every answer |
 | `set_nagle_enabled`, `set_keep_alive`, `set_timeout`, `set_ack_delay`, `set_hop_limit` | `options()?`, change the field, `set_options(&o)?` |
+| ICMP errors | `take_error()?` |
 | `close()` | `net.tcp(&stream).shutdown()?` (keeps the handle) or `net.close(stream)?` |
 | `abort()` | `net.abort(stream)?` |
 | `sockets.remove(h)` | `net.close(handle)?` |
-| `udp::Socket::bind(port)` | `net.udp_bind(port)?` |
-| `udp.send_slice(data, meta)` | `net.udp(&socket).send_slice(data, meta)?`: an `IpEndpoint`, `(address, port)` or `UdpMetadata` |
-| `udp.recv()` / `recv_slice` / `peek` | the same, giving a `UdpMetadata`: its fields are the methods `endpoint()` and `local_address()` |
-| `dhcpv4::Socket`, `dns::Socket` | A DHCP or DNS engine (`fictionet-engine-dhcp`, `fictionet-engine-dns`) over a UDP socket; a DHCP client sends from 0.0.0.0 through `net.begin_ipv4_bootstrap(socket)` |
+| `udp::Socket::bind(port)` | `net.bind_udp(port)?` |
+| `udp.send_slice(data, meta)` / `send_with` | `net.udp(&socket).send_to(data, meta)?` / `send_to_with`: `meta` an `IpEndpoint`, `(address, port)` or `UdpMetadata` |
+| `udp.recv_slice(buf)` / `recv()` / `peek` | `net.udp(&socket).recv_from(buf)?` / `recv_from_with(\|data, meta\| ..)?` / `peek()?`, giving a `UdpMetadata`: its fields are the methods `endpoint()` and `local_address()` |
+| `dhcpv4::Socket`, `dns::Socket` | A DHCP or DNS engine (`fictionet-engine-dhcp`, `fictionet-engine-dns`) over a UDP socket; a DHCP client sends from 0.0.0.0 through `net.start_bootstrap(socket)` |
 | `icmp::Socket`, `raw::Socket` | none yet |
 
-The zero-copy calls in two steps (`send_room` and `send_written`,
-`readable` and `consume`) are on the views. The partial polls
+The zero-copy calls in two steps (`reserve` and `commit`, `fill_buf` and
+`consume`) are on the views. The partial polls
 (`poll_ingress_single`, `poll_egress`) are the interface's own:
 `let (iface, sockets) = net.split();`.
 
@@ -109,12 +111,12 @@ use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Error, Limits, Net, NetConfig};
+use fictionet_net::{Error, Limits, Net, Config};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
     // Draw each source from your platform's secure randomness.
-    let config = NetConfig::new(
+    let config = Config::new(
         HardwareAddress::Ip,
         IsnKey::new([1; 32]),
         PortSource::new([2; 32]),
@@ -122,15 +124,15 @@ fn main() -> Result<(), Error> {
     );
     // The listener, its connection, and the client.
     let limits = Limits::new().tcp(3, 4096, 4096);
-    let mut net = Net::owned(config, limits, &mut device, Instant::ZERO)?;
+    let mut net = Net::new(config, limits, &mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
     net.iface_mut().update_ip_addrs(|a| {
         let _ = a.push(address);
     })?;
 
-    let mut listener = net.tcp_listen(7)?;
+    let mut listener = net.listen(7)?;
     let mut conn = None;
-    let client = net.tcp_connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+    let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
     let mut buffer = [0; 1024];
     let (mut sent, mut echoed) = (false, Vec::new());
     for ms in 0..100 {
@@ -144,8 +146,8 @@ fn main() -> Result<(), Error> {
             let mut socket = net.tcp(c);
             let status = socket.status()?;
             if status.can_recv {
-                let n = socket.recv_slice(&mut buffer)?;
-                socket.send_slice(&buffer[..n])?;
+                let n = socket.recv(&mut buffer)?;
+                socket.send(&buffer[..n])?;
             }
             if status.state == State::CloseWait {
                 socket.shutdown()?;
@@ -155,10 +157,10 @@ fn main() -> Result<(), Error> {
         // The client: one line, then read the echo.
         let mut c = net.tcp(&client);
         if !sent && c.status()?.may_send {
-            sent = c.send_slice(b"hello\n")? == 6;
+            sent = c.send(b"hello\n")? == 6;
         }
         if sent {
-            let n = c.recv_slice(&mut buffer)?;
+            let n = c.recv(&mut buffer)?;
             echoed.extend_from_slice(&buffer[..n]);
         }
         if echoed == b"hello\n" {
@@ -179,23 +181,23 @@ fn main() -> Result<(), Error> {
 
 | lwIP | Fictionet |
 |---|---|
-| `netif_add`, `netif_set_up` | `Net::owned`, or `Net::borrowed` on static memory |
+| `netif_add`, `netif_set_up` | `Net::new`, or `Net::new_in` on static memory |
 | `netif_set_addr` | `net.iface_mut().update_ip_addrs(f)?` and `update_routes(f)` |
 | the receive loop and `sys_check_timeouts()` | `net.poll(now, &mut device)`; sleep for `net.poll_delay(now)` |
-| `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send`, `recv`) |
-| `tcp_new` + `tcp_bind` + `tcp_listen` | `net.tcp_listen(port)?` |
+| `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send_with`, `recv_with`, `reserve`, `fill_buf`) |
+| `tcp_new` + `tcp_bind` + `tcp_listen` | `net.listen(port)?` |
 | `tcp_accept` callback | after a poll, `net.accept(&mut listener)?` |
-| `tcp_connect` + `connected` callback | `net.tcp_connect(remote, local)?`; after a poll, `status()?.may_send` |
-| `tcp_recv` callback + `tcp_recved` | after a poll, `net.tcp(&stream).recv_slice(..)`, or `recv(\|data\| (taken, r))` |
-| `tcp_write` + `tcp_output` | `net.tcp(&stream).send_slice(..)`; the next poll sends |
+| `tcp_connect` + `connected` callback | `net.connect(remote, local)?`; after a poll, `status()?.may_send` |
+| `tcp_recv` callback + `tcp_recved` | after a poll, `net.tcp(&stream).recv(..)`, or `recv_with(\|data\| (taken, r))` |
+| `tcp_write` + `tcp_output` | `net.tcp(&stream).send(..)`; the next poll sends |
 | `tcp_sent` callback | after a poll, `status()?.send_queue`: octets not yet acknowledged or not yet sent |
-| `tcp_err` callback | after a poll, `status()?.state == State::Closed`, and `take_icmp_error()` |
+| `tcp_err` callback | after a poll, `status()?.state == State::Closed`, and `take_error()` |
 | `tcp_close` | `net.close(stream)?` |
 | `tcp_abort` | `net.abort(stream)?` |
 | `tcp_nagle_disable`, `SOF_KEEPALIVE` | `options()?`, change `nagle_enabled` or `keep_alive`, `set_options(&o)?` |
-| `udp_new` + `udp_bind` | `net.udp_bind(port)?` |
-| `udp_sendto` | `net.udp(&socket).send_slice(data, (address, port))?` |
-| `udp_recv` callback | after a poll, `net.udp(&socket).recv_slice(..)` or `recv()` |
+| `udp_new` + `udp_bind` | `net.bind_udp(port)?` |
+| `udp_sendto` | `net.udp(&socket).send_to(data, (address, port))?` |
+| `udp_recv` callback | after a poll, `net.udp(&socket).recv_from(..)` or `recv_from_with(..)` |
 | `udp_remove` | `net.close(socket)?` |
 | `udp_connect`, `udp_disconnect` | none yet: pass the remote to each send, and check the sender of each datagram |
 | `igmp_joingroup`, `mld6_joingroup` | `net.iface_mut().join_multicast_group(a)` |
@@ -227,7 +229,7 @@ On a `Net` the callbacks become the work after each poll: `accept` is
 `on_accept`, and the receive is `on_recv`, which takes only what it could
 send. The listener keeps listening on a fresh row after each connection,
 as lwIP's does. A SYN that arrives while the listener has no row free is
-reset, unless `NetConfig::cookie_key` is set; here the second client
+reset, unless `Config::cookie_key` is set; here the second client
 connects after the first is accepted.
 
 ```rust
@@ -235,11 +237,11 @@ use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource}
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Error, Limits, Net, NetConfig, TcpStream};
+use fictionet_net::{Error, Limits, Net, Config, TcpStream};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
-    let config = NetConfig::new(
+    let config = Config::new(
         HardwareAddress::Ip,
         IsnKey::new([1; 32]),
         PortSource::new([2; 32]),
@@ -247,18 +249,18 @@ fn main() -> Result<(), Error> {
     );
     // The listener, two connections, and two clients.
     let limits = Limits::new().tcp(5, 4096, 4096);
-    let mut net = Net::owned(config, limits, &mut device, Instant::ZERO)?;
+    let mut net = Net::new(config, limits, &mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
     net.iface_mut().update_ip_addrs(|a| {
         let _ = a.push(address);
     })?;
 
     // tcp_new, tcp_bind, tcp_listen.
-    let mut listener = net.tcp_listen(7)?;
+    let mut listener = net.listen(7)?;
     let mut conns: Vec<TcpStream> = Vec::new();
 
     let server = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7);
-    let mut clients = vec![net.tcp_connect(server, 0)?];
+    let mut clients = vec![net.connect(server, 0)?];
     let mut echoed = vec![Vec::new(), Vec::new()];
     let mut sent = [false; 2];
 
@@ -270,7 +272,7 @@ fn main() -> Result<(), Error> {
         if let Some(conn) = net.accept(&mut listener)? {
             conns.push(conn);
             if clients.len() < 2 {
-                clients.push(net.tcp_connect(server, 0)?);
+                clients.push(net.connect(server, 0)?);
             }
         }
 
@@ -279,7 +281,7 @@ fn main() -> Result<(), Error> {
         while i < conns.len() {
             let mut tcp = net.tcp(&conns[i]);
             let mut line = [0; 256];
-            let took = tcp.recv(|data| {
+            let took = tcp.recv_with(|data| {
                 let n = data.len().min(line.len());
                 line[..n].copy_from_slice(&data[..n]);
                 (n, n)
@@ -287,7 +289,7 @@ fn main() -> Result<(), Error> {
             match took {
                 // tcp_write; recv took what tcp_recved acknowledges.
                 Ok(n) => {
-                    tcp.send_slice(&line[..n])?;
+                    tcp.send(&line[..n])?;
                     i += 1;
                 }
                 // p == NULL: the client closed. tcp_close.
@@ -301,11 +303,11 @@ fn main() -> Result<(), Error> {
         for (k, c) in clients.iter().enumerate() {
             let mut tcp = net.tcp(c);
             if !sent[k] && tcp.status()?.may_send {
-                sent[k] = tcp.send_slice(b"ping\n")? == 5;
+                sent[k] = tcp.send(b"ping\n")? == 5;
             }
             if sent[k] && tcp.status()?.may_recv {
                 let mut out = [0; 16];
-                let n = tcp.recv_slice(&mut out)?;
+                let n = tcp.recv(&mut out)?;
                 echoed[k].extend_from_slice(&out[..n]);
                 if echoed[k] == b"ping\n" {
                     tcp.shutdown()?;

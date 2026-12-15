@@ -1079,7 +1079,7 @@ mod ours {
 
     fn net(device: &mut Dev, last: u8, limits: Limits) -> OwnedNet {
         let config = net_config(HardwareAddress::Ip, u32::from(last));
-        let mut net = Net::owned(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -1127,11 +1127,11 @@ mod ours {
         }
         for f in 0..n {
             let port = SERVER_PORT + f as u16;
-            listeners.push(b.tcp_listen_with(port, setup).unwrap());
+            listeners.push(b.listen_with(port, setup).unwrap());
             servers.push(None);
             let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port);
             let client = a
-                .tcp_connect_with(remote, CLIENT_PORT + f as u16, setup)
+                .connect_with(remote, CLIENT_PORT + f as u16, setup)
                 .unwrap();
             clients.push(client);
         }
@@ -1147,7 +1147,7 @@ mod ours {
             for f in 0..n {
                 let mut c = a.tcp(&clients[f]);
                 if sent[f] < bytes && c.status().unwrap().can_send {
-                    let k = c.send_slice(&data[f][sent[f]..]).unwrap();
+                    let k = c.send(&data[f][sent[f]..]).unwrap();
                     sent[f] += k;
                     progress |= k > 0;
                 }
@@ -1158,7 +1158,7 @@ mod ours {
                 if let Some(server) = &servers[f] {
                     let mut s = b.tcp(server);
                     while read[f] < bytes
-                        && let Ok(k @ 1..) = s.recv_slice(&mut got[f][read[f]..])
+                        && let Ok(k @ 1..) = s.recv(&mut got[f][read[f]..])
                     {
                         read[f] += k;
                     }

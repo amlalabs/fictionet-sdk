@@ -1,10 +1,16 @@
 //! The one error every call of a [`Net`](super::Net) returns, and the
-//! refusal that gives a handle back.
+//! refusal that gives a socket back.
+//!
+//! `Error` is a few octets, so a call's `Result` comes back as the stack's
+//! own does; the conversions from the stack's refusals are cold, off the
+//! path a call that succeeds takes.
 
 use fictionet_layer_udp::BootstrapRefusal;
-use fictionet_stack::sockets::{BootstrapError, Full, InvalidHandle};
+use fictionet_stack::sockets::{BootstrapError, Full, InvalidHandle, LayoutError};
 
-use crate::iface::{AddressRefused, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull};
+use crate::iface::{
+    AddressRefused, Arena, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull,
+};
 use crate::socket::tcp::{ConnectError, ListenError, OptionsError, RecvError, SendError};
 use crate::socket::udp::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
 use crate::wire::PrefixTooLong;
@@ -20,7 +26,8 @@ pub enum Error {
     /// closed, or it is another network's.
     InvalidHandle,
     /// The socket's state does not take the call: a send on a connection
-    /// that sends no more, a receive with no connection.
+    /// that sends no more, a receive before the handshake is done or after
+    /// the connection is gone.
     InvalidState,
     /// An address or port is unspecified or unreachable: port 0 for a
     /// listen or bind, an unspecified or broadcast remote.
@@ -29,7 +36,7 @@ pub enum Error {
     WouldBlock,
     /// The peer closed its side and every octet was read.
     Finished,
-    /// An in-place count past the room or run given.
+    /// A count past the room reserved or the octets available.
     InvalidCount,
     /// The datagram is longer than the buffer given; it was taken.
     Truncated,
@@ -44,12 +51,16 @@ pub enum Error {
     /// IPv4 bootstrap: the socket is bound to an address or a remote.
     NotAnyIpv4,
     /// IPv4 bootstrap: this network's UDP memory may not acquire an
-    /// address; make it with `Net::owned_acquiring` or
-    /// [`Net::borrowed_acquiring`](super::Net::borrowed_acquiring).
+    /// address; make it with `Net::new_acquiring` or
+    /// [`Net::new_in_acquiring`](super::Net::new_in_acquiring).
     NotAcquiring,
-    /// The socket set was not made: limits with no layout, an arena too
-    /// short, or a layer refused its memory.
-    Init(InitError),
+    /// The limits have no layout.
+    Layout(LayoutError),
+    /// An arena is shorter than the limits need: compare its length with
+    /// [`Limits::layout`](super::Limits::layout).
+    TooSmall(Arena),
+    /// A layer refused its arenas.
+    ArenasRefused,
     /// The stack refused the device: an IP MTU below 68 octets, or on
     /// Ethernet an all-zero or multicast hardware address.
     Device,
@@ -64,18 +75,19 @@ pub enum Error {
     /// A prefix longer than its family's addresses.
     PrefixTooLong,
     /// The limits hold UDP sockets and no UDP port source was given
-    /// (`NetConfig::udp_ports`).
+    /// (`Config::udp_ports`).
     NoUdpPorts,
     /// The identity given is not below `DRAWN_IDS`.
     InvalidId,
     /// The target has no 32-bit atomics: give the network an identity
-    /// (`NetConfig::id`).
+    /// (`Config::id`).
     IdRequired,
     /// Every identity this program may draw was drawn.
     IdsExhausted,
 }
 
 impl core::fmt::Display for Error {
+    #[cold]
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let what = match self {
             Self::Full => "no free socket row",
@@ -92,7 +104,9 @@ impl core::fmt::Display for Error {
             Self::NotBound => "the socket is not bound",
             Self::NotAnyIpv4 => "the socket is bound to an address or a remote",
             Self::NotAcquiring => "this network's UDP sockets may not acquire an address",
-            Self::Init(e) => return write!(f, "the socket set was not made: {e:?}"),
+            Self::Layout(_) => "the limits have no layout",
+            Self::TooSmall(_) => "an arena is shorter than the limits need",
+            Self::ArenasRefused => "a layer refused its arenas",
             Self::Device => "the stack refused the device",
             Self::HardwareAddress => "hardware address refused",
             Self::Address => "an address a host may not hold",
@@ -109,27 +123,44 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-/// A call that takes a handle and refused: the handle comes back with the
+/// A call that takes a socket and refused: the socket comes back with the
 /// reason, so it is never lost. `?` turns it into [`Error`].
 #[derive(Debug)]
-pub struct Moved<S> {
-    /// The handle given.
-    pub socket: S,
-    /// Why the call refused.
-    pub error: Error,
+pub struct SocketError<S> {
+    socket: S,
+    error: Error,
 }
 
-impl<S> core::fmt::Display for Moved<S> {
+impl<S> SocketError<S> {
+    /// The socket and why the call refused.
+    pub(super) const fn new(socket: S, error: Error) -> Self {
+        Self { socket, error }
+    }
+
+    /// Why the call refused.
+    #[must_use]
+    pub const fn error(&self) -> Error {
+        self.error
+    }
+
+    /// The socket given, back.
+    #[must_use = "a socket stays open until net.close(it)"]
+    pub fn into_socket(self) -> S {
+        self.socket
+    }
+}
+
+impl<S> core::fmt::Display for SocketError<S> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         core::fmt::Display::fmt(&self.error, f)
     }
 }
 
-impl<S: core::fmt::Debug> core::error::Error for Moved<S> {}
+impl<S: core::fmt::Debug> core::error::Error for SocketError<S> {}
 
-impl<S> From<Moved<S>> for Error {
-    fn from(m: Moved<S>) -> Self {
-        m.error
+impl<S> From<SocketError<S>> for Error {
+    fn from(e: SocketError<S>) -> Self {
+        e.error
     }
 }
 
@@ -137,6 +168,7 @@ impl<S> From<Moved<S>> for Error {
 macro_rules! from_core {
     ($($from:ty { $($variant:ident),* })*) => {$(
         impl From<$from> for Error {
+            #[cold]
             fn from(e: $from) -> Self {
                 match e { $(<$from>::$variant => Self::$variant),* }
             }
@@ -157,6 +189,7 @@ from_core! {
 }
 
 impl From<BootstrapRefusal> for Error {
+    #[cold]
     fn from(e: BootstrapRefusal) -> Self {
         match e {
             BootstrapRefusal::NotBound => Self::NotBound,
@@ -168,6 +201,7 @@ impl From<BootstrapRefusal> for Error {
 }
 
 impl From<BootstrapError> for Error {
+    #[cold]
     fn from(e: BootstrapError) -> Self {
         match e {
             BootstrapError::InvalidHandle => Self::InvalidHandle,
@@ -180,6 +214,7 @@ impl From<BootstrapError> for Error {
 macro_rules! from_unit {
     ($($from:ty => $variant:ident),*) => {$(
         impl From<$from> for Error {
+            #[cold]
             fn from(_: $from) -> Self {
                 Self::$variant
             }
@@ -198,7 +233,12 @@ from_unit! {
 }
 
 impl From<InitError> for Error {
+    #[cold]
     fn from(e: InitError) -> Self {
-        Self::Init(e)
+        match e {
+            InitError::Layout(e) => Self::Layout(e),
+            InitError::TooSmall { arena, .. } => Self::TooSmall(arena),
+            InitError::Refused => Self::ArenasRefused,
+        }
     }
 }

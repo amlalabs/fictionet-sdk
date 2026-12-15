@@ -96,7 +96,7 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
     pub fn status(&self) -> Result<TcpStatus, Error> {
-        Ok(self.table.status(self.h)?)
+        self.table.status(self.h).map_err(Error::from)
     }
 
     /// The connection's settings.
@@ -106,7 +106,7 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, Error> {
-        Ok(self.table.options(self.h)?)
+        self.table.options(self.h).map_err(Error::from)
     }
 
     /// Sets the connection's settings.
@@ -116,7 +116,7 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
     #[inline]
     pub fn set_options(&mut self, options: &TcpOptions) -> Result<(), Error> {
-        Ok(self.table.set_options(self.h, options)?)
+        self.table.set_options(self.h, options).map_err(Error::from)
     }
 
     /// Closes this end and keeps reading (CLOSE, smoltcp's `close`): the
@@ -128,7 +128,7 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
     pub fn shutdown(&mut self) -> Result<(), Error> {
-        Ok(self.table.close(self.h)?)
+        self.table.close(self.h).map_err(Error::from)
     }
 
     /// The last soft ICMP error reported for the connection, taken.
@@ -137,8 +137,8 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     ///
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
-    pub fn take_icmp_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
-        Ok(self.table.take_icmp_error(self.h)?)
+    pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
+        self.table.take_icmp_error(self.h).map_err(Error::from)
     }
 
     /// The octets the connection abandoned since this was last asked,
@@ -149,7 +149,7 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
     pub fn take_abandoned(&mut self) -> Result<u64, Error> {
-        Ok(self.table.take_abandoned(self.h)?)
+        self.table.take_abandoned(self.h).map_err(Error::from)
     }
 
     /// Queues as much of `data` as the send buffer has room for: how much,
@@ -159,8 +159,8 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     ///
     /// `InvalidState` when the connection sends no more.
     #[inline]
-    pub fn send_slice(&mut self, data: &[u8]) -> Result<usize, Error> {
-        Ok(self.table.send_slice(self.h, data)?)
+    pub fn send(&mut self, data: &[u8]) -> Result<usize, Error> {
+        self.table.send_slice(self.h, data).map_err(Error::from)
     }
 
     /// Copies ready octets into `out` and takes them: how many, `Ok(0)` on
@@ -169,10 +169,11 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// # Errors
     ///
     /// `Finished` once the peer closed and every octet was read,
-    /// `InvalidState` with no connection open to receive.
+    /// `InvalidState` before the handshake is done or with the connection
+    /// gone.
     #[inline]
-    pub fn recv_slice(&mut self, out: &mut [u8]) -> Result<usize, Error> {
-        Ok(self.table.recv_slice(self.h, out)?)
+    pub fn recv(&mut self, out: &mut [u8]) -> Result<usize, Error> {
+        self.table.recv_slice(self.h, out).map_err(Error::from)
     }
 
     /// Lends `fill` the first run of the send buffer's free room, in place:
@@ -185,8 +186,8 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// connection sends no more, `InvalidCount` for a count past the room;
     /// nothing is sent then.
     #[inline]
-    pub fn send<R>(&mut self, fill: impl FnOnce(&mut [u8]) -> (usize, R)) -> Result<R, Error> {
-        let room = self.table.send_room(self.h)?;
+    pub fn send_with<R>(&mut self, fill: impl FnOnce(&mut [u8]) -> (usize, R)) -> Result<R, Error> {
+        let room = self.table.send_room(self.h).map_err(Error::from)?;
         let (n, r) = fill(room);
         match self.table.send_written(self.h, n) {
             Ok(()) => Ok(r),
@@ -207,10 +208,10 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     /// every octet was read, `InvalidCount` for a count past the run;
     /// nothing is taken then.
     #[inline]
-    pub fn recv<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, Error> {
-        let ready = self.table.readable(self.h)?;
+    pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, Error> {
+        let ready = self.table.readable(self.h).map_err(Error::from)?;
         let (n, r) = read(ready);
-        self.table.consume(self.h, n)?;
+        self.table.consume(self.h, n).map_err(Error::from)?;
         Ok(r)
     }
 
@@ -219,10 +220,10 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     ///
     /// # Errors
     ///
-    /// As [`Self::recv_slice`].
+    /// As [`Self::recv`].
     #[inline]
     pub fn peek(&self, max: usize) -> Result<&[u8], Error> {
-        Ok(self.table.peek(self.h, max)?)
+        self.table.peek(self.h, max).map_err(Error::from)
     }
 
     /// Copies ready octets into `out`, leaving them: how many, zero when
@@ -230,33 +231,33 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     ///
     /// # Errors
     ///
-    /// As [`Self::recv_slice`].
+    /// As [`Self::recv`].
     #[inline]
     pub fn peek_slice(&self, out: &mut [u8]) -> Result<usize, Error> {
-        Ok(self.table.peek_slice(self.h, out)?)
+        self.table.peek_slice(self.h, out).map_err(Error::from)
     }
 
-    /// The first run of the send buffer's free room, for
-    /// [`Self::send_written`]: the zero-copy send in two calls.
+    /// The first run of the send buffer's free room, for [`Self::commit`]:
+    /// the zero-copy send in two calls.
     ///
     /// # Errors
     ///
-    /// As [`Self::send`].
+    /// As [`Self::send_with`].
     #[inline]
-    pub fn send_room(&mut self) -> Result<&mut [u8], Error> {
-        Ok(self.table.send_room(self.h)?)
+    pub fn reserve(&mut self) -> Result<&mut [u8], Error> {
+        self.table.send_room(self.h).map_err(Error::from)
     }
 
-    /// Sends the first `n` octets of the room [`Self::send_room`] gave;
-    /// zero gives the room up.
+    /// Sends the first `n` octets of the room [`Self::reserve`] gave; zero
+    /// gives the room up.
     ///
     /// # Errors
     ///
-    /// `InvalidCount` past the room or with no room given since the last
+    /// `InvalidCount` past the room or with no room reserved since the last
     /// poll.
     #[inline]
-    pub fn send_written(&mut self, n: usize) -> Result<(), Error> {
-        Ok(self.table.send_written(self.h, n)?)
+    pub fn commit(&mut self, n: usize) -> Result<(), Error> {
+        self.table.send_written(self.h, n).map_err(Error::from)
     }
 
     /// The first run of ready octets, for [`Self::consume`]: the zero-copy
@@ -264,21 +265,21 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     ///
     /// # Errors
     ///
-    /// As [`Self::recv`].
+    /// As [`Self::recv_with`].
     #[inline]
-    pub fn readable(&self) -> Result<&[u8], Error> {
-        Ok(self.table.readable(self.h)?)
+    pub fn fill_buf(&self) -> Result<&[u8], Error> {
+        self.table.readable(self.h).map_err(Error::from)
     }
 
     /// Takes the first `n` ready octets: after [`Self::peek`] or
-    /// [`Self::readable`].
+    /// [`Self::fill_buf`].
     ///
     /// # Errors
     ///
     /// `InvalidCount` when the first run holds fewer than `n`.
     #[inline]
     pub fn consume(&mut self, n: usize) -> Result<(), Error> {
-        Ok(self.table.consume(self.h, n)?)
+        self.table.consume(self.h, n).map_err(Error::from)
     }
 }
 
@@ -303,7 +304,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
     pub fn status(&self) -> Result<UdpStatus, Error> {
-        Ok(self.table.status(self.h)?)
+        self.table.status(self.h).map_err(Error::from)
     }
 
     /// The socket's settings.
@@ -313,7 +314,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
     pub fn options(&self) -> Result<UdpOptions, Error> {
-        Ok(self.table.options(self.h)?)
+        self.table.options(self.h).map_err(Error::from)
     }
 
     /// Sets the socket's settings, for the datagrams it queues from now on.
@@ -323,7 +324,7 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
     #[inline]
     pub fn set_options(&mut self, options: &UdpOptions) -> Result<(), Error> {
-        Ok(self.table.set_options(self.h, options)?)
+        self.table.set_options(self.h, options).map_err(Error::from)
     }
 
     /// The last ICMP error reported for the socket, taken.
@@ -332,8 +333,8 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     ///
     /// `InvalidHandle` for a stale or foreign handle.
     #[inline]
-    pub fn take_icmp_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
-        Ok(self.table.take_icmp_error(self.h)?)
+    pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
+        self.table.take_icmp_error(self.h).map_err(Error::from)
     }
 
     /// Queues `data` as one datagram to `to`: an [`IpEndpoint`], an
@@ -345,8 +346,11 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// datagram the interface does not send whole, `Unaddressable` for an
     /// unspecified remote.
     #[inline]
-    pub fn send_slice(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
-        Ok(self.table.send_slice(self.h, data, &to.into().0)?)
+    pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
+        let to = to.into();
+        self.table
+            .send_slice(self.h, data, &to.0)
+            .map_err(Error::from)
     }
 
     /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
@@ -354,33 +358,26 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     ///
     /// # Errors
     ///
-    /// As [`Self::send_slice`]; nothing is queued then.
+    /// As [`Self::send_to`]; nothing is queued then.
     #[inline]
-    pub fn send_with<R>(
+    pub fn send_to_with<R>(
         &mut self,
         len: usize,
         to: impl Into<UdpMetadata>,
         fill: impl FnOnce(&mut [u8]) -> Option<R>,
     ) -> Result<Option<R>, Error> {
-        let room = self.table.send_room(self.h, len, &to.into().0)?;
+        let to = to.into();
+        let room = self
+            .table
+            .send_room(self.h, len, &to.0)
+            .map_err(Error::from)?;
         match fill(room) {
             Some(r) => {
-                self.table.send_written(self.h)?;
+                self.table.send_written(self.h).map_err(Error::from)?;
                 Ok(Some(r))
             }
             None => Ok(None),
         }
-    }
-
-    /// Takes the oldest datagram: its octets, in place, and its addresses.
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when none waits.
-    #[inline]
-    pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), Error> {
-        let (data, to) = self.table.recv(self.h)?;
-        Ok((data, UdpMetadata(to)))
     }
 
     /// Copies the oldest datagram into `out` and takes it: its length and
@@ -391,9 +388,28 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// `WouldBlock` when none waits; `Truncated` when it is longer than
     /// `out`: nothing is copied and the datagram is taken.
     #[inline]
-    pub fn recv_slice(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
-        let (n, to) = self.table.recv_slice(self.h, out)?;
-        Ok((n, UdpMetadata(to)))
+    pub fn recv_from(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
+        match self.table.recv_slice(self.h, out) {
+            Ok((n, to)) => Ok((n, UdpMetadata(to))),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Takes the oldest datagram and lends `read` its octets, in place, and
+    /// its addresses; `read`'s result.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits.
+    #[inline]
+    pub fn recv_from_with<R>(
+        &mut self,
+        read: impl FnOnce(&[u8], UdpMetadata) -> R,
+    ) -> Result<R, Error> {
+        match self.table.recv(self.h) {
+            Ok((data, to)) => Ok(read(data, UdpMetadata(to))),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// The oldest datagram, left in the queue.
@@ -403,8 +419,10 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// `WouldBlock` when none waits.
     #[inline]
     pub fn peek(&self) -> Result<(&[u8], UdpMetadata), Error> {
-        let (data, to) = self.table.peek(self.h)?;
-        Ok((data, UdpMetadata(to)))
+        match self.table.peek(self.h) {
+            Ok((data, to)) => Ok((data, UdpMetadata(to))),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// Copies the oldest datagram into `out`, leaving it in the queue.
@@ -415,33 +433,33 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// `out`: nothing is copied.
     #[inline]
     pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
-        let (n, to) = self.table.peek_slice(self.h, out)?;
-        Ok((n, UdpMetadata(to)))
+        match self.table.peek_slice(self.h, out) {
+            Ok((n, to)) => Ok((n, UdpMetadata(to))),
+            Err(e) => Err(e.into()),
+        }
     }
 
-    /// The `len` octets of the next datagram to `to`, for
-    /// [`Self::send_written`]: the zero-copy send in two calls. Another
-    /// send gives the place up.
+    /// The `len` octets of the next datagram to `to`, for [`Self::commit`]:
+    /// the zero-copy send in two calls. Another send gives the place up.
     ///
     /// # Errors
     ///
-    /// As [`Self::send_slice`].
+    /// As [`Self::send_to`].
     #[inline]
-    pub fn send_room(
-        &mut self,
-        len: usize,
-        to: impl Into<UdpMetadata>,
-    ) -> Result<&mut [u8], Error> {
-        Ok(self.table.send_room(self.h, len, &to.into().0)?)
+    pub fn reserve(&mut self, len: usize, to: impl Into<UdpMetadata>) -> Result<&mut [u8], Error> {
+        let to = to.into();
+        self.table
+            .send_room(self.h, len, &to.0)
+            .map_err(Error::from)
     }
 
-    /// Queues the datagram [`Self::send_room`] placed.
+    /// Queues the datagram [`Self::reserve`] placed.
     ///
     /// # Errors
     ///
     /// `InvalidCount` when none was placed since the last send.
     #[inline]
-    pub fn send_written(&mut self) -> Result<(), Error> {
-        Ok(self.table.send_written(self.h)?)
+    pub fn commit(&mut self) -> Result<(), Error> {
+        self.table.send_written(self.h).map_err(Error::from)
     }
 }

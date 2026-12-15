@@ -248,8 +248,8 @@ pub mod time;
 pub mod wire;
 
 pub use net::{
-    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Error, Limits, Moved, Net,
-    NetConfig, Socket, Tcp, TcpListener, TcpStream, Udp, UdpMetadata, UdpSocket,
+    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Config, Error, Limits, Net,
+    Socket, SocketError, Tcp, TcpListener, TcpStream, Udp, UdpMetadata, UdpSocket,
 };
 #[cfg(feature = "alloc")]
 pub use net::{AcquiringOwnedNet, OwnedNet};

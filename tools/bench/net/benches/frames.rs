@@ -252,7 +252,7 @@ pub mod ours {
         let mk = |d: &mut Pipe, last: u8| -> OwnedNet {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
             let limits = net_limits(1, 65535, 1, 8, 8192);
-            let mut n = Net::owned(
+            let mut n = Net::new(
                 net_config(hw, u32::from(last)),
                 limits,
                 d,
@@ -269,14 +269,14 @@ pub mod ours {
         };
         let mut a = mk(&mut da, 1);
         let mut b = mk(&mut db, 2);
-        let mut listener = b.tcp_listen_with(80, |o| o.ack_delay = None).unwrap();
+        let mut listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
         let cli = a
-            .tcp_connect_with(IpEndpoint::new(addr(v6, 2), 80), 10000, |o| {
+            .connect_with(IpEndpoint::new(addr(v6, 2), 80), 10000, |o| {
                 o.ack_delay = None;
             })
             .unwrap();
-        let ua = a.udp_bind(5000).unwrap();
-        let _ub = b.udp_bind(5001).unwrap();
+        let ua = a.bind_udp(5000).unwrap();
+        let _ub = b.bind_udp(5001).unwrap();
         let mut srv = None;
         let mut now = 0i64;
         let mut sink = vec![0u8; 65535];
@@ -290,7 +290,7 @@ pub mod ours {
                         srv = b.accept(&mut listener).unwrap();
                     }
                     if let Some(s) = &srv {
-                        while let Ok(1..) = b.tcp(s).recv_slice(&mut sink) {}
+                        while let Ok(1..) = b.tcp(s).recv(&mut sink) {}
                     }
                     if da.rx.borrow().is_empty() && db.rx.borrow().is_empty() {
                         break;
@@ -304,7 +304,7 @@ pub mod ours {
         }
         for _ in 0..2 {
             now += 1;
-            a.tcp(&cli).send_slice(&[7; 64]).unwrap();
+            a.tcp(&cli).send(&[7; 64]).unwrap();
             settle!();
         }
         now += 1;
@@ -315,11 +315,11 @@ pub mod ours {
         settle!();
         now += 1;
         let to = IpEndpoint::new(addr(v6, 2), 5001);
-        a.udp(&ua).send_slice(&[9; 16], to).unwrap();
+        a.udp(&ua).send_to(&[9; 16], to).unwrap();
         settle!();
         now += 1;
         let to = IpEndpoint::new(addr(v6, 2), 5999);
-        a.udp(&ua).send_slice(&[9; 16], to).unwrap();
+        a.udp(&ua).send_to(&[9; 16], to).unwrap();
         settle!();
         let out = log.borrow().clone();
         out

@@ -1,5 +1,5 @@
 //! Typed memory for a borrowed network, declared once for the largest
-//! limits: [`socket_storage!`](crate::socket_storage).
+//! limits: [`net_storage!`](crate::net_storage).
 
 /// Declares module `$name` with the typed memory of a
 /// [`BorrowedNet`](crate::BorrowedNet) for the limits `$max`, a constant
@@ -13,14 +13,14 @@
 ///   network's life.
 /// - `$name::LAYOUT`: the length of each arena.
 ///
-/// `rows.storage(&mut buffers)` gives the arenas `Net::borrowed` takes. A
+/// `rows.storage(&mut buffers)` gives the arenas `Net::new_in` takes. A
 /// network may hold fewer sockets than `$max`, chosen at run time; every
 /// arena is checked before any is written. Limits with no layout are a
 /// compile error. The macro makes no `static` and takes no exclusive
 /// borrow of one: the program's startup hands the buffers over.
 ///
 /// ```
-/// use fictionet_net::{Limits, Net, NetConfig, socket_storage};
+/// use fictionet_net::{Limits, Net, Config, net_storage};
 /// # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
 /// # use fictionet_net::phy::{Loopback, Medium};
 /// # use fictionet_net::time::Instant;
@@ -28,11 +28,11 @@
 ///
 /// // At module level: the module the macro declares sees `MAX` there.
 /// const MAX: Limits = Limits::new().tcp(2, 2048, 2048);
-/// socket_storage!(ram, MAX);
+/// net_storage!(ram, MAX);
 ///
 /// # fn main() {
 /// # let mut device = Loopback::new(Medium::Ip);
-/// # let config = || NetConfig::new(
+/// # let config = || Config::new(
 /// #     HardwareAddress::Ip,
 /// #     IsnKey::new([1; 32]),
 /// #     PortSource::new([2; 32]),
@@ -43,16 +43,16 @@
 ///     // Fresh rows each time; the same buffers.
 ///     let mut rows = ram::Rows::new();
 ///     let limits = Limits::new().tcp(1 + run, 2048, 2048);
-///     let net = Net::borrowed(config(), limits, rows.storage(&mut buffers), &mut device, Instant::ZERO);
+///     let net = Net::new_in(rows.storage(&mut buffers), config(), limits, &mut device, Instant::ZERO);
 ///     assert!(net.is_ok());
 /// }
 /// # }
 /// ```
 #[macro_export]
-macro_rules! socket_storage {
+macro_rules! net_storage {
     ($vis:vis $name:ident, $max:expr) => {
         /// Typed memory for a network's sockets, declared by
-        /// `socket_storage!`.
+        /// `net_storage!`.
         $vis mod $name {
             #![allow(unused_imports)]
             use super::*;
@@ -61,7 +61,7 @@ macro_rules! socket_storage {
             pub const LAYOUT: $crate::iface::SocketLayout = match ($max).layout() {
                 ::core::result::Result::Ok(layout) => layout,
                 ::core::result::Result::Err(_) => {
-                    ::core::panic!("socket_storage!: the limits have no layout")
+                    ::core::panic!("net_storage!: the limits have no layout")
                 }
             };
 

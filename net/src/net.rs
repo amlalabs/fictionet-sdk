@@ -2,16 +2,16 @@
 //!
 //! One [`Net`] holds the interface and every socket, and the program holds
 //! small handles that name them. Every call is on the network:
-//! `net.tcp_listen(..)`, `net.accept(&mut listener)`,
-//! `net.tcp(&stream).send_slice(..)`, `net.close(stream)`.
+//! `net.listen(..)`, `net.accept(&mut listener)`,
+//! `net.tcp(&stream).send(..)`, `net.close(stream)`.
 //!
 //! # A network
 //!
 //! [`Limits`] says how many sockets and how large their buffers;
-//! [`NetConfig`] holds the hardware address and the secret entropy sources,
-//! each drawn by the program from its platform's randomness. `Net::owned`
-//! allocates the memory once; [`Net::borrowed`] takes memory the program
-//! hands in, which [`socket_storage!`](crate::socket_storage) declares.
+//! [`Config`] holds the hardware address and the secret entropy sources,
+//! each drawn by the program from its platform's randomness. `Net::new`
+//! allocates the memory once; [`Net::new_in`] takes memory the program
+//! hands in, which [`net_storage!`](crate::net_storage) declares.
 //! Nothing is allocated after, and no table grows.
 //!
 //! Every socket takes one row of its table: `Limits::new().tcp(4, ..)` is
@@ -34,7 +34,7 @@
 //! sent after the queued data at a later poll, and its row is free once
 //! the connection has closed, which takes further polls; a listener or a
 //! UDP socket is removed at once. [`Net::abort`] resets a stream. A
-//! refused close gives the handle back in [`Moved`].
+//! refused close gives the handle back in [`SocketError`].
 //!
 //! Dropping the `Net` drops every socket with it and sends nothing: no FIN
 //! and no reset leave, so a peer learns of it only by its own timeouts.
@@ -42,7 +42,7 @@
 //!
 //! # Errors
 //!
-//! Every call returns [`Error`] (or [`Moved`], which `?` turns into
+//! Every call returns [`Error`] (or [`SocketError`], which `?` turns into
 //! `Error`). `Error` prints a short sentence with `{}` and is a
 //! [`core::error::Error`]. [`UdpMetadata`], [`IpEndpoint`] and
 //! [`IpAddress`](crate::wire::IpAddress) print with `{}`; the stack's own `Endpoint` (the ends in
@@ -51,26 +51,23 @@
 //! # Questions every port asks
 //!
 //! - **An empty receive.** On an open connection with nothing ready, TCP
-//!   `recv_slice` and `peek_slice` give `Ok(0)`, `peek` an empty slice;
-//!   the in-place `recv` and `readable` give `Err(WouldBlock)`. Before the
+//!   `recv` and `peek_slice` give `Ok(0)` and `peek` an empty slice; the
+//!   in-place `recv_with` and `fill_buf` give `Err(WouldBlock)`. Before the
 //!   handshake is done (SYN-SENT) and after the connection is gone they
 //!   give `Err(InvalidState)`; once the peer closed and every octet was
-//!   read, `Err(Finished)`. UDP
-//!   `recv`, `recv_slice` and `peek` give `Err(WouldBlock)` when no
-//!   datagram waits.
+//!   read, `Err(Finished)`. UDP `recv_from`, `recv_from_with` and `peek`
+//!   give `Err(WouldBlock)` when no datagram waits.
 //! - **When a connection is open.** `status()?.may_send` turns true when
-//!   the handshake is done (`state` is then
-//!   [`State::Established`]), as in
+//!   the handshake is done (`state` is then [`State::Established`]), as in
 //!   smoltcp; `can_send` adds that the send buffer has room.
-//! - **A refused or failed connect.** `tcp_connect` only queues the SYN. A
-//!   reset from the peer leaves `status()?.state` at
-//!   [`State::Closed`] with `may_send`
-//!   never set; an ICMP error is in `take_icmp_error()`, and with a user
-//!   timeout set (`options.timeout`) the connection closes when it runs out.
-//!   The handle stays valid: close it.
-//! - **Port 0.** `tcp_connect(remote, 0)` takes an ephemeral local port;
-//!   `tcp_listen(0)` and `udp_bind(0)` are refused with `Unaddressable`.
-//! - **Short writes.** `send_slice` queues what fits and gives the count,
+//! - **A refused or failed connect.** `connect` only queues the SYN. A
+//!   reset from the peer leaves `status()?.state` at [`State::Closed`]
+//!   with `may_send` never set; an ICMP error is in `take_error()`, and
+//!   with a user timeout set (`options.timeout`) the connection closes
+//!   when it runs out. The handle stays valid: close it.
+//! - **Port 0.** `connect(remote, 0)` takes an ephemeral local port;
+//!   `listen(0)` and `bind_udp(0)` are refused with `Unaddressable`.
+//! - **Short writes.** TCP `send` queues what fits and gives the count,
 //!   zero when the buffer is full. `send_queue` in the status counts octets
 //!   sent and not yet acknowledged as well as those not yet sent.
 //!
@@ -84,12 +81,12 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-//! use fictionet_net::{Error, Limits, Net, NetConfig, TcpStream};
+//! use fictionet_net::{Error, Limits, Net, Config, TcpStream};
 //!
 //! fn main() -> Result<(), Error> {
 //!     let mut device = Loopback::new(Medium::Ip);
 //!     // Draw each source from your platform's secure randomness.
-//!     let config = NetConfig::new(
+//!     let config = Config::new(
 //!         HardwareAddress::Ip,
 //!         IsnKey::new([1; 32]),
 //!         PortSource::new([2; 32]),
@@ -97,15 +94,15 @@
 //!     );
 //!     // The listener, one connection, and the client: three rows.
 //!     let limits = Limits::new().tcp(3, 4096, 4096);
-//!     let mut net = Net::owned(config, limits, &mut device, Instant::ZERO)?;
+//!     let mut net = Net::new(config, limits, &mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
 //!     net.iface_mut().update_ip_addrs(|a| {
 //!         let _ = a.push(address);
 //!     })?;
 //!
-//!     let mut listener = net.tcp_listen(7)?;
+//!     let mut listener = net.listen(7)?;
 //!     let mut conns: Vec<TcpStream> = Vec::new();
-//!     let client = net.tcp_connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+//!     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
 //!     let (mut sent, mut echoed, mut client_closed) = (false, Vec::new(), false);
 //!     let mut scratch = [0; 512];
 //!
@@ -120,7 +117,7 @@
 //!         while i < conns.len() {
 //!             let mut tcp = net.tcp(&conns[i]);
 //!             let n = tcp.peek_slice(&mut scratch).unwrap_or(0);
-//!             let sent = tcp.send_slice(&scratch[..n])?;
+//!             let sent = tcp.send(&scratch[..n])?;
 //!             tcp.consume(sent)?;
 //!             let status = tcp.status()?;
 //!             if status.may_recv || status.send_queue > 0 {
@@ -134,10 +131,10 @@
 //!         // The client: one line, read the echo, then close.
 //!         let mut c = net.tcp(&client);
 //!         if !sent && c.status()?.may_send {
-//!             sent = c.send_slice(b"hello\n")? == 6;
+//!             sent = c.send(b"hello\n")? == 6;
 //!         }
 //!         if sent {
-//!             match c.recv_slice(&mut scratch) {
+//!             match c.recv(&mut scratch) {
 //!                 Ok(n) => echoed.extend_from_slice(&scratch[..n]),
 //!                 Err(Error::Finished) => {} // the server closed its side
 //!                 Err(e) => return Err(e),
@@ -164,61 +161,61 @@
 //! A closed handle is gone:
 //!
 //! ```compile_fail,E0382
-//! # use fictionet_net::{Limits, Net, NetConfig};
+//! # use fictionet_net::{Limits, Net, Config};
 //! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = NetConfig::new(
+//! # let config = Config::new(
 //! #     HardwareAddress::Ip,
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
 //! # );
-//! # let mut net = Net::owned(config, Limits::new().tcp(1, 2048, 2048), &mut device, Instant::ZERO).unwrap();
-//! let s = net.tcp_connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
+//! # let mut net = Net::new(config, Limits::new().tcp(1, 2048, 2048), &mut device, Instant::ZERO).unwrap();
+//! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
 //! net.close(s).unwrap();
-//! let _ = net.tcp(&s).send_slice(b"x"); // refused: `s` moved into close
+//! let _ = net.tcp(&s).send(b"x"); // refused: `s` moved into close
 //! ```
 //!
 //! A listener is not a stream:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Limits, Net, NetConfig};
+//! # use fictionet_net::{Limits, Net, Config};
 //! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = NetConfig::new(
+//! # let config = Config::new(
 //! #     HardwareAddress::Ip,
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
 //! # );
-//! # let mut net = Net::owned(config, Limits::new().tcp(1, 2048, 2048), &mut device, Instant::ZERO).unwrap();
-//! let l = net.tcp_listen(80).unwrap();
-//! let _ = net.tcp(&l).send_slice(b"x"); // refused: a listener is not a stream
+//! # let mut net = Net::new(config, Limits::new().tcp(1, 2048, 2048), &mut device, Instant::ZERO).unwrap();
+//! let l = net.listen(80).unwrap();
+//! let _ = net.tcp(&l).send(b"x"); // refused: a listener is not a stream
 //! ```
 //!
 //! Only a [`BootstrapSocket`] sends from 0.0.0.0:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Limits, Net, NetConfig};
+//! # use fictionet_net::{Limits, Net, Config};
 //! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = NetConfig::new(
+//! # let config = Config::new(
 //! #     HardwareAddress::Ip,
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
-//! # let mut net = Net::owned(config, Limits::new().udp(1, 2, 2048), &mut device, Instant::ZERO).unwrap();
-//! let u = net.udp_bind(68).unwrap();
+//! # let mut net = Net::new(config, Limits::new().udp(1, 2, 2048), &mut device, Instant::ZERO).unwrap();
+//! let u = net.bind_udp(68).unwrap();
 //! let _ = net.send_broadcast(&u, 67, b"x"); // refused: needs a BootstrapSocket
 //! ```
 //!
@@ -226,20 +223,20 @@
 //! while a borrow of them lives:
 //!
 //! ```compile_fail,E0499
-//! # use fictionet_net::{Limits, Net, NetConfig};
+//! # use fictionet_net::{Limits, Net, Config};
 //! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = NetConfig::new(
+//! # let config = Config::new(
 //! #     HardwareAddress::Ip,
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
 //! # );
-//! # let mut net = Net::owned(config, Limits::new().tcp(1, 2048, 2048), &mut device, Instant::ZERO).unwrap();
-//! let s = net.tcp_connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
+//! # let mut net = Net::new(config, Limits::new().tcp(1, 2048, 2048), &mut device, Instant::ZERO).unwrap();
+//! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
 //! let tcp = net.tcp(&s);
 //! let data = tcp.peek(64).unwrap();
 //! net.poll(Instant::ZERO, &mut device); // refused: `data` borrows the network
@@ -269,8 +266,8 @@ use fictionet_stack::sockets::{
     Endpoint, ListenEndpoint, SocketSet, TcpHandle, TcpMemory, UdpMemory, UdpTo,
 };
 
-pub use config::{DRAWN_IDS, NetConfig};
-pub use error::{Error, Moved};
+pub use config::{Config, DRAWN_IDS};
+pub use error::{Error, SocketError};
 pub use handles::{BootstrapSocket, BoundUdp, Socket, TcpListener, TcpStream, UdpSocket};
 pub use limits::Limits;
 pub use view::{Tcp, Udp, UdpMetadata};
@@ -301,17 +298,17 @@ pub struct Net<
     id: u32,
 }
 
-/// A network on memory it owns, made by `Net::owned`.
+/// A network on memory it owns, made by `Net::new`.
 #[cfg(feature = "alloc")]
 pub type OwnedNet = Net<OwnedTcp, OwnedUdp<false>>;
-/// A network on memory borrowed for `'a`, made by [`Net::borrowed`].
+/// A network on memory borrowed for `'a`, made by [`Net::new_in`].
 pub type BorrowedNet<'a> = Net<BorrowTcp<'a>, BorrowUdp<'a, false>>;
 /// A network on memory it owns whose UDP sockets may acquire the
-/// interface's IPv4 address, made by `Net::owned_acquiring`.
+/// interface's IPv4 address, made by `Net::new_acquiring`.
 #[cfg(feature = "alloc")]
 pub type AcquiringOwnedNet = Net<OwnedTcp, OwnedUdp<true>>;
 /// A network on memory borrowed for `'a` whose UDP sockets may acquire the
-/// interface's IPv4 address, made by [`Net::borrowed_acquiring`].
+/// interface's IPv4 address, made by [`Net::new_in_acquiring`].
 pub type AcquiringBorrowedNet<'a> = Net<BorrowTcp<'a>, BorrowUdp<'a, true>>;
 
 #[cfg(feature = "alloc")]
@@ -323,8 +320,8 @@ impl OwnedNet {
     ///
     /// `Device` for a device the stack refuses, `Init` for limits with no
     /// layout, `NoUdpPorts`, and the identity's errors.
-    pub fn owned<D: Device + ?Sized>(
-        config: NetConfig,
+    pub fn new<D: Device + ?Sized>(
+        config: Config,
         limits: Limits,
         device: &mut D,
         now: Instant,
@@ -337,15 +334,15 @@ impl OwnedNet {
 
 #[cfg(feature = "alloc")]
 impl AcquiringOwnedNet {
-    /// The same as `Net::owned`, for a network whose UDP sockets may
+    /// The same as `Net::new`, for a network whose UDP sockets may
     /// acquire the interface's IPv4 address
-    /// ([`Net::begin_ipv4_bootstrap`]).
+    /// ([`Net::start_bootstrap`]).
     ///
     /// # Errors
     ///
-    /// As `Net::owned`.
-    pub fn owned_acquiring<D: Device + ?Sized>(
-        config: NetConfig,
+    /// As `Net::new`.
+    pub fn new_acquiring<D: Device + ?Sized>(
+        config: Config,
         limits: Limits,
         device: &mut D,
         now: Instant,
@@ -363,12 +360,12 @@ impl<'a> BorrowedNet<'a> {
     ///
     /// # Errors
     ///
-    /// As `Net::owned`; an arena too short is `Init(TooSmall)`, and nothing
+    /// As `Net::new`; an arena too short is `Init(TooSmall)`, and nothing
     /// is written then.
-    pub fn borrowed<D: Device + ?Sized>(
-        config: NetConfig,
-        limits: Limits,
+    pub fn new_in<D: Device + ?Sized>(
         arenas: SocketArenas<'a>,
+        config: Config,
+        limits: Limits,
         device: &mut D,
         now: Instant,
     ) -> Result<Self, Error> {
@@ -379,16 +376,16 @@ impl<'a> BorrowedNet<'a> {
 }
 
 impl<'a> AcquiringBorrowedNet<'a> {
-    /// The same as [`Net::borrowed`], for a network whose UDP sockets may
+    /// The same as [`Net::new_in`], for a network whose UDP sockets may
     /// acquire the interface's IPv4 address.
     ///
     /// # Errors
     ///
-    /// As [`Net::borrowed`].
-    pub fn borrowed_acquiring<D: Device + ?Sized>(
-        config: NetConfig,
-        limits: Limits,
+    /// As [`Net::new_in`].
+    pub fn new_in_acquiring<D: Device + ?Sized>(
         arenas: SocketArenas<'a>,
+        config: Config,
+        limits: Limits,
         device: &mut D,
         now: Instant,
     ) -> Result<Self, Error> {
@@ -401,7 +398,7 @@ impl<'a> AcquiringBorrowedNet<'a> {
 /// The interface of `config` on `device`, the UDP port source and the
 /// set's identity, checked against `limits`.
 fn interface<D: Device + ?Sized, const R: usize, const MB: usize>(
-    config: NetConfig,
+    config: Config,
     limits: &Limits,
     device: &mut D,
     now: Instant,
@@ -474,18 +471,18 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// `Full` when no row is free, `Unaddressable` for port 0; the row is
     /// free again then.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn tcp_listen(&mut self, local: impl Into<IpListenEndpoint>) -> Result<TcpListener, Error> {
-        self.tcp_listen_with(local, |_| {})
+    pub fn listen(&mut self, local: impl Into<IpListenEndpoint>) -> Result<TcpListener, Error> {
+        self.listen_with(local, |_| {})
     }
 
-    /// The same as [`Self::tcp_listen`], its settings first changed by
+    /// The same as [`Self::listen`], its settings first changed by
     /// `change`; every connection it takes has them.
     ///
     /// # Errors
     ///
-    /// As [`Self::tcp_listen`], and `InvalidOption` for a hop limit of zero.
+    /// As [`Self::listen`], and `InvalidOption` for a hop limit of zero.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn tcp_listen_with(
+    pub fn listen_with(
         &mut self,
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut TcpOptions),
@@ -551,23 +548,23 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// `Full` when no row is free, `Unaddressable` for an unspecified,
     /// broadcast or unreachable remote; the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn tcp_connect(
+    pub fn connect(
         &mut self,
         remote: impl Into<IpEndpoint>,
         local: impl Into<IpListenEndpoint>,
     ) -> Result<TcpStream, Error> {
-        self.tcp_connect_with(remote, local, |_| {})
+        self.connect_with(remote, local, |_| {})
     }
 
-    /// The same as [`Self::tcp_connect`], its settings first changed by
+    /// The same as [`Self::connect`], its settings first changed by
     /// `change`.
     ///
     /// # Errors
     ///
-    /// As [`Self::tcp_connect`], and `InvalidOption` for a hop limit of
+    /// As [`Self::connect`], and `InvalidOption` for a hop limit of
     /// zero.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn tcp_connect_with(
+    pub fn connect_with(
         &mut self,
         remote: impl Into<IpEndpoint>,
         local: impl Into<IpListenEndpoint>,
@@ -609,18 +606,18 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// `Full` when no row is free, `Unaddressable` for port 0; the row is
     /// free again then.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn udp_bind(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
-        self.udp_bind_with(local, |_| {})
+    pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
+        self.bind_udp_with(local, |_| {})
     }
 
-    /// The same as [`Self::udp_bind`], its settings first changed by
+    /// The same as [`Self::bind_udp`], its settings first changed by
     /// `change`.
     ///
     /// # Errors
     ///
-    /// As [`Self::udp_bind`], and `InvalidOption` for a hop limit of zero.
+    /// As [`Self::bind_udp`], and `InvalidOption` for a hop limit of zero.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn udp_bind_with(
+    pub fn bind_udp_with(
         &mut self,
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut UdpOptions),
@@ -725,11 +722,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// # Errors
     ///
     /// `InvalidHandle` for a stale or foreign handle, which comes back in
-    /// [`Moved`].
-    pub fn close<S: Socket>(&mut self, socket: S) -> Result<(), Moved<S>> {
+    /// [`SocketError`].
+    pub fn close<S: Socket>(&mut self, socket: S) -> Result<(), SocketError<S>> {
         match socket.give_up(self.id, &mut self.sockets) {
             Ok(()) => Ok(()),
-            Err(error) => Err(Moved { socket, error }),
+            Err(error) => Err(SocketError::new(socket, error)),
         }
     }
 
@@ -739,14 +736,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// # Errors
     ///
     /// `InvalidHandle` for a stale or foreign handle, which comes back in
-    /// [`Moved`].
-    pub fn abort(&mut self, stream: TcpStream) -> Result<(), Moved<TcpStream>> {
+    /// [`SocketError`].
+    pub fn abort(&mut self, stream: TcpStream) -> Result<(), SocketError<TcpStream>> {
         match self.sockets.remove_tcp(stream.h) {
             Ok(()) => Ok(()),
-            Err(e) => Err(Moved {
-                socket: stream,
-                error: e.into(),
-            }),
+            Err(e) => Err(SocketError::new(stream, e.into())),
         }
     }
 
@@ -754,24 +748,21 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// [`BootstrapSocket`] it can send from 0.0.0.0 to the limited
     /// broadcast address, and receive replies to an address the interface
     /// does not hold yet (on Ethernet). The socket must be bound to a port
-    /// alone, with no address, on a network made by `Net::owned_acquiring`
-    /// or [`Net::borrowed_acquiring`].
+    /// alone, with no address, on a network made by `Net::new_acquiring`
+    /// or [`Net::new_in_acquiring`].
     ///
     /// # Errors
     ///
     /// `NotAcquiring`, `NotAnyIpv4`, `PortShared`, `NotBound` or
-    /// `InvalidHandle`; the socket comes back in [`Moved`].
+    /// `InvalidHandle`; the socket comes back in [`SocketError`].
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn begin_ipv4_bootstrap(
+    pub fn start_bootstrap(
         &mut self,
         socket: UdpSocket,
-    ) -> Result<BootstrapSocket, Moved<UdpSocket>> {
+    ) -> Result<BootstrapSocket, SocketError<UdpSocket>> {
         match self.sockets.permit_ipv4_bootstrap(socket.h) {
             Ok(()) => Ok(BootstrapSocket { h: socket.h }),
-            Err(e) => Err(Moved {
-                socket,
-                error: e.into(),
-            }),
+            Err(e) => Err(SocketError::new(socket, e.into())),
         }
     }
 
@@ -781,18 +772,15 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// # Errors
     ///
     /// `InvalidHandle` for a stale or foreign handle, which comes back in
-    /// [`Moved`].
+    /// [`SocketError`].
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn end_ipv4_bootstrap(
+    pub fn end_bootstrap(
         &mut self,
         socket: BootstrapSocket,
-    ) -> Result<UdpSocket, Moved<BootstrapSocket>> {
+    ) -> Result<UdpSocket, SocketError<BootstrapSocket>> {
         match self.sockets.end_ipv4_bootstrap(socket.h) {
             Ok(()) => Ok(UdpSocket { h: socket.h }),
-            Err(e) => Err(Moved {
-                socket,
-                error: e.into(),
-            }),
+            Err(e) => Err(SocketError::new(socket, e.into())),
         }
     }
 
@@ -800,7 +788,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// # Errors
     ///
-    /// As [`Udp::send_slice`].
+    /// As [`Udp::send_to`].
     pub fn send_broadcast(
         &mut self,
         socket: &BootstrapSocket,
@@ -819,7 +807,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// # Errors
     ///
-    /// As [`Udp::send_slice`].
+    /// As [`Udp::send_to`].
     pub fn send_broadcast_with<R2>(
         &mut self,
         socket: &BootstrapSocket,

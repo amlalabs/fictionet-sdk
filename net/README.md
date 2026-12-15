@@ -56,12 +56,12 @@ smoltcp and lwIP. The network owns the sockets; you hold handles.
 - `Limits::new().tcp(connections, receive_bytes, send_bytes)` and
   `.udp(sockets, entries, payload_bytes)` size it. Every listener and
   every connection takes one TCP row.
-- `Net::owned(config, limits, &mut device, now)` allocates once;
-  `Net::borrowed(config, limits, rows.storage(&mut buffers), ..)` takes
-  memory that `socket_storage!(ram, MAX)` declares. `NetConfig` holds the
+- `Net::new(config, limits, &mut device, now)` allocates once;
+  `Net::new_in(rows.storage(&mut buffers), config, limits, ..)` takes
+  memory that `net_storage!(ram, MAX)` declares. `Config` holds the
   hardware address and the entropy sources.
-- `net.tcp_listen(port)`, `net.tcp_connect(remote, local)` and
-  `net.udp_bind(port)` give typed, move-only handles (`TcpListener`,
+- `net.listen(port)`, `net.connect(remote, local)` and
+  `net.bind_udp(port)` give typed, move-only handles (`TcpListener`,
   `TcpStream`, `UdpSocket`); a refused open frees its row again.
   `net.accept(&mut listener)` hands over each connection once its
   handshake is done and keeps the listener listening.
@@ -70,8 +70,8 @@ smoltcp and lwIP. The network owns the sockets; you hold handles.
 - `net.close(handle)` closes and gives the handle up (a stream's FIN goes
   at a later poll); `net.abort(stream)` resets. A socket stays open until
   then; a handle of a closed socket or of another network is refused.
-- `net.begin_ipv4_bootstrap(socket)` gives a `BootstrapSocket`, the one
-  kind that sends from 0.0.0.0, for a DHCP client; `end_ipv4_bootstrap`
+- `net.start_bootstrap(socket)` gives a `BootstrapSocket`, the one
+  kind that sends from 0.0.0.0, for a DHCP client; `end_bootstrap`
   turns it back.
 - Every call returns one `Error`, which prints with `{}`; nothing in `Net`
   panics.

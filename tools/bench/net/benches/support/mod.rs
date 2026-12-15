@@ -7,7 +7,7 @@ use fictionet_net::iface::{
     Interface, OwnedSocketSet, OwnedTcp, SocketConfig, TcpHandle, UdpPortSource, owned_socket_set,
 };
 use fictionet_net::socket::tcp::{TcpOptions, TcpSockets};
-use fictionet_net::{Limits, NetConfig};
+use fictionet_net::{Config, Limits};
 
 /// Settings on a hardware address `H`, with fixed entropy.
 pub trait Fixed<H> {
@@ -87,9 +87,9 @@ pub fn tune(tcp: &mut TcpSockets<OwnedTcp>, h: TcpHandle, change: impl FnOnce(&m
 
 /// The settings of net `id` on `hardware`: the entropy of `Config::fixed`,
 /// and the UDP port source of [`sockets`].
-pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress, id: u32) -> NetConfig {
+pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress, id: u32) -> Config {
     use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
-    NetConfig::new(
+    Config::new(
         hardware,
         IsnKey::new([1; 32]),
         PortSource::new([2; 32]),

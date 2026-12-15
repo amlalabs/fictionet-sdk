@@ -419,7 +419,7 @@ mod ours {
             Medium::Ip => HardwareAddress::Ip,
         };
         let config = net_config(hardware, u32::from(last));
-        let mut net = Net::owned(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -472,8 +472,8 @@ mod ours {
             let (mut da, mut db) = pipes(medium);
             let mut a = net(&mut da, 1, net_limits(1, 65535, 1, 16, 16384));
             let mut b = net(&mut db, 2, net_limits(1, 65535, 1, 16, 16384));
-            let ua = a.udp_bind(5000).unwrap();
-            let ub = b.udp_bind(5001).unwrap();
+            let ua = a.bind_udp(5000).unwrap();
+            let ub = b.bind_udp(5001).unwrap();
             let mut world = Self {
                 a,
                 b,
@@ -490,10 +490,10 @@ mod ours {
                 rx_buf: vec![0; 65536],
             };
             if connect {
-                let mut listener = world.b.tcp_listen_with(80, |o| o.ack_delay = None).unwrap();
+                let mut listener = world.b.listen_with(80, |o| o.ack_delay = None).unwrap();
                 let client = world
                     .a
-                    .tcp_connect_with(server_end(), 10000, |o| o.ack_delay = None)
+                    .connect_with(server_end(), 10000, |o| o.ack_delay = None)
                     .unwrap();
                 for _ in 0..4 {
                     world.poll_until_quiet();
@@ -532,7 +532,7 @@ mod ours {
         #[inline(always)]
         fn read_server(&mut self, server: &TcpStream, got: &mut usize, end: usize) {
             let mut tcp = self.b.tcp(server);
-            while let Ok(n @ 1..) = tcp.recv_slice(&mut self.rx_buf[*got..end]) {
+            while let Ok(n @ 1..) = tcp.recv(&mut self.rx_buf[*got..end]) {
                 *got += n;
             }
         }
@@ -547,11 +547,7 @@ mod ours {
             let now = Instant::from_millis(self.now);
             while recv < total {
                 if sent < total {
-                    sent += self
-                        .a
-                        .tcp(&client)
-                        .send_slice(&self.tx_buf[sent..total])
-                        .unwrap();
+                    sent += self.a.tcp(&client).send(&self.tx_buf[sent..total]).unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
@@ -570,10 +566,7 @@ mod ours {
             let (client, server) = self.ends();
             self.now += 1;
             let now = Instant::from_millis(self.now);
-            assert_eq!(
-                self.a.tcp(&client).send_slice(&self.tx_buf[..len]).unwrap(),
-                len
-            );
+            assert_eq!(self.a.tcp(&client).send(&self.tx_buf[..len]).unwrap(), len);
             let mut request_got = 0;
             while request_got < len {
                 self.a.poll(now, &mut self.da);
@@ -582,10 +575,7 @@ mod ours {
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
             assert_eq!(
-                self.b
-                    .tcp(&server)
-                    .send_slice(&self.reply_buf[..len])
-                    .unwrap(),
+                self.b.tcp(&server).send(&self.reply_buf[..len]).unwrap(),
                 len
             );
             let mut reply_got = 0;
@@ -593,7 +583,7 @@ mod ours {
                 self.b.poll(now, &mut self.db);
                 self.a.poll(now, &mut self.da);
                 let mut tcp = self.a.tcp(&client);
-                while let Ok(n @ 1..) = tcp.recv_slice(&mut self.rx_buf[reply_got..len]) {
+                while let Ok(n @ 1..) = tcp.recv(&mut self.rx_buf[reply_got..len]) {
                     reply_got += n;
                 }
             }
@@ -623,10 +613,10 @@ mod ours {
             }
             self.poll_until_quiet();
 
-            let mut listener = self.b.tcp_listen_with(80, |o| o.ack_delay = None).unwrap();
+            let mut listener = self.b.listen_with(80, |o| o.ack_delay = None).unwrap();
             let client = self
                 .a
-                .tcp_connect_with(server_end(), port, |o| o.ack_delay = None)
+                .connect_with(server_end(), port, |o| o.ack_delay = None)
                 .unwrap();
 
             let now = Instant::from_millis(self.now);
@@ -641,10 +631,7 @@ mod ours {
             let server = server.expect("accepted");
             // The one row is the connection's: the listener holds none.
             self.b.close(listener).unwrap();
-            assert_eq!(
-                self.a.tcp(&client).send_slice(&self.tx_buf[..len]).unwrap(),
-                len
-            );
+            assert_eq!(self.a.tcp(&client).send(&self.tx_buf[..len]).unwrap(), len);
             let mut got = 0;
             while got < len {
                 self.a.poll(now, &mut self.da);
@@ -674,13 +661,13 @@ mod ours {
             self.now += 1;
             self.a
                 .udp(&self.ua)
-                .send_slice(&self.tx_buf[..len], udp_end())
+                .send_to(&self.tx_buf[..len], udp_end())
                 .unwrap();
             self.poll_until_quiet();
             let (n, _) = self
                 .b
                 .udp(&self.ub)
-                .recv_slice(&mut self.rx_buf[..len])
+                .recv_from(&mut self.rx_buf[..len])
                 .unwrap();
             assert_eq!(n, len);
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
@@ -695,14 +682,14 @@ mod ours {
                 let mut udp = self.a.udp(&self.ua);
                 for i in 0..count {
                     let off = i * len;
-                    udp.send_slice(&self.tx_buf[off..off + len], to).unwrap();
+                    udp.send_to(&self.tx_buf[off..off + len], to).unwrap();
                 }
             }
             self.poll_until_quiet();
             let mut udp = self.b.udp(&self.ub);
             for i in 0..count {
                 let off = i * len;
-                let (n, _) = udp.recv_slice(&mut self.rx_buf[..len]).unwrap();
+                let (n, _) = udp.recv_from(&mut self.rx_buf[..len]).unwrap();
                 assert_eq!(n, len);
                 assert_eq!(&self.rx_buf[..len], &self.tx_buf[off..off + len]);
             }
@@ -717,11 +704,7 @@ mod ours {
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    sent += self
-                        .a
-                        .tcp(&client)
-                        .send_slice(&self.tx_buf[sent..total])
-                        .unwrap();
+                    sent += self.a.tcp(&client).send(&self.tx_buf[sent..total]).unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 {
@@ -750,11 +733,7 @@ mod ours {
             while recv < total {
                 let now = Instant::from_millis(self.now);
                 if sent < total {
-                    sent += self
-                        .a
-                        .tcp(&client)
-                        .send_slice(&self.tx_buf[sent..total])
-                        .unwrap();
+                    sent += self.a.tcp(&client).send(&self.tx_buf[sent..total]).unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 if !dropped {
