@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTurnTrace
 import StackProofs.Top.Glue.PollTcpPrepareRows
 import StackProofs.Top.Glue.PollTcpRetryRows
 import StackProofs.Top.Driven.IfaceChain
+import LayerJoin.ChainIdle
 
 /-! The TCP and UDP pair carries two actual TCP tables through its
 transport calls when their visible rows agree. -/
@@ -91,6 +92,34 @@ theorem transport_prepare_rows (law : Machines.Storage.RowsLawful rowOps)
     ∃ written, (transportsTakes tcp udp).LayerInst.prepare (withTcpRows before other).upper tick =
       ok (some unit, (withTcpRows staged written).upper) ∧ RowsAgree rowOps staged.upper.first.rows written :=
   pair_prepare_rows law same prepared
+
+/-- Rebase a native transport reservation on the joined TCP rows. The
+network header, granted length and pending request stay the same. -/
+theorem scheduled_upper_reservation_by_rows (law : Machines.Storage.RowsLawful rowOps)
+    {before after : Joined R MB T U B G C O M P D A} {other : C} {tick : U64} {total : Usize}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {outer : layer.Header fictionet_interface_frames.Device}
+    (same : RowsAgree rowOps before.upper.first.rows other)
+    (prepared : (transportsTakes tcp udp).LayerInst.prepare before.upper tick = ok (some unit, after.upper))
+    (header : (networkTakes R MB).LayerInst.header before.lower unit.requested = ok (.Now outer, after.lower))
+    (added : outer.len + unit.len = ok total)
+    (pending : after.pending = .Upper outer.len unit.requested total) :
+    ∃ rows,
+      Machines.Calls.scheduledUpperReserve (networkTakes R MB).LayerInst (transportsTakes tcp udp).LayerInst
+        (withTcpRows before other) tick =
+          ok (some (withTcpRows after rows, if total < outer.least then outer.least else total)) ∧
+      RowsAgree rowOps after.upper.first.rows rows := by
+  obtain ⟨rows, preparedRows, agrees⟩ := transport_prepare_rows law same prepared
+  have reserved := Machines.Calls.scheduledUpperReserve.of_parts preparedRows
+    (show (networkTakes R MB).LayerInst.header (withTcpRows before other).lower unit.requested =
+      ok (.Now outer, after.lower) from header) added
+  have rebased : (⟨after.lower, (withTcpRows after rows).upper, .Upper outer.len unit.requested total⟩ :
+      Joined R MB T U B G C O M P D A) = withTcpRows after rows := by
+    cases after
+    cases pending
+    rfl
+  rw [rebased] at reserved
+  exact ⟨rows, reserved, agrees⟩
 
 private theorem pair_deferred_rows (law : Machines.Storage.RowsLawful rowOps)
     {pair next : Pair} {other : C} {now : U64}
@@ -365,6 +394,7 @@ theorem iface_prepare_rows (law : Machines.Storage.RowsLawful rowOps)
 
 #print axioms iface_prepare_rows
 #print axioms iface_emit_rows
+#print axioms scheduled_upper_reservation_by_rows
 
 section TurnReplay
 
