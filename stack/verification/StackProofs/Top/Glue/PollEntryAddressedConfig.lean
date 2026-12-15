@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollEntryAcquireReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncRows
 import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollEntryDrainRows
+import StackProofs.Top.Glue.PollEntryReceiveRows
+import StackProofs.Top.Glue.PollStateInvariant
 
 /-! Entry replay under the same configuration and transport API as egress. -/
 
@@ -132,30 +134,32 @@ theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
     ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
       RelatedByRows TcpRows s next control final ∧
       PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst next.udp.count next.udp.udp ∧
-      facade.has_aux_flag next.config_gen = ok active := by
+      facade.has_aux_flag next.config_gen = ok active ∧
+      next.tcp.host.too_big = ss.tcp.host.too_big ∧ next.udp.udp.too_big = ss.udp.udp.too_big := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨middle, synced, ran⟩ := Library.bind_ok_inv ran
   have kept : ∃ joined', PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined' ∧
       RelatedByRows TcpRows s middle control joined' ∧
-      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst middle.udp.count middle.udp.udp := by
+      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst middle.udp.count middle.udp.udp ∧
+      middle.tcp.host.too_big = ss.tcp.host.too_big ∧ middle.udp.udp.too_big = ss.udp.udp.too_big := by
     cases needs with
     | false =>
       cases Library.ok_inj synced
-      exact ⟨joined, prior, related, ready⟩
+      exact ⟨joined, prior, related, ready, rfl, rfl⟩
     | true =>
       obtain ⟨joined', reached, byRows⟩ :=
         sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows prior related synced
-      obtain ⟨ready', count, _, _, _, _, _, _⟩ := sync_socket_fields udpRows ready synced
-      exact ⟨joined', reached, byRows, count.symm ▸ ready'⟩
-  obtain ⟨joined', reached, byRows, ready'⟩ := kept
+      obtain ⟨ready', count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready synced
+      exact ⟨joined', reached, byRows, count.symm ▸ ready', tcpNotice, udpNotice⟩
+  obtain ⟨joined', reached, byRows, ready', tcpNotice, udpNotice⟩ := kept
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at ran
   obtain ⟨bit, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨gen, set, flag⟩ := has_aux_flag_aux_gen_set middle.config_gen bit
   rw [set, Std.bind_ok] at ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  exact ⟨joined', reached, byRows, ready', flag⟩
+  exact ⟨joined', reached, byRows, ready', flag, tcpNotice, udpNotice⟩
 
 /-- Replay the actual pull phase, including optional socket sync, on both row views. -/
 theorem pull_phase_reaches_in_addressed_config_by_rows
@@ -168,41 +172,290 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
+    (linkDue : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val)
     (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, next, after)) :
     ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
       RelatedByRows TcpRows next after control final ∧
-      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.udp.count after.udp.udp := by
+      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.udp.count after.udp.udp ∧
+      next.now = s.now ∧ next.cx = s.cx ∧ next.changed = s.changed ∧
+      next.stack.last_now = s.stack.last_now ∧ next.stack.turn = s.stack.turn ∧
+      next.stack.link.medium = s.stack.link.medium ∧
+      next.stack.link_due.val = min next.stack.link.due.val next.stack.link.arp_due.val ∧
+      after.tcp.host.reports_owed = false ∧
+      after.tcp.host.too_big = ss.tcp.host.too_big ∧ after.udp.udp.too_big = ss.udp.udp.too_big ∧
+      (udpEmpty = true →
+        after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
   have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready ran
   have native := ran
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, middle⟩, maintained, _⟩ := Library.bind_ok_inv native
-  obtain ⟨reached, maintainedReach, maintainedRows⟩ :=
+  obtain ⟨reached, maintainedReach, maintainedRows, clock, turn, due, reports, tcpNotice, udpNotice, udpQuiet⟩ :=
     poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows entries
-      Reach.start related maintained
+      Reach.start related linkDue maintained
+  have medium := maintenance_keeps_medium tcp udp (self := s) maintained
   have phaseReach := prior.append (with_addressed_config_api maintainedReach)
   rw [pull_phase_eq tcp udp s ss maintained] at ran
   cases changed with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ran
-    obtain ⟨_, rfl, rfl⟩ := ran
-    exact ⟨reached, phaseReach, maintainedRows, readyAfter⟩
+    obtain ⟨rfl, rfl, rfl⟩ := ran
+    exact ⟨reached, phaseReach, maintainedRows, readyAfter, rfl, rfl, rfl,
+      clock, turn, medium, due, reports, tcpNotice, udpNotice, udpQuiet⟩
   | true =>
     simp only [↓reduceIte] at ran
     obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
     cases needs with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ran
-      obtain ⟨_, rfl, rfl⟩ := ran
-      exact ⟨reached, phaseReach, maintainedRows, readyAfter⟩
+      obtain ⟨rfl, rfl, rfl⟩ := ran
+      exact ⟨reached, phaseReach, maintainedRows, readyAfter, rfl, rfl, rfl,
+      clock, turn, medium, due, reports, tcpNotice, udpNotice, udpQuiet⟩
     | true =>
       simp only [↓reduceIte] at ran
       obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
       have result := Library.ok_inj ran
       simp only [Prod.mk.injEq] at result
-      obtain ⟨_, rfl, rfl⟩ := result
+      obtain ⟨rfl, rfl, rfl⟩ := result
       obtain ⟨final, finalReach, finalRows⟩ :=
         sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows phaseReach maintainedRows synced
-      exact ⟨final, finalReach, finalRows, readyAfter⟩
+      have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) ready maintained
+      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
+      refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
+        clock, turn, medium, due, syncReports.trans reports, syncTcp.trans tcpNotice,
+        syncUdp.trans udpNotice, fun quiet => ⟨empty, ?_⟩⟩
+      exact sync_preserves_waiting_false udpRows readyMiddle synced (udpQuiet quiet).2
+
+/-- Egress inputs established by the configured entry on row-agreeing views. -/
+structure EgressEntryByRows
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (input : Input) (start control : Control) (joined : Layers) : Prop where
+  live : UdpLiveEgressPoint tcp udp ⟨input.state, control, joined⟩
+  ifaceInv : PollIfaceInvariants input.state.ifaceState
+  medium : (input.isIp = true → input.state.ifaceState.stack.link.medium = .Ip) ∧
+    (input.isIp = false → input.state.ifaceState.stack.link.medium = .Ethernet)
+  now : input.state.ifaceState.now = input.now
+  changedFalse : input.state.ifaceState.changed = false
+  pathNoticesEmpty : input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none
+  tcpReportsEmpty : input.state.sockets.tcp.host.reports_owed = false
+  udpEmpty : input.udpEmpty = true → input.state.sockets.udp.udp.send_error = none ∧
+    sockets.udp.UdpSockets.waiting udp input.state.sockets.udp = ok false
+  pendingKept : control.networkPending = start.networkPending ∧
+    control.transportPending = start.transportPending
+
+/-- The ordinary ingress and pull phase produce the exact egress input from
+both row views, without a TCP deadline-cache premise. -/
+theorem ordinary_before_egress_reaches_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {isIp : Bool} {start : State}
+    {now : time.Instant} {input : Input} {control : Control}
+    (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
+    (ready : PrefixUdp.socketReady udp start.sockets)
+    (medium : (isIp = true → start.ifaceState.stack.link.medium = .Ip) ∧
+      (isIp = false → start.ifaceState.stack.link.medium = .Ethernet))
+    (nowEq : start.ifaceState.now = now) (changedFalse : start.ifaceState.changed = false)
+    (inv : PollIfaceInvariants start.ifaceState)
+    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
+    (run : (do
+      let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
+        driver tcp udp start.ifaceState now start.dev start.sockets
+      let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
+      ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input) :
+    ∃ frames control' final,
+      RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      EgressEntryByRows tcp udp input control control' final := by
+  obtain ⟨⟨_, _, _, _⟩, received, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _, _⟩, pulled, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  obtain ⟨frames, control', _, trace, flag, rxReach, rxRows, rxTcp, rxUdp, networkPending,
+    transportPending, rxNow, _, rxChanged, rxClock, _, rxMedium, rxReady, rxDue⟩ :=
+    receive_frames_reaches_by_rows tcpRows tcpArrival udpRows entries prior (fun _ => medium) related quiet
+      ready inv.linkDue received
+  obtain ⟨final, reached, keptRows, keptReady, pullNow, _, pullChanged, pullClock, _, pullMedium,
+    due, reports, tcpNotice, udpNotice, udpEmpty⟩ :=
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries rxReach rxRows rxReady rxDue pulled
+  have keptMedium := pullMedium.trans rxMedium
+  refine ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩, ?_,
+    ⟨fun ip => keptMedium.trans (medium.1 ip), fun eth => keptMedium.trans (medium.2 eth)⟩,
+    pullNow.trans (rxNow.trans nowEq), pullChanged.trans (rxChanged.trans changedFalse),
+    ⟨tcpNotice.trans rxTcp, udpNotice.trans rxUdp⟩, reports, udpEmpty, ⟨networkPending, transportPending⟩⟩⟩
+  exact ⟨by rw [pullClock, rxClock]; exact inv.lastNowLeMax,
+    by rw [pullNow, rxNow, pullClock, rxClock]; exact inv.clockMicros, due⟩
+
+private theorem set_acquiring4_fields {s : iface.InterfaceOf R MB} {stack : Stack R MB}
+    {ss : Sockets} {control : Control} {active : Bool}
+    (run : Stack.set_acquiring4 s.stack active = ok stack) :
+    stack.last_now = s.stack.last_now ∧ stack.link = s.stack.link ∧ stack.link_due = s.stack.link_due := by
+  obtain ⟨write, _⟩ := set_acquiring4_related s ss active
+    (control := control) (joined := joinedView s ss control) rfl
+  cases Library.ok_inj (run.symm.trans write)
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- The acquisition ingress uses the returned auxiliary flag, runs the real
+receive loop and clears acquisition before the final native maintenance phase. -/
+theorem acquisition_before_egress_reaches_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {start : State}
+    {now : time.Instant} {input : Input} {control : Control}
+    (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
+    (ready : PrefixUdp.socketReady udp start.sockets)
+    (nowEq : start.ifaceState.now = now) (changedFalse : start.ifaceState.changed = false)
+    (inv : PollIfaceInvariants start.ifaceState)
+    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
+    (run : (do
+      let (_, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap tcp udp start.ifaceState start.sockets
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState sockets
+      let (active, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap tcp udp state sockets
+      let stack ← Stack.set_acquiring4 state.stack active
+      let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames false true
+        driver tcp udp { state with stack } now start.dev sockets
+      let stack ← Stack.set_acquiring4 state.stack false
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp { state with stack } sockets
+      let isIp ← Stack.is_ip_medium state.stack
+      ok ⟨⟨state, dev, sockets⟩, now, isIp, received, false⟩) = ok input) :
+    ∃ frames control' final,
+      RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      EgressEntryByRows tcp udp input control control' final := by
+  obtain ⟨⟨_, _⟩, initialBootstrap, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, state, _⟩, initialPull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, refreshedBootstrap, run⟩ := Library.bind_ok_inv run
+  obtain ⟨acquiring, setAcquiring, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, rxState, _, _⟩, received, run⟩ := Library.bind_ok_inv run
+  obtain ⟨clear, clearAcquiring, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _, _⟩, finalPull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, mediumRead, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  obtain ⟨_, firstReach, firstRows, firstReady, _, firstTcp, firstUdp⟩ :=
+    prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows prior related ready initialBootstrap
+  obtain ⟨_, secondReach, secondRows, secondReady, pullNow, _, pullChanged, pullClock,
+    _, _, pullDue, _, secondTcp, secondUdp, _⟩ :=
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries firstReach firstRows firstReady
+      inv.linkDue initialPull
+  obtain ⟨_, bootReach, bootRows, bootReady, _, bootTcp, bootUdp⟩ :=
+    prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows secondReach secondRows secondReady
+      refreshedBootstrap
+  obtain ⟨_, beforeRxReach, beforeRxRows, _⟩ :=
+    set_acquiring4_reaches_in_addressed_config_by_rows bootReach bootRows setAcquiring
+  obtain ⟨acquiringClock, acquiringLink, acquiringDue⟩ :=
+    set_acquiring4_fields (s := state) (ss := start.sockets) (control := control) setAcquiring
+  have beforeRxDue : acquiring.link_due.val = min acquiring.link.due.val acquiring.link.arp_due.val := by
+    rw [acquiringDue, acquiringLink]; exact pullDue
+  obtain ⟨frames, control', _, trace, flag, rxReach, rxRows, rxTcp, rxUdp, networkPending, transportPending,
+    rxNow, _, rxChanged, rxClock, _, _, rxReady, rxDue⟩ :=
+    receive_frames_reaches_by_rows tcpRows tcpArrival udpRows entries beforeRxReach (fun impossible => by cases impossible)
+      beforeRxRows ⟨bootTcp.trans (secondTcp.trans (firstTcp.trans quiet.1)),
+        bootUdp.trans (secondUdp.trans (firstUdp.trans quiet.2))⟩ bootReady beforeRxDue received
+  obtain ⟨_, clearedReach, clearedRows, _⟩ :=
+    set_acquiring4_reaches_in_addressed_config_by_rows rxReach rxRows clearAcquiring
+  obtain ⟨clearClock, clearLink, clearDue⟩ :=
+    set_acquiring4_fields (s := rxState) (ss := start.sockets) (control := control') clearAcquiring
+  have clearedDue : clear.link_due.val = min clear.link.due.val clear.link.arp_due.val := by
+    rw [clearDue, clearLink]; exact rxDue
+  obtain ⟨final, reached, keptRows, keptReady, finalNow, _, finalChanged, finalClock, _, _, due, reports,
+    tcpNotice, udpNotice, _⟩ :=
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries clearedReach clearedRows rxReady clearedDue finalPull
+  refine ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩, ?_, is_ip_medium_spec mediumRead,
+    finalNow.trans (rxNow.trans (pullNow.trans nowEq)),
+    finalChanged.trans (rxChanged.trans (pullChanged.trans changedFalse)),
+    ⟨tcpNotice.trans rxTcp, udpNotice.trans rxUdp⟩, reports, (fun impossible => by cases impossible),
+    ⟨networkPending, transportPending⟩⟩⟩
+  exact ⟨by rw [finalClock, clearClock, rxClock, acquiringClock, pullClock]; exact inv.lastNowLeMax,
+    by rw [finalNow, rxNow, pullNow, finalClock, clearClock, rxClock, acquiringClock, pullClock]; exact inv.clockMicros,
+    due⟩
+
+/-- The full configured poll prefix on successive native TCP row views. -/
+theorem poll_before_egress_reaches_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {start : State} {timestamp : time.Instant}
+    {input : Input} {control : Control}
+    (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
+    (ready : PrefixUdp.socketReady udp start.sockets)
+    (inv : PollIfaceInvariants start.ifaceState)
+    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    ∃ frames control' final,
+      RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      EgressEntryByRows tcp udp input control control' final := by
+  unfold pollBeforeEgress at run
+  obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
+  have medium := is_ip_medium_spec mediumRead
+  obtain ⟨⟨now, timed⟩, advance, run⟩ := Library.bind_ok_inv run
+  let view := socketWithRows start.sockets joined.upper.first.rows
+  have exactStart : Related start.ifaceState view control joined := related.2
+  obtain ⟨_, _, advanceExact, nowEq, _, _, sameStack, _, _, clockInv, exactTimed⟩ :=
+    advance_time_related start.ifaceState timestamp view exactStart
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advanceExact)
+  obtain ⟨_, bounded, clock⟩ := clockInv inv.lastNowLeMax inv.clockMicros
+  have timeRows : RelatedByRows TcpRows timed start.sockets control joined := ⟨related.1, exactTimed⟩
+  have timeDue : timed.stack.link_due.val = min timed.stack.link.due.val timed.stack.link.arp_due.val := by
+    rw [sameStack]; exact inv.linkDue
+  have timeMedium : (isIp = true → timed.stack.link.medium = .Ip) ∧
+      (isIp = false → timed.stack.link.medium = .Ethernet) := by
+    rw [sameStack]; exact medium
+  obtain ⟨cfg, config, run⟩ := Library.bind_ok_inv run
+  have configured : ∃ current,
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial current ∧
+      RelatedByRows TcpRows cfg start.sockets control current ∧
+      PollIfaceInvariants cfg ∧ cfg.now = now ∧ cfg.changed = false ∧
+      (isIp = true → cfg.stack.link.medium = .Ip) ∧ (isIp = false → cfg.stack.link.medium = .Ethernet) := by
+    cases changed : timed.changed with
+    | false =>
+      simp only [changed, Bool.false_eq_true, ↓reduceIte, ok.injEq] at config
+      subst cfg
+      exact ⟨joined, prior, timeRows, ⟨bounded, nowEq.symm ▸ clock, timeDue⟩, nowEq, changed, timeMedium⟩
+    | true =>
+      simp only [changed, ↓reduceIte] at config
+      unfold iface.InterfaceOf.routes_due at config
+      obtain ⟨⟨applied, _⟩, wrote, config⟩ := Library.bind_ok_inv config
+      cases Library.ok_inj config
+      obtain ⟨_, unchanged, updated, _⟩ := routes_due_related timed view wrote exactTimed
+      cases applied with
+      | false =>
+        cases unchanged rfl
+        exact ⟨joined, prior, timeRows, ⟨bounded, nowEq.symm ▸ clock, timeDue⟩,
+          nowEq, rfl, timeMedium⟩
+      | true =>
+        obtain ⟨_, finalClock, finalDue, _⟩ := updated rfl
+        obtain ⟨current, reached, rows, _, finalMedium⟩ :=
+          routes_applied_reaches_in_addressed_config_by_rows prior timeRows wrote
+        exact ⟨current, reached, rows, ⟨by rw [finalClock]; exact bounded,
+          by rw [nowEq, finalClock]; exact clock, finalDue⟩, nowEq, rfl,
+          ⟨fun ip => finalMedium.trans (timeMedium.1 ip), fun eth => finalMedium.trans (timeMedium.2 eth)⟩⟩
+  obtain ⟨current, reached, cfgRows, cfgInv, cfgNow, cfgChanged, cfgMedium⟩ := configured
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · obtain ⟨bootstrap, _, run⟩ := Library.bind_ok_inv run
+    cases bootstrap with
+    | true =>
+      exact acquisition_before_egress_reaches_addressed_config_by_rows
+        (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
+        reached cfgRows ready cfgNow cfgChanged cfgInv quiet run
+    | false =>
+      obtain ⟨synced, sync, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, syncReach, syncRows⟩ := sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows reached cfgRows sync
+      obtain ⟨syncReady, count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready sync
+      exact ordinary_before_egress_reaches_addressed_config_by_rows
+        (start := { start with ifaceState := cfg, sockets := synced }) tcpRows tcpArrival udpRows entries
+        syncReach syncRows (show PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst
+          synced.udp.count synced.udp.udp from count.symm ▸ syncReady) cfgMedium cfgNow cfgChanged cfgInv
+        ⟨tcpNotice.trans quiet.1, udpNotice.trans quiet.2⟩ run
+  · exact ordinary_before_egress_reaches_addressed_config_by_rows
+      (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
+      reached cfgRows ready cfgMedium cfgNow cfgChanged cfgInv quiet run
 
 /-- The native entry execution establishes its reach and socket facts in the
 same call API that egress and closing use. -/
@@ -313,6 +566,9 @@ theorem public_poll_history_of_addressed_config
 #print axioms sync_sockets_slow_reaches_in_addressed_config_by_rows
 #print axioms prepare_bootstrap_reaches_in_addressed_config_by_rows
 #print axioms pull_phase_reaches_in_addressed_config_by_rows
+#print axioms ordinary_before_egress_reaches_addressed_config_by_rows
+#print axioms acquisition_before_egress_reaches_addressed_config_by_rows
+#print axioms poll_before_egress_reaches_addressed_config_by_rows
 #print axioms PrefixLive.of_addressed_config
 #print axioms egress_history_of_addressed_config
 #print axioms public_poll_history_of_addressed_config

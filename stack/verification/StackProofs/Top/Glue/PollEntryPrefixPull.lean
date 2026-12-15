@@ -638,7 +638,9 @@ abbrev TransportReportReplay
     sockets.upper.SocketSet.pull_transports tcp udp before s.stack.last_now = ok after →
     PollReach tcp udp api initial (joinedView s after control)
 
-private theorem pull_transports_facts
+/-- The native report drain clears the TCP report flag, preserves path notices,
+and justifies the observed UDP quiet flag. -/
+theorem pull_transports_facts
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {before after : PullSocks} {tick : U64}

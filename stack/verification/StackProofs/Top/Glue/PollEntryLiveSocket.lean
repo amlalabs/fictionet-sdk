@@ -22,29 +22,31 @@ structure PrefixSockets
     TcpDueCacheOk tcp ss.tcp tick
   ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp
 
-namespace PrefixSockets
-
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P D A}
   {now : U64} {ss after : sockets.SocketSet TM UM TE B G C O UE U P D A}
   (rows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
   (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
 
-local notation "Ready" => PrefixSockets tcp udp now
+/-- UDP queue facts on a typed socket set. -/
+abbrev PrefixUdp.socketReady (udp : sockets.UdpMemory UM UE U P D A) (ss : Socks) : Prop :=
+  PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp
+
+local notation "UdpReady" => PrefixUdp.socketReady udp
 
 include rows entries in
-private theorem cold (live : Ready ss) {tick record answer}
+private theorem udp_cold_ready (live : UdpReady ss) {tick record answer}
     (run : sockets.upper.SocketSet.arrive_udp_cold tcp udp ss tick record = ok (answer, after)) :
-    Ready after := by
+    after.tcp = ss.tcp ∧ UdpReady after := by
   unfold sockets.upper.SocketSet.arrive_udp_cold at run
   obtain ⟨⟨a, u⟩, read, run⟩ := Library.bind_ok_inv run
-  obtain ⟨ready, _⟩ := PrefixUdp.arrive rows live.ready (tick := tick) read
+  obtain ⟨ready, _⟩ := PrefixUdp.arrive rows live (tick := tick) read
   cases a with
   | Done | Held | Refused =>
     cases (Library.ok_pair_inj run).2
-    exact ⟨live.cache, ready⟩
+    exact ⟨rfl, ready⟩
   | Up report =>
-    cases report <;> try (cases (Library.ok_pair_inj run).2; exact ⟨live.cache, ready⟩)
+    cases report <;> try (cases (Library.ok_pair_inj run).2; exact ⟨rfl, ready⟩)
     rename_i slot _ error
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, _, noted, _⟩ := socket_note_icmp_eq udp entries { ss.udp with udp := u }
@@ -52,26 +54,30 @@ private theorem cold (live : Ready ss) {tick record answer}
     rw [noted] at read
     cases Library.ok_inj read
     cases (Library.ok_pair_inj run).2
-    exact ⟨live.cache, ready⟩
+    exact ⟨rfl, ready⟩
 
 include rows entries in
-private theorem datagram (live : Ready ss) {tick record answer}
+private theorem udp_datagram_ready (live : UdpReady ss) {tick record answer}
     (run : sockets.upper.SocketSet.arrive_udp tcp udp ss tick record = ok (answer, after)) :
-    Ready after := by
+    after.tcp = ss.tcp ∧ UdpReady after := by
   cases record with
-  | ProbeDue => exact cold rows entries live run
+  | ProbeDue => exact udp_cold_ready (tcp := tcp) rows entries live run
   | Upward record =>
     cases record with
-    | Error => exact cold rows entries live run
+    | Error => exact udp_cold_ready (tcp := tcp) rows entries live run
     | Transport =>
       unfold sockets.upper.SocketSet.arrive_udp at run
       obtain ⟨⟨_, acquiring⟩, _, run⟩ := Library.bind_ok_inv run
       cases acquiring with
-      | true => exact cold rows entries live run
+      | true => exact udp_cold_ready (tcp := tcp) rows entries live run
       | false =>
         obtain ⟨⟨a, u⟩, read, run⟩ := Library.bind_ok_inv run
-        obtain ⟨ready, _⟩ := PrefixUdp.take rows live.ready (UdpEffect.take_to_run read)
-        cases a <;> (cases (Library.ok_pair_inj run).2; exact ⟨live.cache, ready⟩)
+        obtain ⟨ready, _⟩ := PrefixUdp.take rows live (UdpEffect.take_to_run read)
+        cases a <;> (cases (Library.ok_pair_inj run).2; exact ⟨rfl, ready⟩)
+
+namespace PrefixSockets
+
+local notation "Ready" => PrefixSockets tcp udp now
 
 include rows entries in
 theorem arrive (live : Ready ss) {tick record answer}
@@ -87,7 +93,8 @@ theorem arrive (live : Ready ss) {tick record answer}
     obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases a <;> (cases (Library.ok_pair_inj run).2; exact ⟨fun _ _ _ => .inl (by simp), live.ready⟩)
   · split at run
-    · exact datagram rows entries live run
+    · obtain ⟨same, ready⟩ := udp_datagram_ready (tcp := tcp) rows entries live.ready run
+      exact ⟨same.symm ▸ live.cache, ready⟩
     · cases (Library.ok_pair_inj run).2
       exact live
 
@@ -136,4 +143,49 @@ theorem learned (live : Ready ss) {lesson}
 #print axioms learned
 
 end PrefixSockets
+
+namespace PrefixUdp
+
+include rows entries in
+/-- A transport arrival preserves UDP readiness regardless of TCP's deadline cache. -/
+theorem socket_arrive_ready (ready : UdpReady ss) {tick record answer}
+    (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) : UdpReady after := by
+  change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp ss tick record = _ at run
+  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · unfold sockets.tcp.TcpSockets.mark_input at run
+    rw [Std.bind_ok] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨arrived, _⟩, _, run⟩ := Library.bind_ok_inv run
+    cases arrived <;> (cases (Library.ok_pair_inj run).2; exact ready)
+  · split at run
+    · exact (udp_datagram_ready (tcp := tcp) rows entries ready run).2
+    · cases (Library.ok_pair_inj run).2
+      exact ready
+
+include rows in
+/-- Unblocking a socket set preserves its UDP readiness. -/
+theorem socket_unblocked_ready (ready : UdpReady ss)
+    (run : (socketUpper tcp udp).unblocked ss = ok after) : UdpReady after :=
+  (PrefixSockets.unblocked_of_udp (now := 0#u64) rows ready run).ready
+
+/-- The path lesson changes notices only. -/
+theorem socket_learned_ready (ready : UdpReady ss) {lesson}
+    (run : (socketUpper tcp udp).too_big_taken ss = ok (lesson, after)) : UdpReady after := by
+  change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp ss = _ at run
+  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLearnsTooBig.learned
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLearnsTooBig.learned at run
+  simp only [Std.bind_ok, uncurry_apply_pair] at run
+  split at run
+  · cases (Library.ok_pair_inj run).2
+    exact ⟨ready.readable, ready.empty⟩
+  · cases (Library.ok_pair_inj run).2
+    exact ready
+
+#print axioms socket_arrive_ready
+#print axioms socket_learned_ready
+
+end PrefixUdp
 end StackGlue.Poll

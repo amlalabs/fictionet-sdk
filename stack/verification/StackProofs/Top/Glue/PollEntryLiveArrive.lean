@@ -17,18 +17,26 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P D A : Type}
   (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
 
-local notation "Ready" => PrefixSockets tcp udp now
 local notation "upperOps" => socketUpper tcp udp
 local notation "Layers" => Joined R MB TM UM B G C O U P D A
 
-namespace PrefixSockets
+section Frame
 
-private theorem error (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick}
-    (run : error_taken upperOps i ss tick = ok (i', after)) :
+variable (upper : Upper (sockets.SocketSet TM UM TE B G C O UE U P D A))
+  {Ready : sockets.SocketSet TM UM TE B G C O UE U P D A → Prop}
+  (arrive : ∀ {before after now record reply}, Ready before →
+    (upper).arrive before now record = ok (reply, after) → Ready after)
+  (unblocked : ∀ {before after}, Ready before → (upper).unblocked before = ok after → Ready after)
+  (learned : ∀ {before after lesson}, Ready before →
+    (upper).too_big_taken before = ok (lesson, after) → Ready after)
+
+include learned in
+private theorem frame_error (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick}
+    (run : error_taken upper i ss tick = ok (i', after)) :
     Ready after := by
   unfold error_taken at run
   obtain ⟨⟨lesson, _⟩, read, run⟩ := Library.bind_ok_inv run
-  have kept := live.learned read
+  have kept := learned live read
   cases lesson with
   | none => cases (Library.ok_pair_inj run).2; exact kept
   | some =>
@@ -36,28 +44,28 @@ private theorem error (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick}
     cases (Library.ok_pair_inj run).2
     exact kept
 
-include rows entries
-
-private theorem held (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick}
-    (run : deliver_ip_held upperOps i ss tick = ok (i', after)) :
+include arrive learned in
+private theorem frame_held (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick}
+    (run : deliver_ip_held upper i ss tick = ok (i', after)) :
     Ready after := by
   unfold deliver_ip_held at run
   obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨middle, _⟩, offered, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, learned, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, readLesson, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).2
-  apply error _ learned
+  apply frame_error upper learned _ readLesson
   cases held with
   | none => cases (Library.ok_pair_inj offered).1; exact live
   | some =>
     obtain ⟨⟨_, _⟩, arrived, offered⟩ := Library.bind_ok_inv offered
     obtain ⟨_, _, offered⟩ := Library.bind_ok_inv offered
     cases (Library.ok_pair_inj offered).1
-    exact arrive rows entries live arrived
+    exact arrive live arrived
 
-private theorem packet (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick p answer}
-    (run : deliver_ip_packet upperOps i ss tick p = ok (answer, i', after)) :
+include arrive unblocked learned in
+private theorem frame_packet (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick p answer}
+    (run : deliver_ip_packet upper i ss tick p = ok (answer, i', after)) :
     Ready after := by
   unfold deliver_ip_packet at run
   obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -65,28 +73,28 @@ private theorem packet (live : Ready ss) {i i' : StackDriven.IpState R MB} {tick
   | Done =>
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
     cases (Prod.mk.inj (Library.ok_pair_inj run).2).2
-    exact unblocked rows live read
+    exact unblocked live read
   | Up =>
     obtain ⟨isError, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _⟩, arrived, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    have kept := arrive rows entries live arrived
+    have kept := arrive live arrived
     cases isError with
     | false => cases (Prod.mk.inj (Library.ok_pair_inj run).2).2; exact kept
     | true =>
-      obtain ⟨⟨_, _⟩, learned, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨_, _⟩, readLesson, run⟩ := Library.bind_ok_inv run
       cases (Prod.mk.inj (Library.ok_pair_inj run).2).2
-      exact error kept learned
+      exact frame_error upper learned kept readLesson
   | Held =>
     obtain ⟨⟨_, _⟩, delivered, run⟩ := Library.bind_ok_inv run
     cases (Prod.mk.inj (Library.ok_pair_inj run).2).2
-    exact held rows entries live delivered
+    exact frame_held upper arrive learned live delivered
   | Refused => cases (Prod.mk.inj (Library.ok_pair_inj run).2).2; exact live
 
-/-- The same deadline and UDP facts hold through all link dispositions,
-including release of a held packet and delivery of an IP refusal. -/
-theorem frame (live : Ready ss) {st st' : Stack R MB} {frame}
-    (run : Stack.deliver_frame upperOps st ss frame = ok (st', after)) :
+include arrive unblocked learned in
+/-- A frame preserves any socket predicate carried by the native callbacks. -/
+private theorem frame_keeps (live : Ready ss) {st st' : Stack R MB} {frame}
+    (run : Stack.deliver_frame upper st ss frame = ok (st', after)) :
     Ready after := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -99,10 +107,10 @@ theorem frame (live : Ready ss) {st st' : Stack R MB} {frame}
     obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
     obtain ⟨_, read, step⟩ := Library.bind_ok_inv step
     cases (Library.ok_pair_inj step).2
-    exact unblocked rows live read
+    exact unblocked live read
   | Up =>
     obtain ⟨⟨o, _, _⟩, delivered, step⟩ := Library.bind_ok_inv step
-    have kept := packet rows entries live delivered
+    have kept := frame_packet upper arrive unblocked learned live delivered
     cases o with
     | none => cases (Library.ok_pair_inj step).2; exact kept
     | some =>
@@ -110,14 +118,42 @@ theorem frame (live : Ready ss) {st st' : Stack R MB} {frame}
       obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
       obtain ⟨_, read, step⟩ := Library.bind_ok_inv step
       cases (Library.ok_pair_inj step).2
-      exact unblocked rows kept read
+      exact unblocked kept read
   | Held =>
     obtain ⟨_, read, step⟩ := Library.bind_ok_inv step
     cases (Library.ok_pair_inj step).2
-    exact unblocked rows live read
+    exact unblocked live read
   | Refused => cases (Library.ok_pair_inj step).2; exact live
 
-end PrefixSockets
+end Frame
+
+include rows entries in
+/-- Native frame delivery preserves the combined socket scheduler invariant. -/
+theorem PrefixSockets.frame (live : PrefixSockets tcp udp now ss) {st st' : Stack R MB} {frame}
+    (run : Stack.deliver_frame upperOps st ss frame = ok (st', after)) :
+    PrefixSockets tcp udp now after :=
+  frame_keeps upperOps (Ready := PrefixSockets tcp udp now)
+    (fun {before after tick record answer} facts read =>
+      PrefixSockets.arrive (ss := before) (after := after) rows entries facts
+        (tick := tick) (record := record) (answer := answer) read)
+    (PrefixSockets.unblocked rows)
+    (fun {before after lesson} facts read =>
+      PrefixSockets.learned (ss := before) (after := after) facts (lesson := lesson) read) live run
+
+include rows entries in
+/-- Native frame delivery preserves UDP readiness through either transport and lower-layer replies. -/
+theorem PrefixUdp.frame_ready
+    (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
+    {st st' : Stack R MB} {frame}
+    (run : Stack.deliver_frame upperOps st ss frame = ok (st', after)) :
+    PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.udp.count after.udp.udp :=
+  frame_keeps upperOps (Ready := PrefixUdp.socketReady udp)
+    (fun {before after tick record answer} facts read =>
+      PrefixUdp.socket_arrive_ready (ss := before) (after := after) rows entries facts
+        (tick := tick) (record := record) (answer := answer) read)
+    (PrefixUdp.socket_unblocked_ready rows)
+    (fun {before after lesson} facts read =>
+      PrefixUdp.socket_learned_ready (ss := before) (after := after) facts (lesson := lesson) read) ready run
 
 include rows entries in
 /-- With the layer predicate instantiated by the existing joined reach,
@@ -145,6 +181,7 @@ theorem PrefixLive.arrive {Q X : Type} {api : Api Layers Q X} {initial : Layers}
   exact kept.cache tick (by rwa [clock] at later)
 
 #print axioms PrefixSockets.frame
+#print axioms PrefixUdp.frame_ready
 #print axioms PrefixLive.arrive
 
 end StackGlue.Poll

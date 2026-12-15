@@ -275,7 +275,8 @@ theorem pull_phase_reaches
         rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro2 hro1,
         htbT2.trans htbT1, htbU2.trans htbU1, fun quiet => hq2 (hq1 quiet).2, hlive2⟩
 
-private theorem is_ip_medium_spec {st : Stack R MB} {isIp : Bool}
+/-- Read the native IP-medium flag as a fact about the link medium. -/
+theorem is_ip_medium_spec {st : Stack R MB} {isIp : Bool}
     (h : Stack.is_ip_medium st = ok isIp) :
     (isIp = true → st.link.medium = .Ip) ∧ (isIp = false → st.link.medium = .Ethernet) := by
   unfold Stack.is_ip_medium at h

@@ -143,9 +143,16 @@ theorem poll_maintenance_addressed_reaches_by_rows
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
     (related : RelatedByRows TcpRows s before control joined)
+    (linkDue : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val)
     (ran : Stack.poll_maintenance_now SocketOps s.stack before = ok (changed, next, after)) :
     ∃ final, PollReach tcp udp (openPollApi tcp udp deviceMtu) initial final ∧
-      RelatedByRows TcpRows { s with stack := next } after control final := by
+      RelatedByRows TcpRows { s with stack := next } after control final ∧
+      next.last_now = s.stack.last_now ∧ next.turn = s.stack.turn ∧
+      next.link_due.val = min next.link.due.val next.link.arp_due.val ∧
+      after.tcp.host.reports_owed = false ∧
+      after.tcp.host.too_big = before.tcp.host.too_big ∧ after.udp.udp.too_big = before.udp.udp.too_big ∧
+      (after.udp_quiet = true →
+        after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
   rw [poll_maintenance_now_eq] at ran
   obtain ⟨⟨lower, afterLink⟩, drain, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨afterPull, pulled, ran⟩ := Library.bind_ok_inv ran
@@ -154,19 +161,25 @@ theorem poll_maintenance_addressed_reaches_by_rows
   simp only [Prod.mk.injEq] at result
   obtain ⟨rfl, rfl, rfl⟩ := result
   have lowerReady : ∃ current, PollReach tcp udp (openPollApi tcp udp deviceMtu) initial current ∧
-      RelatedByRows TcpRows { s with stack := lower } afterLink control current := by
+      RelatedByRows TcpRows { s with stack := lower } afterLink control current ∧
+      lower.last_now = s.stack.last_now ∧ lower.turn = s.stack.turn ∧
+      lower.link_due.val = min lower.link.due.val lower.link.arp_due.val ∧
+      afterLink.tcp.host.too_big = before.tcp.host.too_big ∧
+      afterLink.udp.udp.too_big = before.udp.udp.too_big := by
     split at drain
-    · obtain ⟨final, reached, kept, _, _, _, _, _⟩ :=
+    · obtain ⟨final, reached, kept, clock, turn, due, tcpNotice, udpNotice⟩ :=
         drain_link_up_addressed_reaches_by_rows rows entries prior related drain
-      exact ⟨final, reached, kept⟩
+      exact ⟨final, reached, kept, clock, turn, due, tcpNotice, udpNotice⟩
     · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj drain
-      exact ⟨joined, prior, related⟩
-  obtain ⟨current, reached, kept⟩ := lowerReady
+      exact ⟨joined, prior, related, rfl, rfl, linkDue, rfl, rfl⟩
+  obtain ⟨current, reached, kept, clock, turn, due, tcpNotice, udpNotice⟩ := lowerReady
   obtain ⟨final, reachedAfter, keptAfter⟩ := pull_transports_addressed_reaches_by_rows
     rows reached kept pulled
-  obtain ⟨linkSame, ipSame, turnSame, _, _, _, _⟩ :=
+  obtain ⟨reports, tcpPull, udpPull, udpQuiet⟩ := pull_transports_facts tcp udp pulled
+  obtain ⟨linkSame, ipSame, turnSame, clockSame, dueSame, _, _⟩ :=
     sync6_related { s with stack := lower } afterPull syncedRun (control := control) rfl
-  refine ⟨final, reachedAfter, keptAfter.1, ?_⟩
+  refine ⟨final, reachedAfter, ⟨keptAfter.1, ?_⟩, clockSame.trans clock, turnSame.trans turn,
+    by rw [dueSame, linkSame]; exact due, reports, tcpPull.trans tcpNotice, udpPull.trans udpNotice, udpQuiet⟩
   calc
     final = _ := keptAfter.2
     _ = _ := by simp only [joinedView, linkSame, ipSame, turnSame]
