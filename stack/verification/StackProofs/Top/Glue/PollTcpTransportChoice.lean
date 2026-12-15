@@ -53,23 +53,6 @@ theorem tcp_step_with_preferred_turn (isIp : Bool) (driver : device.Device D)
   cases s
   cases isIp <;> simp only [iface.egress.InterfaceOf.tcp_step, Bool.false_eq_true, ↓reduceIte, ip, eth]
 
-private theorem tcp_step_nothing_of_prepare (isIp : Bool)
-    (s : iface.InterfaceOf R MB) (dev : D)
-    (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
-    {next : fictionet_layer_tcp.Tcp TM B G C O}
-    (idle : (tcpLayer Tcp).prepare set.tcp.host s.stack.last_now = ok (none, next)) :
-    iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
-      ok (.Nothing, s, dev, { set with tcp := { set.tcp with host := next } }) := by
-  have read : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      Tcp set.tcp.host s.stack.last_now = ok (none, next) := idle
-  cases isIp with
-  | true =>
-    simp only [iface.egress.InterfaceOf.tcp_step, ↓reduceIte, tx.Stack.prepare_tcp_ip,
-      read, bind_ok, uncurry_apply_pair]
-  | false =>
-    simp only [iface.egress.InterfaceOf.tcp_step, Bool.false_eq_true, ↓reduceIte,
-      tx.Stack.prepare_tcp_eth, read, bind_ok, uncurry_apply_pair]
-
 /-- The live facts of a TCP step read the component states and device. -/
 theorem TcpStepLiveAt.chooseTransport
     {isIp : Bool}
@@ -140,8 +123,8 @@ theorem tcp_active_step_after_udp_skip
     specs.tcpSpec.prepare nativeStart.ifaceState.stack.last_now tcpLive
   cases offer with
   | none =>
-    have idle := tcp_step_nothing_of_prepare (driver := driver) (now := now) (udp := udp)
-      isIp nativeStart.ifaceState nativeStart.dev nativeStart.sockets prepared
+    have idle := tcp_step_nothing_eq driver tcp udp isIp nativeStart.ifaceState nativeStart.sockets
+      now nativeStart.dev next prepared
     exact (active (congrArg Prod.fst (Library.ok_inj (returned.symm.trans idle)))).elim
   | some offer =>
     have selected := tcp_step_with_preferred_turn (udp := udp) isIp driver

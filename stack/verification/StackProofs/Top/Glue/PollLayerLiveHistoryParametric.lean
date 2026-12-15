@@ -699,6 +699,9 @@ end Parametric
 
 #print axioms layerStatesLive_of_outerChainInv
 #print axioms layerStatesLive_of_reach_schedule
+#print axioms layerStatesLive_of_schedule_from
+#print axioms layerStatesLive_choose_transport
+#print axioms layerStatesLive_of_reach_transport_choice
 #print axioms layerStatesLive_of_reach_base
 #print axioms layerStatesLive_of_lower_idle_prepare
 #print axioms layerStatesLive_of_lowerCall_attempted

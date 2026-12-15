@@ -120,4 +120,8 @@ theorem poll_transport_choice_invariant {Q A : Type} {api : Api Layers Q A}
   | deferred prepared deferred => exact keeps (.deferred .start prepared deferred) live
   | wrap header fits sized wrapped => exact keeps (.wrap .start header fits sized wrapped) live
 
+#print axioms choose_transport_reaches
+#print axioms with_transport_choice
+#print axioms poll_transport_choice_invariant
+
 end StackGlue.Poll

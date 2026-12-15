@@ -33,10 +33,130 @@ local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
 section Helpers
 
-/-- Unified first-step plus burst-tail lift of `InterfaceOf.tcp_turn` for any
-`udpMay : Bool`. Step 1 uses `firstActive` (on active outcomes) or `firstIdle`
-(on zero-send `Went.Nothing`), and continuing burst steps (`udpMay = false`)
-fold via `tcp_turn_run_tail_udp_idle` under `udpIdem`. -/
+/-- Compose the first TCP step and the continuing native burst through their replay receipts. -/
+theorem tcp_turn_of_replay
+    {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {nativeStart after : State} {udpMay changed marked : Bool} {went : iface.Went}
+    (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
+    (firstActive : ∀ (out : State) (w : iface.Went), w ≠ .Nothing →
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
+        nativeStart.dev nativeStart.sockets = ok (w, out.toTuple) →
+      ∃ (pre : Point), ∃ ops0 c j ops1,
+        PollReach tcp udp api initial pre.joined ∧
+        TxDeviceTrace driver now dev0 ops0 pre.concrete.dev ∧
+        pre.concrete.ifaceState.stack.last_now = nativeStart.ifaceState.stack.last_now ∧
+        TurnStepJoinedByRows driver tcp udp now pre.concrete.ifaceState pre.concrete.dev
+          pre.concrete.sockets pre.control pre.joined w ops1
+          out.ifaceState out.dev out.sockets c j ∧
+        inv ⟨out, c, j⟩)
+    (firstIdle : ∀ (idleTcp : fictionet_layer_tcp.Tcp TM B G C O)
+      (tcpDone : sockets.tcp.TcpSockets TM TE B G C O),
+      went = .Nothing →
+      (tcpLayer Tcp).prepare nativeStart.sockets.tcp.host
+        nativeStart.ifaceState.stack.last_now = ok (none, idleTcp) →
+      sockets.tcp.TcpSockets.egress_done tcp
+        { nativeStart.sockets.tcp with host := idleTcp } false = ok tcpDone →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Nothing
+        { nativeStart with sockets := { nativeStart.sockets with tcp := tcpDone } })
+    (tail : ∀ {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+      {sent finalSent : Bool}, udpMay = false →
+      TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went →
+      ∀ {pt : Point} {ops : List (FrameOp D)} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},
+      pt.concrete = ⟨s, dev, set⟩ →
+      PollReach tcp udp api initial pt.joined →
+      TxDeviceTrace driver now dev0 ops pt.concrete.dev → inv pt →
+      set.udp = nativeStart.sockets.udp →
+      s.stack.last_now = nativeStart.ifaceState.stack.last_now →
+      sockets.tcp.TcpSockets.egress_done tcp set'.tcp (finalSent || wentActive went) = ok tcpDone →
+      after = ⟨s', dev', { set' with tcp := tcpDone }⟩ →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after)
+    (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp nativeStart.ifaceState now
+      nativeStart.dev nativeStart.sockets udpMay changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
+  obtain ⟨setMid, finalSent, tcpDone, run, swept, hSetOut, _⟩ := tcp_turn_to_run returned
+  have hAfterEq : after = ⟨after.ifaceState, after.dev, { setMid with tcp := tcpDone }⟩ := by
+    rcases after with ⟨sA, devA, setA⟩; exact congrArg (EgressState.mk sA devA) hSetOut
+  cases run with
+  | stop notSent step =>
+    cases went with
+    | Sent => exact (notSent rfl).elim
+    | Nothing =>
+      obtain ⟨hS, hD, idleTcp, hTcpIdle, hSet⟩ := tcp_step_nothing_inv step
+      have hSwept : sockets.tcp.TcpSockets.egress_done tcp
+          { nativeStart.sockets.tcp with host := idleTcp } false = ok tcpDone := by
+        simpa only [hSet, Bool.false_or, wentActive] using swept
+      have hOut : after = { nativeStart with sockets := { nativeStart.sockets with tcp := tcpDone } } := by
+        rw [hAfterEq]; rcases nativeStart with ⟨sN, devN, setN⟩
+        dsimp only at hS hD hSet ⊢; rw [hS, hD, hSet]
+      rw [hOut]; exact firstIdle idleTcp tcpDone rfl hTcpIdle hSwept
+    | Full | Retry =>
+      let mid : State := ⟨after.ifaceState, after.dev, setMid⟩
+      obtain ⟨pre, ops0, c, j, ops1, reach, tx0, hPreClock, witness, liveMid⟩ :=
+        firstActive mid _ (by simp) step
+      have hClock := (tcp_step_keeps_udp isIp driver tcp udp step).2.trans hPreClock.symm
+      exact outcome_of_active_stop doneInv reach tx0 notSent (by simp) witness hClock liveMid swept hAfterEq
+  | @sentIdle _ _ _ _ _ setRaw _ wake step idle nz _ =>
+    let mid : State := ⟨after.ifaceState, after.dev, setRaw⟩
+    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
+      firstActive mid .Sent (fun h => by cases h) step
+    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
+      reach witness (Or.inl rfl)
+    let wakedPt : Point :=
+      ⟨⟨after.ifaceState, after.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
+    rw [hAfterEq]
+    exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
+        sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
+      (fun h => by cases h) hReach' (tx0.append hTx1)
+      (doneInv wakedPt _ tcpDone (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
+  | @sentYieldWake _ _ _ _ _ setRaw _ wake step idle nz _ _ =>
+    let mid : State := ⟨after.ifaceState, after.dev, setRaw⟩
+    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
+      firstActive mid .Sent (fun h => by cases h) step
+    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
+      reach witness (Or.inl rfl)
+    let wakedPt : Point :=
+      ⟨⟨after.ifaceState, after.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
+    rw [hAfterEq]
+    exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
+        sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
+      (fun h => by cases h) hReach' (tx0.append hTx1)
+      (doneInv wakedPt _ tcpDone (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
+  | sentYield step _ _ =>
+    let mid : State := ⟨after.ifaceState, after.dev, setMid⟩
+    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
+      firstActive mid .Sent (fun h => by cases h) step
+    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
+      reach witness (Or.inl rfl)
+    let wakedPt : Point := ⟨mid, c, j⟩
+    rw [hAfterEq]
+    exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
+        sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
+      (fun h => by cases h) hReach' (tx0.append hTx1) (doneInv wakedPt _ tcpDone liveMid swept)
+  | @sentMoreWake _ sMid _ _ devMid _ _ setMid' _ _ _ wake _ step idle nz _ noYield rest =>
+    subst noYield
+    let mid : State := ⟨sMid, devMid, setMid'⟩
+    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
+      firstActive mid .Sent (fun h => by cases h) step
+    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
+      reach witness (Or.inl rfl)
+    have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
+    let wakedPt : Point :=
+      ⟨⟨sMid, devMid, { setMid' with tcp := { setMid'.tcp with due_at := wake } }⟩, c, j⟩
+    exact tail rfl rest (pt := wakedPt) rfl hReach' (tx0.append hTx1)
+      (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) hKeeps.1 hKeeps.2 swept hAfterEq
+  | @sentMore _ sMid _ _ devMid _ _ setMid' _ _ _ _ step _ noYield rest =>
+    subst noYield
+    let mid : State := ⟨sMid, devMid, setMid'⟩
+    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
+      firstActive mid .Sent (fun h => by cases h) step
+    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
+      reach witness (Or.inl rfl)
+    have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
+    exact tail rfl rest (pt := ⟨mid, c, j⟩) rfl hReach' (tx0.append hTx1) liveMid
+      hKeeps.1 hKeeps.2 swept hAfterEq
+
+/-- Replay the original joined-pair burst when the UDP prepare preserves its state. -/
 private theorem tcp_turn_of_first_and_tail
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {nativeStart after : State} {udpMay changed marked : Bool} {went : iface.Went}
@@ -68,93 +188,12 @@ private theorem tcp_turn_of_first_and_tail
       nativeStart.dev nativeStart.sockets udpMay changed =
       ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
-  obtain ⟨setMid, finalSent, tcpDone, run, swept, hSetOut, _⟩ := tcp_turn_to_run returned
-  have hAfterEq : after = ⟨after.ifaceState, after.dev, { setMid with tcp := tcpDone }⟩ := by
-    rcases after with ⟨sA, devA, setA⟩; exact congrArg (EgressState.mk sA devA) hSetOut
-  cases run with
-  | stop notSent step =>
-    cases went with
-    | Sent => exact (notSent rfl).elim
-    | Nothing =>
-      obtain ⟨hS, hD, idleTcp, hTcpIdle, hSet⟩ := tcp_step_nothing_inv step
-      have hSwept : sockets.tcp.TcpSockets.egress_done tcp
-          { nativeStart.sockets.tcp with host := idleTcp } false = ok tcpDone := by
-        simpa only [hSet, Bool.false_or, wentActive] using swept
-      have hOut : after = { nativeStart with sockets := { nativeStart.sockets with tcp := tcpDone } } := by
-        rw [hAfterEq]; rcases nativeStart with ⟨sN, devN, setN⟩
-        dsimp only at hS hD hSet ⊢; rw [hS, hD, hSet]
-      rw [hOut]; exact firstIdle idleTcp tcpDone rfl hTcpIdle hSwept
-    | Full | Retry =>
-      let mid : State := ⟨after.ifaceState, after.dev, setMid⟩
-      obtain ⟨pre, ops0, c, j, ops1, reach, tx0, hPreClock, witness, liveMid⟩ :=
-        firstActive mid _ (by simp) step
-      have hClock := (tcp_step_keeps_udp isIp driver tcp udp step).2.trans hPreClock.symm
-      exact outcome_of_active_stop spec reach tx0 notSent (by simp) witness hClock liveMid swept hAfterEq
-  | @sentIdle _ _ _ _ _ setRaw _ wake step idle nz _ =>
-    let mid : State := ⟨after.ifaceState, after.dev, setRaw⟩
-    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
-      firstActive mid .Sent (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
-      reach witness (Or.inl rfl)
-    let wakedPt : Point :=
-      ⟨⟨after.ifaceState, after.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
-    rw [hAfterEq]
-    exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
-        sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
-      (fun h => by cases h) hReach' (tx0.append hTx1)
-      (spec.doneInv wakedPt _ tcpDone (spec.wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
-  | @sentYieldWake _ _ _ _ _ setRaw _ wake step idle nz _ _ =>
-    let mid : State := ⟨after.ifaceState, after.dev, setRaw⟩
-    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
-      firstActive mid .Sent (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
-      reach witness (Or.inl rfl)
-    let wakedPt : Point :=
-      ⟨⟨after.ifaceState, after.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
-    rw [hAfterEq]
-    exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
-        sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
-      (fun h => by cases h) hReach' (tx0.append hTx1)
-      (spec.doneInv wakedPt _ tcpDone (spec.wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
-  | sentYield step _ _ =>
-    let mid : State := ⟨after.ifaceState, after.dev, setMid⟩
-    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
-      firstActive mid .Sent (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
-      reach witness (Or.inl rfl)
-    let wakedPt : Point := ⟨mid, c, j⟩
-    rw [hAfterEq]
-    exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
-        sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
-      (fun h => by cases h) hReach' (tx0.append hTx1) (spec.doneInv wakedPt _ tcpDone liveMid swept)
-  | @sentMoreWake _ sMid _ _ devMid _ _ setMid' _ _ _ wake _ step idle nz _ noYield rest =>
-    subst noYield
-    let mid : State := ⟨sMid, devMid, setMid'⟩
-    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
-      firstActive mid .Sent (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
-      reach witness (Or.inl rfl)
-    have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
-    have hUdpMid : (udpLayer Udp).prepare setMid'.udp.udp sMid.stack.last_now =
-        ok (none, setMid'.udp.udp) := by
-      rw [hKeeps.2, congrArg (fun u => u.udp) hKeeps.1]; exact udpIdem rfl
-    let wakedPt : Point :=
-      ⟨⟨sMid, devMid, { setMid' with tcp := { setMid'.tcp with due_at := wake } }⟩, c, j⟩
-    exact tcp_turn_run_tail_udp_idle spec rest (pt := wakedPt) rfl hReach'
-      (tx0.append hTx1) (spec.wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) hUdpMid swept hAfterEq
-  | @sentMore _ sMid _ _ devMid _ _ setMid' _ _ _ _ step _ noYield rest =>
-    subst noYield
-    let mid : State := ⟨sMid, devMid, setMid'⟩
-    obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
-      firstActive mid .Sent (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
-      reach witness (Or.inl rfl)
-    have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
-    have hUdpMid : (udpLayer Udp).prepare setMid'.udp.udp sMid.stack.last_now =
-        ok (none, setMid'.udp.udp) := by
-      rw [hKeeps.2, congrArg (fun u => u.udp) hKeeps.1]; exact udpIdem rfl
-    exact tcp_turn_run_tail_udp_idle spec rest (pt := ⟨mid, c, j⟩) rfl hReach'
-      (tx0.append hTx1) liveMid hUdpMid swept hAfterEq
+  refine tcp_turn_of_replay spec.wakeInv spec.doneInv firstActive firstIdle ?_ returned
+  intro s _ _ _ set _ _ _ noYield run pt _ _ starts reach tx live udpSame clock done afterEq
+  have idle : (udpLayer Udp).prepare set.udp.udp s.stack.last_now = ok (none, set.udp.udp) := by
+    rw [udpSame, clock]
+    exact udpIdem noYield
+  exact tcp_turn_run_tail_udp_idle spec run (pt := pt) starts reach tx live idle done afterEq
 
 private theorem tcp_fallback_turn_of_prep
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
@@ -486,6 +525,7 @@ end TopTheorems
 #print axioms tcp_first_turn_udp_skipped_outcome
 #print axioms tcp_first_turn_active_outcome
 #print axioms tcp_first_turn_nothing_handoff
+#print axioms tcp_turn_of_replay
 #print axioms tcp_fallback_turn_skipped_udp_outcome
 #print axioms tcp_fallback_turn_after_udp_nothing_outcome
 #print axioms egress_turn_of_tcp_and_udp
