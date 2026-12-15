@@ -49,6 +49,10 @@ def bootOf : Entry → Bool
   | _ => false
 
 /-- An entry under a permission that has not ended names the unspecified address. -/
+theorem unspecOf_of_bootOf_eq {e : Entry} (h : bootOf e = true) : unspecOf e = true := by
+  rcases e with ⟨_, sc, _, _, _⟩ | _ <;> (try cases sc) <;> simp_all [bootOf, unspecOf]
+
+/-- An entry under a permission that has not ended, read with the memory's bound. -/
 theorem unspecOf_of_bootOf {e : Entry} {a : Bool} (h : (bootOf e && a) = true) :
     (unspecOf e && a) = true := by
   rcases e with ⟨_, sc, _, _, _⟩ | _ <;> (try cases sc) <;> simp_all [bootOf, unspecOf]

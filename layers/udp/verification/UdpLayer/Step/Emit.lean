@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Sim.Prepare
+import UdpLayer.Lemmas.Sim.HeldRefusal
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Effect.MetaOptions
@@ -61,7 +62,7 @@ theorem emit_sim_from_rows
       (∃ request source packet q2,
         EmitStep mem facts q hd out' c s2 ups n
           (.send (sendFactsOf c q.host.ports q.host.bootstrap request) request source packet) q2 ∧
-        ConsumedSend mem c s1 s2 q q2 ups n g request source
+        ConsumedSend mem c s1 s2 q q2 ups n g request source false
           (fun old => if request.destination.isV4 then old else .None)) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
@@ -89,16 +90,22 @@ theorem emit_sim_from_rows
   have hsim2 := htpop.sim
   generalize tpop.req = req at *
   generalize tpop.rep = rep at *
+  generalize tpop.ended = ended at *
   generalize tpop.pre = pre at *
   generalize tpop.post = post at *
   dsimp only at hsendOf hsplit hsim2
+  have hend : ended = false := by
+    rcases hcase with ⟨-, h2, -⟩ | ⟨-, -, h3, -, -⟩
+    · exact hsendOf.not_ended (h2 c.boot hs.boot.mode)
+    · exact hsendOf.not_ended_of_boot h3
+  subst hend
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
   have hcase' : ResolvedSend c m addrR initializing ∨ InitSend c q.host req m addrR initializing := by
     rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
     · exact Or.inl { not_init := h1, not_boot := h2 c.boot hs.boot.mode,
                      resolved := by rw [← hs4, ← hs6]; exact h3 }
-    · exact Or.inr { init := h1, source := h2, unspec := h3,
+    · exact Or.inr { init := h1, source := h2, unspec := unspecOf_of_bootOf_eq h3,
                      permitted := bootstrap_of_bootsNow hs h4 h5 hsendOf _ }
   obtain ⟨A, sp, hsd⟩ :=
     sendable_ipSend (st := q.host) hz4 hz6 hs.config.cfg_ok hfam hadd hrq hsendOf hfit hcase'
