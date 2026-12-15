@@ -117,7 +117,6 @@ theorem socket_set_new_fields
       obtain ⟨_, -, hNew⟩ := Library.bind_ok_inv hNew
       obtain ⟨nU, hRowsU, hNew⟩ := Library.bind_ok_inv hNew
       obtain ⟨_, -, hNew⟩ := Library.bind_ok_inv hNew
-      dsimp only at hNew
       split at hNew
       · cases Library.ok_inj hNew
       · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hNew)
