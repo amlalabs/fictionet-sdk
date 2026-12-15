@@ -319,6 +319,37 @@ theorem install_routes_readback (host : StackHost R MB) (routing : Routing) :
   rw [clear6, bind_ok]
   exact run6
 
+/-- The native static lookups on the installed tables select an unexpired
+longest-prefix route among the accepted configuration entries. -/
+theorem install_routes_lookup_rfc (host : StackHost R MB) (routing : Routing) :
+    ∃ configured, install_routes host routing = ok configured ∧
+      (∀ (dst : U32) (now : U64), ∃ res,
+        routes.lookup4 configured.routes4.to_slice configured.routes4_len dst now = ok res ∧
+        LongestPrefixRoute4
+          ((routing.routes4.val.take (min routing.routes4_len.val (min 8 host.route_limits.1.val))).map
+             (fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
+          dst.bv now.val (res.map UScalar.bv)) ∧
+      (∀ (dst : U128) (now : U64), ∃ res,
+        routes.lookup6 configured.routes6.to_slice configured.routes6_len dst now = ok res ∧
+        LongestPrefixRoute6
+          ((routing.routes6.val.take (min routing.routes6_len.val (min 8 host.route_limits.2.val))).map
+             (fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
+          dst.bv now.val (res.map UScalar.bv)) := by
+  obtain ⟨table4, count4, table6, count6, installed, count4Val, count6Val, entries4, entries6⟩ :=
+    install_routes_readback host routing
+  refine ⟨_, installed, ?_, ?_⟩
+  · intro dst now
+    obtain ⟨result, run, longest⟩ := IpLayerRoutes.lookup4_rfc table4.to_slice count4 dst now
+    refine ⟨result, run, ?_⟩
+    rw [Array.val_to_slice, entries4, count4Val] at longest
+    exact longest
+  · intro dst now
+    obtain ⟨result, run, longest⟩ := IpLayerRoutes.lookup6_rfc table6.to_slice count6 dst now
+    refine ⟨result, run, ?_⟩
+    rw [Array.val_to_slice, entries6, count6Val] at longest
+    exact longest
+
 #print axioms install_routes_readback
+#print axioms install_routes_lookup_rfc
 
 end StackEffect
