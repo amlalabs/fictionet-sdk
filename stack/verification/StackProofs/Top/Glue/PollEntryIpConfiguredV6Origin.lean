@@ -1,7 +1,7 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
 import IpLayer.Top.Join.V6UpFromBelow
 
-/-! IPv6 packet provenance across the evolving IP configuration. -/
+/-! IPv6 packet provenance across the evolving IP configuration and native MTU range. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_ip fictionet_interface_packets fictionet_interface_datagrams
@@ -17,7 +17,7 @@ private def takesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
 
 private theorem step_reasm_entry
     {c : Config} {g4 : List U32} {g6 : List U128}
-    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c g4 g6 s ev s') :
+    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c g4 g6 s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ takesV6 c ev := by
   cases ev with
   | normal e =>
@@ -51,7 +51,7 @@ private theorem step_reasm_entry
 private theorem runs_v6_reasm_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : Whole.Six} {log : List IpEvolvedEv} {s : IpEvolvedState}
-    (run : IpEvolvedRuns c e4 g4 g6 six log s) :
+    (run : IpNativeEvolvedRuns c e4 g4 g6 six log s) :
     ∀ kr ∈ s.q.reasm, (∃ a b i, kr.1 = .v6 a b i) → ∃ e ∈ log, takesV6 c e := by
   induction run with
   | nil initial =>
@@ -70,7 +70,7 @@ private theorem runs_v6_reasm_origin
 
 private theorem step_v6_transport_origin
     {c : Config} {g4 : List U32} {g6 : List U128}
-    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c g4 g6 s ev s')
+    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c g4 g6 s ev s')
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ ipEvolvedUp c ev) :
     takesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
@@ -91,7 +91,7 @@ private theorem step_v6_transport_origin
 private theorem runs_v6_transport_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : Whole.Six} {log : List IpEvolvedEv} {s : IpEvolvedState}
-    (run : IpEvolvedRuns c e4 g4 g6 six log s)
+    (run : IpNativeEvolvedRuns c e4 g4 g6 six log s)
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ log.flatMap (ipEvolvedUp c)) :
     ∃ e ∈ log, takesV6 c e := by
@@ -107,6 +107,38 @@ private theorem runs_v6_transport_origin
       · obtain ⟨origin, member, took⟩ := runs_v6_reasm_origin prior kr held key
         exact ⟨origin, List.mem_append_left _ member, took⟩
 
+private theorem kept_v6_transport_from_below
+    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six : Whole.Six} {log : List IpEvolvedEv} {h : List IpEv}
+    (kept : Kept (ipNativeEvolvedRfc c e4 g4 g6 six) RfcFormIpReading.ipReading log h)
+    {pr : U8} {dg : Datagram (Slice U8)}
+    (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
+    {a b : U128} (v6 : dg.endpoints = .V6 a b) :
+    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
+  obtain ⟨pr', d, made, source⟩ := read_v6_transport kept.up handed v6
+  obtain ⟨_, run⟩ := kept.allowed
+  obtain ⟨e, member, p, g, took⟩ := runs_v6_transport_origin run source made
+  have input : Whole.Below.input (.ipv6 p g) ∈ log.flatMap (ipNativeEvolvedRfc c e4 g4 g6 six).below :=
+    List.mem_flatMap.mpr ⟨e, member, by
+      change Whole.Below.input (.ipv6 p g) ∈ ipEvolvedBelow c e
+      rw [took]
+      exact List.mem_singleton_self _⟩
+  rw [kept.below] at input
+  exact mem_tookBelow_ipv6 [] h input
+
+/-- An IPv6 transport datagram in a native evolved IP history has a corresponding
+IPv6 packet from the link. -/
+theorem IpNativeEvolvedRel.v6_transport_from_below
+    {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {h : List IpEv}
+    (rel : IpNativeEvolvedRel c e4 g4 g6 six ctor s log h)
+    {pr : U8} {dg : Datagram (Slice U8)}
+    (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
+    {a b : U128} (v6 : dg.endpoints = .V6 a b) :
+    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
+  kept_v6_transport_from_below rel.kept handed v6
+
 /-- An IPv6 transport datagram in an evolved IP history has a corresponding
 IPv6 packet from the link. -/
 theorem IpEvolvedRel.v6_transport_from_below
@@ -117,19 +149,10 @@ theorem IpEvolvedRel.v6_transport_from_below
     {pr : U8} {dg : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
     {a b : U128} (v6 : dg.endpoints = .V6 a b) :
-    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
-  have kept := rel.kept
-  obtain ⟨pr', d, made, source⟩ := read_v6_transport kept.up handed v6
-  obtain ⟨_, run⟩ := kept.allowed
-  obtain ⟨e, member, p, g, took⟩ := runs_v6_transport_origin run source made
-  have input : Whole.Below.input (.ipv6 p g) ∈ log.flatMap (ipEvolvedRfc c e4 g4 g6 six).below :=
-    List.mem_flatMap.mpr ⟨e, member, by
-      change Whole.Below.input (.ipv6 p g) ∈ ipEvolvedBelow c e
-      rw [took]
-      exact List.mem_singleton_self _⟩
-  rw [kept.below] at input
-  exact mem_tookBelow_ipv6 [] h input
+    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
+  kept_v6_transport_from_below (ipNativeEvolved_kept_of_evolved rel.kept) handed v6
 
+#print axioms IpNativeEvolvedRel.v6_transport_from_below
 #print axioms IpEvolvedRel.v6_transport_from_below
 
 end StackGlue.Poll
