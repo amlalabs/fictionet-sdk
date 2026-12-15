@@ -219,7 +219,7 @@ private theorem oldest_of_le_eight {s : ArrayLink} {now : U64} {origin : Origin}
         | take hread _ =>
           have hb := (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).1
           have h8 : s.neighbours.val.length = 8 := s.neighbours.property
-          omega
+          dsimp only; omega
     exact hinv hfold (by dsimp only; omega)
 
 private theorem place_for_can_ask {s : ArrayLink} {now : U64} {origin : Origin} {p : Usize}
@@ -341,10 +341,10 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
           dsimp only at hnew
           rw [hasked] at hnew
           cases n.kept <;> simp [hnew]
-      exact ⟨by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
-        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
-        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
-        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+      exact ⟨by rw [haskKeep, hforgetEq],
+        by rw [haskKeep, hforgetEq],
+        by rw [haskKeep, hforgetEq],
+        by rw [haskKeep, hforgetEq],
         harp,
         by rw [haskKeep, hforgetEq],
         by rw [haskKeep, hforgetEq]⟩
