@@ -121,11 +121,29 @@ The layers' RFCs are listed in [How it is verified](#how-it-is-verified).
   both), and no PPP or SLIP (lwIP has both).
 - IP forwarding. Fictionet is a host stack; lwIP can forward between its
   interfaces.
-- A C API. A C program cannot link Fictionet today.
 - lwIP's sequential APIs (netconn, BSD sockets), which need an operating
   system, and lwIP's bundled applications, such as its HTTP server.
 - Per-socket buffer sizes. Every TCP socket of a network has the same
   buffer sizes, and so does every UDP socket.
+
+## C
+
+`fictionet-c` is the C API over `fictionet-net`. The header is
+[`fictionet-c/include/fictionet.h`](fictionet-c/include/fictionet.h): the
+program hands a network its memory once, polls it, and reads its sockets
+after each poll. The crate is `no_std` and allocates nothing. Build it as a
+static library and link it:
+
+```sh
+cargo rustc -p fictionet-c --release --crate-type staticlib \
+    --config 'profile.release.panic="abort"' -- --cfg fictionet_c_staticlib
+cc -I fictionet-c/include app.c target/release/libfictionet_c.a
+```
+
+[`fictionet-c/docs/porting.md`](fictionet-c/docs/porting.md) maps lwIP's
+raw API to the C calls and lists what lwIP has that they do not.
+`fictionet-c/examples/` has an echo server and a UDP client, which the
+crate's tests build with the system C compiler and run.
 
 ## How it is verified
 
@@ -338,15 +356,18 @@ cargo build -p fictionet-net --no-default-features --target thumbv7em-none-eabih
 
 The workspace builds with the Rust 1.99.0 toolchain pinned in
 `rust-toolchain.toml`. The workspace denies `unsafe` code, and
-`fictionet-net` forbids it. The repository has two exceptions. One is a
+`fictionet-net` forbids it. The repository has three exceptions. One is a
 SIMD dispatch in `base/simd/src/dispatch.rs`, which the stack does not
-call. The other is a libc call in the benchmark harness.
+call. Another is a libc call in the benchmark harness. The third is
+`fictionet-c`, the C API, which reads the pointers C passes; each of its
+unsafe blocks says why it is sound.
 
 ## Repository layout
 
 | Folder | What it holds |
 |---|---|
 | [`net/`](net/) | `fictionet-net`: the API you use (`Net`, `Interface`, the socket set, `Device`, `poll`), its tests, and the whole-stack theorems. |
+| [`fictionet-c/`](fictionet-c/) | `fictionet-c`: the C API over `fictionet-net`, its header, examples and tests. |
 | [`stack/`](stack/) | `fictionet-stack`: the four layers joined into one stack, with the joined theorems. |
 | [`layers/`](layers/) | The link, IP, UDP and TCP layer crates, each with its translation and proofs. |
 | [`interfaces/`](interfaces/) | The records neighboring layers pass to each other. |
