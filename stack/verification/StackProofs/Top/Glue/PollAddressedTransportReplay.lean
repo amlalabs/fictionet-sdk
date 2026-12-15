@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollTcpTransportChoice
 import StackProofs.Top.Glue.PollTransportIdleReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 import StackProofs.Top.Glue.PollEntryRoutesSpec
-import StackProofs.Top.Glue.PollUdpActiveReplay
+import StackProofs.Top.Glue.PollUdpTransportChoice
 
 /-! Replay a native transport selection and any addressed idle prepare in the same scheduler. -/
 
@@ -95,7 +95,35 @@ theorem tcp_turn_of_addressed_transports
       terminal_tcp_idle_of_addressed_transport_api scheduleLift rows related invIdle doneInv cursor idle done)
     cursor returned
 
-/-- Use addressed TCP replay for every egress round where UDP is skipped. -/
+/-- Replay the UDP step under the same API used by addressed TCP and entry. -/
+theorem udp_step_of_addressed_transports
+    {isIp : Bool} {Q A Q' A' : Type} {base : Api Layers Q A} {scheduler : Api Layers Q' A'}
+    {initial : Layers} {inv : Point → Prop} {dev0 : D}
+    (scheduleLift : ∀ {before after}, PollReach tcp udp
+      (chainScheduleApi NetworkOps (TransportOps).LayerInst scheduler) before after →
+      PollReach tcp udp base before after)
+    (tcpSpec : TcpEgressTurnSpec driver now tcp udp isIp
+      (pollAddressedTransportApi tcp udp base) initial inv)
+    (matchActive : ∀ pt : Point, inv pt →
+      UdpActiveMatch (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+        isIp (pt.chooseTransport .Second))
+    (keep : ∀ pt : Point, inv pt →
+      UdpMatchPreserves (driver := driver) (now := now) (tcp := tcp) (udp := udp)
+        (pt.chooseTransport .Second) inv)
+    (invIdle : UdpIdleInv tcp udp inv inv) :
+    UdpStepOutcomeAtCursor driver now tcp udp (pollAddressedTransportApi tcp udp base)
+      initial inv isIp dev0 := by
+  refine udp_step_outcome_at_cursor
+    (fun ran => with_addressed_transport_api (scheduleLift ran)) ?_
+    tcpSpec.invRelated ?_ matchActive keep invIdle
+  · intro point tick
+    exact (choose_transport_reaches (api := base) (tcp := tcp) (udp := udp)
+      (initial := point) Reach.start tick .Second).withTransportIdleCalls
+  · intro pt live
+    obtain ⟨pending, quiet⟩ := tcpSpec.exactLowerQuiet pt live
+    exact ⟨pending, UdpLowerStart.of_exact quiet⟩
+
+/-- Replay an egress round by recording each scheduled member and its actual writeback. -/
 theorem egress_turn_of_addressed_transports
     {isIp udpEmpty tcpIdle : Bool} {Q A Q' A' : Type}
     {base : Api Layers Q A} {scheduler : Api Layers Q' A'} {initial : Layers} {inv : Point → Prop}
@@ -107,6 +135,8 @@ theorem egress_turn_of_addressed_transports
       (pollAddressedTransportApi tcp udp base) initial inv)
     (invIdle : TcpIdleInv tcp inv inv)
     (replayActive : TcpActiveReplayAtCursor driver now tcp udp
+      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
+    (replayUdp : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
       (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
     (udpHooks : UdpActiveTurnHooks driver now tcp udp isIp udpEmpty tcpIdle
       (pollAddressedTransportApi tcp udp base) initial inv)
@@ -122,7 +152,11 @@ theorem egress_turn_of_addressed_transports
   egress_turn_of_transport_replay tcpSpec
     (fun _ tcpRun => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
       invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor tcpRun)
-    udpHooks cursor eligibility active returned
+    { udpHooks with
+      udpOnlyOnTcpTurn := fun cursor _ _ step => udp_turn_with_addressed_replay
+        (fun cursor' ran => replayUdp cursor' ran) cursor step
+      udpFirstActiveOrOnly := fun cursor _ _ _ step => udp_turn_with_addressed_replay
+        (fun cursor' ran => replayUdp cursor' ran) cursor step } cursor eligibility active returned
 
 /-- Use the actual UDP step to preserve the socket facts alongside the
 caller's layer invariant. -/
@@ -361,6 +395,7 @@ end LiveHistory
 #print axioms choose_tcp_reaches_of_addressed_transport_api
 #print axioms terminal_tcp_idle_of_addressed_transport_api
 #print axioms tcp_turn_of_addressed_transports
+#print axioms udp_step_of_addressed_transports
 #print axioms egress_turn_of_addressed_transports
 #print axioms UdpStepReplay.with_socket_live
 #print axioms tcpStepSpecs_of_joined_bundle
