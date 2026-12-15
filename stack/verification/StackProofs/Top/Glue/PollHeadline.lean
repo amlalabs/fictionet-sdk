@@ -33,13 +33,15 @@ local notation "rowOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_cor
 
 local notation "ipMem" => StackEffect.Tx.ipMem R MB
 
-/-- The socket APIs, addressed transport report pulls and TCP settlement. -/
+/-- The socket APIs, addressed report pulls, TCP settlement and idle
+lower prepares performed by the native scheduler. -/
 abbrev openPollApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) : Api Layers
-      (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall)
-      (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpLayerTop.UdpPullAnswer) :=
-  pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
+      (Sum (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall) U64)
+      (Sum (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpLayerTop.UdpPullAnswer) Bool) :=
+  chainIdleApi (StackDriven.Prepare.networkTakes R MB)
+    (pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))
 
 /-- Apply the open-API whole-stack proof in the interface's chain shape.
 The named receipts cover native entry, scheduling and the closing sweep. -/
@@ -172,7 +174,7 @@ theorem public_poll_history_joined_open_api
   refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
     clockMicros linkDue quiet startLive ?_ ?_ returned
   · intro input point swept invariant reach sweep ifaceEq
-    obtain ⟨final, _, reached, kept, _⟩ := finish_egress_poll_reaches_with_tcp_calls hTRows reach
+    obtain ⟨final, _, reached, kept, _⟩ := finish_egress_poll_reaches_with_idle_lower hTRows reach
       (closingRelated input point invariant) sweep ifaceEq
     exact ⟨final, reached, kept⟩
   · intro final run

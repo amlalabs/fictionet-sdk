@@ -1,0 +1,62 @@
+import LayerJoin.ChainIdle
+import StackProofs.Top.Glue.PollHistoryAssemblyCore
+
+/-! Replay the actual lower-only prepare in an otherwise quiet round. -/
+
+open Aeneas Aeneas.Std Result fictionet_stack
+open Machines.Calls
+open StackDriven.Prepare (networkTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {driver : device.Device D} {now : time.Instant}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+
+/-- Read back the reached lower state without running either transport's
+prepare or changing the joined reservation. -/
+theorem lower_idle_reaches {Q A : Type} {api : Api Layers Q A}
+    {initial : Layers} {before after : Point}
+    (reach : PollReach tcp udp (chainIdleApi (networkTakes R MB) api) initial before.joined)
+    (idle : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst before .Nothing none after) :
+    PollReach tcp udp (chainIdleApi (networkTakes R MB) api) initial after.joined := by
+  cases idle with
+  | idle _ prepared upper pending _ =>
+    let tick := before.concrete.ifaceState.stack.last_now
+    have written : { before.joined with lower := after.joined.lower } = after.joined := by
+      cases hBefore : before.joined
+      cases hAfter : after.joined
+      simp only [hBefore, hAfter] at upper pending ⊢
+      simp only [upper, pending]
+    change (networkTakes R MB).LayerInst.prepare before.joined.lower tick =
+      ok (none, after.joined.lower) at prepared
+    refine Reach.call (now := tick) (q := .inr tick) (x := .inr true)
+      reach ⟨after.joined.lower, prepared⟩ ?_
+    exact (chainIdleApi.call_idle prepared).trans
+      (congrArg (fun state => ok ((Sum.inr true : Sum A Bool), state)) written)
+
+/-- The quiet continuation preserves the native device trace and the
+exact live point even when a previously selected UDP socket was removed. -/
+theorem egress_idle_cursor_exact {Q A : Type} {api : Api Layers Q A}
+    {initial : Layers} {inv : Point → Prop} {dev0 : D} {ready : State}
+    (cursor : EgressCursor driver now tcp udp (chainIdleApi (networkTakes R MB) api)
+      initial inv dev0 ready) :
+    ∃ point ops, point.concrete = ready ∧
+      PollReach tcp udp (chainIdleApi (networkTakes R MB) api) initial point.joined ∧
+      TxDeviceTrace driver now dev0 ops ready.dev ∧ inv point := by
+  cases cursor with
+  | exact reach tx live => exact ⟨_, _, rfl, reach, tx, live⟩
+  | afterLowerIdle reach tx lower _ _ _ live =>
+    exact ⟨_, _, rfl, lower_idle_reaches reach lower, tx, live⟩
+
+#print axioms lower_idle_reaches
+#print axioms egress_idle_cursor_exact
+
+end StackGlue.Poll

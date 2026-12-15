@@ -234,7 +234,7 @@ theorem iface_reach_joined_real
         (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
         (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
       (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
-      networkResolution transportResolution run start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
+      networkResolution transportResolution run.withIdleLower start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- **Headline theorem (the stack's own shape, TCP with no API).** As
@@ -641,7 +641,7 @@ theorem iface_reach_joined_open_api
         (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
         (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
       (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
-      networkResolution transportResolution run start₁ start₂ openStart ⟨q₀, tagged₀, start₄⟩
+      networkResolution transportResolution run.withIdleLower start₁ start₂ openStart ⟨q₀, tagged₀, start₄⟩
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- **Headline theorem (the stack's own shape, open TCP API).** As
