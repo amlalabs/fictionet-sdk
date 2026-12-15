@@ -96,10 +96,13 @@ fn first_syn(cfg: Config) -> (u16, u32) {
         tx: VecDeque::new(),
         frame: Vec::new(),
     };
-    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24)).unwrap();
-    });
+    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO).unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap())
+                .unwrap();
+        })
+        .unwrap();
     let mut sockets = owned(&tcp_only(1, 1, 4096), &iface);
     let handle = sockets.add_tcp().unwrap();
     let remote = IpEndpoint::new(IpAddress::Ipv4(SERVER_IP), 80);
@@ -170,7 +173,7 @@ fn debug_output_does_not_show_the_isn_key() {
         tx: VecDeque::new(),
         frame: Vec::new(),
     };
-    let mut iface = Interface::new(sources([0x5a; 32], key), &mut device, Instant::ZERO);
+    let mut iface = Interface::new(sources([0x5a; 32], key), &mut device, Instant::ZERO).unwrap();
     let shown = [
         format!("{iface:?}"),
         format!("{iface:#?}"),

@@ -5,6 +5,7 @@ mod ethernet_jumbo;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;
+mod interface_input;
 mod link_mss;
 mod malformed_packets;
 mod memory;

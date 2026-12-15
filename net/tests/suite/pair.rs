@@ -61,11 +61,14 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
         super::config_of(hardware, u64::from(last)),
         device,
         Instant::from_millis(0),
-    );
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-            .unwrap()
-    });
+    )
+    .unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                .unwrap()
+        })
+        .unwrap();
     iface
 }
 
@@ -613,9 +616,10 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     w.a.update_ip_addrs(|addrs| {
         addrs.clear();
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 0), 23))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 0), 23).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut arp41_for_10_0_0_1 = Vec::with_capacity(42);
     arp41_for_10_0_0_1.extend_from_slice(&[0xff; 6]);
     arp41_for_10_0_0_1.extend_from_slice(&peer_mac);
@@ -641,9 +645,10 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     w.a.update_ip_addrs(|addrs| {
         addrs.clear();
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
 
     // 5. 802.1Q VLAN-tagged ARP, truncated or complete, is not this untagged
     //    station's: RFC 826's frames are type 0806, a tagged frame's is 8100.
@@ -682,9 +687,10 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     //    - 59B IPv6 with NextHeader=58 (ICMPv6), payload=8: truncated -> rejected
     w.a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1), 64))
+            .push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1), 64).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     w.a.poll(Instant::from_millis(w.now + 1000), &mut w.da, &mut w.sa);
     w.db.rx.borrow_mut().clear();

@@ -69,11 +69,14 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
         super::config_of(hardware, u64::from(last)),
         device,
         Instant::from_millis(0),
-    );
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-            .unwrap()
-    });
+    )
+    .unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                .unwrap()
+        })
+        .unwrap();
     iface
 }
 

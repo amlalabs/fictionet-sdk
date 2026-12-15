@@ -57,11 +57,13 @@ fn iface(device: &mut Pipe, last: u8, seed: u64) -> Interface {
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         seed,
     );
-    let mut iface = Interface::new(config, device, Instant::from_millis(0));
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-            .unwrap();
-    });
+    let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                .unwrap();
+        })
+        .unwrap();
     iface
 }
 

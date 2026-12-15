@@ -121,12 +121,16 @@ impl Host {
             super::config_of(HardwareAddress::Ip, 1),
             &mut wire,
             Instant::from_millis(0),
-        );
-        iface.update_ip_addrs(|a| {
-            for &address in addresses {
-                a.push(IpCidr::new(IpAddress::Ipv4(address), 24)).unwrap();
-            }
-        });
+        )
+        .unwrap();
+        iface
+            .update_ip_addrs(|a| {
+                for &address in addresses {
+                    a.push(IpCidr::new(IpAddress::Ipv4(address), 24).unwrap())
+                        .unwrap();
+                }
+            })
+            .unwrap();
         let set = owned(cfg, &iface);
         Self {
             iface,
@@ -667,11 +671,13 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(sent.len(), 1);
     assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
 
-    host.iface.update_ip_addrs(|a| {
-        a.clear();
-        a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24))
-            .unwrap();
-    });
+    host.iface
+        .update_ip_addrs(|a| {
+            a.clear();
+            a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap())
+                .unwrap();
+        })
+        .unwrap();
     assert_eq!(host.send_slice(h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();
     host.poll();

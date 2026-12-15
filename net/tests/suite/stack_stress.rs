@@ -100,11 +100,13 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
         _ => HardwareAddress::Ip,
     };
     let config = super::config_of(hardware, u64::from(last));
-    let mut iface = Interface::new(config, device, Instant::from_millis(0));
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(v4(last), 24)).unwrap();
-        a.push(IpCidr::new(v6(last), 64)).unwrap();
-    });
+    let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(v4(last), 24).unwrap()).unwrap();
+            a.push(IpCidr::new(v6(last), 64).unwrap()).unwrap();
+        })
+        .unwrap();
     iface
 }
 

@@ -92,12 +92,14 @@ fn poll_at_while_arp_pending() {
         super::config_of(HardwareAddress::Ethernet(mac), 1),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut sa = owned(&limits(1), &a);
     let _hc = sa.add_tcp().unwrap();
     sa.tcp_mut()
@@ -140,22 +142,26 @@ fn arp_reply_unblocks_deferred_syn() {
         super::config_of(HardwareAddress::Ethernet(mac_a), 2),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut b = Interface::new(
         super::config_of(HardwareAddress::Ethernet(mac_b), 3),
         &mut db,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     b.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut sa = owned(&limits(1), &a);
     let mut sb = owned(&limits(2), &b);
     let _hc = sa.add_tcp().unwrap();
@@ -202,12 +208,14 @@ fn udp_poll_at_while_arp_pending() {
         super::config_of(HardwareAddress::Ethernet(mac), 4),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut sa = owned(&limits(1), &a);
     let _hu = sa.add_udp().unwrap();
     sa.udp_mut().bind(_hu, 40000.into()).unwrap();
@@ -250,22 +258,26 @@ fn arp_reply_unblocks_deferred_udp() {
         super::config_of(HardwareAddress::Ethernet(mac_a), 5),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut b = Interface::new(
         super::config_of(HardwareAddress::Ethernet(mac_b), 6),
         &mut db,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     b.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     let mut sa = owned(&limits(1), &a);
     let mut sb = owned(&limits(2), &b);
     let _ha = sa.add_udp().unwrap();
@@ -352,12 +364,14 @@ fn host_a(da: &mut Pipe) -> Interface {
         super::config_of(HardwareAddress::Ethernet(EthernetAddress(MAC_A)), 7),
         da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     a
 }
 

@@ -252,11 +252,12 @@ pub mod ours {
         let mut db = pipe(y, x, 'b', log.clone());
         let mk = |d: &mut Pipe, last: u8| {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-            let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
+            let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0)).unwrap();
             i.update_ip_addrs(|a| {
-                a.push(IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }))
+                a.push(IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap())
                     .unwrap()
-            });
+            })
+            .unwrap();
             i
         };
         let mut a = mk(&mut da, 1);

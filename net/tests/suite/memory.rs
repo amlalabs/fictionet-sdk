@@ -258,11 +258,14 @@ pub fn interface(device: &mut Link, host: u8) -> Interface {
         super::config_of(HardwareAddress::Ip, u64::from(host)),
         device,
         Instant::from_millis(0),
-    );
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24))
-            .expect("room");
-    });
+    )
+    .unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap())
+                .expect("room");
+        })
+        .unwrap();
     iface
 }
 

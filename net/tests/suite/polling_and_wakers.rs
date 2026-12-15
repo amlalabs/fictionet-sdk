@@ -87,22 +87,26 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
         super::config_of(HardwareAddress::Ethernet(mac_a), 1),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     let mut b = Interface::new(
         super::config_of(HardwareAddress::Ethernet(mac_b), 2),
         &mut db,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     b.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
 
     // Sets on fixed arenas of two UDP sockets, each of queues of 4
     // datagrams and the least octets a UDP queue may hold.
@@ -199,23 +203,28 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
         super::config_of(HardwareAddress::Ethernet(initial_mac), 3),
         &mut da,
         Instant::ZERO,
-    );
-    a.set_hardware_addr(HardwareAddress::Ethernet(updated_mac));
+    )
+    .unwrap();
+    a.set_hardware_addr(HardwareAddress::Ethernet(updated_mac))
+        .unwrap();
     let mut b = Interface::new(
         super::config_of(HardwareAddress::Ethernet(peer_mac), 4),
         &mut db,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     b.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
 
     let mut sa = owned(&limits(3), &a);
     let mut sb = owned(&limits(4), &b);
@@ -257,22 +266,26 @@ fn udp_socket_receives_icmp_port_unreachable() {
         super::config_of(HardwareAddress::Ip, 5),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     let mut b = Interface::new(
         super::config_of(HardwareAddress::Ip, 6),
         &mut db,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     b.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
 
     let mut sa = owned(&limits(5), &a);
     let mut sb = owned(&limits(6), &b);
@@ -312,22 +325,26 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
         super::config_of(HardwareAddress::Ip, 7),
         &mut da,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     let mut b = Interface::new(
         super::config_of(HardwareAddress::Ip, 8),
         &mut db,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     a.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
     b.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24))
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
             .unwrap();
-    });
+    })
+    .unwrap();
 
     let mut sa = owned(&limits(7), &a);
     let mut sb = owned(&limits(8), &b);

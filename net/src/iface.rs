@@ -84,6 +84,47 @@ pub use types::{
     Routes,
 };
 
+/// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU
+/// is below 68 octets or past what the link takes, or on Ethernet the
+/// hardware address is all-zero or multicast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceRefused;
+
+impl core::fmt::Display for DeviceRefused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("the stack refused the device")
+    }
+}
+
+impl core::error::Error for DeviceRefused {}
+
+/// [`InterfaceOf::set_hardware_addr`] refused the address: it is not of the
+/// interface's medium, or on Ethernet it is all-zero or multicast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HardwareAddrRefused;
+
+impl core::fmt::Display for HardwareAddrRefused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("hardware address refused")
+    }
+}
+
+impl core::error::Error for HardwareAddrRefused {}
+
+/// [`InterfaceOf::update_ip_addrs`] refused the addresses: one is an
+/// address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
+/// sections 2.5 and 2.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AddressRefused;
+
+impl core::fmt::Display for AddressRefused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("an address a host may not hold")
+    }
+}
+
+impl core::error::Error for AddressRefused {}
+
 /// A network interface on the stack.
 ///
 /// Its IP reassembly arena holds `R` octets and its ICMP message arena
@@ -133,26 +174,31 @@ pub(crate) const fn ip_of(a: Address) -> IpAddress {
 impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// An interface on `device`, with no addresses.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If the device IP MTU is below 68 octets, or on Ethernet the hardware
-    /// address is all-zero or multicast.
-    #[allow(clippy::expect_used)]
-    pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
+    /// `DeviceRefused` when the device IP MTU is below 68 octets or past
+    /// what the link takes, or on Ethernet the hardware address is
+    /// all-zero or multicast.
+    pub fn new<D: Device + ?Sized>(
+        config: Config,
+        device: &mut D,
+        now: Instant,
+    ) -> Result<Self, DeviceRefused> {
         let address = match config.hardware_addr {
             HardwareAddress::Ethernet(a) => Some(a.0),
             HardwareAddress::Ip => None,
         };
-        let mut core = fictionet_stack::iface::InterfaceOf::new(
+        let Some(mut core) = fictionet_stack::iface::InterfaceOf::new(
             address,
             config.link_sources,
             config.ports,
             device,
             now,
-        )
-        .expect("the stack takes the device");
+        ) else {
+            return Err(DeviceRefused);
+        };
         core.stack_mut().set_receive_limit(config.receive_limit);
-        Self {
+        Ok(Self {
             core,
             hardware: config.hardware_addr,
             addrs: IpAddrs::new(),
@@ -162,7 +208,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 Some(k) => Some(k.into_key()),
                 None => None,
             },
-        }
+        })
     }
 
     /// Brings the interface and `sockets` to `timestamp`: runs maintenance,
@@ -242,20 +288,31 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Updates the interface's hardware address.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If `addr` does not match the interface's medium, or on Ethernet is
-    /// all-zero or multicast.
-    #[allow(clippy::panic)]
-    pub fn set_hardware_addr(&mut self, addr: HardwareAddress) {
+    /// `HardwareAddrRefused`, with nothing changed, when `addr` does not
+    /// match the interface's medium, or on Ethernet is all-zero or
+    /// multicast.
+    pub const fn set_hardware_addr(
+        &mut self,
+        addr: HardwareAddress,
+    ) -> Result<(), HardwareAddrRefused> {
         let stack = self.core.stack_mut();
         match (stack.medium(), addr) {
             (fictionet_layer_link::Medium::Ethernet, HardwareAddress::Ethernet(eth)) => {
-                assert!(stack.set_ethernet_addr(eth.0));
+                let a = eth.0;
+                let zero = (a[0] | a[1] | a[2] | a[3] | a[4] | a[5]) == 0;
+                if zero | ((a[0] & 1) != 0) || !stack.set_ethernet_addr(a) {
+                    return Err(HardwareAddrRefused);
+                }
                 self.hardware = addr;
+                Ok(())
             }
-            (fictionet_layer_link::Medium::Ip, HardwareAddress::Ip) => self.hardware = addr,
-            _ => panic!("hardware address does not match interface medium"),
+            (fictionet_layer_link::Medium::Ip, HardwareAddress::Ip) => {
+                self.hardware = addr;
+                Ok(())
+            }
+            _ => Err(HardwareAddrRefused),
         }
     }
 
@@ -312,20 +369,23 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Changes the addresses with `f`.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If `f` leaves an address a host may not hold (RFC 1122 section
-    /// 3.2.1.3, RFC 4291 sections 2.5 and 2.7): an IPv4 address in 0/8,
-    /// 127/8 or 224/4 and above, a directed broadcast of the list or a
-    /// prefix over 32; an IPv6 multicast, `::` or `::1` address or a prefix
-    /// over 128.
-    pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) {
+    /// `AddressRefused`, with the addresses as they were, when `f` leaves an
+    /// address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
+    /// sections 2.5 and 2.7): an IPv4 address in 0/8, 127/8 or 224/4 and
+    /// above, or a directed broadcast of the list; an IPv6 multicast, `::`
+    /// or `::1` address.
+    pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) -> Result<(), AddressRefused> {
+        let before = self.addrs;
         f(&mut self.addrs);
         let addressing = self.addressing();
-        assert!(
-            self.core.configure(&addressing),
-            "update_ip_addrs: an address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291 section 2.5)"
-        );
+        if self.core.configure(&addressing) {
+            Ok(())
+        } else {
+            self.addrs = before;
+            Err(AddressRefused)
+        }
     }
 
     /// The routes.

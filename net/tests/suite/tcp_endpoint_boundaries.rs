@@ -20,14 +20,17 @@ fn active_open(
         super::config_of(HardwareAddress::Ip, 1),
         &mut device,
         Instant::from_millis(0),
-    );
-    iface.update_ip_addrs(|addrs| {
-        for &(addr, prefix) in addresses {
-            addrs
-                .push(IpCidr::new(IpAddress::Ipv4(addr), prefix))
-                .unwrap();
-        }
-    });
+    )
+    .unwrap();
+    iface
+        .update_ip_addrs(|addrs| {
+            for &(addr, prefix) in addresses {
+                addrs
+                    .push(IpCidr::new(IpAddress::Ipv4(addr), prefix).unwrap())
+                    .unwrap();
+            }
+        })
+        .unwrap();
     let mut set = owned(&tcp_only(1, 1, 64), &iface);
     let socket = set.add_tcp().unwrap();
     let remote = IpEndpoint::new(IpAddress::Ipv4(remote), 80);

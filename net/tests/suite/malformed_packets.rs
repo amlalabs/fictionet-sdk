@@ -142,12 +142,16 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         super::config_of(HardwareAddress::Ip, 1),
         &mut device,
         Instant::from_millis(0),
-    );
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24)).unwrap();
-        a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64))
-            .unwrap();
-    });
+    )
+    .unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
+                .unwrap();
+            a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap())
+                .unwrap();
+        })
+        .unwrap();
     let mut sockets = acquiring_owned(&tcp_only(1, 1, 1024), &iface);
     let handle = sockets.add_tcp().unwrap();
     sockets.tcp_mut().listen(handle, 80.into()).unwrap();
@@ -373,12 +377,16 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             super::config_of(hw, 2),
             &mut device,
             Instant::from_millis(0),
-        );
-        iface.update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24)).unwrap();
-            a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64))
-                .unwrap();
-        });
+        )
+        .unwrap();
+        iface
+            .update_ip_addrs(|a| {
+                a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
+                    .unwrap();
+                a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
 
         // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
         // octets.

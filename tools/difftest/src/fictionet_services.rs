@@ -70,8 +70,8 @@ impl Host {
         let lease = self.services.dhcp.get_mut(socket)?.lease.take()?;
         self.iface.update_ip_addrs(|addrs| {
             addrs.clear();
-            let _ = addrs.push(IpCidr::new(to_net(lease.address.0), lease.address.1));
-        });
+            let _ = addrs.push(IpCidr::new(to_net(lease.address.0), lease.address.1).expect("the prefix"));
+        }).expect("the leased address");
         if let Some(IpAddr::V4(router)) = lease.router {
             self.iface.update_routes(|routes| {
                 let _ = routes.add_default_ipv4_route(router);

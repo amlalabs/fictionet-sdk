@@ -31,11 +31,15 @@ fn make_iface(
         super::config_of(HardwareAddress::Ethernet(mac), seed),
         dev,
         Instant::from_millis(0),
-    );
+    )
+    .unwrap();
     if let Some(ip) = addr {
-        iface.update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::Ipv4(ip), 24)).unwrap();
-        });
+        iface
+            .update_ip_addrs(|a| {
+                a.push(IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
     }
     iface
 }

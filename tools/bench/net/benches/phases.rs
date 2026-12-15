@@ -309,12 +309,14 @@ mod ours {
             _ => HardwareAddress::Ip,
         };
         let config = Config::fixed(hardware);
-        let mut iface = Interface::new(config, device, Instant::from_millis(0));
-        iface.update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-                .unwrap();
-        });
+        let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
+        iface
+            .update_ip_addrs(|addrs| {
+                addrs
+                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
         iface
     }
 

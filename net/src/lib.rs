@@ -66,8 +66,8 @@
 //!         DhcpSource::new(secret(4)),
 //!         DnsSource::new(secret(5)),
 //!     );
-//!     let mut iface = Interface::new(config, device, Instant::from_millis(0));
-//!     iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24)).unwrap());
+//!     let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
+//!     iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()).unwrap()).unwrap();
 //!     iface
 //! }
 //!

@@ -314,6 +314,19 @@ impl fmt::Display for IpAddress {
     }
 }
 
+/// A prefix length longer than the family's addresses: a CIDR constructor
+/// refused it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrefixTooLong;
+
+impl fmt::Display for PrefixTooLong {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("prefix length longer than the address")
+    }
+}
+
+impl core::error::Error for PrefixTooLong {}
+
 /// An IPv4 address and the length of its network prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ipv4Cidr {
@@ -324,20 +337,17 @@ pub struct Ipv4Cidr {
 impl Ipv4Cidr {
     /// `address/prefix_len`.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// When `prefix_len` is over 32, as smoltcp's does.
-    #[allow(
-        clippy::panic,
-        reason = "documented smoltcp-compatible API precondition"
-    )]
-    #[must_use]
-    pub const fn new(address: Ipv4Address, prefix_len: u8) -> Self {
-        assert!(prefix_len <= 32);
-        Self {
+    /// `PrefixTooLong` when `prefix_len` is over 32.
+    pub const fn new(address: Ipv4Address, prefix_len: u8) -> Result<Self, PrefixTooLong> {
+        if prefix_len > 32 {
+            return Err(PrefixTooLong);
+        }
+        Ok(Self {
             address,
             prefix_len,
-        }
+        })
     }
 
     /// The address.
@@ -413,20 +423,17 @@ impl Ipv6Cidr {
 
     /// `address/prefix_len`.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// When `prefix_len` is over 128, as smoltcp's does.
-    #[allow(
-        clippy::panic,
-        reason = "documented smoltcp-compatible API precondition"
-    )]
-    #[must_use]
-    pub const fn new(address: Ipv6Address, prefix_len: u8) -> Self {
-        assert!(prefix_len <= 128);
-        Self {
+    /// `PrefixTooLong` when `prefix_len` is over 128.
+    pub const fn new(address: Ipv6Address, prefix_len: u8) -> Result<Self, PrefixTooLong> {
+        if prefix_len > 128 {
+            return Err(PrefixTooLong);
+        }
+        Ok(Self {
             address,
             prefix_len,
-        }
+        })
     }
 
     /// The address.
@@ -480,25 +487,36 @@ pub struct IpCidr {
 }
 
 impl IpCidr {
+    /// `0.0.0.0/0`.
+    pub(crate) const IPV4_DEFAULT: Self = Self {
+        address: IpAddress::Ipv4(Ipv4Address::UNSPECIFIED),
+        prefix_len: 0,
+    };
+
+    /// `::/0`.
+    pub(crate) const IPV6_DEFAULT: Self = Self {
+        address: IpAddress::Ipv6(Ipv6Address::UNSPECIFIED),
+        prefix_len: 0,
+    };
+
     /// `address/prefix_len`.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// When `prefix_len` is longer than the family's addresses.
-    #[allow(
-        clippy::panic,
-        reason = "documented smoltcp-compatible API precondition"
-    )]
-    #[must_use]
-    pub const fn new(address: IpAddress, prefix_len: u8) -> Self {
-        match address {
-            IpAddress::Ipv4(_) => assert!(prefix_len <= 32),
-            IpAddress::Ipv6(_) => assert!(prefix_len <= 128),
+    /// `PrefixTooLong` when `prefix_len` is longer than the family's
+    /// addresses.
+    pub const fn new(address: IpAddress, prefix_len: u8) -> Result<Self, PrefixTooLong> {
+        let max = match address {
+            IpAddress::Ipv4(_) => 32,
+            IpAddress::Ipv6(_) => 128,
+        };
+        if prefix_len > max {
+            return Err(PrefixTooLong);
         }
-        Self {
+        Ok(Self {
             address,
             prefix_len,
-        }
+        })
     }
 
     /// The address.
@@ -520,12 +538,16 @@ impl IpCidr {
     #[must_use]
     pub const fn contains_addr(&self, address: &IpAddress) -> bool {
         match (self.address, address) {
-            (IpAddress::Ipv4(own), IpAddress::Ipv4(other)) => {
-                Ipv4Cidr::new(own, self.prefix_len).contains_addr(other)
+            (IpAddress::Ipv4(own), IpAddress::Ipv4(other)) => Ipv4Cidr {
+                address: own,
+                prefix_len: self.prefix_len,
             }
-            (IpAddress::Ipv6(own), IpAddress::Ipv6(other)) => {
-                Ipv6Cidr::new(own, self.prefix_len).contains_addr(other)
+            .contains_addr(other),
+            (IpAddress::Ipv6(own), IpAddress::Ipv6(other)) => Ipv6Cidr {
+                address: own,
+                prefix_len: self.prefix_len,
             }
+            .contains_addr(other),
             _ => false,
         }
     }
@@ -534,14 +556,20 @@ impl IpCidr {
 impl From<Ipv4Cidr> for IpCidr {
     #[inline]
     fn from(cidr: Ipv4Cidr) -> Self {
-        Self::new(IpAddress::Ipv4(cidr.address), cidr.prefix_len)
+        Self {
+            address: IpAddress::Ipv4(cidr.address),
+            prefix_len: cidr.prefix_len,
+        }
     }
 }
 
 impl From<Ipv6Cidr> for IpCidr {
     #[inline]
     fn from(cidr: Ipv6Cidr) -> Self {
-        Self::new(IpAddress::Ipv6(cidr.address), cidr.prefix_len)
+        Self {
+            address: IpAddress::Ipv6(cidr.address),
+            prefix_len: cidr.prefix_len,
+        }
     }
 }
 

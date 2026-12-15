@@ -141,7 +141,7 @@ pub struct IpAddrs {
 
 impl IpAddrs {
     pub(crate) const fn new() -> Self {
-        let none = IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0);
+        let none = IpCidr::IPV4_DEFAULT;
         Self {
             len: 0,
             view: [none; IFACE_MAX_ADDR_COUNT],
@@ -254,9 +254,9 @@ pub struct Route {
 }
 
 /// `0.0.0.0/0`.
-const IPV4_DEFAULT: IpCidr = IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0);
+const IPV4_DEFAULT: IpCidr = IpCidr::IPV4_DEFAULT;
 /// `::/0`.
-const IPV6_DEFAULT: IpCidr = IpCidr::new(IpAddress::Ipv6(Ipv6Address::UNSPECIFIED), 0);
+const IPV6_DEFAULT: IpCidr = IpCidr::IPV6_DEFAULT;
 
 impl Route {
     /// A route to `0.0.0.0/0` through `gateway` that never expires.
@@ -324,23 +324,19 @@ impl RouteList {
         Ok(())
     }
 
-    /// Removes and gives the route at `at`, moving the ones after it down.
-    ///
-    /// # Panics
-    ///
-    /// When `at` is past the end.
-    #[allow(clippy::panic)]
-    pub fn remove(&mut self, at: usize) -> Route {
-        assert!(at < self.len, "no route at {at}");
-        let Some(&route) = self.view.get(at) else {
-            panic!("no route at {at}");
-        };
+    /// Removes and gives the route at `at`, moving the ones after it down;
+    /// `None`, with nothing removed, when `at` is past the end.
+    pub fn remove(&mut self, at: usize) -> Option<Route> {
+        if at >= self.len {
+            return None;
+        }
+        let &route = self.view.get(at)?;
         let end = self.len.min(self.view.len());
         if let Some(tail) = self.view.get_mut(at..end) {
             tail.rotate_left(1);
         }
         self.len = self.len.saturating_sub(1);
-        route
+        Some(route)
     }
 
     /// Removes every route.
@@ -470,14 +466,14 @@ impl Routes {
     pub fn remove_default_ipv4_route(&mut self) -> Option<Route> {
         let at = self.storage.iter().position(Route::is_ipv4_gateway)?;
         self.changed = true;
-        Some(self.storage.remove(at))
+        self.storage.remove(at)
     }
 
     /// Removes the IPv6 default route; gives it.
     pub fn remove_default_ipv6_route(&mut self) -> Option<Route> {
         let at = self.storage.iter().position(Route::is_ipv6_gateway)?;
         self.changed = true;
-        Some(self.storage.remove(at))
+        self.storage.remove(at)
     }
 
     /// The routes as [`Stack::configure`] takes them. A default route that

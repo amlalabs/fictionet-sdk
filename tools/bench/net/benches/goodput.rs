@@ -1077,12 +1077,14 @@ mod ours {
 
     fn iface(device: &mut Dev, last: u8) -> Interface {
         let config = Config::fixed(HardwareAddress::Ip);
-        let mut iface = Interface::new(config, device, Instant::from_millis(0));
-        iface.update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-                .unwrap();
-        });
+        let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
+        iface
+            .update_ip_addrs(|addrs| {
+                addrs
+                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
         iface
     }
 

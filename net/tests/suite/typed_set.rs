@@ -312,8 +312,14 @@ fn a_warm_poll_allocates_nothing() {
         super::config_of(HardwareAddress::Ip, 9),
         &mut dev,
         Instant::from_millis(0),
-    );
-    iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)).unwrap());
+    )
+    .unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
+                .unwrap();
+        })
+        .unwrap();
     let cfg = limits(1, 2, 0);
     let mut m = Memory::new(&layout(&cfg));
     let mut s = set(&cfg, &mut m, &iface);

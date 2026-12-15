@@ -89,6 +89,11 @@ fn socket_set(
 
 impl Host {
     /// A host on `config`, started at `now_us`.
+    ///
+    /// # Panics
+    ///
+    /// When the interface refuses `config`'s hardware address, MTU,
+    /// addresses or prefix lengths.
     #[must_use]
     pub fn new(config: &HostConfig, now_us: i64) -> Self {
         let mut device = Queue::new(config.mtu);
@@ -97,12 +102,12 @@ impl Host {
             config.seed,
         );
         let now = Instant::from_micros(now_us);
-        let mut iface = Interface::new(iface_config, &mut device, now);
+        let mut iface = Interface::new(iface_config, &mut device, now).expect("the device");
         iface.update_ip_addrs(|addrs| {
             for (ip, prefix) in &config.addresses {
-                let _ = addrs.push(IpCidr::new(to_net(*ip), *prefix));
+                let _ = addrs.push(IpCidr::new(to_net(*ip), *prefix).expect("the prefix"));
             }
-        });
+        }).expect("the addresses");
         if let Some(IpAddr::V4(router)) = config.router4 {
             iface.update_routes(|routes| {
                 let _ = routes.add_default_ipv4_route(router);

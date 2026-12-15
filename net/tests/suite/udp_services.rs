@@ -29,9 +29,16 @@ fn interface(
         super::config_of(HardwareAddress::Ethernet(address), u64::from(address.0[5])),
         device,
         Instant::ZERO,
-    );
+    )
+    .unwrap();
     if let Some(ip) = ip {
-        iface.update_ip_addrs(|addrs| addrs.push(IpCidr::new(IpAddress::Ipv4(ip), 24)).unwrap());
+        iface
+            .update_ip_addrs(|addrs| {
+                addrs
+                    .push(IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap())
+                    .unwrap()
+            })
+            .unwrap();
     }
     iface
 }
@@ -212,11 +219,13 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         );
     }
     assert_eq!(client.address(), Some(OFFERED_IP.to_bits()));
-    client_iface.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24))
-            .unwrap();
-    });
+    client_iface
+        .update_ip_addrs(|addrs| {
+            addrs
+                .push(IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24).unwrap())
+                .unwrap();
+        })
+        .unwrap();
     client_sockets.end_ipv4_bootstrap(client_handle).unwrap();
 }
 

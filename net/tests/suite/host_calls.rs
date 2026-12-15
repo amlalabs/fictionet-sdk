@@ -56,11 +56,13 @@ fn iface(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> Interfac
     if let Some(key) = cookie_key {
         config = config.with_cookie_key(key);
     }
-    let mut iface = Interface::new(config, device, Instant::from_millis(0));
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
-            .unwrap()
-    });
+    let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
+    iface
+        .update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                .unwrap()
+        })
+        .unwrap();
     iface
 }
 
