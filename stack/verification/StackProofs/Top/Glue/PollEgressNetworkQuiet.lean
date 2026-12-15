@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollTcpEgressConcreteCache
 import StackProofs.Top.Glue.PollLowerStepReplay
+import LinkLayer.Lemmas.NoHangs.PrepareNone
+import LinkLayer.Lemmas.NoHangs.RestTimers
 import LinkLayer.Top.Deps.Wrap
 
 /-! Fixed-point conditions for the native Link/IP prepare at a poll tick. -/
@@ -66,6 +68,26 @@ theorem link_prepare_none_after_idle_of_future_deadlines
   link_prepare_none_of_settled_clock
     (by rw [Machines.callNow_val]; exact LinkLayerTop.prepare_now_ge idle)
     ndFuture empty (Or.inl arpFuture)
+
+/-- An undeferred Link idle followed by an empty upward pull gives the
+timer and queue conditions from the native progress proof. -/
+theorem link_prepare_none_after_empty_pull
+    {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+    {before link pulled : StackDriven.LinkState} {tick : U64}
+    (inv : LinkLayerState.StateInv c before q)
+    (solicit : LinkLayerWakeProgress.SolicitAtInv before)
+    (idle : linkTakes.LayerInst.prepare before tick = ok (none, link))
+    (pull : linkTakes.pull link tick = ok (.Nothing, pulled))
+    (clockBound : link.now.val < U64.max / 2)
+    (undeferred : LinkEffect.deferredAt link.deferred link.now = false) :
+    linkTakes.LayerInst.prepare link tick = ok (none, link) := by
+  obtain ⟨⟨_, kept⟩, clock, _⟩ := LinkNoHangs.prepare_none_read inv solicit idle
+  have clockValue : link.now.val = max before.now.val (min tick.val (U64.max - 1)) := by
+    rw [clock, LinkEffect.advancedNow_val, max_comm]
+  have upEmpty := LinkLayerNdCore.owed_up_zero_of_pull_nothing kept (LinkLayerTop.prepare_now_ge idle) pull
+  obtain ⟨empty, arpFuture, ndFuture⟩ :=
+    LinkNoHangs.rest_timers_after inv solicit idle pull upEmpty clockValue clockBound undeferred
+  exact link_prepare_none_after_idle_of_future_deadlines idle ndFuture arpFuture empty
 
 /-- A native idle prepare reaches this tick. If ND is still early and any
 owed frames are unchanged by pruning, a current deferral keeps the entire
@@ -318,6 +340,7 @@ theorem exactLowerQuiet_of_component_prepares
 
 #print axioms link_prepare_none_of_settled
 #print axioms link_prepare_none_after_idle_of_future_deadlines
+#print axioms link_prepare_none_after_empty_pull
 #print axioms link_prepare_none_after_idle_of_deferral
 #print axioms link_prune_owed_eq_self_of_fresh
 #print axioms IpPrepareQuietAt.prepare_none
