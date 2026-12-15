@@ -167,6 +167,53 @@ theorem retained_selectedHead_revoked_refusal_replay
   simp [refuseEv, hEnded, ← ent.reported] at hStep
   exact hStep
 
+/-- Turn a host refusal at the selected FIFO head into a resolution-aware
+step that removes the corresponding tagged occurrence. -/
+private theorem retained_selectedHead_refusal_resolution_step
+    {before : Udp UM U P Rows Addr}
+    {q : Udp.Host.RunWithResolution} {facts : Udp.Host.Facts}
+    {ups : List Up'} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew before s0 q ups n tagged)
+    (hHead : (pendingAtRow at_ tagged).head? = some ps)
+    (hNotFailed : ps.resolution.isFailed = false)
+    (hFacts : sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request =
+      facts.sendFacts q.udp.host.ports q.udp.host.bootstrap ps.request)
+    {why : fictionet_interface_datagrams_with_ports.SendRefusal} {reason : Udp.Host.SendRefusal}
+    (refuse : ∀ {pre post}, q.udp.sending = pre ++ ps.taken :: post →
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused why)), sPull) ∧
+        Udp.Host.RunStep (Message := Msg) q.udp
+          (refuseEv (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
+            ps.request ps.taken.source ps.taken.ended reason)
+          { q.udp with sending := pre ++ post }) :
+    ∃ pre post sPull,
+      tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
+      udpPull mem s0 now = ok (.Up (.Sent (.Refused why)), sPull) ∧
+      (∀ j, pendingAtRow j (pre ++ post) =
+        if j = at_ then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged) ∧
+      let after : Udp.Host.RunWithResolution :=
+        { udp := { q.udp with sending := (pre ++ post).map (fun entry => entry.2.taken) }
+          pending := (pre ++ post).map Prod.snd }
+      Udp.Host.ResolutionEvent.step (Message := Msg) facts q
+        (.ordinary (refuseEv (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
+          ps.request ps.taken.source ps.taken.ended reason)) after := by
+  obtain ⟨pre, post, hTagged, hEarlier, _⟩ := pendingAtRow_head_position hHead
+  have hPending : q.pending = pre.map Prod.snd ++ ps :: post.map Prod.snd := by
+    rw [← rec.queueMap, hTagged, List.map_append, List.map_cons]
+  have hSending : q.udp.sending = pre.map (fun entry => entry.2.taken) ++
+      ps.taken :: post.map (fun entry => entry.2.taken) := by
+    rw [← rec.agrees, hPending]
+    simp only [List.map_append, List.map_cons, List.map_map, Function.comp_def]
+  obtain ⟨sPull, hPull, hStep⟩ := refuse hSending
+  refine ⟨pre, post, sPull, hTagged, hEarlier, hPull, fun _ =>
+    pendingAtRow_drop_head hTagged hEarlier, rec.agrees, ?_, ?_, ?_, ?_⟩
+  · simp only [Udp.Host.RunWithResolution.agrees, List.map_map, Function.comp_def]
+  · exact refuseEv_factual hFacts
+  · simpa only [List.map_append] using hStep
+  · rw [hPending]
+    simpa only [List.map_append, Udp.Host.PendingSend.taken] using
+      (refuseEv_pending (earlier := pre.map Prod.snd) (later := post.map Prod.snd)
+        (packet := ps) rfl rfl hNotFailed)
+
 /-- Replay an unfit selected receipt head through the resolution-aware RFC
 step. The selected tagged occurrence supplies the dequeue position, while
 other sockets' pending queues retain their order. -/
@@ -194,24 +241,54 @@ theorem retained_selectedHead_unfit_resolution_replay
       Udp.Host.ResolutionEvent.step (Message := Msg) facts q
         (.ordinary (refuseEv (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
           ps.request ps.taken.source ps.taken.ended .doesNotFit)) after := by
-  obtain ⟨pre, post, hTagged, hEarlier, _⟩ := pendingAtRow_head_position hHead
-  have hPending : q.pending = pre.map Prod.snd ++ ps :: post.map Prod.snd := by
-    rw [← rec.queueMap, hTagged, List.map_append, List.map_cons]
-  have hSending : q.udp.sending = pre.map (fun entry => entry.2.taken) ++
-      ps.taken :: post.map (fun entry => entry.2.taken) := by
-    rw [← rec.agrees, hPending]
-    simp only [List.map_append, List.map_cons, List.map_map, Function.comp_def]
+  apply retained_selectedHead_refusal_resolution_step rec hHead hNotFailed hFacts
+  intro pre post hSending
   obtain ⟨⟨_, sPull, hPull, _⟩, hStep⟩ :=
     retained_selectedHead_unfit_refusal_replay h hM hRows hUnfit hSending
-  refine ⟨pre, post, sPull, hTagged, hEarlier, hPull, fun _ =>
-    pendingAtRow_drop_head hTagged hEarlier, rec.agrees, ?_, ?_, ?_, ?_⟩
-  · simp only [Udp.Host.RunWithResolution.agrees, List.map_map, Function.comp_def]
-  · exact refuseEv_factual hFacts
-  · simpa only [List.map_append] using hStep
-  · rw [hPending]
-    simpa only [List.map_append, Udp.Host.PendingSend.taken] using
-      (refuseEv_pending (earlier := pre.map Prod.snd) (later := post.map Prod.snd)
-        (packet := ps) rfl rfl hNotFailed)
+  exact ⟨sPull, hPull, hStep⟩
+
+/-- Replay the native refusal of a fitting revoked bootstrap head as
+`failEnded`, preserving the pending queues of the other sockets. -/
+theorem retained_selectedHead_revoked_resolution_replay
+    {before : Udp UM U P Rows Addr}
+    {q : Udp.Host.RunWithResolution} {facts : Udp.Host.Facts}
+    {ups : List Up'} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew before s0 q ups n tagged)
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk (uRowsCont mem))
+    (hHead : (pendingAtRow at_ tagged).head? = some ps)
+    {o : Outbound} (hEnt : m'.entry = .Outbound o.srcPort .Revoked o.tos o.ttl o.df)
+    (hRev : RevokedSource cNew m' ps.request .Revoked)
+    (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok true)
+    (hNotFailed : ps.resolution.isFailed = false)
+    (hFacts : sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request =
+      facts.sendFacts q.udp.host.ports q.udp.host.bootstrap ps.request) :
+    ∃ pre post sPull,
+      tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
+      udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+      (∀ j, pendingAtRow j (pre ++ post) =
+        if j = at_ then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged) ∧
+      let after : Udp.Host.RunWithResolution :=
+        { udp := { q.udp with sending := (pre ++ post).map (fun entry => entry.2.taken) }
+          pending := (pre ++ post).map Prod.snd }
+      Udp.Host.ResolutionEvent.step (Message := Msg) facts q
+        (.ordinary (.failEnded (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
+          ps.request ps.taken.source .sourceNotLocal)) after := by
+  obtain ⟨_, ent⟩ := h.entry
+  have hEnded : ps.taken.ended = true := by
+    rw [ent.ended, revokedEntry, hEnt]
+  have hEvent : refuseEv (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
+      ps.request ps.taken.source ps.taken.ended .sourceNotLocal =
+      .failEnded (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
+        ps.request ps.taken.source .sourceNotLocal := by
+    simp [refuseEv, hEnded]
+  rw [← hEvent]
+  apply retained_selectedHead_refusal_resolution_step rec hHead hNotFailed hFacts
+  intro pre post hSending
+  obtain ⟨⟨_, sPull, hPull, _⟩, hStep⟩ :=
+    retained_selectedHead_revoked_refusal_replay h hM hRows hEnt hRev hFits hSending
+  exact ⟨sPull, hPull, hEvent ▸ hStep⟩
 
 #print axioms retained_selectedHead_fits_rfc
 #print axioms retained_selectedHead_lost_refusal_boundary
@@ -219,5 +296,6 @@ theorem retained_selectedHead_unfit_resolution_replay
 #print axioms retained_selectedHead_unfit_refusal_replay
 #print axioms retained_selectedHead_revoked_refusal_replay
 #print axioms retained_selectedHead_unfit_resolution_replay
+#print axioms retained_selectedHead_revoked_resolution_replay
 
 end StackGlue.Poll
