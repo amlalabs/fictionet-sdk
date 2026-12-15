@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
+import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollIpWantClockFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
@@ -584,10 +584,6 @@ structure IpNativeAdmittedOperations (R MB : Usize)
               Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
               r.At (r.clock (l ++ es) now) es' ∧
               OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-          (∀ f, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-            Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
           ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
             DeferredThen r RfcFormIpReading.ipReading Rel s'' (l ++ es) es' h hd.requested now ∧
             r.At (r.clock (l ++ es) now) es' ∧
@@ -646,6 +642,7 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     intro hd offered
     subst offer
     have front := ip_prepare_some_front prepare
+    have unsent := fun why => ipNativeEvolvedRel_prepared_unsent now why reached front
     obtain ⟨_, _, _, _, _, state, post⟩ := reached
     obtain ⟨candidate, read, empty, nonempty⟩ :=
       front_spec (ipMem R MB) written.host.icmp state.q.owed post.inv.owed
@@ -655,9 +652,9 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     | cons frame rest =>
       obtain ⟨actual, actualEq, size, bounded, _, bytes, _, _⟩ := nonempty frame rest queue
       have same := Option.some.inj (actualEq.symm.trans candidateEq)
-      obtain ⟨timely, emit, unsent, deferred⟩ := ready hd rfl
+      obtain ⟨timely, emit, deferred⟩ := ready hd rfl
       refine ⟨same ▸ bounded.trans post.inv.icmpSizeMax, same ▸ size.trans bytes.symm,
-        timely, ?_, unsent, deferred⟩
+        timely, ?_, (by simpa only [List.append_assoc] using unsent), deferred⟩
       intro input inputLength
       obtain ⟨next, output, more, wrote, nextRel, moreAt, moreTime⟩ := emit input inputLength
       exact ⟨next, output, more, wrote, (ip_emit_length wrote).trans inputLength,
