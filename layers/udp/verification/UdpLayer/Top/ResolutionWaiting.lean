@@ -55,7 +55,7 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
         (pendingAtRow i tagged).map PendingSend.taken := by
     by_cases chosen : i = s.chosen <;>
       simp [tagged', pendingAtRow, split, List.filterMap_append, chosen, eq_comm, marked,
-        PendingSend.requestAndSource]
+        PendingSend.taken]
   have sameTail (i : Usize) :
       (pendingAtRow i tagged').drop 1 = (pendingAtRow i tagged).drop 1 := by
     by_cases chosen : i = s.chosen

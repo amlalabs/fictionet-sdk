@@ -21,10 +21,10 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
   let measure (state : RunWithResolution) := 2 * state.pending.length + state.udp.errors.length
   let admissible (packet : PendingSend) :=
     ∀ host : Udp.Host.State,
-      (∃ out, SendAllowed (sendFactsOf c host.ports host.bootstrap packet.request)
+      (packet.ended = false ∧ ∃ out, SendAllowed (sendFactsOf c host.ports host.bootstrap packet.request)
         packet.request (.sent out packet.reportedSource)) ∨
-      ∃ reason, SendAllowed (sendFactsOf c host.ports host.bootstrap packet.request)
-        packet.request (.refused reason)
+      ∃ reason, SendAllowed (heldFacts (sendFactsOf c host.ports host.bootstrap packet.request)
+        packet.ended) packet.request (.refused reason)
   have finish : ∀ (count : Nat) (state : RunWithResolution) (history : List (ResolutionEvent Msg)),
       measure state = count →
       Rfc.Runs (fun state : RunWithResolution =>
@@ -76,7 +76,7 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
         | nil =>
           exact ⟨[], by simp, by simp [Rfc.From], state, by simpa using run, pending, errors⟩
         | cons packet rest =>
-          have first : state.udp.sending = packet.requestAndSource :: rest.map PendingSend.taken := by
+          have first : state.udp.sending = packet.taken :: rest.map PendingSend.taken := by
             rw [← agrees, pending, List.map_cons]
           have later : ∀ queued ∈ rest, admissible queued := by
             intro queued member
@@ -105,8 +105,11 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
               | failed token => exact (failed ⟨token, status⟩).elim
             have available := canSend packet (by rw [pending]; exact List.mem_cons_self) state.udp.host
             let f := sendFactsOf c state.udp.host.ports state.udp.host.bootstrap packet.request
-            rcases available with ⟨out, allowed⟩ | ⟨reason, allowed⟩
-            · let event : Ev Msg := .send f packet.request packet.reportedSource out
+            rcases available with ⟨hend, out, allowed⟩ | ⟨reason, allowed⟩
+            · have first' : state.udp.sending =
+                  ⟨packet.request, packet.reportedSource, false⟩ :: rest.map PendingSend.taken := by
+                rw [first, PendingSend.taken, hend]
+              let event : Ev Msg := .send f packet.request packet.reportedSource out
               let next : RunWithResolution :=
                 { udp := { state.udp with host := { state.udp.host with sent := state.udp.host.sent + 1 }
                                           , sending := rest.map PendingSend.taken }
@@ -115,33 +118,38 @@ theorem ResolutionCallRel.recoverable {X M P R AD : Type}
                 change f = facts.sendFacts _ _ _
                 rw [sendFacts]
               have sent : RunStep state.udp event next.udp :=
-                runStep_send_iff.mpr ⟨⟨[], _, first, rfl⟩, ⟨allowed, rfl⟩, rfl, rfl⟩
+                runStep_send_iff.mpr ⟨⟨[], _, first', rfl⟩, ⟨allowed, rfl⟩, rfl, rfl⟩
               apply extend (.ordinary event) next
-                ⟨agrees, rfl, factual, sent, [], packet, rest, pending, rfl, sendable, rfl⟩ ⟨rfl, rfl⟩
+                ⟨agrees, rfl, factual, sent, [], packet, rest, pending, rfl, hend, sendable, rfl⟩ ⟨rfl, rfl⟩
               · simp only [measure, next, ← measured, pending, List.length_cons]
                 omega
               · exact Nat.le_trans enough (Nat.le_succ _)
               · exact later
-            · let event : Ev Msg := .failSend f packet.request packet.reportedSource reason
+            · let event : Ev Msg := refuseEv f packet.request packet.reportedSource packet.ended reason
               let next : RunWithResolution :=
                 { udp := { state.udp with sending := rest.map PendingSend.taken }, pending := rest }
-              have factual : event.Factual facts state.udp := by
-                change f = facts.sendFacts _ _ _
-                rw [sendFacts]
-              have refused : RunStep state.udp event next.udp :=
-                runStep_failSend_iff.mpr ⟨⟨[], _, first, rfl⟩, ⟨allowed, rfl⟩, rfl, rfl⟩
+              have factual : event.Factual facts state.udp := refuseEv_factual (by rw [sendFacts])
+              have refused : RunStep state.udp event next.udp := refuseEv_step (pre := []) first allowed
+              have occurrences : pendingSendsStep state.udp.host event state.pending next.pending := by
+                rw [pending]
+                exact refuseEv_pending (earlier := []) rfl rfl sendable
               apply extend (.ordinary event) next
-                ⟨agrees, rfl, factual, refused, [], packet, rest, pending, rfl, sendable, rfl⟩ ⟨rfl, rfl⟩
+                ⟨agrees, rfl, factual, refused, occurrences⟩
+                ⟨show (refuseEv f packet.request packet.reportedSource packet.ended reason).below.map
+                    Sum.inl = [] by
+                    rw [(refuseEv_below f packet.request packet.reportedSource packet.ended reason).1]
+                    rfl,
+                  (refuseEv_below f packet.request packet.reportedSource packet.ended reason).2.1⟩
               · simp only [measure, next, ← measured, pending, List.length_cons]
                 omega
               · exact enough
               · exact later
   refine finish (measure q) q l rfl related.run related.agrees related.sim.sentBound ?_
   intro packet present
-  have fromQueue : packet.requestAndSource ∈ q.udp.sending := by
+  have fromQueue : packet.taken ∈ q.udp.sending := by
     rw [← related.agrees]
     exact List.mem_map.mpr ⟨packet, present, rfl⟩
-  exact send_allowed_in_sim rows related.sim packet.requestAndSource fromQueue
+  exact send_allowed_in_sim rows related.sim packet.taken fromQueue
 
 #print axioms ResolutionCallRel.recoverable
 

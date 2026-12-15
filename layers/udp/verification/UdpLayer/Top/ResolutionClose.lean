@@ -6,6 +6,7 @@ import UdpLayer.Step.Boot
 import UdpLayer.Step.Query
 import UdpLayer.Step.Receive
 import UdpLayer.Inv.SendQueues
+import UdpLayer.Lemmas.Rfc.Ended
 
 /-! Closing a receive handle leaves its pending sends and resolution state intact. -/
 
@@ -101,6 +102,7 @@ private theorem ResolutionCallRel.host_call {c : Cfg} {facts : Facts} {n : Usize
     {request : Qy} {answer : An} {event : Event Msg} {reply : Udp.Host.Result Msg}
     {after : Run}
     (effect : HostAnswer mem c q.udp.host event reply after.host answer next after (ups h) n)
+    (noEnd : ∀ p, event = .permitBootstrap p → reply = .bootstrap .permitted → False)
     (fact : (Udp.Host.Ev.step event reply).Factual facts q.udp)
     (sending : after.sending = q.udp.sending) (errors : after.errors = q.udp.errors)
     (ephemeral : after.ephemeralBinds =
@@ -124,13 +126,13 @@ private theorem ResolutionCallRel.host_call {c : Cfg} {facts : Facts} {n : Usize
           rw [call_reading] at readCall
           cases readCall
         step := effect.step
-        sending
+        sending := sending.trans (sending_after_eq_self noEnd _).symm
         errors
         ephemeral_binds := ephemeral }
   have agrees : ({ q with udp := after } : RunWithResolution).agrees :=
     related.agrees.trans sending.symm
   have step : ResolutionEvent.step facts q (.ordinary (.step event reply)) { q with udp := after } :=
-    ⟨related.agrees, agrees, fact, ordinary, rfl⟩
+    ⟨related.agrees, agrees, fact, ordinary, (pending_after_eq_self noEnd _).symm⟩
   have run := Rfc.Runs.snoc related.run step
   have kept := extend_kept related.kept ⟨_, run⟩
     (xs := [.above (.call request), .up (.answer answer)])
@@ -162,7 +164,7 @@ theorem ResolutionCallRel.close {c : Cfg} {facts : Facts} {n : Usize}
   obtain ⟨host, effect⟩ := native.after
   exact ⟨x, next, _, _, native.returns, related.host_call
     (event := .close (handlePort (ups h) hd)) (reply := .closed) (after := { q.udp with host })
-    (close_keeps_send_queues rows native.returns) effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+    (close_keeps_send_queues rows native.returns) effect (fun _ h _ => by cases h) trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
 theorem ResolutionCallRel.query {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
@@ -183,7 +185,7 @@ theorem ResolutionCallRel.query {c : Cfg} {facts : Facts} {n : Usize}
   obtain ⟨_, _, recorded⟩ := Library.bind_eq_ok.mp called
   obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj recorded)).2).1
   exact ⟨x, s, _, _, native.returns, related.host_call
-    (SameSendQueues.refl rows s.rows) effect view.symm rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+    (SameSendQueues.refl rows s.rows) effect (fun _ h _ => by cases h) view.symm rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
 theorem ResolutionCallRel.receive {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
@@ -199,23 +201,139 @@ theorem ResolutionCallRel.receive {c : Cfg} {facts : Facts} {n : Usize}
   obtain ⟨reply, host, effect, queues⟩ := native.after
   exact ⟨x, next, out', _, _, native.returns,
     related.host_call (event := .receive (handlePort (ups h) hd) (some out.length)) (reply := reply)
-      (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+      (after := { q.udp with host }) queues effect (fun _ h _ => by cases h) trivial rfl rfl rfl
+      (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
+/-- The occurrences of a socket's queue, each after an event. -/
+theorem pendingAtRow_map (i : Usize) (tagged : List (Usize × PendingSend))
+    (F : PendingSend → PendingSend) :
+    pendingAtRow i (tagged.map fun e => (e.1, F e.2)) = (pendingAtRow i tagged).map F := by
+  unfold pendingAtRow
+  rw [List.filterMap_map, List.map_filterMap]
+  congr 1
+  funext e
+  simp only [Function.comp_apply]
+  split <;> rfl
+
+/-- The application's call about a socket's bootstrap permission, read with
+the occurrences of the sends taken: a permission given to a socket that held
+none ends the sends held from 0.0.0.0 on its port, each occurrence after it. -/
 theorem ResolutionCallRel.permit_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (hM : UdpLayerRfc.Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (hd : Usize) (out : Slice U8) :
-    ∃ x next after events,
+    ∃ x next after events tagged',
       Udp.call mem s now (.PermitBootstrap hd) out = ok (x, next, out) ∧
       ResolutionCallRel mem c facts n next (l ++ events)
-        (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) after tagged ∧
+        (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
-  obtain ⟨x, next, native⟩ := permit_sim mem rows related.sim now hd out
-  obtain ⟨reply, host, effect, queues⟩ := native.after
-  exact ⟨x, next, _, _, native.returns, related.host_call
-    (event := .permitBootstrap (handlePort (ups h) hd)) (reply := .bootstrap reply)
-    (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+  obtain ⟨x, next, native⟩ := permit_sim mem hM rows related.sim now hd out
+  obtain ⟨reply, host, effect, prows⟩ := native.after
+  set A := permitTaken q.udp (handlePort (ups h) hd) reply with hA
+  set P := PendingSend.after q.udp.host (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply) with hP
+  set tagged' := tagged.map fun e => (e.1, P e.2) with htagged'
+  set after : RunWithResolution :=
+    { udp := { q.udp with host := host, sending := q.udp.sending.map A }
+      pending := q.pending.map P } with hafter
+  have hrowsP : ∀ i : Usize, pendingAtRow i tagged' = (pendingAtRow i tagged).map P :=
+    fun i => pendingAtRow_map i tagged P
+  have hPA : ∀ packet : PendingSend, (P packet).taken = A packet.taken := fun packet =>
+    PendingSend.taken_after _ _ _ packet
+  have agrees : after.agrees := by
+    show (q.pending.map P).map PendingSend.taken = q.udp.sending.map A
+    rw [← related.agrees, List.map_map, List.map_map]
+    exact List.map_congr_left fun packet _ => hPA packet
+  have ordinary : RunStep (Message := Msg) q.udp (.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply)) after.udp :=
+    runStep_step_iff.mpr
+      { send_error_room := fun _ eq => by cases eq
+        unreachable := fun _ _ _ eq => by cases eq
+        step := effect.step
+        sending := rfl
+        errors := rfl
+        ephemeral_binds := rfl }
+  have step : ResolutionEvent.step facts q (.ordinary (.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply))) after :=
+    ⟨related.agrees, agrees, trivial, ordinary, rfl⟩
+  have run := Rfc.Runs.snoc related.run step
+  have kept := extend_kept related.kept ⟨_, run⟩
+    (xs := [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))])
+    (by change (Udp.Host.Ev.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply)).below.map Sum.inl ++ [] = []; rfl)
+    (by
+      change (Udp.Host.Ev.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply)).above ++ [] = _
+      rw [List.append_nil, call_reading]
+      rfl)
+    (by
+      change List.Forall₂ udpResolutionReading.up [.answer (x, out)]
+        ((Udp.Host.Ev.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply)).up ++ [])
+      exact .cons ((udpReading_up_iff (.answer (x, out)) (.result (.bootstrap reply))).2 effect.answer) .nil)
+    (by
+      change List.Forall₂ udpResolutionReading.down []
+        ((Udp.Host.Ev.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply)).down ++ [])
+      exact .nil)
+  obtain ⟨g, canonical, rowView⟩ := related.row_witness
+  have rowView' := prows.rows g rowView
+  have shape := prows.shape
+  have rowBefore {i sock} (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows i =
+      ok (some sock)) :
+      ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
+        sock.tx.len = old.tx.len ∧ sock.wait_v6 = old.wait_v6 := by
+    rcases shape i with ⟨_, absent⟩ | ⟨old, new, oldRead, newRead, len, wait⟩
+    · rw [absent] at read
+      cases Library.ok_inj read
+    · obtain rfl := Option.some.inj (Library.ok_inj (newRead.symm.trans read))
+      exact ⟨old, oldRead, len, wait⟩
+  refine ⟨x, next, after,
+    [.ordinary (.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply))],
+    tagged', native.returns, ?_, ?_⟩
+  · refine ⟨run, kept, (by rw [ups_append]; exact effect.sim), agrees, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · show tagged'.map Prod.snd = q.pending.map P
+      rw [htagged', List.map_map, ← related.queueMap, List.map_map]
+      rfl
+    · intro i sock inside read nonempty
+      obtain ⟨old, oldRead, len, wait⟩ := rowBefore read
+      rw [len] at nonempty
+      obtain ⟨packet, head, status⟩ := related.heads i old inside oldRead nonempty
+      have head' : (pendingAtRow i tagged).head? = some packet := head
+      refine ⟨P packet, ?_, by rw [wait]; exact status⟩
+      change (pendingAtRow i tagged').head? = some (P packet)
+      rw [hrowsP, List.head?_map]
+      rw [head']
+      rfl
+    · intro i sock inside read
+      have row := rowView'.1 i sock inside read
+      dsimp only at row
+      rw [canonical i] at row
+      rw [hrowsP, List.map_map]
+      have hmap : (pendingAtRow i tagged).map (PendingSend.taken ∘ P) =
+          ((pendingAtRow i tagged).map PendingSend.taken).map A := by
+        rw [List.map_map]
+        exact List.map_congr_left fun packet _ => hPA packet
+      rw [hmap, ups_append]
+      exact row
+    · intro i packet member
+      rw [hrowsP, ← List.map_drop] at member
+      obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
+      exact related.tailsReady i old oldMember
+    · intro entry member
+      rw [htagged', List.mem_map] at member
+      obtain ⟨old, oldMember, rfl⟩ := member
+      obtain ⟨inside, sock, read⟩ := related.tagPresent old oldMember
+      refine ⟨inside, ?_⟩
+      rcases shape old.1 with ⟨absent, _⟩ | ⟨_, new, _, newRead, _, _⟩
+      · rw [absent] at read
+        cases Library.ok_inj read
+      · exact ⟨new, newRead⟩
+    · intro i sock inside slot empty
+      obtain ⟨old, oldRead, len, wait⟩ := rowBefore slot
+      rw [len] at empty
+      rw [wait]
+      exact related.emptyReady i old inside oldRead empty
+  · intro sound empty
+    intro packet member
+    obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
+    exact sound empty old oldMember
 
 theorem ResolutionCallRel.end_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
@@ -231,7 +349,8 @@ theorem ResolutionCallRel.end_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
   obtain ⟨host, effect, queues⟩ := native.after
   exact ⟨x, next, _, _, native.returns, related.host_call
     (event := .endBootstrap (handlePort (ups h) hd)) (reply := .bootstrap .ended)
-    (after := { q.udp with host }) queues effect trivial rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
+    (after := { q.udp with host }) queues effect (fun _ h _ => by cases h) trivial rfl rfl rfl
+    (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
 #print axioms ResolutionCallRel.close
 #print axioms ResolutionCallRel.query

@@ -15,18 +15,18 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
     {s next : Udp X M P R AD} {l h q tagged} {udp : Run}
-    {request : SendRequest} {source : Option Address} {update : WaitV6 → WaitV6}
+    {request : SendRequest} {source : Option Address} {ended : Bool} {update : WaitV6 → WaitV6}
     {g : Nat → List Taken}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
     (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map PendingSend.taken)
-    (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g request source update)
+    (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g request source ended update)
     (sim : Sim mem c next udp (ups h) n)
     (reset : ∀ i sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      g i.val = (request, source) :: (g i.val).drop 1 → update sock.wait_v6 = .None) :
+      g i.val = ⟨request, source, ended⟩ :: (g i.val).drop 1 → update sock.wait_v6 = .None) :
     ∃ earlier packet later,
       q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd ∧
-      packet.requestAndSource = (request, source) ∧
+      packet.taken = ⟨request, source, ended⟩ ∧
       let tagged' := earlier ++ later
       let after : RunWithResolution :=
         { udp := { udp with sending := (tagged'.map Prod.snd).map PendingSend.taken }
@@ -58,23 +58,23 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
     rfl
   have identified := first
   rw [canonical i, actualHead, List.map_cons] at identified
-  have pair : packet.requestAndSource = (request, source) := (List.cons.inj identified).1
+  have pair : packet.taken = ⟨request, source, ended⟩ := (List.cons.inj identified).1
   have tail : (pendingAtRow i later).map PendingSend.taken = remain :=
     (List.cons.inj identified).2
   refine ⟨earlier, packet, later, pending, pair, ?_⟩
   intro tagged' after l' h' up run kept
   have permutation : udp.sending.Perm after.udp.sending := by
     rw [afterSends]
-    apply (List.perm_cons (request, source)).1
-    have actual := List.perm_middle (a := (request, source)) (l₁ := pre) (l₂ := post)
-    have exactPosition := List.perm_middle (a := packet.requestAndSource)
+    apply (List.perm_cons ⟨request, source, ended⟩).1
+    have actual := List.perm_middle (a := ⟨request, source, ended⟩) (l₁ := pre) (l₂ := post)
+    have exactPosition := List.perm_middle (a := packet.taken)
       (l₁ := (earlier.map Prod.snd).map PendingSend.taken)
       (l₂ := (later.map Prod.snd).map PendingSend.taken)
     rw [← beforeSends] at actual
     rw [pair] at exactPosition
     have atPosition : q.udp.sending =
         (earlier.map Prod.snd).map PendingSend.taken ++
-          (request, source) :: (later.map Prod.snd).map PendingSend.taken := by
+          ⟨request, source, ended⟩ :: (later.map Prod.snd).map PendingSend.taken := by
       rw [← related.agrees, pending, List.map_append, List.map_cons, pair]
     rw [← atPosition] at exactPosition
     simpa only [after, tagged', List.map_append] using actual.symm.trans exactPosition

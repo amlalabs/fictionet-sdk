@@ -1,4 +1,5 @@
 import UdpLayer.Inv.Sim
+import RfcFormUdp.ResolutionForm
 
 /-! # A held send refused up
 
@@ -57,6 +58,16 @@ theorem refuseEv_below (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
     (refuseEv f req rep ended r).below = [] ∧ (refuseEv f req rep ended r).above = [] ∧
       (refuseEv f req rep ended r).down = [] := by
   cases ended <;> exact ⟨rfl, rfl, rfl⟩
+
+/-- The occurrence of a held send refused up leaves the occurrences. -/
+theorem refuseEv_pending {host : Udp.Host.State} {f : Udp.Host.SendFacts}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
+    {r : Udp.Host.SendRefusal} {earlier later : List Udp.Host.PendingSend}
+    {packet : Udp.Host.PendingSend} (key : packet.requestAndSource = (req, rep))
+    (hend : packet.ended = ended) (pending : packet.resolution.isFailed = false) :
+    Udp.Host.pendingSendsStep host (refuseEv f req rep ended r) (earlier ++ packet :: later)
+      (earlier ++ later) := by
+  cases ended <;> exact ⟨earlier, packet, later, rfl, key, hend, pending, rfl⟩
 
 /-- An entry that carries no bootstrap mark the configuration honours stands
 for a send whose permission has not ended. -/

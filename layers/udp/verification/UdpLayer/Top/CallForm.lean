@@ -213,8 +213,9 @@ theorem udp_meets_rfc_with_relation
           obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.query hRows' hcfg hf_view now req out
           exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
         | PermitBootstrap handle =>
-          obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.permit_bootstrap hRows' now handle out
-          exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
+          obtain ⟨x, next, after, es, tagged', run, kept, sound⟩ :=
+            rel.permit_bootstrap hM' hRows' now handle out
+          exact ⟨x, next, out, after, es, tagged', run, kept, sound stable⟩
         | EndBootstrap handle =>
           obtain ⟨x, next, after, es, run, kept, sound⟩ := rel.end_bootstrap hRows' now handle out
           exact ⟨x, next, out, after, es, tags, run, kept, sound stable⟩
