@@ -114,23 +114,17 @@ theorem tcp_step_sent_keeps_ipClock {isIp : Bool}
   · refine ⟨?_, hln⟩
     rw [hln]
     by_cases hmax : s.stack.last_now.val = U64.max
-    · rw [hmax]
-      exact s'.stack.ip.host.now.hBounds.2
-    · have hlt : s.stack.last_now.val < U64.max :=
-        Nat.lt_of_le_of_ne s.stack.last_now.hBounds.2 hmax
+    · rw [hmax]; scalar_tac
+    · have hleMax : s.stack.last_now.val ≤ U64.max := by scalar_tac
+      have hlt : s.stack.last_now.val < U64.max := Nat.lt_of_le_of_ne hleMax hmax
       have hcall : Machines.callNow s.stack.last_now = s.stack.last_now :=
         Machines.callNow_of_lt hlt
       have hnow := hf.now_eq (fun _ => by rw [hcall]; exact hip)
       rw [hnow, hcall]
-      have hle : (core.cmp.impls.OrdU64.max s.stack.last_now s.stack.ip.host.now).val =
-          max s.stack.last_now.val s.stack.ip.host.now.val := by
-        unfold core.cmp.impls.OrdU64.max
-        split <;> rename_i hlt'
-        · have : s.stack.last_now.val < s.stack.ip.host.now.val := hlt'
-          omega
-        · have : ¬ (s.stack.last_now.val < s.stack.ip.host.now.val) := hlt'
-          omega
-      omega
+      unfold core.cmp.impls.OrdU64.max
+      split
+      · exact Nat.le_refl _
+      · exact hip
 
 /-- On Bare IP (`isIp = true`), native TCP `.Sent` preserves `LowerStackReady`
 unconditionally (independent of Lane 18, zero clock-ceiling bound). -/
@@ -393,7 +387,6 @@ variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
 variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄} {b₄ : Nat}
 variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-variable {initial : Layers}
 
 /-- First continuing active TCP step after a settled `.Sent` emission:
 transfers the exact-cursor quiet receipt from `ready` to `ptOut := ⟨out, control, joined⟩`
@@ -401,7 +394,7 @@ and feeds it directly into `PollTcpActiveNetworkHistory.tcp_active_exact_with_ne
 with zero external `ExactLowerQuiet` oracle (handling any optional `tcp.due_at`
 wake update between the two native TCP steps). -/
 theorem tcp_sent_continues_with_active_exact_network
-    {isIp : Bool} {Q A : Type} {api : Api Layers Q A}
+    {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {stackReady : Stack R MB → Prop}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun rq n => n = rq.payload.val) al₂ ev₂
@@ -428,22 +421,20 @@ theorem tcp_sent_continues_with_active_exact_network
     (active2 : went2 ≠ .Nothing)
     (step2 : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp out.ifaceState now
       out.dev out.sockets = ok (went2, next.toTuple)) :
-    let ptOut : Point := ⟨out, control, joined⟩
-    TcpSentLowerQuietAt ptOut.concrete.ifaceState.stack ∧
+    TcpSentLowerQuietAt out.ifaceState.stack ∧
       ∃ (selected2 : Point), ∃ priorOps2 control2 joined2 ops2,
         PollReach tcp udp api initial selected2.joined ∧
         TxDeviceTrace driver now dev0 priorOps2 selected2.concrete.dev ∧
-        selected2.concrete.ifaceState.stack.last_now = ptOut.concrete.ifaceState.stack.last_now ∧
+        selected2.concrete.ifaceState.stack.last_now = out.ifaceState.stack.last_now ∧
         TurnStepJoinedByRows driver tcp udp now selected2.concrete.ifaceState selected2.concrete.dev
           selected2.concrete.sockets selected2.control selected2.joined went2 ops2
           next.ifaceState next.dev next.sockets control2 joined2 ∧
         UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)
-          ⟨next, control2, joined2⟩ := by
-  intro ptOut
-  obtain ⟨hReach1, hTx1, _, hq1, _, _, hQuiet1⟩ :=
-    tcp_sent_settled_exact_cursor_quiet reachSelected txSelected matched1 step1 hq hmax
-  exact ⟨hq1, tcp_active_exact_with_network (pt := ptOut) selectTcp extract hooks keepStackReady
-    hReach1 hTx1 outLive hQuiet1 active2 step2⟩
+          ⟨next, control2, joined2⟩ :=
+  let h1 := tcp_sent_settled_exact_cursor_quiet reachSelected txSelected matched1 step1 hq hmax
+  ⟨h1.2.2.2.1,
+    tcp_active_exact_with_network (pt := ⟨out, control, joined⟩) selectTcp extract hooks
+      keepStackReady h1.1 h1.2.1 outLive h1.2.2.2.2.2.2 active2 step2⟩
 
 end ActiveContinuation
 
