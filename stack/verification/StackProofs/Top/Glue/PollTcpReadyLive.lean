@@ -9,7 +9,7 @@ and the Link neighbour invariant. -/
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_link
 open fictionet_core fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (ifacePrepare ipLayer ipTakes networkTakes)
-open StackEffect.Tx (linkMem)
+open StackEffect.Tx (ipMem linkMem)
 
 set_option autoImplicit false
 
@@ -149,7 +149,7 @@ theorem tcp_bare_ready_live
     {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
     {nextTcp : fictionet_layer_tcp.Tcp TM B G C O}
     {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
-    {ip : StackDriven.IpState R MB} {networkPending : layer.Pending (Frame U32)}
+    {ipCfg e4 e6 g4 g6 q} {ip : StackDriven.IpState R MB} {networkPending : layer.Pending (Frame U32)}
     {TEv TF TU TW TN TQ TA : Type} {tcpApi : Machines.Calls.Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
     {tcpRfc : Machines.Rfc TEv TF TU TW TN}
     {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
@@ -182,9 +182,10 @@ theorem tcp_bare_ready_live
     (carried : Link.supports_family linkMem nativeStart.ifaceState.stack.link offer.requested.destination = ok true)
     (ipReady : (ipLayer R MB).header nativeStart.ifaceState.stack.ip offer.requested =
       ok (.Now header, ip))
-    (enabled : ¬ LinkEffect.v6DisabledHop nativeStart.ifaceState.stack.link header.requested.next_hop)
-    (fits : ¬ header.requested.bytes >
-      LinkEffect.sendMtu nativeStart.ifaceState.stack.link header.requested.next_hop)
+    (own : StackDriven.Own (⟨nativeStart.ifaceState.stack,
+      ⟨nativeStart.sockets.tcp.host, nativeStart.sockets.udp.udp⟩⟩ :
+        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 nativeStart.ifaceState.stack.ip q)
     (bound : ipBound + tcpBound ≤ Usize.max) (maxPayload : tcpBound ≤ 65535)
     (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit start.concrete.dev now len =
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
@@ -195,7 +196,9 @@ theorem tcp_bare_ready_live
         start.concrete.sockets start.control start.joined went frames
         out.ifaceState out.dev out.sockets control joined := by
   let s := nativeStart.ifaceState.stack
+  have enabled := ip_ready_next_hop_enabled carried ipReady
   obtain ⟨rfl, least⟩ := ip_ready_header_state ipReady
+  have fits := bare_ip_offer_fits_link own medium ipInv ipReady
   obtain ⟨actualTcp, wroteTcp, _, readTcp, _, _, tcpOffers, _⟩ := tcpSpec.prepare s.last_now tcpLive
   obtain ⟨rfl, sameTcp⟩ := Prod.mk.inj (Library.ok_inj (readTcp.symm.trans tcpReady))
   subst wroteTcp
