@@ -67,7 +67,8 @@ theorem turn_step_tx_trace
 theorem tcp_turn_tx_trace {isIp udpMay sent finished : Bool}
     {state state' : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : SocketState}
     {control control' : Control} {j j' : LayerState}
-    (run : TcpTurnTrace isIp driver tcp udp now udpMay state dev ss control j sent
+    {relatedState : TurnRelation R MB TM UM TE UE B G C O U P Rows Addr}
+    (run : TcpTransportTrace isIp driver tcp udp now udpMay relatedState state dev ss control j sent
       state' dev' ss' control' j' finished went frames) :
     TxDeviceTrace driver now dev frames dev' := by
   induction run with
@@ -79,7 +80,8 @@ theorem tcp_turn_tx_trace {isIp udpMay sent finished : Bool}
 theorem udp_turn_tx_trace {isIp tcpDue sent finished : Bool}
     {state state' : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : SocketState}
     {control control' : Control} {j j' : LayerState}
-    (run : UdpTurnTrace isIp driver tcp udp now tcpDue state dev ss control j sent
+    {relatedState : TurnRelation R MB TM UM TE UE B G C O U P Rows Addr}
+    (run : UdpTransportTrace isIp driver tcp udp now tcpDue relatedState state dev ss control j sent
       state' dev' ss' control' j' finished went frames) :
     TxDeviceTrace driver now dev frames dev' := by
   induction run with

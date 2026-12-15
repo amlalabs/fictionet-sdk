@@ -202,8 +202,8 @@ theorem TurnStepJoined.byRows
   | nothingHalf pre idle post =>
     exact .nothingHalf pre.byRows idle post.byRows
 
-/-- Every `TurnStepJoined` witness establishes `Related` for its post-state. -/
-theorem TurnStepJoined.post_related
+/-- The step witness carries the relation on its post-state. -/
+theorem TransportStep.post_related
     {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
@@ -213,9 +213,10 @@ theorem TurnStepJoined.post_related
     {control control' : Control}
     {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {went : iface.Went} {ops : List (FrameOp D)}
-    (step : TurnStepJoined driver tcpMem udpMem ts s dev set control joined went ops
+    {relatedState : TurnRelation R MB TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses}
+    (step : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined went ops
       s' dev' set' control' joined') :
-    Related s' set' control' joined' := by
+    relatedState s' set' control' joined' := by
   cases step with
   | sent _ _ _ _ _ _ _ _ postRel _ => exact postRel
   | fullNone _ _ _ _ postRel _ => exact postRel
@@ -243,10 +244,11 @@ theorem TurnStepJoined.ops_nil_iff
 /-- Ordered joined trace of `InterfaceOf.tcp_turn_loop`: pairs every concrete
 `tcp_step` with its `TurnStepJoined` witness in execution order, recording every
 transmitted frame (`ops`), `Control`, `Related`, and `sent` bit. -/
-inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
+inductive TcpTransportTrace (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (ts : time.Instant) (udpMay : Bool) :
+    (ts : time.Instant) (udpMay : Bool)
+    (relatedState : TurnRelation R MB TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses) :
     iface.InterfaceOf R MB → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
     Control → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Bool →
@@ -262,9 +264,9 @@ inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       (notSent : went ≠ .Sent)
       (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (went, s', dev', set'))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         went [] s' dev' set' control' joined') :
-      TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+      TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState s dev set control joined sent
         s' dev' set' control' joined' sent went []
   | sentIdle {s s' : iface.InterfaceOf R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
@@ -273,12 +275,12 @@ inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {sent : Bool} {wake : U64} {op : FrameOp D}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] s' dev' set' control' joined')
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok wake)
       (nz : wake ≠ 0#u64) (future : wake > set'.tcp.now) :
-      TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+      TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState s dev set control joined sent
         s' dev' { set' with tcp := { set'.tcp with due_at := wake } } control' joined'
         true .Nothing [op]
   | sentYieldWake {s s' : iface.InterfaceOf R MB} {dev dev' : D}
@@ -288,12 +290,12 @@ inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {sent : Bool} {wake : U64} {op : FrameOp D}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] s' dev' set' control' joined')
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok wake)
       (nz : wake ≠ 0#u64) (due : ¬ wake > set'.tcp.now) (yield : udpMay = true) :
-      TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+      TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState s dev set control joined sent
         s' dev' { set' with tcp := { set'.tcp with due_at := wake } } control' joined'
         true .Sent [op]
   | sentMoreWake {s mid s' : iface.InterfaceOf R MB} {dev midDev dev' : D}
@@ -304,15 +306,15 @@ inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {op : FrameOp D} {restOps : List (FrameOp D)}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, mid, midDev, midSet))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] mid midDev midSet midControl midJoined)
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst midSet.tcp.host = ok wake)
       (nz : wake ≠ 0#u64) (due : ¬ wake > midSet.tcp.now) (noYield : udpMay = false)
-      (rest : TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay mid midDev
+      (rest : TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState mid midDev
         { midSet with tcp := { midSet.tcp with due_at := wake } } midControl midJoined
         true s' dev' set' control' joined' finalSent went restOps) :
-      TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+      TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState s dev set control joined sent
         s' dev' set' control' joined' finalSent went (op :: restOps)
   | sentYield {s s' : iface.InterfaceOf R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
@@ -321,12 +323,12 @@ inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {sent : Bool} {op : FrameOp D}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] s' dev' set' control' joined')
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok 0#u64)
       (yield : udpMay = true) :
-      TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+      TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState s dev set control joined sent
         s' dev' set' control' joined' true .Sent [op]
   | sentMore {s mid s' : iface.InterfaceOf R MB} {dev midDev dev' : D}
       {set midSet set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
@@ -336,23 +338,37 @@ inductive TcpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {op : FrameOp D} {restOps : List (FrameOp D)}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, mid, midDev, midSet))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] mid midDev midSet midControl midJoined)
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst midSet.tcp.host = ok 0#u64)
       (noYield : udpMay = false)
-      (rest : TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay mid midDev midSet midControl midJoined
+      (rest : TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState mid midDev midSet midControl midJoined
         true s' dev' set' control' joined' finalSent went restOps) :
-      TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+      TcpTransportTrace IS_IP driver tcpMem udpMem ts udpMay relatedState s dev set control joined sent
         s' dev' set' control' joined' finalSent went (op :: restOps)
+
+abbrev TcpTurnTrace (isIp : Bool) (driver : device.Device D)
+    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    (ts : time.Instant) (udpMay : Bool) :=
+  TcpTransportTrace (R := R) (MB := MB) isIp driver tcpMem udpMem ts udpMay Related
+
+abbrev TcpTurnTraceByRows (isIp : Bool) (driver : device.Device D)
+    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    (ts : time.Instant) (udpMay : Bool) :=
+  TcpTransportTrace (R := R) (MB := MB) isIp driver tcpMem udpMem ts udpMay
+    (RelatedByRows tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 
 /-- Ordered joined trace of `InterfaceOf.udp_turn_loop`: pairs every concrete
 `udp_step` with its `TurnStepJoined` witness in execution order, recording every
 transmitted frame (`ops`), `Control`, `Related`, and `sent` bit. -/
-inductive UdpTurnTrace (IS_IP : Bool) (driver : device.Device D)
+inductive UdpTransportTrace (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (ts : time.Instant) (tcpDue : Bool) :
+    (ts : time.Instant) (tcpDue : Bool)
+    (relatedState : TurnRelation R MB TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses) :
     iface.InterfaceOf R MB → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
     Control → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Bool →
@@ -368,9 +384,9 @@ inductive UdpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       (notSent : went ≠ .Sent)
       (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (went, s', dev', set'))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         went [] s' dev' set' control' joined') :
-      UdpTurnTrace IS_IP driver tcpMem udpMem ts tcpDue s dev set control joined sent
+      UdpTransportTrace IS_IP driver tcpMem udpMem ts tcpDue relatedState s dev set control joined sent
         s' dev' set' control' joined' sent went []
   | sentYield {s s' : iface.InterfaceOf R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
@@ -379,10 +395,10 @@ inductive UdpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {sent : Bool} {op : FrameOp D}
       (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] s' dev' set' control' joined')
       (yield : tcpDue = true) :
-      UdpTurnTrace IS_IP driver tcpMem udpMem ts tcpDue s dev set control joined sent
+      UdpTransportTrace IS_IP driver tcpMem udpMem ts tcpDue relatedState s dev set control joined sent
         s' dev' set' control' joined' true .Sent [op]
   | sentMore {s mid s' : iface.InterfaceOf R MB} {dev midDev dev' : D}
       {set midSet set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
@@ -392,13 +408,26 @@ inductive UdpTurnTrace (IS_IP : Bool) (driver : device.Device D)
       {op : FrameOp D} {restOps : List (FrameOp D)}
       (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcpMem udpMem s ts dev set =
         ok (.Sent, mid, midDev, midSet))
-      (witness : TurnStepJoined driver tcpMem udpMem ts s dev set control joined
+      (witness : TransportStep driver tcpMem udpMem ts relatedState s dev set control joined
         .Sent [op] mid midDev midSet midControl midJoined)
       (noYield : tcpDue = false)
-      (rest : UdpTurnTrace IS_IP driver tcpMem udpMem ts tcpDue mid midDev midSet midControl midJoined
+      (rest : UdpTransportTrace IS_IP driver tcpMem udpMem ts tcpDue relatedState mid midDev midSet midControl midJoined
         true s' dev' set' control' joined' finalSent went restOps) :
-      UdpTurnTrace IS_IP driver tcpMem udpMem ts tcpDue s dev set control joined sent
+      UdpTransportTrace IS_IP driver tcpMem udpMem ts tcpDue relatedState s dev set control joined sent
         s' dev' set' control' joined' finalSent went (op :: restOps)
+
+abbrev UdpTurnTrace (isIp : Bool) (driver : device.Device D)
+    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    (ts : time.Instant) (tcpDue : Bool) :=
+  UdpTransportTrace (R := R) (MB := MB) isIp driver tcpMem udpMem ts tcpDue Related
+
+abbrev UdpTurnTraceByRows (isIp : Bool) (driver : device.Device D)
+    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    (ts : time.Instant) (tcpDue : Bool) :=
+  UdpTransportTrace (R := R) (MB := MB) isIp driver tcpMem udpMem ts tcpDue
+    (RelatedByRows tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 
 /-- Forget the joined witnesses of a `TcpTurnTrace` to obtain its underlying `TcpTurnRun`. -/
 theorem tcp_turn_trace_to_run {IS_IP : Bool} {driver : device.Device D}
@@ -773,7 +802,7 @@ theorem udp_turn_run_lift {IS_IP : Bool} {driver : device.Device D}
 
 end TurnTraces
 
-#print axioms TurnStepJoined.post_related
+#print axioms TransportStep.post_related
 #print axioms TurnStepJoined.ops_nil_iff
 #print axioms tcp_turn_trace_to_run
 #print axioms udp_turn_trace_to_run

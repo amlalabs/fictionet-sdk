@@ -1,3 +1,4 @@
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 import StackProofs.Top.Glue.PollTcpEmitRows
 import TcpLayer.Effect.Tcp.LayerDeferred
 import TcpLayer.Effect.Tcp.LayerUnsent
@@ -236,6 +237,35 @@ theorem tcp_unsent_rows (law : Machines.Storage.RowsLawful rowOps)
             prepared := .Row index
             reports_owed := host.reports_owed || failed.reports.pending }) (back failed) run
 
+/-- Recording the resolution token updates the same visible row. -/
+theorem tcp_waiting_for_v6_rows (law : Machines.Storage.RowsLawful rowOps)
+    {host next : Host} {other : C} (same : RowsAgree rowOps host.rows other) {hop : U64}
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+      tcp host hop = ok next) :
+    ∃ written, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+      tcp { host with rows := other } hop = ok { next with rows := written } ∧
+      RowsAgree rowOps next.rows written := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run ⊢
+  cases prepared : host.prepared with
+  | Nothing | Reset =>
+    rw [prepared] at run
+    cases Library.ok_inj run
+    exact ⟨other, by simp only [prepared], same⟩
+  | Row index =>
+    rw [prepared] at run
+    dsimp only
+    obtain ⟨slot, _, _, read, readOther, back⟩ := same.borrow law index
+    simp only [read, Std.bind_ok, uncurry_apply_pair] at run
+    simp only [readOther, Std.bind_ok, uncurry_apply_pair]
+    cases slot with
+    | none =>
+      cases Library.ok_inj run
+      exact ⟨_, rfl, back⟩
+    | some row =>
+      cases Library.ok_inj run
+      exact ⟨_, rfl, back _⟩
+
+#print axioms tcp_waiting_for_v6_rows
 #print axioms tcp_unsent_rows
 #print axioms tcp_deferred_rows
 

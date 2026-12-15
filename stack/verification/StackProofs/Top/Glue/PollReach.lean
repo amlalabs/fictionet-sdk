@@ -146,7 +146,7 @@ theorem retry_then_lower_transmit_reaches
     {before mid after : Point} {initial : Layers}
     {Q A : Type} {api : Api Layers Q A} {went : iface.Went} {frame : Option (Slice U8)}
     (run : PollReach tcp udp api initial before.joined)
-    (retry : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+    (retry : TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
       before.concrete.sockets before.control before.joined .Retry []
       mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
     (clock : mid.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
@@ -163,7 +163,7 @@ theorem retry_then_lower_transmit_reaches
   cases retry with
   | retry _ first related split upper pending _ =>
     have networkState : joinedMid.lower = ⟨sMid.stack.link, sMid.stack.ip, controlMid.networkPending⟩ :=
-      congrArg (fun state : Layers => state.lower) related
+      congrArg (fun state : Layers => state.lower) related.2
     rw [← networkState, ← clock] at split
     obtain ⟨rfl, sameNetwork⟩ := Prod.mk.inj (Library.ok_inj (ready.symm.trans split))
     have restarted : ifacePrepare Tcp Udp R MB joinedMid sMid.stack.last_now =
@@ -197,7 +197,7 @@ theorem retry_then_lower_idle_reaches
     {before mid after : Point} {initial : Layers}
     {Q A : Type} {api : Api Layers Q A}
     (run : PollReach tcp udp api initial before.joined)
-    (retry : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+    (retry : TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
       before.concrete.sockets before.control before.joined .Retry []
       mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
     (clock : mid.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
@@ -218,11 +218,11 @@ theorem retry_then_lower_idle_reaches
     cases lower with
     | idle _ chain upperIdle pendingIdle _ =>
       have networkState : joinedMid.lower = ⟨sMid.stack.link, sMid.stack.ip, controlMid.networkPending⟩ :=
-        congrArg (fun state : Layers => state.lower) related
+        congrArg (fun state : Layers => state.lower) related.2
       rw [← networkState, ← clock] at split
       obtain ⟨rfl, sameNetwork⟩ := Prod.mk.inj (Library.ok_inj (chain.symm.trans split))
       have pendingMid : joinedMid.pending = .Nothing :=
-        (congrArg (fun state : Layers => state.pending) related).trans cleared
+        (congrArg (fun state : Layers => state.pending) related.2).trans cleared
       have same := joined_eq_of_calls sameNetwork.symm (upper.trans upperIdle.symm)
         (pending.trans (pendingIdle.trans pendingMid).symm)
       exact Reach.prepare run (first.trans (congrArg (fun state : Layers => ok (none, state)) same))

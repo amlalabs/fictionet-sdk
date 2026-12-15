@@ -199,7 +199,7 @@ theorem retryHandoff_of_turnStepJoined
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {preRetry mid : Point}
-    (retry : TurnStepJoined driver tcp udp now preRetry.concrete.ifaceState preRetry.concrete.dev
+    (retry : TurnStepJoinedByRows driver tcp udp now preRetry.concrete.ifaceState preRetry.concrete.dev
       preRetry.concrete.sockets preRetry.control preRetry.joined .Retry []
       mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
     (clock : mid.concrete.ifaceState.stack.last_now = preRetry.concrete.ifaceState.stack.last_now) :
@@ -264,7 +264,7 @@ theorem turnHistoryOutcome_of_turnStepJoined
     {before after : Point} {went : iface.Went}
     (hReach : PollReach tcp udp api initial before.joined)
     (hTx0 : TxDeviceTrace driver now dev0 ops0 before.concrete.dev)
-    (step : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
+    (step : TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
       before.concrete.sockets before.control before.joined went ops1
       after.concrete.ifaceState after.concrete.dev after.concrete.sockets after.control after.joined)
     (clock : went = .Retry → after.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
