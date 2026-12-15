@@ -236,20 +236,25 @@ theorem ip_hands_udp_evidence_of_kept {S E₂ : Type}
         (IpLayerCoherent.ipReading_transport_error err proto observed hread)
   | ProbeDue _ _ => trivial
 
-/-- Derive `ParametricJoinedBundle.hand` (TCP and UDP arrival evidence on
-`ChainInv linkTakes (ipTakes R MB)`) from `LinkBundlePack` and `IpBundlePack`.
-When `1280 ≤ deviceMtu.val`, TCP arrival evidence holds unconditionally without
-invoking `handsV6` or `v6FromBelow`. -/
-theorem ip_hands_transport_evidence_of_packs {R MB : Usize}
-    {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
-    {deviceMtu : U32} {E₁ E₂ : Type}
+/-- Derive joint TCP and UDP arrival evidence from the IP history and IPv6
+packet provenance. The boundary proof is independent of IP's call clock. -/
+theorem ip_hands_transport_evidence_of_kept {R MB : Usize}
+    {link : StackDriven.LinkState} {deviceMtu : U32} {E₁ E₂ : Type}
+    {r₂ : Rfc E₂ FictionetSpec.Ip.Host.Whole.Below FictionetSpec.Ip.Host.Whole.Up
+      FictionetSpec.Ip.Host.Whole.FromTransport FictionetSpec.Ip.Host.Whole.Down}
+    {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
     (linkPack : LinkBundlePack link deviceMtu E₁)
-    (ipPack : IpBundlePack R MB ip deviceMtu E₂) :
+    (kept : ∀ {s l h}, Rel₂ s l h → Kept r₂ RfcFormIpReading.ipReading l h)
+    (v6FromBelow : deviceMtu.val < 1280 →
+      ∀ {u l h pr dg a b}, Rel₂ u l h →
+        (Ev.up (.record (.Upward (.Transport pr dg))) : PollIpEv) ∈ h →
+        dg.endpoints = .V6 a b →
+        ∃ bytes mc, (Ev.below (.Packet (.Ipv6 bytes mc)) : PollIpEv) ∈ h) :
     HandsOff (ChainInv linkTakes (ipTakes R MB)
-      (fun s h => ∃ l, linkPack.Rel₁ s l h) (fun s h => ∃ l, ipPack.Rel₂ s l h))
+      (fun s h => ∃ l, linkPack.Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
       (fun x => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) := by
-  have hudp := ip_hands_udp_evidence_of_kept (Rel₂ := ipPack.Rel₂) (fun h => ipPack.m₂.kept h)
+  have hudp := ip_hands_udp_evidence_of_kept (Rel₂ := Rel₂) kept
   by_cases h1280 : 1280 ≤ deviceMtu.val
   · refine chainInv_handsOff (P := fun _ => True) (fun _ _ _ _ _ => trivial) ?_
     rintro s h x ⟨hi, -⟩ hmem
@@ -277,12 +282,27 @@ theorem ip_hands_transport_evidence_of_packs {R MB : Usize}
         cases hend : dg.endpoints with
         | V4 _ _ => simp [evidenceOk, TcpProtoSpec.HostCalls.tcpArrivalEvidence, hend]
         | V6 a b =>
-          obtain ⟨bytes, mc, hbelow⟩ := ipPack.v6FromBelow hlt hrel hmem hend
+          obtain ⟨bytes, mc, hbelow⟩ := v6FromBelow hlt hrel hmem hend
           simp only [evidenceOk, TcpProtoSpec.HostCalls.tcpArrivalEvidence, hend,
             TcpProtoSpec.HostCalls.tcpV6Device]
           exact Or.inr (hfb _ hbelow bytes mc rfl)
       | Error _ _ => trivial
     | ProbeDue _ _ => trivial
+
+/-- Derive `ParametricJoinedBundle.hand` (TCP and UDP arrival evidence on
+`ChainInv linkTakes (ipTakes R MB)`) from `LinkBundlePack` and `IpBundlePack`.
+When `1280 ≤ deviceMtu.val`, TCP arrival evidence holds unconditionally without
+invoking `handsV6` or `v6FromBelow`. -/
+theorem ip_hands_transport_evidence_of_packs {R MB : Usize}
+    {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {deviceMtu : U32} {E₁ E₂ : Type}
+    (linkPack : LinkBundlePack link deviceMtu E₁)
+    (ipPack : IpBundlePack R MB ip deviceMtu E₂) :
+    HandsOff (ChainInv linkTakes (ipTakes R MB)
+      (fun s h => ∃ l, linkPack.Rel₁ s l h) (fun s h => ∃ l, ipPack.Rel₂ s l h))
+      (fun x => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) x ∧
+        evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
+  ip_hands_transport_evidence_of_kept linkPack (fun h => ipPack.m₂.kept h) ipPack.v6FromBelow
 
 /-- Inner Link-IP `JoinResolution` (`ParametricJoinedBundle.resi`) from
 `LinkBundlePack` and `IpBundlePack`. -/
@@ -405,6 +425,7 @@ theorem configured_boundary_pack_of_packs {R MB : Usize}
 #print axioms silent_chronology_of_kept_nil
 #print axioms udp_learns_quiet_of
 #print axioms ip_hands_udp_evidence_of_kept
+#print axioms ip_hands_transport_evidence_of_kept
 #print axioms ip_hands_transport_evidence_of_packs
 #print axioms network_join_resolution_of_packs
 #print axioms outer_join_resolution_of_packs
