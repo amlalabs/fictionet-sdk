@@ -255,20 +255,20 @@ theorem prepare_tcp_eth_ready_eq (s : Stack R MB)
 
 /-- A rejected TCP offer is dropped before the second lower preparation.
 That preparation can return a network frame and leaves the transport state alone. -/
-theorem iface_prepare_tcp_refused (s : Stack R MB)
+theorem iface_prepare_tcp_refused_after_lower (s : Stack R MB)
     (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
-    (holder : layer.Turn) (inner : layer.Pending (Frame U32))
+    (holder : layer.Turn) (startNetwork : _)
     (outer : layer.Pending (IpSend U32 Unit))
     (offer : layer.Header (IpSend U32 Unit)) (why : fictionet_interface_datagrams.SendRefusal)
     (initial headerState finalNetwork : _) (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
     (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
     (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
-    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now = ok (none, initial))
+    (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now = ok (none, initial))
     (refused : (networkTakes R MB).LayerInst.header initial offer.requested = ok (.Never why, headerState))
     (unsent : (tcpLayer tcp).unsent offered s.last_now why = ok next)
     (lower : (networkTakes R MB).LayerInst.prepare headerState s.last_now = ok (lowerOffer, finalNetwork)) :
     ifacePrepare tcp udp R MB
-      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+      ⟨startNetwork, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
         s.turn, holder⟩, outer⟩ s.last_now =
       ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
         udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
@@ -298,8 +298,71 @@ theorem iface_prepare_tcp_refused (s : Stack R MB)
   cases lowerOffer <;>
     simp only [refused, unsentPair, layer.prepare_lower, lower, bind_ok, uncurry_apply_pair, Option.elim]
 
+/-- A rejected TCP offer is dropped before the second lower preparation.
+That preparation can return a network frame and leaves the transport state alone. -/
+theorem iface_prepare_tcp_refused (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (why : fictionet_interface_datagrams.SendRefusal)
+    (initial headerState finalNetwork : _) (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now = ok (none, initial))
+    (refused : (networkTakes R MB).LayerInst.header initial offer.requested = ok (.Never why, headerState))
+    (unsent : (tcpLayer tcp).unsent offered s.last_now why = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare headerState s.last_now = ok (lowerOffer, finalNetwork)) :
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
+        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) :=
+  iface_prepare_tcp_refused_after_lower tcp udp s t offered next u uIdle holder ⟨s.link, s.ip, inner⟩ outer
+    offer why initial headerState finalNetwork lowerOffer tcpReady udpIdle quiet refused unsent lower
+
 /-- Both media pass an IP refusal to the selected TCP sender and hand the
 transport turn to UDP. Lower preparation is idle before and after that refusal. -/
+theorem prepare_tcp_ip_refused_after_lower (s : Stack R MB)
+    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (startNetwork : _) (nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (why : fictionet_interface_datagrams.SendRefusal)
+    (finalNetwork : _) (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (refused : (ipLayer R MB).header s.ip offer.requested = ok (.Never why, s.ip))
+    (unsent : (tcpLayer tcp).unsent offered s.last_now why = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, nextInner⟩ s.last_now =
+      ok (lowerOffer, finalNetwork)) :
+    tx.Stack.prepare_tcp_ip tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
+    tx.Stack.prepare_tcp_eth tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨startNetwork, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+  have header := tx_ip_header_nonready_eq s .First offer.requested (.Never why) refused
+    (fun _ impossible => by cases impossible)
+  have networkRefused :
+      (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, nextInner⟩ offer.requested =
+        ok (.Never why, ⟨s.link, s.ip, nextInner⟩) := by
+    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
+      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [refused, bind_ok]
+    simp only [uncurry_apply_pair, bind_ok]
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    tcp t s.last_now = _ at tcpReady
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+    tcp offered s.last_now why = _ at unsent
+  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, header, unsent, bind_ok, uncurry_apply_pair],
+    by simp only [tx.Stack.prepare_tcp_eth, tcpReady, header, unsent, bind_ok, uncurry_apply_pair],
+    iface_prepare_tcp_refused_after_lower tcp udp s t offered next u uIdle holder startNetwork outer offer why _ _ _ lowerOffer
+      tcpReady udpIdle quiet networkRefused unsent lower⟩
+
 theorem prepare_tcp_ip_refused_eq (s : Stack R MB)
     (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
     (holder : layer.Turn) (outer : layer.Pending (IpSend U32 Unit))
@@ -316,25 +379,9 @@ theorem prepare_tcp_ip_refused_eq (s : Stack R MB)
       ⟨⟨s.link, s.ip, .Nothing⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
         s.turn, holder⟩, outer⟩ s.last_now =
       ok (none, ⟨⟨s.link, s.ip, .Nothing⟩, ⟨next, fictionet_layer_tcp.PROTOCOL,
-        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Nothing⟩) := by
-  have header := tx_ip_header_nonready_eq s .First offer.requested (.Never why) refused
-    (fun _ impossible => by cases impossible)
-  have networkRefused :
-      (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, .Nothing⟩ offer.requested =
-        ok (.Never why, ⟨s.link, s.ip, .Nothing⟩) := by
-    change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-      linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, .Nothing⟩ offer.requested = _
-    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
-    rw [refused, bind_ok]
-    simp only [uncurry_apply_pair, bind_ok]
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    tcp t s.last_now = _ at tcpReady
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-    tcp offered s.last_now why = _ at unsent
-  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, header, unsent, bind_ok, uncurry_apply_pair],
-    by simp only [tx.Stack.prepare_tcp_eth, tcpReady, header, unsent, bind_ok, uncurry_apply_pair],
-    iface_prepare_tcp_refused tcp udp s t offered next u uIdle holder .Nothing outer offer why _ _ _ none
-      tcpReady udpIdle quiet networkRefused unsent quiet⟩
+        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩, .Nothing⟩) :=
+  prepare_tcp_ip_refused_after_lower tcp udp s t offered next u uIdle holder ⟨s.link, s.ip, .Nothing⟩ .Nothing
+    outer offer why _ none tcpReady udpIdle quiet refused unsent quiet
 
 #print axioms prepare_tcp_ip_refused_eq
 #print axioms prepare_tcp_ip_ready_eq
