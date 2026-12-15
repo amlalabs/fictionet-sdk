@@ -500,7 +500,7 @@ input_file layerTcpAcceptanceTopPins where
     `RfcFormTcpUniqProtoRel, `RfcFormTcpUniqAcks, `RfcFormTcpUniqStartPrefix,
     `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,
     `RfcFormTcpUniqDeadlines, `RfcFormTcpUniq,
-    `RfcFormTcpReading, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt,
+    `RfcFormTcpReading, `RfcFormTcpCookieTag, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt,
     `RfcFormTcpHeldListen, `RfcFormTcpHeldActiveOpen, `RfcFormTcpHeldReadback,
     `RfcFormTcpHeldEveryReading, `RfcFormTcpHeldReadings,
     `RfcFormTcpR3Fixtures, `RfcFormTcpR3Traces, `RfcFormTcpR3RecReadsInv,

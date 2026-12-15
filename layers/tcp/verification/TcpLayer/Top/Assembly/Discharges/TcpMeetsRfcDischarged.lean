@@ -343,8 +343,13 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
   arrivals discharged (`SYN-RECEIVED` is
   `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`, `SYN-SENT` is
   `TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus`, open data and `CLOSING` /
-  `LAST-ACK` are discharged with `OpenGoRowRecords`). -/
-theorem tcp_meets_rfc_discharged
+  `LAST-ACK` are discharged with `OpenGoRowRecords`).
+
+The statement names the key's cookie tag by its reading
+`TcpLayerCookieTag.keyTag` (`RfcFormTcpCookieTag`) and writes out what
+installing the key is, so every constant in it is of the RFC spec, the
+framework or the translation (the RFC acceptance test, check 2). -/
+theorem tcp_meets_rfc_discharged {cookieKey : Option (Std.Array U8 32#usize)}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -360,7 +365,9 @@ theorem tcp_meets_rfc_discharged
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
+    (s₁ : Tcp M Bf Rn Rw Ow)
+    (installed : cookieKey.elim (s₁ = s₀)
+      fun k => Tcp.set_cookie_key mem s₀ { seed := k } = ok s₁)
     (deviceMtu : Aeneas.Std.U32) (s₂ : Tcp M Bf Rn Rw Ow)
     (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
@@ -404,7 +411,7 @@ theorem tcp_meets_rfc_discharged
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (cookieKey.map TcpLayerCookieTag.keyTag))
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
@@ -420,14 +427,17 @@ theorem tcp_meets_rfc_discharged
           Tcp.seat mem s at_ row = ok (r, s') → Rel s' l h) ∧
         (∀ s l h at_ o s', Rel s l h → Tcp.unseat mem s at_ = ok (o, s') →
           ∃ es, Rel s' (l ++ es) h ∧
-            (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
-              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) es ∧
-            OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
-              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
-              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))) := by
+            (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (cookieKey.map TcpLayerCookieTag.keyTag)).At
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (cookieKey.map TcpLayerCookieTag.keyTag)).latest l) es ∧
+            OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (cookieKey.map TcpLayerCookieTag.keyTag)) l es
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (cookieKey.map TcpLayerCookieTag.keyTag)).latest l)
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (cookieKey.map TcpLayerCookieTag.keyTag)).latest l))) := by
+  have installs : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey := by
+    cases cookieKey <;> exact installed
+  rw [← tcpCookieTags_eq_map]
   exact ⟨TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu,
     TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
-      cookieKey deviceMtu installed s₂ onDevice range,
+      cookieKey deviceMtu installs s₂ onDevice range,
     tcp_meets_rfc_plus mem hBuf hRuns hRows hOwed config key,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩

@@ -3,16 +3,20 @@ import TcpLayer.Effect.Cookie.Validate
 import TcpLayer.Effect.Cookie.CookieOf
 import TcpSegmentRfc
 import TcpProtoSpec.Cookie
+import RfcFormTcpCookieTag
 
 /-! # The cookie tag of a key, and what `encode` and `validate` mean in the spec
 
 RFC 4987 §3.6 leaves the cookie's encoding to the implementation ("The exact
 mechanism for encoding state into the SYN-ACK sequence number can be
 implementation dependent"). The spec names it as a `Cookie.Tag`; this file
-reads it from the translated code: `tcpCookieTag key` is the low 32 bits of
-SipHash-2-4, keyed with `key` folded to two words, over the octets
-`CookieCodec::encode` hashes (`TcpEffect.Cookie.messageOf`: both addresses,
-local port, remote port, the peer's ISN, the epoch, the bucket).
+reads it from the translated code: `tcpCookieTag key` is `keyTag key`
+(`RfcFormTcpCookieTag`), the low 32 bits of SipHash-2-4, keyed with `key`
+folded to two words, over the octets `CookieCodec::encode` hashes
+(`TcpEffect.Cookie.messageOf`: both addresses, local port, remote port, the
+peer's ISN, the epoch, the bucket). `tcpCookieTag` hides that body behind an
+opaque value: proofs read it as the tag function of the key, not as the
+SipHash computation (`tcpCookieTag_def` states it).
 
 * `encode_token`: `encode` answers the spec's `Cookie.token` of that tag.
 * `confirms_of_validate`: when `validate` accepts SEG.ACK-1 for SEG.SEQ-1 of
@@ -31,24 +35,6 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerCookieTag
 
-/-- The native network of a spec network: the same two addresses. -/
-def nativeNet : Network → fictionet_proto_tcp.segment.Network
-  | .ipv4 l r => .V4 ⟨l⟩ ⟨r⟩
-  | .ipv6 l r => .V6 ⟨l⟩ ⟨r⟩
-
-/-- The native ends of a spec network and two ports. -/
-def nativeEnds (net : Network) (lp rp : UInt16) : conn.Ends :=
-  { network := nativeNet net, local_port := ⟨lp.toBitVec⟩, remote_port := ⟨rp.toBitVec⟩ }
-
-/-- The two words `fold_key` folds a key to; it always answers
-(`siphash_fold_key_total`). -/
-noncomputable def keyWords (key : Std.Array U8 32#usize) : U64 × U64 :=
-  Classical.choose (EndpointsProofs.siphash_fold_key_total key)
-
-/-- What `siphash24` answers; it always answers (`siphash24_total`). -/
-noncomputable def sipOf (k : U64 × U64) (m : Slice U8) : U64 :=
-  Classical.choose (EndpointsProofs.siphash24_total k.1 k.2 m)
-
 theorem keyWords_eq {key : Std.Array U8 32#usize} {k : U64 × U64}
     (h : fictionet_core.siphash.fold_key key = ok k) : keyWords key = k :=
   Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash_fold_key_total key)).symm.trans h)
@@ -57,25 +43,19 @@ theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
     (h : fictionet_core.siphash.siphash24 k0 k1 m = ok v) : sipOf (k0, k1) m = v :=
   Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash24_total k0 k1 m)).symm.trans h)
 
-/-- The cookie tag of a host's cookie key: the low 32 bits of SipHash-2-4
-over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). An irreducible
-definition (`tcpCookieTag_def` states it): statements read it as the tag
-function of the key, not as the SipHash computation. -/
-private noncomputable def tcpCookieTagBody (key : Std.Array U8 32#usize) : Cookie.Tag :=
-  fun net lp rp isn e b =>
-    UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
-      (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
-        ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
-
 private structure CookieTagValue where
   tag : Std.Array U8 32#usize → Cookie.Tag
-  equation : tag = tcpCookieTagBody
+  equation : tag = keyTag
 
 private noncomputable opaque tcpCookieTagValue : CookieTagValue :=
-  { tag := tcpCookieTagBody, equation := rfl }
+  { tag := keyTag, equation := rfl }
 
 noncomputable def tcpCookieTag : Std.Array U8 32#usize → Cookie.Tag :=
   tcpCookieTagValue.tag
+
+/-- `tcpCookieTag` is the reading `keyTag` statements name. -/
+theorem tcpCookieTag_eq_keyTag : tcpCookieTag = keyTag :=
+  tcpCookieTagValue.equation
 
 theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
     tcpCookieTag key = (fun net lp rp isn e b =>
@@ -280,6 +260,15 @@ keeps its seed). -/
   | some k => some { key := k }
 
 @[simp] theorem tcpCookieTags_none : tcpCookieTags none = none := rfl
+
+/-- The tags the host form reads are the keys' `keyTag`s. -/
+theorem tcpCookieTags_eq_map (cookieKey : Option TcpCookieKey) :
+    tcpCookieTags cookieKey = cookieKey.map TcpLayerCookieTag.keyTag := by
+  cases cookieKey with
+  | none => rfl
+  | some k =>
+    change some (TcpLayerCookieTag.tcpCookieTag k) = some (TcpLayerCookieTag.keyTag k)
+    rw [TcpLayerCookieTag.tcpCookieTag_eq_keyTag]
 @[simp] theorem tcpCodecs_none : tcpCodecs none = none := rfl
 
 /-- The relation's cookie key is none: what a step still reads of a host
