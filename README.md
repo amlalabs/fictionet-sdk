@@ -155,7 +155,7 @@ from the RFC text or picks one reading of it.
 ### What is proved
 
 **Each layer meets its specification.** From any state its constructor
-builds, whatever arrives from the network and whatever call its API
+builds, whatever the layer below hands it and whatever call its API
 accepts, every call of the layer returns normally, and everything it does is
 allowed by its specification. Each theorem also states that the layer
 misses no deadline its specification sets.
@@ -167,6 +167,12 @@ misses no deadline its specification sets.
 | UDP | `udp_meets_rfc` | `layers/udp/verification/UdpLayer/Top/CallForm.lean` |
 | Link | `link_meets_rfc` | `layers/link/verification/LinkLayer/Top/Nd/Bridge.lean` |
 
+The TCP and UDP theorems take, as a hypothesis, facts IP states about
+each datagram it hands up. For TCP the fact is that an IPv6 datagram
+arrives only on a device that carries IPv6 (IP MTU 0 or at least 1280).
+In the joined theorems below, IP's side supplies these facts. The TCP
+theorem also needs a device MTU of 0 or between 68 and 65535.
+
 **The four layers joined meet their specifications together.**
 `fictionet-core` defines two joins: `Chain` puts one layer on another,
 and `Pair` puts TCP and UDP side by side. With the four layers joined by
@@ -176,11 +182,27 @@ them:
   specification: `stack_reach_joined_open_api`, in
   `stack/verification/StackProofs/Top/HeadlineJoin.lean`, and
   `net_meets_rfc_open`, in `net/verification/NetProofs/Top/Top.lean`.
-- A run that polls the join when it asks misses no deadline:
+- A run that makes each call no later than the time the join last asked
+  to be woken misses no deadline of any of the four specifications:
   `net_on_time_open`, in the same file.
 
 The two `net_` theorems start from the state `fictionet-stack`'s
 constructor builds.
+
+These theorems hold for any storage that keeps the storage laws (below),
+which they take as hypotheses. Their concrete forms discharge those
+hypotheses for the two kinds of memory a socket set uses:
+
+| Memory | Theorems | Files |
+|---|---|---|
+| Borrowed slices (`&mut [T]`), as `Net::new_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `net/verification/NetProofs/Top/Concrete.lean`, `stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
+| Owned vectors (`Vec<T>`), as `Net::new` allocates | `net_meets_rfc_open_vec`, `net_on_time_open_vec`, `stack_reach_joined_open_api_vec`, `iface_reach_joined_open_api_vec` | the same files |
+
+The storage these use is built in
+`stack/verification/StackProofs/Lemmas/StackStorageSliceVec.lean` to match
+the types `fictionet-net` declares (`BorrowTcp`, `BorrowUdp`, `OwnedTcp`,
+`OwnedUdp`). Since `fictionet-net` is not translated, that match is by
+reading the code, not checked by Lean.
 
 **The layer theorems are not empty.** Each layer has acceptance files
 (`layers/*/verification/Layer*Acceptance*.lean`). Each check applies a
@@ -199,12 +221,15 @@ rests only on Lean's standard axioms.
 
 - That Charon and Aeneas translate the Rust correctly, and that Lean is
   correct.
-- That the memory you hand in behaves like ordinary memory. The theorems
-  take storage laws as hypotheses (`SliceLawful` and `RowsLawful` in
-  `base/core/verification/StorageLaws.lean`). They are proved for
-  fixed-size arrays. For slices and `Vec` they are assumed, since
-  Aeneas has no model of the standard library's `AsRef` and `AsMut`
-  there.
+- That Aeneas's library models the standard library's `AsRef` and
+  `AsMut` correctly. The general theorems take storage laws as hypotheses
+  (`SliceLawful`, `RowsLawful` and `PlacesLawful` in
+  `base/core/verification/StorageLaws.lean`). The laws are proved from
+  that model for fixed-size arrays (`sliceLawful_array`, in the same
+  file), and for `[T]`, `&mut [T]` and `Vec<T>` (`sliceLawful_slice`,
+  `sliceLawful_mutSlice`, `sliceLawful_vec` and the row and place laws
+  beside them, in
+  `base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`).
 - That the Lean specifications say what the RFCs say. Review and the
   acceptance files check this; no proof can.
 
@@ -221,8 +246,12 @@ rests only on Lean's standard axioms.
   them yet.
 - DHCP and DNS. Their engine crates are translated and have proofs of
   their own, outside the stack theorems.
-- Speed. Every call is proved to return, but not within a bound on its
-  work.
+- A bound on the work of a whole `poll`. The `*Work` libraries bound the
+  steps of many single calls, counted on a copy of the translation that
+  counts each step: for example `StackWork.Tcp.tcp_arrive_bounded`, in
+  `stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`. None of
+  them is among the stack's release theorems yet, and none covers a whole
+  `poll`.
 - Floods. No table grows, so an attacker cannot exhaust memory. But an
   attacker can fill the slots for new TCP connections and the slots for
   reassembling fragments.

@@ -23,7 +23,6 @@ It supports:
 ```toml
 [dependencies]
 fictionet-net = "0.1"
-fictionet-core = "0.1" # for the random values `Config` takes
 ```
 
 The stack never touches the network, the clock or the random number
@@ -33,13 +32,14 @@ generator by itself. You give it each of these:
   frames, as in smoltcp.
 - **Time.** You pass the current time to `poll`. `poll_at` and
   `poll_delay` tell you when to call it next.
-- **Random values.** `Config::new` takes five secret 32-byte
-  values: one each for TCP sequence numbers, TCP port choice, IPv6 neighbor
-  discovery, DHCP and DNS. The last two are retained for application
-  protocol engines. Read each one separately from your system's secure
-  random source. Don't reuse them across machines.
-  `Config::with_cookie_key` takes an optional sixth, for SYN cookies
-  (below).
+- **Random values.** `Config::new` takes four secret 32-byte values:
+  one for TCP sequence numbers (`IsnKey`), one for TCP port choice
+  (`PortSource`), and two for IPv6 neighbor discovery (`NdSource` and
+  `DadSource`, in `LinkSources`). A network with UDP sockets also needs
+  one for UDP port choice, given with `.udp_ports(..)`. Read each one
+  separately from your system's secure random source. Don't reuse them
+  across machines. `.cookie_key(..)` adds an optional key for SYN cookies
+  (below). DHCP and DNS clients take their own secrets.
 - **Memory.** You set the limits of a socket set at run time and hand it
   its memory once, when you make it. It allocates nothing after, and no
   table grows.
@@ -171,7 +171,7 @@ socket takes a connection, the port has no socket in LISTEN until the
 program calls `listen` on another one. Without a cookie key, a client that
 connects in that gap is reset, as in smoltcp.
 
-With `Config::with_cookie_key`, the port keeps answering. A SYN that finds
+With `Config::cookie_key`, the port keeps answering. A SYN that finds
 no socket in LISTEN, on a port and address where a connection accepted by
 `listen` is still open, gets a SYN,ACK carrying a SYN cookie (RFC 4987)
 and takes no socket. The SYN,ACK offers window 0, so the client sends only
@@ -293,15 +293,20 @@ theorems rely only on Lean's standard axioms.
 
 - That Charon and Aeneas translate the Rust correctly, and that Lean
   itself is correct.
-- That the memory you hand in behaves like ordinary memory. The stack is
-  generic over its storage, and its theorems take the storage laws
-  (`SliceLawful`, `RowsLawful`, `PlacesLawful` in
-  `base/core/verification/StorageLaws.lean`) as hypotheses on it. Aeneas's
-  Lean library models `AsRef`/`AsMut` for fixed-size arrays, where the laws
-  are proved. For the slices you hand in (`&mut [T]`) and the vectors an
-  owned set allocates (`Vec<T>`) it has no model, so the laws are the
-  standard library's own behavior, taken as a hypothesis: `as_ref` gives the
-  elements, and `as_mut` gives them to change in place.
+- That Aeneas's library models the standard library's `AsRef` and
+  `AsMut` correctly. The stack is generic over its storage, and its
+  general theorems take the storage laws (`SliceLawful`, `RowsLawful`,
+  `PlacesLawful` in `base/core/verification/StorageLaws.lean`) as
+  hypotheses. The laws are proved from that model for fixed-size arrays,
+  and for `[T]`, `&mut [T]` and `Vec<T>`
+  (`base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`). The
+  concrete theorems `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`,
+  `net_meets_rfc_open_vec` and `net_on_time_open_vec`
+  (`net/verification/NetProofs/Top/Concrete.lean`) discharge them for the
+  slices you hand in and for the vectors an owned network allocates. Their
+  storage is built to match this crate's `BorrowTcp`, `BorrowUdp`,
+  `OwnedTcp` and `OwnedUdp`; since this crate is not translated, that
+  match is by reading the code.
 - That the Lean specifications say what the RFCs say. This is checked by
   review and by the test files above, not by a proof.
 
@@ -314,8 +319,11 @@ theorems rely only on Lean's standard axioms.
   the join does is in progress.
 - DHCP and DNS. They have their own proofs, but are not part of the stack
   theorem.
-- That each call does a bounded amount of work, and that the stack never
-  waits forever. Every call is proved to finish, but not how fast.
+- A bound on the work of a whole `poll`. The `*Work` libraries bound the
+  steps of many single calls (for example `StackWork.Tcp.tcp_arrive_bounded`
+  in `stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`), but none
+  of them is among the stack's release theorems yet, and none covers a
+  whole `poll`.
 - That the whole-stack theorem is not empty, as the layer test files do
   for each layer.
 - Floods. No table grows, so an attacker cannot use up memory. But an

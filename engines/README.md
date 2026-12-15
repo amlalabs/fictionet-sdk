@@ -1,8 +1,9 @@
 # Engines
 
-Eight protocol state machines with no I/O. Each engine pairs its Rust crate
-(`src/`, `tests/`, `benches/`) with a Lean verification package under
-`verification/`.
+Eight protocol state machines with no I/O, each a Rust crate (`src/`,
+`tests/`, `benches/`). Three of them, DHCP, DNS and HTTP/1, also have a Lean
+verification package under `verification/`: the Aeneas translation of the
+crate and its proofs. The other five are not translated yet.
 
 | Folder | Package | Role |
 |---|---|---|
@@ -17,7 +18,7 @@ Eight protocol state machines with no I/O. Each engine pairs its Rust crate
 
 ## Commands
 
-Each crate translates to
+A translated crate (DHCP, DNS, HTTP/1) translates to
 `engines/<name>/verification/generated/FictionetEngine<Name>.lean`:
 
 ```bash
