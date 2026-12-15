@@ -34,4 +34,35 @@ theorem pending_after_eq_self {Message : Type} {st : State} {e : Event Message}
   conv => rhs; rw [← List.map_id pending]
   exact List.map_congr_left (fun packet _ => PendingSend.after_eq_self h packet)
 
+/-- A send already ended stays as it is. -/
+theorem Taken.after_of_ended {Message : Type} {st : State} {e : Event Message} {r : Result Message}
+    {t : Taken} (h : t.ended = true) : t.after st e r = t := by
+  cases t
+  simp_all [Taken.after]
+
+/-- A send the event does not end stays as it is. -/
+theorem Taken.after_of_not_ends {Message : Type} {st : State} {e : Event Message}
+    {r : Result Message} {t : Taken} (h : EndsSend st e r t.req = false) : t.after st e r = t := by
+  cases t
+  simp_all [Taken.after]
+
+/-- A send the event ends is ended. -/
+theorem Taken.after_of_ends {Message : Type} {st : State} {e : Event Message}
+    {r : Result Message} {t : Taken} (h : EndsSend st e r t.req = true) :
+    t.after st e r = { t with ended := true } := by
+  cases t
+  simp_all [Taken.after]
+
+/-- A resolution notice changes no send taken: only the occurrences'
+resolutions. -/
+theorem ResolutionStep.keeps_taken {pending next : List PendingSend} {notice : ResolutionInput}
+    (step : ResolutionStep pending notice next) :
+    next.map PendingSend.taken = pending.map PendingSend.taken := by
+  cases step with
+  | waiting recorded =>
+    cases recorded
+    simp [PendingSend.taken]
+  | failed token =>
+    simp [recordResolutionFailure, List.map_map, Function.comp_def, PendingSend.taken]
+
 end Udp.Host

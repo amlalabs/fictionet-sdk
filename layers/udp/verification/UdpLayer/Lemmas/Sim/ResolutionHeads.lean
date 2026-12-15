@@ -2,6 +2,7 @@ import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Effect.ResolutionWaiting
 import UdpLayer.Effect.Unsendable
 import RfcFormUdp.ResolutionForm
+import UdpLayer.Lemmas.Rfc.Ended
 
 /-! # UDP resolution evidence on socket heads
 
@@ -137,7 +138,7 @@ theorem ResolutionHeads.waiting_step
     have step : Udp.Host.ResolutionStep before.pending (.waiting token.val) after.pending := by
       rw [position]
       exact .waiting (.wait earlier later packet ipv6)
-    exact ⟨next, run, nextTracked, agrees, step.keeps_requests.trans agrees, rfl, step⟩
+    exact ⟨next, run, nextTracked, agrees, step.keeps_taken.trans agrees, rfl, step⟩
 
 /-- Marking matching native waiters records the same report debts on the
 associated socket heads. Earlier debts retain their original token. -/
@@ -196,7 +197,7 @@ theorem ResolutionHeads.failed_step
       rw [← markedPacket]
       exact List.mem_map.mpr ⟨found, occurrences i found original, rfl⟩
   · have step := Udp.Host.ResolutionStep.failed before.pending token.val
-    have markedAgrees : after.agrees := step.keeps_requests.trans agrees
+    have markedAgrees : after.agrees := step.keeps_taken.trans agrees
     exact ⟨agrees, markedAgrees, rfl, step⟩
 
 theorem HeadResolution.failed_token {status : Udp.Host.SendResolution}
