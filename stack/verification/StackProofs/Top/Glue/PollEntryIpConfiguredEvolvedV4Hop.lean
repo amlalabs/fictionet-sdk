@@ -321,6 +321,85 @@ theorem not_firstHopWithStatic_of_noHop4Static
           subst hg_eq
           exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hrem c.gateway4 hbc legal
 
+/-- An RFC hop under the selected static gateway must match the IPv4 host lookup. -/
+theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {paths : HostPaths}
+    (consistent : PathsInv c (redirOf s.host) paths)
+    (usable : RedirUsable e4 c (redirOf s.host))
+    (sg : Option U32) (hns : sg = none ∨ NoStaleRoute4 (redirOf s.host) paths)
+    (src dst : U32) (tos : U8) (hop : List UInt8) :
+    FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) paths
+      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop →
+    ∃ y, hop4WithStatic c e4 (redirOf s.host) sg src dst tos = some y ∧ hop = natBytes 4 y.val := by
+  rcases hns with rfl | hns_ok
+  · have hcfg0 : hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none = hostOf c e4 e6 g4 g6 := rfl
+    have hhop0 : hop4WithStatic c e4 (redirOf s.host) none src dst tos =
+        hop4For c e4 (redirOf s.host) src dst tos := by
+      unfold hop4WithStatic hop4For; rfl
+    rw [hcfg0, hhop0]
+    exact (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) paths consistent src dst tos hop).mp
+  · let cfg' := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
+    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+    have hdir_cfg' : direct cfg' false (natBytes 4 src.val) (natBytes 4 dst.val) =
+        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      unfold direct cfg' hostConfigWithStatic; simp only [Bool.false_eq_true, ↓reduceIte]
+      exact direct4_indep c e4 e6 g4 g6 _ _
+    have hnot_rep : ∀ g, ¬ Replaceable cfg' paths false g := by
+      intro g hr; unfold Replaceable at hr; rw [consistent.1] at hr; simp at hr
+    have hleg_eq : ∀ g, LinkBroadcastLegal cfg' k g ↔ LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
+      intro g; rfl
+    intro hfh
+    cases hfh with
+    | onLink here =>
+      rw [hdir_cfg'] at here
+      exact ⟨dst, by rw [hop4WithStatic_eq_fallback, here]; simp, rfl⟩
+    | cached e remote found _ legal =>
+      rw [hdir_cfg'] at remote
+      have hmem : e ∈ paths.routes := by unfold HostPaths.route at found; exact List.mem_of_find?_eq_some found
+      have hkey : e.key = k := by unfold HostPaths.route at found; simpa using List.find?_some found
+      obtain ⟨rs, rd, rt, rg, hred, hk, hgw⟩ := hns_ok e hmem (by rw [hkey])
+      rw [hkey] at hk
+      have h1 : natBytes 4 src.val = natBytes 4 rs.val := by injection hk
+      have h2 : natBytes 4 dst.val = natBytes 4 rd.val := by injection hk
+      have h3 : tos.val = rt.val := by injection hk
+      have hrs : rs = src := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h1).symm
+      have hrd : rd = dst := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h2).symm
+      have hrt : rt = tos := UScalar.eq_of_val_eq h3.symm
+      subst hrs hrd hrt
+      have hnb := (usable _ _ _ _ hred).2
+      exact ⟨rg, by rw [hop4WithStatic_eq_fallback, remote, hred]; simp [gatewayHop4, hnb], hgw⟩
+    | byDefault _ remote noEntry listed _ legal =>
+      rw [hdir_cfg'] at remote
+      have hrem_h : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+        unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact remote
+      have hmiss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) := by
+        intro rs rd rt rg hred ⟨rfl, rfl, rfl⟩
+        exact hnot_rep _ (noEntry _ (consistent.2.2.2 rs rd rt rg hred).2)
+      have hred_fall : ∀ y, fallbackHop4 c e4 sg = some y →
+          hop4WithStatic c e4 (redirOf s.host) sg src dst tos = some y := by
+        intro y hy; rw [hop4WithStatic_eq_fallback, remote]; simp only [Bool.false_eq_true, ↓reduceIte]
+        cases hred : redirOf s.host with
+        | none => exact hy
+        | some qr =>
+          rcases qr with ⟨rs, rd, rt, rg⟩
+          have hnm : ¬ (rs = src ∧ rd = dst ∧ rt = tos) := hmiss rs rd rt rg hred
+          simp only [hnm, ↓reduceIte]; exact hy
+      cases sg with
+      | some gw =>
+        have hgw_eq : hop = natBytes 4 gw.val := by simpa [cfg', hostConfigWithStatic, defaultGateways] using listed
+        subst hgw_eq
+        have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 k rfl hrem_h gw ((hleg_eq _).mp legal)
+        exact ⟨gw, hred_fall gw (by simp [fallbackHop4, gatewayHop4, hnb]), rfl⟩
+      | none =>
+        by_cases hgw0 : c.gateway4 = 0#u32
+        · simp [hostConfigWithStatic, defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hgw0] at listed
+        · have hgw_eq : hop = natBytes 4 c.gateway4.val := by
+            simpa [hostConfigWithStatic, defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hgw0] using listed
+          subst hgw_eq
+          have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 k rfl hrem_h c.gateway4 ((hleg_eq _).mp legal)
+          exact ⟨c.gateway4, hred_fall c.gateway4 (by simp [fallbackHop4, hgw0, gatewayHop4, hnb]), rfl⟩
+
 /-- Exact equivalence between `FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)`
 and `hop4WithStatic` for a chosen static-route result `sg` (either `sg = none`
 or `NoStaleRoute4`). -/
@@ -353,56 +432,11 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic
     have hleg_eq : ∀ g, LinkBroadcastLegal cfg' k g ↔ LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
       intro g; rfl
     constructor
-    · intro hfh
-      cases hfh with
-      | onLink here =>
-        rw [hdir_cfg'] at here
-        exact ⟨dst, by rw [hop4WithStatic_eq_fallback, here]; simp, rfl⟩
-      | cached e remote found _ legal =>
-        rw [hdir_cfg'] at remote
-        have hmem : e ∈ q.paths.routes := by unfold HostPaths.route at found; exact List.mem_of_find?_eq_some found
-        have hkey : e.key = k := by unfold HostPaths.route at found; simpa using List.find?_some found
-        obtain ⟨rs, rd, rt, rg, hred, hk, hgw⟩ := hns_ok e hmem (by rw [hkey])
-        rw [hkey] at hk
-        have h1 : natBytes 4 src.val = natBytes 4 rs.val := by injection hk
-        have h2 : natBytes 4 dst.val = natBytes 4 rd.val := by injection hk
-        have h3 : tos.val = rt.val := by injection hk
-        have hrs : rs = src := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h1).symm
-        have hrd : rd = dst := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h2).symm
-        have hrt : rt = tos := UScalar.eq_of_val_eq h3.symm
-        subst hrs hrd hrt
-        have hnb := (redirOf_bcast_false hinv hred).2
-        exact ⟨rg, by rw [hop4WithStatic_eq_fallback, remote, hred]; simp [gatewayHop4, hnb], hgw⟩
-      | byDefault _ remote noEntry listed _ legal =>
-        rw [hdir_cfg'] at remote
-        have hrem_h : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
-          unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact remote
-        have hmiss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) := by
-          intro rs rd rt rg hred ⟨rfl, rfl, rfl⟩
-          exact hnot_rep _ (noEntry _ (hinv.paths.2.2.2 rs rd rt rg hred).2)
-        have hred_fall : ∀ y, fallbackHop4 c e4 sg = some y →
-            hop4WithStatic c e4 (redirOf s.host) sg src dst tos = some y := by
-          intro y hy; rw [hop4WithStatic_eq_fallback, remote]; simp only [Bool.false_eq_true, ↓reduceIte]
-          cases hred : redirOf s.host with
-          | none => exact hy
-          | some qr =>
-            rcases qr with ⟨rs, rd, rt, rg⟩
-            have hnm : ¬ (rs = src ∧ rd = dst ∧ rt = tos) := hmiss rs rd rt rg hred
-            simp only [hnm, ↓reduceIte]; exact hy
-        cases sg with
-        | some gw =>
-          have hgw_eq : hop = natBytes 4 gw.val := by simpa [cfg', hostConfigWithStatic, defaultGateways] using listed
-          subst hgw_eq
-          have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 k rfl hrem_h gw ((hleg_eq _).mp legal)
-          exact ⟨gw, hred_fall gw (by simp [fallbackHop4, gatewayHop4, hnb]), rfl⟩
-        | none =>
-          by_cases hgw0 : c.gateway4 = 0#u32
-          · simp [hostConfigWithStatic, defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hgw0] at listed
-          · have hgw_eq : hop = natBytes 4 c.gateway4.val := by
-              simpa [hostConfigWithStatic, defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hgw0] using listed
-            subst hgw_eq
-            have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 k rfl hrem_h c.gateway4 ((hleg_eq _).mp legal)
-            exact ⟨c.gateway4, hred_fall c.gateway4 (by simp [fallbackHop4, hgw0, gatewayHop4, hnb]), rfl⟩
+    · exact hop4WithStatic_of_firstHop_hostConfigWithStatic hinv.paths
+        (fun _ _ _ _ redirect => by
+          obtain ⟨enabled, usable⟩ := redirOf_bcast_false hinv redirect
+          exact ⟨(hinv.redirGateway enabled).1, usable⟩)
+        sg (Or.inr hns_ok) src dst tos hop
     · rintro ⟨y, hhop, rfl⟩
       cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
       | true =>

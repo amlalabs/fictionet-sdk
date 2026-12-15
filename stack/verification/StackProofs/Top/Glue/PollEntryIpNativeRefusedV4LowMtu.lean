@@ -162,7 +162,7 @@ theorem native_v4_refused_of_lt_576
       have hnow_kept : h'.now = s.host.now := by rw [hsend.now_eq]
       have hsendInv := hsend.inv
       rcases hsend.outcome with ⟨rfl, _⟩ |
-        ⟨_, f, out, rfl, _, _, _, _, hcar, hwhole_o, _, httl_o, hpr_o, hsrc_bv, hdst_bv, hx_o⟩
+        ⟨_, f, out, rfl, _, _, _, _, hcar, hwhole_o, _, httl_o, hpr_o, hsrc_bv, hdst_bv, hx_o, _, _⟩
       · exact hnone h' href_final (by simpa using hsendInv) hlim_last hnow_kept
       · have h20w : 20 ≤ (wire p.val).length := hwf.1
         have hdst_nb : destination4 (wire p.val) = natBytes 4 h.destination.val := by

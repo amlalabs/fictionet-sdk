@@ -191,7 +191,8 @@ structure NativeV4IcmpSendPost
       Carries4 out f ∧ Ipv4Whole out ∧
       out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧
       out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
-      Icmp4Encodes meaning out.payload)
+      Icmp4Encodes meaning out.payload ∧ out.header.ihl.toNat = 5 ∧
+      out.header.totalLength.toNat = 28 + data.length)
 
 /-- The native IPv4 transmit path for Echo Reply, Destination Unreachable
 and Time Exceeded uses the same MTU, first-hop and queue checks. -/
@@ -448,7 +449,8 @@ theorem native_v4_icmp_send_spec
           outcome := Or.inr ⟨nh, f, dg, rfl, hConf, rfl, hf_len, rfl,
             ⟨hwr4.encodes, hwr4.tos_eq.symm⟩, ⟨hwr4.offset_zero, hwr4.mf_clear⟩,
             hwr4.tos_eq, hwr4.ttl_eq, hwr4.protocol_eq,
-            BitVec.eq_of_toNat_eq hwr4.src_eq, BitVec.eq_of_toNat_eq hwr4.dst_eq, hx_eq⟩ }⟩
+            BitVec.eq_of_toNat_eq hwr4.src_eq, BitVec.eq_of_toNat_eq hwr4.dst_eq, hx_eq,
+            hwr4.ihl_eq, hwr4.total_length_eq.trans hout3_len⟩ }⟩
         unfold v4.send; dsimp only
         refine step_bind4 hstep_len ?_
         refine step_bind4 hadd_len ?_
@@ -488,8 +490,13 @@ theorem native_v4_send_time_exceeded_spec
   cases result with
   | mk run nowEq wake identWake limit last6 last6Until pmtu6 hasPmtu6 pathEntries payloadMax
       cfg redir count len oweSize inv outcome =>
-    exact ⟨h', owe, ⟨run, nowEq, wake, identWake, limit, last6, last6Until, pmtu6, hasPmtu6, pathEntries,
-      payloadMax, cfg, redir, count, len, oweSize, inv, outcome⟩⟩
+    refine ⟨h', owe, ⟨run, nowEq, wake, identWake, limit, last6, last6Until, pmtu6, hasPmtu6, pathEntries,
+      payloadMax, cfg, redir, count, len, oweSize, inv, ?_⟩⟩
+    rcases outcome with empty | ⟨nh, f, out, frames, hop, nextHop, length, tos, carries,
+      whole, wireTos, ttl, protocol, source, dest, icmp, _, _⟩
+    · exact Or.inl empty
+    · exact Or.inr ⟨nh, f, out, frames, hop, nextHop, length, tos, carries,
+        whole, wireTos, ttl, protocol, source, dest, icmp⟩
 
 end NativePrepareV4Send
 
