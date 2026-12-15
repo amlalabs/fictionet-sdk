@@ -99,8 +99,78 @@ theorem retained_selectedHead_implicit_drift_boundary
       some (toAddress m'.local) := hDrift
   exact (implicit_held_drift_forbids_current_rfc_send (t := ps.taken) hImplicit hChosen).2 q q' out
 
+/-- A genuine size failure yields the same refusal in native pull and the
+RFC dequeue, regardless of the retained head's source status. -/
+theorem retained_selectedHead_unfit_refusal_replay
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk (uRowsCont mem))
+    (hUnfit : fits_family m'.remote m'.len s.size4_max s.size6_max = ok false)
+    {q : Udp.Host.Run} {pre post : List Udp.Host.Taken}
+    (hQueue : q.sending = pre ++ ps.taken :: post) :
+    (udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+        ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
+          sPull = { sPop with rows := t' }) ∧
+    Udp.Host.RunStep (Message := Msg) q
+      (refuseEv (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request)
+        ps.request ps.taken.source ps.taken.ended .doesNotFit)
+      { q with sending := pre ++ post } := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨_, ent⟩ := h.entry
+    cases ent.status with
+    | bootstrapActive o hEnt hBoot _ =>
+        exact (retained_bootstrapActive_outcomes mem hM hRows h hEnt hBoot hUnfit).2
+          (fun hActive => Bool.noConfusion hActive.2)
+    | bootstrapRevoked o hEnt hRev _ =>
+        exact retained_bootstrapRevoked_outcomes mem hM hRows h hEnt hRev hUnfit
+    | ordinaryHeldCurrent o hEnt =>
+        exact retained_ordinaryHeld_unfit_outcomes mem hM hRows h hEnt hUnfit
+    | ordinaryHeldImplicitDrift o hEnt =>
+        exact retained_ordinaryHeld_unfit_outcomes mem hM hRows h hEnt hUnfit
+    | ordinaryLost o hEnt hNz _ _ hCheck hSource _ =>
+        exact retained_ordinaryLost_outcomes mem hM hRows h hEnt hNz hCheck hSource
+  · have hModelUnfit : ¬ Udp.Host.SendFits
+        (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) ps.request := by
+      intro hFit
+      have hNative := (retained_selectedHead_fits_rfc h q.host.ports q.host.bootstrap).mpr hFit
+      rw [hUnfit] at hNative
+      cases Library.ok_inj hNative
+    exact (current_rfc_replay_unfit_doesNotFit (t := ps.taken) hModelUnfit).2 q pre post hQueue
+
+/-- A fitting revoked bootstrap head is dropped and rechecked with
+`SourceNotLocal`. The RFC dequeues the same pending send via `failEnded`. -/
+theorem retained_selectedHead_revoked_refusal_replay
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk (uRowsCont mem))
+    {o : Outbound} (hEnt : m'.entry = .Outbound o.srcPort .Revoked o.tos o.ttl o.df)
+    (hRev : RevokedSource cNew m' ps.request .Revoked)
+    (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok true)
+    {q : Udp.Host.Run} {pre post : List Udp.Host.Taken}
+    (hQueue : q.sending = pre ++ ps.taken :: post) :
+    (udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+        ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
+          sPull = { sPop with rows := t' }) ∧
+    Udp.Host.RunStep (Message := Msg) q
+      (.failEnded (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request)
+        ps.request ps.taken.source .sourceNotLocal)
+      { q with sending := pre ++ post } := by
+  refine ⟨retained_bootstrapRevoked_outcomes mem hM hRows h hEnt hRev hFits, ?_⟩
+  obtain ⟨_, ent⟩ := h.entry
+  have hEnded : ps.taken.ended = true := by
+    rw [ent.ended, revokedEntry, hEnt]
+  have hStep := (current_rfc_replay_bootstrapRevoked_refuse
+    (fNow := sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) (t := ps.taken)
+    ent.reported hRev.boot.asked hRev.boot.zero (Or.inl hEnded)).2.1 q pre post hQueue
+  simp [refuseEv, hEnded, ← ent.reported] at hStep
+  exact hStep
+
 #print axioms retained_selectedHead_fits_rfc
 #print axioms retained_selectedHead_lost_refusal_boundary
 #print axioms retained_selectedHead_implicit_drift_boundary
+#print axioms retained_selectedHead_unfit_refusal_replay
+#print axioms retained_selectedHead_revoked_refusal_replay
 
 end StackGlue.Poll
