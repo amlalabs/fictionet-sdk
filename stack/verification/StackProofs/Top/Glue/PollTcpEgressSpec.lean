@@ -299,7 +299,7 @@ theorem tcp_first_turn_nothing_handoff
       rw [hMidEq]; rcases ready with ⟨sR, devR, setR⟩
       dsimp only at hS hD hSet ⊢; rw [hS, hD, hSet]
     exact .afterIdle cursor hTcpIdle hSwept hConcrete
-  | @sentIdle _ _ _ _ _ setRaw _ wake step idle nz _ =>
+  | @sentIdle _ _ _ _ _ setRaw _ wake step idle nz future =>
     let midRaw : State := ⟨mid.ifaceState, mid.dev, setRaw⟩
     obtain ⟨pre, ops0, c, j, ops1, reach, tx0, _, witness, liveMid⟩ :=
       lift_tcp_first_active_step (after := midRaw) (went := .Sent) spec cursor tcpFirst
@@ -310,7 +310,14 @@ theorem tcp_first_turn_nothing_handoff
       ⟨⟨mid.ifaceState, mid.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
     let outPt : Point :=
       { wakedPt with concrete := { wakedPt.concrete with sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } }
-    exact .afterSent (pt := outPt) hMidEq.symm hReach' (tx0.append hTx1)
+    have deadline : mid.sockets.tcp.now < mid.sockets.tcp.due_at := by
+      have wrote := swept
+      simp only [Bool.true_or, sockets.tcp.TcpSockets.egress_done, ↓reduceIte, ok.injEq] at wrote
+      rw [hMidEq]
+      change tcpDone.now < tcpDone.due_at
+      rw [← wrote]
+      exact future
+    exact .afterSent (pt := outPt) hMidEq.symm hReach' (tx0.append hTx1) deadline
       (spec.doneInv wakedPt _ tcpDone (spec.wakeInv ⟨midRaw, c, j⟩ wake liveMid idle nz) swept)
   | sentMoreWake _ _ _ _ noYield _ | sentMore _ _ noYield _ => cases noYield
 

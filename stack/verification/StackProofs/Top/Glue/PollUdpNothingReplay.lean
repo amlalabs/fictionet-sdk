@@ -76,6 +76,7 @@ theorem udp_nothing_reaches_of_skipped_tcp
       ok (none, ⟨ready.ifaceState.stack.link, ready.ifaceState.stack.ip, pending⟩))
     (turn : ready.ifaceState.stack.turn = before.concrete.ifaceState.stack.turn)
     (clock : ready.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
+    (device : ready.dev = before.concrete.dev)
     (socketsEq : ready.sockets = before.concrete.sockets)
     (noReservation : before.concrete.sockets.tcp.host.prepared = .Nothing)
     (quiet : TcpQuietReason Tcp before.concrete.sockets.tcp.host before.concrete.ifaceState.stack.last_now)
@@ -83,13 +84,16 @@ theorem udp_nothing_reaches_of_skipped_tcp
       now ready.dev ready.sockets = ok (.Nothing, after.toTuple)) :
     ∃ control joined,
       PollReach tcp udp api before.joined joined ∧
-      RelatedByRows TcpRows after.ifaceState after.sockets control joined ∧ after.dev = ready.dev := by
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined .Nothing []
+        after.ifaceState after.dev after.sockets control joined := by
   obtain ⟨s, dev, next, idle, written⟩ := udp_step_nothing_inv ran
   rw [clock, socketsEq] at idle
   obtain ⟨joined, prepared, kept⟩ :=
     prepare_after_quiet_tcp rows related lower turn noReservation quiet idle
-  rw [s, written, socketsEq]
-  exact ⟨_, joined, Reach.prepare Reach.start prepared, kept, dev⟩
+  rw [s, written, socketsEq, dev, device]
+  exact ⟨_, joined, Reach.prepare Reach.start prepared,
+    .nothingJoined related prepared kept rfl⟩
 
 /-- When TCP actually ran its idle prepare, keep that writeback together
 with the actual terminal UDP writeback in the joined prepare. -/
@@ -105,6 +109,7 @@ theorem udp_nothing_reaches_after_idle_tcp
       ok (none, ⟨ready.ifaceState.stack.link, ready.ifaceState.stack.ip, pending⟩))
     (turn : ready.ifaceState.stack.turn = before.concrete.ifaceState.stack.turn)
     (clock : ready.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
+    (device : ready.dev = before.concrete.dev)
     (udpSame : ready.sockets.udp.udp = before.concrete.sockets.udp.udp)
     (tcpIdle : (tcpLayer Tcp).prepare before.concrete.sockets.tcp.host
       before.concrete.ifaceState.stack.last_now = ok (none, ready.sockets.tcp.host))
@@ -112,7 +117,9 @@ theorem udp_nothing_reaches_after_idle_tcp
       now ready.dev ready.sockets = ok (.Nothing, after.toTuple)) :
     ∃ control joined,
       PollReach tcp udp api before.joined joined ∧
-      RelatedByRows TcpRows after.ifaceState after.sockets control joined ∧ after.dev = ready.dev := by
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined .Nothing []
+        after.ifaceState after.dev after.sockets control joined := by
   obtain ⟨s, dev, next, idle, written⟩ := udp_step_nothing_inv ran
   let out : Point := ⟨after, { before.control with networkPending := pending }, before.joined⟩
   have outLower : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
@@ -128,7 +135,9 @@ theorem udp_nothing_reaches_after_idle_tcp
     simpa only [out, written, udpSame, clock] using idle
   obtain ⟨joined, prepared, kept⟩ :=
     egress_complete_idle_pair rows related outLower outTurn outTcp outUdp
-  exact ⟨_, joined, Reach.prepare Reach.start prepared, kept, dev⟩
+  rw [dev, device]
+  exact ⟨_, joined, Reach.prepare Reach.start prepared,
+    .nothingJoined related prepared kept rfl⟩
 
 #print axioms udp_nothing_after_idle_lower_with_skipped_tcp
 #print axioms udp_nothing_reaches_of_skipped_tcp

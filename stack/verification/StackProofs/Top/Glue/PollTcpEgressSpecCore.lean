@@ -137,6 +137,7 @@ inductive TcpFirstNothingFallback
       (concreteEq : pt.concrete = mid)
       (reach : PollReach tcp udp api initial pt.joined)
       (tx : TxDeviceTrace driver now dev0 ops mid.dev)
+      (future : mid.sockets.tcp.now < mid.sockets.tcp.due_at)
       (live : inv pt) :
       TcpFirstNothingFallback driver now tcp udp api initial inv dev0 ready mid
   | afterIdle {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}

@@ -21,6 +21,41 @@ local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
+/-- Construct a scheduler receipt from the active matcher and the
+reached quiet prepare. In either case the matched step carries the
+actual native state on which the egress invariant must hold. -/
+theorem UdpStepReplay.of_matches
+    {Q A : Type} {api : Api Layers Q A} {inv : Point → Prop}
+    {before : Point} {ready : State} {isIp due : Bool}
+    (activeMatch : ∀ {after : State} {went : iface.Went}, went ≠ .Nothing →
+      iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.ifaceState now
+        ready.dev ready.sockets = ok (went, after.toTuple) →
+      ∃ control joined ops,
+        TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+          before.concrete.sockets before.control before.joined went ops
+          after.ifaceState after.dev after.sockets control joined)
+    (idleMatch : ∀ {after : State}, due = false →
+      iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.ifaceState now
+        ready.dev ready.sockets = ok (.Nothing, after.toTuple) →
+      ∃ control joined, PollReach tcp udp api before.joined joined ∧
+        TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+          before.concrete.sockets before.control before.joined .Nothing []
+          after.ifaceState after.dev after.sockets control joined)
+    (keep : ∀ {after : State} {went : iface.Went} {ops : List (FrameOp D)} {control joined},
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went ops
+        after.ifaceState after.dev after.sockets control joined →
+      inv ⟨after, control, joined⟩) :
+    UdpStepReplay (driver := driver) (now := now) (tcp := tcp) (udp := udp) api inv isIp due before ready := by
+  intro after went selected returned
+  by_cases empty : went = .Nothing
+  · subst went
+    obtain ⟨control, joined, reached, matched⟩ := idleMatch (selected.resolve_left (fun f => f rfl))
+      returned
+    exact ⟨control, joined, [], matched, fun _ => reached, keep matched⟩
+  · obtain ⟨control, joined, ops, matched⟩ := activeMatch empty returned
+    exact ⟨control, joined, ops, matched, fun h => (empty h).elim, keep matched⟩
+
 /-- A replayable first UDP step together with the history preceding it. -/
 abbrev UdpTurnStart {Q A : Type} (api : Api Layers Q A) (initial : Layers)
     (inv : Point → Prop) (isIp due : Bool) (dev0 : D) (ready : State) : Prop :=
@@ -95,6 +130,7 @@ theorem udp_active_turn_hooks_of_starts
     exact udp_turn_outcome_with_first (fun pt noDue => by cases noDue; exact continuation pt)
       clock first selected reach tx returned
 
+#print axioms UdpStepReplay.of_matches
 #print axioms udp_turn_start_of_cursor
 #print axioms udp_active_turn_hooks_of_starts
 
