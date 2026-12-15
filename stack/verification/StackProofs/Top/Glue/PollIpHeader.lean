@@ -1,3 +1,4 @@
+import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.TcpBareRetry
 import IpLayer.Inv.IpInv
@@ -89,6 +90,119 @@ theorem ip_ready_next_hop_enabled
         cases pick with
         | lookup _ _ lookup => cases lookup
 
+private theorem ipv6_address_some {value : U128} {address : addresses.Address}
+    (run : (do
+      let a ← addresses.Address.v6 value
+      ok (some a)) = ok (some address)) :
+    ∃ octets, address = .V6 octets := by
+  unfold addresses.Address.v6 at run
+  simp only [lift, bind_ok] at run
+  exact ⟨_, (Option.some.inj (Library.ok_inj run)).symm⟩
+
+private theorem ipv6_route_loop_returns_v6
+    (cfg : fictionet_layer_ip.Config) (count routeCount : Usize)
+    (routes : Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+    (destination : U128) (now : U64)
+    (rows : Slice fictionet_layer_ip.Cidr6) :
+    ∀ (index : Usize) (address : addresses.Address),
+      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount routes
+        destination now rows index = ok (some address) → ∃ octets, address = .V6 octets := by
+  suffices ∀ (index : Usize) (result : Option addresses.Address),
+      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount routes
+        destination now rows index = ok result →
+      ∀ address, result = some address → ∃ octets, address = .V6 octets by
+    intro index address run
+    exact this index (some address) run address rfl
+  apply fictionet_layer_ip.Host.next_hop6_at_loop.fixpoint_induct (ipMem R MB)
+    cfg count routeCount routes destination now rows
+    (motive := fun loop => ∀ index result, loop index = ok result →
+      ∀ address, result = some address → ∃ octets, address = .V6 octets)
+  · exact Loop.answers_admissible1 _
+  · intro loop ih index result run address isSome
+    subst result
+    dsimp only at run
+    split at run
+    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      simp only [lift, bind_ok] at run
+      split at run
+      · exact ipv6_address_some run
+      · obtain ⟨next, _, rest⟩ := Library.bind_ok_inv run
+        exact ih next (some address) rest address rfl
+    · split at run
+      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨route, _, run⟩ := Library.bind_ok_inv run
+        cases route with
+        | none =>
+          by_cases noGateway : cfg.gateway6 = 0#u128
+          · simp [noGateway] at run
+          · simp only [noGateway, ↓reduceIte] at run
+            exact ipv6_address_some run
+        | some gateway => exact ipv6_address_some run
+      · split at run
+        · cases Library.ok_inj run
+        · exact ipv6_address_some run
+
+private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState R MB} {destination : U128}
+    {address : addresses.Address}
+    (run : fictionet_layer_ip.Host.next_hop6 (ipMem R MB) ip.host destination =
+      ok (some address)) : ∃ octets, address = .V6 octets := by
+  unfold fictionet_layer_ip.Host.next_hop6 fictionet_layer_ip.Host.next_hop6_at at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · exact ipv6_address_some run
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    split at run
+    · exact ipv6_address_some run
+    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      exact ipv6_route_loop_returns_v6 _ _ _ _ _ _ _ _ _ run
+
+/-- A ready IPv6 header keeps the destination's address family at its
+next hop, including a selected static route or a cached gateway. -/
+theorem ip_ready_v6_next_hop
+    {ip next : StackDriven.IpState R MB} {request : IpSend U32 Unit}
+    {header : layer.Header (Frame U32)} {destination : Std.Array U8 16#usize}
+    (family : request.destination = .V6 destination)
+    (ready : (ipLayer R MB).header ip request = ok (.Now header, next)) :
+    ∃ octets, header.requested.next_hop = .V6 octets := by
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (ipMem R MB) ip request = _ at ready
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
+  obtain ⟨answer, read, returned⟩ := Library.bind_ok_inv ready
+  obtain ⟨rfl, _⟩ := Library.ok_pair_inj returned
+  cases (IpEffect.header_for_effect (ipMem R MB) _ _ _).mp read with
+  | unspecified v4 _ _ _ _ _ | held v4 _ _ _ _ _ | anyIp v4 _ _ _ _ _ _ =>
+    rw [family] at v4
+    cases v4
+  | v6 _ hop prepared =>
+    cases IpEffect.header_to_to_run prepared
+    cases (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mp hop with
+    | fits route _ _ =>
+      cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
+      | checked _ _ _ _ _ _ _ pick =>
+        cases pick with
+        | unspecified _ _ read => exact ipv6_route_returns_v6 read
+        | cached _ _ made => exact ipv6_address_some (by rw [made, bind_ok])
+        | lookup _ _ found =>
+          cases found with
+          | held _ read | anyIp _ _ read => exact ipv6_route_returns_v6 read
+  | v6Refused _ hop =>
+    cases (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mp hop with
+    | refused route =>
+      cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
+      | checked _ _ _ _ _ _ _ pick =>
+        cases pick with
+        | lookup _ _ found => cases found
+
+theorem ip_ready_next_hop_disabled
+    {s : fictionet_stack.Stack R MB} {ip : StackDriven.IpState R MB}
+    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    (disabled : LinkEffect.v6DisabledHop s.link request.destination)
+    (ready : (ipLayer R MB).header s.ip request = ok (.Now header, ip)) :
+    LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
+  obtain ⟨⟨_, family⟩, small⟩ := disabled
+  exact ⟨ip_ready_v6_next_hop family ready, small⟩
+
 /-- On bare IP, the native IP payload cap and the maintained Link MTUs
 bound each ready datagram by the MTU of its next hop. -/
 theorem bare_ip_offer_fits_link
@@ -145,6 +259,8 @@ theorem ip_live_wrap_length
   exact sameBytes ▸ len
 
 #print axioms ip_ready_header_state
+#print axioms ip_ready_v6_next_hop
+#print axioms ip_ready_next_hop_disabled
 #print axioms ip_ready_next_hop_enabled
 #print axioms bare_ip_offer_fits_link
 #print axioms ip_live_wrap_length
