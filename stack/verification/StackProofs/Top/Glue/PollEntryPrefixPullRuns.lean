@@ -113,13 +113,13 @@ theorem tcp_pull_keeps_too_big
     rw [← (Library.ok_pair_inj h).2]
     split <;> rfl
 
-/-- TCP `unblocked` preserves `too_big`. -/
-theorem tcp_unblocked_keeps_too_big
+/-- Unblocking TCP keeps pending reports and size notifications. -/
+theorem tcp_unblocked_reports
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       mem s = ok next) :
-    next.too_big = s.too_big := by
+    next.too_big = s.too_big ∧ next.reports_owed = s.reports_owed := by
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at h
   split at h
   · unfold fictionet_layer_tcp.Tcp.clear_deferred at h
@@ -128,8 +128,19 @@ theorem tcp_unblocked_keeps_too_big
     · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       rw [← Library.ok_inj h]
+      exact ⟨rfl, rfl⟩
     · rw [← Library.ok_inj h]
+      exact ⟨rfl, rfl⟩
   · rw [← Library.ok_inj h]
+    exact ⟨rfl, rfl⟩
+
+theorem tcp_unblocked_keeps_too_big
+    (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
+    {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
+    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      mem s = ok next) :
+    next.too_big = s.too_big := by
+  exact (tcp_unblocked_reports mem h).1
 
 /-- TCP `failed_v6` preserves `too_big`. -/
 theorem tcp_failed_v6_keeps_too_big
@@ -272,7 +283,7 @@ theorem udp_drop_unfit_case
   cases Library.ok_inj h
   exact hloop 0#usize res hres
 
-private theorem udp_drop_unfit_keeps_too_big
+theorem udp_drop_unfit_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
     {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
     (h : fictionet_layer_udp.Udp.drop_unfit mem u = ok u') :

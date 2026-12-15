@@ -75,9 +75,10 @@ theorem arrive (law : RowsLawful ops) (live : PrefixUdp mem named u)
   | error _ _ => exact ⟨⟨live.readable, live.empty⟩, rfl⟩
   | probe_due => exact ⟨live, rfl⟩
 
-theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
+theorem unblocked_fields (law : RowsLawful ops) (live : PrefixUdp mem named u)
     (run : (udpLayerTakes mem).LayerInst.unblocked u = ok next) :
-    PrefixUdp mem named next ∧ next.chosen = u.chosen := by
+    PrefixUdp mem named next ∧ next.chosen = u.chosen ∧
+      next.send_error = u.send_error ∧ next.too_big = u.too_big := by
   change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     mem u = ok next at run
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
@@ -91,7 +92,7 @@ theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
     unfold fictionet_layer_udp.Udp.clear_deferred at run
     rw [counted, Std.bind_ok, clear.loop, Std.bind_ok] at run
     cases Library.ok_inj run
-    refine ⟨⟨⟨n, clear.row_count⟩, ?_⟩, rfl⟩
+    refine ⟨⟨⟨n, clear.row_count⟩, ?_⟩, rfl, rfl, rfl⟩
     intro n' read noneNamed i sock hi present
     cases Library.ok_inj (clear.row_count.symm.trans read)
     have atRow := clear.after i (by simp) hi
@@ -102,7 +103,13 @@ theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
       cases Option.some.inj (Library.ok_inj ((atRow.2 prev old).symm.trans present))
       exact live.empty _ counted noneNamed i prev hi old
   · cases Library.ok_inj run
-    exact ⟨live, rfl⟩
+    exact ⟨live, rfl, rfl, rfl⟩
+
+theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
+    (run : (udpLayerTakes mem).LayerInst.unblocked u = ok next) :
+    PrefixUdp mem named next ∧ next.chosen = u.chosen := by
+  obtain ⟨kept, chosen, _⟩ := unblocked_fields law live run
+  exact ⟨kept, chosen⟩
 
 #print axioms take
 #print axioms arrive

@@ -87,7 +87,7 @@ theorem failed_v6 {now hop} (law : RowsLawful ops) (live : PrefixUdp mem named u
   have out := queue_failed law kept (effect.symm.trans run)
   exact out
 
-private theorem drop_unfit (law : RowsLawful ops) (live : PrefixUdp mem named u)
+theorem drop_unfit (law : RowsLawful ops) (live : PrefixUdp mem named u)
     (run : Udp.drop_unfit mem u = ok after) :
     PrefixUdp mem named after ∧ after.deferred_at = u.deferred_at ∧
       after.chosen = u.chosen := by

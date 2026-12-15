@@ -105,7 +105,7 @@ private theorem ChosenFrame.trans {first middle last : Udp}
     · exact Or.inr (same.trans clear')
   · exact Or.inr clear
 
-private theorem write_same_length {before : Udp} (law : RowsLawful ops) (live : PrefixUdp mem named before)
+theorem write_same_length {before : Udp} (law : RowsLawful ops) (live : PrefixUdp mem named before)
     {i : Usize} {old next : fictionet_layer_udp.Socket U P} {back : Option (fictionet_layer_udp.Socket U P) → Rows}
     (row : (ops).row_mut before.rows i = ok (some old, back)) (length : next.tx.len = old.tx.len) :
     PrefixUdp mem named { before with rows := back (some next) } := by
@@ -126,7 +126,7 @@ private theorem write_same_length {before : Udp} (law : RowsLawful ops) (live : 
       exact length.trans (live.empty n oldCount empty i old within read)
     · exact live.empty n oldCount empty index sock within atRow
 
-private theorem checked_source_keeps_tx {s next : fictionet_layer_udp.Socket U P}
+theorem checked_source_keeps_tx {s next : fictionet_layer_udp.Socket U P}
     {s4 : U32} {s6 : U128} {addresses : Addr}
     (run : fictionet_layer_udp.Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
