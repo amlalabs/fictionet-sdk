@@ -122,9 +122,9 @@ theorem udp_prepare_some_frame
             obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
             obtain ⟨hU, hSt⟩ := Library.ok_pair_inj hPrep
             cases hU; cases hSt
-            refine ⟨rfl, hErr, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
-            · rw [hSelf1.1]
-            · rw [hSelf1.2 h]
+            refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
+            · simp only [hSelf1.1, hErr]
+            · simp only [hSelf1.2 h, hErr]
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at hPrep
           obtain ⟨bSend, _, hPrep⟩ := Library.bind_ok_inv hPrep
@@ -139,9 +139,9 @@ theorem udp_prepare_some_frame
             obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
             obtain ⟨hU, hSt⟩ := Library.ok_pair_inj hPrep
             cases hU; cases hSt
-            refine ⟨rfl, hErr, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
-            · rw [hSelf1.1]
-            · rw [hSelf1.2 h]
+            refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
+            · simp only [hSelf1.1, hErr]
+            · simp only [hSelf1.2 h, hErr]
 
 private theorem link_send_to_now_extract
     {link linkNext : StackDriven.LinkState} {req : Frame U32} {mac : Std.Array U8 6#usize}
@@ -159,7 +159,7 @@ private theorem link_send_to_now_extract
     rcases hdr with ⟨linkLen, mac', linkLeast⟩
     obtain ⟨hMac, hL⟩ := Library.ok_pair_inj hRest
     cases hMac; cases hL
-    have hHdr := (LinkEffect.send_to_header_now linkMem link linkNext req linkLen linkLeast mac hPrep).2
+    have hHdr := (LinkEffect.send_to_header_now linkMem link linkNext req linkLen linkLeast mac' hPrep).2
     have hFrame := LinkEffect.prepare_header_frame linkMem link linkNext req _ hPrep
     exact ⟨linkLen, linkLeast, hPrep, hHdr, hFrame⟩
 
@@ -416,7 +416,7 @@ theorem udp_eth_step_full_operations
               obtain ⟨raw, rawBack, hRec, hTx, hUnavail, hBackEq, hTrace, hOut⟩ :=
                 lent_none_extract lent
               have hDevEq : lentBack none = rawBack raw := congrFun hBackEq none
-              refine ⟨unit, header, mac, linkNext, hdrLen, total, next, lentBack, raw, rawBack,
+              refine ⟨unit, header, mac, linkNext, hdrLen, total, prepared, lentBack, raw, rawBack,
                 linkLen, linkLeast, udpOffer, hUdpLeast, ipHdrRun, hLeast, sendToRun, hPrepHdr,
                 hLinkHdr, hLinkFrame, hHdrSum, hTotSum, hPrepSave, lent, hRec, hTx, hUnavail,
                 hBackEq, hDevEq, hTrace, hOut, rfl, rfl⟩
@@ -586,8 +586,10 @@ theorem udp_eth_step_full_network_header
   have hLenEq : linkLen = HEADER := congrArg layer.Header.len hSize
   have hLeastEq : linkLeast = MIN_FRAME := congrArg layer.Header.least hSize
   subst hLenEq; subst hLeastEq
-  have hLinkHdr := (LinkEffect.send_to_header_now linkMem s.stack.link linkNext
-    header.requested HEADER MIN_FRAME mac linkPrepHdr).2
+  have hLinkHdr : linkTakes.LayerInst.header s.stack.link header.requested =
+      ok (.Now ⟨HEADER, (), MIN_FRAME⟩, linkNext) :=
+    (LinkEffect.send_to_header_now linkMem s.stack.link linkNext
+      header.requested HEADER MIN_FRAME mac linkPrepHdr).2
   have hZero : (0#usize : Usize).val = 0 := rfl
   have hNoPad : HEADER + 0#usize = ok HEADER := by
     obtain ⟨sum, added, len⟩ := Library.ok_of_spec
@@ -599,12 +601,7 @@ theorem udp_eth_step_full_network_header
     linkTakes linkTold (ipLearns R MB) ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
   rw [ipHeader, bind_ok]
-  change (do
-    let (h, l) ← Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      linkMem s.stack.link header.requested
-    _) = _
-  rw [hLinkHdr, bind_ok]
-  simp only [uncurry_apply_pair, hdrSum, ipLeast, hNoPad, hMinFits, ↓reduceIte, bind_ok]
+  simp only [uncurry_apply_pair, hLinkHdr, bind_ok, ipLeast, hNoPad, hdrSum, hMinFits, ↓reduceIte]
 
 /-- On Ethernet, a `.Full` UDP step for a zero-source (`0.0.0.0`),
 limited-broadcast (`255.255.255.255`) bootstrap packet with `cached_link = none`
