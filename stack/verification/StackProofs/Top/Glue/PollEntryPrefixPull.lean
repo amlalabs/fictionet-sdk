@@ -68,7 +68,7 @@ private theorem chain_pull_taken
   | some hop =>
     simp only [hfail, hunb, bind_ok]; rfl
 
-private theorem chain_pull_up_done
+theorem chain_pull_up_done
     {L U Bl Ab Rf Ur Rd K Ab2 Ur2 Rq2 Rd2 N2 K2 Ls : Type _}
     (tU : layer.Takes U Ab Ab2 Ur Ur2 Rq2 Rd2 N2 K2)
     (lU : layer.Layer U Rq2 Rd2 N2)
@@ -84,7 +84,7 @@ private theorem chain_pull_up_done
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.pull layer.pull_through layer.pulled_up layer.teach
   simp only [hlo, harr, hnoLesson, bind_ok, uncurry_apply_pair]
 
-private theorem chain_take_failed_v6
+theorem chain_take_failed_v6
     {L U Bl Ab Rf Ur Rd K Ab2 Ur2 Rq2 Rd2 N2 K2 Ls : Type _}
     (tU : layer.Takes U Ab Ab2 Ur Ur2 Rq2 Rd2 N2 K2)
     (lU : layer.Layer U Rq2 Rd2 N2)
@@ -398,7 +398,7 @@ def FailedV6ReportHook
        ⟨u2.tcp.host, fictionet_layer_tcp.PROTOCOL, u2.udp.udp, fictionet_layer_udp.PROTOCOL, turn, control.holder⟩,
        control.transportPending⟩
 
-private theorem pair_unblocked_socket_eq
+theorem pair_unblocked_socket_eq
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
@@ -451,7 +451,7 @@ private theorem pair_unblocked_socket_eq
     subst this
     exact udp_unblocked_keeps_too_big (udpMem udp) hu1
 
-private theorem deliver_link_up_notice_true_to_arrive
+theorem deliver_link_up_notice_true_to_arrive
     {ip ip1 : StackDriven.IpState R MB} {now : U64}
     {rec : fictionet_interface_packets.ToIp (Slice U8)}
     (h : deliver_link_up_notice ip now rec = ok (true, ip1)) :

@@ -539,7 +539,7 @@ inductive UdpPullRun (mem : fictionet_layer_udp.memory.Memory UM Meta Payload Ud
       (rest : UdpPullRun mem now mid out) :
       UdpPullRun mem now u out
 
-private theorem pull_once_to_pull
+theorem pull_once_to_pull
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
     {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now : U64} {b : Bool}
     (h : sockets.udp.pull_once mem u now = ok (b, u')) :
