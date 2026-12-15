@@ -357,32 +357,19 @@ theorem chain_outer_ip_routes_step
   obtain ⟨hC, hU, iC, iU, frame⟩ := inv
   exact ⟨hC, hU, unlessoned_ip_routes_step hci iC hstep, iU, frame⟩
 
-/-- Extend `chain_schedule_reach` to replay `chainRoutesApiOf` steps alongside
-all ordinary chain operations and `chainScheduleApi` scheduler calls. -/
-theorem chain_routes_schedule_reach
+/-- Replay route calls alongside any base API that preserves the joined history. -/
+theorem chain_routes_reach_of
     {LC IC : Type}
     {chain : layer.Takes (layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N)
       Bl Ab'' Rf Ur₃ Rq₃ Rd N KChain}
-    {baseApi : Api (layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N) Q₃ A₃}
-    {lowerApi : Api (layer.Chain L₁ L₂ Rq₂ Rq₁ N) Q₂ A₂}
-    {lowerBound chainBound : Nat}
-    {back : Rf → Bl → Prop} {backMid : Ur₂ → Ab' → Prop} {backUp : Ur₃ → Ab'' → Prop}
-    {sizedMid : Rq₂ → Nat → Prop} {sizedUp : Rq₃ → Nat → Prop} {sizedDown : Rd → Nat → Prop}
-    {lowerInside : layer.Chain L₁ L₂ Rq₂ Rq₁ N → U64 → Prop}
-    {chainInside : layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N → U64 → Prop}
-    (lowerLaws : Lawful netTakes lowerApi lowerBound back backMid
-      (Unlessoned ci ai (ChainInv lo up I₁ I₂)) sizedMid sizedDown (fun _ => True) lowerInside)
-    {upperApi : Api U Q₃ A₃} {upperBound : Nat}
-    {upperInside : U → U64 → Prop} {upperArrival : Ab' → Prop}
-    (upperLaws : Lawful transTakes upperApi upperBound backMid backUp upperInv
-      sizedUp sizedMid (fun _ => True) upperInside upperArrival)
-    (res : JoinResolution netTakes transTakes
-      (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv (fun _ => True))
-    (chainLaws : Lawful chain baseApi chainBound back backUp
-      (ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv)
-      sizedUp sizedDown (fun _ => True) chainInside)
-    (answers : Answers chain backUp
-      (ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv))
+    {QBase ABase : Type}
+    {baseApi : Api (layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N) QBase ABase}
+    {backUp : Ur₃ → Ab'' → Prop} {sizedUp : Rq₃ → Nat → Prop}
+    (baseStep : ∀ {before after}, Reach chain baseApi backUp before sizedUp after →
+      ∀ {history}, ChainInv netTakes transTakes
+        (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv before history →
+      ∃ nextHistory, ChainInv netTakes transTakes
+        (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv after nextHistory)
     {applyLink : L₁ → LC → Result L₁} {applyIp : L₂ → IC → Result L₂}
     {callOf : IC → Option Q₂}
     (hci : ∀ ic q, callOf ic = some q → ci q = true)
@@ -391,32 +378,30 @@ theorem chain_routes_schedule_reach
       ∃ ip', applyIp ip ic = ok ip' ∧ I₂ ip' (appendOptCall h₂ (callOf ic)))
     {initial final : layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N}
     (run : Reach chain
-      (chainRoutesApiOf applyLink applyIp
-        (chainScheduleApi netTakes transTakes.LayerInst baseApi))
+      (chainRoutesApiOf applyLink applyIp baseApi)
       backUp initial sizedUp final)
     {history : List (Ev Bl Ab'' Rq₃ Ur₃ Rd Rf Q₃ A₃ N)}
     (start : ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂))
       upperInv initial history) :
     ∃ nextHistory, ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂))
       upperInv final nextHistory := by
-  let schedApi := chainScheduleApi netTakes transTakes.LayerInst baseApi
   refine run.oneCall
     (P := fun state => ∃ h,
       ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv state h)
     ⟨history, start⟩ ?_
   intro before after now kind witnessed step
   obtain ⟨h, inv⟩ := witnessed
-  have replay (one : Reach chain schedApi backUp before sizedUp after) :
+  have replay (one : Reach chain baseApi backUp before sizedUp after) :
       ∃ h', ChainInv netTakes transTakes
         (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv after h' :=
-    chain_schedule_reach lowerLaws upperLaws res chainLaws answers one inv
+    baseStep one inv
   cases step with
   | @call _ request answer admitted returned =>
     cases request with
     | inl q =>
-      change schedApi.admits before q at admitted
+      change baseApi.admits before q at admitted
       change (do
-        let (value, state) ← schedApi.call before now q
+        let (value, state) ← baseApi.call before now q
         ok (Sum.inl value, state)) = ok (answer, after) at returned
       obtain ⟨⟨value, state⟩, called, hok⟩ := Library.bind_ok_inv returned
       have hstate : state = after := congrArg Prod.snd (Library.ok_inj hok)
@@ -465,6 +450,51 @@ theorem chain_routes_schedule_reach
   | unsent prepare unsent => exact replay (.unsent .start prepare unsent)
   | deferred prepare defer => exact replay (.deferred .start prepare defer)
   | wrap header len sized wrap => exact replay (.wrap .start header len sized wrap)
+
+/-- Replay Link and IP route operations alongside native scheduler calls. -/
+theorem chain_routes_schedule_reach
+    {LC IC : Type}
+    {chain : layer.Takes (layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N)
+      Bl Ab'' Rf Ur₃ Rq₃ Rd N KChain}
+    {baseApi : Api (layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N) Q₃ A₃}
+    {lowerApi : Api (layer.Chain L₁ L₂ Rq₂ Rq₁ N) Q₂ A₂}
+    {lowerBound chainBound : Nat}
+    {back : Rf → Bl → Prop} {backMid : Ur₂ → Ab' → Prop} {backUp : Ur₃ → Ab'' → Prop}
+    {sizedMid : Rq₂ → Nat → Prop} {sizedUp : Rq₃ → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {lowerInside : layer.Chain L₁ L₂ Rq₂ Rq₁ N → U64 → Prop}
+    {chainInside : layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N → U64 → Prop}
+    (lowerLaws : Lawful netTakes lowerApi lowerBound back backMid
+      (Unlessoned ci ai (ChainInv lo up I₁ I₂)) sizedMid sizedDown (fun _ => True) lowerInside)
+    {upperApi : Api U Q₃ A₃} {upperBound : Nat}
+    {upperInside : U → U64 → Prop} {upperArrival : Ab' → Prop}
+    (upperLaws : Lawful transTakes upperApi upperBound backMid backUp upperInv
+      sizedUp sizedMid (fun _ => True) upperInside upperArrival)
+    (res : JoinResolution netTakes transTakes
+      (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv (fun _ => True))
+    (chainLaws : Lawful chain baseApi chainBound back backUp
+      (ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv)
+      sizedUp sizedDown (fun _ => True) chainInside)
+    (answers : Answers chain backUp
+      (ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv))
+    {applyLink : L₁ → LC → Result L₁} {applyIp : L₂ → IC → Result L₂}
+    {callOf : IC → Option Q₂}
+    (hci : ∀ ic q, callOf ic = some q → ci q = true)
+    (stepLink : ∀ link h₁ lc, I₁ link h₁ → ∃ link', applyLink link lc = ok link' ∧ I₁ link' h₁)
+    (stepIp : ∀ ip h₂ ic, I₂ ip h₂ →
+      ∃ ip', applyIp ip ic = ok ip' ∧ I₂ ip' (appendOptCall h₂ (callOf ic)))
+    {initial final : layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N}
+    (run : Reach chain
+      (chainRoutesApiOf applyLink applyIp
+        (chainScheduleApi netTakes transTakes.LayerInst baseApi))
+      backUp initial sizedUp final)
+    {history : List (Ev Bl Ab'' Rq₃ Ur₃ Rd Rf Q₃ A₃ N)}
+    (start : ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂))
+      upperInv initial history) :
+    ∃ nextHistory, ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂))
+      upperInv final nextHistory :=
+  chain_routes_reach_of
+    (fun step _ start => chain_schedule_reach lowerLaws upperLaws res chainLaws answers step start)
+    hci stepLink stepIp run start
 
 end NestedHistory
 
@@ -606,6 +636,7 @@ end FourLayer
 #print axioms unlessoned_ip_routes_step
 #print axioms chain_outer_link_routes_step
 #print axioms chain_outer_ip_routes_step
+#print axioms chain_routes_reach_of
 #print axioms chain_routes_schedule_reach
 #print axioms iface_reach_joined_recorded_with_routes
 

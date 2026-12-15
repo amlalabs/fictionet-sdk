@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpTransportChoice
 import StackProofs.Top.Glue.PollTransportIdleReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncSpec
+import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollUdpActiveReplay
 
 /-! Replay a native transport selection and any addressed idle prepare in the same scheduler. -/
@@ -9,6 +10,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackEffect.Tx (ipMem)
 open StackGlue (tcpLayer)
+open StackIpTold (ipLessonCall)
 
 set_option autoImplicit false
 
@@ -265,6 +267,32 @@ theorem outerChainInv_of_socket_sync_from
   exact chain_socket_sync_reach_of (fun ran _ before => baseStep ran ⟨_, before⟩)
     tcpSync udpSync run.socketSync_to_pairSync outer
 
+/-- Direct route commands preserve the outer history when the component
+relations admit their native state changes. -/
+theorem outerChainInv_of_routes_from
+    {Q A : Type} {base : Api Layers Q A}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {pre s : Layers} {callOf : IpRoutesCall → Option RfcFormIpReading.IpCall}
+    (baseStep : ∀ {before after}, PollReach tcp udp base before after →
+      OuterChainInv bundle before → OuterChainInv bundle after)
+    (linkStep : LinkRoutesStep applyLinkRoutesCall Rel₁)
+    (ipStep : IpRoutesStep applyIpRoutesCall callOf Rel₂)
+    (internalCall : ∀ ic q, callOf ic = some q → ipLessonCall q = true)
+    (live : OuterChainInv bundle pre)
+    (run : PollReach tcp udp (chainRoutesApi base) pre s) :
+    OuterChainInv bundle s := by
+  obtain ⟨_, outer⟩ := live
+  refine chain_routes_reach_of (fun ran _ before => baseStep ran ⟨_, before⟩)
+    internalCall ?_ ?_ run outer
+  · rintro link history call ⟨log, kept⟩
+    obtain ⟨next, _, wrote, related⟩ := linkStep link log history call kept
+    exact ⟨next, wrote, _, related⟩
+  · rintro ip history call ⟨log, kept⟩
+    obtain ⟨next, _, wrote, related⟩ := ipStep ip log history call kept
+    exact ⟨next, wrote, _, related⟩
+
 /-- Compose the acquisition, socket configuration, and addressed transport schedules. -/
 theorem layerStatesLive_of_reach_addressed_transport_with_sync
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
@@ -293,6 +321,40 @@ theorem layerStatesLive_of_reach_addressed_transport_with_sync
         (layerStatesLive_of_outerChainInv baseOuter) baseRan).outerInv)
       tcpSync udpSync outer ran) run
 
+/-- Follow the four layer histories across configuration and addressed transport steps. -/
+theorem layerStatesLive_of_reach_configured_transport
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {event : Bool → E₂}
+    (acquire : IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      event RfcFormIpReading.IpCall.acquiring Rel₂)
+    (tcpSync : TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₃ state log history))
+    (udpSync : UdpSyncStep udp.fictionet_layer_udpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₄ state log history))
+    {callOf : IpRoutesCall → Option RfcFormIpReading.IpCall}
+    (linkStep : LinkRoutesStep applyLinkRoutesCall Rel₁)
+    (ipStep : IpRoutesStep applyIpRoutesCall callOf Rel₂)
+    (internalCall : ∀ ic q, callOf ic = some q → ipLessonCall q = true)
+    (run : PollReach tcp udp
+      (pollAddressedTransportApi tcp udp
+        (chainRoutesApi (chainSocketSyncApi tcp udp
+          (chainAcquireApi (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))))))
+      initial s) :
+    LayerStatesLive bundle s :=
+  layerStatesLive_of_reach_addressed_transport_of
+    (fun ran outer => outerChainInv_of_routes_from
+      (fun syncRun beforeSync => outerChainInv_of_socket_sync_from
+        (fun acquireRun beforeAcquire => (layerStatesLive_of_acquire_from acquire
+          (layerStatesLive_of_outerChainInv beforeAcquire) acquireRun).outerInv)
+        tcpSync udpSync beforeSync syncRun)
+      linkStep ipStep internalCall outer ran) run
+
 end LiveHistory
 
 #print axioms with_addressed_transport_api
@@ -305,6 +367,8 @@ end LiveHistory
 #print axioms layerStatesLive_of_reach_addressed_transport_of
 #print axioms layerStatesLive_of_reach_addressed_transport
 #print axioms outerChainInv_of_socket_sync_from
+#print axioms outerChainInv_of_routes_from
 #print axioms layerStatesLive_of_reach_addressed_transport_with_sync
+#print axioms layerStatesLive_of_reach_configured_transport
 
 end StackGlue.Poll
