@@ -1,0 +1,142 @@
+import Admission.Run
+import Library
+import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.PollLowerStep
+import StackProofs.Top.Glue.PollEgressState
+
+/-! Matching a lower-only drain to its actual ordered joined calls. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack
+open StackDriven.Prepare (chainPrepare ifacePrepare ifaceEmit)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+
+/-- A concrete point of the lower drain and its joined counterpart. -/
+structure LowerPoint (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
+  concrete : EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+  control : Control
+  joined : Joined R MB TM UM B G C O U P Rows Addr
+
+/-- A lower step does not ask the transports when the network is idle.
+For a held reservation the device is asked exactly once, and on success
+the emitted bytes are the bytes passed back before sending. -/
+inductive LowerCall
+    (driver : device.Device D) (now : time.Instant)
+    (tcp : fictionet_layer_tcp.memory.Memory TM B G C O)
+    (udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr) :
+    LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr → iface.Went →
+      Option (Slice U8) → LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr → Prop
+  | idle {before after : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+      (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+        before.concrete.dev = ok (.Nothing, after.concrete.ifaceState.stack, after.concrete.dev))
+      (prepared : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+        ok (none, after.joined.lower))
+      (upper : after.joined.upper = before.joined.upper)
+      (device : after.concrete.dev = before.concrete.dev) :
+      LowerCall driver now tcp udp before .Nothing none after
+  | denied {before after : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+      {header : layer.Header fictionet_interface_frames.Device} {len : Usize}
+      {lent : Option (Slice U8)} {back : Option (Slice U8) → D}
+      (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+        before.concrete.dev = ok (.Full, after.concrete.ifaceState.stack, after.concrete.dev))
+      (prepared : ifacePrepare tcp udp R MB before.joined before.concrete.ifaceState.stack.last_now =
+        ok (some header, after.joined))
+      (size : header.len = len)
+      (transmit : driver.transmit before.concrete.dev now len = ok (lent, back))
+      (noBuffer : lent = none ∨ ∃ bytes, lent = some bytes ∧ bytes.len < len)
+      (writeback : after.concrete.dev = back lent) :
+      LowerCall driver now tcp udp before .Full none after
+  | sent {before after : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+      {staged : Joined R MB TM UM B G C O U P Rows Addr}
+      {header : layer.Header fictionet_interface_frames.Device} {len : Usize}
+      {buf bytes : Slice U8} {back : Option (Slice U8) → D}
+      (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+        before.concrete.dev = ok (.Sent, after.concrete.ifaceState.stack, after.concrete.dev))
+      (prepared : ifacePrepare tcp udp R MB before.joined before.concrete.ifaceState.stack.last_now =
+        ok (some header, staged))
+      (size : header.len = len)
+      (transmit : driver.transmit before.concrete.dev now len = ok (some buf, back))
+      (grant : buf.len = len)
+      (emitted : ifaceEmit tcp udp R MB staged before.concrete.ifaceState.stack.last_now buf =
+        ok (after.joined, bytes))
+      (send : driver.send (back (some bytes)) = ok after.concrete.dev) :
+      LowerCall driver now tcp udp before .Sent (some bytes) after
+
+/-- The lower step can send, stop, or be denied by the device. The
+scheduler's defensive Retry branch is unreachable from lower_step. -/
+theorem lower_step_not_retry (driver : device.Device D) (now : time.Instant)
+    (s next : Stack R MB) (dev nextDev : D)
+    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Retry, next, nextDev)) :
+    False := by
+  unfold iface.egress.InterfaceOf.lower_step at step
+  obtain ⟨⟨plan, mid⟩, _, answer⟩ := Library.bind_ok_inv step
+  cases plan with
+  | none =>
+    have impossible := congrArg Prod.fst (Library.ok_inj answer)
+    cases impossible
+  | some plan =>
+    change iface.egress.InterfaceOf.lower_send driver mid now dev plan = _ at answer
+    unfold iface.egress.InterfaceOf.lower_send at answer
+    obtain ⟨len, _, answer⟩ := Library.bind_ok_inv answer
+    obtain ⟨⟨lent, back⟩, _, answer⟩ := Library.bind_ok_inv answer
+    cases lent with
+    | none =>
+      have impossible := congrArg Prod.fst (Library.ok_inj answer)
+      cases impossible
+    | some buf =>
+      obtain ⟨⟨final, bytes⟩, _, answer⟩ := Library.bind_ok_inv answer
+      obtain ⟨sent, _, answer⟩ := Library.bind_ok_inv answer
+      have impossible := congrArg Prod.fst (Library.ok_inj answer)
+      cases impossible
+
+/-- Lift the concrete lower drain through any live invariant that discharges
+the three C1 call cases. The resulting run keeps the call inputs, device
+writebacks, exact emitted frames, and final related state in order. -/
+theorem lower_drain_lift
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
+    {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    (inv : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr → Prop)
+    (matchStep : ∀ (point : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr)
+      (answer : iface.Went) (stack : Stack R MB) (dev : D), inv point →
+      iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+        point.concrete.dev = ok (answer, stack, dev) →
+      ∃ control joined output,
+        let concrete := { point.concrete with
+          ifaceState := { point.concrete.ifaceState with stack }, dev := dev }
+        let next := (⟨concrete, control, joined⟩ : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr)
+        LowerCall driver now tcp udp point answer output next ∧ inv next)
+    {s out : Stack R MB} {dev outDev : D} {changed continued marked : Bool}
+    (run : LowerDrain driver now s dev changed out outDev continued marked) :
+    ∀ point : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr,
+      point.concrete.ifaceState.stack = s → point.concrete.dev = dev → inv point →
+      ∃ (final : LowerPoint R MB D TM UM TE UE B G C O U P Rows Addr) (calls : List iface.Went) (frames : List (Option (Slice U8))),
+        Admission.Run (LowerCall driver now tcp udp) point calls frames final ∧
+        final.concrete = { point.concrete with
+          ifaceState := { point.concrete.ifaceState with stack := out }, dev := outDev } ∧ inv final := by
+  induction run with
+  | idle step =>
+    intro point st d live
+    obtain ⟨control, joined, output, call, kept⟩ := matchStep point .Nothing _ _ live (by simpa only [st, d] using step)
+    exact ⟨_, _, _, Admission.Run.single call, rfl, kept⟩
+  | blocked step =>
+    intro point st d live
+    obtain ⟨control, joined, output, call, kept⟩ := matchStep point .Full _ _ live (by simpa only [st, d] using step)
+    exact ⟨_, _, _, Admission.Run.single call, rfl, kept⟩
+  | retry step => exact (lower_step_not_retry driver now _ _ _ _ step).elim
+  | @sent s mid out dev midDev outDev before continued marked step rest ih =>
+    intro point st d live
+    obtain ⟨control, joined, output, call, kept⟩ := matchStep point .Sent mid midDev live (by simpa only [st, d] using step)
+    obtain ⟨final, calls, frames, matched, finish, kept⟩ := ih _ rfl rfl kept
+    exact ⟨final, .Sent :: calls, output :: frames, .cons call matched, finish, kept⟩
+
+#print axioms lower_step_not_retry
+#print axioms lower_drain_lift
+
+end StackGlue.Poll
