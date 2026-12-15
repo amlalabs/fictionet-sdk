@@ -150,11 +150,11 @@ private theorem lower_step_replay_exact
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
-    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait ipArrival}
     (linkSpec : MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
@@ -211,11 +211,11 @@ theorem lower_step_replay_by_rows
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
-    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait ipArrival}
     (linkSpec : MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (linkLive : linkRel point.concrete.ifaceState.stack.link linkLogs linkHistory)

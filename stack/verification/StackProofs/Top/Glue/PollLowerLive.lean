@@ -33,11 +33,11 @@ theorem lower_live_ip_refused_to_call
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
-    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait ipArrival}
     (linkSpec : Machines.Calls.MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
     (ipLive : ipRel before.concrete.ifaceState.stack.ip ipLogs ipHistory)
     (related : Related before.concrete.ifaceState before.concrete.sockets before.control before.joined)
@@ -112,11 +112,11 @@ theorem lower_live_ip_deferred_to_call
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
-    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait ipArrival}
     (linkSpec : Machines.Calls.MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : Machines.Calls.JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
@@ -183,11 +183,11 @@ private theorem lower_live_step_to_call_exact
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
-    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait ipArrival}
     (linkSpec : Machines.Calls.MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : Machines.Calls.JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
@@ -244,11 +244,11 @@ theorem lower_live_step_to_call
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
-    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait ipArrival}
     (linkSpec : Machines.Calls.MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : Machines.Calls.JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
