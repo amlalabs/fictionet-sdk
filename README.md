@@ -1,49 +1,345 @@
 # Fictionet SDK
 
-Rust network stack, protocol crates, and Lean 4 specifications and proofs.
+Fictionet is a `no_std` TCP/IP stack in Rust, with an API in the shape of
+smoltcp's. Its four protocol layers (link, IP, UDP and TCP) are translated
+from Rust into Lean 4, where each is proved to do only what a Lean reading
+of its RFCs allows.
+
+The crate to use is `fictionet-net`, in [`net/`](net/). The rest of this
+repository holds the layers under it with their Lean proofs, and protocol
+crates that run on top of it.
+
+## Example
+
+A TCP server and a client on one network, over a loopback device. The
+stack never reads a clock or a random source by itself: you pass the time
+to each `poll`, and the secrets to `Config::new`.
+
+```rust
+use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Config, Error, Limits, Net};
+
+fn main() -> Result<(), Error> {
+    // A device that receives every frame it sends.
+    let mut device = Loopback::new(Medium::Ip);
+    // Read each secret from your platform's secure random source.
+    let config = Config::new(
+        HardwareAddress::Ip,
+        IsnKey::new([1; 32]),
+        PortSource::new([2; 32]),
+        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+    );
+    // Three TCP sockets (the listener, the connection it accepts and the
+    // client), each with 4096-octet buffers. Allocated now, never after.
+    let limits = Limits::new().tcp(3, 4096, 4096);
+    let mut net = Net::new(config, limits, &mut device, Instant::ZERO)?;
+    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+    net.iface_mut().update_ip_addrs(|a| {
+        let _ = a.push(address);
+    })?;
+
+    let mut listener = net.listen(7)?;
+    let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+    let (mut server, mut sent, mut received) = (None, false, Vec::new());
+    for ms in 0..100 {
+        net.poll(Instant::from_millis(ms), &mut device);
+        if server.is_none() {
+            server = net.accept(&mut listener)?;
+        }
+        if !sent && net.tcp(&client).status()?.may_send {
+            sent = net.tcp(&client).send(b"hello")? == 5;
+        }
+        if let Some(stream) = &server {
+            let mut buf = [0; 64];
+            let n = net.tcp(stream).recv(&mut buf)?;
+            received.extend_from_slice(&buf[..n]);
+        }
+    }
+    assert_eq!(received, b"hello");
+
+    net.close(client)?;
+    net.close(listener)?;
+    if let Some(stream) = server {
+        net.close(stream)?;
+    }
+    Ok(())
+}
+```
+
+This example is the first doctest of `fictionet-net` (`net/src/lib.rs`),
+so `cargo test -p fictionet-net --doc` compiles and runs it. To use the
+crate from this repository:
+
+```toml
+[dependencies]
+fictionet-net = { git = "https://github.com/amlalabs/fictionet-sdk" }
+```
+
+More examples are in the crate documentation (`cargo doc -p fictionet-net
+--open`). The `net` module has an echo server. `net_storage!` shows a
+network on memory you declare, with no allocation. The crate's front page
+also uses the interface and the socket set without `Net`.
+[`net/docs/porting.md`](net/docs/porting.md) maps smoltcp 0.14 and lwIP
+raw API calls to `fictionet-net` and ports one echo server from each.
+
+## Features
+
+- Ethernet with ARP and IPv6 neighbor discovery, or a bare IP link.
+- IPv4 and IPv6. ICMP and ICMPv6 echo requests are answered.
+- Reassembly of fragmented IPv4 and IPv6 packets.
+- Path MTU discovery for IPv4 and IPv6.
+- IGMP and MLD for multicast groups (`join_multicast_group`).
+- UDP sockets.
+- TCP with SACK, timestamps, window scaling and ECN.
+- Reno congestion control, and CUBIC behind the default feature
+  `socket-tcp-cubic`.
+- SYN cookies (RFC 4987), when you set a key with `Config::cookie_key`.
+- Sockets through typed, move-only handles (`TcpListener`, `TcpStream`,
+  `UdpSocket`). A handle of a closed socket, or of another network, is
+  refused with an error and never reaches another socket.
+- Fixed memory. `Limits` sets the number of sockets and their buffer
+  sizes. `Net::new` allocates once; `Net::new_in` takes memory you
+  declare with `net_storage!` and allocates nothing. No table grows after.
+- A DHCPv4 client and a DNS resolver, as separate crates
+  (`fictionet-engine-dhcp`, `fictionet-engine-dns`) that your program
+  runs over UDP sockets.
+
+The layers' RFCs are listed in [How it is verified](#how-it-is-verified).
+
+### Missing, compared with smoltcp and lwIP
+
+- ICMP sockets and raw sockets. smoltcp has `icmp::Socket` and
+  `raw::Socket`; lwIP has raw PCBs. Fictionet answers echo requests but
+  has no way to send them.
+- Fragmenting outgoing packets. A UDP datagram larger than the
+  interface MTU allows is refused at the send call. smoltcp and lwIP can
+  fragment outgoing IPv4 packets.
+- Other link types. There is no IEEE 802.15.4 or 6LoWPAN (smoltcp has
+  both), and no PPP or SLIP (lwIP has both).
+- IP forwarding. Fictionet is a host stack; lwIP can forward between its
+  interfaces.
+- A C API. A C program cannot link Fictionet today.
+- lwIP's sequential APIs (netconn, BSD sockets), which need an operating
+  system, and lwIP's bundled applications, such as its HTTP server.
+- Per-socket buffer sizes. Every TCP socket of a network has the same
+  buffer sizes, and so does every UDP socket.
+
+## How it is verified
+
+### In plain words
+
+Each layer crate is translated from Rust into Lean 4 by two tools,
+[Charon](https://github.com/AeneasVerif/charon) and
+[Aeneas](https://github.com/AeneasVerif/aeneas). The proofs are about that
+translation, not about a separate model written by hand. In the
+translation, a call that would panic fails, and so does one that would
+index out of bounds or overflow. So a proof that every call returns
+normally also proves that the proved code does none of these.
+
+Each layer also has a specification in Lean, written from the text of its
+RFCs and quoting it. The RFC texts are checked into `rfc/texts/`, and
+`cargo xtask rfc-quotes` checks that every quote appears in the RFC section
+it cites. `rfc/tcp/DEVIATIONS.md` lists every place TCP knowingly differs
+from the RFC text or picks one reading of it.
+
+| Layer | Specification | Main RFCs |
+|---|---|---|
+| TCP | `rfc/tcp/` | 9293, 7323, 5681, 9438, 5961, 3168, 6298, 2018, 6675, 6582, 1122, 6528 |
+| IP | `rfc/ip/` | 791, 792, 8200, 4443, 1122, 1191, 8201, 4291, 2675, 4884 |
+| UDP | `rfc/udp/` | 768, 1122, 6056, 6936, 8085 |
+| Link | `rfc/link/` | 826, 894, 2464, 4861, 4862 |
+
+### What is proved
+
+**Each layer meets its specification.** From any state its constructor
+builds, whatever arrives from the network and whatever call its API
+accepts, every call of the layer returns normally, and everything it does is
+allowed by its specification. Each theorem also states that the layer
+misses no deadline its specification sets.
+
+| Layer | Theorem | File |
+|---|---|---|
+| TCP | `tcp_meets_rfc_discharged` | `layers/tcp/verification/TcpLayer/Top/Assembly/Discharges/TcpMeetsRfcDischarged.lean` |
+| IP | `ip_meets_rfc` | `layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
+| UDP | `udp_meets_rfc` | `layers/udp/verification/UdpLayer/Top/CallForm.lean` |
+| Link | `link_meets_rfc` | `layers/link/verification/LinkLayer/Top/Nd/Bridge.lean` |
+
+**The four layers joined meet their specifications together.**
+`fictionet-core` defines two joins: `Chain` puts one layer on another,
+and `Pair` puts TCP and UDP side by side. With the four layers joined by
+them:
+
+- Every state a run reaches keeps each layer's log allowed by its own
+  specification: `stack_reach_joined_open_api`, in
+  `stack/verification/StackProofs/Top/HeadlineJoin.lean`, and
+  `net_meets_rfc_open`, in `net/verification/NetProofs/Top/Top.lean`.
+- A run that polls the join when it asks misses no deadline:
+  `net_on_time_open`, in the same file.
+
+The two `net_` theorems start from the state `fictionet-stack`'s
+constructor builds.
+
+**The layer theorems are not empty.** Each layer has acceptance files
+(`layers/*/verification/Layer*Acceptance*.lean`). Each check applies a
+theorem to a concrete case, and shows that a deliberately broken version
+of the code would make it false. For IP, UDP and the link layer, the
+files check the top theorem above. For TCP they check `tcp_meets_rfc`
+(`layers/tcp/verification/TcpLayer/Top/CallForm/TcpMeetsRfc.lean`), not
+`tcp_meets_rfc_discharged`.
+
+No proof is left unfinished: the build refuses `sorry`, `axiom`
+declarations and `native_decide`. Each library's release theorems are
+listed in `tools/lean/required/Required/`, and the build checks that each
+rests only on Lean's standard axioms.
+
+### What the proofs assume
+
+- That Charon and Aeneas translate the Rust correctly, and that Lean is
+  correct.
+- That the memory you hand in behaves like ordinary memory. The theorems
+  take storage laws as hypotheses (`SliceLawful` and `RowsLawful` in
+  `base/core/verification/StorageLaws.lean`). They are proved for
+  fixed-size arrays. For slices and `Vec` they are assumed, since
+  Aeneas has no model of the standard library's `AsRef` and `AsMut`
+  there.
+- That the Lean specifications say what the RFCs say. Review and the
+  acceptance files check this; no proof can.
+
+### What is not proved yet
+
+- That `poll` does what the join does. The `poll` your program calls
+  does not run the `Chain` and `Pair` joins: it calls `fictionet-stack`'s
+  own entrances, which fuse the layers' steps for speed, in the order
+  `net/src/iface.rs` sets. A proof that those calls do what the join does
+  is in progress and is not on `main`.
+- `fictionet-net` itself. It is not translated to Lean, so nothing about
+  its code is proved.
+- That the joined theorems are not empty. No acceptance file applies
+  them yet.
+- DHCP and DNS. Their engine crates are translated and have proofs of
+  their own, outside the stack theorems.
+- Speed. Every call is proved to return, but not within a bound on its
+  work.
+- Floods. No table grows, so an attacker cannot exhaust memory. But an
+  attacker can fill the slots for new TCP connections and the slots for
+  reassembling fragments.
+
+### Translated crates
+
+These crates have a checked-in Lean translation, in
+`<crate>/verification/generated/`:
+
+- `stack/` and the four crates under `layers/`.
+- Every crate under `protocols/`.
+- Every crate under `interfaces/` except `sockets`.
+- The DHCP, DNS and HTTP/1 crates under `engines/`.
+- Under `base/`: `codec`, `core`, `core-examples`, `crypto/kdf`, `pz`,
+  `pz/check` and `simd`.
+- `wire/`.
+
+The rest are not translated. Among them are `fictionet-net` (`net/`), the
+other engines, `base/crypto` and `tls-rustls/`. A translated crate is not
+necessarily proved: the release theorems are what is proved.
+
+### Checking it yourself
+
+Install Rust with [rustup](https://rustup.rs) (the toolchain is pinned in
+`rust-toolchain.toml`) and Lean with
+[elan](https://github.com/leanprover/elan) (the version is pinned in
+`lean-toolchain`). Then, from the repository root:
+
+```sh
+lake build layerTcp      # one layer's proofs: layerTcp, layerIp, layerUdp, layerLink
+lake build stack         # the joined stack theorems
+lake build net           # net_meets_rfc_open and net_on_time_open
+lake build               # every Lean library
+```
+
+`cargo xtask verify` runs every check in the repository at once. Among
+them:
+
+- The Rust checks of every crate: `rustfmt`, clippy, tests and docs.
+- `cargo xtask aeneas --check`: each Lean translation matches its Rust.
+- `cargo xtask rfc-quotes`: each quote matches its RFC.
+- `lake build --wfail`: every proof, with warnings as errors.
+
+It needs a build directory. The first run builds Charon and Aeneas, at
+the versions the Lean package pins. `cargo xtask verify --help` lists
+every check.
+
+```sh
+CARGO_TARGET_DIR=<dir> cargo xtask verify
+```
+
+### Tests
+
+- `cargo test -p fictionet-net` runs the unit and integration tests. Some
+  of them are programs written for smoltcp's API
+  (`net/tests/suite/smoltcp_api.rs`).
+- `cargo xtask difftest` compares Fictionet with Linux and with smoltcp
+  on the same connections. Linux runs in a QEMU virtual
+  machine connected only to the test. It needs `qemu-system-x86_64` and
+  `/dev/kvm`; see [`tools/difftest/README.md`](tools/difftest/README.md).
+- `cargo bench -p fictionet-net-bench --bench against` runs the same
+  program on Fictionet and on smoltcp 0.14 and reports instructions per
+  call. With `--features bench-lwip` and `LWIP_SRC` naming an lwIP 2.1.3
+  source tree, it runs lwIP too.
+
+## Building
+
+`fictionet-net` is `no_std`. Its features:
+
+| Feature | Default | What it does |
+|---|---|---|
+| `std` | yes | Uses the standard library. Turns on `alloc`. |
+| `alloc` | yes | Lets `Net::new` allocate a network's memory once, when it is made. |
+| `socket-tcp-cubic` | yes | Adds CUBIC congestion control (RFC 9438) next to Reno. |
+| `small` | no | Makes the code smaller by inlining less. |
+
+With `default-features = false` it needs neither the standard library nor
+a heap: use `Net::new_in` with memory from `net_storage!`. It builds for
+bare-metal targets, for example:
+
+```sh
+cargo build -p fictionet-net --no-default-features --target thumbv7em-none-eabihf
+```
+
+The workspace builds with the Rust 1.99.0 toolchain pinned in
+`rust-toolchain.toml`. The workspace denies `unsafe` code, and
+`fictionet-net` forbids it. The repository has two exceptions. One is a
+SIMD dispatch in `base/simd/src/dispatch.rs`, which the stack does not
+call. The other is a libc call in the benchmark harness.
 
 ## Repository layout
 
-| Folder | What lives here | Details |
-|---|---|---|
-| `base/` | Foundation crates: core state machines and layer joins (`fictionet-core`), codecs (`fictionet-codec`), cryptography and KDFs (`fictionet-crypto`, `fictionet-kdf`), packet pool (`fictionet-packet-pool`), provable zerocopy (`fictionet-pz`), byte-lane SIMD (`fictionet-simd`), and core examples (`fictionet-core-examples`). | [`base/README.md`](base/README.md) |
-| `protocols/` | Twenty-six `no_std` wire-format parser and encoder crates with no I/O, each with its Lean verification folder. | [`protocols/README.md`](protocols/README.md) |
-| `interfaces/` | Seven boundary crates holding the records neighboring layers and engines exchange, with their Lean translations. | [`interfaces/README.md`](interfaces/README.md) |
-| `layers/` | Four fused-stack network layers: link (`fictionet-layer-link`), IP (`fictionet-layer-ip`), UDP (`fictionet-layer-udp`), and TCP (`fictionet-layer-tcp`), each with its Lean RFC reading and proofs. | [`layers/README.md`](layers/README.md) |
-| `engines/` | Eight protocol state machines with no I/O: DHCP, DNS, HTTP/1, HTTP/2, HTTP/3, Modbus, MPTCP, and SSH. | [`engines/README.md`](engines/README.md) |
-| `stack/` | Aeneas-translatable fused TCP/IP/UDP/link stack core (`fictionet-stack`), with benchmarks, tests, and stack-level proofs. | [`stack/README.md`](stack/README.md) |
-| `net/` | The host API (`fictionet-net`: `Interface`, a socket set of TCP and UDP tables on caller memory sized at run time, typed handles, `Device`, `poll`) over `stack/`, with integration tests and verification (its benchmarks are in `tools/bench/net`). | [`net/README.md`](net/README.md) |
-| `wire/` | Simulated network between hosts (`fictionet-network`): ports, links with delay and queue limits, longest-prefix routes, and refinement proofs. | [`wire/README.md`](wire/README.md) |
-| `fictionet/` | Umbrella crate (`fictionet`) re-exporting core, codec, crypto, SIMD, packet pool, protocol modules, and `net` behind one name. | — |
-| `rfc/` | Formal Lean 4 RFC specifications (39 libraries of the Lean package) and unmodified vendored RFC and Internet-Draft texts in `rfc/texts/`. | [`rfc/README.md`](rfc/README.md) |
-| `tools/` | Build and verification driver (`tools/xtask`), differential test harness (`tools/difftest`), benchmark helpers (`tools/bench/`), and Lean checking tools (`tools/lean/`). | [`tools/README.md`](tools/README.md) |
-| `docs/` | How the proofs of every package are laid out and written. | [`docs/README.md`](docs/README.md) |
+| Folder | What it holds |
+|---|---|
+| [`net/`](net/) | `fictionet-net`: the API you use (`Net`, `Interface`, the socket set, `Device`, `poll`), its tests, and the whole-stack theorems. |
+| [`stack/`](stack/) | `fictionet-stack`: the four layers joined into one stack, with the joined theorems. |
+| [`layers/`](layers/) | The link, IP, UDP and TCP layer crates, each with its translation and proofs. |
+| [`interfaces/`](interfaces/) | The records neighboring layers pass to each other. |
+| [`base/`](base/) | Shared crates: the layer joins and storage traits (`fictionet-core`), codecs, cryptography, SIMD helpers. |
+| [`protocols/`](protocols/) | Parsers and encoders for wire formats (DNS, DHCP, HTTP/1 to HTTP/3, QUIC, TLS, SSH, X.509 and others), with no I/O. |
+| [`engines/`](engines/) | Protocol state machines with no I/O: DHCP, DNS, HTTP/1, HTTP/2, HTTP/3, Modbus, MPTCP and SSH. |
+| [`rfc/`](rfc/) | The Lean specifications of the RFCs, and the RFC texts they quote (`rfc/texts/`). |
+| [`wire/`](wire/) | A simulated network between hosts, for tests. |
+| [`fictionet/`](fictionet/) | One crate that re-exports the others under one name. |
+| [`tls-rustls/`](tls-rustls/) | A TLS server over a byte stream, using rustls. |
+| [`tools/`](tools/) | `cargo xtask`, the differential tests, the benchmarks and the Lean checking tools. |
+| [`docs/`](docs/) | How the proofs are laid out and written ([`docs/proofs.md`](docs/proofs.md)). |
 
-## Toolchains and commands
+`lakefile.lean` is the one Lean package for the repository, with one
+library per folder of Lean files.
 
-The Rust toolchain is pinned in `rust-toolchain.toml` (workspace manifest in
-`Cargo.toml`). The Lean 4 toolchain is pinned in `lean-toolchain`; `lakefile.lean` is the
-one Lean package, with one library per tree of Lean files.
+## Contributing and security
 
-```bash
-# The one check: every check of the workspace, all at once (see CONTRIBUTING.md)
-CARGO_TARGET_DIR=<dir> cargo xtask verify
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the lints, style and checks.
+Report security problems privately as [SECURITY.md](SECURITY.md) says.
 
-# The one way to land: rebase onto rel/main-candidate, verify, move
-# rel/main-candidate and main
-cargo xtask land
+## License
 
-# While working: one Lean library or module, one crate's tests
-lake build <library>
-lake build +<Module>
-cargo test -p <package>
-
-# Set RFC acceptance pins again, for a reason that fits what changed
-cargo xtask update-pin <theorem|library>... --reason <ruling:#N|refactor|native>
-
-# Regenerate the Rust-to-Lean translations after a Rust change
-CARGO_TARGET_DIR=<dir> cargo xtask aeneas [<crate>...]
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for lint, style, and verification rules,
-and [SECURITY.md](SECURITY.md) to report security problems.
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE)
+or the [MIT license](LICENSE-MIT), at your option.

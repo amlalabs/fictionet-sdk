@@ -273,10 +273,12 @@ The main results:
   specification. The theorems are `tcp_meets_rfc_discharged`,
   `ip_meets_rfc`, `udp_meets_rfc` and `link_meets_rfc`, in each layer's
   `verification/` folder.
-- **The whole stack follows its RFCs.** With the four layers joined, the
-  same holds at any time, and when you call `poll` when asked, no layer
-  misses a deadline its RFCs set. See `net_meets_rfc_open` and
-  `net_on_time_open` in `net/verification/NetProofs/Top/Top.lean`.
+- **The four layers joined follow their RFCs.** With the four layers
+  joined by `fictionet-core`'s `Chain` and `Pair`, the same holds at any
+  time, and a run that drives the join when it asks misses no deadline
+  the RFCs set. See `net_meets_rfc_open` and `net_on_time_open` in
+  `net/verification/NetProofs/Top/Top.lean`. These theorems are about the
+  join, not yet about the calls `poll` makes (below).
 - **No crashes.** A panic, an out-of-bounds index or an arithmetic
   overflow would make a call fail to return normally, so none can happen
   in the proved code. This holds on 32-bit and 64-bit targets.
@@ -306,8 +308,10 @@ theorems rely only on Lean's standard axioms.
 ### What is not proved yet
 
 - This crate's own code (`net/src`), which connects your device and
-  sockets to the stack. Some of the shortcuts it takes into the stack are
-  not the calls the stack theorem covers.
+  sockets to the stack. It is not translated to Lean.
+- That `poll` does what the join does. `poll` calls `fictionet-stack`'s
+  own fused entrances, not the join. The proof that those calls do what
+  the join does is in progress.
 - DHCP and DNS. They have their own proofs, but are not part of the stack
   theorem.
 - That each call does a bounded amount of work, and that the stack never
