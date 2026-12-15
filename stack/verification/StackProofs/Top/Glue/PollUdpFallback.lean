@@ -503,15 +503,15 @@ theorem prepare_udp_ip_refused_any_eq (s : Stack R MB)
 /-- On either medium and either turn, if the destination and next hop are
 disabled on the link, the fused check and joined refusal report the same
 local-network error for UDP. -/
-theorem prepare_udp_ip_link_disabled_eq (s : Stack R MB)
+theorem prepare_udp_ip_link_disabled_after_lower (s : Stack R MB)
     (t tIdle : fictionet_layer_tcp.Tcp T B G C O) (u offered next : fictionet_layer_udp.Udp X U P D A)
-    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (holder : layer.Turn) (startNetwork : _) (nextInner : layer.Pending (Frame U32))
     (outer : layer.Pending (IpSend U32 Unit))
     (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32)) (finalNetwork : _)
     (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
     (udpReady : (udpLayer udp).prepare u s.last_now = ok (some offer, offered))
     (tcpIdle : s.turn = .First → (tcpLayer tcp).prepare t s.last_now = ok (none, tIdle))
-    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+    (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now =
       ok (none, ⟨s.link, s.ip, nextInner⟩))
     (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
     (destination : LinkEffect.v6DisabledHop s.link offer.requested.destination)
@@ -523,7 +523,7 @@ theorem prepare_udp_ip_link_disabled_eq (s : Stack R MB)
     tx.Stack.prepare_udp_ip udp s u = ok (.Retry, { s with turn := .First }, next) ∧
     tx.Stack.prepare_udp_eth udp s u = ok (.Retry, { s with turn := .First }, next) ∧
     ifacePrepare tcp udp R MB
-      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+      ⟨startNetwork, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
         s.turn, holder⟩, outer⟩ s.last_now =
       ok (lowerOffer, ⟨finalNetwork, ⟨tcp_after_preference s.turn t tIdle, fictionet_layer_tcp.PROTOCOL,
         next, fictionet_layer_udp.PROTOCOL, .First, holder⟩,
@@ -550,7 +550,7 @@ theorem prepare_udp_ip_link_disabled_eq (s : Stack R MB)
     change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
       ok (.Never .LocalNetwork, s.link) at joinedLink
     simp only [joinedLink, converts, bind_ok, uncurry_apply_pair]
-  have joined := iface_prepare_udp_refused tcp udp s t tIdle u offered next holder inner outer offer
+  have joined := iface_prepare_udp_refused_after_lower tcp udp s t tIdle u offered next holder startNetwork outer offer
     .LocalNetwork _ _ _ lowerOffer udpReady tcpIdle quiet networkRefused unsent lower
   have ipRaw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
       (ipMem R MB) s.ip offer.requested = ok (.Now header, s.ip) := ipReady
@@ -565,6 +565,35 @@ theorem prepare_udp_ip_link_disabled_eq (s : Stack R MB)
     by unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
        simp only [udpReady, ipRaw, fastLink, localRefusal, unsent, bind_ok, uncurry_apply_pair],
     joined⟩
+
+theorem prepare_udp_ip_link_disabled_eq (s : Stack R MB)
+    (t tIdle : fictionet_layer_tcp.Tcp T B G C O) (u offered next : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32)) (finalNetwork : _)
+    (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
+    (udpReady : (udpLayer udp).prepare u s.last_now = ok (some offer, offered))
+    (tcpIdle : s.turn = .First → (tcpLayer tcp).prepare t s.last_now = ok (none, tIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
+    (destination : LinkEffect.v6DisabledHop s.link offer.requested.destination)
+    (nextHop : LinkEffect.v6DisabledHop s.link header.requested.next_hop)
+    (headerBound : header.len.val ≤ U32.max)
+    (unsent : (udpLayer udp).unsent offered s.last_now .LocalNetwork = ok next)
+    (lower : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, nextInner⟩ s.last_now =
+      ok (lowerOffer, finalNetwork)) :
+    tx.Stack.prepare_udp_ip udp s u = ok (.Retry, { s with turn := .First }, next) ∧
+    tx.Stack.prepare_udp_eth udp s u = ok (.Retry, { s with turn := .First }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (lowerOffer, ⟨finalNetwork, ⟨tcp_after_preference s.turn t tIdle, fictionet_layer_tcp.PROTOCOL,
+        next, fictionet_layer_udp.PROTOCOL, .First, holder⟩,
+        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) :=
+  prepare_udp_ip_link_disabled_after_lower tcp udp s t tIdle u offered next holder
+    ⟨s.link, s.ip, inner⟩ nextInner outer offer header finalNetwork lowerOffer
+    udpReady tcpIdle quiet ipReady destination nextHop headerBound unsent lower
 
 /-- IP's wait for UDP and its resulting requests are identical on both media and both turns. -/
 theorem prepare_udp_ip_wait_after_lower (s : Stack R MB)
