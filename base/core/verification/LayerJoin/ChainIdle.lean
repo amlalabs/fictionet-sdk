@@ -480,11 +480,134 @@ theorem scheduledUpperReserve.keeps_history
       exact ⟨next, grew.mono (fun why => why.resolve_left id),
         _, _, keptLower, keptUpper, linked, below, came, down, out, above, lost, deferrals⟩
 
+/-- Settle a refused or deferred upper offer before the next lower call. -/
+def scheduledUpperRetry
+    (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' Rq N)
+    (s : layer.Chain L U Rq' Rq N) (tick : U64) :
+    Result (Option (layer.Chain L U Rq' Rq N)) := do
+  let (offer, upperPrepared) ← upper.prepare s.upper tick
+  match offer with
+  | none => ok none
+  | some unit =>
+    let (resolved, lowerPrepared) ← lower.header s.lower unit.requested
+    match resolved with
+    | .Now _ => ok none
+    | .Never why =>
+      let written ← upper.unsent upperPrepared tick why
+      ok (some ⟨lowerPrepared, written, .Nothing⟩)
+    | .Later =>
+      let wanted ← lower.want lowerPrepared tick unit.requested
+      let (token, lowerWritten) ← lower.resolving_v6 wanted unit.requested
+      let waiting ← match token with
+        | none => ok upperPrepared
+        | some t => upper.waiting_for_v6 upperPrepared t
+      let written ← upper.deferred waiting tick
+      ok (some ⟨lowerWritten, written, .Nothing⟩)
+
+theorem scheduledUpperRetry.of_refusal
+    {lower : layer.Layer L Rq Rd N} {upper : layer.Layer U Rq' Rq N}
+    {s : layer.Chain L U Rq' Rq N} {tick : U64}
+    {upperPrepared upperWritten : U} {lowerPrepared : L}
+    {unit : layer.Header Rq} {why : N}
+    (prepared : upper.prepare s.upper tick = ok (some unit, upperPrepared))
+    (header : lower.header s.lower unit.requested = ok (.Never why, lowerPrepared))
+    (unsent : upper.unsent upperPrepared tick why = ok upperWritten) :
+    scheduledUpperRetry lower upper s tick = ok (some ⟨lowerPrepared, upperWritten, .Nothing⟩) := by
+  simp [scheduledUpperRetry, prepared, header, unsent]
+
+theorem scheduledUpperRetry.of_deferral
+    {lower : layer.Layer L Rq Rd N} {upper : layer.Layer U Rq' Rq N}
+    {s : layer.Chain L U Rq' Rq N} {tick : U64}
+    {upperPrepared waiting upperWritten : U} {lowerPrepared wanted lowerWritten : L}
+    {unit : layer.Header Rq} {token : Option U64}
+    (prepared : upper.prepare s.upper tick = ok (some unit, upperPrepared))
+    (header : lower.header s.lower unit.requested = ok (.Later, lowerPrepared))
+    (want : lower.want lowerPrepared tick unit.requested = ok wanted)
+    (resolving : lower.resolving_v6 wanted unit.requested = ok (token, lowerWritten))
+    (wait : (match (generalizing := false) token with
+      | none => ok upperPrepared
+      | some t => upper.waiting_for_v6 upperPrepared t) = ok waiting)
+    (deferred : upper.deferred waiting tick = ok upperWritten) :
+    scheduledUpperRetry lower upper s tick = ok (some ⟨lowerWritten, upperWritten, .Nothing⟩) := by
+  simp [scheduledUpperRetry, prepared, header, want, resolving, wait, deferred]
+
+theorem scheduledUpperRetry.keeps_history
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat}
+    {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
+    {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
+    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
+    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    (res : JoinResolution lo up lowerInv upperInv okT)
+    {s after : layer.Chain L U Rq' Rq N} {tick : U64}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    (timeOk : okT tick)
+    (inv : ChainInv lo up lowerInv upperInv s history)
+    (retry : scheduledUpperRetry lo.LayerInst up.LayerInst s tick = ok (some after)) :
+    ∃ nextHistory, ChainInv lo up lowerInv upperInv after nextHistory := by
+  obtain ⟨lowerHistory, upperHistory, lowerLive, upperLive, linked, below, came,
+    down, out, above, lost, deferrals⟩ := inv
+  obtain ⟨offer, upper, preparedHistory, prepared, grewUpper, keptUpper, outputs⟩ :=
+    upperLaws.prepare tick timeOk upperLive
+  cases offer with
+  | none => simp [scheduledUpperRetry, prepared] at retry
+  | some unit =>
+    obtain ⟨_, _, _, refuseUpper, deferUpper⟩ := outputs unit rfl
+    obtain ⟨resolved, lower, header, keptLower, _, _, refuseLower⟩ :=
+      lowerLaws.header unit.requested lowerLive
+    obtain ⟨next, _, linked, below, came, down, out, above, lost, deferrals⟩ :=
+      chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grewUpper
+        linked below came down out above lost deferrals
+    cases resolved with
+    | Now _ => simp [scheduledUpperRetry, prepared, header] at retry
+    | Never why =>
+      obtain ⟨written, unsent, keptUpper⟩ := refuseUpper why
+      have eq := Option.some.inj (Library.ok_inj
+        ((of_refusal prepared header unsent).symm.trans retry))
+      subst after
+      exact ⟨next, _, _, refuseLower why rfl tick timeOk, keptUpper,
+        ⟨by simp [linked.up], by simp [Item.asked, linked.down], by simp [linked.failed],
+          by simp [linked.waiting]⟩, by simp [below], by simp [came], by simp [down],
+        by simp [out], by simp [above], lost, by simp [deferrals.lower], by simp [deferrals.upper],
+        by simp [deferrals.resolving], by simp [deferrals.failed]⟩
+    | Later =>
+      obtain ⟨wanted, want, keptWanted⟩ := lowerLaws.want tick timeOk unit.requested keptLower
+      obtain ⟨token, lowerWritten, resolving, keptResolved⟩ := res.resolving unit.requested keptWanted
+      obtain ⟨defaultWritten, defaultDeferred, defaultKept⟩ := deferUpper
+      obtain ⟨waiting, written, wait, deferred, keptDeferred⟩ : ∃ waiting written,
+          (match token with
+            | none => ok upper
+            | some t => up.LayerInst.waiting_for_v6 upper t) = ok waiting ∧
+          up.LayerInst.deferred waiting tick = ok written ∧
+          upperInv written ((preparedHistory ++ token.toList.map fun t => Ev.waiting t.val) ++
+            [Ev.deferred (callTime tick)]) := by
+        cases token with
+        | none => exact ⟨upper, defaultWritten, rfl, defaultDeferred, by simpa using defaultKept⟩
+        | some t =>
+          obtain ⟨waiting, written, wait, deferred, kept⟩ :=
+            res.waiting t keptWanted resolving defaultDeferred defaultKept upperLive prepared keptUpper
+          exact ⟨waiting, written, wait, deferred, by simpa using kept⟩
+      have eq := Option.some.inj (Library.ok_inj
+        ((of_deferral prepared header want resolving wait deferred).symm.trans retry))
+      subst after
+      obtain ⟨linked, below, came, down, out, above, lost, deferrals⟩ :=
+        chain_resolution_step token linked below came down out above lost deferrals
+      obtain ⟨next, _, linked, below, came, down, out, above, lost, deferrals⟩ :=
+        chain_grown (GrownOnly.refl (P := False) (now := callTime tick) _)
+          (GrownOnly.one (P := True) trivial _) linked below came down out above lost deferrals
+      exact ⟨next, _, _, keptResolved, keptDeferred, linked, below, came, down, out, above, lost, deferrals⟩
+
 /-- Scheduler operations performed separately from the ordinary chain calls. -/
 inductive ChainScheduleCall where
   | prepare (tick : U64)
   | sendUpper (tick : U64) (room assembled : Slice U8)
   | reserveUpper (tick : U64)
+  | retryUpper (tick : U64)
   | pull (tick : U64)
   | failedPull (tick : U64)
   | unblock
@@ -503,6 +626,8 @@ def chainScheduleApi
       scheduledUpperSend lower.LayerInst upper state tick room assembled = ok (some (after, bytes))
     | .inr (.reserveUpper tick) => ∃ after grant,
       scheduledUpperReserve lower.LayerInst upper state tick = ok (some (after, grant))
+    | .inr (.retryUpper tick) => ∃ after,
+      scheduledUpperRetry lower.LayerInst upper state tick = ok (some after)
     | .inr (.pull tick) => ∃ s, lower.pull state.lower tick = ok (.Nothing, s)
     | .inr (.failedPull tick) => ∃ middle hop next,
       lower.pull state.lower tick = ok (.Taken, middle) ∧
@@ -531,6 +656,13 @@ def chainScheduleApi
         let reservation ← scheduledUpperReserve lower.LayerInst upper state tick
         match reservation with
         | some (after, _) => ok (.inr true, after)
+        | none => ok (.inr false, state)
+      else ok (.inr false, state)
+    | .inr (.retryUpper tick) =>
+      if tick = now then do
+        let retry ← scheduledUpperRetry lower.LayerInst upper state tick
+        match retry with
+        | some after => ok (.inr true, after)
         | none => ok (.inr false, state)
       else ok (.inr false, state)
     | .inr (.pull tick) =>
@@ -589,6 +721,16 @@ theorem chainScheduleApi.call_reserve_upper
     (chainScheduleApi lo up api).call state tick (.inr (.reserveUpper tick)) =
       ok (.inr true, after) := by
   simp [chainScheduleApi, reserve]
+
+theorem chainScheduleApi.call_retry_upper
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Layer U Rq' Rq N}
+    {api : Api (layer.Chain L U Rq' Rq N) Q A}
+    {state after : layer.Chain L U Rq' Rq N} {tick : U64}
+    (retry : scheduledUpperRetry lo.LayerInst up state tick = ok (some after)) :
+    (chainScheduleApi lo up api).call state tick (.inr (.retryUpper tick)) =
+      ok (.inr true, after) := by
+  simp [chainScheduleApi, retry]
 
 theorem chainScheduleApi.call_idle_pull {K : Type}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
@@ -797,6 +939,16 @@ theorem chain_schedule_reach
         · simp [chainScheduleApi, current] at returned
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
+      | retryUpper tick =>
+        obtain ⟨written, retry⟩ := admitted
+        by_cases current : tick = now
+        · subst tick
+          have eq := (chainScheduleApi.call_retry_upper retry).symm.trans returned
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj eq
+          exact scheduledUpperRetry.keeps_history lowerLaws upperLaws res trivial inv retry
+        · simp [chainScheduleApi, current] at returned
+          obtain ⟨_, rfl⟩ := returned
+          exact ⟨h, inv⟩
       | pull tick =>
         obtain ⟨lower, idle⟩ := admitted
         by_cases current : tick = now
@@ -848,6 +1000,7 @@ theorem chain_schedule_reach
 #print axioms scheduledUpperSend.keeps_history
 #print axioms scheduledUpperReserve.of_parts
 #print axioms scheduledUpperReserve.keeps_history
+#print axioms scheduledUpperRetry.keeps_history
 #print axioms chainScheduleApi.call_reserve_upper
 #print axioms chainScheduleApi.call_send_upper
 #print axioms Reach.withScheduleCalls

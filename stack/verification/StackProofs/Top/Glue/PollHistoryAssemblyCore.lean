@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Top.Glue.PollRankLower
 
 /-! Parametric per-step history receipts for ordered poll egress assembly:
-lower drains, unconsumed lower-idle cursors, shared-prepare retry handoffs,
+lower drains, unconsumed lower-idle cursors, retry handoffs,
 and transport turns abstracted over the state relation. -/
 
 open Aeneas Aeneas.Std Result
@@ -177,10 +177,8 @@ inductive EgressCursor
       (livePre : inv pre) (livePost : inv post) :
       EgressCursor driver now tcp udp api initial inv dev0 post.concrete
 
-/-- Shared-prepare handoff from a transport `.Retry` into the immediately
-following native `lower_step`: consumes the first `LowerCall` and extends
-`PollReach` + `TxDeviceTrace` (matching emitted bytes and `back` closures)
-using the SAME joined prepare. -/
+/-- Handoff from a transport `.Retry` into the first native `lower_step`.
+Extends reach and the device trace with the matching bytes and loan return. -/
 def RetryHandoff
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -237,7 +235,7 @@ theorem retryHandoff_of_turnStepJoined
 abstracting cleanly over exact `Related` vs observational `RelatedByRows`:
 - `settled`: `.Sent`, `.Full`, or `.Nothing`, fully folded into `PollReach` and `TxDeviceTrace`.
 - `retry`: `.Retry`, carrying `PollReach` up to `preRetry`, accumulated `TxDeviceTrace`
-  up to `mid.concrete.dev`, and the shared-prepare `RetryHandoff` for the first `lower_step`. -/
+  up to `mid.concrete.dev`, and the `RetryHandoff` for the first `lower_step`. -/
 inductive TurnHistoryOutcome
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

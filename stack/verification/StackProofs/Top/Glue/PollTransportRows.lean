@@ -268,6 +268,45 @@ private theorem pair_resolution_rows (law : Machines.Storage.RowsLawful rowOps)
     exact ⟨other, rfl, same⟩
   | some hop => exact pair_waiting_for_v6_rows law same run
 
+/-- Retry preserves the component writebacks when replayed with the joined
+TCP table, including any resolution token recorded by the waiting transport. -/
+theorem scheduled_upper_retry_by_rows (law : Machines.Storage.RowsLawful rowOps)
+    {before after : JoinedState} {other : C} {tick : U64}
+    (same : RowsAgree rowOps before.upper.first.rows other)
+    (run : Machines.Calls.scheduledUpperRetry (networkTakes R MB).LayerInst
+      (transportsTakes tcp udp).LayerInst before tick = ok (some after)) :
+    ∃ rows, Machines.Calls.scheduledUpperRetry (networkTakes R MB).LayerInst
+        (transportsTakes tcp udp).LayerInst (withTcpRows before other) tick =
+      ok (some (withTcpRows after rows)) ∧ RowsAgree rowOps after.upper.first.rows rows := by
+  unfold Machines.Calls.scheduledUpperRetry at run
+  obtain ⟨⟨offer, upper⟩, prepared, run⟩ := Library.bind_ok_inv run
+  obtain ⟨preparedRows, preparedOther, agrees⟩ := pair_prepare_rows law same prepared
+  cases offer with
+  | none => cases Library.ok_inj run
+  | some unit =>
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨⟨resolved, lower⟩, header, run⟩ := Library.bind_ok_inv run
+    cases resolved with
+    | Now _ => cases Library.ok_inj run
+    | Never why =>
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨written, unsent, run⟩ := Library.bind_ok_inv run
+      obtain ⟨rows, unsentOther, kept⟩ := pair_unsent_rows law agrees unsent
+      cases Library.ok_inj run
+      exact ⟨rows, Machines.Calls.scheduledUpperRetry.of_refusal preparedOther header unsentOther, kept⟩
+    | Later =>
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨wanted, want, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨token, lowerWritten⟩, resolving, run⟩ := Library.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨waiting, wait, run⟩ := Library.bind_ok_inv run
+      obtain ⟨waitingRows, waitOther, waitingAgrees⟩ := pair_resolution_rows law agrees wait
+      obtain ⟨written, deferred, run⟩ := Library.bind_ok_inv run
+      obtain ⟨rows, deferredOther, kept⟩ := pair_deferred_rows law waitingAgrees deferred
+      cases Library.ok_inj run
+      exact ⟨rows, Machines.Calls.scheduledUpperRetry.of_deferral
+        preparedOther header want resolving waitOther deferredOther, kept⟩
+
 private theorem prepare_through_rows (law : Machines.Storage.RowsLawful rowOps)
     (network : MediumLayer) {lower lower' : Network R MB} {upper upper' : Pair}
     {pending pending' : layer.Pending Request} {other : C} {now : U64}
@@ -395,6 +434,7 @@ theorem iface_prepare_rows (law : Machines.Storage.RowsLawful rowOps)
 #print axioms iface_prepare_rows
 #print axioms iface_emit_rows
 #print axioms scheduled_upper_reservation_by_rows
+#print axioms scheduled_upper_retry_by_rows
 
 section TurnReplay
 

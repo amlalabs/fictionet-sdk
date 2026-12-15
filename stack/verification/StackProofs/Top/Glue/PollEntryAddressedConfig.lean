@@ -117,6 +117,31 @@ theorem scheduled_upper_denial_of_addressed_config_by_rows
   rw [writeback]
   exact .denied transmit denial (.nil _)
 
+/-- Replay the transport retry with the actual joined TCP table and leave
+the following lower step to the handoff. -/
+theorem scheduled_upper_retry_of_addressed_config_by_rows
+    {deviceMtu : U32} {initial : Layers} {point : Point} {after : State}
+    {networkPending : layer.Pending (fictionet_interface_packets.Frame U32)}
+    (rows : RowsLawful TcpRows)
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial point.joined)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (retried : scheduledUpperRetry (StackDriven.Prepare.networkTakes R MB).LayerInst
+      (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst).LayerInst
+      (joinedView point.concrete.ifaceState point.concrete.sockets point.control)
+      point.concrete.ifaceState.stack.last_now =
+      ok (some (joinedView after.ifaceState after.sockets
+        { point.control with networkPending, transportPending := .Nothing }))) :
+    ∃ joined,
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined ∧
+      RelatedByRows TcpRows after.ifaceState after.sockets
+        { point.control with networkPending, transportPending := .Nothing } joined := by
+  obtain ⟨_, replayed, agrees⟩ := scheduled_upper_retry_by_rows rows related.1 retried
+  rw [← related.2] at replayed
+  have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) point.joined _ :=
+    scheduled_upper_retry_reaches .start replayed
+  exact ⟨_, reach.append (with_addressed_config_api ran), Related.byRows rfl |>.writeTcpRows agrees⟩
+
 /-- The entry report replay stays available after adding the native config calls. -/
 theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -696,6 +721,7 @@ theorem public_poll_history_of_addressed_config
 
 #print axioms with_addressed_config_api
 #print axioms scheduled_upper_send_of_addressed_config
+#print axioms scheduled_upper_retry_of_addressed_config_by_rows
 #print axioms scheduled_upper_denial_of_addressed_config
 #print axioms scheduled_upper_denial_of_addressed_config_by_rows
 #print axioms prefixReplay_with_addressed_config

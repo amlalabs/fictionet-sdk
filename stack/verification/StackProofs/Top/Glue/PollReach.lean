@@ -75,6 +75,19 @@ theorem scheduled_upper_reservation_reaches
 
 #print axioms scheduled_upper_reservation_reaches
 
+/-- Record the transport writeback before replaying the following lower call. -/
+theorem scheduled_upper_retry_reaches
+    {Q A : Type} {api : Api Layers Q A} {initial before after : Layers} {tick : U64}
+    (reach : PollReach tcp udp (chainScheduleApi (networkTakes R MB)
+      (transportsTakes Tcp Udp).LayerInst api) initial before)
+    (retry : scheduledUpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      before tick = ok (some after)) :
+    PollReach tcp udp (chainScheduleApi (networkTakes R MB) (transportsTakes Tcp Udp).LayerInst api) initial after :=
+  Reach.call (now := tick) (q := .inr (.retryUpper tick)) (x := .inr true)
+    reach ⟨after, retry⟩ (chainScheduleApi.call_retry_upper retry)
+
+#print axioms scheduled_upper_retry_reaches
+
 /-- The staged transport emitter supplies the room and assembled packet for
 a scheduled send, including padding in the transmitted frame. -/
 theorem scheduled_upper_send_of_iface_emit

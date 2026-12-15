@@ -1,5 +1,6 @@
 import LayerJoin.ChainIdle
 import StackProofs.Top.Glue.PollHistoryAssemblyCore
+import StackProofs.Top.Glue.PollTxTrace
 
 /-! Replay the actual lower-only prepare in an otherwise quiet round. -/
 
@@ -44,6 +45,24 @@ theorem lower_idle_reaches {Q A : Type} {api : Api Layers Q A}
     exact (chainScheduleApi.call_idle prepared).trans
       (congrArg (fun state => ok ((Sum.inr true : Sum A Bool), state)) written)
 
+/-- A reached transport writeback hands off to one actual lower call. -/
+theorem retryHandoff_of_scheduled_lower {Q A Q' A' : Type}
+    {base : Api Layers Q A} {api : Api Layers Q' A'}
+    {initial : Layers} {mid : Point}
+    (embed : ∀ {before after},
+      PollReach tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst base)
+        before after → PollReach tcp udp api before after) :
+    RetryHandoff driver now tcp udp api initial mid mid := by
+  intro went frame after reached lower
+  obtain ⟨ops, trace, bytes⟩ := lower_call_tx_trace lower
+  refine ⟨ops, ?_, trace, bytes⟩
+  by_cases idle : went = .Nothing
+  · subst went
+    cases lower with
+    | idle step prepared upper pending unchanged =>
+      exact reached.append (embed (lower_idle_reaches .start (.idle step prepared upper pending unchanged)))
+  · exact lower_transmit_reaches reached lower idle
+
 /-- Replay a lower-only quiet round in any API that embeds the schedule calls. -/
 theorem egress_idle_cursor_exact_of_schedule {Q A Q' A' : Type}
     {base : Api Layers Q A} {api : Api Layers Q' A'}
@@ -72,6 +91,7 @@ theorem egress_idle_cursor_exact {Q A : Type} {api : Api Layers Q A}
   egress_idle_cursor_exact_of_schedule (fun recorded => recorded) cursor
 
 #print axioms lower_idle_reaches
+#print axioms retryHandoff_of_scheduled_lower
 #print axioms egress_idle_cursor_exact_of_schedule
 #print axioms egress_idle_cursor_exact
 
