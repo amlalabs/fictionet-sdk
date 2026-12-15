@@ -590,6 +590,43 @@ theorem addressed_udp_idle_of_turn_cursor
     addressed_udp_idle_of_turn_exact invRelated invUdpIdle hReach hTx hLive ran
   exact ⟨pt, midPt, ops, idleUdp, rfl, rfl, rfl, rfl, rfl, receipt⟩
 
+/-- Addressed UDP idle changes only sockets. A quiet prepare at the
+predecessor therefore gives the same receipt for the TCP fallback. -/
+theorem addressed_udp_idle_preserves_lower_quiet
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {before midPt : Point} {ops : List (FrameOp D)}
+    {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {networkPending : _}
+    (receipt : AddressedUdpIdleReceipt driver now tcp udp api initial inv dev0 before midPt ops idleUdp)
+    (quiet : (networkTakes R MB).LayerInst.prepare
+      (joinedView before.concrete.ifaceState before.concrete.sockets before.control).lower
+      before.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨before.concrete.ifaceState.stack.link, before.concrete.ifaceState.stack.ip, networkPending⟩)) :
+    (networkTakes R MB).LayerInst.prepare
+      (joinedView midPt.concrete.ifaceState midPt.concrete.sockets midPt.control).lower
+      midPt.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨midPt.concrete.ifaceState.stack.link, midPt.concrete.ifaceState.stack.ip, networkPending⟩) := by
+  rw [receipt.concreteEq, receipt.controlEq]
+  exact quiet
+
+/-- Build the exact TCP fallback from the quiet network prepare and the
+idempotent UDP prepare recorded by the addressed idle step. -/
+theorem addressed_udp_idle_to_fallback_prep_of_quiet
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {before midPt : Point} {ops : List (FrameOp D)}
+    {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {networkPending : _}
+    (receipt : AddressedUdpIdleReceipt driver now tcp udp api initial inv dev0 before midPt ops idleUdp)
+    (udpFirst : midPt.concrete.ifaceState.stack.turn = .Second)
+    (quiet : (networkTakes R MB).LayerInst.prepare
+      (joinedView midPt.concrete.ifaceState midPt.concrete.sockets midPt.control).lower
+      midPt.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨midPt.concrete.ifaceState.stack.link, midPt.concrete.ifaceState.stack.ip, networkPending⟩)) :
+    TcpFallbackPrep tcp udp midPt midPt.concrete networkPending midPt.concrete.sockets.udp.udp := by
+  have hUdpMid : midPt.concrete.sockets.udp.udp = idleUdp := by rw [receipt.concreteEq]
+  have hUdpIdem : (udpLayer Udp).prepare midPt.concrete.sockets.udp.udp
+      midPt.concrete.ifaceState.stack.last_now = ok (none, midPt.concrete.sockets.udp.udp) := by
+    rw [hUdpMid]; exact receipt.udpIdem
+  exact TcpFallbackPrep.ofExactSkipped receipt.related udpFirst hUdpIdem quiet
+
 /-- Convert an `AddressedUdpIdleReceipt` (`turn = .Second`, `LowerQuietSettled`) into `TcpFallbackPrep`. -/
 theorem addressed_udp_idle_to_fallback_prep
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
@@ -601,11 +638,7 @@ theorem addressed_udp_idle_to_fallback_prep
     ∃ networkPending,
       TcpFallbackPrep tcp udp midPt midPt.concrete networkPending midPt.concrete.sockets.udp.udp := by
   obtain ⟨networkPending, hQuiet⟩ := exactLowerQuiet_of_settled settled
-  have hUdpMid : midPt.concrete.sockets.udp.udp = idleUdp := by rw [receipt.concreteEq]
-  have hUdpIdem : (udpLayer Udp).prepare midPt.concrete.sockets.udp.udp
-      midPt.concrete.ifaceState.stack.last_now = ok (none, midPt.concrete.sockets.udp.udp) := by
-    rw [hUdpMid]; exact receipt.udpIdem
-  exact ⟨networkPending, TcpFallbackPrep.ofExactSkipped receipt.related udpFirst hUdpIdem hQuiet⟩
+  exact ⟨networkPending, addressed_udp_idle_to_fallback_prep_of_quiet receipt udpFirst hQuiet⟩
 
 /-- Concrete `LiveEgressPoint ∧ Extra` specialization of `addressed_udp_idle_of_turn_cursor`. -/
 theorem addressed_udp_idle_live_of_turn_cursor
@@ -682,6 +715,8 @@ theorem terminal_fallback_udp_idle_then_tcp_idle
 #print axioms addressed_udp_idle_of_step_exact
 #print axioms addressed_udp_idle_of_turn_exact
 #print axioms addressed_udp_idle_of_turn_cursor
+#print axioms addressed_udp_idle_preserves_lower_quiet
+#print axioms addressed_udp_idle_to_fallback_prep_of_quiet
 #print axioms addressed_udp_idle_to_fallback_prep
 #print axioms addressed_udp_idle_live_of_turn_cursor
 #print axioms terminal_fallback_udp_idle_then_tcp_idle
