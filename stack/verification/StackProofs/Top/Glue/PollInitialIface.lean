@@ -30,12 +30,18 @@ network or transport reservation. -/
 def initControl : Control :=
   ⟨.First, .Nothing, .Nothing⟩
 
+/-- Boolean indicator matching `Stack::is_ip_medium` (`true` on bare-IP,
+`false` on Ethernet). -/
+def isIpMediumBool : fictionet_layer_link.Medium → Bool
+  | .Ethernet => false
+  | .Ip => true
+
 /-- Exact specification of `Stack::is_ip_medium`. -/
 theorem stack_is_ip_medium_spec {R MB : Usize} (st : Stack R MB) :
-    Stack.is_ip_medium st = ok (decide (st.link.medium = .Ip)) ∧
+    Stack.is_ip_medium st = ok (isIpMediumBool st.link.medium) ∧
     ∀ isIp : Bool, Stack.is_ip_medium st = ok isIp →
       (isIp = true ↔ st.link.medium = .Ip) := by
-  unfold Stack.is_ip_medium
+  unfold Stack.is_ip_medium isIpMediumBool
   cases h : st.link.medium with
   | Ethernet =>
     refine ⟨rfl, fun isIp hEq => ?_⟩
@@ -56,7 +62,7 @@ theorem stack_new_own {R MB : Usize}
     (start : Stack.new R MB medium address mtu sources initMs = ok (some st0))
     (setLb : Stack.set_loopback st0 loopback = ok st)
     {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-    (up : StackDriven.Transports M Bf Rn Rw Ow UX UM UP UR UAD) :
+    (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD) :
     StackDriven.Own ⟨st, up⟩ := by
   obtain ⟨⟨larenas, link0, _, hlinkNew, hlinkEq⟩, hnow, _, hdue, hldue, harp,
       _, hdmtu, hlmtu, hcast, _, _, _, _, _, _, _, _, hcfgEq, hipNow⟩ :=
@@ -73,9 +79,8 @@ theorem stack_new_own {R MB : Usize}
     change (LinkEffect.advancedNow link0.now initMs).val ≤ Machines.callTime initMs
     rw [LinkEffect.advancedNow_val, hlink0Now]
     have h0 : (0#u64 : U64).val = 0 := rfl
-    rw [h0, Nat.max_zero_right]
     unfold Machines.callTime
-    exact le_refl _
+    omega
   · intro _
     dsimp only
     rw [hdmtu, hlmtu, hcfgEq, hcast]
@@ -108,7 +113,7 @@ theorem link_advanced_driven_and_inv
        (es : List _root_.Link.Calls.Ev),
       Rel [] (LinkEffect.advancedLink link0 initMs) es [] ∧
       ∀ bc, Machines.Calls.MeetsRfc LinkLayerState.linkTakes LinkLayerState.linkApi
-        (_root_.Link.Calls.rfc (LinkLayerTop.withBroadcasts cfg bc))
+        (_root_.Link.Calls.rfc (LinkDriven.withBroadcasts cfg bc))
         _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) (Rel bc)
         _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu)) ∧
@@ -128,7 +133,7 @@ theorem link_advanced_driven_and_inv
     cases medium with
     | Ip =>
       have hRel0 := LinkLayerBareIp.new_ok_bare_ip_rel fictionet_layer_link.memory.Config.DEFAULT
-        arenas address sources deviceMtu link0 (LinkLayerTop.withBroadcasts cfg []) start
+        arenas address sources deviceMtu link0 (LinkDriven.withBroadcasts cfg []) start
       obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_bare initMs hRel0
       obtain ⟨q, _, _, hInv⟩ := hRel1
       exact Or.inr ⟨_, q, hInv⟩
@@ -138,7 +143,7 @@ theorem link_advanced_driven_and_inv
         · cases hImp
         · exact hGe
       obtain ⟨_, _, _, _, q0, _, _, hInv0⟩ :=
-        LinkLayerTop.new_ok_refines_eth fictionet_layer_link.memory.Config.DEFAULT
+        LinkLayerState.new_ok_refines_eth fictionet_layer_link.memory.Config.DEFAULT
           arenas address sources deviceMtu h1280 link0 start
       have hNow0 : link0.now = 0#u64 := by
         match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
@@ -156,7 +161,7 @@ theorem link_advanced_driven_and_inv
       simp [Std.Array.val_to_slice, arenas.routers6.property]
     have hRel0 := LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel
       fictionet_layer_link.memory.Config.DEFAULT arenas address sources
-      (LinkLayerTop.withBroadcasts cfg []) hRouters deviceMtu link0 start hLt
+      (LinkDriven.withBroadcasts cfg []) hRouters deviceMtu link0 start hLt
     obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_disabled_v6 initMs hRel0
     obtain ⟨q, _, _, hInv⟩ := hRel1
     exact ⟨_, q, hInv⟩
@@ -203,8 +208,12 @@ theorem ip_build_of_stack_ip_new {R MB : Usize} (mtu : Usize) (loopback : Bool)
       have h60 : (60000#u64 : U64).val = 60000 := rfl
       rw [hhalf64v, hmax64, h2, h60]; omega)
     (Nat.le_refl _)
-    (by unfold fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS fictionet_layer_ip.PATH_MTU_EXPIRY_MS; decide)
     (by
+      show fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS.val ≤ fictionet_layer_ip.PATH_MTU_EXPIRY_MS.val
+      unfold fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS fictionet_layer_ip.PATH_MTU_EXPIRY_MS
+      decide)
+    (by
+      show (IpEffect.buildMinMtu (initEmptySlice fictionet_layer_ip.Cidr6)).val ≤ mtu.val
       rw [IpEffect.buildMinMtu_val]
       simpa [initEmptySlice, Slice.from] using hmtuLo)
     rfl
@@ -254,9 +263,9 @@ structure InitialIfaceFacts {R MB : Usize} {D : Type}
   addressingNone : s.cx.addressing = iface.Addressing.NONE
   ifaceInvariants : PollIfaceInvariants s
   turnFirst : s.stack.turn = fictionet_core.layer.Turn.First
-  isIpMedium : Stack.is_ip_medium s.stack = ok (decide (s.stack.link.medium = .Ip))
+  isIpMedium : Stack.is_ip_medium s.stack = ok (isIpMediumBool s.stack.link.medium)
   own : ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-    (up : StackDriven.Transports M Bf Rn Rw Ow UX UM UP UR UAD),
+    (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
     StackDriven.Own ⟨s.stack, up⟩
   caps : device.DeviceCapabilities
   medium : fictionet_layer_link.Medium
@@ -382,9 +391,9 @@ theorem iface_new_poll_invariants {R MB : Usize} {D : Type}
     PollIfaceInvariants s ∧
     s.changed = false ∧
     s.stack.turn = fictionet_core.layer.Turn.First ∧
-    Stack.is_ip_medium s.stack = ok (decide (s.stack.link.medium = .Ip)) ∧
+    Stack.is_ip_medium s.stack = ok (isIpMediumBool s.stack.link.medium) ∧
     ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-      (up : StackDriven.Transports M Bf Rn Rw Ow UX UM UP UR UAD),
+      (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
       StackDriven.Own ⟨s.stack, up⟩ := by
   have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
   exact ⟨f.ifaceInvariants, f.changedFalse, f.turnFirst, f.isIpMedium, f.own⟩
@@ -432,7 +441,7 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
     fun h => by rw [f.linkEq]; exact hDisInv (by rwa [← hLinkMed]),
     f.mtu, f.caps.loopback, f.limits, f.ipCfg, g4, g6, f.deviceMtuVal, hBuild, f.ipEq, ?_⟩
   rw [f.ipEq]
-  exact hIpRel
+  simpa only [initStackIpConfig] using hIpRel
 
 /-- The initial `Chain Link Ip` state inside `joinedView s ss initControl`
 matches `s.stack.link`, `s.stack.ip`, `Pending.Nothing`, and `Turn.First`. -/
