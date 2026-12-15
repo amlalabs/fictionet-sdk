@@ -266,6 +266,35 @@ private theorem native_front_fitting_loop
             same := fun h => nomatch h }
           headFits := hloopPost.headFits }⟩
 
+/-- The host updates its clock only when settlement changes the queue length. -/
+theorem native_settle_owed_eq_of_front
+    {host : StackHost R MB} {now : U64} {entries active : Slice Pmtu6}
+    {head : Option (layer.Header (Frame U32))}
+    {ring : icmp.Icmp (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
+      (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
+      (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
+      (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize)}
+    (readEntries : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref host.pmtu6 = ok entries)
+    (readActive : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
+      entries { «end» := owedCount host } = ok active)
+    (front : icmp.Icmp.front_fitting (ipMem R MB) host.icmp active host.payload_max.2
+      (core.cmp.impls.OrdU64.max now host.now, host.config.path_mtu_expiry_ms.2) = ok (head, ring)) :
+    Host.settle_owed (ipMem R MB) host now =
+      (if ring.len != host.icmp.len then do
+        let (_, updated) ← Host.tick (ipMem R MB) { host with icmp := ring } now
+        ok updated
+      else ok { host with icmp := ring }) := by
+  rcases cap : host.path_mtu_entries with ⟨count4, count6⟩
+  rcases sizes : host.payload_max with ⟨v4, v6⟩
+  rcases exp : host.config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
+  simp only [sizes, exp] at front
+  have entriesEq : entries = host.pmtu6.to_slice := Result.ok_injective readEntries.symm
+  rw [entriesEq] at readActive
+  cases learned : host.has_pmtu6 <;>
+    simp only [owedCount, learned, Bool.false_eq_true, ↓reduceIte, cap,
+      Slice.index_SliceIndexRangeToUsizeSliceInst] at readActive <;>
+    simp [Host.settle_owed, cap, sizes, exp, learned, readActive, lift, front]
+
 /-- Exact `Host.settle_owed` postcondition on `IpNativeEvolvedInv` across all `68..65535` MTUs. -/
 structure NativeSettleOwedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -285,6 +314,8 @@ structure NativeSettleOwedPost
   entries_read : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries
   active_read : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
     entries { «end» := owedCount s.host } = ok active
+  frontRun : ∃ head, icmp.Icmp.front_fitting (ipMem R MB) s.host.icmp active s.host.payload_max.2
+    (core.cmp.impls.OrdU64.max now s.host.now, s.host.config.path_mtu_expiry_ms.2) = ok (head, ring)
   headFits : IpHeadFitsAt (ipMem R MB) ring active s.host.payload_max.2
     (core.cmp.impls.OrdU64.max now s.host.now) s.host.config.path_mtu_expiry_ms.2
   settled : NativeSettled c e4 e6 r4 r6 g4 g6 s q t ring state drops
@@ -312,31 +343,14 @@ theorem ipNativeEvolvedInv_settle_owed
   let drops := hloopPost.drops; have hloop := hloopPost.run; have hft := hloopPost.settled
   have hff : icmp.Icmp.front_fitting (ipMem R MB) s.host.icmp active s.host.payload_max.2 (nowArg, expiryArg) = ok (o, i') := by
     unfold icmp.Icmp.front_fitting; simp only [Std.uncurry_apply_pair]; rw [hloop, bind_ok]; rfl
-  have hbody : Host.settle_owed (ipMem R MB) s.host now =
-      (if i'.len != s.host.icmp.len then do
-         let (_, self1) ← Host.tick (ipMem R MB) { s.host with icmp := i' } now
-         ok self1
-       else ok { s.host with icmp := i' }) := by
-    rcases cap : s.host.path_mtu_entries with ⟨count4, count6⟩
-    rcases sizes : s.host.payload_max with ⟨v4, v6⟩
-    rcases exp : s.host.config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-    have hexp : expiryArg = exp6 := by simp [expiryArg, exp]
-    simp only [sizes, hexp] at hff
-    have hentries : entries = s.host.pmtu6.to_slice := Result.ok_injective view.read.symm
-    have read' := read
-    rw [hentries] at read'
-    cases learned : s.host.has_pmtu6 <;>
-      simp only [learned, Bool.false_eq_true, ↓reduceIte, cap,
-        Slice.index_SliceIndexRangeToUsizeSliceInst] at read' <;>
-      simp [Host.settle_owed, cap, sizes, exp, learned, read', lift,
-        show core.cmp.impls.OrdU64.max now s.host.now = nowArg from rfl, hff]
+  have hbody := native_settle_owed_eq_of_front view.read read hff
   by_cases hd : drops = []
   · have hsame : i'.len = s.host.icmp.len := congrArg icmp.Icmp.len (hft.same hd)
     exact ⟨{
       ring := i', clock := s.host.now, state := q', drops := drops
       entries := entries, active := active
       run := by rw [hbody, hsame]; simp
-      entries_read := view.read, active_read := read, headFits := hloopPost.headFits
+      entries_read := view.read, active_read := read, frontRun := ⟨o, hff⟩, headFits := hloopPost.headFits
       settled := hft, none_dropped := fun _ => rfl, now_eq := fun h => absurd hd h
       inv := hft.inv }⟩
   · have hne : (i'.len != s.host.icmp.len) = true := by
@@ -352,7 +366,7 @@ theorem ipNativeEvolvedInv_settle_owed
       ring := i', clock := eff, state := q', drops := drops
       entries := entries, active := active
       run := by rw [hbody, hne]; simp only [↓reduceIte]; rw [htick, bind_ok]; rfl
-      entries_read := view.read, active_read := read, headFits := hloopPost.headFits
+      entries_read := view.read, active_read := read, frontRun := ⟨o, hff⟩, headFits := hloopPost.headFits
       settled := hft, none_dropped := fun h => absurd h hd, now_eq := fun _ => heff'
       inv := hft.inv.with_now hge (by have := hinv.nowBelowMax; omega) }⟩
 
