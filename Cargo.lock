@@ -1236,7 +1236,6 @@ dependencies = [
  "cc",
  "divan",
  "fictionet-bench-support",
- "fictionet-layer-tcp",
  "fictionet-layer-udp",
  "fictionet-net",
  "smoltcp",
