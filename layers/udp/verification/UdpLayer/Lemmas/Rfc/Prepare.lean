@@ -34,8 +34,8 @@ structure FrontOf (M P : Type) where
 
 /-- The front datagram `m` of the send queue of the socket `s` at row `at'`
 (below `n`), which `prepare` may not send: under no bootstrap permission,
-`sendable` refuses it; under one, the socket does not hold the permission
-now or the datagram does not fit. -/
+`sendable` refuses it; under one, that permission has ended, the socket does
+not hold the permission now, or the datagram does not fit. -/
 structure Unsendable (b : Bootstrap) (n : Usize) (s0 s1 : Udp X M P R AD) (at' : Usize)
     (s : Socket M P) (met : Slice Meta) (m : Meta) : Prop where
   /-- The row is below the count. -/
@@ -52,7 +52,7 @@ structure Unsendable (b : Bootstrap) (n : Usize) (s0 s1 : Udp X M P R AD) (at' :
   refused : (unspecOf m.entry && acquiringOf b) = false ∧
       Udp.sendable { mem with BOOTSTRAP := ok b } s0 m = ok false ∨
     (unspecOf m.entry && acquiringOf b) = true ∧
-      (¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s0.rows n m ∨
+      (bootOf m.entry = false ∨ ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s0.rows n m ∨
        fits_family m.remote m.len s0.size4_max s0.size6_max = ok false)
 
 /-- The datagram `h` `prepare` gives: the front entry `m` of the send queue
@@ -84,7 +84,7 @@ structure Chosen (b : Bootstrap) (n : Usize) (u1 : Udp X M P R AD)
       Udp.sendable { mem with BOOTSTRAP := ok b } u1 m = ok true ∧
       (∃ addrR, resolved m.local u1.source4 u1.source6 = ok addrR ∧
         send_of addrR m.remote m.entry i false = ok rq) ∨
-    (unspecOf m.entry && acquiringOf b) = true ∧
+    (bootOf m.entry && acquiringOf b) = true ∧
       BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst u1.rows n m ∧
       fits_family m.remote m.len u1.size4_max u1.size6_max = ok true ∧
       send_of m.local m.remote m.entry i true = ok rq
@@ -233,14 +233,19 @@ theorem prepare_spec
     · rw [hu] at hus
       obtain ⟨c, hsu, hcv⟩ := sendable_unspecified_spec mem b self hmode m n hn hrow
       cases c
-      · have hnot : ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m ∨
+      · have hnot : bootOf m.entry = false ∨
+            ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m ∨
             fits_family m.remote m.len self.size4_max self.size6_max = ok false := by
-          by_cases hB : BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m
-          · right
-            cases f
-            · exact hf
-            · exact absurd (hcv.2 ⟨hu, hB, hf⟩) (by simp)
-          · exact Or.inl hB
+          cases hbo : bootOf m.entry
+          · exact Or.inl rfl
+          · have hbu : (bootOf m.entry && acquiringOf b) = true := by
+              simp only [Bool.and_eq_true] at hu ⊢; exact ⟨hbo, hu.2⟩
+            by_cases hB : BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m
+            · right; right
+              cases f
+              · exact hf
+              · exact absurd (hcv.2 ⟨hbu, hB, hf⟩) (by simp)
+            · exact Or.inr (Or.inl hB)
         refine ⟨none, { self with chosen := core.num.Usize.MAX }, {
           call := ?_, rows := rfl,
           turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
@@ -251,7 +256,7 @@ theorem prepare_spec
         · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
             below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
             refused := Or.inr ⟨hu, hnot⟩ }⟩
-      · obtain ⟨-, hB, hfit⟩ := hcv.1 rfl
+      · obtain ⟨hbu, hB, hfit⟩ := hcv.1 rfl
         have hsm := hsmall (by rw [hf, Result.ok.injEq] at hfit; exact hfit)
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
           simp only [Udp.maxLength] at hsm; simp only [HEADER]; scalar_tac))
@@ -269,7 +274,7 @@ theorem prepare_spec
         · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
           exact {
             chosen := rfl, below := hatn, row := hs, nonempty := hne, metas := hmet,
-            front := hmm, length := hi, request := rfl, source := Or.inr ⟨hu, hB, hfit, hrq⟩ }
+            front := hmm, length := hi, request := rfl, source := Or.inr ⟨hbu, hB, hfit, hrq⟩ }
 
 /-- A source `source_ok` accepts, as `resolved` gives it: of the remote's
 family, and the interface's nonzero non-group address. -/

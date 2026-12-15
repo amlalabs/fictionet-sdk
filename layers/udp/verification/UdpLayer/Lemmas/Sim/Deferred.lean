@@ -327,7 +327,7 @@ def SelectKept (s s1 : Udp X M P R AD) (n : Usize) (now : U64) : Prop :=
 
 theorem SelectKept.send_queues {s next : Udp X M P R AD} {n : Usize} {now : U64}
     {c : Cfg} {q : Udp.Host.Run} {history : List Up'}
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (kept : SelectKept mem s next n now)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (view : RowsWithSends mem c s q history n g) :

@@ -16,7 +16,7 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
     {s next : Udp X M P R AD} {l h q tagged} {udp : Run}
     {request : SendRequest} {source : Option Address} {update : WaitV6 → WaitV6}
-    {g : Nat → List (SendRequest × Option Address)}
+    {g : Nat → List Taken}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
     (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map PendingSend.requestAndSource)
     (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g request source update)

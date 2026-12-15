@@ -2,6 +2,7 @@ import FictionetLayerUdpCounted.Udp_bind_loop0
 import UdpWork.BindCall
 import UdpWork.SendCall
 import UdpWork.Rows
+import UdpWork.Revoke
 import FictionetLayerUdpCounted.Udp_end_bootstrap
 
 /-! # The work of `call`: one request of the socket API
@@ -37,7 +38,8 @@ theorem Udp.call.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Ty
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.len.val ≤ E) :
     Bounded (Udp.call memoryMemoryInst self _now q out) (64512 * (8 * n.val + 3) + 2 * n.val + 3 *
-        A + 400 + E * (A + 12) + n.val * (14 + toUdpLen q) + toUdpLen q + 2 * out.length) := by
+        A + 400 + E * (A + 12) + n.val * (14 + toUdpLen q) + toUdpLen q + 2 * out.length +
+        n.val * (E * 8 + 8)) := by
   have h0 : (0#usize : Usize).val = 0 := by simp
   cases q with
   | Bind r =>

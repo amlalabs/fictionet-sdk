@@ -352,12 +352,25 @@ structure BootSource (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (check : 
   /-- The send asked for that source. -/
   asked : req.source = some (toAddress m.local)
 
+/-- The entry `m` of a send queue under a bootstrap permission that has
+since ended stands for `req`: its source check `SourceCheck::Revoked`, and
+every other fact of `BootSource`. -/
+structure RevokedSource (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (check : SourceCheck) :
+    Prop where
+  /-- The entry's permission has ended. -/
+  revoked : check = SourceCheck.Revoked
+  /-- It was queued as `BootSource` says. -/
+  boot : BootSource c m req SourceCheck.Unspecified
+
 /-- The entry `m` of a send queue names a source the layer checked: its
-source check `check` not `SourceCheck::Unspecified`, its source resolved, and
+source check `check` neither `SourceCheck::Unspecified` nor
+`SourceCheck::Revoked`, its source resolved, and
 held (`source_ok`) or another of the host's addresses (`SourceCheck::Held`). -/
 structure CheckedSource (c : Cfg) (m : Meta) (check : SourceCheck) : Prop where
   /-- The entry carries a source check. -/
   specified : check ≠ SourceCheck.Unspecified
+  /-- It was not queued under a bootstrap permission. -/
+  not_revoked : check ≠ SourceCheck.Revoked
   /-- Its source resolves to itself. -/
   resolved : resolved m.local c.s4 c.s6 = ok m.local
   /-- The source is held, or another of the host's addresses. -/
@@ -367,7 +380,8 @@ structure CheckedSource (c : Cfg) (m : Meta) (check : SourceCheck) : Prop where
 /-- The entry `m` carries the parts `o` of the send `req`: its Source Port,
 TOS, TTL and DF flag, and its synchronously validated and resolved source
 address (`m.local`): one `source_ok` accepts, or another of the host's
-addresses, its source check then set; or the bootstrap source (`BootSource`). -/
+addresses, its source check then set; or the bootstrap source (`BootSource`),
+or that source under a permission that has ended (`RevokedSource`). -/
 structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outbound) : Prop where
   /-- The entry is `Entry::Outbound` with the parts `o`. -/
   entry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
@@ -379,31 +393,49 @@ structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outb
   ttl : o.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = req.ttl
   /-- Its DF flag. -/
   df : Udp.Host.udpDfMode o.df = req.dfMode
-  /-- Its source: checked and resolved, or the bootstrap source. -/
-  source : CheckedSource c m o.check ∨ BootSource c m req o.check
+  /-- Its source: checked and resolved, the bootstrap source, or the bootstrap
+  source under a permission that has ended. -/
+  source : CheckedSource c m o.check ∨ BootSource c m req o.check ∨ RevokedSource c m req o.check
+
+/-- Whether the entry `m` was queued from 0.0.0.0 under a bootstrap permission
+that has since ended (`SourceCheck::Revoked`). -/
+def revokedEntry (m : Meta) : Bool :=
+  match m.entry with
+  | .Outbound _ .Revoked _ _ _ => true
+  | _ => false
+
+/-- An `Entry::Outbound` entry is revoked exactly when its source check is. -/
+theorem revokedEntry_iff {m : Meta} {sp : U16} {sc : SourceCheck} {tos : U8} {ttl : Option U8}
+    {df : fictionet_interface_datagrams.DfMode} (h : m.entry = .Outbound sp sc tos ttl df) :
+    revokedEntry m = true ↔ sc = SourceCheck.Revoked := by
+  unfold revokedEntry; rw [h]; cases sc <;> simp
 
 /-- A send queue's entry, its run in `pay`, stands for the accepted send `p`
-`(req, reportedSource)`: its Source Port, TOS, TTL, and DF flag (`OutboundOk`),
-destination and port, data, empty IP options, and its synchronously validated
-and resolved source address (`m.local`, `Entry::Outbound`'s `source`). -/
+(its request, reported source, and whether its permission ended): its Source
+Port, TOS, TTL, and DF flag (`OutboundOk`), destination and port, data, empty
+IP options, its synchronously validated and resolved source address
+(`m.local`, `Entry::Outbound`'s `source`), and its permission ended exactly
+when the entry is `SourceCheck::Revoked`. -/
 structure SendOf (c : Cfg) (pay : List U8) (m : Meta)
-    (p : Udp.Host.SendRequest × Option Udp.Host.Address) : Prop where
+    (p : Udp.Host.Taken) : Prop where
   /-- The entry is `Entry::Outbound` and carries the send's parts. -/
-  outbound : ∃ o : Outbound, OutboundOk c m p.1 o
+  outbound : ∃ o : Outbound, OutboundOk c m p.req o
   /-- Its destination. -/
-  destination : toAddress m.remote = p.1.destination
+  destination : toAddress m.remote = p.req.destination
   /-- Its Destination Port. -/
-  dst_port : m.port.val = p.1.dstPort
+  dst_port : m.port.val = p.req.dstPort
   /-- Its data. -/
-  data : octs (octetsOf pay m) = p.1.data
+  data : octs (octetsOf pay m) = p.req.data
   /-- No IP options and no receiver limit. -/
-  no_options : p.1.options = [] ∧ p.1.receiverLimit = none
+  no_options : p.req.options = [] ∧ p.req.receiverLimit = none
   /-- The reported source. -/
-  reported : p.2 = some (toAddress m.local)
+  reported : p.source = some (toAddress m.local)
   /-- `rfc/udp`'s source for the send. -/
-  source : Udp.Host.sendSource (sendFactsOf c [] [] p.1) p.1 = some (toAddress m.local)
+  source : Udp.Host.sendSource (sendFactsOf c [] [] p.req) p.req = some (toAddress m.local)
   /-- The datagram fits UDP's length. -/
   fits : m.len.val + 8 ≤ Udp.maxLength
+  /-- Its bootstrap permission ended exactly when the entry is revoked. -/
+  ended : p.ended = revokedEntry m
 
 /-- The entry `m` is `Entry::Datagram` from `sp`, with the checksum flag
 `ch` and `k` octets of IP options, which fit in the entry. -/
@@ -434,7 +466,7 @@ structure RxQueue (c : Cfg) (kept : List Udp.Host.Held) (s : Socket M P) (es : L
 
 /-- A send queue `tx` reads as the entries `es`, `met`, `pay`, holds at least
 `c.cap` octets, and stands for the sends `g`, one entry each. -/
-structure TxQueue (c : Cfg) (tx : Queue M P) (g : List (Udp.Host.SendRequest × Option Udp.Host.Address))
+structure TxQueue (c : Cfg) (tx : Queue M P) (g : List Udp.Host.Taken)
     (es : List Meta) (met : Slice Meta) (pay : Slice U8) : Prop where
   /-- The queue reads as `es`, `met`, `pay`. -/
   view : View refM refP tx es met pay
@@ -465,7 +497,7 @@ the datagrams `rfc/udp` holds for that port (none when unbound), in at least
 least `c.cap` octets. -/
 structure Row
     (c : Cfg) (q : Udp.Host.Run) (ups : List Up')
-    (i : Usize) (s : Socket M P) (g : List (Udp.Host.SendRequest × Option Udp.Host.Address)) :
+    (i : Usize) (s : Socket M P) (g : List Udp.Host.Taken) :
     Prop where
   handle : handlePort ups i = if s.port = 0#u16 then nullPort else portOfSock s
   rx : ∃ es met pay, RxQueue refM refP c q.host.held s es met pay
@@ -715,7 +747,7 @@ structure Sim
   heldPorts : ∀ h ∈ q.host.held, h.port ∈ q.host.ports
   errs : q.errors = match s.send_error with | none => [] | some f => [ipSendRefusalOf f]
   sentBound : q.errors.length ≤ q.host.sent
-  rows : ∃ g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address),
+  rows : ∃ g : Nat → List Udp.Host.Taken,
     (∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s') → Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q ups i s' (g i.val)) ∧
     (∀ i, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none → g i.val = [] ∧ handlePort ups i = nullPort) ∧
     ((List.range n.val).flatMap g).Perm q.sending

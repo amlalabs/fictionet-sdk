@@ -48,8 +48,9 @@ def checkSourcesBound (n A E : Nat) : Nat := n * (2 * A + 22 + E * (A + 12)) + 2
 checked (one scan of the rows), every row closed (a second scan). -/
 def newBound (n A : Nat) : Nat := 11 * n + 6 * A + 60
 
-/-- `permit_bootstrap`: one scan of the rows for a shared port. -/
-def permitBootstrapBound (n : Nat) : Nat := 2 * n + 12
+/-- `permit_bootstrap`: one scan of the rows for a shared port, then, when the
+socket held no permission, each row's send queue of `E` entries walked once. -/
+def permitBootstrapBound (n E : Nat) : Nat := n * (E * 8 + 8) + 32
 
 /-- `end_bootstrap`: a fixed number of steps. -/
 def endBootstrapBound : Nat := 2
@@ -65,6 +66,7 @@ def pullBound (n A E : Nat) : Nat := 15 * n + 3 * A + 200 + E * (A + 12)
 copying the `L` octets of data), a receive (one copy into the caller's
 buffer of `O` octets), a close, a query or a bootstrap request. -/
 def callBound (n A E L O : Nat) : Nat :=
-  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 12) + n * (14 + L) + L + 2 * O
+  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 12) + n * (14 + L) + L + 2 * O +
+    n * (E * 8 + 8)
 
 end StackWork.Udp

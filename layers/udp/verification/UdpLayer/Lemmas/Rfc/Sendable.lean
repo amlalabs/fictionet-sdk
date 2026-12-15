@@ -34,10 +34,24 @@ theorem source_ok_ok (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
     exact ⟨_, by simp only [lift, bind_ok, hg]; rfl⟩
 
 /-- Whether a queued entry names the unspecified address under its socket's
-bootstrap permission (`Entry::Outbound`'s `source`, `SourceCheck::Unspecified`). -/
+bootstrap permission, or under one that has since ended (`Entry::Outbound`'s
+`source`, `SourceCheck::Unspecified` or `SourceCheck::Revoked`). -/
 def unspecOf : Entry → Bool
   | .Outbound _ .Unspecified _ _ _ => true
+  | .Outbound _ .Revoked _ _ _ => true
   | _ => false
+
+/-- Whether a queued entry names the unspecified address under its socket's
+bootstrap permission that has not ended (`SourceCheck::Unspecified`): the
+only entry `boots` may let go from 0.0.0.0. -/
+def bootOf : Entry → Bool
+  | .Outbound _ .Unspecified _ _ _ => true
+  | _ => false
+
+/-- An entry under a permission that has not ended names the unspecified address. -/
+theorem unspecOf_of_bootOf {e : Entry} {a : Bool} (h : (bootOf e && a) = true) :
+    (unspecOf e && a) = true := by
+  rcases e with ⟨_, sc, _, _, _⟩ | _ <;> (try cases sc) <;> simp_all [bootOf, unspecOf]
 
 /-- Whether a memory's bound lets a socket hold the bootstrap permission. -/
 def acquiringOf : Bootstrap → Bool

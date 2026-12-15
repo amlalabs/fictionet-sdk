@@ -53,7 +53,7 @@ theorem emit_sim_from_rows
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} {hd : fictionet_core.layer.Header Rd}
     (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s1 q ups n g)
     (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :

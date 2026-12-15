@@ -29,7 +29,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- The rows read after sending, with the exact slot the native scan chose. -/
 def SendQueueUpdate {c : Cfg} (s next : Udp X M P R AD) (before after : Udp.Host.Run)
     (history : List Up') (n : Usize)
-    (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address))
+    (g : Nat → List Udp.Host.Taken)
     (event : Udp.Host.Ev Msg) : Prop :=
   match event with
   | .take _ request source =>
@@ -53,7 +53,7 @@ theorem send_boot_sim
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
@@ -306,7 +306,7 @@ theorem send_boot_sim
         · subst e'; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
           simp only [↓reduceIte]
           refine { handle := (by rw [hup]; exact h0.handle), rx := RxQueue.socket h0.rx rfl rfl rfl rfl, tx := ⟨_, met', pay', { view := hv', cap := (by rw [hpaylen']; exact hcap0), sends := ?_ }⟩ }
-          have hkeep_fa : ∀ {l1 : List Meta} {l2 : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
+          have hkeep_fa : ∀ {l1 : List Meta} {l2 : List Udp.Host.Taken},
               List.Forall₂ (SendOf c pay0.val) l1 l2 →
               (∀ e ∈ l1, octetsOf pay'.val e = octetsOf pay0.val e) →
               List.Forall₂ (SendOf c pay'.val) l1 l2 := by
@@ -317,7 +317,7 @@ theorem send_boot_sim
               refine .cons ?_ (ih fun e he => hk e (List.mem_cons_of_mem _ he))
               exact { h with data := by rw [hk _ List.mem_cons_self]; exact h.data }
           have hfa_app : ∀ {l1 l1' : List Meta}
-              {l2 l2' : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
+              {l2 l2' : List Udp.Host.Taken},
               List.Forall₂ (SendOf c pay'.val) l1 l2 → List.Forall₂ (SendOf c pay'.val) l1' l2' →
               List.Forall₂ (SendOf c pay'.val) (l1 ++ l1') (l2 ++ l2') := fun h1 h2 => by
             induction h1 with

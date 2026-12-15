@@ -167,7 +167,7 @@ tagged RFC trace. A native pop can use this witness to select the same
 request even when other rows carry equivalent queue entries. -/
 theorem ResolutionCallRel.row_witness {c facts n s l h q tagged}
     (related : ResolutionCallRel mem c facts n s l h q tagged) :
-    ∃ g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address),
+    ∃ g : Nat → List Udp.Host.Taken,
       (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.requestAndSource) ∧
       RowsWithSends mem c s q.udp (ups h) n g := by
   refine ⟨sendsAtIndex tagged, sendsAtIndex_val tagged, ?_, ?_, ?_⟩

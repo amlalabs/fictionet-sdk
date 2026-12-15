@@ -530,8 +530,9 @@ structure _root_.UdpLayerSim.Outbound where
   ttl : Option U8
   df : fictionet_interface_datagrams.DfMode
 
-/-- `m`'s entry is `Entry::Outbound` with the parts `o`, its source check not
-`SourceCheck::Unspecified`, and the entry `e` is it with the source check
+/-- `m`'s entry is `Entry::Outbound` with the parts `o`, its source check
+neither `SourceCheck::Unspecified` nor `SourceCheck::Revoked`, and the entry
+`e` is it with the source check
 `sc'`, the source check against `s4`, `s6` and the host's addresses `a`
 (`checkOf`) when the source and remote are of one family. -/
 structure Rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m : Meta) (e : Entry)
@@ -540,6 +541,8 @@ structure Rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m : Met
   outbound : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
   /-- Its source check is not `Unspecified`. -/
   specified : o.check ≠ .Unspecified
+  /-- Its source check is not `Revoked`. -/
+  not_revoked : o.check ≠ .Revoked
   /-- `e` is it with the source check `sc'`. -/
   rewritten : e = .Outbound o.srcPort sc' o.tos o.ttl o.df
   /-- `sc'` is the source check when the source and remote are of one family. -/
@@ -548,7 +551,8 @@ structure Rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m : Met
 /-- `m'` is `m` with at most its source check changed, to what `check`
 answers against `s4`, `s6` and the host's addresses `a` when the source and
 remote are of one family; an entry that names the unspecified address under
-the bootstrap permission (`SourceCheck::Unspecified`) keeps its mark. -/
+a bootstrap permission (`SourceCheck::Unspecified`, `SourceCheck::Revoked`)
+keeps its mark. -/
 structure SameBut (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m m' : Meta) : Prop where
   /-- `m'` is `m` but for its entry. -/
   rest : m' = { m with entry := m'.entry }
@@ -637,7 +641,7 @@ theorem check_sources_loop_spec
     cases hent' : m.entry with
     | Outbound sp sc tos hl df =>
       cases sc
-      case Unspecified =>
+      case Unspecified | Revoked =>
         obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
         set s2 := met.set slot m with hs2
         have hs2l : s2.length = met.length := by rw [hs2]; simp
@@ -653,14 +657,14 @@ theorem check_sources_loop_spec
         have hml' := hih.length
         have hkeep := hih.before
         have hnew := hih.after
-        have hmm : ({ m with entry := Entry.Outbound sp SourceCheck.Unspecified tos hl df } : Meta) = m := by
-          rw [← hent']
+        have hmm : ∀ e, m.entry = e → ({ m with entry := e } : Meta) = m := fun e he => by
+          rw [← he]
         refine ⟨t', met', {
           call := ?_, metas := hih.metas, length := by rw [hml', hs2l],
           before := fun j hj => ?_, after := fun j hj hj' => ?_ }⟩
         · unfold Queue.check_sources_loop
           have hc : seen < len := by scalar_tac
-          simp [hc, hi2, hslot, hm, hmi, hent', hmut, hseen1, Slice.index_mut_usize, hmm]
+          simp [hc, hi2, hslot, hm, hmi, hent', hmut, hseen1, Slice.index_mut_usize, hmm _ hent']
           exact hloop
         · rw [hkeep j (by omega), hs2, Slice.set_val_eq]
           have hne : (start.val + j) % entries.val ≠ slot.val := hother j (by omega) (by omega)
@@ -672,8 +676,8 @@ theorem check_sources_loop_spec
               List.getElem?_set_self (by simpa using hslotlt)]
           · exact hnew j hj (by omega)
       all_goals
-        obtain ⟨scx, hscx, hscxu⟩ : ∃ scx, m.entry = .Outbound sp scx tos hl df ∧
-            scx ≠ .Unspecified := ⟨_, hent', fun h => by cases h⟩
+        obtain ⟨scx, hscx, hscxu, hscxr⟩ : ∃ scx, m.entry = .Outbound sp scx tos hl df ∧
+            scx ≠ .Unspecified ∧ scx ≠ .Revoked := ⟨_, hent', (fun h => by cases h), (fun h => by cases h)⟩
         obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
         obtain ⟨sc', hsc'⟩ : ∃ sc',
             (if fam then check inst s4 s6 ad m.local else ok SourceCheck.Unchecked) = ok sc' := by
@@ -711,7 +715,7 @@ theorem check_sources_loop_spec
             refine ⟨m', ?_,
               { rest := by rw [hm'def, hm_es]
                 entry := Or.inr ⟨{ srcPort := sp, check := scx, tos := tos, ttl := hl, df := df }, sc',
-                  { outbound := by rw [← hm_es]; exact hscx, specified := hscxu,
+                  { outbound := by rw [← hm_es]; exact hscx, specified := hscxu, not_revoked := hscxr,
                     rewritten := by rw [hm'def], checked := ?_ }⟩ }⟩
             · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
                 List.getElem?_set_self (by simpa using hslotlt)]

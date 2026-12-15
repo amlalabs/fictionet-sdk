@@ -41,7 +41,7 @@ inductive PullRun (rows : R) (n reportAt : Usize) (q : Udp.Host.Run) : List (Udp
       (failed : ∃ i sock, reportAt = i ∧ i.val < n.val ∧
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) ∧
         sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize)
-      (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post) :
+      (removed : cleared.sending = popped.pre ++ ⟨popped.req, popped.rep, popped.ended⟩ :: popped.post) :
       PullRun rows n reportAt q [.deliverError reason]
         { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
                        sending := popped.pre ++ popped.post
@@ -112,7 +112,7 @@ structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_c
 /-- An upward result with no IP report pending consumes a prepared socket
 head during the source and size checks. -/
 def PullDequeue (c : Cfg) (s next : Udp X M P R AD) (q after : Udp.Host.Run) (history : List Up')
-    (now : U64) (n : Usize) (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address))
+    (now : U64) (n : Usize) (g : Nat → List Udp.Host.Taken)
     (events : List (Udp.Host.Ev Msg)) (p : fictionet_core.layer.Pulled Ab) : Prop :=
   s.send_error = none → ∀ x, p = .Up x →
     ∃ selected request source reason,
@@ -129,7 +129,7 @@ longer fits IP's `MMS_S` under `rfc/udp`'s `failSend` rule (RFC 1191 6.2; RFC
 theorem pull_sim_from_rows
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (facts : Udp.Host.Facts)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple

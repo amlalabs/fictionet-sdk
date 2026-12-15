@@ -87,14 +87,14 @@ datagram, satisfies `rfc/udp`'s `SendAllowed` under the configured send facts
 (with its reported source) and matches `downRel` both for `.unit`
 (`emit`) and `.request` (`unsent`). -/
 theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : List U8} {m : Meta}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
     {addrR : fictionet_core.addresses.Address} {hdLen : Usize} {initializing : Bool} {rq : Rd}
     (hz4 : z4 = c.z4) (hz6 : z6 = c.z6)
     (hcfg : CfgOk c)
     (hfam : fits_family m.remote m.len z4 z6 = ok true)
     (hadd : HEADER + m.len = ok hdLen)
     (hrq : send_of addrR m.remote m.entry hdLen initializing = ok rq)
-    (hsend : SendOf c pay m (req, rep)) (hfit : m.offset.val + m.len.val ≤ pay.length)
+    (hsend : SendOf c pay m ⟨req, rep, ended⟩) (hfit : m.offset.val + m.len.val ≤ pay.length)
     (hcase : ResolvedSend c m addrR initializing ∨ InitSend c st req m addrR initializing) :
     ∃ (A : Udp.IpAddrs) (sp : U16), SendableOut c st req rep addrR m hdLen rq A sp := by
   set effF := sendFactsOf c st.ports st.bootstrap req with heffF
@@ -228,8 +228,8 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
 send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap
 permission, a `SourceNotLocal` refusal. -/
 theorem sendOf_sendAllowed {c : Cfg} (hcfg : CfgOk c) {st : Udp.Host.State} {pay : List U8} {m : Meta}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
-    (hsend : SendOf c pay m (req, rep))
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
+    (hsend : SendOf c pay m ⟨req, rep, ended⟩)
     (hsfits : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req) :
     (∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨

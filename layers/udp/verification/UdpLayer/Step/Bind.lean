@@ -284,7 +284,7 @@ theorem bind_loop_generic
 
 def BindQueues (c : Cfg) (s next : Udp X M P R AD) (q : Udp.Host.Run)
     (history : List Up') (n : Usize)
-    (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)) : Prop :=
+    (g : Nat → List Udp.Host.Taken) : Prop :=
   next.rows = s.rows ∨
   ∃ i old new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
     (∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j =
@@ -297,7 +297,7 @@ private theorem sim_bind_free
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n F : Usize} {s0 : Socket M P} {back : Option (Socket M P) → R}
     (hs : Sim mem c s q ups n)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     (chosen : fictionet_interface_datagrams_with_ports.BindRequest)
     (out : Slice U8) (h0 : chosen.port ≠ 0#u16)
@@ -308,7 +308,7 @@ private theorem sim_bind_free
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
     (wait : s1.wait_v6 = s0.wait_v6) (length : s1.tx.len = s0.tx.len)
-    (h1tx : ∀ g : List (Udp.Host.SendRequest × Option Udp.Host.Address),
+    (h1tx : ∀ g : List Udp.Host.Taken,
       (∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s0.tx g es met pay) →
       ∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s1.tx g es met pay) :
     let p := (bindOf chosen).receivePort
@@ -488,7 +488,7 @@ remote-port checks have passed. -/
 private theorem bind_ephemeral_sim
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8)
     (hp0 : req.port = 0#u16)
@@ -629,7 +629,7 @@ keeping `Sim`. -/
 theorem bind_sim_from_rows
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8) :
     let d := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)

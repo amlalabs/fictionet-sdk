@@ -225,16 +225,19 @@ theorem not_fits_rfc (r : fictionet_core.addresses.Address) (len s4 s6 : Usize)
   exact hf (by rw [hb3, hb3v.2 hfits])
 
 /-- The send taken off a send queue: the send `req` with its reported source
-`rep`, and the sends before (`pre`) and after (`post`) it among those taken. -/
+`rep` and whether its bootstrap permission ended, and the sends before
+(`pre`) and after (`post`) it among those taken. -/
 structure TxPop where
   /-- The send. -/
   req : Udp.Host.SendRequest
   /-- Its reported source. -/
   rep : Option Udp.Host.Address
+  /-- Its bootstrap permission ended. -/
+  ended : Bool
   /-- The sends taken before it. -/
-  pre : List (Udp.Host.SendRequest × Option Udp.Host.Address)
+  pre : List Udp.Host.Taken
   /-- The sends taken after it. -/
-  post : List (Udp.Host.SendRequest × Option Udp.Host.Address)
+  post : List Udp.Host.Taken
 
 /-- The queued entry `m`, its run in `pay`, stands for the send `o.req` taken
 between `o.pre` and `o.post`, and the state `s'` stands for the reading `q'`
@@ -242,16 +245,16 @@ with that send gone from the sends taken. -/
 structure TxPopOut (c : Cfg) (pay : Slice U8) (m : Meta) (q : Udp.Host.Run) (s' : Udp X M P R AD)
     (q' : Udp.Host.Run) (ups : List Up') (n : Usize) (o : TxPop) : Prop where
   /-- The entry stands for the send. -/
-  send : SendOf c pay.val m (o.req, o.rep)
+  send : SendOf c pay.val m ⟨o.req, o.rep, o.ended⟩
   /-- Where the send is among those taken. -/
-  split : q.sending = o.pre ++ (o.req, o.rep) :: o.post
+  split : q.sending = o.pre ++ ⟨o.req, o.rep, o.ended⟩ :: o.post
   /-- The state after stands for the reading without it. -/
   sim : Sim mem c s' { q' with sending := o.pre ++ o.post } ups n
 
 /-- The FIFO witness of the ordinary UDP simulation. An annotated call
 history can supply this witness explicitly before a queue pop. -/
 abbrev RowsWithSends (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run)
-    (ups : List Up') (n : Usize) (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)) : Prop :=
+    (ups : List Up') (n : Usize) (g : Nat → List Udp.Host.Taken) : Prop :=
   (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
     Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q ups i sock (g i.val)) ∧
   (∀ i, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none →
@@ -263,16 +266,16 @@ that operation. The abstract split may select an equal occurrence elsewhere
 in the unannotated list. -/
 def ConsumedSend (c : Cfg) (s next : Udp X M P R AD) (q after : Udp.Host.Run)
     (history : List Up') (n : Usize)
-    (g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address))
-    (request : Udp.Host.SendRequest) (source : Option Udp.Host.Address)
+    (g : Nat → List Udp.Host.Taken)
+    (request : Udp.Host.SendRequest) (source : Option Udp.Host.Address) (ended : Bool)
     (waitAfter : WaitV6 → WaitV6) : Prop :=
   ∃ i old new remaining earlier later, i.val < n.val ∧
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
     (∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j =
       if j = i then ok (some new) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j) ∧
     new.wait_v6 = waitAfter old.wait_v6 ∧
-    g i.val = (request, source) :: remaining ∧
-    q.sending = earlier ++ (request, source) :: later ∧
+    g i.val = ⟨request, source, ended⟩ :: remaining ∧
+    q.sending = earlier ++ ⟨request, source, ended⟩ :: later ∧
     after.sending = earlier ++ later ∧
     RowsWithSends mem c next after history n (fun j => if j = i.val then remaining else g j)
 
@@ -281,7 +284,7 @@ def ConsumedSend (c : Cfg) (s next : Udp X M P R AD) (q after : Udp.Host.Run)
 theorem sim_tx_pop_from_rows
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8} {q' : Queue M P}
@@ -294,12 +297,12 @@ theorem sim_tx_pop_from_rows
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
     (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
     (wait_v6' : WaitV6 := .None) :
-    ∃ (o : TxPop) (remaining : List (Udp.Host.SendRequest × Option Udp.Host.Address)),
+    ∃ (o : TxPop) (remaining : List Udp.Host.Taken),
       let next : Udp X M P R AD :=
         { s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' })
                  turn := turn', chosen := chosen', send_error := se', send_error_at := sea' }
       let updated : Udp.Host.Run := { q with host := { q.host with sent := sent' }, errors := errs' }
-      g at'.val = (o.req, o.rep) :: remaining ∧
+      g at'.val = ⟨o.req, o.rep, o.ended⟩ :: remaining ∧
       TxPopOut mem c pay m q next updated ups n o ∧
       RowsWithSends mem c next { updated with sending := o.pre ++ o.post } ups n
         (fun i => if i = at'.val then remaining else g i) := by
@@ -315,9 +318,9 @@ theorem sim_tx_pop_from_rows
   cases hfa0 with
   | cons hsend hrest =>
     rename_i p grest
-    rcases p with ⟨req, rep⟩
+    rcases p with ⟨req, rep, ended⟩
     obtain ⟨pre, post, hsplit, hperm'⟩ :=
-      perm_flatMap_tail g n.val at'.val (req, rep) grest q.sending hatn hgk hperm
+      perm_flatMap_tail g n.val at'.val ⟨req, rep, ended⟩ grest q.sending hatn hgk hperm
     set sock1 : Socket M P := { sock with tx := q', wait_v6 := wait_v6' } with hsock1
     have hwrit := hRows.law.write s.rows at' sock back hrm sock1
     have hcnt := hwrit.count
@@ -346,7 +349,7 @@ theorem sim_tx_pop_from_rows
           rw [ite_eq_right e] at hsi
           simp only [hev, ↓reduceIte]
           exact hgn i hi hsi
-    refine ⟨{ req := req, rep := rep, pre := pre, post := post }, grest, rfl,
+    refine ⟨{ req := req, rep := rep, ended := ended, pre := pre, post := post }, grest, rfl,
       ⟨hsend, hsplit, ?_⟩, nextRows⟩
     refine sim_frame hs [.rows, .turn, .chosen, .sendError, .sendErrorAt] [.sent, .sending, .errors] (by sim_same) (by sim_kept) ?_
     sim_rest
@@ -432,7 +435,7 @@ the socket stands for the same receive port and the same sends. -/
 theorem sim_check_source_from_rows
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
-    {g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     (hatn : at'.val < n.val) (hrow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock))
@@ -573,7 +576,7 @@ variable {refM} {refP} in
 /-- Changing only `Socket.deferred` preserves `Row`. -/
 theorem row_deferred_congr
     {c : Cfg} {q : Udp.Host.Run} {ups : List Up'}
-    {i : Usize} {s : Socket M P} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    {i : Usize} {s : Socket M P} {g : List Udp.Host.Taken}
     (hr : Row refM refP c q ups i s g) (d : Bool) :
     Row refM refP c q ups i { s with deferred := d } g :=
   ⟨hr.handle, RxQueue.socket hr.rx rfl rfl rfl rfl, hr.tx⟩
@@ -586,7 +589,7 @@ theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
     (sim : Sim mem c s q ups n)
     (run : Udp.queue_failed_v6 mem s = ok s') :
     s' = s ∨ ∃ popped : TxPop,
-      q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+      q.sending = popped.pre ++ ⟨popped.req, popped.rep, popped.ended⟩ :: popped.post ∧
       Sim mem c s'
         { q with host := { q.host with sent := q.host.sent + 1 }
                  sending := popped.pre ++ popped.post

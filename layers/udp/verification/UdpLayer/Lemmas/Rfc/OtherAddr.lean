@@ -193,28 +193,36 @@ theorem boots_spec (b : Bootstrap)
     (self : Udp X M P R AD) (hmode : self.bootstrap.mode = b) (m : Meta) (n : Usize) (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
     (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o) :
     ∃ c, Udp.boots { mem with BOOTSTRAP := ok b } self m = ok c ∧
-      (c = true ↔ (unspecOf m.entry && acquiringOf b) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m) := by
+      (c = true ↔ (bootOf m.entry && acquiringOf b) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m) := by
   obtain ⟨r, hr, hans⟩ := find_acquiring_spec mem b self hmode
     (portOfEntry m.entry) n hn hrow
   unfold Udp.boots
   rw [unspecified_source_spec mem b m self.bootstrap hmode]
   cases hu : (unspecOf m.entry && acquiringOf b)
-  · exact ⟨false, by simp, by simp⟩
+  · refine ⟨false, by simp, ?_⟩
+    simp only [Bool.false_eq_true, false_iff, not_and]
+    intro hb _
+    rw [unspecOf_of_bootOf hb] at hu
+    cases hu
   · have hacq : acquiringOf b = true := by simp only [Bool.and_eq_true] at hu; exact hu.2
-    cases hbs : bootSendOf .Acquiring m.local m.remote
-    · refine ⟨false, ?_, by simp [BootsNow, hbs]⟩
-      rcases hm : m.entry with _ | _ <;> simp [bootstrap_send_eq, hbs]
-    · refine ⟨r.isSome, ?_, ?_⟩
-      · rcases hm : m.entry with _ | _ <;>
-          (rw [hm] at hr; simp only [portOfEntry] at hr; simp [bootstrap_send_eq, hbs, hr])
-      · rw [hans.some_iff]; simp [BootsNow, hbs, hacq]
+    rcases hm : m.entry with ⟨_, sc, _, _, _⟩ | _
+    · cases sc
+      · rw [hm] at hu; simp [unspecOf] at hu
+      · rw [hm] at hu; simp [unspecOf] at hu
+      · cases hbs : bootSendOf .Acquiring m.local m.remote
+        · exact ⟨false, by simp [bootstrap_send_eq, hbs], by simp [BootsNow, hbs]⟩
+        · refine ⟨r.isSome, ?_, ?_⟩
+          · rw [hm] at hr; simp only [portOfEntry] at hr; simp [bootstrap_send_eq, hbs, hr]
+          · rw [hans.some_iff]; simp [BootsNow, hbs, hacq, bootOf]
+      · exact ⟨false, by simp, by simp [bootOf]⟩
+    · rw [hm] at hu; simp [unspecOf] at hu
 
 /-- What `sendable_unspecified` answers once the memory's bound has a value. -/
 theorem sendable_unspecified_spec (b : Bootstrap)
     (self : Udp X M P R AD) (hmode : self.bootstrap.mode = b) (m : Meta) (n : Usize) (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
     (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o) :
     ∃ c, Udp.sendable_unspecified { mem with BOOTSTRAP := ok b } self m = ok c ∧
-      (c = true ↔ (unspecOf m.entry && acquiringOf b) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m ∧
+      (c = true ↔ (bootOf m.entry && acquiringOf b) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m ∧
         fits_family m.remote m.len self.size4_max self.size6_max = ok true) := by
   unfold Udp.sendable_unspecified
   obtain ⟨c, hc, hcv⟩ := boots_spec mem b self hmode m n hn hrow

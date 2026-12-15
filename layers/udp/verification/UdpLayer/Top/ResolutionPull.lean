@@ -61,13 +61,13 @@ theorem pull_refill_history {X M P R AD : Type}
     (related : ResolutionCallRel mem c facts count s l h before tagged)
     (delivered : RunStep (Message := Msg) before.udp (.deliverError reason) cleared)
     (room : cleared.errors = [])
-    (removed : cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post)
+    (removed : cleared.sending = popped.pre ++ ⟨popped.req, popped.rep, popped.ended⟩ :: popped.post)
     (native : Sim mem c s'
       { cleared with host := { cleared.host with sent := cleared.host.sent + 1 }
                      sending := popped.pre ++ popped.post
                      errors := [.addressUnreachable6] } up count)
     (selectedSend : ((pendingAtRow index tagged).head?).map PendingSend.requestAndSource =
-      some (popped.req, popped.rep))
+      some ⟨popped.req, popped.rep, popped.ended⟩)
     (read : udpResolutionReading.up (.record x) (.result (.sendError (.passedUp reason)))) :
     ∃ occurrence, before.pending[occurrence]? = (pendingAtRow index tagged).head? ∧
     let events := [ResolutionEvent.ordinary (.deliverError reason), ResolutionEvent.refill]
@@ -103,13 +103,13 @@ theorem pull_refill_history {X M P R AD : Type}
   have partition : before.pending = pre ++ packet :: post := by
     rw [← selected, ← List.drop_eq_getElem_cons within]
     exact (List.take_append_drop _ _).symm
-  have projected : cleared.sending = pop.pre ++ (pop.req, pop.rep) :: pop.post := by
+  have projected : cleared.sending = pop.pre ++ ⟨pop.req, pop.rep, pop.ended⟩ :: pop.post := by
     rw [(runStep_deliverError_iff.mp delivered).sending, ← related.agrees, partition,
       List.map_append, List.map_cons, selectedPair]
   have reordered : (popped.pre ++ popped.post).Perm (pop.pre ++ pop.post) := by
-    apply (List.perm_cons (popped.req, popped.rep)).1
-    have old := List.perm_middle (a := (popped.req, popped.rep)) (l₁ := popped.pre) (l₂ := popped.post)
-    have aligned := List.perm_middle (a := (pop.req, pop.rep)) (l₁ := pop.pre) (l₂ := pop.post)
+    apply (List.perm_cons ⟨popped.req, popped.rep, popped.ended⟩).1
+    have old := List.perm_middle (a := ⟨popped.req, popped.rep, popped.ended⟩) (l₁ := popped.pre) (l₂ := popped.post)
+    have aligned := List.perm_middle (a := ⟨pop.req, pop.rep, pop.ended⟩) (l₁ := pop.pre) (l₂ := pop.post)
     rw [← removed] at old
     rw [← projected] at aligned
     exact old.symm.trans aligned

@@ -7,7 +7,7 @@ import FictionetLayerUdpCounted.Udp_clear_deferred_loop
 import FictionetLayerUdpCounted.Udp_next_sender_loop
 import FictionetLayerUdpCounted.Udp_next_sender_deferred_loop
 import FictionetLayerUdpCounted.Udp_refuse
-import FictionetLayerUdpCounted.Udp_permit_bootstrap_loop
+import FictionetLayerUdpCounted.Udp_port_shared_loop
 import FictionetLayerUdpCounted.memory_Layout
 import FictionetLayerUdpCounted.Udp_boots
 import UdpWork.Loops.UdpFindAcquiringLoop
@@ -19,7 +19,7 @@ import UdpWork.Loops.UdpClearDeferredLoop
 import UdpWork.Loops.UdpNextSenderLoop
 import UdpWork.Loops.UdpNextSenderDeferredLoop
 import UdpWork.Loops.UdpDropUnfitLoop
-import UdpWork.Loops.UdpPermitBootstrapLoop
+import UdpWork.Loops.UdpPortSharedLoop
 import UdpWork.Loops.MemoryQueuesFitLoop
 
 /-! # The work of the calls that scan the socket rows once
@@ -47,7 +47,7 @@ counted_work fictionet_layer_udp.Counted.Udp.next_sender_deferred {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.drop_unfit {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
-counted_work fictionet_layer_udp.Counted.Udp.permit_bootstrap {n : Usize}
+counted_work fictionet_layer_udp.Counted.Udp.port_shared {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.memory.queues_fit {n : Usize}
   (hc : fictionet_corelayerRowsRSocketInst.count rows = ok n)

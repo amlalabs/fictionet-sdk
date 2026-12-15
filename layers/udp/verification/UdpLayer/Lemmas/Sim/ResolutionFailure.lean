@@ -230,7 +230,7 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem s now hop = ok s') :
     Sim mem c s' q ups n ∨ ∃ popped : TxPop,
-      q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+      q.sending = popped.pre ++ ⟨popped.req, popped.rep, popped.ended⟩ :: popped.post ∧
       Sim mem c s'
         { q with host := { q.host with sent := q.host.sent + 1 }
                  sending := popped.pre ++ popped.post
@@ -328,7 +328,7 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
         mem).pull s now = ok (.Up report, s') ∧
       Sim mem c s' next (ups ++ [.record report]) n ∧
       (next = cleared ∨ ∃ popped : TxPop,
-        cleared.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post ∧
+        cleared.sending = popped.pre ++ ⟨popped.req, popped.rep, popped.ended⟩ :: popped.post ∧
         (∃ i sock, s'.send_error_at = i ∧ i.val < n.val ∧
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
           sock.wait_v6 = .Failed ∧ sock.tx.len ≠ 0#usize) ∧
@@ -347,7 +347,7 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
   rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next, failed⟩
   · exact ⟨cleared, run, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩
   · refine ⟨_, run, next, Or.inr ⟨popped, split, failed, rfl⟩, ?_⟩
-    have sending : q.sending = popped.pre ++ (popped.req, popped.rep) :: popped.post := split
+    have sending : q.sending = popped.pre ++ ⟨popped.req, popped.rep, popped.ended⟩ :: popped.post := split
     rw [sending, errors]
     simp only [List.length_append, List.length_cons]
     omega

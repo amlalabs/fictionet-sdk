@@ -175,15 +175,15 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
         change pendingAtRow i earlier ++ packet :: pendingAtRow i later = _
         rw [noEarlier]
         rfl
-      have firstPair : (removed.req, removed.rep) = packet.requestAndSource := by
+      have firstPair : ⟨removed.req, removed.rep, removed.ended⟩ = packet.requestAndSource := by
         rw [canonical i, pendingHead, List.map_cons] at first
         exact (List.cons.inj first).1.symm
       have fifoTail : remaining = (pendingAtRow i later).map PendingSend.requestAndSource := by
         rw [canonical i, pendingHead, List.map_cons] at first
         exact (List.cons.inj first).2.symm
       have reordered : (removed.pre ++ removed.post).Perm after.udp.sending := by
-        apply (List.perm_cons (removed.req, removed.rep)).1
-        have actual := List.perm_middle (a := (removed.req, removed.rep))
+        apply (List.perm_cons ⟨removed.req, removed.rep, removed.ended⟩).1
+        have actual := List.perm_middle (a := ⟨removed.req, removed.rep, removed.ended⟩)
           (l₁ := removed.pre) (l₂ := removed.post)
         have selected := List.perm_middle (a := packet.requestAndSource)
           (l₁ := (earlier.map Prod.snd).map PendingSend.requestAndSource)
@@ -192,7 +192,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
         rw [← firstPair] at selected
         have current : q.udp.sending =
             (earlier.map Prod.snd).map PendingSend.requestAndSource ++
-              (removed.req, removed.rep) :: (later.map Prod.snd).map PendingSend.requestAndSource := by
+              ⟨removed.req, removed.rep, removed.ended⟩ :: (later.map Prod.snd).map PendingSend.requestAndSource := by
           rw [← related.agrees, pending, List.map_append, List.map_cons, firstPair]
         rw [← current] at selected
         simpa only [after, tagged', List.map_append] using actual.symm.trans selected

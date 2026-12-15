@@ -89,7 +89,7 @@ def Fld.holds (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up')
   | .heldPorts => ∀ h ∈ q.host.held, h.port ∈ q.host.ports
   | .errs => q.errors = match s.send_error with | none => [] | some f => [ipSendRefusalOf f]
   | .sentBound => q.errors.length ≤ q.host.sent
-  | .rows => ∃ g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address),
+  | .rows => ∃ g : Nat → List Udp.Host.Taken,
     (∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s') → Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q ups i s' (g i.val)) ∧
     (∀ i, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none → g i.val = [] ∧ handlePort ups i = nullPort) ∧
     ((List.range n.val).flatMap g).Perm q.sending

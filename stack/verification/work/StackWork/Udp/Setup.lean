@@ -1,5 +1,6 @@
 import UdpWork.New
 import UdpWork.CheckSources
+import UdpWork.Revoke
 import FictionetLayerUdpCounted.Udp_end_bootstrap
 import StackWork.Udp.Bounds
 import StackWork.Udp.Addresses
@@ -40,11 +41,14 @@ theorem udp_check_sources_work (hRows : RowsOk mem.fictionet_corelayerRowsSelf_R
   unfold checkSourcesBound
   bound_le
 
-theorem udp_permit_bootstrap_work {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
-    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n) (at_ : Usize) :
+theorem udp_permit_bootstrap_work (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
+    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n) (at_ : Usize) {E : Nat}
+    (hE : ∀ j sk, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
+      sk.tx.len.val ≤ E) :
     Bounded (fictionet_layer_udp.Counted.Udp.permit_bootstrap mem s at_)
-      (permitBootstrapBound n.val) := by
-  refine (fictionet_layer_udp.Counted.Udp.permit_bootstrap.work mem s at_ hs.count).mono ?_
+      (permitBootstrapBound n.val E) := by
+  refine (fictionet_layer_udp.Counted.Udp.permit_bootstrap.work mem s at_ hRows hs.count hE).mono ?_
   unfold permitBootstrapBound
   bound_le
 

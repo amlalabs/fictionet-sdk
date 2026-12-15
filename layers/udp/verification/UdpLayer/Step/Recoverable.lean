@@ -114,7 +114,7 @@ theorem recoverable_udp
         · cases ht'
         · exact hfrom e' he' t' ht'
   -- Drain `q.sending` via `.send` or `.failSend`, then drain `q.errors`.
-  have hdrainSend : ∀ (ss : List (Udp.Host.SendRequest × Option Udp.Host.Address))
+  have hdrainSend : ∀ (ss : List Udp.Host.Taken)
       (l : List (Udp.Host.Ev Msg)) (q : Udp.Host.Run),
       q.sending = ss → q.errors.length ≤ q.host.sent →
       (∀ p ∈ ss, ∀ st : Udp.Host.State,
