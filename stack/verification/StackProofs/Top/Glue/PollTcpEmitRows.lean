@@ -19,7 +19,7 @@ variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 local notation "rowOps" => tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "Host" => Tcp M B G C O
 
-private theorem take_owed_rows {s next : Host} {owed : Owed}
+theorem tcp_take_owed_rows {s next : Host} {owed : Owed}
     (run : Tcp.take_owed tcp s = ok (owed, next)) (other : C) :
     Tcp.take_owed tcp { s with rows := other } = ok (owed, { next with rows := other }) := by
   rw [TcpEffect.Tcp.take_owed_eq] at run ⊢
@@ -44,7 +44,7 @@ private theorem write_reset_rows {s next : Host} {out bytes : Slice U8}
     Tcp.write_reset tcp { s with rows := other } out = ok ({ next with rows := other }, bytes) := by
   rw [TcpEffect.Tcp.write_reset_eq] at run ⊢
   obtain ⟨⟨owed, rest⟩, take, run⟩ := Library.bind_ok_inv run
-  have takeOther := take_owed_rows take other
+  have takeOther := tcp_take_owed_rows take other
   rw [takeOther, Std.bind_ok, uncurry_apply_pair]
   obtain ⟨_, absent, run⟩ := Library.bind_ok_inv run
   rw [absent, Std.bind_ok]
