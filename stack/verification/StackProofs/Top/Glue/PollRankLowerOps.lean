@@ -368,7 +368,7 @@ theorem resolve6_now_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address
                 else whenSpaced eff s.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s
             rw [hc_val]
             refine nsAtCount_evict_set_le eff s w pl.val entry nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
-            have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := by decide
+            have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
             rw [ite_eq_left hzero] at hn
             unfold nsSlotCanSend
             split_ifs
