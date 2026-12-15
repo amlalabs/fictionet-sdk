@@ -186,7 +186,7 @@ structure TcpActiveNetworkHooks
     Rel₃ host log history → Rel₃ { host with rows := rows' } log history
   linkMedium : ∀ {link : StackDriven.LinkState} {log history},
     Rel₁ link log history → link.medium = if isIp then .Ip else .Ethernet
-  ipPayloadFits : ∀ {ip : StackDriven.IpState R MB} {log history},
+  ipPayloadFits : isIp = true → ∀ {ip : StackDriven.IpState R MB} {log history},
     Rel₂ ip log history →
     IpPayloadFitsMtu ip
   coherent : ∀ {link : StackDriven.LinkState} {log history},
@@ -344,7 +344,7 @@ theorem tcpStepLiveAt_of_ready_point
           StackDriven.State R MB TM B G C O UM U P Rows Addr) :=
       ⟨hLower.linkDue, hooks.bareLinkClock hIp readyNet.2,
         fun hBare => hooks.bareIpFits hIp hBare linkLive ipLive, hLower.ipClock⟩
-    exact ⟨hOwn, hooks.ipPayloadFits ipLive⟩
+    exact ⟨hOwn, hooks.ipPayloadFits hIp ipLive⟩
   · intro hEth
     have hEthMed : ready.concrete.ifaceState.stack.link.medium = .Ethernet := by
       simpa only [hEth, Bool.false_eq_true, ↓reduceIte] using hMedium

@@ -593,7 +593,7 @@ theorem udp_active_step_replay_of_layerStatesLive
     (own : isIp = true → StackDriven.Own
       (⟨ready.ifaceState.stack, ⟨ready.sockets.tcp.host, ready.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipPayloadFits : ∀ {ip log calls}, Rel₂ ip log calls →
+    (ipPayloadFits : isIp = true → ∀ {ip log calls}, Rel₂ ip log calls →
       IpPayloadFitsMtu ip)
     (coherent : ∀ {link : StackDriven.LinkState} {log calls}, link.medium = .Ethernet → Rel₁ link log calls →
       LinkLayerArp.LinkCoherent link)
@@ -623,7 +623,6 @@ theorem udp_active_step_replay_of_layerStatesLive
       start.udpSame.symm
   change Rel₄ before.joined.upper.second _ _ at udpLive
   rw [readyUdp] at udpLive
-  have payloadFits := ipPayloadFits ipLive
   have eth (h : isIp = false) : ready.ifaceState.stack.link.medium = .Ethernet := by
     simpa only [h, Bool.false_eq_true, ↓reduceIte] using medium
   have linkRead (_ : isIp = false) (req : fictionet_interface_packets.Frame U32) :
@@ -636,7 +635,7 @@ theorem udp_active_step_replay_of_layerStatesLive
     obtain ⟨⟨answer, written⟩, read, _⟩ := Library.bind_ok_inv native
     exact ⟨answer, written, read⟩
   exact udp_active_step_replay bundle.m₄ bundle.m₂ udpLive ipLive rows related start retries
-    medium (fun h => ⟨own h, payloadFits⟩) (fun h => coherent (eth h) linkLive)
+    medium (fun h => ⟨own h, ipPayloadFits h ipLive⟩) (fun h => coherent (eth h) linkLive)
     linkRead frameBound ipHeaderBound deviceSize active returned
 
 /-! ## Section 2: Transfer receipts across lower calls, transport turns, and deferred cursors -/

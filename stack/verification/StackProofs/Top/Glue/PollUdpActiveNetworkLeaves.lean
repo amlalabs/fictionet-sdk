@@ -115,7 +115,7 @@ structure UdpActiveNetworkHooks
   tcpRows : RowsLawful TcpRows
   udpRows : RowsLawful UdpRows
   linkMedium : ∀ {link log h}, Rel₁ link log h → link.medium = if isIp then .Ip else .Ethernet
-  ipPayloadFits : ∀ {ip log h}, Rel₂ ip log h →
+  ipPayloadFits : isIp = true → ∀ {ip log h}, Rel₂ ip log h →
     IpPayloadFitsMtu ip
   coherent : ∀ {link log h}, link.medium = .Ethernet → Rel₁ link log h →
     LinkLayerArp.LinkCoherent link

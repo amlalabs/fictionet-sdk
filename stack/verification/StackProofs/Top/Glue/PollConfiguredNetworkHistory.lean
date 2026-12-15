@@ -375,7 +375,7 @@ theorem configured_full_outcome_at_cursor
   obtain ⟨⟨linkLog, linkHistory, linkLive⟩, ⟨ipLog, ipHistory, ipLive⟩⟩ :=
     link_ip_live_of_networkChainHistory live.1.1 live.2.1
   have medium := hooks.linkMedium linkLive
-  have payloadFits := hooks.ipPayloadFits ipLive
+  have payloadFits (bare : isIp = true) := hooks.ipPayloadFits bare ipLive
   have own (bare : isIp = true) : StackDriven.Own
       (⟨selected.concrete.ifaceState.stack,
         ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
@@ -404,7 +404,7 @@ theorem configured_full_outcome_at_cursor
       have denied := (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
         point.concrete.dev point.concrete.sockets offered).trans full
       exact configured_tcp_full_reaches_by_rows (point := selected) hooks.tcpRows selectedReach
-        selectedRelated rfl medium own (fun _ => payloadFits) denied
+        selectedRelated rfl medium own payloadFits denied
     | Second =>
       have offered : ∃ unit prepared, (StackGlue.udpLayer Udp).prepare point.concrete.sockets.udp.udp
           point.concrete.ifaceState.stack.last_now = ok (some unit, prepared) := by
@@ -419,7 +419,7 @@ theorem configured_full_outcome_at_cursor
       obtain ⟨_, _, offered⟩ := offered
       have denied := (udp_step_with_preferred_turn (ready := point.concrete) isIp offered).trans full
       exact configured_udp_full_reaches_by_rows (point := selected) hooks.tcpRows selectedReach
-        selectedRelated rfl medium own (fun _ => payloadFits) denied
+        selectedRelated rfl medium own payloadFits denied
   obtain ⟨offset, request, total, joined, reached, kept, device⟩ := replay
   have post : PrefixUdp Udp after.sockets.udp.count after.sockets.udp.udp ∧ stackReady after.ifaceState.stack := by
     cases turn with
