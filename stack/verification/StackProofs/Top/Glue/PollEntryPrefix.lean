@@ -43,6 +43,27 @@ structure PrefixReplay
   idleLink : IdleLinkPullReplay tcp udp api
   transportReports : TransportReportReplay tcp udp api
 
+/-- The native report receipts replay in any API that embeds their joined calls. -/
+theorem PrefixReplay.lift
+    {tcp : sockets.TcpMemory TM TE B Runs Rows Owed}
+    {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
+    {Q A Q' A' : Type} {api : Api Layers Q A} {next : Api Layers Q' A'}
+    {initial : Layers}
+    (base : ∀ {init : Layers}, PrefixReplay tcp udp api init)
+    (embed : ∀ {pre post}, PollReach tcp udp api pre post → PollReach tcp udp next pre post) :
+    PrefixReplay tcp udp next initial where
+  reportFailedV6 := by
+    intro l0 l1 i0 i1 i2 u0 u1 u2 control turn now hop record tFail uFail why
+      prior pull delivered read first second third callback resume
+    exact prior.append (embed (base.reportFailedV6 l0 l1 i0 i1 i2 u0 u1 u2 control turn now hop
+      record tFail uFail why .start pull delivered read first second third callback resume))
+  idleLink := by
+    intro initial joined tick after prior pull
+    exact prior.append (embed ((base (init := initial)).idleLink .start pull))
+  transportReports := by
+    intro initial s before after control prior pull
+    exact prior.append (embed ((base (init := initial)).transportReports .start pull))
+
 /-- History and configuration operations that still need a joined-layer
 argument after the concrete scheduler facts have been discharged. -/
 structure PrefixOperations

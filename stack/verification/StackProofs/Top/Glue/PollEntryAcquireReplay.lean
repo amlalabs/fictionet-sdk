@@ -81,6 +81,20 @@ theorem set_acquiring4_reaches
         ss control := rfl
   exact hViewEq ▸ hReach
 
+/-- Replay the acquisition write under an API that embeds its addressed call. -/
+theorem set_acquiring4_reaches_of_lift
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A Q' A' : Type} {base : Api Layers Q A} {api : Api Layers Q' A'} {initial joined : Layers}
+    {s : iface.InterfaceOf R MB} {s' : Stack R MB} {ss : Socks}
+    {acquiring : Bool} {control : Control}
+    (embed : ∀ {before after}, PollReach tcp udp (chainAcquireApi base) before after →
+      PollReach tcp udp api before after)
+    (prior : PollReach tcp udp api initial joined)
+    (related : Related s ss control joined)
+    (write : Stack.set_acquiring4 s.stack acquiring = ok s') :
+    PollReach tcp udp api initial (joinedView { s with stack := s' } ss control) :=
+  prior.append (embed (set_acquiring4_reaches .start related write))
+
 /-- Explicit Ethernet specialization of `set_acquiring4_reaches`: sets
 `acquiring4` to `OnLink` when `acquiring = true` and `No` when `acquiring = false`. -/
 theorem set_acquiring4_ethernet_reaches
@@ -243,10 +257,8 @@ theorem prefixReplay_withAcquireCalls
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     (base : ∀ {init : Layers}, PrefixReplay (R := R) (MB := MB) tcp udp api init) :
-    PrefixReplay (R := R) (MB := MB) tcp udp (chainAcquireApi api) initial where
-  reportFailedV6 := failedV6ReportHook_withAcquireCalls (fun {init} => (base (init := init)).reportFailedV6)
-  idleLink := idleLinkPullReplay_withAcquireCalls (base (init := initial)).idleLink
-  transportReports := transportReportReplay_withAcquireCalls (base (init := initial)).transportReports
+    PrefixReplay (R := R) (MB := MB) tcp udp (chainAcquireApi api) initial :=
+  PrefixReplay.lift base (fun run => run.withAcquireCalls)
 
 /-- Specialize `prefixReplay_withAcquireCalls` to `openPollAcquireApi` using
 the existing `prefixReplay_with_addressed_pulls` (`PollEntryAddressedPulls`). -/
@@ -376,6 +388,7 @@ theorem prefixLive_of_open_poll_operations_bare_ip
 end AcquireReplay
 
 #print axioms set_acquiring4_reaches
+#print axioms set_acquiring4_reaches_of_lift
 #print axioms set_acquiring4_ethernet_reaches
 #print axioms set_acquiring4_bare_ip_reaches
 #print axioms set_acquiring4_bare_ip_no_reaches
