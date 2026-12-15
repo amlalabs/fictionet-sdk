@@ -60,6 +60,50 @@ theorem prefixOperations_of_addressed_config {initial : Layers} {deviceMtu : U32
     set_acquiring4_reaches_of_lift
       (fun step => with_addressed_transport_api step.withSocketSyncCalls.withRoutesCalls) prior related ran
 
+/-- Native route configuration works with the reached TCP row table unchanged. -/
+theorem routes_applied_reaches_in_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {next : Stack R MB} {ss : Sockets} {control : Control}
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows s ss control joined)
+    (ran : Stack.configure s.stack s.cx.addressing.v4 s.cx.addressing.n4
+      s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (true, next)) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      RelatedByRows TcpRows { s with stack := next, changed := false } ss control final ∧
+      final.upper = joined.upper ∧ next.link.medium = s.stack.link.medium := by
+  let view : Sockets := { ss with tcp := { ss.tcp with host := { ss.tcp.host with
+    rows := joined.upper.first.rows } } }
+  have exactView : Related s view control joined := related.2
+  obtain ⟨replayed, medium⟩ := routes_applied_reaches Reach.start exactView ran
+    (tcp := tcp) (udp := udp)
+    (api := chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu))
+  have turn : next.turn = s.stack.turn := (stack_configure_factor ran).2.2.2.1
+  refine ⟨_, prior.append (with_addressed_transport_api replayed), ⟨related.1, rfl⟩, ?_, medium⟩
+  rw [exactView]
+  simp only [joinedView, turn]
+
+/-- IPv4 acquisition records its actual IP write without changing either transport view. -/
+theorem set_acquiring4_reaches_in_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {next : Stack R MB} {ss : Sockets} {control : Control} {active : Bool}
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows s ss control joined)
+    (ran : Stack.set_acquiring4 s.stack active = ok next) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      RelatedByRows TcpRows { s with stack := next } ss control final ∧
+      final.upper = joined.upper := by
+  let view : Sockets := { ss with tcp := { ss.tcp with host := { ss.tcp.host with
+    rows := joined.upper.first.rows } } }
+  have exactView : Related s view control joined := related.2
+  have replayed := set_acquiring4_reaches_of_lift
+    (fun step => with_addressed_transport_api step.withSocketSyncCalls.withRoutesCalls)
+    prior exactView ran
+  obtain ⟨write, _⟩ := set_acquiring4_related s view active exactView
+  have same := Library.ok_inj (ran.symm.trans write)
+  refine ⟨_, replayed, ⟨related.1, rfl⟩, ?_⟩
+  rw [same, exactView]
+  rfl
+
 /-- The native entry execution establishes its reach and socket facts in the
 same call API that egress and closing use. -/
 theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
@@ -164,6 +208,8 @@ theorem public_poll_history_of_addressed_config
 #print axioms with_addressed_config_api
 #print axioms prefixReplay_with_addressed_config
 #print axioms prefixOperations_of_addressed_config
+#print axioms routes_applied_reaches_in_addressed_config_by_rows
+#print axioms set_acquiring4_reaches_in_addressed_config_by_rows
 #print axioms PrefixLive.of_addressed_config
 #print axioms egress_history_of_addressed_config
 #print axioms public_poll_history_of_addressed_config
