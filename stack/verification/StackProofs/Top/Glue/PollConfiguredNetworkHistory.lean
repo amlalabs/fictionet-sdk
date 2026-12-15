@@ -3,11 +3,12 @@ import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollTcpActiveNetworkHistory
 import StackProofs.Top.Glue.PollUdpActiveNetworkHistory
 import StackProofs.Top.Glue.PollEgressLowerReadiness
+import StackProofs.Top.Glue.PollMultiPoll
 
 /-! Network history and scheduler readiness for configured poll egress. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
-open Machines Machines.Calls
+open Machines Machines.Calls Machines.Storage
 open StackDriven.Prepare (linkTakes ipTakes)
 
 set_option autoImplicit false
@@ -247,5 +248,46 @@ theorem configured_bounded_egress_point_after_prefix
 
 #print axioms configured_bounded_network_live_of_iface_new
 #print axioms configured_bounded_egress_point_after_prefix
+
+/-- Use bounded native network history in the real per-poll receipts, from
+the configured prefix through egress and the closing sweep. -/
+def PollStepReceiptsOf.of_bounded_configured_network
+    {deviceMtu : U32}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (extract : ∀ {joined}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined →
+      LayerStatesLive bundle joined)
+    (tcpHooks : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+      {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
+    (udpHooks : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+      {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      UdpActiveNetworkHooks driver input.now bundle input.isIp
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
+    (exactLowerQuiet : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+      {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+        (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂
+          (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)))) :
+    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
+        NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
+          s.stack joined.lower) :=
+  PollStepReceiptsOf.of_configured_prefix_with_network tcpRows udpRows entries
+    (fun state run reached entry =>
+      (configured_bounded_egress_point_after_prefix extract state.startLive.2.2.1 run reached entry).2)
+    (fun run _ =>
+      configured_egress_history_of_bounded_native_steps extract (tcpHooks run) (udpHooks run) (exactLowerQuiet run))
+
+#print axioms PollStepReceiptsOf.of_bounded_configured_network
 
 end StackGlue.Poll
