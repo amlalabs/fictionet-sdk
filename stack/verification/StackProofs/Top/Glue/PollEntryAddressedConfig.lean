@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollEntryDrainRows
 import StackProofs.Top.Glue.PollEntryReceiveRows
 import StackProofs.Top.Glue.PollStateInvariant
+import StackProofs.Top.Glue.PollTcpIngressRows
 
 /-! Entry replay under the same configuration and transport API as egress. -/
 
@@ -457,6 +458,27 @@ theorem poll_before_egress_reaches_addressed_config_by_rows
       (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
       reached cfgRows ready cfgMedium cfgNow cfgChanged cfgInv quiet run
 
+/-- The native configured poll prefix replays on independently written TCP tables. -/
+theorem poll_prefix_of_addressed_config
+    {initial joined : Layers} {deviceMtu : U32} {start : State} {timestamp : time.Instant}
+    {input : Input} {control : Control}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
+    (ready : PrefixUdp.socketReady udp start.sockets)
+    (inv : PollIfaceInvariants start.ifaceState)
+    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    ∃ frames control' final,
+      RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      EgressEntryByRows tcp udp input control control' final :=
+  poll_before_egress_reaches_addressed_config_by_rows tcpRows (tcp_arrival_rows_with_storage tcpRows)
+    udpRows entries prior related ready inv quiet run
+
 /-- The native entry execution establishes its reach and socket facts in the
 same call API that egress and closing use. -/
 theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
@@ -569,6 +591,7 @@ theorem public_poll_history_of_addressed_config
 #print axioms ordinary_before_egress_reaches_addressed_config_by_rows
 #print axioms acquisition_before_egress_reaches_addressed_config_by_rows
 #print axioms poll_before_egress_reaches_addressed_config_by_rows
+#print axioms poll_prefix_of_addressed_config
 #print axioms PrefixLive.of_addressed_config
 #print axioms egress_history_of_addressed_config
 #print axioms public_poll_history_of_addressed_config

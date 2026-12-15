@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntrySocketArrivalRows
+import StackProofs.Top.Glue.PollTcpTakeWithMtuRows
 import TcpLayer.Effect.Tcp.ConnectionLoop
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Tcp.TakesArrive
@@ -191,9 +192,14 @@ theorem tcp_arrival_rows_of_take (law : RowsLawful TcpRows) (take : TcpTakeRows 
           obtain ⟨written, taken', kept⟩ := take same taken
           exact ⟨written, by rw [taken', Std.bind_ok, uncurry_apply_pair]; simp only [Bool.false_eq_true, ↓reduceIte], kept⟩
 
+/-- The native TCP arrival entry preserves row agreement for every record. -/
+theorem tcp_arrival_rows_with_storage (law : RowsLawful TcpRows) : TcpArrivalRows tcp :=
+  tcp_arrival_rows_of_take law (fun same run => tcp_take_with_mtu_rows law same run)
+
 #print axioms tcp_connection_rows
 #print axioms tcp_ingress_clock_rows
 #print axioms tcp_report_ingress_rows
 #print axioms tcp_arrival_rows_of_take
+#print axioms tcp_arrival_rows_with_storage
 
 end StackGlue.Poll
