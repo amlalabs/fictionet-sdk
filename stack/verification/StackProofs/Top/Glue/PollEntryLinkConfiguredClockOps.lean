@@ -190,6 +190,51 @@ private theorem link_prepare_eq_at_target
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare]
   rw [hadvEq]
 
+/-- Link/IP prepare agrees with the target-clock view once its first
+Link prepare reads a clock at or beyond the staged target. -/
+theorem chain_prepare_eq_at_link_target
+    {R MB : Usize} (network : Network R MB) {targetClock now : U64}
+    (clock : network.lower.now.val ≤ targetClock.val)
+    (reached : targetClock.val ≤ (Machines.callNow now).val) :
+    StackDriven.Prepare.chainPrepare R MB network now =
+      StackDriven.Prepare.chainPrepare R MB
+        { network with lower := { network.lower with now := targetClock } } now := by
+  have linkEq := link_prepare_eq_at_target (s := network.lower) clock reached
+  unfold StackDriven.Prepare.chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+  change StackDriven.Prepare.linkTakes.LayerInst.prepare network.lower now =
+    StackDriven.Prepare.linkTakes.LayerInst.prepare { network.lower with now := targetClock } now at linkEq
+  rw [linkEq]
+
+/-- The native lower prepare agrees with preparation at the staged Link
+clock. Both branches replace the input Link state before continuing into IP. -/
+theorem stack_prepare_lower_eq_at_link_target
+    {R MB : Usize} (s : Stack R MB) {targetClock : U64}
+    (clock : s.link.now.val ≤ targetClock.val)
+    (reached : targetClock.val ≤ (Machines.callNow s.last_now).val) :
+    tx.Stack.prepare_lower s =
+      tx.Stack.prepare_lower { s with link := { s.link with now := targetClock } } := by
+  have prepareEq := link_prepare_eq_at_target (s := s.link) clock reached
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      Mem s.link s.last_now =
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      Mem { s.link with now := targetClock } s.last_now at prepareEq
+  have advanceEq := (link_advance_agrees_with_target_local (s := s.link) clock reached).2.2
+  unfold tx.Stack.prepare_lower tx.Stack.needs_link_drain tx.Stack.prepare_lower_link tx.Stack.prepare_link
+  simp only [prepareEq, advanceEq]
+
+/-- Exact native low-level transmit replay is insensitive to the pre-prepare
+Link clock when both clocks are reached by this prepare. -/
+theorem lower_step_eq_at_link_target
+    {R MB : Usize} {D : Type} (driver : device.Device D) (s : Stack R MB)
+    (timestamp : time.Instant) (dev : D) {targetClock : U64}
+    (clock : s.link.now.val ≤ targetClock.val)
+    (reached : targetClock.val ≤ (Machines.callNow s.last_now).val) :
+    iface.egress.InterfaceOf.lower_step driver s timestamp dev =
+      iface.egress.InterfaceOf.lower_step driver
+        { s with link := { s.link with now := targetClock } } timestamp dev := by
+  unfold iface.egress.InterfaceOf.lower_step
+  rw [stack_prepare_lower_eq_at_link_target s clock reached]
+
 private theorem link_arrive_eq_at_target
     {s : StackDriven.LinkState} {targetClock pollNow : U64}
     (hmed : s.medium = .Ethernet)
@@ -625,6 +670,9 @@ theorem linkClockRel_resolving_v6_keeps {c₀ : _root_.Link.Calls.Config}
 #print axioms stack_configure_link_preserves_linkClockRel_from_lag
 #print axioms linkClockRel_arrive_recovers_meets
 #print axioms linkClockRel_pull_recovers_meets
+#print axioms chain_prepare_eq_at_link_target
+#print axioms stack_prepare_lower_eq_at_link_target
+#print axioms lower_step_eq_at_link_target
 #print axioms linkClockRel_prepare_recovers_meets
 #print axioms linkClockRel_prepare_link_recovers
 #print axioms linkClockRel_prepare_lower_entry_recovers

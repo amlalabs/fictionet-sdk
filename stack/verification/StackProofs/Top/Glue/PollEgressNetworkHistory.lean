@@ -20,20 +20,26 @@ variable {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
-/-- A native lower receipt advances the network history through its actual
-prepare and, when a transmit buffer was granted, its exact emit. -/
-theorem LowerCall.keeps_network_history
+/-- Transfer a live network history through a lower receipt when its actual
+prepare agrees with the preparation of the live network. The receipt still
+executes against the original joined state. -/
+theorem LowerCall.keeps_network_history_of_prepare_eq
     {Q A : Type} {api : Api (Network R MB) Q A}
     {bound back backUp networkInv sized sizedDown inside arrival}
     (laws : Lawful (networkTakes R MB) api bound back backUp networkInv sized sizedDown
       (fun _ => True) inside arrival)
     {before after : Point} {went : iface.Went} {frame : Option (Slice U8)} {history : _}
-    (live : networkInv before.joined.lower history)
+    {source : Network R MB}
+    (live : networkInv source history)
+    (prepareEq : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+      chainPrepare R MB source before.concrete.ifaceState.stack.last_now)
     (call : LowerCall driver now tcp udp before went frame after) :
     ∃ history', networkInv after.joined.lower history' := by
   let tick := before.concrete.ifaceState.stack.last_now
-  obtain ⟨offer, preparedLower, h, preparedActual, _, livePrepared, mayEmit⟩ :=
+  obtain ⟨offer, preparedLower, h, preparedSource, _, livePrepared, mayEmit⟩ :=
     laws.prepare tick trivial live
+  have preparedActual : chainPrepare R MB before.joined.lower tick = ok (offer, preparedLower) :=
+    prepareEq.trans preparedSource
   cases call with
   | idle _ prepared _ _ _ =>
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (preparedActual.symm.trans prepared)
@@ -61,6 +67,19 @@ theorem LowerCall.keeps_network_history
     have same : written = after.joined.lower :=
       congrArg (fun s : Layers => s.lower) (Library.ok_pair_inj emitted).1
     exact ⟨_, same ▸ liveWritten⟩
+
+/-- A native lower receipt advances the network history through its actual
+prepare and, when a transmit buffer was granted, its exact emit. -/
+theorem LowerCall.keeps_network_history
+    {Q A : Type} {api : Api (Network R MB) Q A}
+    {bound back backUp networkInv sized sizedDown inside arrival}
+    (laws : Lawful (networkTakes R MB) api bound back backUp networkInv sized sizedDown
+      (fun _ => True) inside arrival)
+    {before after : Point} {went : iface.Went} {frame : Option (Slice U8)} {history : _}
+    (live : networkInv before.joined.lower history)
+    (call : LowerCall driver now tcp udp before went frame after) :
+    ∃ history', networkInv after.joined.lower history' :=
+  call.keeps_network_history_of_prepare_eq laws live rfl
 
 /-- A transport retry can write the network's Link or IP state before the
 lower prepare. The actual want carries the component history through that
@@ -93,6 +112,7 @@ theorem TransportRetryNetworkWrite.keeps_network_history
     have same := Library.ok_inj (ran.symm.trans want)
     exact ⟨h₁, h₂, same ▸ kept, ip.symm ▸ ipLive, frame⟩
 
+#print axioms LowerCall.keeps_network_history_of_prepare_eq
 #print axioms LowerCall.keeps_network_history
 #print axioms TransportRetryNetworkWrite.keeps_network_history
 

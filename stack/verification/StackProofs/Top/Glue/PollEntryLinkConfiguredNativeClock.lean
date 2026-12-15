@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollAddressedTransportReplay
+import StackProofs.Top.Glue.PollEgressNetworkHistory
 
 /-! # Mixed Link-clock outer chain invariant, routes replay, and configured prefix bridge
 
@@ -31,7 +32,7 @@ open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open Machines Machines.Calls
 open StackHeadlineJoin (ipUpRouted)
 open StackIpTold StackIpLessons
-open StackDriven.Prepare (networkTakes transportsTakes)
+open StackDriven.Prepare (chainPrepare ifacePrepare networkTakes transportsTakes)
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdBridge LinkDriven LinkEffect
 
 set_option autoImplicit false
@@ -247,6 +248,106 @@ theorem outerChainInv_clock_recover_by_advance {bundle : EthBundle}
     ⟨H, hNet, hTrans,
       ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es.map LinkConfigEv.normal, hL'⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
   exact ⟨link', hadv, hnow, hOuter, layerStatesLive_of_outerChainInv hOuter⟩
+
+/-- A lower receipt out of the staged point carries stable Link/IP history to
+its actual writeback. The target-clock view supplies the invariant for the
+same prepare equation recorded by the receipt. -/
+theorem LowerCall.keeps_network_history_at_link_target
+    {D : Type} {driver : device.Device D} {now : time.Instant} {bundle : EthBundle}
+    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {went : iface.Went} {frame : Option (Slice U8)} {targetClock : U64}
+    (staged : OuterChainInvAtLinkClock bundle targetClock before.joined)
+    (reached : targetClock.val ≤ (Machines.callNow before.concrete.ifaceState.stack.last_now).val)
+    (call : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst before went frame after) :
+    ∃ history, ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
+      (fun state h => ∃ log, LinkConfigRel c₀ state log h)
+      (fun state h => ∃ log, Rel₂ state log h) after.joined.lower history := by
+  obtain ⟨clock, outer, _⟩ := staged.at_target_outerChainInv
+  obtain ⟨_, _, _, ⟨_, lowerLive, _⟩, _, _⟩ := outer
+  have laws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
+    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
+    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
+  exact call.keeps_network_history_of_prepare_eq laws lowerLive
+    (chain_prepare_eq_at_link_target before.joined.lower clock reached)
+
+/-- Replay the first lower call at a staged Ethernet point using the exact
+native prepare and emit equations. The stable network history belongs to
+the actual returned point. -/
+theorem lower_step_replay_at_link_target
+    {D : Type} {driver : device.Device D} {now : time.Instant} {bundle : EthBundle}
+    {point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {went : iface.Went} {stack : Stack R MB} {dev : D} {targetClock : U64}
+    (staged : OuterChainInvAtLinkClock bundle targetClock point.joined)
+    (reached : targetClock.val ≤ (Machines.callNow point.concrete.ifaceState.stack.last_now).val)
+    (related : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (exactDevice : DeviceTransmitExact driver point.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (went, stack, dev)) :
+    ∃ control joined frame,
+      let next : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
+        ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst point went frame next ∧
+      RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+        next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+      ∃ history, ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
+        (fun state h => ∃ log, LinkConfigRel c₀ state log h)
+        (fun state h => ∃ log, Rel₂ state log h) next.joined.lower history := by
+  let s := point.concrete.ifaceState.stack
+  let atTarget := { s with link := { s.link with now := targetClock } }
+  let shifted : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
+    { point with
+      concrete := { point.concrete with ifaceState := { point.concrete.ifaceState with stack := atTarget } }
+      joined := joinedWithLinkClock point.joined targetClock }
+  obtain ⟨clock, outer, _⟩ := staged.at_target_outerChainInv
+  have clockNative : s.link.now.val ≤ targetClock.val := by
+    have sameLink := congrArg (fun l : Layers => l.lower.lower) related.2
+    change point.joined.lower.lower = s.link at sameLink
+    rw [← sameLink]
+    exact clock
+  have shiftedRelated : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      shifted.concrete.ifaceState shifted.concrete.sockets shifted.control shifted.joined :=
+    ⟨related.1, congrArg (fun l : Layers => joinedWithLinkClock l targetClock) related.2⟩
+  have readyShifted : LowerStackReady atTarget := by
+    exact ⟨ready.linkDue, reached.trans (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _), ready.ipClock⟩
+  have stepShifted : iface.egress.InterfaceOf.lower_step driver atTarget now point.concrete.dev = ok (went, stack, dev) :=
+    (lower_step_eq_at_link_target driver s now point.concrete.dev clockNative reached).symm.trans step
+  obtain ⟨_, _, _, ⟨_, ⟨linkHistory, ipHistory, ⟨linkLog, linkLive⟩, ⟨ipLog, ipLive⟩, _⟩, _⟩, _, _⟩ := outer
+  obtain ⟨control, joined, frame, fromShifted, rows⟩ := lower_step_replay_of_network_live
+    (bundle := bundle) (point := shifted) ⟨linkLog, linkHistory, linkLive⟩ ⟨ipLog, ipHistory, ipLive⟩
+    shiftedRelated readyShifted sizeBound exactDevice stepShifted
+  let next : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
+    ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+  change LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+    udp.fictionet_layer_udpmemoryMemoryInst shifted went frame next at fromShifted
+  have chainEq := chain_prepare_eq_at_link_target point.joined.lower clock reached
+  have ifaceEq :
+      ifacePrepare tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
+        R MB point.joined s.last_now =
+      ifacePrepare tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
+        R MB shifted.joined s.last_now := by
+    unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+    have networkEq := chainEq
+    change (networkTakes R MB).LayerInst.prepare point.joined.lower s.last_now =
+      (networkTakes R MB).LayerInst.prepare shifted.joined.lower s.last_now at networkEq
+    rw [networkEq]
+    rfl
+  have actual : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst point went frame next := by
+    cases fromShifted with
+    | idle _ prepared upper pending device =>
+      exact .idle step (chainEq.trans prepared) upper pending device
+    | denied _ network prepared size tx empty writeback =>
+      exact .denied step (chainEq.trans network) (ifaceEq.trans prepared) size tx empty writeback
+    | sent _ network prepared size tx grant emit send =>
+      exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
+  exact ⟨control, joined, frame, actual, rows, actual.keeps_network_history_at_link_target staged reached⟩
 
 /-- Native `tx.Stack.prepare_lower` entry recovery lifted directly onto
 `OuterChainInvAtLinkClock`: BOTH the active `needs_link_drain = true` branch
@@ -566,6 +667,8 @@ end MixedClockOuter
 #print axioms outerChainInv_clock_ip_routes_step
 #print axioms outerChainInv_clock_stack_configure
 #print axioms outerChainInv_clock_recover_by_advance
+#print axioms LowerCall.keeps_network_history_at_link_target
+#print axioms lower_step_replay_at_link_target
 #print axioms outerChainInv_clock_prepare_lower_entry_recovers
 #print axioms outerChainInv_clock_pull_bridge
 #print axioms outerChainInv_clock_arrive_bridge
