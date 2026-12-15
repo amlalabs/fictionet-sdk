@@ -291,6 +291,58 @@ theorem sync6_related
     refine ⟨hl, hip, ht, hnow, hdue, fun _ => haux,
       Related.frame related id (by simp [joinedView, hl, hip, ht])⟩
 
+/-- Read the stack frame directly from the returned configuration result. -/
+theorem stack_configure_return_fields
+    {before out : Stack R MB} {applied : Bool}
+    {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {addrs4Len : Usize}
+    {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {addrs6Len : Usize}
+    {routing : Routing}
+    (hcfg : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
+    (applied = false → out = before) ∧
+      (applied = true →
+        out.turn = before.turn ∧ out.last_now = before.last_now ∧
+        out.link_due.val = min out.link.due.val out.link.arp_due.val ∧
+        facade.has_aux_flag out.config_gen = ok false) := by
+  unfold Stack.configure at hcfg
+  obtain ⟨len4, _, hcfg⟩ := Library.bind_ok_inv hcfg
+  obtain ⟨len6, _, hcfg⟩ := Library.bind_ok_inv hcfg
+  obtain ⟨s0, _, hcfg⟩ := Library.bind_ok_inv hcfg
+  obtain ⟨s1, _, hcfg⟩ := Library.bind_ok_inv hcfg
+  obtain ⟨b, _, hcfg⟩ := Library.bind_ok_inv hcfg
+  cases b with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcfg
+    obtain ⟨rfl, rfl⟩ := hcfg
+    exact ⟨fun _ => rfl, fun h => by cases h⟩
+  | true =>
+    simp only [↓reduceIte] at hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨self1, hcop, hcfg⟩ := Library.bind_ok_inv hcfg
+    obtain ⟨self2, hsync, hcfg⟩ := Library.bind_ok_inv hcfg
+    simp only [ok.injEq, Prod.mk.injEq] at hcfg
+    obtain ⟨rfl, rfl⟩ := hcfg
+    obtain ⟨_, _, ht, hnow, _, haux⟩ := copied_preserves_layers hcop
+    rw [StackEffect.sync_link_due_eq] at hsync
+    refine ⟨(fun h => by cases h), fun _ => ?_⟩
+    by_cases hlt : self1.link.due < self1.link.arp_due
+    · rw [ite_eq_left hlt, ok.injEq] at hsync
+      subst hsync
+      have hltv : self1.link.due.val < self1.link.arp_due.val := hlt
+      exact ⟨ht, hnow, by show self1.link.due.val = min self1.link.due.val self1.link.arp_due.val; omega, haux⟩
+    · rw [ite_eq_right hlt, ok.injEq] at hsync
+      subst hsync
+      have hge : ¬ (self1.link.due.val < self1.link.arp_due.val) := hlt
+      exact ⟨ht, hnow, by show self1.link.arp_due.val = min self1.link.due.val self1.link.arp_due.val; omega, haux⟩
+
 /-- `InterfaceOf.routes_due` clears `changed`, applies `Stack.configure`,
 frames `Poll.Related` to the configured `(link, ip)` (pure stutter when
 `applied = false`), and refreshes `link_due` and clean `config_gen` when
@@ -318,50 +370,7 @@ theorem routes_due_related
     unfold iface.InterfaceOf.routes_due
     rw [hcfg, Std.bind_ok]
     rfl
-  have hprops : (applied = false → s' = self.stack) ∧
-      (applied = true →
-        s'.turn = self.stack.turn ∧ s'.last_now = self.stack.last_now ∧
-        s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
-        facade.has_aux_flag s'.config_gen = ok false) := by
-    unfold Stack.configure at hcfg
-    obtain ⟨len4, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨len6, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨s0, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨s1, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨b, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcfg
-      obtain ⟨rfl, rfl⟩ := hcfg
-      exact ⟨fun _ => rfl, fun h => by cases h⟩
-    | true =>
-      simp only [↓reduceIte] at hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨self1, hcop, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨self2, hsync, hcfg⟩ := Library.bind_ok_inv hcfg
-      simp only [ok.injEq, Prod.mk.injEq] at hcfg
-      obtain ⟨rfl, rfl⟩ := hcfg
-      obtain ⟨_, _, ht, hnow, _, haux⟩ := copied_preserves_layers hcop
-      rw [StackEffect.sync_link_due_eq] at hsync
-      refine ⟨(fun h => by cases h), fun _ => ?_⟩
-      by_cases hlt : self1.link.due < self1.link.arp_due
-      · rw [ite_eq_left hlt, ok.injEq] at hsync
-        subst hsync
-        have hltv : self1.link.due.val < self1.link.arp_due.val := hlt
-        exact ⟨ht, hnow, by show self1.link.due.val = min self1.link.due.val self1.link.arp_due.val; omega, haux⟩
-      · rw [ite_eq_right hlt, ok.injEq] at hsync
-        subst hsync
-        have hge : ¬ (self1.link.due.val < self1.link.arp_due.val) := hlt
-        exact ⟨ht, hnow, by show self1.link.arp_due.val = min self1.link.due.val self1.link.arp_due.val; omega, haux⟩
+  have hprops := stack_configure_return_fields hcfg
   refine ⟨hrun, hprops.1, hprops.2,
     Related.frame related
       (fun j => ⟨⟨s'.link, s'.ip, j.lower.pending⟩,
