@@ -60,8 +60,9 @@ private theorem link_send_to_now_inv
     cases hdr with
     | mk linkLen mac' linkLeast =>
       simp only [ok.injEq, Prod.mk.injEq] at hSend
-      obtain ⟨hMac, rfl⟩ := hSend
+      obtain ⟨hMac, hL⟩ := hSend
       cases hMac
+      subst l1
       have hLinkHdr :
           linkTakes.LayerInst.header link req = ok (.Now ⟨linkLen, (), linkLeast⟩, linkNext) :=
         (LinkEffect.send_to_header_now linkMem link linkNext req linkLen linkLeast mac hPrep).2
@@ -299,7 +300,7 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
                 have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
                 obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame⟩ :=
                   link_send_to_now_inv hSendTo
-                exact ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, next,
+                exact ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
                   (fun _ => rawBack raw), raw, rawBack,
                   tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled,
                   hSendTo, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame, hHdrLen, hTotal,
