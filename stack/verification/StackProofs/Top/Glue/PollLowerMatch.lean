@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollLowerRun
 import IpLayer.Effect.Ip.Unblocked
+import LayerRfc.Form
 
 /-! Recover the joined receipts of a returned lower step. -/
 
@@ -231,6 +232,39 @@ theorem lower_link_ready_to_call
     rw [prepared, Std.bind_ok, uncurry_apply_pair, Std.bind_ok]
     rfl
   exact lower_link_plan_to_call (staged := staged) related fast chain rfl rfl emit deviceSize returned
+
+/-- The Link RFC relation supplies the successful exact-length emission
+of a ready frame. The clock and deadline-cache facts select the native arm. -/
+theorem lower_live_link_ready_to_call
+    {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
+    {link : StackDriven.LinkState} {header : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    {E F U W N Q A : Type} {api : Machines.Calls.Api StackDriven.LinkState Q A}
+    {r : Machines.Rfc E F U W N} {reading bound back backUp linkRel sized sizedDown logs history}
+    (spec : Machines.Calls.MeetsRfc linkTakes api r reading bound back backUp linkRel sized sizedDown)
+    (live : linkRel before.concrete.ifaceState.stack.link logs history)
+    (related : Related before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (cache : before.concrete.ifaceState.stack.link_due.val =
+      min before.concrete.ifaceState.stack.link.due.val before.concrete.ifaceState.stack.link.arp_due.val)
+    (linkClock : before.concrete.ifaceState.stack.link.now.val ≤ before.concrete.ifaceState.stack.last_now.val)
+    (prepared : linkTakes.LayerInst.prepare before.concrete.ifaceState.stack.link
+      before.concrete.ifaceState.stack.last_now = ok (some header, link))
+    (deviceSize : ∀ {buf : Slice U8} {back}, driver.transmit before.concrete.dev now header.len =
+      ok (some buf, back) → header.len ≤ buf.len → buf.len = header.len)
+    (returned : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+      before.concrete.dev = ok (answer, out, deviceOut)) :
+    ∃ control joined frame,
+      let next : Point := ⟨{ before.concrete with
+        ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
+      LowerCall driver now tcp udp before answer frame next ∧
+        Related next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+  obtain ⟨offer, link', _, actual, _, _, offers, _⟩ := spec.prepare before.concrete.ifaceState.stack.last_now live
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans prepared))
+  apply lower_link_ready_to_call related cache linkClock prepared _ deviceSize returned
+  intro buf length
+  obtain ⟨sent, bytes, _, wrote, preserved, _⟩ := (offers header rfl).2.2.2.1 buf length
+  exact ⟨sent, bytes, wrote, preserved⟩
+
+#print axioms lower_live_link_ready_to_call
 
 /-- Recover the packet, Link wrap and padding from the actual IP emit.
 The subsequence writebacks preserve the length of the original device grant. -/
