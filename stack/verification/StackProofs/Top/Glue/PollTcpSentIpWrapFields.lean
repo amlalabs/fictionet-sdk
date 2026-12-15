@@ -116,6 +116,9 @@ structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState R MB) (tick : U64)
     Machines.callNow tick < ip'.host.last4_until
   last6_until_gt : Machines.callNow tick < ip.host.last6_until →
     Machines.callNow tick < ip'.host.last6_until
+  last6_fresh_at_tick : ip.host.routes6_len ≠ 0#usize →
+    (ip.host.last6.2.2 = none ∨ Machines.callNow tick < ip.host.last6_until) →
+    ip'.host.last6.2.2 = none ∨ Machines.callNow tick < ip'.host.last6_until
 
 theorem callNow_lt_u64_max (tick : U64) : Machines.callNow tick < core.num.U64.MAX := by
   show (Machines.callNow tick).val < core.num.U64.MAX.val
@@ -204,7 +207,8 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
         ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
-        now_eq := fun _ => hiEq, last4_until_gt := id, last6_until_gt := id }
+        now_eq := fun _ => hiEq, last4_until_gt := id, last6_until_gt := id,
+        last6_fresh_at_tick := fun _ fresh => fresh }
     | V4 d =>
       simp only [hdst] at h
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -257,7 +261,8 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
         ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
-        now_eq := fun _ => hiEq, last4_until_gt := hhostShape.2, last6_until_gt := id }
+        now_eq := fun _ => hiEq, last4_until_gt := hhostShape.2, last6_until_gt := id,
+        last6_fresh_at_tick := fun _ fresh => fresh }
   | V6 s =>
     simp only [hsrc] at h
     cases hdst : req.destination with
@@ -275,7 +280,8 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
         ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
-        now_eq := fun _ => hiEq, last4_until_gt := id, last6_until_gt := id }
+        now_eq := fun _ => hiEq, last4_until_gt := id, last6_until_gt := id,
+        last6_fresh_at_tick := fun _ fresh => fresh }
     | V6 d =>
       simp only [hdst] at h
       obtain ⟨host, hhost, h⟩ := Library.bind_ok_inv h
@@ -292,7 +298,8 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
             host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now) ∧
           (Machines.callNow tick < ip.host.last4_until → Machines.callNow tick < host.last4_until) ∧
           (Machines.callNow tick < ip.host.last6_until → Machines.callNow tick < host.last6_until) ∧
-          (ip.host.routes6_len ≠ 0#usize → host.now = Machines.callNow tick) := by
+          (ip.host.routes6_len ≠ 0#usize → host.now = Machines.callNow tick) ∧
+          (ip.host.routes6_len ≠ 0#usize → Machines.callNow tick < host.last6_until) := by
         split at hhost
         · rename_i hne
           have hr6 : ip.host.routes6_len ≠ 0#usize := by simpa using hne
@@ -307,19 +314,22 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
             · cases (Library.ok_pair_inj hp4).2; exact hlt
           split at hhost
           · cases Library.ok_inj hhost
-            refine ⟨rfl, fun hle => ?_, hu4, fun _ => callNow_lt_u64_max tick, fun _ => rfl⟩
+            refine ⟨rfl, fun hle => ?_, hu4, fun _ => callNow_lt_u64_max tick,
+              fun _ => rfl, fun _ => callNow_lt_u64_max tick⟩
             have h1 := hle hr6
             apply UScalar.eq_of_val_eq
             rw [core.cmp.impls.OrdU64.max_val]; dsimp only; omega
-          · cases Library.ok_inj hhost
-            refine ⟨rfl, fun hle => ?_, hu4, id, fun _ => rfl⟩
-            have h1 := hle hr6
-            apply UScalar.eq_of_val_eq
-            rw [core.cmp.impls.OrdU64.max_val]; dsimp only; omega
+          · rename_i hUnexpired
+            cases Library.ok_inj hhost
+            refine ⟨rfl, fun hle => ?_, hu4, id, fun _ => rfl, fun _ => ?_⟩
+            · have h1 := hle hr6
+              apply UScalar.eq_of_val_eq
+              rw [core.cmp.impls.OrdU64.max_val]; dsimp only; omega
+            · exact lt_of_not_ge hUnexpired
         · rename_i heq
           have hr6 : ip.host.routes6_len = 0#usize := UScalar.eq_of_val_eq (by simpa using heq)
           cases Library.ok_inj hhost
-          exact ⟨rfl, fun _ => hiEq, id, id, fun h => (h hr6).elim⟩
+          exact ⟨rfl, fun _ => hiEq, id, id, fun h => (h hr6).elim, fun h => (h hr6).elim⟩
       have hw6Shape : host1 = { host with last6 := host1.last6, last6_until := host1.last6_until } ∧
           (Machines.callNow tick < host.last6_until → Machines.callNow tick < host1.last6_until) := by
         unfold wrap6 at hw6
@@ -344,7 +354,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
               have hlenEq : host.routes6_len = ip.host.routes6_len := by rw [hhostShape.1]
               rw [hlenEq] at hpos
               intro h0; rw [h0] at hpos; exact absurd hpos (by decide)
-            have hnowEq := hhostShape.2.2.2.2 hne
+            have hnowEq := hhostShape.2.2.2.2.1 hne
             obtain ⟨s1, _, hrun⟩ := Library.bind_ok_inv hrun
             rw [hnowEq] at hrun
             exact earliest_expiry6_gt (callNow_lt_u64_max tick) hrun
@@ -382,7 +392,8 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hhostShape.2.1,
         last4_until_gt := hhostShape.2.2.1,
-        last6_until_gt := fun hlt => hw6Shape.2 (hhostShape.2.2.2.1 hlt) }
+        last6_until_gt := fun hlt => hw6Shape.2 (hhostShape.2.2.2.1 hlt),
+        last6_fresh_at_tick := fun hRoutes _ => Or.inr (hw6Shape.2 (hhostShape.2.2.2.2.2 hRoutes)) }
 
 /-! ## Section 2: Unconditional transfer of `IpPrepareQuietAt` across `Ip.wrap` -/
 

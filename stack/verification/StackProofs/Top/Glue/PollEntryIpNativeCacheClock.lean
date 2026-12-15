@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
+import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import IpLayer.Effect.PathMtuClock
 
 open Aeneas Aeneas.Std Result
@@ -194,11 +195,43 @@ theorem ipNative_wrap6_static_last6Fresh
     · have hKeep := hfresh1.2 hNonempty
       simpa only [host2, hRefresh, ↓reduceIte] using hKeep
 
+/-- Every successful native wrap at the settled poll clock preserves the
+IPv6 cache freshness needed by the next header, on either address family. -/
+theorem ipNative_wrap_preserves_last6Fresh_at_poll_clock
+    {s next : StackDriven.IpState R MB} {rq : IpSend U32 Unit}
+    {now : U64} {out out' : Slice U8}
+    (hClock : callTime now = s.host.now.val)
+    (hFresh : IpSendLast6Fresh (liveRoutes6 s) s)
+    (hWrap : (ipLayer R MB).wrap s now rq out = ok (next, out')) :
+    next.host.now.val = callTime now ∧ liveRoutes6 next = liveRoutes6 s ∧
+      IpSendLast6Fresh (liveRoutes6 next) next := by
+  have fields := ip_wrap_fields_preserved hWrap
+  have hCall : (callNow now).val = s.host.now.val := (callNow_val now).trans hClock
+  have hNextClock : next.host.now.val = (callNow now).val := by
+    rw [fields.now_eq (fun _ => hCall.ge), core.cmp.impls.OrdU64.max_val, hCall, Nat.max_self]
+  have hRoutes : liveRoutes6 next = liveRoutes6 s := by
+    rw [liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len]
+  refine ⟨hNextClock.trans (callNow_val now), hRoutes, fun hNonempty => ?_⟩
+  have hOldRoutes : liveRoutes6 s ≠ [] := hRoutes ▸ hNonempty
+  have hCount : s.host.routes6_len ≠ 0#usize := by
+    intro hZero
+    exact hOldRoutes (by rw [liveRoutes6, hZero]; rfl)
+  have hOldFresh : s.host.last6.2.2 = none ∨ callNow now < s.host.last6_until := by
+    rcases hFresh hOldRoutes with hEmpty | hDeadline
+    · exact Or.inl hEmpty
+    · right
+      show (callNow now).val < s.host.last6_until.val
+      rwa [hCall]
+  rcases fields.last6_fresh_at_tick hCount hOldFresh with hEmpty | hDeadline
+  · exact Or.inl hEmpty
+  · exact Or.inr (by rw [hNextClock]; exact hDeadline)
+
 #print axioms ipNative_last6Fresh_of_set_now
 #print axioms ipNative_host_tick_at_settled_clock
 #print axioms ipNative_path_mtu_clock_at_settled_clock
 #print axioms ipNative_liveRoutes6_nil_of_skip_prepare
 #print axioms ipNative_prepare_skip_last6Fresh
 #print axioms ipNative_wrap6_static_last6Fresh
+#print axioms ipNative_wrap_preserves_last6Fresh_at_poll_clock
 
 end StackGlue.Poll
