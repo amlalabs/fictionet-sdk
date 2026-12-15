@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpEgressConcreteCache
 import StackProofs.Top.Glue.PollLowerStepReplay
+import LinkLayer.Top.Deps.Wrap
 
 /-! Fixed-point conditions for the native Link/IP prepare at a poll tick. -/
 
@@ -38,6 +39,40 @@ theorem link_prepare_none_of_settled
   · split
     · rfl
     · simp only [deferred, bind_ok, ↓reduceIte]
+
+/-- A native idle prepare reaches this tick. If ND is still early and any
+owed frames are unchanged by pruning, a current deferral keeps the entire
+returned state fixed, including an owed queue that is still nonempty. -/
+theorem link_prepare_none_after_idle_of_deferral
+    {before link : StackDriven.LinkState} {tick : U64}
+    (idle : linkTakes.LayerInst.prepare before tick = ok (none, link))
+    (ndFuture : link.now < link.due)
+    (deferred : link.deferred = .At link.now)
+    (pruned : 0#usize < link.owed_len →
+      fictionet_layer_link.discovery.Link.prune_owed linkMem link link.now = ok link) :
+    linkTakes.LayerInst.prepare link tick = ok (none, link) := by
+  have nowLe : (Machines.callNow tick).val ≤ link.now.val := by
+    rw [Machines.callNow_val]
+    exact LinkLayerTop.prepare_now_ge idle
+  have advance : fictionet_layer_link.Link.advance linkMem link tick = ok link := by
+    rw [LinkEffect.advance_eq]
+    unfold LinkEffect.advancedLink LinkEffect.advancedNow
+    have notLater : ¬ (Machines.callNow tick > link.now) := fun later =>
+      Nat.not_lt_of_ge nowLe later
+    simp [notLater]
+  have early : ¬ (link.now ≥ link.due) := not_le_of_gt ndFuture
+  have held : LinkEffect.deferredAt link.deferred link.now = true :=
+    LinkEffect.deferredAt_true.mpr deferred
+  have prune : LinkEffect.PreparePrune linkMem link link.now link := by
+    by_cases owed : 0#usize < link.owed_len
+    · exact .owed owed (pruned owed)
+    · exact .empty owed
+  have settled : LinkEffect.PrepareSettle linkMem link tick link link link :=
+    ⟨advance, .early early, prune⟩
+  apply (LinkEffect.prepare_effect linkMem link tick none link).mpr
+  by_cases empty : link.owed_len = 0#usize
+  · exact .held settled held (.idle empty early)
+  · exact .held settled held (.owed empty)
 
 /-- A returned ICMP head can be quiet because it is absent or because
 the exact native deferral still applies to that head. -/
@@ -248,6 +283,7 @@ theorem exactLowerQuiet_of_component_prepares
     point.control.networkPending linkQuiet ipQuiet.prepare_none⟩
 
 #print axioms link_prepare_none_of_settled
+#print axioms link_prepare_none_after_idle_of_deferral
 #print axioms IpPrepareQuietAt.prepare_none
 #print axioms IpPrepareQuietAt.of_settled_clock
 #print axioms exactLowerQuiet_of_ip_prepare_quiet
