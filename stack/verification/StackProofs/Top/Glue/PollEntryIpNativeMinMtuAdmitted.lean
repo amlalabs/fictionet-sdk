@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
+import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollIpWantClockFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
@@ -40,55 +41,6 @@ theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
-
-theorem IpNativeEvolvedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
-    (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
-  { h with
-    pmax := h.pmax.frame rfl rfl rfl
-    routeCache := h.routeCache.advance_now hle
-    limitLeNow := le_trans h.limitLeNow hle
-    nowBelowMax := hlt
-    ident4Clock := h.ident4Clock.advance hle
-    ident4Deadline := le_trans h.ident4Deadline (Nat.add_le_add_right hle _)
-    sent4Ids := h.sent4Ids.advance hle
-    agedLe := le_trans h.agedLe hle }
-
-theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
-    (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
-    ∃ keep4 keep6 qa,
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s qa ∧
-      qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
-                    aged := t } := by
-  obtain ⟨entries4, view4, cache4, floor4, times4⟩ := h.pmtu4
-  obtain ⟨entries6, view6, count6, paths6, table6⟩ := h.pmtu
-  let keep4 := IpLayerPmtu.keep4At entries4 t s.host.config.path_mtu_expiry_ms.1
-  let keep6 := IpLayerPmtu.keep6At t s.host.config.path_mtu_expiry_ms.2
-  let qa : Whole.State :=
-    { q with pmtu4 := Whole.Pmtu4Cache.keep q.pmtu4 keep4
-             paths := { q.paths with paths := q.paths.paths.filter keep6 }
-             aged := t }
-  have floor6 : 300000 ≤ s.host.config.path_mtu_expiry_ms.2.val := by
-    have := h.expiry6Min; rw [← h.cfgEq] at this; exact this
-  have hAged : Whole.Aged q t keep4 keep6 qa :=
-    ⟨fun i hdrop hsome => IpLayerPmtu.keep4At_dropped cache4 times4 i hdrop hsome,
-     fun e he hdrop => IpLayerPmtu.keep6At_dropped floor6 _ 0 e (paths6 ▸ he) hdrop, rfl⟩
-  refine ⟨keep4, keep6, qa, hAged, { h with
-    pmax := h.pmax.frame rfl rfl rfl
-    paths := by
-      obtain ⟨failed, shape, routes, redirect⟩ := h.paths
-      exact ⟨failed, fun e he => shape e (List.mem_of_mem_filter he), routes, redirect⟩
-    agedLe := by_now
-    pmtu := ⟨entries6, view6, count6, by
-      change q.paths.paths.filter keep6 = _
-      rw [paths6]; exact (IpLayerPmtu.pmtuPaths_held6_age after _).symm, table6⟩
-    pmtu4 := ⟨entries4, view4, by
-      change IpLayerPmtu.estimates4 (Whole.Pmtu4Cache.keep q.pmtu4 keep4) = _
-      rw [IpLayerPmtu.estimates4_keep, cache4]; exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm,
-      floor4, IpLayerPmtu.times4_later after times4⟩ }, rfl⟩
 
 theorem IpNativeEvolvedAt.hostConfig_eq
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -596,11 +548,7 @@ structure IpNativeAdmittedOperations (R MB : Usize)
         Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
         (∀ hd, o = some hd →
           OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (∀ out : Slice U8, out.length = hd.len.val →
-            ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
-              Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
-              r.At (r.clock (l ++ es) now) es' ∧
-              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
+          IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h) ∧
         (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
           ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
             (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
@@ -657,6 +605,8 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     have front := ip_prepare_some_front prepare
     have unsent := fun why => ipNativeEvolvedRel_prepared_unsent now why reached front
     have deferred := ipNativeEvolvedRel_prepared_deferred now hd.requested reached
+    obtain ⟨timely, fits⟩ := ready hd rfl
+    have emit := fun input inputLength => ipNativeEvolvedRel_prepared_emit now input reached front fits inputLength
     obtain ⟨_, _, _, _, _, state, post⟩ := reached
     obtain ⟨candidate, read, empty, nonempty⟩ :=
       front_spec (ipMem R MB) written.host.icmp state.q.owed post.inv.owed
@@ -666,19 +616,17 @@ theorem ipNativeEvolvedRel_admittedClockSpec
     | cons frame rest =>
       obtain ⟨actual, actualEq, size, bounded, _, bytes, _, _⟩ := nonempty frame rest queue
       have same := Option.some.inj (actualEq.symm.trans candidateEq)
-      obtain ⟨timely, emit⟩ := ready hd rfl
       refine ⟨same ▸ bounded.trans post.inv.icmpSizeMax, same ▸ size.trans bytes.symm,
         timely, ?_, (by simpa only [List.append_assoc] using unsent), deferred⟩
       intro input inputLength
       obtain ⟨next, output, more, wrote, nextRel, moreAt, moreTime⟩ := emit input inputLength
       exact ⟨next, output, more, wrote, (ip_emit_length wrote).trans inputLength,
-        nextRel, moreAt, moreTime⟩
+        (by simpa only [List.append_assoc] using nextRel), moreAt, moreTime⟩
   unblocked := fun rel => ipNativeEvolvedRel_unblocked_spec rel
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel
 
 end NativeOrdinaryAndAdmitted
 
-#print axioms IpNativeEvolvedInv.age_step
 #print axioms IpNativeEvolvedRel.set_acquiring4_step
 #print axioms ipNativeEvolvedRel_acquireStep
 #print axioms ipNativeEvolvedRel_call_maxSizes
