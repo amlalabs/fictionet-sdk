@@ -78,14 +78,10 @@ theorem admitted_native_configured_public_poll_sequence
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
     (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpState))
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (ipSpecOfStart : ∀ (cfg : fictionet_layer_ip.Config)
+    (ipOperationsOfStart : ∀ (cfg : fictionet_layer_ip.Config)
         (ctor : FictionetSpec.Ip.Host.Whole.State → Prop),
       IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
-      IpAdmittedClockSpec R MB (ipNativeEvolvedRfc cfg [] [] [] initialSix)
-        RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
-        RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-        (IpNativeEvolvedRel cfg [] [] [] initialSix ctor)
-        (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none)
+      IpNativeAdmittedOperations R MB cfg [] [] [] initialSix ctor)
     (queuedSources : ∀ c facts n, LayerFactsOf c facts →
       UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
       NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n)
@@ -150,7 +146,8 @@ theorem admitted_native_configured_public_poll_sequence
     q = IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
       (some s.stack.ip.reasm.data_max.val) initialSix
-  have ipSpec := ipSpecOfStart ipCfg ipCtor ipStart
+  have ipSpec := ipNativeEvolvedRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
+    (ipOperationsOfStart ipCfg ipCtor ipStart)
   rw [StackHeadlineJoin.ipBackUp_eq_pairBack] at ipSpec
   obtain ⟨bundle, _, _, _, seed⟩ :=
     admitted_joined_seed_of_new tcpLaws ifaceNew startTcp installed onDevice sockNew

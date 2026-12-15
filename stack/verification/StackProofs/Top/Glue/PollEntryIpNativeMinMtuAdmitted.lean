@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollIpWantClockFrame
+import StackProofs.Top.Glue.PollDeviceGrantLengths
+import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
 
 /-! # Full-range (`68..65535`) ordinary laws and `IpAdmittedClockSpec` on `IpNativeEvolvedRel`
 
@@ -517,14 +519,11 @@ theorem ipNativeEvolvedRel_want_of_header
   exact ⟨s', [], wanted, by simpa using next, (fun _ member => by cases member),
     (fun recoverable => by simpa using recoverable)⟩
 
-/-- Direct `IpAdmittedClockSpec` packager on `IpNativeEvolvedRel` across the
-entire native `68..65535` MTU range, combining the unconditional `kept`/`call`/
-`pull`/`unblocked`/`wake` laws with admitted arrival, header/wrap, and prepare
-hooks. IP wait follows from the header hook. -/
-theorem ipNativeEvolvedRel_admittedClockSpec
+/-- The arrival, header and prepare continuations needed by native IP at the poll clock. -/
+structure IpNativeAdmittedOperations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
-    (arriveHook : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
+    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
+  arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
       let m := ipTakes R MB
@@ -542,38 +541,35 @@ theorem ipNativeEvolvedRel_admittedClockSpec
          (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
           r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
           ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
-            r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
-    (headerHook : ∀ {s l h} (rq : IpSend U32 Unit),
+            r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+  header : ∀ {s l h} (rq : IpSend U32 Unit),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       let m := ipTakes R MB
       let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
       let Rel := IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
-      ∃ o s', m.LayerInst.header s rq = ok (o, s') ∧
-        Rel s' l h ∧ m.LayerInst.header s' rq = ok (o, s') ∧
+      ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o ∧
         (∀ hd, o = .Now hd →
-          hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.least.val ≤ RfcFormIpReading.ipMaxPacketLen ∧
-          (∀ (now : U64), s'.host.now.val ≤ callTime now →
+          (∀ (now : U64), s.host.now.val ≤ callTime now →
             ∀ (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.payload.val →
-            ∃ s'' out' es, m.LayerInst.wrap s' now rq out = ok (s'', out') ∧
-              out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-              (pad hd.least.val out'.val).length = hd.requested.bytes.val ∧
+            ∃ s'' out' es, m.LayerInst.wrap s now rq out = ok (s'', out') ∧
+              out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
               Rel s'' (l ++ es)
                 (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
-                       .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
+                       .down (.unit hd.requested out'.val)]) ∧
               r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-          ∀ f selected, ∃ g, headerRefusal m.LayerInst s' hd.len selected f = ok g ∧
+          ∀ f selected, ∃ g, headerRefusal m.LayerInst s hd.len selected f = ok g ∧
             ∀ now : U64, ∃ es,
-              Rel s' (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+              Rel s (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
               r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-        (o = .Later → ∀ (now : U64) s'', m.LayerInst.want s' now rq = ok s'' →
+        (o = .Later → ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
           ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
             ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
           Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
             ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max) ∧
         (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-          Rel s' (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
-    (prepareHook : ∀ {s l h} (now : U64),
+          Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
+  prepare : ∀ {s l h} (now : U64),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
       let m := ipTakes R MB
@@ -604,20 +600,48 @@ theorem ipNativeEvolvedRel_admittedClockSpec
               ¬ r.Due (l ++ es) (r.clock l now)) ∧
             ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
               r.Recoverable (l ++ es) (r.latest (l ++ es)) →
-                QuietEnd true m s' (r.Finished (l ++ es))))) :
+                QuietEnd true m s' (r.Finished (l ++ es))))
+
+/-- The native IP specification uses the ordinary native laws and the admitted
+protocol continuations. Header size and wrap length follow from the successful
+native operations at any supported device MTU. -/
+theorem ipNativeEvolvedRel_admittedClockSpec
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (operations : IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.kept
-  arriveAt := fun now b rel hclk => arriveHook now b rel hclk
+  arriveAt := fun now b rel hclk => operations.arrive now b rel hclk
   call := fun now q adm rel => ipNativeEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeEvolvedRel_pull_spec now rel
-  header := fun rq rel => headerHook rq rel
+  header := fun rq rel => by
+    obtain ⟨o, header, ready, later, never⟩ := operations.header rq rel
+    have decision := layer_header_of_host header
+    refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
+    intro hd isReady
+    subst o
+    obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd header
+    refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, (ready hd rfl).2⟩
+    intro now clock out fits sized
+    obtain ⟨next, out', events, wrapped, payload, live, atTime, onTime⟩ :=
+      (ready hd rfl).1 now clock out fits sized
+    have length := ip_wrap_length wrapped
+    have noPadding : pad hd.least.val out'.val = out'.val :=
+      pad_of_le (by rw [least]; exact Nat.zero_le _)
+    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
+    · rw [noPadding]
+      change out'.length = hd.requested.bytes.val
+      change out.length - hd.len.val = rq.payload.val at sized
+      rw [length, bytes]
+      omega
+    · simpa only [noPadding] using live
   want := fun now rq rel => by
-    obtain ⟨o, next, header, _⟩ := headerHook rq rel
-    exact ipNativeEvolvedRel_want_of_header now rq rel ⟨o, next, header⟩
-  prepareAt := fun now rel hclk => prepareHook now rel hclk
+    obtain ⟨o, header, _⟩ := operations.header rq rel
+    exact ipNativeEvolvedRel_want_of_header now rq rel ⟨o, _, layer_header_of_host header⟩
+  prepareAt := fun now rel hclk => operations.prepare now rel hclk
   unblocked := fun rel => ipNativeEvolvedRel_unblocked_spec rel
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel
 
