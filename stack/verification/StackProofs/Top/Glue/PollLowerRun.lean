@@ -3,7 +3,7 @@ import Library
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollLowerStep
 import StackProofs.Top.Glue.TransportIdle
-import StackProofs.Top.Glue.PollEgressState
+import StackProofs.Top.Glue.PollEgressRound
 
 /-! Matching a lower-only drain to its actual ordered joined calls. -/
 
@@ -164,6 +164,61 @@ theorem lower_idle_then_transport_idle
       after.joined.lower chain tcpIdle udpIdle).2.2.2.2
 
 #print axioms lower_idle_then_transport_idle
+
+/-- A blocking round asks for resume only after a transport retry whose
+lower step found no frame. The resumed state includes that idle writeback. -/
+theorem egress_round_retry_of_resume
+    {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool}
+    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked true)) :
+    ∃ tick udpState due waits ifaceState dev afterSockets changedAfter stack nextDev,
+      Stack.impl.last_now start.ifaceState.stack = ok tick ∧ (due || waits) = true ∧
+      iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
+        { start.sockets with tcp := { start.sockets.tcp with now := tick }, udp := udpState }
+        (due, waits) changed =
+        ok (.Retry, ifaceState, dev, afterSockets, changedAfter) ∧
+      iface.egress.InterfaceOf.lower_step driver ifaceState.stack now dev =
+        ok (.Nothing, stack, nextDev) ∧
+      out = ⟨{ ifaceState with stack }, nextDev, afterSockets⟩ ∧ marked = true := by
+  unfold egressRound egressRoundBody at step
+  obtain ⟨tick, clock, step⟩ := Library.bind_ok_inv step
+  obtain ⟨due, _, step⟩ := Library.bind_ok_inv step
+  obtain ⟨⟨udpState, waits⟩, _, step⟩ := Library.bind_ok_inv step
+  simp only [uncurry_apply_pair] at step
+  by_cases enabled : (due || waits) = true
+  · simp only [enabled, ↓reduceIte] at step
+    obtain ⟨⟨went, state, dev, sockets, changedAfter⟩, turn, step⟩ := Library.bind_ok_inv step
+    cases went with
+    | Retry =>
+      obtain ⟨⟨lower, stack, nextDev⟩, sent, step⟩ := Library.bind_ok_inv step
+      cases lower with
+      | Nothing =>
+        have eq := Library.ok_inj step
+        cases eq
+        exact ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
+          clock, enabled, turn, sent, rfl, rfl⟩
+      | Retry => exact (lower_step_not_retry driver now _ _ _ _ sent).elim
+      | Full => cases Library.ok_inj step
+      | Sent =>
+        obtain ⟨⟨canContinue, drained, outDev, changed⟩, _, step⟩ := Library.bind_ok_inv step
+        cases canContinue with
+        | false => cases Library.ok_inj step
+        | true =>
+          obtain ⟨tcpFirst, _, step⟩ := Library.bind_ok_inv step
+          cases tcpFirst with
+          | false => cases Library.ok_inj step
+          | true =>
+            obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
+            obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
+            cases Library.ok_inj step
+    | Sent => cases Library.ok_inj step
+    | Nothing => cases Library.ok_inj step
+    | Full => cases Library.ok_inj step
+  · simp only [enabled] at step
+    cases Library.ok_inj step
+
+#print axioms egress_round_retry_of_resume
 
 #print axioms lower_step_not_retry
 #print axioms lower_drain_lift
