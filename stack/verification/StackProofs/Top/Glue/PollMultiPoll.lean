@@ -302,6 +302,37 @@ structure PollStepReceiptsOf
     mid.ifaceState = out.ifaceState → mid.dev = out.dev →
     live out.ifaceState out.sockets controlOut final
 
+/-- Use the native configured prefix and closing fields to assemble the
+per-poll receipts from egress's remaining history and socket facts. -/
+def PollStepReceiptsOf.of_configured_prefix
+    {deviceMtu : U32} {initial : Layers}
+    (tcpRows : RowsLawful rowOps)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (egress : ∀ {start : State} {timestamp : time.Instant} {input : Input} {tcpIdle : Bool},
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
+      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+        (openPollAddressedConfigApi tcp udp deviceMtu) initial
+        (LiveEgressPoint tcp (fun state => PrefixUdp.socketReady udp state.sockets ∧
+          state.sockets.tcp.host.too_big = none ∧ state.sockets.udp.udp.too_big = none))) :
+    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (fun _ ss _ _ => PrefixUdp.socketReady udp ss) where
+  egressLive := fun _ _ _ state => PrefixUdp.socketReady udp state.sockets ∧
+    state.sockets.tcp.host.too_big = none ∧ state.sockets.udp.udp.too_big = none
+  prefixByRows state run := by
+    obtain ⟨_, control, joined, _, _, reached, entry⟩ :=
+      poll_prefix_of_addressed_config tcpRows udpRows entries state.prior state.related state.startLive
+        ⟨state.lastNowLeMax, state.clockMicros, state.linkDue⟩ state.quiet run
+    exact ⟨control, joined, reached, entry.live.1, entry.ifaceInv, entry.live.2, entry.pathNoticesEmpty⟩
+  egress := egress
+  egressTooBigQuiet ready := ready.2
+  liveAfterClosing ready _ _ sweep _ _ := by
+    unfold PrefixUdp.socketReady at ready ⊢
+    rw [sweep.udpKept]
+    exact ready.1
+
 /-- Receipts for the original TCP settlement and UDP report API. -/
 abbrev PollStepReceipts
     (driver : device.Device D)
@@ -622,6 +653,7 @@ theorem poll_sequence_reaches_and_rfc
 #print axioms pollLiveStateByRows_step
 #print axioms poll_sequence_step_induction_of
 #print axioms poll_sequence_step_induction
+#print axioms PollStepReceiptsOf.of_configured_prefix
 #print axioms poll_sequence_addressed_config
 #print axioms poll_sequence_reaches_and_rfc
 
