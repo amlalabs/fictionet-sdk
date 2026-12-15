@@ -1,0 +1,152 @@
+import StackProofs.Top.Glue.PollEgressState
+
+/-! A round of the egress loop either keeps going or returns with the
+actual changed and resume bits. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+
+/-- The next action of the scheduler, including its entire writeback. -/
+inductive EgressAdvance (S : Type) where
+  | next (state : S) (changed : Bool)
+  | stop (state : S) (changed resume : Bool)
+
+/-- One round, with the recursive and terminal continuations left open.
+The retry leg sends the lower frame first, drains any remaining lower
+frames, and runs the UDP pull when that gives TCP the next turn. -/
+def egressRoundBody {Out : Type}
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
+    (next : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
+    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Bool → Result Out) :
+    Result Out := do
+  let tick ← Stack.impl.last_now s.ifaceState.stack
+  let due ← if tcpIdle then ok false else
+    sockets.tcp.TcpSockets.egress_due tcp { s.sockets.tcp with now := tick } tick
+  let (udpState, waits) ← if udpEmpty then ok (s.sockets.udp, false) else do
+    let waiting ← if core.option.Option.is_none s.sockets.udp.udp.send_error then
+      sockets.udp.UdpSockets.waiting udp s.sockets.udp
+    else ok false
+    ok (s.sockets.udp, waiting)
+  let ready := { s with sockets := { s.sockets with tcp := { s.sockets.tcp with now := tick }, udp := udpState } }
+  if due || waits then
+    let (went, ifaceState, dev, socketSet, marked) ← iface.egress.InterfaceOf.turn
+      isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets (due, waits) changed
+    let turned := { ready with ifaceState, dev, sockets := socketSet }
+    match went with
+    | .Sent => next turned true
+    | .Retry =>
+      let (lower, stack, nextDev) ← iface.egress.InterfaceOf.lower_step
+        driver turned.ifaceState.stack now turned.dev
+      let lowerState := { turned with ifaceState := { turned.ifaceState with stack }, dev := nextDev }
+      match lower with
+      | .Sent =>
+        let (continues, ifaceState, dev, marked) ← iface.egress.InterfaceOf.lower_drain
+          driver lowerState.ifaceState now lowerState.dev true
+        let drained := { lowerState with ifaceState, dev }
+        if continues then
+          let tcpFirst ← tx.Stack.tcp_first drained.ifaceState.stack
+          if tcpFirst then
+            let tick ← Stack.impl.last_now drained.ifaceState.stack
+            let us ← sockets.udp.UdpSockets.pull_all udp drained.sockets.udp tick
+            next { drained with sockets := { drained.sockets with udp := us } } marked
+          else
+            next drained marked
+        else
+          stop drained marked false
+      | .Retry => stop lowerState true true
+      | .Nothing => stop lowerState true true
+      | .Full => stop lowerState true false
+    | .Nothing => stop turned marked false
+    | .Full => stop turned marked false
+  else
+    stop ready changed false
+
+/-- A round with its result retained for the loop invariant. -/
+def egressRound
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
+    Result (EgressAdvance (EgressState R MB D TM UM TE UE B G C O U P Rows Addr)) :=
+  egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
+    (fun state marked => ok (.next state marked)) (fun state marked resume => ok (.stop state marked resume))
+
+/-- Interpreting a round's result runs the corresponding continuation.
+This lets the finite-round proof reason about the scheduler once, without
+depending on its recursive call. -/
+theorem egressRound_bind {Out : Type}
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
+    (next : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
+    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Bool → Result Out) :
+    Std.bind (egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed)
+      (fun result => match result with
+        | .next state marked => next state marked
+        | .stop state marked resume => stop state marked resume) =
+      egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed next stop := by
+  unfold egressRound egressRoundBody
+  simp only [Std.bind_assoc]
+  congr 1
+  funext tick
+  congr 1
+  funext due
+  congr 1
+  funext input
+  obtain ⟨udpState, waits⟩ := input
+  simp only [uncurry_apply_pair]
+  by_cases ready : (due || waits) = true
+  · simp only [ready, ↓reduceIte, Std.bind_assoc]
+    congr 1
+    funext receipt
+    obtain ⟨went, state, dev, socketSet, marked⟩ := receipt
+    simp only [uncurry_apply_pair]
+    cases went <;> simp only [Std.bind_ok, Std.bind_assoc]
+    congr 1
+    funext lowered
+    obtain ⟨answer, stack, nextDev⟩ := lowered
+    simp only [uncurry_apply_pair]
+    cases answer <;> simp only [Std.bind_ok, Std.bind_assoc]
+    congr 1
+    funext drained
+    obtain ⟨continues, state, dev, marked⟩ := drained
+    simp only [uncurry_apply_pair]
+    cases continues
+    · simp only [Bool.false_eq_true, ite_false, Std.bind_ok]
+    · simp only [↓reduceIte, Std.bind_assoc]
+      congr 1
+      funext tcpFirst
+      cases tcpFirst <;> simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok]
+  · simp only [ready, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+
+theorem choose_either {Out : Type} (a b : Bool) (yes no : Out) :
+    (if a || b then yes else no) = (if a then yes else if b then yes else no) := by
+  cases a <;> cases b <;> rfl
+
+/-- The translated loop performs one scheduler round, using its own
+recursion for the continuation. -/
+theorem egress_until_blocked_unroll
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
+    iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
+      s.ifaceState now s.dev s.sockets changed =
+    egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
+      (fun next marked => iface.egress.InterfaceOf.egress_until_blocked_loop
+        isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
+      (fun stop marked resume => ok (marked, resume, stop.toTuple)) := by
+  rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
+  simp only [egressRoundBody, choose_either, EgressState.toTuple]
+  congr 1
+
+#print axioms egress_until_blocked_unroll
+
+end StackGlue.Poll
