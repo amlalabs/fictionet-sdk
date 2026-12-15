@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollEntryAcquireReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
+import StackProofs.Top.Glue.PollEntryRoutesReplay
 
 /-! Entry replay under the same configuration and transport API as egress. -/
 
@@ -23,17 +24,17 @@ local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- The native report, acquisition, socket sync and addressed transport calls. -/
+/-- The native report, route, acquisition, socket sync and addressed transport calls. -/
 abbrev openPollAddressedConfigApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) :=
   pollAddressedTransportApi (R := R) (MB := MB) tcp udp
-    (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu))
+    (chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu)))
 
 theorem with_addressed_config_api {deviceMtu : U32} {before after : Layers}
     (run : PollReach tcp udp (openPollApi tcp udp deviceMtu) before after) :
     PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) before after :=
-  with_addressed_transport_api run.withAcquireCalls.withSocketSyncCalls
+  with_addressed_transport_api run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls
 
 /-- The entry report replay stays available after adding the native config calls. -/
 theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
@@ -43,28 +44,33 @@ theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
   PrefixReplay.lift (fun {init} =>
     prefixReplay_with_addressed_pulls (initial := init) entries) with_addressed_config_api
 
-/-- The exact acquisition and socket writes replay under the common poll API.
-    A native route update supplies its own reached state. -/
+/-- Replay every observed configuration write under the common poll API. -/
 theorem prefixOperations_of_addressed_config {initial : Layers} {deviceMtu : U32}
-    {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
-    (routes : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Sockets)
-      (control : Control) (joined : Layers),
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined →
-      Related s ss control joined → live s ss control joined →
-      Stack.configure s.stack s.cx.addressing.v4 s.cx.addressing.n4
-        s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (true, s') →
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-        (joinedView { s with changed := false, stack := s' } ss control) ∧
-      s'.link.medium = s.stack.link.medium) :
+    {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop} :
     PrefixOperations tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial live where
-  routesApplied := routes
+  routesApplied _ _ _ _ _ prior related _ ran := by
+    obtain ⟨reached, medium⟩ := routes_applied_reaches Reach.start related ran
+      (api := chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu))
+    exact ⟨prior.append (with_addressed_transport_api reached), medium⟩
   syncSocketsSlow _ _ _ _ _ prior related _ ran := by
     have reached := sync_sockets_slow_reaches_of_lift (deviceMtu := deviceMtu)
       (fun base => base.withAcquireCalls) Reach.start related ran
-    exact prior.append (with_addressed_transport_api reached)
+    exact prior.append (with_addressed_transport_api reached.withRoutesCalls)
   setAcquiring4 _ _ _ _ _ _ prior related _ ran :=
     set_acquiring4_reaches_of_lift
-      (fun step => with_addressed_transport_api step.withSocketSyncCalls) prior related ran
+      (fun step => with_addressed_transport_api step.withSocketSyncCalls.withRoutesCalls) prior related ran
+
+/-- The native entry execution establishes its reach and socket facts in the
+same call API that egress and closing use. -/
+theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+    PrefixConfigBridge tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (PrefixLive tcp udp (PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial)) :=
+  PrefixLive.of_operations tcpRows udpRows entries (prefixReplay_with_addressed_config entries)
+    prefixOperations_of_addressed_config
 
 /-- A public poll can use the addressed API from the native entry through the closing sweep. -/
 theorem public_poll_history_of_addressed_config
@@ -112,6 +118,7 @@ theorem public_poll_history_of_addressed_config
 #print axioms with_addressed_config_api
 #print axioms prefixReplay_with_addressed_config
 #print axioms prefixOperations_of_addressed_config
+#print axioms PrefixLive.of_addressed_config
 #print axioms public_poll_history_of_addressed_config
 
 end StackGlue.Poll
