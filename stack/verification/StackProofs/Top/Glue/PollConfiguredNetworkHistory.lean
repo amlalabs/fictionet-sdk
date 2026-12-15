@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollUdpActiveNetworkHistory
 import StackProofs.Top.Glue.PollEgressLowerReadiness
 import StackProofs.Top.Glue.PollMultiPoll
 import StackProofs.Top.Glue.PollIpPrepareIdleFixedPoint
+import StackProofs.Top.Glue.PollScheduledTransportRetry
 import StackProofs.Top.Glue.PollTerminalIdleAdapters
 import StackProofs.Top.Glue.PollTransportFullOperations
 
@@ -454,18 +455,7 @@ theorem configured_retry_outcome_at_cursor
     (retry : (match turn with
       | .First => iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets
       | .Second => iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets) =
-        ok (.Retry, after.toTuple))
-    (replay : ∀ (point : Point), point.concrete = start →
-      LayerStatesLive bundle (point.chooseTransport turn).joined →
-      stackReady point.concrete.ifaceState.stack →
-      let selected := point.chooseTransport turn
-      RelatedByRows TcpRows selected.concrete.ifaceState selected.concrete.sockets selected.control selected.joined →
-      ∃ pending, after.dev = start.dev ∧
-        scheduledUpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
-          (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control)
-          selected.concrete.ifaceState.stack.last_now =
-          ok (some (joinedView after.ifaceState after.sockets
-            { selected.control with networkPending := pending, transportPending := .Nothing }))) :
+        ok (.Retry, after.toTuple)) :
     TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Retry after := by
   obtain ⟨point, _, rfl, reach, tx, live⟩ :=
@@ -474,7 +464,13 @@ theorem configured_retry_outcome_at_cursor
   have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial selected.joined :=
     reach.append ((choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls)
   have selectedRelated := live.1.1.chooseTransport turn
-  obtain ⟨pending, device, ran⟩ := replay point rfl (extract selectedReach) live.2.2 selectedRelated
+  obtain ⟨_, ⟨_, _, ipLive⟩⟩ := link_ip_live_of_networkChainHistory live.1.1 live.2.1
+  have headerBound (_ : isIp = false) (req) (header : layer.Header (fictionet_interface_packets.Frame U32))
+      (ready : (ipLayer R MB).header point.concrete.ifaceState.stack.ip req =
+        ok (.Now header, point.concrete.ifaceState.stack.ip)) : header.len.val ≤ U32.max := by
+    obtain ⟨_, _, ran, _, _, bounded, _⟩ := bundle.m₂.header req ipLive
+    exact (bounded header (Library.ok_pair_inj (ran.symm.trans ready)).1).1.trans hooks.ipHeaderBound
+  obtain ⟨device, ran⟩ := scheduled_upper_retry_of_native_step (turn := turn) point.control retry headerBound
   obtain ⟨joined, reached, related⟩ :=
     scheduled_upper_retry_of_addressed_config_by_rows hooks.tcpRows selectedReach selectedRelated ran
   have post : PrefixUdp Udp after.sockets.udp.count after.sockets.udp.udp ∧ stackReady after.ifaceState.stack := by
@@ -483,15 +479,14 @@ theorem configured_retry_outcome_at_cursor
         keepsTcpReady (by intro impossible; cases impossible) live.2.2 retry⟩
     | Second => exact ⟨udp_step_keeps_prefixUdp hooks.udpRows live.1.2 retry,
         keepsUdpReady (by intro impossible; cases impossible) live.2.2 retry⟩
-  let mid : Point := ⟨after, { selected.control with networkPending := pending, transportPending := .Nothing }, joined⟩
+  let mid : Point := ⟨after, { selected.control with transportPending := .Nothing }, joined⟩
   exact .retry (preRetry := mid) (mid := mid) reached (device ▸ tx)
     (retryHandoff_of_scheduled_lower (fun ran => with_addressed_config_api ran))
     ⟨⟨related, post.1⟩, ⟨networkChainHistory_of_layerStatesLive (extract reached), post.2⟩⟩
 
 #print axioms configured_retry_outcome_at_cursor
 
-/-- The configured loop uses the scheduled cursor proofs for successful
-TCP and UDP steps, including every send in a continuing burst. -/
+/-- Replay every configured egress branch from its native cursor and writeback. -/
 theorem configured_egress_history_of_scheduled_sends
     {deviceMtu : U32} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
@@ -517,9 +512,7 @@ theorem configured_egress_history_of_scheduled_sends
       iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
       stackReady s')
     (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
-    (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
-    (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady))) :
+    (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
   refine configured_egress_history_of_native_steps udpHooks keepsLowerReady ?_ ?_
@@ -530,9 +523,7 @@ theorem configured_egress_history_of_scheduled_sends
     | Full =>
       exact configured_full_outcome_at_cursor (turn := .First) extract udpHooks keepsTcpReady keepsUdpReady cursor step
     | Retry =>
-      exact (TcpActiveReplayAtCursor.activeOutcome
-        (tcpActiveReplayAtCursor_of_addressed_config_with_network extract tcpHooks keepsTcpReady exactLowerQuiet))
-        cursor active step
+      exact configured_retry_outcome_at_cursor (turn := .First) extract udpHooks keepsTcpReady keepsUdpReady cursor step
   · intro _ ready after went cursor step
     cases went with
     | Sent =>
@@ -544,8 +535,7 @@ theorem configured_egress_history_of_scheduled_sends
     | Nothing =>
       exact udp_step_nothing_outcome_of_addressed_config udpHooks.udpRows cursor step
     | Retry =>
-      exact udpStepOutcomeAtCursor_of_addressed_config_with_network udpHooks keepsUdpReady
-        extract exactLowerQuiet cursor step
+      exact configured_retry_outcome_at_cursor (turn := .Second) extract udpHooks keepsTcpReady keepsUdpReady cursor step
 
 #print axioms configured_egress_history_of_scheduled_sends
 
@@ -700,13 +690,7 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
       {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       UdpActiveNetworkHooks driver input.now bundle input.isIp
-        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
-    (exactLowerQuiet : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-        (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂
-          (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)))) :
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)) :
     PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
         NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
@@ -716,7 +700,7 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
       (configured_bounded_egress_point_after_prefix extract state.startLive.2.2.1 run reached entry).2)
     (fun {_ _ input _} run _ => by
       refine configured_egress_history_of_scheduled_sends extract (tcpHooks run) (udpHooks run)
-        ?_ ?_ ?_ (exactLowerQuiet run)
+        ?_ ?_ ?_
       · intro _ _ _ _ _ ready step
         obtain ⟨kept, clock⟩ := lower_step_keeps_ready step ready.1
         exact ⟨kept, clock.symm ▸ ready.2⟩
