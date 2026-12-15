@@ -55,7 +55,6 @@ local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_co
 denial on the configured history with the original device writeback. -/
 theorem configured_udp_full_reaches_by_rows
     {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {isIp : Bool} {point : Point} {after : State}
-    {ipCfg e4 e6 g4 g6 q}
     (rows : RowsLawful TcpRows)
     (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
@@ -64,8 +63,7 @@ theorem configured_udp_full_reaches_by_rows
     (own : isIp = true → StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : isIp = true → IpLayerSend.IpInv (StackEffect.Tx.ipMem R MB)
-      ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : isIp = true → IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (full : iface.egress.InterfaceOf.udp_step isIp driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Full, after.toTuple)) :
     ∃ offset request total joined,
@@ -96,7 +94,7 @@ theorem configured_udp_full_reaches_by_rows
         udp_ip_step_full_operations driver tcp udp full
     let control : Control := { point.control with transportPending := .Upper header.len unit.requested total }
     have net := udp_ip_step_full_network_header point.control.networkPending medium ipHeader least enabled
-      (bare_ip_offer_fits_link (own rfl) medium (ipInv rfl) ipHeader)
+      (bare_ip_offer_fits_link_of_payload_bounds (own rfl) medium (payloadFits rfl) ipHeader)
     have headerRun : (networkTakes R MB).LayerInst.header (joinedView s sockets point.control).lower unit.requested =
         ok (.Now ⟨header.len, (), 0#usize⟩, (joinedView after.ifaceState after.sockets control).lower) := by
       simpa only [joinedView, control, state] using net
@@ -131,7 +129,6 @@ theorem configured_udp_full_reaches_by_rows
 denial on the configured history with the original device writeback. -/
 theorem configured_tcp_full_reaches_by_rows
     {deviceMtu : U32} {allowTcp : Bool} {initial : Layers} {isIp : Bool} {point : Point} {after : State}
-    {ipCfg e4 e6 g4 g6 q}
     (rows : RowsLawful TcpRows)
     (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
@@ -140,8 +137,7 @@ theorem configured_tcp_full_reaches_by_rows
     (own : isIp = true → StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : isIp = true → IpLayerSend.IpInv (StackEffect.Tx.ipMem R MB)
-      ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : isIp = true → IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (full : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Full, after.toTuple)) :
     ∃ offset request total joined,
@@ -172,7 +168,7 @@ theorem configured_tcp_full_reaches_by_rows
         tcp_ip_step_full_operations driver tcp udp full
     let control : Control := { point.control with transportPending := .Upper header.len unit.requested total }
     have net := tcp_ip_step_full_network_header point.control.networkPending medium ipHeader least enabled
-      (bare_ip_offer_fits_link (own rfl) medium (ipInv rfl) ipHeader)
+      (bare_ip_offer_fits_link_of_payload_bounds (own rfl) medium (payloadFits rfl) ipHeader)
     have headerRun : (networkTakes R MB).LayerInst.header (joinedView s sockets point.control).lower unit.requested =
         ok (.Now ⟨header.len, (), 0#usize⟩, (joinedView after.ifaceState after.sockets control).lower) := by
       simpa only [joinedView, control, state] using net
@@ -379,7 +375,7 @@ theorem configured_full_outcome_at_cursor
   obtain ⟨⟨linkLog, linkHistory, linkLive⟩, ⟨ipLog, ipHistory, ipLive⟩⟩ :=
     link_ip_live_of_networkChainHistory live.1.1 live.2.1
   have medium := hooks.linkMedium linkLive
-  obtain ⟨_, _, _, _, _, _, ipInv⟩ := hooks.ipInvariant ipLive
+  have payloadFits := hooks.ipPayloadFits ipLive
   have own (bare : isIp = true) : StackDriven.Own
       (⟨selected.concrete.ifaceState.stack,
         ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
@@ -408,7 +404,7 @@ theorem configured_full_outcome_at_cursor
       have denied := (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
         point.concrete.dev point.concrete.sockets offered).trans full
       exact configured_tcp_full_reaches_by_rows (point := selected) hooks.tcpRows selectedReach
-        selectedRelated rfl medium own (fun _ => ipInv) denied
+        selectedRelated rfl medium own (fun _ => payloadFits) denied
     | Second =>
       have offered : ∃ unit prepared, (StackGlue.udpLayer Udp).prepare point.concrete.sockets.udp.udp
           point.concrete.ifaceState.stack.last_now = ok (some unit, prepared) := by
@@ -423,7 +419,7 @@ theorem configured_full_outcome_at_cursor
       obtain ⟨_, _, offered⟩ := offered
       have denied := (udp_step_with_preferred_turn (ready := point.concrete) isIp offered).trans full
       exact configured_udp_full_reaches_by_rows (point := selected) hooks.tcpRows selectedReach
-        selectedRelated rfl medium own (fun _ => ipInv) denied
+        selectedRelated rfl medium own (fun _ => payloadFits) denied
   obtain ⟨offset, request, total, joined, reached, kept, device⟩ := replay
   have post : PrefixUdp Udp after.sockets.udp.count after.sockets.udp.udp ∧ stackReady after.ifaceState.stack := by
     cases turn with

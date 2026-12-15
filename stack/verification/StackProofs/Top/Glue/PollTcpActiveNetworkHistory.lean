@@ -307,10 +307,10 @@ theorem tcp_sent_outcome_at_cursor_with_network
         (extract selectedReach) hooks.rowsLaw selectedRelated rfl facts.medium
         (facts.ethLive rfl) facts.deviceSize sent
     | true =>
-      obtain ⟨own, _, _, _, _, _, _, ipInv⟩ := facts.bareLive rfl
+      obtain ⟨own, payloadFits⟩ := facts.bareLive rfl
       exact bare_tcp_sent_replay_of_layerStatesLive (point := selected)
         (extract selectedReach) hooks.rowsLaw selectedRelated rfl facts.medium
-        own ipInv facts.deviceSize sent
+        own payloadFits facts.deviceSize sent
   obtain ⟨joined, _, added, postLive, postRelated, device⟩ := ran
   obtain ⟨_, _, _, ⟨history, network, _⟩, _, _⟩ := postLive.outerInv
   have udpKept := tcp_step_keeps_prefixUdp live.1.2 returned

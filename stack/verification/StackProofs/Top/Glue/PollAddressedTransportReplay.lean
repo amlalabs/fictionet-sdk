@@ -248,15 +248,14 @@ theorem bare_udp_sent_replay_of_layerStatesLive
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
-    (live : LayerStatesLive bundle point.joined)
+    {point : Point} {after : State} (live : LayerStatesLive bundle point.joined)
     (related : point.related)
     (second : point.concrete.ifaceState.stack.turn = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.udp_step true driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
@@ -277,7 +276,7 @@ theorem bare_udp_sent_replay_of_layerStatesLive
   obtain ⟨carried, ipHeader⟩ := StackGlue.tx_ip_header_now_inv fast
   have least := (ip_ready_header_state ipHeader).2
   have enabled := ip_ready_next_hop_enabled carried ipHeader
-  have fits := bare_ip_offer_fits_link own medium ipInv ipHeader
+  have fits := bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits ipHeader
   obtain ⟨_, _, _, _, _, _, udpLog, _, _, _, ipLive, _, udpLive, _, _⟩ := live.unpacked
   rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
     at ipLive udpLive
@@ -477,8 +476,7 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
-    (live : LayerStatesLive bundle point.joined)
+    {point : Point} {after : State} (live : LayerStatesLive bundle point.joined)
     (rows : RowsLawful TcpRows)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (first : point.concrete.ifaceState.stack.turn = .First)
@@ -486,7 +484,7 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.tcp_step true driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
@@ -508,7 +506,7 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
   obtain ⟨carried, ipHeader⟩ := StackGlue.tx_ip_header_now_inv fast
   have least := (ip_ready_header_state ipHeader).2
   have enabled := ip_ready_next_hop_enabled carried ipHeader
-  have fits := bare_ip_offer_fits_link own medium ipInv ipHeader
+  have fits := bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits ipHeader
   obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
   rw [related.2] at ipLive
   let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
@@ -705,16 +703,15 @@ theorem udp_sent_replay_by_rows
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {isIp : Bool} {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
-    (live : LayerStatesLive bundle point.joined)
+    {isIp : Bool} {point : Point} {after : State} (live : LayerStatesLive bundle point.joined)
     (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (second : point.concrete.ifaceState.stack.turn = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
     (own : isIp = true → StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : isIp = true →
-      IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : isIp = true →
+      IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (coherent : isIp = false → LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.udp_step isIp driver tcp udp point.concrete.ifaceState now
@@ -746,7 +743,7 @@ theorem udp_sent_replay_by_rows
         live matchView second medium (coherent rfl) deviceExact framed
     | true =>
       refine bare_udp_sent_replay_of_layerStatesLive (point := view)
-        live matchView second medium ?_ (ipInv rfl) deviceExact framed
+        live matchView second medium ?_ (payloadFits rfl) deviceExact framed
       have invariants := own rfl
       exact ⟨invariants.link_due, invariants.link_clock, invariants.ip_fits_link, invariants.ip_clock⟩
   obtain ⟨joined, op, reached, kept, written, trace⟩ := ran

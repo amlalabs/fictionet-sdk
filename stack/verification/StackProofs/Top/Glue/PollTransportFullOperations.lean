@@ -258,15 +258,14 @@ private theorem udp_upper_prepare_view {point : Point} {after : State} {control'
 `Related`, the pending transport offer, and `TxDeviceTrace []` directly from
 the native step with zero extra lower-prepare or quiet premise. -/
 theorem bare_tcp_full_preserves_layerStatesLive
-    {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
-    (live : LayerStatesLive bundle point.joined)
+    {point : Point} {after : State} (live : LayerStatesLive bundle point.joined)
     (related : point.related)
     (first : point.concrete.ifaceState.stack.turn = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (full : iface.egress.InterfaceOf.tcp_step true driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Full, after.toTuple)) :
     ∃ (unit : layer.Header (IpSend U32 Unit))
@@ -292,7 +291,7 @@ theorem bare_tcp_full_preserves_layerStatesLive
     hTransmit, hUnavailable, _, hDev, _, hTxTrace, hState, hSockets⟩ :=
     tcp_ip_step_full_operations driver tcp udp full
   have hNetHdr := tcp_ip_step_full_network_header point.control.networkPending
-    medium hIpHeader hIpLeast hEnabled (bare_ip_offer_fits_link own medium ipInv hIpHeader)
+    medium hIpHeader hIpLeast hEnabled (bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits hIpHeader)
   have hUpperPrep := tcp_upper_prepare_view (udp := udp) (after := after)
     (control' := { point.control with transportPending := .Upper header.len unit.requested total })
     related first hPrepare (by simp only [hState]) rfl (by simp only [hSockets]) (by simp only [hSockets])
@@ -361,15 +360,14 @@ theorem eth_tcp_full_preserves_layerStatesLive
 `Related`, the pending transport offer, and `TxDeviceTrace []` directly from
 the native step with zero extra lower-prepare or quiet premise. -/
 theorem bare_udp_full_preserves_layerStatesLive
-    {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
-    (live : LayerStatesLive bundle point.joined)
+    {point : Point} {after : State} (live : LayerStatesLive bundle point.joined)
     (related : point.related)
     (second : point.concrete.ifaceState.stack.turn = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 point.concrete.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (full : iface.egress.InterfaceOf.udp_step true driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Full, after.toTuple)) :
     ∃ (unit : layer.Header (IpSend U32 Unit))
@@ -395,7 +393,7 @@ theorem bare_udp_full_preserves_layerStatesLive
     hTransmit, hUnavailable, _, hDev, hTxTrace, _, hState, hSockets⟩ :=
     udp_ip_step_full_operations driver tcp udp full
   have hNetHdr := udp_ip_step_full_network_header point.control.networkPending
-    medium hIpHeader hIpLeast hEnabled (bare_ip_offer_fits_link own medium ipInv hIpHeader)
+    medium hIpHeader hIpLeast hEnabled (bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits hIpHeader)
   have hUpperPrep := udp_upper_prepare_view (tcp := tcp) (after := after)
     (control' := { point.control with transportPending := .Upper header.len unit.requested total })
     related second hPrepare (by simp only [hState]) rfl (by simp only [hSockets]) (by simp only [hSockets])

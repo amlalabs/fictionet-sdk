@@ -115,8 +115,8 @@ structure UdpActiveNetworkHooks
   tcpRows : RowsLawful TcpRows
   udpRows : RowsLawful UdpRows
   linkMedium : ∀ {link log h}, Rel₁ link log h → link.medium = if isIp then .Ip else .Ethernet
-  ipInvariant : ∀ {ip log h}, Rel₂ ip log h →
-    ∃ cfg v4 v6 g4 g6 q, IpLayerSend.IpInv (ipMem R MB) cfg v4 v6 g4 g6 ip q
+  ipPayloadFits : ∀ {ip log h}, Rel₂ ip log h →
+    IpPayloadFitsMtu ip
   coherent : ∀ {link log h}, link.medium = .Ethernet → Rel₁ link log h →
     LinkLayerArp.LinkCoherent link
   bareIpFits : isIp = true → ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
@@ -217,7 +217,7 @@ theorem udp_active_step_match_from_prepareStart
     hooks.linkMedium hLink
   exact udp_active_step_replay_of_layerStatesLive hooks.tcpRows related liveBefore start hMed
     (fun hBare => own_of_udp_ready_point hooks hReadyStack ⟨_, _, hLink⟩ ⟨_, _, hIp⟩ hBare)
-    hooks.ipInvariant hooks.coherent hooks.frameBound hooks.ipHeaderBound
+    hooks.ipPayloadFits hooks.coherent hooks.frameBound hooks.ipHeaderBound
     (deviceTransmitExact_of_exactTxGrant before.concrete.dev hooks.exactTx) active step
 
 /-- Replay an active `InterfaceOf.udp_step` after skipping TCP using locally
@@ -291,7 +291,7 @@ theorem udp_active_step_after_tcp_skip_of_ready
       (fun hBare =>
         let hOwn := own_of_udp_ready_point (ready := ready) hooks hReadyStack ⟨_, _, hLink⟩ ⟨_, _, hIp⟩ hBare
         ⟨hOwn.link_due, hOwn.link_clock, hOwn.ip_fits_link, hOwn.ip_clock⟩)
-      hooks.ipInvariant hooks.coherent hooks.frameBound hooks.ipHeaderBound
+      hooks.ipPayloadFits hooks.coherent hooks.frameBound hooks.ipHeaderBound
       (deviceTransmitExact_of_exactTxGrant (before.chooseTransport .Second).concrete.dev hooks.exactTx)
       active stepSel
 

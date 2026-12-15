@@ -183,8 +183,8 @@ theorem ConcretePointLive.tcpStepLiveAt
   ipLive := live.ipLive
   linkLive := live.linkLive
   bareLive := fun h => by
-    obtain ⟨cfg, v6, q, _, ipInv, _⟩ := live.ipInv
-    exact ⟨own h, cfg, e4, v6, g4, g6, q, ipInv⟩
+    obtain ⟨_, _, _, _, ipInv, _⟩ := live.ipInv
+    exact ⟨own h, IpPayloadFitsMtu.of_ipInv ipInv⟩
   ethLive := fun h => live.ethCoherent (by simpa only [h, Bool.false_eq_true, ↓reduceIte] using medium)
   deviceSize := deviceSize
 

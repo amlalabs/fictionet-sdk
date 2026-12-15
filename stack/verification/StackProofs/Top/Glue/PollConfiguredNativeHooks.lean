@@ -491,9 +491,9 @@ theorem configured_tcp_active_network_hooks
     { rowsLaw := tcpRows, exactTx
       tcpRowsRel := fun hAgree hRel => openResolutionRelWithSettle_of_rowsAgree hAgree hRel
       linkMedium := linkMedium_of_linkRelShape linkShape hStart₁ (medium_of_isIpMediumBool hIsIp).2.2
-      ipInvariant := fun live => by
-        obtain ⟨c, e6, q, -, hInv, -, -⟩ := ipInv_of_ipRelHosts live
-        exact ⟨c, e4, e6, g4, g6, q, hInv⟩
+      ipPayloadFits := fun live => by
+        obtain ⟨_, _, _, -, hInv, -, -⟩ := ipInv_of_ipRelHosts live
+        exact IpPayloadFitsMtu.of_ipInv hInv
       coherent := fun eth live => linkCoherent_of_linkRelShape linkShape live eth
       bareIpFits := fun _ _ _ _ _ _ _ bare live₁ live₂ =>
         configured_bareIpFits_of_iface_new hNew linkShape hStart₁ hStart₂ live₁ live₂ bare
@@ -557,9 +557,9 @@ theorem configured_udp_active_network_hooks
   exact
     { tcpRows, udpRows, exactTx
       linkMedium := linkMedium_of_linkRelShape linkShape hStart₁ (medium_of_isIpMediumBool hIsIp).2.2
-      ipInvariant := fun live => by
-        obtain ⟨c, e6, q, -, hInv, -, -⟩ := ipInv_of_ipRelHosts live
-        exact ⟨c, e4, e6, g4, g6, q, hInv⟩
+      ipPayloadFits := fun live => by
+        obtain ⟨_, _, _, -, hInv, -, -⟩ := ipInv_of_ipRelHosts live
+        exact IpPayloadFitsMtu.of_ipInv hInv
       coherent := fun eth live => linkCoherent_of_linkRelShape linkShape live eth
       bareIpFits := fun _ _ _ _ _ _ _ bare live₁ live₂ =>
         configured_bareIpFits_of_iface_new hNew linkShape hStart₁ hStart₂ live₁ live₂ bare

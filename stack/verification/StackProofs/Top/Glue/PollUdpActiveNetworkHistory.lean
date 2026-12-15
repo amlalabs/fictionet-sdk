@@ -346,7 +346,7 @@ theorem udp_sent_outcome_at_cursor_with_network
   obtain ⟨⟨linkLog, linkHistory, linkLive⟩, ⟨ipLog, ipHistory, ipLive⟩⟩ :=
     link_ip_live_of_udpNetworkChainHistory live.1.1 live.2.1
   have medium := hooks.linkMedium linkLive
-  obtain ⟨_, _, _, _, _, _, ipInv⟩ := hooks.ipInvariant ipLive
+  have payloadFits := hooks.ipPayloadFits ipLive
   have ipOwn (bare : isIp = true) : StackDriven.Own
       (⟨selected.concrete.ifaceState.stack,
         ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
@@ -358,7 +358,7 @@ theorem udp_sent_outcome_at_cursor_with_network
     hooks.coherent (by simpa only [ethernet, Bool.false_eq_true, ↓reduceIte] using medium) linkLive
   obtain ⟨joined, _, added, postLive, postRelated, device⟩ :=
     udp_sent_replay_by_rows (point := selected) (extract selectedReach) selectedRelated rfl medium
-      ipOwn (fun _ => ipInv) coherent (deviceTransmitExact_of_exactTxGrant _ hooks.exactTx) sent
+      ipOwn (fun _ => payloadFits) coherent (deviceTransmitExact_of_exactTxGrant _ hooks.exactTx) sent
   have udpKept := udp_step_keeps_prefixUdp hooks.udpRows live.1.2 returned
   have stackKept := keepStackReady (by intro impossible; cases impossible) live.2.2 returned
   exact .settled (pt := ⟨after, { selected.control with transportPending := .Nothing }, joined⟩)

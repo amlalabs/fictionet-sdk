@@ -56,7 +56,6 @@ theorem udp_active_step_replay
     {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
     {ipReading ipBound ipBack ipBackUp ipRel ipSizedDown ipWait ipArrival ipLogs ipHistory}
-    {ipCfg e4 e6 g4 g6 q}
     (udpSpec : MeetsRfc (StackDriven.udpTakes Udp) udpApi udpRfc
       udpReading udpBound udpBack udpBackUp udpRel udpSized (fun request n => n = request.payload.val)
       udpWait udpArrival)
@@ -74,7 +73,7 @@ theorem udp_active_step_replay
     (bareLive : isIp = true →
       StackDriven.Own (⟨ready.ifaceState.stack, ⟨ready.sockets.tcp.host, ready.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr) ∧
-      IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 ready.ifaceState.stack.ip q)
+      IpPayloadFitsMtu ready.ifaceState.stack.ip)
     (linkLive : isIp = false → LinkLayerArp.LinkCoherent ready.ifaceState.stack.link)
     (linkRead : isIp = false → ∀ req, ∃ route link,
       Link.prepare_header linkMem ready.ifaceState.stack.link req = ok (route, link))
@@ -108,9 +107,9 @@ theorem udp_active_step_replay
     obtain ⟨_, _, lower⟩ := retry.unchanged
     exact udp_ip_refused_replay isIp udpSpec udpLive rows related start udpReady header lower returned
   | bareReady header carried =>
-    obtain ⟨own, ipInv⟩ := bareLive rfl
+    obtain ⟨own, payloadFits⟩ := bareLive rfl
     exact udp_bare_ready_replay udpSpec ipSpec udpLive ipLive rows related start
-      (by simpa only [↓reduceIte] using medium) udpReady carried header own ipInv
+      (by simpa only [↓reduceIte] using medium) udpReady carried header own payloadFits
       (by omega) deviceSize returned
   | bareDisabled header destination hop =>
     obtain ⟨_, _, lower⟩ := retry.unchanged

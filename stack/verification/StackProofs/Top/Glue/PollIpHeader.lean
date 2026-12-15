@@ -203,8 +203,46 @@ theorem ip_ready_next_hop_disabled
   obtain ⟨⟨_, family⟩, small⟩ := disabled
   exact ⟨ip_ready_v6_next_hop family ready, small⟩
 
-/-- On bare IP, the native IP payload cap and the maintained Link MTUs
-bound each ready datagram by the MTU of its next hop. -/
+/-- The native payload limits include enough room for a header of either
+IP family within the device MTU. -/
+def IpPayloadFitsMtu (ip : StackDriven.IpState R MB) : Prop :=
+  20 + ip.host.payload_max.1.val ≤ ip.host.config.mtu.val ∧
+  40 + ip.host.payload_max.2.val ≤ ip.host.config.mtu.val
+
+theorem IpPayloadFitsMtu.of_ipInv
+    {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
+    (live : IpLayerSend.IpInv (ipMem R MB) cfg e4 e6 g4 g6 ip q) :
+    IpPayloadFitsMtu ip := by
+  unfold IpPayloadFitsMtu
+  rw [live.cfgEq, live.pmax.payload4, live.pmax.payload6]
+  have configFloor := live.cfgOk.mtu_ge
+  have floor : 576 ≤ cfg.mtu.val := by split at configFloor <;> omega
+  have low := live.pmax.mtu6_floor
+  have high := live.pmax.mtu6_le
+  omega
+
+/-- The outgoing payload and the native header fit the Link MTU on bare IP. -/
+theorem bare_ip_offer_fits_link_of_payload_bounds
+    {T B G C O X U P Rows Addr : Type}
+    {s : StackDriven.State R MB T B G C O X U P Rows Addr}
+    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
+    (payload : IpPayloadFitsMtu s.stack.ip)
+    (ready : (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
+    ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop := by
+  obtain ⟨mtu4, mtu6⟩ := own.ip_fits_link medium
+  have mtu : (LinkEffect.sendMtu s.stack.link header.requested.next_hop).val = s.stack.ip.host.config.mtu.val := by
+    cases header.requested.next_hop
+    · exact mtu4
+    · exact mtu6
+  apply not_lt.mpr
+  refine Nat.le_trans (StackGlue.ip_ready_bytes_le s.stack request header ready) ?_
+  rw [mtu]
+  cases request.destination
+  · exact payload.1
+  · exact payload.2
+
+/-- A full static IP relation supplies the payload bounds for a bare-IP offer. -/
 theorem bare_ip_offer_fits_link
     {T B G C O X U P Rows Addr : Type}
     {s : StackDriven.State R MB T B G C O X U P Rows Addr}
@@ -212,27 +250,8 @@ theorem bare_ip_offer_fits_link
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (ip : IpLayerSend.IpInv (ipMem R MB) cfg e4 e6 g4 g6 s.stack.ip q)
     (ready : (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
-    ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop := by
-  obtain ⟨mtu4, mtu6⟩ := own.ip_fits_link medium
-  have mtu : (LinkEffect.sendMtu s.stack.link header.requested.next_hop).val = cfg.mtu.val := by
-    rw [← ip.cfgEq]
-    cases hop : header.requested.next_hop with
-    | V4 _ => exact mtu4
-    | V6 _ => exact mtu6
-  apply not_lt.mpr
-  refine Nat.le_trans (StackGlue.ip_ready_bytes_le s.stack request header ready) ?_
-  rw [mtu]
-  have configFloor := ip.cfgOk.mtu_ge
-  have floor : 576 ≤ cfg.mtu.val := by split at configFloor <;> omega
-  cases destination : request.destination with
-  | V4 _ =>
-    simp only [ip.pmax.payload4]
-    omega
-  | V6 _ =>
-    simp only [ip.pmax.payload6]
-    have low := ip.pmax.mtu6_floor
-    have high := ip.pmax.mtu6_le
-    omega
+    ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop :=
+  bare_ip_offer_fits_link_of_payload_bounds own medium (IpPayloadFitsMtu.of_ipInv ip) ready
 
 /-- The live IP header law supplies the length of the wrap returned on
 the transport's borrowed packet. -/
@@ -262,6 +281,8 @@ theorem ip_live_wrap_length
 #print axioms ip_ready_v6_next_hop
 #print axioms ip_ready_next_hop_disabled
 #print axioms ip_ready_next_hop_enabled
+#print axioms IpPayloadFitsMtu.of_ipInv
+#print axioms bare_ip_offer_fits_link_of_payload_bounds
 #print axioms bare_ip_offer_fits_link
 #print axioms ip_live_wrap_length
 

@@ -83,8 +83,7 @@ structure TcpStepLiveAt
     StackDriven.Own (⟨state.ifaceState.stack,
       ⟨state.sockets.tcp.host, state.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr) ∧
-    ∃ ipCfg e4 e6 g4 g6 q,
-      IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 state.ifaceState.stack.ip q
+    IpPayloadFitsMtu state.ifaceState.stack.ip
   ethLive : isIp = false → LinkLayerArp.LinkCoherent state.ifaceState.stack.link
   deviceSize : ∀ {len : Usize} {buf : Slice U8} {back},
     driver.transmit state.dev now len = ok (some buf, back) → len ≤ buf.len → buf.len = len
@@ -111,10 +110,10 @@ theorem TcpStepLiveAt.ofSameStackTcpDev
   ipLive := hIface ▸ hLive.ipLive
   linkLive := hIface ▸ hLive.linkLive
   bareLive := fun hIp => by
-    obtain ⟨hOwn, hIpInv⟩ := hLive.bareLive hIp
+    obtain ⟨hOwn, payloadFits⟩ := hLive.bareLive hIp
     have hSt : s1.ifaceState.stack = s2.ifaceState.stack := congrArg (·.stack) hIface
     exact ⟨⟨hSt ▸ hOwn.link_due, hSt ▸ hOwn.link_clock, hSt ▸ hOwn.ip_fits_link, hSt ▸ hOwn.ip_clock⟩,
-      hIface ▸ hIpInv⟩
+      hIface ▸ payloadFits⟩
   ethLive := fun hEth => hIface ▸ hLive.ethLive hEth
   deviceSize := hDev ▸ hLive.deviceSize
 
@@ -249,12 +248,12 @@ theorem tcp_active_step_by_rows
       | true =>
         cases isIp with
         | true =>
-          obtain ⟨hOwn, ipCfg, e4, e6, g4, g6, q, hIpInv⟩ := live.bareLive rfl
+          obtain ⟨hOwn, payloadFits⟩ := live.bareLive rfl
           have hMed : nativeStart.ifaceState.stack.link.medium = .Ip := live.medium
           obtain ⟨control, joined, ops, step⟩ := tcp_bare_ready_live
             (start := concreteExactPoint before) (idleUdp := idleUdp)
             specs.tcpSpec specs.ipSpec tcpLive ipLive rfl turnEq clockEq deviceEq facadeEq
-            udpIdle udpWrite tcpSame hMed quiet hTcpReady hCarried hIpAns hOwn hIpInv
+            udpIdle udpWrite tcpSame hMed quiet hTcpReady hCarried hIpAns hOwn payloadFits
             specs.bound.1 specs.maxPayload hDevSize returned
           obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
           exact ⟨control, joined', ops, replayed⟩

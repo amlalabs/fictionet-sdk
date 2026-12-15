@@ -149,7 +149,7 @@ theorem tcp_bare_ready_live
     {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
     {nextTcp : fictionet_layer_tcp.Tcp TM B G C O}
     {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
-    {ipCfg e4 e6 g4 g6 q} {ip : StackDriven.IpState R MB} {networkPending : layer.Pending (Frame U32)}
+    {ip : StackDriven.IpState R MB} {networkPending : layer.Pending (Frame U32)}
     {TEv TF TU TW TN TQ TA : Type} {tcpApi : Machines.Calls.Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
     {tcpRfc : Machines.Rfc TEv TF TU TW TN}
     {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
@@ -185,7 +185,7 @@ theorem tcp_bare_ready_live
     (own : StackDriven.Own (⟨nativeStart.ifaceState.stack,
       ⟨nativeStart.sockets.tcp.host, nativeStart.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 nativeStart.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu nativeStart.ifaceState.stack.ip)
     (bound : ipBound + tcpBound ≤ Usize.max) (maxPayload : tcpBound ≤ 65535)
     (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit start.concrete.dev now len =
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
@@ -198,7 +198,7 @@ theorem tcp_bare_ready_live
   let s := nativeStart.ifaceState.stack
   have enabled := ip_ready_next_hop_enabled carried ipReady
   obtain ⟨rfl, least⟩ := ip_ready_header_state ipReady
-  have fits := bare_ip_offer_fits_link own medium ipInv ipReady
+  have fits := bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits ipReady
   obtain ⟨actualTcp, wroteTcp, _, readTcp, _, _, tcpOffers, _⟩ := tcpSpec.prepare s.last_now tcpLive
   obtain ⟨rfl, sameTcp⟩ := Prod.mk.inj (Library.ok_inj (readTcp.symm.trans tcpReady))
   subst wroteTcp

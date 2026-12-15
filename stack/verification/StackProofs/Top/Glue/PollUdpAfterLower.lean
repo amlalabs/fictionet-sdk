@@ -35,7 +35,7 @@ theorem udp_bare_ready_after_idle_lower
     {before ready : Point} {out : State} {went : iface.Went}
     {nextUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
     {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
-    {ipCfg e4 e6 g4 g6 q} {ip : StackDriven.IpState R MB}
+    {ip : StackDriven.IpState R MB}
     {UEv UF UU UW UN UQ UA : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) UQ UA}
     {udpRfc : Machines.Rfc UEv UF UU UW UN}
     {udpReading udpBound udpBack udpBackUp udpRel udpSized udpWait udpArrival udpLogs udpHistory}
@@ -70,7 +70,7 @@ theorem udp_bare_ready_after_idle_lower
     (own : StackDriven.Own (⟨ready.concrete.ifaceState.stack,
       ⟨ready.concrete.sockets.tcp.host, ready.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 ready.concrete.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu ready.concrete.ifaceState.stack.ip)
     (bound : ipBound + udpBound ≤ Usize.max)
     (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit before.concrete.dev now len =
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
@@ -103,7 +103,7 @@ theorem udp_bare_ready_after_idle_lower
       (idleTcp := before.concrete.sockets.tcp.host) udpSpec ipSpec udpLive ipLive rfl turn clock device
       ifaceEq (fun first => (tcpFirst first).elim)
       (by rw [udpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.udp.udp) socketsEq)
-      medium prepared udpReady carried ipReady own ipInv bound deviceSize returned
+      medium prepared udpReady carried ipReady own payloadFits bound deviceSize returned
     obtain ⟨written, replayed, _⟩ := step.replayRows rowsLaw beforeRelated.1
     have same : withTcpRows view.joined before.joined.upper.first.rows = before.joined := beforeRelated.2.symm
     rw [same] at replayed
@@ -199,7 +199,7 @@ theorem udp_bare_ready_after_idle_tcp
     {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
     {nextUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
     {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
-    {ipCfg e4 e6 g4 g6 q} {ip : StackDriven.IpState R MB}
+    {ip : StackDriven.IpState R MB}
     {UEv UF UU UW UN UQ UA : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) UQ UA}
     {udpRfc : Machines.Rfc UEv UF UU UW UN}
     {udpReading udpBound udpBack udpBackUp udpRel udpSized udpWait udpArrival udpLogs udpHistory}
@@ -238,7 +238,7 @@ theorem udp_bare_ready_after_idle_tcp
     (own : StackDriven.Own (⟨ready.concrete.ifaceState.stack,
       ⟨tcpDone.host, ready.concrete.sockets.udp.udp⟩⟩ :
         StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (ipInv : IpLayerSend.IpInv (ipMem R MB) ipCfg e4 e6 g4 g6 ready.concrete.ifaceState.stack.ip q)
+    (payloadFits : IpPayloadFitsMtu ready.concrete.ifaceState.stack.ip)
     (bound : ipBound + udpBound ≤ Usize.max)
     (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit before.concrete.dev now len =
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
@@ -276,7 +276,7 @@ theorem udp_bare_ready_after_idle_tcp
       (idleTcp := idleTcp) udpSpec ipSpec udpLive ipLive rfl turn clock device
       ifaceEq (fun _ => preparedTcp)
       (by change tcpDone.host = _; rw [keeps, tcpFirst]; rfl) (congrArg (fun ss => ss.udp.udp) socketsEq)
-      medium prepared udpReady carried ipReady own ipInv bound deviceSize returned
+      medium prepared udpReady carried ipReady own payloadFits bound deviceSize returned
     obtain ⟨written, replayed, _⟩ := step.replayRows rowsLaw beforeRelated.1
     have same : withTcpRows view.joined before.joined.upper.first.rows = before.joined := beforeRelated.2.symm
     rw [same] at replayed
