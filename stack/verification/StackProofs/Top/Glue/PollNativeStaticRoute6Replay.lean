@@ -85,6 +85,62 @@ theorem ipNative_static_route6_firstHop
         rw [same] at ipv4
         cases ipv4
 
+/-- Native IPv6 hop selection gives the RFC first hop on the provisional
+path key, including on-link priority and configured default fallback. -/
+theorem ipv6_provisionalFirstHop_of_hop6Of
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} {paths : HostPaths}
+    {redir : Option (U32 × U32 × U8 × U32)} {selected : Option U128}
+    {src : List UInt8} {dst hop : U128} {tos : Nat}
+    (valid : PathsInv c redir paths)
+    (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
+    FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
+      (staticRoutePathView paths redir true) ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val) := by
+  cases selected with
+  | none =>
+      have first := firstHop6_of_hop6 c e4 e6 g4 g6 redir
+        (staticRoutePathView paths redir true) (staticRoutePathView_pathsInv true valid) src dst tos
+      change hop6Of c.gateway6 e6 dst = some hop at native
+      rw [native] at first
+      simpa only [hostConfigWithStatic] using first.1
+  | some gateway =>
+      let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)
+      let key : PathKey := ⟨true, src, natBytes 16 dst.val, tos⟩
+      change hop6Of gateway e6 dst = some hop at native
+      have directMeaning := direct6_iff c e4 e6 g4 g6 dst
+      cases directResult : direct6 (hostOf c e4 e6 g4 g6) key.destination with
+      | true =>
+          have same : dst = hop := by
+            simpa only [hop6Of, directMeaning.mp directResult, ↓reduceIte, Option.some.injEq] using native
+          exact same ▸ FirstHop.onLink (cfg := cfg) (k := key) directResult
+      | false =>
+          have off : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
+              e6.any (fun row => (row.address.bv &&& mask6Of row.«prefix».val) ==
+                (dst.bv &&& mask6Of row.«prefix».val)) = true) := by
+            intro directNative
+            have same := directMeaning.mpr directNative
+            rw [show natBytes 16 dst.val = key.destination from rfl, directResult] at same
+            cases same
+          unfold hop6Of at native
+          simp only [off, ↓reduceIte] at native
+          have present : gateway ≠ 0#u128 := by
+            intro absent
+            simp [absent] at native
+          have same : gateway = hop := by simpa [present] using native
+          have noRedirect : ∀ entry, activeRedirect redir = some entry → entry.key ≠ key := by
+            intro entry active addr
+            cases redir with
+            | none => simp [activeRedirect] at active
+            | some fields =>
+                obtain ⟨rs, rd, rt, rg⟩ := fields
+                simp only [activeRedirect, Option.map_some, Option.some.injEq] at active
+                have family : entry.key.ipv6 = false := by rw [← active]; rfl
+                rw [addr] at family
+                cases family
+          exact (staticRoutePathView_firstHop_iff valid (cfg := cfg) (k := key)
+            (router := natBytes 16 gateway.val) noRedirect directResult rfl).mpr
+            ⟨congrArg (fun addr : U128 => natBytes 16 addr.val) same.symm, rfl⟩
+
 /-- The exact successful IPv6 lookup supplies the provisional first hop.
 On-link delivery takes priority over a static match, and a table miss uses
 the ordinary route rule. -/
@@ -103,43 +159,19 @@ theorem ipNative_route6_firstHop
       FirstHop (q.cfg6 cfg) (staticRoutePathView q.paths (redirOf s.ip.host) true)
         (Whole.key6 frame.bytes) frame.nextHop := by
   dsimp only
-  have selected := ipNative_selectedRoute6_at_poll_clock inv dst
   have native := ipNative_route6_for_at_poll_clock inv ready lookup
-  cases choice : selectRoute6 r6 dst (callNow s.last_now) with
-  | none =>
-      rw [choice] at native selected
-      cases result : hop6Of c.gateway6 e6 dst with
-      | none =>
-          change some (addresses.Address.V6 next) = (hop6Of c.gateway6 e6 dst).map _ at native
-          simp [result] at native
-      | some hop =>
-          change some (addresses.Address.V6 next) = (hop6Of c.gateway6 e6 dst).map _ at native
-          rw [result] at native
-          have bytes := addresses.Address.V6.inj (Option.some.inj native)
-          have first := firstHop6_of_hop6 c e4 e6 g4 g6 (redirOf s.ip.host)
-            (staticRoutePathView q.paths (redirOf s.ip.host) true)
-            (staticRoutePathView_pathsInv true inv.paths) (source6 frame.bytes) dst (trafficClass6 frame.bytes)
-          rw [result] at first
-          rw [nextHop, bytes, IpLayerWire.u128_to_be_bytes_wire, Whole.firstHop_cfg6]
-          exact ⟨selected, by simpa only [Whole.key6, destination, hostConfigWithStatic] using first.1⟩
-  | some gateway =>
-      rw [choice] at selected
-      cases directResult : direct6 (hostOf c e4 e6 g4 g6) (destination6 frame.bytes) with
-      | false =>
-          obtain ⟨_, _, first⟩ := ipNative_static_route6_firstHop inv ready choice lookup
-            destination directResult nextHop
-          exact ⟨selected, first⟩
-      | true =>
-          have directNative := (direct6_iff c e4 e6 g4 g6 dst).mp (destination ▸ directResult)
-          rw [choice] at native
-          change some (addresses.Address.V6 next) = (hop6Of gateway e6 dst).map _ at native
-          simp only [hop6Of, directNative, ↓reduceIte, Option.map_some] at native
-          have bytes := addresses.Address.V6.inj (Option.some.inj native)
-          have first : frame.nextHop = destination6 frame.bytes := by
-            rw [nextHop, bytes, IpLayerWire.u128_to_be_bytes_wire, destination]
-          refine ⟨selected, ?_⟩
-          rw [first]
-          exact .onLink directResult
+  let selected := selectRoute6 r6 dst (callNow s.last_now)
+  change some (addresses.Address.V6 next) = (hop6Of (selected.getD c.gateway6) e6 dst).map _ at native
+  cases result : hop6Of (selected.getD c.gateway6) e6 dst with
+  | none => simp [result] at native
+  | some hop =>
+      rw [result] at native
+      have bytes := addresses.Address.V6.inj (Option.some.inj native)
+      rw [nextHop, bytes, IpLayerWire.u128_to_be_bytes_wire, Whole.firstHop_cfg6]
+      exact ⟨ipNative_selectedRoute6_at_poll_clock inv dst,
+        by simpa only [Whole.key6, destination] using
+          (ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := g4) (g6 := g6)
+            (src := source6 frame.bytes) (tos := trafficClass6 frame.bytes) inv.paths result)⟩
 
 /-- The actual native route lookup supplies the missing hop, route witness
 and poll-clock event for a single-frame provisional IPv6 send. -/
@@ -185,6 +217,7 @@ theorem ipNative_static_route6_sendReplay
 
 #print axioms ipNative_selectedRoute6_at_poll_clock
 #print axioms ipNative_static_route6_firstHop
+#print axioms ipv6_provisionalFirstHop_of_hop6Of
 #print axioms ipNative_route6_firstHop
 #print axioms ipNative_static_route6_sendReplay
 
