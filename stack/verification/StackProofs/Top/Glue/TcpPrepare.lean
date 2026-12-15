@@ -114,6 +114,40 @@ private theorem iface_prepare_tcp_ready_after_lower (s : Stack R MB)
   split <;> simp only [bind_ok, uncurry_apply_pair]
 
 /-- Bare IP uses the joined TCP choice, payload offset, and device grant. -/
+theorem prepare_tcp_ip_ready_after_lower (s : Stack R MB)
+    (t next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
+    (holder : layer.Turn) (startNetwork : _) (nextInner : layer.Pending (Frame U32))
+    (outer : layer.Pending (IpSend U32 Unit)) (offer : layer.Header (IpSend U32 Unit))
+    (header : layer.Header (Frame U32)) (total : Usize)
+    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, next))
+    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
+    (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now =
+      ok (none, ⟨s.link, s.ip, nextInner⟩))
+    (medium : s.link.medium = .Ip)
+    (carried : Link.supports_family linkMem s.link offer.requested.destination = ok true)
+    (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
+    (enabled : ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop)
+    (fits : ¬ header.requested.bytes > LinkEffect.sendMtu s.link header.requested.next_hop)
+    (size : header.len + offer.len = ok total) (noPad : ¬ total < header.least) :
+    tx.Stack.prepare_tcp_ip tcp s t =
+      ok (.Emit ⟨header.len, total, offer.requested⟩, { s with turn := .First }, next) ∧
+    ifacePrepare tcp udp R MB
+      ⟨startNetwork, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+        s.turn, holder⟩, outer⟩ s.last_now =
+      ok (some ⟨total, (), 0#usize⟩,
+        ⟨⟨s.link, s.ip, nextInner⟩, ⟨next, fictionet_layer_tcp.PROTOCOL, (udp_after_preference s.turn u uIdle),
+          fictionet_layer_udp.PROTOCOL, .First, holder⟩, .Upper header.len offer.requested total⟩) := by
+  constructor
+  · have answer := tx_ip_header_now s offer.requested header carried ipReady
+    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      tcp t s.last_now = _ at tcpReady
+    simp only [tx.Stack.prepare_tcp_ip, tcpReady, bind_ok, uncurry_apply_pair, answer, size]
+  · have ready := bare_network_header s nextInner offer.requested header medium ipReady enabled fits
+    have joined := iface_prepare_tcp_ready_after_lower tcp udp s t next u uIdle holder startNetwork outer _ _ offer _ total
+      tcpReady udpIdle quiet ready size
+    simpa only [noPad, ↓reduceIte] using joined
+
+/-- Bare IP uses the joined TCP choice, payload offset, and device grant. -/
 theorem prepare_tcp_ip_ready_eq (s : Stack R MB)
     (t next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
     (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
@@ -136,16 +170,9 @@ theorem prepare_tcp_ip_ready_eq (s : Stack R MB)
         s.turn, holder⟩, outer⟩ s.last_now =
       ok (some ⟨total, (), 0#usize⟩,
         ⟨⟨s.link, s.ip, nextInner⟩, ⟨next, fictionet_layer_tcp.PROTOCOL, (udp_after_preference s.turn u uIdle),
-          fictionet_layer_udp.PROTOCOL, .First, holder⟩, .Upper header.len offer.requested total⟩) := by
-  constructor
-  · have answer := tx_ip_header_now s offer.requested header carried ipReady
-    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      tcp t s.last_now = _ at tcpReady
-    simp only [tx.Stack.prepare_tcp_ip, tcpReady, bind_ok, uncurry_apply_pair, answer, size]
-  · have ready := bare_network_header s nextInner offer.requested header medium ipReady enabled fits
-    have joined := iface_prepare_tcp_ready_after_lower tcp udp s t next u uIdle holder ⟨s.link, s.ip, inner⟩ outer _ _ offer _ total
-      tcpReady udpIdle quiet ready size
-    simpa only [noPad, ↓reduceIte] using joined
+          fictionet_layer_udp.PROTOCOL, .First, holder⟩, .Upper header.len offer.requested total⟩) :=
+  prepare_tcp_ip_ready_after_lower tcp udp s t next u uIdle holder ⟨s.link, s.ip, inner⟩ nextInner
+    outer offer header total tcpReady udpIdle quiet medium carried ipReady enabled fits size noPad
 
 /-- Ethernet uses the joined TCP choice and Link writeback, with the same padding. -/
 theorem prepare_tcp_eth_ready_after_lower (s : Stack R MB)

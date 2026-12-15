@@ -141,4 +141,104 @@ theorem tcp_ethernet_ready_live
 
 #print axioms tcp_ethernet_ready_live
 
+/-- When the lower chain is quiet and the bare IP medium can send the selected
+TCP offer, the live layer receipts determine the reservation, exact
+grant length, frame and full device and socket writebacks. -/
+theorem tcp_bare_ready_live
+    {start : Point} {nativeStart out : State} {went : iface.Went}
+    {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {nextTcp : fictionet_layer_tcp.Tcp TM B G C O}
+    {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
+    {ip : StackDriven.IpState R MB} {networkPending : layer.Pending (Frame U32)}
+    {TEv TF TU TW TN TQ TA : Type} {tcpApi : Machines.Calls.Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
+    {tcpRfc : Machines.Rfc TEv TF TU TW TN}
+    {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSizedDown ipWait ipArrival ipLogs ipHistory}
+    (tcpSpec : Machines.Calls.MeetsRfc TcpTakes tcpApi tcpRfc
+      tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival)
+    (ipSpec : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi ipRfc
+      ipReading ipBound ipBack ipBackUp ipRel (fun request n => n = request.payload.val) ipSizedDown
+      ipWait ipArrival)
+    (tcpLive : tcpRel nativeStart.sockets.tcp.host tcpLogs tcpHistory)
+    (ipLive : ipRel nativeStart.ifaceState.stack.ip ipLogs ipHistory)
+    (related : start.related)
+    (turn : nativeStart.ifaceState.stack.turn = start.concrete.ifaceState.stack.turn)
+    (clock : nativeStart.ifaceState.stack.last_now = start.concrete.ifaceState.stack.last_now)
+    (device : nativeStart.dev = start.concrete.dev)
+    (facade : nativeStart.ifaceState = { start.concrete.ifaceState with stack := nativeStart.ifaceState.stack })
+    (udpIdle : nativeStart.ifaceState.stack.turn = .Second →
+      (udpLayer Udp).prepare start.concrete.sockets.udp.udp
+        nativeStart.ifaceState.stack.last_now = ok (none, idleUdp))
+    (udpWrite : nativeStart.sockets.udp.udp =
+      udp_after_preference nativeStart.ifaceState.stack.turn start.concrete.sockets.udp.udp idleUdp)
+    (tcpSame : nativeStart.sockets.tcp.host = start.concrete.sockets.tcp.host)
+    (medium : nativeStart.ifaceState.stack.link.medium = .Ip)
+    (quiet : (networkTakes R MB).LayerInst.prepare start.joined.lower nativeStart.ifaceState.stack.last_now =
+      ok (none, ⟨nativeStart.ifaceState.stack.link, nativeStart.ifaceState.stack.ip, networkPending⟩))
+    (tcpReady : (tcpLayer Tcp).prepare nativeStart.sockets.tcp.host
+      nativeStart.ifaceState.stack.last_now = ok (some offer, nextTcp))
+    (carried : Link.supports_family linkMem nativeStart.ifaceState.stack.link offer.requested.destination = ok true)
+    (ipReady : (ipLayer R MB).header nativeStart.ifaceState.stack.ip offer.requested =
+      ok (.Now header, ip))
+    (enabled : ¬ LinkEffect.v6DisabledHop nativeStart.ifaceState.stack.link header.requested.next_hop)
+    (fits : ¬ header.requested.bytes >
+      LinkEffect.sendMtu nativeStart.ifaceState.stack.link header.requested.next_hop)
+    (bound : ipBound + tcpBound ≤ Usize.max) (maxPayload : tcpBound ≤ 65535)
+    (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit start.concrete.dev now len =
+      ok (some buf, back) → len ≤ buf.len → buf.len = len)
+    (returned : iface.egress.InterfaceOf.tcp_step true driver tcp udp nativeStart.ifaceState now
+      nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoined driver tcp udp now start.concrete.ifaceState start.concrete.dev
+        start.concrete.sockets start.control start.joined went frames
+        out.ifaceState out.dev out.sockets control joined := by
+  let s := nativeStart.ifaceState.stack
+  obtain ⟨rfl, least⟩ := ip_ready_header_state ipReady
+  obtain ⟨actualTcp, wroteTcp, _, readTcp, _, _, tcpOffers, _⟩ := tcpSpec.prepare s.last_now tcpLive
+  obtain ⟨rfl, sameTcp⟩ := Prod.mk.inj (Library.ok_inj (readTcp.symm.trans tcpReady))
+  subst wroteTcp
+  have tcpFits := (tcpOffers offer rfl).1
+  have payloadSize := tcp_prepared_payload_length (Nat.le_trans tcpFits maxPayload) tcpReady
+  obtain ⟨answer, ipOut, readIp, _, _, ipOffers, _⟩ := ipSpec.header offer.requested ipLive
+  obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (readIp.symm.trans ipReady))
+  have ipFits := (ipOffers header rfl).1
+  obtain ⟨total, totalSum, totalLen⟩ :=
+    Library.ok_of_spec (Usize.add_spec (x := header.len) (y := offer.len) (by omega))
+  have noPad : ¬ total < header.least := by
+    rw [least]
+    exact Nat.not_lt_zero _
+  obtain ⟨native, joined⟩ := prepare_tcp_ip_ready_after_lower Tcp Udp s nativeStart.sockets.tcp.host
+    nextTcp start.concrete.sockets.udp.udp idleUdp
+    start.control.holder start.joined.lower networkPending start.control.transportPending
+    offer header total tcpReady udpIdle quiet medium carried ipReady enabled fits totalSum noPad
+  let plan : tx.IpPlan := ⟨header.len, total, offer.requested⟩
+  let stagedState : State := {
+    nativeStart with
+    ifaceState := { start.concrete.ifaceState with stack := { s with turn := .First } }
+    sockets := { nativeStart.sockets with tcp := { nativeStart.sockets.tcp with host := nextTcp } } }
+  let control : Control := { start.control with networkPending, transportPending := .Upper header.len offer.requested total }
+  let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
+  have prepared : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
+      ok (some ⟨total, (), 0#usize⟩, staged.joined) := by
+    have starts : start.joined = ⟨start.joined.lower,
+        ⟨start.concrete.sockets.tcp.host, fictionet_layer_tcp.PROTOCOL, start.concrete.sockets.udp.udp,
+          fictionet_layer_udp.PROTOCOL, s.turn, start.control.holder⟩, start.control.transportPending⟩ := by
+      rw [related, joinedView, turn]
+    rw [starts, ← clock]
+    simpa only [staged, stagedState, control, joinedView, tcpSame, udpWrite] using joined
+  have room : header.len ≤ total := by change header.len.val ≤ total.val; omega
+  refine tcp_bare_ready_step_to_joined (plan := plan) related (staged := staged) rfl prepared
+    native rfl clock device device facade rfl rfl rfl rfl medium ipReady enabled fits ?_
+    room (fun sent enough => deviceSize (device ▸ sent) enough) returned
+  intro packet wire nextIp packetLength wrapped
+  have room : header.len.val ≤ packet.length := by change packet.length = total.val at packetLength; omega
+  have payload : packet.length - header.len.val = offer.requested.payload.val := by
+    change packet.length = total.val at packetLength
+    omega
+  exact ip_live_wrap_length ipSpec ipLive ipReady room payload wrapped
+
+#print axioms tcp_bare_ready_live
+
 end StackGlue.Poll
