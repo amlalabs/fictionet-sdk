@@ -48,8 +48,12 @@ pub use arenas::{
     AcquiringSocketSet, Arena, BorrowTcp, BorrowUdp, Buf, InitError, Runs, SetOn, SocketArenas,
     SocketSet, TcpRow, UdpRow, acquiring_socket_set, socket_set, tcp_row, udp_row,
 };
+/// The element types of the TCP run and reset arenas, and the empty reset.
+pub use fictionet_layer_tcp::{NO_RESET, Owed as TcpOwed, Run as TcpRun};
 /// Why a UDP socket could not acquire the interface's IPv4 address.
 pub use fictionet_layer_udp::BootstrapRefusal;
+/// The element type of the UDP queue entry arena.
+pub use fictionet_layer_udp::Meta as UdpMeta;
 /// The interface's poll results and what the sockets read of it.
 pub use fictionet_stack::iface::{Context, PollIngressSingleResult, PollResult};
 /// The socket set's layout, handles and errors.

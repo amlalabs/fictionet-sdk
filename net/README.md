@@ -48,6 +48,39 @@ The crate documentation (`cargo doc -p fictionet-net --open`) has a full
 example: two interfaces connected in memory, with a TCP server on one and a
 client on the other.
 
+### `Net`
+
+A `Net` is one network: the interface and every socket, in the shape of
+smoltcp and lwIP. The network owns the sockets; you hold handles.
+
+- `Limits::new().tcp(connections, receive_bytes, send_bytes)` and
+  `.udp(sockets, entries, payload_bytes)` size it. Every listener and
+  every connection takes one TCP row.
+- `Net::owned(config, limits, &mut device, now)` allocates once;
+  `Net::borrowed(config, limits, rows.storage(&mut buffers), ..)` takes
+  memory that `socket_storage!(ram, MAX)` declares. `NetConfig` holds the
+  hardware address and the entropy sources.
+- `net.tcp_listen(port)`, `net.tcp_connect(remote, local)` and
+  `net.udp_bind(port)` give typed, move-only handles (`TcpListener`,
+  `TcpStream`, `UdpSocket`); a refused open frees its row again.
+  `net.accept(&mut listener)` hands over each connection once its
+  handshake is done and keeps the listener listening.
+- `net.tcp(&stream)` and `net.udp(&socket)` give smoltcp's socket calls,
+  zero-copy ones included.
+- `net.close(handle)` closes and gives the handle up (a stream's FIN goes
+  at a later poll); `net.abort(stream)` resets. A socket stays open until
+  then; a handle of a closed socket or of another network is refused.
+- `net.begin_ipv4_bootstrap(socket)` gives a `BootstrapSocket`, the one
+  kind that sends from 0.0.0.0, for a DHCP client; `end_ipv4_bootstrap`
+  turns it back.
+- Every call returns one `Error`, which prints with `{}`; nothing in `Net`
+  panics.
+
+The `net` module's documentation answers what an empty receive gives, when
+a connection is open, how a refused connect shows up and what dropping the
+network does, with an echo server. [`docs/porting.md`](docs/porting.md)
+maps smoltcp's and lwIP's calls and ports one program from each.
+
 ### The socket set
 
 A `SocketConfig` holds a set's limits: its `id`, the TCP layer's
@@ -194,7 +227,8 @@ Rust 1.99.0 toolchain pinned in `rust-toolchain.toml`.
 ### Unsafe code
 
 The stack has no `unsafe` code: the workspace denies it
-(`unsafe_code = "deny"` in `Cargo.toml`). The one exception in the
+(`unsafe_code = "deny"` in `Cargo.toml`), and this crate forbids it
+(`#![forbid(unsafe_code)]`). The one exception in the
 dependencies is a SIMD helper in `base/simd/src/dispatch.rs`, which the
 stack never calls.
 

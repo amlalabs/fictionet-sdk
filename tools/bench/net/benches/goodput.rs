@@ -2,7 +2,9 @@
 //! over an emulated link on a simulated clock.
 //!
 //! The program is written once for each crate's socket calls, `smol` and
-//! `ours`, the same steps on each. Two interfaces, a sender (10.0.0.1)
+//! `ours`, the same steps on each; `ours` runs on a `Net`, and `raw` (the
+//! row `ours-raw`) runs its steps on the interface and the socket set's
+//! own calls. Two interfaces, a sender (10.0.0.1)
 //! and a receiver (10.0.0.2), are joined by a link emulated here, the same
 //! for both stacks:
 //!
@@ -1063,6 +1065,181 @@ mod ours {
     };
     use fictionet_bench_support::Counter;
 
+    use super::support::{net_config, net_limits};
+    use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+    use fictionet_net::socket::tcp;
+    use fictionet_net::time::Instant;
+    use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+    use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
+
+    /// The row's one setting: the congestion controller.
+    pub type Setup = fn(&mut tcp::TcpOptions);
+
+    dev!(fictionet_net);
+
+    fn net(device: &mut Dev, last: u8, limits: Limits) -> OwnedNet {
+        let config = net_config(HardwareAddress::Ip, u32::from(last));
+        let mut net = Net::owned(config, limits, device, Instant::from_millis(0)).unwrap();
+        net.iface_mut()
+            .update_ip_addrs(|addrs| {
+                addrs
+                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
+        net
+    }
+
+    /// Transfers `bytes` octets on each of the scenario's flows.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the whole transfer loop reads best in one piece"
+    )]
+    #[allow(
+        clippy::many_single_char_names,
+        reason = "a and b are the two ends, the same letters in every bench"
+    )]
+    pub fn run(
+        scenario: &Scenario,
+        bytes: usize,
+        setup: Setup,
+        counter: Option<&Counter>,
+    ) -> Outcome {
+        let shared = ports();
+        let mut link = Link::new(scenario);
+        let mut da = dev(shared.clone(), 0);
+        let mut db = dev(shared.clone(), 1);
+        let n = scenario.flows;
+        // TCP only: no UDP socket, and the least UDP queue the limits take.
+        let mut a = net(&mut da, 1, net_limits(n, BUFFER, 0, 1, MIN_RECEIVE_BUFFER));
+        let mut b = net(&mut db, 2, net_limits(n, BUFFER, 0, 1, MIN_RECEIVE_BUFFER));
+        let mut clients: Vec<TcpStream> = Vec::with_capacity(n);
+        let mut listeners: Vec<TcpListener> = Vec::with_capacity(n);
+        let mut servers: Vec<Option<TcpStream>> = Vec::with_capacity(n);
+        let data: Vec<Vec<u8>> = (0..n).map(|f| pattern(f, bytes)).collect();
+        let mut got: Vec<Vec<u8>> = (0..n).map(|_| vec![0; bytes]).collect();
+        let mut sent = vec![0usize; n];
+        let mut read = vec![0usize; n];
+        let mut done: Vec<Option<u64>> = vec![None; n];
+        let mut at_first_done = vec![0u64; n];
+        if let Some(c) = counter {
+            c.reset();
+        }
+        for f in 0..n {
+            let port = SERVER_PORT + f as u16;
+            listeners.push(b.tcp_listen_with(port, setup).unwrap());
+            servers.push(None);
+            let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port);
+            let client = a
+                .tcp_connect_with(remote, CLIENT_PORT + f as u16, setup)
+                .unwrap();
+            clients.push(client);
+        }
+        let mut now: u64 = 0;
+        let mut nudges = 0u64;
+        loop {
+            let t = Instant::from_micros((now / 1000) as i64);
+            let mut progress = link.deliver(&shared, now);
+            let mut fresh = [(0usize, 0usize); 2];
+            start(counter);
+            a.poll(t, &mut da);
+            b.poll(t, &mut db);
+            for f in 0..n {
+                let mut c = a.tcp(&clients[f]);
+                if sent[f] < bytes && c.status().unwrap().can_send {
+                    let k = c.send_slice(&data[f][sent[f]..]).unwrap();
+                    sent[f] += k;
+                    progress |= k > 0;
+                }
+                if servers[f].is_none() {
+                    servers[f] = b.accept(&mut listeners[f]).unwrap();
+                }
+                let from = read[f];
+                if let Some(server) = &servers[f] {
+                    let mut s = b.tcp(server);
+                    while read[f] < bytes
+                        && let Ok(k @ 1..) = s.recv_slice(&mut got[f][read[f]..])
+                    {
+                        read[f] += k;
+                    }
+                }
+                fresh[f] = (from, read[f]);
+            }
+            let wake_a = a.poll_at(t);
+            let wake_b = b.poll_at(t);
+            stop(counter);
+            progress |= link.take_outboxes(&shared, now);
+            for f in 0..n {
+                let (from, to) = fresh[f];
+                if from == to {
+                    continue;
+                }
+                progress = true;
+                if got[f][from..to] != data[f][from..to] {
+                    let at = (from..to).find(|&i| got[f][i] != data[f][i]).unwrap();
+                    panic!("flow {f}: octet {at} differs from what was sent");
+                }
+                if to == bytes && done[f].is_none() {
+                    if done.iter().all(Option::is_none) {
+                        for g in 0..n {
+                            at_first_done[g] = read[g] as u64;
+                        }
+                    }
+                    done[f] = Some(now);
+                }
+            }
+            if done.iter().all(Option::is_some) || now > SIM_LIMIT_NS {
+                break;
+            }
+            let mut next = link.next_arrival().unwrap_or(u64::MAX);
+            for wake in [wake_a, wake_b].into_iter().flatten() {
+                let at = wake.total_micros().max(0) as u64 * 1000;
+                next = next.min(at);
+            }
+            assert!(
+                next != u64::MAX,
+                "{}: nothing left to happen at {now} ns",
+                scenario.name
+            );
+            if next <= now {
+                if !progress {
+                    nudges += 1;
+                    now += 1000;
+                }
+            } else {
+                now = next;
+            }
+        }
+        let counts = counter.map(Counter::read);
+        if done.iter().all(Option::is_none) {
+            for g in 0..n {
+                at_first_done[g] = read[g] as u64;
+            }
+        }
+        Outcome {
+            flows: (0..n)
+                .map(|f| FlowOutcome {
+                    delivered: read[f] as u64,
+                    done_ns: done[f],
+                    at_first_done: at_first_done[f],
+                })
+                .collect(),
+            end_ns: now,
+            link,
+            counts,
+            nudges,
+        }
+    }
+}
+
+/// The same transfer on the interface and the socket set's own calls.
+mod raw {
+    use super::{
+        BUFFER, CLIENT_PORT, FlowOutcome, Link, MTU, Outcome, SERVER_PORT, SIM_LIMIT_NS, Scenario,
+        Shared, pattern, ports, start, stop,
+    };
+    use fictionet_bench_support::Counter;
+
     use super::support::{Fixed, limits, sockets, tune};
     use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
     use fictionet_net::iface::{Config, Interface, TcpHandle};
@@ -1261,6 +1438,8 @@ const fn ours_cubic(o: &mut fictionet_net::socket::tcp::TcpOptions) {
 enum Row {
     Smol(&'static str, smol::Setup),
     Ours(&'static str, ours::Setup),
+    /// Ours, on the interface and the socket set's own calls.
+    Raw(&'static str, raw::Setup),
 }
 
 /// The scenarios the recovery check runs: a slow-start overshoot into a
@@ -1345,6 +1524,7 @@ fn rows() -> Vec<Row> {
     }
     rows.push(Row::Ours("ours reno (default)", ours_reno));
     rows.push(Row::Ours("ours cubic", ours_cubic));
+    rows.push(Row::Raw("ours-raw reno (default)", ours_reno));
     rows
 }
 
@@ -1510,13 +1690,14 @@ pub fn main() {
         for row in rows() {
             if tracing() {
                 let name = match row {
-                    Row::Smol(name, _) | Row::Ours(name, _) => name,
+                    Row::Smol(name, _) | Row::Ours(name, _) | Row::Raw(name, _) => name,
                 };
                 println!("  -- trace of {} on {name}", s.name);
             }
             let (name, outcome) = match row {
                 Row::Smol(name, setup) => (name, smol::run(s, bytes, setup, counter.as_ref())),
                 Row::Ours(name, setup) => (name, ours::run(s, bytes, setup, counter.as_ref())),
+                Row::Raw(name, setup) => (name, raw::run(s, bytes, setup, counter.as_ref())),
             };
             if !bench {
                 let total = bytes as u64 * s.flows as u64;

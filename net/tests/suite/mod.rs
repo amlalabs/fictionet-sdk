@@ -2,6 +2,7 @@ mod any_ip;
 mod arp_wait_deferred;
 mod entropy;
 mod ethernet_jumbo;
+mod facade;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;

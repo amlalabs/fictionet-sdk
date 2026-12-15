@@ -1,0 +1,327 @@
+# Porting from smoltcp and lwIP
+
+A program written for smoltcp 0.14 or for lwIP's raw API (`NO_SYS=1`)
+ports to a [`Net`](crate::Net) call for call. This page maps the calls and
+ports one program from each. The [`net`](crate::net) module answers the
+questions every port asks: what an empty receive gives, when a connection
+is open, how a refused connect shows up, whether a listener takes a row,
+what prints with `{}`, and what dropping the network does.
+
+## What stays the same
+
+- **Sans-IO polling.** You own the device, the clock and the loop.
+  `net.poll(now, &mut device)` does what smoltcp's
+  `iface.poll(now, &mut device, &mut sockets)` does, and what lwIP's receive
+  loop and `sys_check_timeouts()` do. `net.poll_delay(now)` says how long
+  you may sleep.
+- **The network owns every socket; you hold handles**, as smoltcp's
+  `SocketHandle` and lwIP's `struct tcp_pcb *`. A socket stays open until
+  you close it.
+
+## What differs
+
+- **Typed handles.** [`TcpListener`](crate::TcpListener),
+  [`TcpStream`](crate::TcpStream), [`UdpSocket`](crate::UdpSocket) and
+  [`BootstrapSocket`](crate::BootstrapSocket) are distinct, move-only
+  types. A listener hands each connection over as a stream
+  (`net.accept`), as `tcp_accept` does, and keeps listening. A handle of a
+  closed socket, or of another network, is refused with `InvalidHandle`;
+  it never reaches another socket.
+- **Closing takes the handle.** `net.close(handle)` closes gracefully (the
+  FIN goes after the data, at a later poll) and gives the handle up, as
+  lwIP's `tcp_close`; `net.abort(stream)` resets, as `tcp_abort`. The
+  view's `shutdown()` is smoltcp's `close`: FIN, keep reading, keep the
+  handle.
+- **Memory is sized once.** [`Limits`](crate::Limits) sets how many TCP and
+  UDP rows a network has and their buffer sizes; every socket of a protocol
+  has the same buffers. `Net::owned` allocates once;
+  [`Net::borrowed`](crate::Net::borrowed) takes memory that
+  [`socket_storage!`](crate::socket_storage) declares. Nothing grows after.
+- **Randomness is yours.** [`NetConfig`](crate::NetConfig) takes one
+  secret source per use: TCP sequence numbers, TCP ports, neighbor
+  discovery, and UDP ports when the network has UDP sockets. smoltcp takes
+  one `random_seed`; lwIP calls `LWIP_RAND()`.
+- **One error type.** Every call returns [`Error`](crate::Error), which
+  prints with `{}`; a refused call that took a handle gives it back in
+  [`Moved`](crate::Moved).
+
+## smoltcp 0.14
+
+| smoltcp | Fictionet |
+|---|---|
+| `Interface::new` + `SocketSet::new` | `Net::owned(config, limits, &mut device, now)` |
+| `iface.update_ip_addrs(f)` | `net.iface_mut().update_ip_addrs(f)?` (refuses an address a host may not hold) |
+| `iface.routes_mut()` | `net.iface_mut().update_routes(f)` |
+| `iface.join_multicast_group(a)` | `net.iface_mut().join_multicast_group(a)` |
+| `iface.poll(now, dev, &mut sockets)` | `net.poll(now, &mut dev)` |
+| `iface.poll_at` / `poll_delay` | `net.poll_at(now)` / `net.poll_delay(now)` |
+| `sockets.add(tcp::Socket::new(..))` then `listen(80)` | `net.tcp_listen(80)?` |
+| a listening socket that became a connection | `net.accept(&mut listener)?`: `Some(stream)` once the handshake is done |
+| `socket.connect(iface.context(), remote, local)` | `net.tcp_connect(remote, local)?` |
+| setting options before `listen` or `connect` | `net.tcp_listen_with(80, \|o\| o.ack_delay = None)?`, `tcp_connect_with`, `udp_bind_with` |
+| `sockets.get_mut::<tcp::Socket>(h)` | `net.tcp(&stream)` |
+| `send_slice` / `recv_slice` / `peek` / `peek_slice` | the same, on `net.tcp(&stream)` |
+| `send(\|buf\| (n, r))` / `recv(\|buf\| (n, r))` | the same, on `net.tcp(&stream)` |
+| `state()`, `may_send()`, `can_recv()` and the other questions | `net.tcp(&stream).status()?`: one copy with every answer |
+| `set_nagle_enabled`, `set_keep_alive`, `set_timeout`, `set_ack_delay`, `set_hop_limit` | `options()?`, change the field, `set_options(&o)?` |
+| `close()` | `net.tcp(&stream).shutdown()?` (keeps the handle) or `net.close(stream)?` |
+| `abort()` | `net.abort(stream)?` |
+| `sockets.remove(h)` | `net.close(handle)?` |
+| `udp::Socket::bind(port)` | `net.udp_bind(port)?` |
+| `udp.send_slice(data, meta)` | `net.udp(&socket).send_slice(data, meta)?`: an `IpEndpoint`, `(address, port)` or `UdpMetadata` |
+| `udp.recv()` / `recv_slice` / `peek` | the same, giving a `UdpMetadata` (`endpoint`, `local_address`) |
+| `dhcpv4::Socket`, `dns::Socket` | A DHCP or DNS engine (`fictionet-engine-dhcp`, `fictionet-engine-dns`) over a UDP socket; a DHCP client sends from 0.0.0.0 through `net.begin_ipv4_bootstrap(socket)` |
+| `icmp::Socket`, `raw::Socket` | none yet |
+
+The zero-copy calls in two steps (`send_room` and `send_written`,
+`readable` and `consume`) are on the views. The partial polls
+(`poll_ingress_single`, `poll_egress`) are the interface's own:
+`let (iface, sockets) = net.split();`.
+
+### Example: a smoltcp echo server
+
+The smoltcp program:
+
+```rust,ignore
+let mut sockets = SocketSet::new(vec![]);
+let h = sockets.add(tcp::Socket::new(rx_buffer, tx_buffer));
+sockets.get_mut::<tcp::Socket>(h).listen(7)?;
+loop {
+    iface.poll(now, &mut device, &mut sockets);
+    let socket = sockets.get_mut::<tcp::Socket>(h);
+    if socket.can_recv() {
+        let n = socket.recv_slice(&mut buffer)?;
+        socket.send_slice(&buffer[..n])?;
+    }
+    if socket.state() == tcp::State::CloseWait {
+        socket.close();
+    }
+    sleep(iface.poll_delay(now, &sockets));
+}
+```
+
+The same program on a `Net`, with a client on the same network, over a
+loopback device, sending it one line:
+
+```rust
+use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::tcp::State;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Error, Limits, Net, NetConfig};
+
+fn main() -> Result<(), Error> {
+    let mut device = Loopback::new(Medium::Ip);
+    // Draw each source from your platform's secure randomness.
+    let config = NetConfig::new(
+        HardwareAddress::Ip,
+        IsnKey::new([1; 32]),
+        PortSource::new([2; 32]),
+        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+    );
+    // The listener, its connection, and the client.
+    let limits = Limits::new().tcp(3, 4096, 4096);
+    let mut net = Net::owned(config, limits, &mut device, Instant::ZERO)?;
+    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+    net.iface_mut().update_ip_addrs(|a| {
+        let _ = a.push(address);
+    })?;
+
+    let mut listener = net.tcp_listen(7)?;
+    let mut conn = None;
+    let client = net.tcp_connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+    let mut buffer = [0; 1024];
+    let (mut sent, mut echoed) = (false, Vec::new());
+    for ms in 0..100 {
+        net.poll(Instant::from_millis(ms), &mut device);
+
+        // The server: the socket smoltcp's program holds is `conn` here.
+        if let Some(c) = net.accept(&mut listener)? {
+            conn = Some(c);
+        }
+        if let Some(c) = &conn {
+            let mut socket = net.tcp(c);
+            let status = socket.status()?;
+            if status.can_recv {
+                let n = socket.recv_slice(&mut buffer)?;
+                socket.send_slice(&buffer[..n])?;
+            }
+            if status.state == State::CloseWait {
+                socket.shutdown()?;
+            }
+        }
+
+        // The client: one line, then read the echo.
+        let mut c = net.tcp(&client);
+        if !sent && c.status()?.may_send {
+            sent = c.send_slice(b"hello\n")? == 6;
+        }
+        if sent {
+            let n = c.recv_slice(&mut buffer)?;
+            echoed.extend_from_slice(&buffer[..n]);
+        }
+        if echoed == b"hello\n" {
+            break;
+        }
+    }
+    assert_eq!(echoed, b"hello\n");
+    net.close(client)?;
+    if let Some(c) = conn {
+        net.close(c)?;
+    }
+    net.close(listener)?;
+    Ok(())
+}
+```
+
+## lwIP raw API (`NO_SYS=1`)
+
+| lwIP | Fictionet |
+|---|---|
+| `netif_add`, `netif_set_up` | `Net::owned`, or `Net::borrowed` on static memory |
+| `netif_set_addr` | `net.iface_mut().update_ip_addrs(f)?` and `update_routes(f)` |
+| the receive loop and `sys_check_timeouts()` | `net.poll(now, &mut device)`; sleep for `net.poll_delay(now)` |
+| `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send`, `recv`) |
+| `tcp_new` + `tcp_bind` + `tcp_listen` | `net.tcp_listen(port)?` |
+| `tcp_accept` callback | after a poll, `net.accept(&mut listener)?` |
+| `tcp_connect` + `connected` callback | `net.tcp_connect(remote, local)?`; after a poll, `status()?.may_send` |
+| `tcp_recv` callback + `tcp_recved` | after a poll, `net.tcp(&stream).recv_slice(..)`, or `recv(\|data\| (taken, r))` |
+| `tcp_write` + `tcp_output` | `net.tcp(&stream).send_slice(..)`; the next poll sends |
+| `tcp_sent` callback | after a poll, `status()?.send_queue`: octets not yet acknowledged or not yet sent |
+| `tcp_err` callback | after a poll, `status()?.state == State::Closed`, and `take_icmp_error()` |
+| `tcp_close` | `net.close(stream)?` |
+| `tcp_abort` | `net.abort(stream)?` |
+| `tcp_nagle_disable`, `SOF_KEEPALIVE` | `options()?`, change `nagle_enabled` or `keep_alive`, `set_options(&o)?` |
+| `udp_new` + `udp_bind` | `net.udp_bind(port)?` |
+| `udp_sendto` | `net.udp(&socket).send_slice(data, (address, port))?` |
+| `udp_recv` callback | after a poll, `net.udp(&socket).recv_slice(..)` or `recv()` |
+| `udp_remove` | `net.close(socket)?` |
+| `udp_connect`, `udp_disconnect` | none yet: pass the remote to each send, and check the sender of each datagram |
+| `igmp_joingroup`, `mld6_joingroup` | `net.iface_mut().join_multicast_group(a)` |
+| `dhcp_start`, `dns_gethostbyname` | A DHCP or DNS engine over a UDP socket, as above |
+| `autoip_start` | none yet |
+
+### Example: an lwIP echo server
+
+The lwIP program, with its callbacks:
+
+```c
+static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
+    if (p == NULL) { tcp_close(pcb); return ERR_OK; }
+    tcp_write(pcb, p->payload, p->len, TCP_WRITE_FLAG_COPY);
+    tcp_recved(pcb, p->len);
+    pbuf_free(p);
+    return ERR_OK;
+}
+static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
+    tcp_recv(pcb, on_recv);
+    return ERR_OK;
+}
+/* main: pcb = tcp_new(); tcp_bind(pcb, IP_ADDR_ANY, 7);
+ *       pcb = tcp_listen(pcb); tcp_accept(pcb, on_accept);
+ *       for (;;) { ethernetif_input(&netif); sys_check_timeouts(); } */
+```
+
+On a `Net` the callbacks become the work after each poll: `accept` is
+`on_accept`, and the receive is `on_recv`, which takes only what it could
+send. The listener keeps listening on a fresh row after each connection,
+as lwIP's does. A SYN that arrives while the listener has no row free is
+reset, unless `NetConfig::cookie_key` is set; here the second client
+connects after the first is accepted.
+
+```rust
+use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Error, Limits, Net, NetConfig, TcpStream};
+
+fn main() -> Result<(), Error> {
+    let mut device = Loopback::new(Medium::Ip);
+    let config = NetConfig::new(
+        HardwareAddress::Ip,
+        IsnKey::new([1; 32]),
+        PortSource::new([2; 32]),
+        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+    );
+    // The listener, two connections, and two clients.
+    let limits = Limits::new().tcp(5, 4096, 4096);
+    let mut net = Net::owned(config, limits, &mut device, Instant::ZERO)?;
+    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+    net.iface_mut().update_ip_addrs(|a| {
+        let _ = a.push(address);
+    })?;
+
+    // tcp_new, tcp_bind, tcp_listen.
+    let mut listener = net.tcp_listen(7)?;
+    let mut conns: Vec<TcpStream> = Vec::new();
+
+    let server = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7);
+    let mut clients = vec![net.tcp_connect(server, 0)?];
+    let mut echoed = vec![Vec::new(), Vec::new()];
+    let mut sent = [false; 2];
+
+    for ms in 0..300 {
+        // ethernetif_input and sys_check_timeouts.
+        net.poll(Instant::from_millis(ms), &mut device);
+
+        // on_accept.
+        if let Some(conn) = net.accept(&mut listener)? {
+            conns.push(conn);
+            if clients.len() < 2 {
+                clients.push(net.tcp_connect(server, 0)?);
+            }
+        }
+
+        // on_recv, for each connection.
+        let mut i = 0;
+        while i < conns.len() {
+            let mut tcp = net.tcp(&conns[i]);
+            let mut line = [0; 256];
+            let took = tcp.recv(|data| {
+                let n = data.len().min(line.len());
+                line[..n].copy_from_slice(&data[..n]);
+                (n, n)
+            });
+            match took {
+                // tcp_write; recv took what tcp_recved acknowledges.
+                Ok(n) => {
+                    tcp.send_slice(&line[..n])?;
+                    i += 1;
+                }
+                // p == NULL: the client closed. tcp_close.
+                Err(Error::Finished) => net.close(conns.swap_remove(i))?,
+                // Nothing yet.
+                Err(_) => i += 1,
+            }
+        }
+
+        // The clients: one line each, read the echo, then close.
+        for (k, c) in clients.iter().enumerate() {
+            let mut tcp = net.tcp(c);
+            if !sent[k] && tcp.status()?.may_send {
+                sent[k] = tcp.send_slice(b"ping\n")? == 5;
+            }
+            if sent[k] && tcp.status()?.may_recv {
+                let mut out = [0; 16];
+                let n = tcp.recv_slice(&mut out)?;
+                echoed[k].extend_from_slice(&out[..n]);
+                if echoed[k] == b"ping\n" {
+                    tcp.shutdown()?;
+                }
+            }
+        }
+        if clients.len() == 2 && conns.is_empty() && echoed.iter().all(|e| e == b"ping\n") {
+            break;
+        }
+    }
+    assert_eq!(echoed, [b"ping\n".to_vec(), b"ping\n".to_vec()]);
+    assert!(conns.is_empty(), "both connections closed");
+    for c in clients {
+        net.close(c)?;
+    }
+    net.close(listener)?;
+    Ok(())
+}
+```

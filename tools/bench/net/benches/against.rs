@@ -1,6 +1,7 @@
 //! The same program on smoltcp 0.14.0 and on this crate, instructions per
 //! call: `smol` and `ours`, the same steps written once for each crate's
-//! socket calls.
+//! socket calls. `ours` runs on a `Net`; `raw` (rows `fictionet-raw`) runs
+//! the same steps on the interface and the socket set's own calls.
 //!
 //! Two interfaces, a client and a server, joined by an in-memory IP link
 //! (MTU 1500, every checksum written and checked). Each socket's ACK delay
@@ -213,6 +214,151 @@ mod smol {
 
 mod ours {
 
+    use super::support::{net_config, net_limits};
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+    use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
+
+    super::pipe::pipe!(fictionet_net, 1024);
+
+    fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
+        let hardware = match device.medium {
+            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
+            Medium::Ip => HardwareAddress::Ip,
+        };
+        let config = net_config(hardware, u32::from(last));
+        let mut net = Net::owned(config, limits, device, Instant::from_millis(0)).unwrap();
+        net.iface_mut()
+            .update_ip_addrs(|addrs| {
+                addrs
+                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
+        net
+    }
+
+    /// The two nets, their sockets, and the clock.
+    pub struct World {
+        a: OwnedNet,
+        b: OwnedNet,
+        da: Pipe,
+        db: Pipe,
+        clients: Vec<TcpStream>,
+        servers: Vec<TcpStream>,
+        udp: (UdpSocket, UdpSocket),
+        now: i64,
+        next: usize,
+        data: Vec<u8>,
+        sink: Vec<u8>,
+    }
+
+    impl World {
+        /// `n` TCP connections, open, and a UDP socket on each side,
+        /// on a link of `medium`.
+        pub fn new(n: usize, medium: Medium) -> Self {
+            let (mut da, mut db) = pipes(medium);
+            let mut a = net(&mut da, 1, net_limits(n, 65535, 1, 8, 8192));
+            let mut b = net(&mut db, 2, net_limits(n, 65535, 1, 8, 8192));
+            let mut listeners = Vec::new();
+            for _ in 0..n {
+                listeners.push(b.tcp_listen_with(80, |o| o.ack_delay = None).unwrap());
+            }
+            let mut clients = Vec::new();
+            for i in 0..n {
+                let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+                let c = a
+                    .tcp_connect_with(remote, 10000 + i as u16, |o| o.ack_delay = None)
+                    .unwrap();
+                clients.push(c);
+            }
+            let ua = a.udp_bind(5000).unwrap();
+            let ub = b.udp_bind(5001).unwrap();
+            let mut world = Self {
+                a,
+                b,
+                da,
+                db,
+                clients,
+                servers: Vec::new(),
+                udp: (ua, ub),
+                now: 0,
+                next: 0,
+                data: vec![7; 1460],
+                sink: vec![0; 65535],
+            };
+            for _ in 0..4 {
+                world.settle();
+            }
+            // Each listener's row is its connection now; with every row
+            // taken, none listens again.
+            for mut l in listeners {
+                let s = world.b.accept(&mut l).unwrap().expect("accepted");
+                world.servers.push(s);
+                world.b.close(l).unwrap();
+            }
+            for c in &world.clients {
+                assert!(world.a.tcp(c).status().unwrap().may_send, "connected");
+            }
+            world
+        }
+
+        /// Polls both sides until the link is empty; reads what the
+        /// server sockets received. Gives the octets read.
+        fn settle(&mut self) -> usize {
+            let now = Instant::from_millis(self.now);
+            let mut read = 0;
+            loop {
+                self.a.poll(now, &mut self.da);
+                self.b.poll(now, &mut self.db);
+                for s in &self.servers {
+                    while let Ok(n @ 1..) = self.b.tcp(s).recv_slice(&mut self.sink) {
+                        read += n;
+                    }
+                }
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return read;
+                }
+            }
+        }
+
+        /// One write of `len` octets on the next connection, carried
+        /// to the end.
+        pub fn segment(&mut self, len: usize) -> usize {
+            let c = self.next;
+            self.next = (self.next + 1) % self.clients.len();
+            self.now += 1;
+            let sent = self.a.tcp(&self.clients[c]).send_slice(&self.data[..len]);
+            assert_eq!(sent.unwrap(), len);
+            let r = self.settle();
+            if r != len && std::env::var("TRACE").is_ok() {
+                eprintln!(
+                    "{} client {:?}",
+                    self.now,
+                    self.a.tcp(&self.clients[c]).status()
+                );
+                eprintln!("server {:?}", self.b.tcp(&self.servers[0]).status());
+            }
+            r
+        }
+
+        /// One 64-octet datagram from client to server, read.
+        pub fn datagram(&mut self) -> usize {
+            self.now += 1;
+            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
+            self.a
+                .udp(&self.udp.0)
+                .send_slice(&self.data[..64], to)
+                .unwrap();
+            self.settle();
+            let (n, _) = self.b.udp(&self.udp.1).recv_slice(&mut self.sink).unwrap();
+            n
+        }
+    }
+}
+
+/// The same program on the interface and the socket set's own calls.
+mod raw {
+
     use super::support::{Fixed, limits, sockets, tune};
     use fictionet_net::iface::{Config, Interface, OwnedSocketSet, TcpHandle, UdpHandle};
     use fictionet_net::socket::udp::UdpTo;
@@ -361,10 +507,10 @@ mod ours {
 }
 
 #[cfg(not(feature = "bench-lwip"))]
-const STACKS: [&str; 2] = ["smoltcp", "fictionet"];
+const STACKS: [&str; 3] = ["smoltcp", "fictionet", "fictionet-raw"];
 
 #[cfg(feature = "bench-lwip")]
-const STACKS: [&str; 3] = ["smoltcp", "fictionet", "lwip"];
+const STACKS: [&str; 4] = ["smoltcp", "fictionet", "fictionet-raw", "lwip"];
 
 /// lwIP 2.1.3's program, in C (`benches/lwip/bench.c`).
 #[cfg(feature = "bench-lwip")]
@@ -424,8 +570,13 @@ fn tcp_row(bencher: Bencher<'_, '_>, stack: &str, row: &str, n: usize, len: usiz
         } else {
             fictionet_net::phy::Medium::Ip
         };
-        let mut world = ours::World::new(n, medium);
-        bench.run(|| assert_eq!(world.segment(len), len));
+        if stack == "fictionet-raw" {
+            let mut world = raw::World::new(n, medium);
+            bench.run(|| assert_eq!(world.segment(len), len));
+        } else {
+            let mut world = ours::World::new(n, medium);
+            bench.run(|| assert_eq!(world.segment(len), len));
+        }
     }
 }
 
@@ -463,6 +614,9 @@ fn udp(bencher: Bencher<'_, '_>, stack: &str) {
     }
     if stack == "smoltcp" {
         let mut world = smol::World::new(1, smoltcp::phy::Medium::Ip);
+        bench.run(|| assert_eq!(world.datagram(), 64));
+    } else if stack == "fictionet-raw" {
+        let mut world = raw::World::new(1, fictionet_net::phy::Medium::Ip);
         bench.run(|| assert_eq!(world.datagram(), 64));
     } else {
         let mut world = ours::World::new(1, fictionet_net::phy::Medium::Ip);

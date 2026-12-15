@@ -15,6 +15,8 @@ use fictionet_bench_support::Bench;
 mod pipe;
 mod support;
 
+/// The workloads run on a `Net` (`ours`, rows `fictionet`) and on the
+/// interface and the socket set's own calls (`raw`, rows `fictionet-raw`).
 fn main() {
     fictionet_bench_support::main();
 }
@@ -404,6 +406,387 @@ mod smol {
 
 mod ours {
 
+    use super::support::{net_config, net_limits};
+    use fictionet_net::socket::tcp;
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+    use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
+
+    super::pipe::pipe!(fictionet_net, 128);
+
+    fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
+        let hardware = match device.medium {
+            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
+            Medium::Ip => HardwareAddress::Ip,
+        };
+        let config = net_config(hardware, u32::from(last));
+        let mut net = Net::owned(config, limits, device, Instant::from_millis(0)).unwrap();
+        net.iface_mut()
+            .update_ip_addrs(|addrs| {
+                addrs
+                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                    .unwrap();
+            })
+            .unwrap();
+        net
+    }
+
+    fn pattern(len: usize, seed: u8) -> Vec<u8> {
+        let mut out = vec![0u8; len];
+        let mut i = 0;
+        while i < len {
+            out[i] = seed.wrapping_add((i.wrapping_mul(31) ^ (i >> 3)) as u8);
+            i += 1;
+        }
+        out
+    }
+
+    /// The server's address and TCP port.
+    const fn server_end() -> IpEndpoint {
+        IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80)
+    }
+
+    /// The server's address and UDP port.
+    const fn udp_end() -> IpEndpoint {
+        IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001)
+    }
+
+    pub struct World {
+        a: OwnedNet,
+        b: OwnedNet,
+        da: Pipe,
+        db: Pipe,
+        /// The connection, both ends: `None` until one is made.
+        client: Option<TcpStream>,
+        server: Option<TcpStream>,
+        ua: UdpSocket,
+        ub: UdpSocket,
+        now: i64,
+        port: u16,
+        tx_buf: Vec<u8>,
+        reply_buf: Vec<u8>,
+        rx_buf: Vec<u8>,
+    }
+
+    impl World {
+        pub fn new(medium: Medium, connect: bool) -> Self {
+            let (mut da, mut db) = pipes(medium);
+            let mut a = net(&mut da, 1, net_limits(1, 65535, 1, 16, 16384));
+            let mut b = net(&mut db, 2, net_limits(1, 65535, 1, 16, 16384));
+            let ua = a.udp_bind(5000).unwrap();
+            let ub = b.udp_bind(5001).unwrap();
+            let mut world = Self {
+                a,
+                b,
+                da,
+                db,
+                client: None,
+                server: None,
+                ua,
+                ub,
+                now: 0,
+                port: 10000,
+                tx_buf: pattern(65536, 0x5a),
+                reply_buf: pattern(256, 0xa5),
+                rx_buf: vec![0; 65536],
+            };
+            if connect {
+                let mut listener = world.b.tcp_listen_with(80, |o| o.ack_delay = None).unwrap();
+                let client = world
+                    .a
+                    .tcp_connect_with(server_end(), 10000, |o| o.ack_delay = None)
+                    .unwrap();
+                for _ in 0..4 {
+                    world.poll_until_quiet();
+                }
+                let server = world.b.accept(&mut listener).unwrap().expect("accepted");
+                world.b.close(listener).unwrap();
+                assert!(world.a.tcp(&client).status().unwrap().may_send, "connected");
+                world.client = Some(client);
+                world.server = Some(server);
+            }
+            world
+        }
+
+        /// The connection, taken out for a call and put back after it.
+        const fn ends(&mut self) -> (TcpStream, TcpStream) {
+            (
+                self.client.take().expect("connected"),
+                self.server.take().expect("connected"),
+            )
+        }
+
+        fn poll_until_quiet(&mut self) {
+            let now = Instant::from_millis(self.now);
+            loop {
+                self.a.poll(now, &mut self.da);
+                self.b.poll(now, &mut self.db);
+                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
+                    return;
+                }
+            }
+        }
+
+        /// Reads what the server's socket holds into `rx_buf[*got..end]`,
+        /// inline at each call as the loop it stands for.
+        #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
+        #[inline(always)]
+        fn read_server(&mut self, server: &TcpStream, got: &mut usize, end: usize) {
+            let mut tcp = self.b.tcp(server);
+            while let Ok(n @ 1..) = tcp.recv_slice(&mut self.rx_buf[*got..end]) {
+                *got += n;
+            }
+        }
+
+        /// Sustained streaming of `total` bytes from client to server,
+        /// verifying exact byte equality.
+        pub fn stream(&mut self, total: usize) {
+            let (client, server) = self.ends();
+            self.now += 1;
+            let mut sent = 0;
+            let mut recv = 0;
+            let now = Instant::from_millis(self.now);
+            while recv < total {
+                if sent < total {
+                    sent += self
+                        .a
+                        .tcp(&client)
+                        .send_slice(&self.tx_buf[sent..total])
+                        .unwrap();
+                }
+                self.a.poll(now, &mut self.da);
+                self.b.poll(now, &mut self.db);
+                self.read_server(&server, &mut recv, total);
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+            self.client = Some(client);
+            self.server = Some(server);
+        }
+
+        /// Bidirectional RPC ping-pong: client sends `len` bytes, server
+        /// reads and verifies, server replies `len` bytes, client reads
+        /// and verifies.
+        pub fn rpc_pingpong(&mut self, len: usize) {
+            let (client, server) = self.ends();
+            self.now += 1;
+            let now = Instant::from_millis(self.now);
+            assert_eq!(
+                self.a.tcp(&client).send_slice(&self.tx_buf[..len]).unwrap(),
+                len
+            );
+            let mut request_got = 0;
+            while request_got < len {
+                self.a.poll(now, &mut self.da);
+                self.b.poll(now, &mut self.db);
+                self.read_server(&server, &mut request_got, len);
+            }
+            assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
+            assert_eq!(
+                self.b
+                    .tcp(&server)
+                    .send_slice(&self.reply_buf[..len])
+                    .unwrap(),
+                len
+            );
+            let mut reply_got = 0;
+            while reply_got < len {
+                self.b.poll(now, &mut self.db);
+                self.a.poll(now, &mut self.da);
+                let mut tcp = self.a.tcp(&client);
+                while let Ok(n @ 1..) = tcp.recv_slice(&mut self.rx_buf[reply_got..len]) {
+                    reply_got += n;
+                }
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..len], &self.reply_buf[..len]);
+            self.client = Some(client);
+            self.server = Some(server);
+        }
+
+        /// Full TCP connection lifecycle: 3-way handshake, 256-byte
+        /// transfer, graceful FIN/ACK close on both ends, then reset
+        /// out of TIME-WAIT for the next iteration (zero steady-state
+        /// allocations).
+        pub fn lifecycle(&mut self, len: usize) {
+            self.now += 1;
+            let port = self.port;
+            self.port = if self.port == 60000 {
+                10000
+            } else {
+                self.port + 1
+            };
+            if let Some(s) = self.server.take() {
+                self.b.abort(s).unwrap();
+            }
+            if let Some(c) = self.client.take() {
+                self.a.abort(c).unwrap();
+            }
+            self.poll_until_quiet();
+
+            let mut listener = self.b.tcp_listen_with(80, |o| o.ack_delay = None).unwrap();
+            let client = self
+                .a
+                .tcp_connect_with(server_end(), port, |o| o.ack_delay = None)
+                .unwrap();
+
+            let now = Instant::from_millis(self.now);
+            let mut server = None;
+            while server.is_none() || !self.a.tcp(&client).status().unwrap().may_send {
+                self.a.poll(now, &mut self.da);
+                self.b.poll(now, &mut self.db);
+                if server.is_none() {
+                    server = self.b.accept(&mut listener).unwrap();
+                }
+            }
+            let server = server.expect("accepted");
+            // The one row is the connection's: the listener holds none.
+            self.b.close(listener).unwrap();
+            assert_eq!(
+                self.a.tcp(&client).send_slice(&self.tx_buf[..len]).unwrap(),
+                len
+            );
+            let mut got = 0;
+            while got < len {
+                self.a.poll(now, &mut self.da);
+                self.b.poll(now, &mut self.db);
+                self.read_server(&server, &mut got, len);
+            }
+            assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
+
+            self.a.tcp(&client).shutdown().unwrap();
+            self.poll_until_quiet();
+            self.b.tcp(&server).shutdown().unwrap();
+            self.poll_until_quiet();
+            assert_eq!(
+                self.b.tcp(&server).status().unwrap().state,
+                tcp::State::Closed
+            );
+            assert_eq!(
+                self.a.tcp(&client).status().unwrap().state,
+                tcp::State::TimeWait
+            );
+            self.client = Some(client);
+            self.server = Some(server);
+        }
+
+        /// Single UDP datagram of `len` bytes, verified byte-for-byte.
+        pub fn udp_one(&mut self, len: usize) {
+            self.now += 1;
+            self.a
+                .udp(&self.ua)
+                .send_slice(&self.tx_buf[..len], udp_end())
+                .unwrap();
+            self.poll_until_quiet();
+            let (n, _) = self
+                .b
+                .udp(&self.ub)
+                .recv_slice(&mut self.rx_buf[..len])
+                .unwrap();
+            assert_eq!(n, len);
+            assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
+        }
+
+        /// Burst of `count` UDP datagrams of `len` bytes each, queued
+        /// together, polled once, and verified in order.
+        pub fn udp_burst(&mut self, count: usize, len: usize) {
+            self.now += 1;
+            {
+                let mut udp = self.a.udp(&self.ua);
+                for i in 0..count {
+                    let off = i * len;
+                    udp.send_slice(&self.tx_buf[off..off + len], udp_end())
+                        .unwrap();
+                }
+            }
+            self.poll_until_quiet();
+            let mut udp = self.b.udp(&self.ub);
+            for i in 0..count {
+                let off = i * len;
+                let (n, _) = udp.recv_slice(&mut self.rx_buf[..len]).unwrap();
+                assert_eq!(n, len);
+                assert_eq!(&self.rx_buf[..len], &self.tx_buf[off..off + len]);
+            }
+        }
+
+        /// Sustained stream with deterministic adjacent-packet reordering.
+        pub fn stream_reordered(&mut self, total: usize) {
+            let (client, server) = self.ends();
+            self.now += 1;
+            let now = Instant::from_millis(self.now);
+            let mut sent = 0;
+            let mut recv = 0;
+            while recv < total {
+                if sent < total {
+                    sent += self
+                        .a
+                        .tcp(&client)
+                        .send_slice(&self.tx_buf[sent..total])
+                        .unwrap();
+                }
+                self.a.poll(now, &mut self.da);
+                {
+                    let mut link = self.db.rx.borrow_mut();
+                    let pairs = link.queue.len() / 2;
+                    for p in 0..pairs {
+                        link.queue.swap(2 * p, 2 * p + 1);
+                    }
+                }
+                self.b.poll(now, &mut self.db);
+                self.read_server(&server, &mut recv, total);
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+            self.client = Some(client);
+            self.server = Some(server);
+        }
+
+        /// Sustained stream with deterministic mid-burst packet drop & recovery.
+        pub fn stream_loss_recovery(&mut self, total: usize) {
+            let (client, server) = self.ends();
+            self.now += 1;
+            let mut sent = 0;
+            let mut recv = 0;
+            let mut dropped = false;
+            while recv < total {
+                let now = Instant::from_millis(self.now);
+                if sent < total {
+                    sent += self
+                        .a
+                        .tcp(&client)
+                        .send_slice(&self.tx_buf[sent..total])
+                        .unwrap();
+                }
+                self.a.poll(now, &mut self.da);
+                if !dropped {
+                    let mut link = self.db.rx.borrow_mut();
+                    if link.queue.len() >= 2
+                        && let Some(pkt) = link.queue.pop_front()
+                    {
+                        link.spare.push(pkt);
+                        dropped = true;
+                    }
+                }
+                self.b.poll(now, &mut self.db);
+                self.read_server(&server, &mut recv, total);
+                if recv < total
+                    && self.da.rx.borrow().queue.is_empty()
+                    && self.db.rx.borrow().queue.is_empty()
+                {
+                    self.now += 50;
+                }
+            }
+            assert!(dropped, "expected deterministic mid-burst drop");
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+            self.client = Some(client);
+            self.server = Some(server);
+        }
+    }
+}
+
+/// The same workloads on the interface and the socket set's own calls.
+mod raw {
+
     use super::support::{Fixed, limits, sockets, tune};
     use fictionet_net::iface::{Config, Interface, OwnedSocketSet, TcpHandle, UdpHandle};
     use fictionet_net::socket::tcp;
@@ -782,7 +1165,7 @@ mod ours {
     }
 }
 
-const STACKS: [&str; 2] = ["smoltcp", "fictionet"];
+const STACKS: [&str; 3] = ["smoltcp", "fictionet", "fictionet-raw"];
 
 fn run_stream(bencher: Bencher<'_, '_>, stack: &str, name: &str, bytes: usize, eth: bool) {
     let bench = Bench::new(bencher)
@@ -803,8 +1186,13 @@ fn run_stream(bencher: Bencher<'_, '_>, stack: &str, name: &str, bytes: usize, e
         } else {
             fictionet_net::phy::Medium::Ip
         };
-        let mut world = ours::World::new(medium, true);
-        bench.run(|| world.stream(bytes));
+        if stack == "fictionet-raw" {
+            let mut world = raw::World::new(medium, true);
+            bench.run(|| world.stream(bytes));
+        } else {
+            let mut world = ours::World::new(medium, true);
+            bench.run(|| world.stream(bytes));
+        }
     }
 }
 
@@ -837,6 +1225,9 @@ fn tcp_rpc_pingpong(bencher: Bencher<'_, '_>, stack: &str) {
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
         bench.run(|| world.rpc_pingpong(128));
+    } else if stack == "fictionet-raw" {
+        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, true);
+        bench.run(|| world.rpc_pingpong(128));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, true);
         bench.run(|| world.rpc_pingpong(128));
@@ -851,6 +1242,9 @@ fn tcp_lifecycle(bencher: Bencher<'_, '_>, stack: &str) {
         .steady_state();
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, false);
+        bench.run(|| world.lifecycle(256));
+    } else if stack == "fictionet-raw" {
+        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, false);
         bench.run(|| world.lifecycle(256));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, false);
@@ -877,8 +1271,13 @@ fn run_udp(bencher: Bencher<'_, '_>, stack: &str, name: &str, len: usize, eth: b
         } else {
             fictionet_net::phy::Medium::Ip
         };
-        let mut world = ours::World::new(medium, false);
-        bench.run(|| world.udp_one(len));
+        if stack == "fictionet-raw" {
+            let mut world = raw::World::new(medium, false);
+            bench.run(|| world.udp_one(len));
+        } else {
+            let mut world = ours::World::new(medium, false);
+            bench.run(|| world.udp_one(len));
+        }
     }
 }
 
@@ -906,6 +1305,9 @@ fn udp_burst_8(bencher: Bencher<'_, '_>, stack: &str) {
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, false);
         bench.run(|| world.udp_burst(8, 256));
+    } else if stack == "fictionet-raw" {
+        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, false);
+        bench.run(|| world.udp_burst(8, 256));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, false);
         bench.run(|| world.udp_burst(8, 256));
@@ -921,6 +1323,9 @@ fn tcp_reorder_16k(bencher: Bencher<'_, '_>, stack: &str) {
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
         bench.run(|| world.stream_reordered(16 * 1024));
+    } else if stack == "fictionet-raw" {
+        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, true);
+        bench.run(|| world.stream_reordered(16 * 1024));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, true);
         bench.run(|| world.stream_reordered(16 * 1024));
@@ -935,6 +1340,10 @@ fn tcp_loss_recovery_16k(bencher: Bencher<'_, '_>, stack: &str) {
         .steady_state();
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
+        world.stream(16 * 1024);
+        bench.run(|| world.stream_loss_recovery(16 * 1024));
+    } else if stack == "fictionet-raw" {
+        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, true);
         world.stream(16 * 1024);
         bench.run(|| world.stream_loss_recovery(16 * 1024));
     } else {

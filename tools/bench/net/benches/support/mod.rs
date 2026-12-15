@@ -1,11 +1,13 @@
 //! Interface settings the benches build on both stacks: fixed entropy
 //! sources, so a run repeats. And Fictionet's socket sets: their limits,
-//! the set on memory it owns, and a socket's settings changed in place.
+//! the set on memory it owns, and a socket's settings changed in place,
+//! for the `Net` the benches use and for the set's own calls (`raw`).
 
 use fictionet_net::iface::{
     Interface, OwnedSocketSet, OwnedTcp, SocketConfig, TcpHandle, UdpPortSource, owned_socket_set,
 };
 use fictionet_net::socket::tcp::{TcpOptions, TcpSockets};
+use fictionet_net::{Limits, NetConfig};
 
 /// Settings on a hardware address `H`, with fixed entropy.
 pub trait Fixed<H> {
@@ -81,4 +83,34 @@ pub fn tune(tcp: &mut TcpSockets<OwnedTcp>, h: TcpHandle, change: impl FnOnce(&m
     let mut options = tcp.options(h).expect("a live socket");
     change(&mut options);
     tcp.set_options(h, &options).expect("valid settings");
+}
+
+/// The settings of net `id` on `hardware`: the entropy of `Config::fixed`,
+/// and the UDP port source of [`sockets`].
+pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress, id: u32) -> NetConfig {
+    use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+    NetConfig::new(
+        hardware,
+        IsnKey::new([1; 32]),
+        PortSource::new([2; 32]),
+        LinkSources {
+            nd: NdSource::new([3; 32]),
+            dad: DadSource::new([6; 32]),
+        },
+    )
+    .udp_ports(UdpPortSource::new([7; 32]))
+    .id(id)
+}
+
+/// The limits of [`limits`], as a net takes them.
+pub const fn net_limits(
+    connections: usize,
+    tcp_bytes: usize,
+    udp_sockets: usize,
+    entries: usize,
+    udp_bytes: usize,
+) -> Limits {
+    Limits::new()
+        .tcp(connections, tcp_bytes, tcp_bytes)
+        .udp(udp_sockets, entries, udp_bytes)
 }

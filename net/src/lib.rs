@@ -1,8 +1,13 @@
 #![no_std]
+#![forbid(unsafe_code)]
 //! A TCP/IP stack for programs that own their memory, clock and
 //! randomness, as lwIP's `NO_SYS` users do.
 //!
-//! An [`iface::Interface`] runs the stack on a [`phy::Device`]; a
+//! Start with [`Net`]: one network, the interface and every socket, in the
+//! shape of smoltcp and lwIP. The [`net`] module says how to use it, with
+//! an echo server, and [`porting`] maps smoltcp's and lwIP's calls to it.
+//!
+//! Underneath it, an [`iface::Interface`] runs the stack on a [`phy::Device`]; a
 //! [`iface::SocketSet`] holds a TCP table and a UDP table on memory the
 //! caller hands in once, as typed arenas whose lengths
 //! [`iface::socket_layout`] computes from the limits the caller sets.
@@ -11,7 +16,8 @@
 //!
 //! # Example
 //!
-//! Two interfaces connected in memory, with a TCP server on one and a
+//! The interface and the socket set on their own: two interfaces connected
+//! in memory, with a TCP server on one and a
 //! client on the other. You own every buffer, the clock and the random
 //! values: `poll` takes the current time, and [`iface::Config::new`]
 //! takes the secret random values, one for each use. Read each from your
@@ -233,7 +239,17 @@ extern crate alloc;
 extern crate std;
 
 pub mod iface;
+pub mod net;
 pub mod phy;
+#[doc = include_str!("../docs/porting.md")]
+pub mod porting {}
 pub mod socket;
 pub mod time;
 pub mod wire;
+
+pub use net::{
+    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Error, Limits, Moved, Net,
+    NetConfig, Socket, Tcp, TcpListener, TcpStream, Udp, UdpMetadata, UdpSocket,
+};
+#[cfg(feature = "alloc")]
+pub use net::{AcquiringOwnedNet, OwnedNet};

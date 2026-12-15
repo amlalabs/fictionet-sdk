@@ -1,0 +1,159 @@
+//! The handles a program holds: each names one socket the network owns.
+
+use fictionet_stack::sockets::{
+    ListenEndpoint, SocketSet, TcpHandle, TcpMemory, UdpHandle, UdpMemory,
+};
+
+use super::Error;
+use crate::socket::tcp::TcpOptions;
+
+pub(super) mod private {
+    use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpHandle, UdpMemory};
+
+    use crate::net::Error;
+
+    /// What `Net::close` does with each handle: only this crate's handles
+    /// have it.
+    pub trait Sealed {
+        /// Gives the socket up in `set`, of the network named `net`.
+        fn give_up<TM: TcpMemory, UM: UdpMemory>(
+            &self,
+            net: u32,
+            set: &mut SocketSet<TM, UM>,
+        ) -> Result<(), Error>;
+    }
+
+    /// The UDP handle of a UDP socket of either kind.
+    pub trait Udp {
+        /// Its handle in the set.
+        fn handle(&self) -> UdpHandle;
+    }
+}
+
+/// A handle of any kind: what `Net::close` takes.
+pub trait Socket: private::Sealed {}
+
+/// A UDP socket of either kind, [`UdpSocket`] or [`BootstrapSocket`]: what
+/// `Net::udp` takes.
+pub trait BoundUdp: Socket + private::Udp {}
+
+/// A TCP socket listening on a port: [`Net::accept`](super::Net::accept)
+/// gives each connection it takes. It holds one TCP row while it listens.
+///
+/// A handle names a socket the network owns. It is move-only, carries no
+/// lifetime, and dropping it does not close the socket: give it to
+/// `net.close(..)`.
+#[must_use = "a socket stays open until net.close(it)"]
+#[derive(Debug)]
+pub struct TcpListener {
+    /// The network's identity.
+    pub(super) net: u32,
+    /// The row listening now, `None` until a row is free again.
+    pub(super) row: Option<TcpHandle>,
+    /// Where it listens.
+    pub(super) local: ListenEndpoint,
+    /// The settings each row it listens on takes.
+    pub(super) options: TcpOptions,
+}
+
+/// A TCP connection, made by `Net::tcp_connect` or `Net::accept`: its calls
+/// are on [`Net::tcp`](super::Net::tcp). It holds one TCP row.
+///
+/// Move-only; dropping it does not close the connection: give it to
+/// `net.close(..)` or `net.abort(..)`.
+#[must_use = "a socket stays open until net.close(it)"]
+#[derive(Debug, PartialEq, Eq)]
+pub struct TcpStream {
+    pub(super) h: TcpHandle,
+}
+
+/// A UDP socket bound to a port: its calls are on
+/// [`Net::udp`](super::Net::udp). It holds one UDP row.
+///
+/// Move-only; dropping it does not close the socket: give it to
+/// `net.close(..)`.
+#[must_use = "a socket stays open until net.close(it)"]
+#[derive(Debug, PartialEq, Eq)]
+pub struct UdpSocket {
+    pub(super) h: UdpHandle,
+}
+
+/// A UDP socket acquiring an IPv4 address.
+///
+/// It may send from 0.0.0.0 to the limited broadcast address, and receive
+/// replies to an address the interface does not hold yet. Made by
+/// `Net::begin_ipv4_bootstrap`, turned back into a [`UdpSocket`] by
+/// `Net::end_ipv4_bootstrap`.
+///
+/// Move-only; dropping it does not close the socket: give it to
+/// `net.close(..)`.
+#[must_use = "a socket stays open until net.close(it)"]
+#[derive(Debug, PartialEq, Eq)]
+pub struct BootstrapSocket {
+    pub(super) h: UdpHandle,
+}
+
+impl private::Sealed for TcpListener {
+    fn give_up<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        net: u32,
+        set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), Error> {
+        match self.row {
+            // The listening row has no connection: nothing to send.
+            Some(h) => Ok(set.remove_tcp(h)?),
+            None if net == self.net => Ok(()),
+            None => Err(Error::InvalidHandle),
+        }
+    }
+}
+
+impl private::Sealed for TcpStream {
+    fn give_up<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        _: u32,
+        set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), Error> {
+        Ok(set.release_tcp(self.h)?)
+    }
+}
+
+impl private::Sealed for UdpSocket {
+    fn give_up<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        _: u32,
+        set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), Error> {
+        Ok(set.remove_udp(self.h)?)
+    }
+}
+
+impl private::Sealed for BootstrapSocket {
+    fn give_up<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        _: u32,
+        set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), Error> {
+        // Removal ends the permission with the binding.
+        Ok(set.remove_udp(self.h)?)
+    }
+}
+
+impl private::Udp for UdpSocket {
+    fn handle(&self) -> UdpHandle {
+        self.h
+    }
+}
+
+impl private::Udp for BootstrapSocket {
+    fn handle(&self) -> UdpHandle {
+        self.h
+    }
+}
+
+impl Socket for TcpListener {}
+impl Socket for TcpStream {}
+impl Socket for UdpSocket {}
+impl Socket for BootstrapSocket {}
+impl BoundUdp for UdpSocket {}
+impl BoundUdp for BootstrapSocket {}
