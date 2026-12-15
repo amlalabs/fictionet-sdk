@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-private theorem sync_link_due_keeps_udp_source_fields
+theorem sync_link_due_keeps_udp_source_fields
     {before out : Stack R MB} (returned : Stack.sync_link_due before = ok out) :
     out.sources = before.sources ∧ out.addresses = before.addresses := by
   rw [StackEffect.sync_link_due_eq] at returned
@@ -358,6 +358,7 @@ theorem poll_before_egress_preserves_udp_sources
       exact pullValid disabled afterReceive
   · exact receivePull configuredValid returned
 
+#print axioms sync_link_due_keeps_udp_source_fields
 #print axioms deliver_frame_keeps_udp_source_fields
 #print axioms deliver_frame_eth_keeps_udp_source_fields
 #print axioms deliver_frame_ip_keeps_udp_source_fields
