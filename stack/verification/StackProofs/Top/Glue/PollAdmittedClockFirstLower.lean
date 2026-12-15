@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollAdmittedClockTransportFull
+import StackProofs.Top.Glue.PollAdmittedClockTransportSent
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 
 /-! Recover the admitted outer history from the staged Link state at the first lower call. -/
@@ -198,7 +198,7 @@ theorem recovering_first_lower_step_of_admitted_staged_outer
       exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
   exact ⟨control, joined, frame, actual, rows, nextReady, nextOuter⟩
 
-/-- Build native admitted receipts from the staged prefix and the selected successful transport send.
+/-- Build native admitted receipts from the staged prefix and the native driver and media laws.
 The first lower call and closing sweep supply their histories directly. -/
 def AdmittedPollStepReceipts.of_native_staged_egress
     {deviceMtu : U32} {initial : Layers}
@@ -244,23 +244,9 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         (AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
           AdmittedStagedOuter bundle linkLaws input.state.ifaceState.stack joinedEntry) ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
-    (sentStep : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control : Control} {joined : Layers} {tcpIdle : Bool},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedNativePollLive bundle deviceMtu) initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      ∀ {dev0 : D} {turn : layer.Turn} {before after : State},
-        EgressCursor driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-          (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 before →
-        (match turn with
-          | .First => iface.egress.InterfaceOf.tcp_step input.isIp driver tcp udp before.ifaceState input.now
-              before.dev before.sockets
-          | .Second => iface.egress.InterfaceOf.udp_step input.isIp driver tcp udp before.ifaceState input.now
-              before.dev before.sockets) = ok (.Sent, after.toTuple) →
-        TurnHistoryOutcome driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-          (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 .Sent after)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
     : AdmittedPollStepReceipts driver tcp udp
       (openPollAddressedConfigApi tcp udp deviceMtu false) initial
       bundle (AdmittedNativePollLive bundle deviceMtu) :=
@@ -274,7 +260,7 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         AdmittedStagedOuter bundle linkLaws point.concrete.ifaceState.stack point.joined)
     (fun live => live.2.2) prefixByRows
     (by
-      intro _ _ input _ _ _ live prepared choice
+      intro _ _ input _ _ _ _ prepared _
       apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactGrants input.now)
       intro _ _ _ _ _ _ _ _ cursor _ active returned
       refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
@@ -286,7 +272,9 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       | Full =>
         exact admitted_transport_full_at_cursor (turn := turn) tcpRows udpRows (linkMedium prepared)
           (fun _ => ipPayloadFits) (fun _ => bareIpMtus) cursor step
-      | Sent => exact sentStep live prepared choice (turn := turn) cursor step)
+      | Sent =>
+        exact admitted_transport_sent_at_cursor (turn := turn) tcpRows udpRows (linkMedium prepared)
+          (fun _ => ipPayloadFits) (fun _ => bareIpMtus) ethCoherent (exactGrants input.now) cursor step)
     (by
       intro start timestamp input _ control _ joined answer stack dev _ _ _ related entry returned
       obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
