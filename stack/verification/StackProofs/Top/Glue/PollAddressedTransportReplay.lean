@@ -187,6 +187,12 @@ theorem egress_turn_of_addressed_transports
         (fun cursor' ran => replayUdp cursor' ran) cursor step
       udpFirstActiveOrOnly := fun cursor _ _ _ step => udp_turn_with_addressed_replay
         (fun cursor' ran => replayUdp cursor' ran) cursor step } cursor eligibility active returned
+    (tcpAfterUdp := fun {s1 dev1 set1 _} _ udpStep tcpStep => by
+      have idle := udp_turn_with_addressed_replay (after := ⟨s1, dev1, set1⟩)
+        (fun cursor' ran => replayUdp cursor' ran) cursor udpStep
+      exact tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated invIdle
+        tcpSpec.wakeInv tcpSpec.doneInv replayActive
+        (idle.exactCursor (fun impossible => nomatch impossible)) tcpStep)
 
 /-- Use the actual UDP step to preserve the socket facts alongside the
 caller's layer invariant. -/

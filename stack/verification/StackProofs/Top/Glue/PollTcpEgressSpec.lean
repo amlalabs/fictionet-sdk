@@ -447,7 +447,16 @@ theorem egress_turn_of_transport_replay
     (active : (due || waits) = true)
     (returned : iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets (due, waits) changed =
-      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+      ok (went, after.ifaceState, after.dev, after.sockets, marked))
+    (tcpAfterUdp : ∀ {s1 : iface.InterfaceOf R MB} {dev1 : D} {set1 : Sockets} {changed1 : Bool},
+      ready.ifaceState.stack.turn = .Second →
+      iface.egress.InterfaceOf.udp_turn isIp driver tcp udp ready.ifaceState now
+        ready.dev ready.sockets true changed = ok (.Nothing, s1, dev1, set1, changed1) →
+      iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s1 now dev1 set1 false changed1 =
+        ok (went, after.ifaceState, after.dev, after.sockets, marked) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after :=
+        fun first udpStep tcpStep =>
+          tcp_fallback_turn_after_udp_nothing_outcome tcpSpec cursor first udpStep tcpStep) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   cases hTurn : ready.ifaceState.stack.turn with
   | First =>
@@ -511,7 +520,7 @@ theorem egress_turn_of_transport_replay
             (by simpa only [hS, hD, hSet] using hUdp)
         | true =>
           simp only [↓reduceIte] at hRest
-          exact tcp_fallback_turn_after_udp_nothing_outcome tcpSpec cursor hTurn hUdp hRest
+          exact tcpAfterUdp hTurn hUdp hRest
       | Sent | Full | Retry =>
         have hEq := Library.ok_inj hRest
         simp only [Prod.mk.injEq] at hEq
