@@ -1,0 +1,157 @@
+import StackProofs.Top.Glue.PollTcpEgressConcreteCache
+import StackProofs.Top.Glue.PollLowerStepReplay
+
+/-! Fixed-point conditions for the native Link/IP prepare at a poll tick. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open StackDriven.Prepare (chainPrepare ipLayer linkTakes)
+open StackEffect.Tx (ipMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- A returned ICMP head can be quiet because it is absent or because
+the exact native deferral still applies to that head. -/
+inductive IpPrepareQuietHead (ip : StackDriven.IpState R MB) (eff : U64) : Prop
+  | empty (read : icmp.Icmp.front (ipMem R MB) ip.host.icmp = ok none)
+  | deferred {head : layer.Header (fictionet_interface_packets.Frame U32)}
+      (read : icmp.Icmp.front (ipMem R MB) ip.host.icmp = ok (some head))
+      (retry : ip.retry = none) (now : ip.deferred_at = eff)
+  | retry {head : layer.Header (fictionet_interface_packets.Frame U32)} {hop : addresses.Address}
+      {retryKind : layer.Retry}
+      (read : icmp.Icmp.front (ipMem R MB) ip.host.icmp = ok (some head))
+      (pending : ip.retry = some (hop, retryKind))
+      (same : icmp.same_hop hop head.requested.next_hop = ok true)
+      (waiting : retryKind = .OnLowerProgress ∨ ∃ due, retryKind = .At due ∧ eff < due)
+
+/-- IP preparation is already settled at this tick. Static routes may be
+installed and the ordered ICMP queue may have a deferred head. -/
+structure IpPrepareQuietAt (ip : StackDriven.IpState R MB) (tick : U64) : Prop where
+  wantFuture : ip.host.want_wake = core.num.U64.MAX ∨
+    (Machines.callNow tick < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake)
+  routeClock : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize →
+    Host.set_now (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host
+  identFuture : ip.host.ident4_wake = 0#u64 ∨
+    (Machines.callNow tick < ip.host.ident4_wake ∧ ip.host.now < ip.host.ident4_wake)
+  pathClock : Host.path_mtu_clock (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host
+  owedSettled : ip.host.icmp.len ≠ 0#usize →
+    Host.settle_owed (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host
+  reassemblyFuture : ip.reasm.earliest = core.num.U64.MAX ∨
+    (Machines.callNow tick < ip.reasm.earliest ∧ ip.host.now < ip.reasm.earliest)
+  head : IpPrepareQuietHead ip (core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now)
+
+/-- The full native IP prepare is a fixed point under its actual settled
+conditions, even when the broad scheduler drain check is enabled. -/
+theorem IpPrepareQuietAt.prepare_none {ip : StackDriven.IpState R MB} {tick : U64}
+    (quiet : IpPrepareQuietAt ip tick) :
+    (ipLayer R MB).prepare ip tick = ok (none, ip) := by
+  let now := Machines.callNow tick
+  have want :
+      (if ip.host.want_wake != core.num.U64.MAX then do
+        let eff ← if now > ip.host.now then ok now else ok ip.host.now
+        if ip.host.want_wake = 0#u64 then
+          let limit ← core.num.U64.MAX - 1#u64
+          if eff < limit then eff + 1#u64 else ok limit
+        else if ip.host.want_wake ≤ eff then ok core.num.U64.MAX else ok ip.host.want_wake
+      else ok ip.host.want_wake) = ok ip.host.want_wake := by
+    rcases quiet.wantFuture with max | ⟨afterTick, afterHost⟩
+    · simp [max]
+    · by_cases max : ip.host.want_wake = core.num.U64.MAX
+      · simp [max]
+      · have nonzero : ip.host.want_wake ≠ 0#u64 := by
+          intro zero
+          change now.val < ip.host.want_wake.val at afterTick
+          rw [zero] at afterTick
+          simp at afterTick
+        have nonmax : (ip.host.want_wake != core.num.U64.MAX) = true := by simp [max]
+        have afterNow : now < ip.host.want_wake := afterTick
+        by_cases later : ip.host.now < now
+        · simp only [nonmax, later, ↓reduceIte, bind_ok, nonzero, not_le_of_gt afterNow]
+        · simp only [nonmax, later, ↓reduceIte, bind_ok, nonzero, not_le_of_gt afterHost]
+  have routes :
+      (if (ip.host.routes4_len ||| ip.host.routes6_len) != 0#usize then
+        Host.set_now (ipMem R MB) ip.host now else ok ip.host) = ok ip.host := by
+    by_cases empty : (ip.host.routes4_len ||| ip.host.routes6_len) = 0#usize
+    · simp [empty]
+    · simpa [empty] using quiet.routeClock empty
+  have owed :
+      (if ip.host.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) ip.host now
+        else ok ip.host) = ok ip.host := by
+    by_cases empty : ip.host.icmp.len = 0#usize
+    · simp [empty]
+    · simpa [empty] using quiet.owedSettled empty
+  have reassembly :
+      (if ip.reasm.earliest != core.num.U64.MAX then do
+        let eff ← if now > ip.host.now then ok now else ok ip.host.now
+        let wake ← reasm.Reassembly.wake (ipMem R MB) ip.reasm
+        if wake ≤ eff then Ip.expire (ipMem R MB) ip eff else ok ip
+      else ok ip) = ok ip := by
+    rcases quiet.reassemblyFuture with max | ⟨afterTick, afterHost⟩
+    · simp [max]
+    · by_cases max : ip.reasm.earliest = core.num.U64.MAX
+      · simp [max]
+      · have nonmax : (ip.reasm.earliest != core.num.U64.MAX) = true := by simp [max]
+        have afterNow : now < ip.reasm.earliest := afterTick
+        unfold reasm.Reassembly.wake
+        by_cases later : ip.host.now < now
+        · simp only [nonmax, later, ↓reduceIte, bind_ok, not_le_of_gt afterNow]
+        · simp only [nonmax, later, ↓reduceIte, bind_ok, not_le_of_gt afterHost]
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem R MB) ip tick =
+    ok (none, ip)
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+  rw [Machines.call_time_eq, Std.bind_ok, want, Std.bind_ok]
+  simp only [lift, bind_ok]
+  rw [routes, Std.bind_ok]
+  rcases quiet.identFuture with zero | ⟨afterTick, afterHost⟩
+  case' inl =>
+    simp only [zero, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+    rw [← zero]
+  case' inr =>
+    have nonzero : (ip.host.ident4_wake != 0#u64) = true := by
+      have ne : ip.host.ident4_wake ≠ 0#u64 := by
+        intro zero
+        change now.val < ip.host.ident4_wake.val at afterTick
+        rw [zero] at afterTick
+        simp at afterTick
+      simp [ne]
+    simp only [nonzero, ↓reduceIte, not_le_of_gt afterTick, not_le_of_gt afterHost,
+      bind_ok, uncurry_apply_pair]
+  all_goals
+    change (do
+      let h ← Host.path_mtu_clock (ipMem R MB) ip.host now
+      _) = ok (none, ip)
+    rw [quiet.pathClock, Std.bind_ok, owed, Std.bind_ok, reassembly, Std.bind_ok]
+    cases quiet.head with
+    | empty read => rw [read, Std.bind_ok]
+    | deferred read retry nowEq => simp [read, retry, nowEq, bind_ok]
+    | retry read pending same waiting =>
+      rcases waiting with rfl | ⟨due, rfl, future⟩
+      · simp [read, bind_ok, pending, same]
+      · have notDue := not_le_of_gt future
+        simp at notDue
+        simp [read, bind_ok, pending, same, notDue]
+
+/-- An exact quiet lower receipt for a transport cursor whose Link and IP
+are settled, including the case with static routes or deferred ICMP. -/
+theorem exactLowerQuiet_of_ip_prepare_quiet
+    {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (linkIdle : tx.Stack.needs_link_drain point.concrete.ifaceState.stack = ok false)
+    (linkSettled :
+      point.concrete.ifaceState.stack.link.now = Machines.callNow point.concrete.ifaceState.stack.last_now)
+    (ipQuiet : IpPrepareQuietAt point.concrete.ifaceState.stack.ip point.concrete.ifaceState.stack.last_now) :
+    ∃ pending,
+      chainPrepare R MB
+        (joinedView point.concrete.ifaceState point.concrete.sockets point.control).lower
+        point.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨point.concrete.ifaceState.stack.link, point.concrete.ifaceState.stack.ip, pending⟩) :=
+  exactLowerQuiet_of_settled_link ready.linkDue linkIdle linkSettled ready.ipClock ipQuiet.prepare_none
+
+#print axioms IpPrepareQuietAt.prepare_none
+#print axioms exactLowerQuiet_of_ip_prepare_quiet
+
+end StackGlue.Poll

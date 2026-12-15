@@ -77,6 +77,31 @@ private theorem path_mtu_clock_eq_self (s : Stack R MB)
     simp only [hNotGt, ↓reduceIte, Std.bind_ok]; rfl
   · simp only [hOr, Bool.false_eq_true, ↓reduceIte]
 
+/-- A settled Link and a fixed-point IP prepare give the exact quiet lower
+receipt at this scheduler point. -/
+theorem exactLowerQuiet_of_settled_link {pt : Point}
+    (linkDue : pt.concrete.ifaceState.stack.link_due.val =
+      min pt.concrete.ifaceState.stack.link.due.val pt.concrete.ifaceState.stack.link.arp_due.val)
+    (linkIdle : tx.Stack.needs_link_drain pt.concrete.ifaceState.stack = ok false)
+    (linkSettled : pt.concrete.ifaceState.stack.link.now = Machines.callNow pt.concrete.ifaceState.stack.last_now)
+    (ipClock : pt.concrete.ifaceState.stack.ip.host.now.val ≤ pt.concrete.ifaceState.stack.last_now.val)
+    (ipIdle : (ipLayer R MB).prepare pt.concrete.ifaceState.stack.ip pt.concrete.ifaceState.stack.last_now =
+      ok (none, pt.concrete.ifaceState.stack.ip)) :
+    ∃ networkPending,
+      chainPrepare R MB
+        (joinedView pt.concrete.ifaceState pt.concrete.sockets pt.control).lower
+        pt.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨pt.concrete.ifaceState.stack.link, pt.concrete.ifaceState.stack.ip,
+        networkPending⟩) := by
+  let s := pt.concrete.ifaceState.stack
+  have hLinkClockLe : s.link.now.val ≤ s.last_now.val := by
+    rw [linkSettled, Machines.callNow_val]; exact Nat.min_le_left _ _
+  have hLinkIdle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, s.link) := by
+    have hSkip := StackDriven.Prepare.link_prepare_when_stack_skips s linkIdle linkDue hLinkClockLe
+    rwa [advancedLink_eq_self s linkSettled] at hSkip
+  exact ⟨.Nothing, (prepare_lower_both_idle s s.link s.ip pt.control.networkPending
+    linkDue hLinkClockLe ipClock hLinkIdle ipIdle).2⟩
+
 /-- Discharge `TcpEgressTurnSpec.exactLowerQuiet` whenever `LowerQuietSettled` holds. -/
 theorem exactLowerQuiet_of_settled {pt : Point}
     (settled : LowerQuietSettled pt.concrete.ifaceState.stack) :
@@ -87,17 +112,11 @@ theorem exactLowerQuiet_of_settled {pt : Point}
       ok (none, ⟨pt.concrete.ifaceState.stack.link, pt.concrete.ifaceState.stack.ip,
         networkPending⟩) := by
   let s := pt.concrete.ifaceState.stack
-  have hLinkClockLe : s.link.now.val ≤ s.last_now.val := by
-    rw [settled.linkClockSettled, Machines.callNow_val]; exact Nat.min_le_left _ _
-  have hLinkIdle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, s.link) := by
-    have hSkip := StackDriven.Prepare.link_prepare_when_stack_skips s settled.needsLinkFalse
-      settled.linkDue hLinkClockLe
-    rwa [advancedLink_eq_self s settled.linkClockSettled] at hSkip
   have hIpIdle : (ipLayer R MB).prepare s.ip s.last_now = ok (none, s.ip) := by
     have hSkip := ip_prepare_when_stack_skips s settled.needsIpFalse settled.ipClockLe
     rw [path_mtu_clock_eq_self s settled.ipPmtuSettled, Std.bind_ok] at hSkip; exact hSkip
-  exact ⟨.Nothing, (prepare_lower_both_idle s s.link s.ip pt.control.networkPending
-    settled.linkDue hLinkClockLe settled.ipClockLe hLinkIdle hIpIdle).2⟩
+  exact exactLowerQuiet_of_settled_link settled.linkDue settled.needsLinkFalse
+    settled.linkClockSettled settled.ipClockLe hIpIdle
 
 /-! ## Section 2: Concrete `PrefixSockets`, `TcpDueCacheOk`, and `LiveEgressPoint` preservation -/
 
@@ -563,6 +582,7 @@ theorem liveEgressPoint_of_tcp_step_active
 #print axioms PrefixSockets.tcp_step_active
 #print axioms liveEgressPoint_of_tcp_step_active
 #print axioms exactLowerQuiet_of_settled
+#print axioms exactLowerQuiet_of_settled_link
 #print axioms prefixUdp_of_prepare_none
 #print axioms prefixSockets_of_single_row_idle_wake
 #print axioms prefixSockets_of_egress_done_active
