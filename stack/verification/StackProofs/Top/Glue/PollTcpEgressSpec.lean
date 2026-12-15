@@ -430,19 +430,17 @@ theorem tcp_fallback_turn_after_udp_nothing_outcome
     exact tcp_fallback_turn_of_prep (nativeStart := ⟨post.concrete.ifaceState, post.concrete.dev, set1⟩)
       spec reach tx hPrep livePre (readyPt := post) rfl rfl (by rw [hSet1]) hSet1.symm livePost tcpRan
 
-/-- **Direct drop-in builder for `EgressHistorySpec.turn`**
-(`PollHistoryAssemblyCore.lean:362-369`), combining `TcpEgressTurnSpec`
-(all active TCP-first and TCP-fallback branches), an explicit localized
-`skippedUdpPrepare` hypothesis (used ONLY on `waits = false` branches), and
-`UdpActiveTurnHooks` (only the three UDP-active branches). -/
-theorem egress_turn_of_tcp_and_udp
+/-- Dispatch one egress round with an explicit replay for a TCP-only turn. -/
+theorem egress_turn_of_transport_replay
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went}
     (tcpSpec : TcpEgressTurnSpec driver now tcp udp isIp api initial inv)
-    (skippedUdpPrepare : waits = false →
-      (udpLayer Udp).prepare ready.sockets.udp.udp ready.ifaceState.stack.last_now =
-        ok (none, ready.sockets.udp.udp))
+    (tcpOnly : waits = false →
+      iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
+        ready.dev ready.sockets false changed =
+        ok (went, after.ifaceState, after.dev, after.sockets, marked) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after)
     (udpHooks : UdpActiveTurnHooks driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
     (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
     (eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits)
@@ -473,8 +471,7 @@ theorem egress_turn_of_tcp_and_udp
           have hEq := Library.ok_inj hRest
           simp only [Prod.mk.injEq] at hEq
           obtain ⟨rfl, hS, hD, hSet, rfl⟩ := hEq
-          exact tcp_first_turn_udp_skipped_outcome tcpSpec cursor hTurn (skippedUdpPrepare rfl)
-            (by simpa only [hS, hD, hSet] using hTcp)
+          exact tcpOnly rfl (by simpa only [hS, hD, hSet] using hTcp)
         | true =>
           simp only [↓reduceIte] at hRest
           exact udpHooks.udpFallbackAfterTcpNothing eligibility hTurn
@@ -484,8 +481,11 @@ theorem egress_turn_of_tcp_and_udp
         have hEq := Library.ok_inj hRest
         simp only [Prod.mk.injEq] at hEq
         obtain ⟨rfl, hS, hD, hSet, rfl⟩ := hEq
-        exact tcp_first_turn_active_outcome tcpSpec cursor hTurn (by simp)
-          skippedUdpPrepare (by simpa only [hS, hD, hSet] using hTcp)
+        cases waits with
+        | false => exact tcpOnly rfl (by simpa only [hS, hD, hSet] using hTcp)
+        | true =>
+          exact tcp_first_turn_active_outcome (waits := true) tcpSpec cursor hTurn (by simp)
+            (fun impossible => nomatch impossible) (by simpa only [hS, hD, hSet] using hTcp)
   | Second =>
     rw [turn_udp_first_eq isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
       due waits changed hTurn] at returned
@@ -495,8 +495,7 @@ theorem egress_turn_of_tcp_and_udp
       | false => cases active
       | true =>
         simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at returned
-        exact tcp_fallback_turn_skipped_udp_outcome tcpSpec cursor hTurn
-          (skippedUdpPrepare rfl) returned
+        exact tcpOnly rfl returned
     | true =>
       simp only [↓reduceIte] at returned
       obtain ⟨⟨first, s1, dev1, set1, c1⟩, hUdp, hRest⟩ := Library.bind_ok_inv returned
@@ -520,6 +519,31 @@ theorem egress_turn_of_tcp_and_udp
         exact udpHooks.udpFirstActiveOrOnly cursor eligibility hTurn (Or.inl (by simp))
           (by simpa only [hS, hD, hSet] using hUdp)
 
+/-- Replay the original joined scheduler when the skipped UDP prepare is state-preserving. -/
+theorem egress_turn_of_tcp_and_udp
+    {isIp udpEmpty tcpIdle : Bool}
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went}
+    (tcpSpec : TcpEgressTurnSpec driver now tcp udp isIp api initial inv)
+    (skippedUdpPrepare : waits = false →
+      (udpLayer Udp).prepare ready.sockets.udp.udp ready.ifaceState.stack.last_now =
+        ok (none, ready.sockets.udp.udp))
+    (udpHooks : UdpActiveTurnHooks driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
+    (eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits)
+    (active : (due || waits) = true)
+    (returned : iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now
+      ready.dev ready.sockets (due, waits) changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
+  refine egress_turn_of_transport_replay tcpSpec ?_ udpHooks cursor eligibility active returned
+  intro skipped returned
+  cases hTurn : ready.ifaceState.stack.turn with
+  | First =>
+    exact tcp_first_turn_udp_skipped_outcome tcpSpec cursor hTurn (skippedUdpPrepare skipped) returned
+  | Second =>
+    exact tcp_fallback_turn_skipped_udp_outcome tcpSpec cursor hTurn (skippedUdpPrepare skipped) returned
+
 end TopTheorems
 
 #print axioms tcp_first_turn_udp_skipped_outcome
@@ -528,6 +552,7 @@ end TopTheorems
 #print axioms tcp_turn_of_replay
 #print axioms tcp_fallback_turn_skipped_udp_outcome
 #print axioms tcp_fallback_turn_after_udp_nothing_outcome
+#print axioms egress_turn_of_transport_replay
 #print axioms egress_turn_of_tcp_and_udp
 
 end StackGlue.Poll

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollLowerIdle
 import StackProofs.Top.Glue.PollTransportChoice
+import StackProofs.Top.Glue.PollUdpRetryNetwork
 
 /-! API-parametric reach-to-layer-invariant extraction and transfer across
 typed poll egress receipts (`LowerCall`, `TurnStepJoinedByRows`,
@@ -384,6 +385,28 @@ theorem layerStatesLive_of_lower_idle_prepare
   obtain ⟨H', -, hInv'⟩ := chain_lower_prepare_none hC.unlessoned trivial hInv idle
   exact layerStatesLive_of_outerChainInv ⟨H', hInv'⟩
 
+/-- The live Link/IP history at the ready point determines every UDP retry re-prepare. -/
+theorem LayerStatesLive.udpRetryNetwork
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {ready : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {after : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    (live : LayerStatesLive bundle ready.joined)
+    (related : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined) :
+    UdpRetryNetwork ready.concrete after ready.control.networkPending := by
+  have networkLaws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
+    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
+    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
+  obtain ⟨_, _, _, ⟨_, lowerInv, _⟩, _, _⟩ := live.outerInv
+  have network : ready.joined.lower = ⟨ready.concrete.ifaceState.stack.link,
+      ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩ :=
+    congrArg (fun s : Joined R MB TM UM B G C O U P Rows Addr => s.lower) related.2
+  rw [network] at lowerInv
+  exact udp_retry_network_of_chain_inv bundle.m₁.lawful bundle.m₂.lawful networkLaws lowerInv
+
 /-! ## Section 2: Transfer receipts across lower calls, transport turns, and deferred cursors -/
 
 /-- Exact lower receipt (`.Sent` or `.Full`) for any API whose reach extracts
@@ -704,6 +727,7 @@ end Parametric
 #print axioms layerStatesLive_of_reach_transport_choice
 #print axioms layerStatesLive_of_reach_base
 #print axioms layerStatesLive_of_lower_idle_prepare
+#print axioms LayerStatesLive.udpRetryNetwork
 #print axioms layerStatesLive_of_lowerCall_attempted
 #print axioms layerStatesLive_of_lowerCall_idle_chainScheduleApi
 #print axioms layerStatesLive_of_lowerCall_idle_arbitrary_api

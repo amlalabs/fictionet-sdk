@@ -462,15 +462,16 @@ theorem tcp_turn_run_tail
     {sent finalSent : Bool} {went : iface.Went}
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
     (Guard : fictionet_layer_udp.Udp UM U P Rows Addr → U64 → Prop)
-    (replayActive : ∀ {pt : Point} {out : State} {w : iface.Went},
-      PollReach tcp udp api initial pt.joined → inv pt →
+    (replayActive : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
+      PollReach tcp udp api initial pt.joined →
+      TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
       Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack.last_now →
       w ≠ .Nothing →
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
         pt.concrete.dev pt.concrete.sockets = ok (w, out.toTuple) →
-      ∃ (selected : Point), ∃ control joined ops,
+      ∃ (selected : Point), ∃ priorOps' control joined ops,
         PollReach tcp udp api initial selected.joined ∧
-        selected.concrete.dev = pt.concrete.dev ∧
+        TxDeviceTrace driver now dev0 priorOps' selected.concrete.dev ∧
         selected.concrete.ifaceState.stack.last_now = pt.concrete.ifaceState.stack.last_now ∧
         TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
           selected.concrete.sockets selected.control selected.joined w ops
@@ -508,21 +509,20 @@ theorem tcp_turn_run_tail
       rw [hAfter]; exact replayIdle reach tx0 livePt hUdp hTcpIdle swept
     | Full | Retry =>
       let mid : State := ⟨s2, dev2, set2⟩
-      obtain ⟨selected, c, j, ops1, reached, device, clock, witness, liveMid⟩ :=
+      obtain ⟨selected, _, c, j, ops1, reached, txSelected, clock, witness, liveMid⟩ :=
         replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-          reach livePt hUdp (by simp) step
-      exact outcome_of_active_stop doneInv reached (device.symm ▸ tx0) notSent (by simp) witness
+          reach tx0 livePt hUdp (by simp) step
+      exact outcome_of_active_stop doneInv reached txSelected notSent (by simp) witness
         ((tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm) liveMid swept hAfter
   | @sentIdle s1 s2 dev1 dev2 set1 set2 sent1 wake step idle nz _ =>
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨s2, dev2, set2⟩
-    obtain ⟨selected, c, j, ops1, reached, device, _, witness, liveMid⟩ :=
+    obtain ⟨selected, _, c, j, ops1, reached, txSelected, _, witness, liveMid⟩ :=
       replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-        reach livePt hUdp (fun h => by cases h) step
+        reach tx0 livePt hUdp (fun h => by cases h) step
     obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
       (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
-    have txSelected : TxDeviceTrace driver now dev0 ops0 selected.concrete.dev := device.symm ▸ tx0
     let wakedPt : Point := ⟨⟨s2, dev2, { set2 with tcp := { set2.tcp with due_at := wake } }⟩, c, j⟩
     rw [hAfter]
     exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
@@ -535,12 +535,11 @@ theorem tcp_turn_run_tail
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨sMid, devMid, setMid⟩
-    obtain ⟨selected, c, j, ops1, reached, device, _, witness, liveMid⟩ :=
+    obtain ⟨selected, _, c, j, ops1, reached, txSelected, _, witness, liveMid⟩ :=
       replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-        reach livePt hUdp (fun h => by cases h) step
+        reach tx0 livePt hUdp (fun h => by cases h) step
     obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
       (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
-    have txSelected : TxDeviceTrace driver now dev0 ops0 selected.concrete.dev := device.symm ▸ tx0
     have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
     have hUdpMid : Guard setMid.udp.udp sMid.stack.last_now := by
       rw [hKeeps.2, congrArg (fun u => u.udp) hKeeps.1]; exact hUdp
@@ -552,12 +551,11 @@ theorem tcp_turn_run_tail
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨sMid, devMid, setMid⟩
-    obtain ⟨selected, c, j, ops1, reached, device, _, witness, liveMid⟩ :=
+    obtain ⟨selected, _, c, j, ops1, reached, txSelected, _, witness, liveMid⟩ :=
       replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-        reach livePt hUdp (fun h => by cases h) step
+        reach tx0 livePt hUdp (fun h => by cases h) step
     obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
       (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
-    have txSelected : TxDeviceTrace driver now dev0 ops0 selected.concrete.dev := device.symm ▸ tx0
     have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
     have hUdpMid : Guard setMid.udp.udp sMid.stack.last_now := by
       rw [hKeeps.2, congrArg (fun u => u.udp) hKeeps.1]; exact hUdp
@@ -580,10 +578,10 @@ theorem tcp_turn_run_tail_udp_idle
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   refine tcp_turn_run_tail spec.wakeInv spec.doneInv
     (fun udp tick => (udpLayer Udp).prepare udp tick = ok (none, udp)) ?_ ?_ run
-  · intro pt out went reach live quiet active returned
+  · intro pt out went _ reach tx live quiet active returned
     obtain ⟨control, joined, ops, witness, liveOut⟩ :=
       spec.stepTcpExact pt out went live active (Or.inr quiet) returned
-    exact ⟨pt, control, joined, ops, reach, rfl, rfl, witness, liveOut⟩
+    exact ⟨pt, _, control, joined, ops, reach, tx, rfl, witness, liveOut⟩
   · intro pt _ _ _ _ reach tx live udpQuiet tcpIdle done
     exact close_exact_zero_send_quiet spec reach tx live tcpIdle udpQuiet done
 
