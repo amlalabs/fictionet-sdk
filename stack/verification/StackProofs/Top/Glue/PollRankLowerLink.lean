@@ -223,6 +223,17 @@ theorem LinkWorkLe.of_same_parts {eff : U64} {l l' : ArrayLink}
   · unfold rsBurst; rw [hSolAt, hSol]
   · unfold arpAtCount; rw [hNb]
 
+theorem LinkWorkLe.of_same_parts_trans {eff : U64} {a b c : ArrayLink}
+    (h2 : LinkWorkLe eff b c)
+    (hOwed : b.owed_len = a.owed_len)
+    (hOwn : b.nd.own = a.nd.own) (hOwnLen : b.nd.own_len = a.nd.own_len)
+    (hCache : b.nd.cache = a.nd.cache) (hUnheld : b.nd.ns_unheld = a.nd.ns_unheld)
+    (hSolAt : b.nd.solicit_at = a.nd.solicit_at) (hSol : b.nd.solicitations = a.nd.solicitations)
+    (hNb : b.neighbours = a.neighbours)
+    (hNow : b.now = a.now) (hRetrans : b.nd.retrans_ms = a.nd.retrans_ms) :
+    LinkWorkLe eff a c :=
+  (LinkWorkLe.of_same_parts hOwed hOwn hOwnLen hCache hUnheld hSolAt hSol hNb hNow hRetrans).trans h2
+
 /-! ## Positive `retrans_ms` from all three Link relations -/
 
 theorem topRel_retrans_pos {c : _root_.Link.Calls.Config} {l : ArrayLink} {ev hist}
@@ -309,8 +320,7 @@ theorem routers_changed_work_le (eff : U64) {s s' : ArrayLink} {count : U64}
   simp only [lift, Std.bind_ok] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   split at h
-  · have h2 := owe_parameters_work_le eff h
-    exact (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans h2
+  · exact (owe_parameters_work_le eff h).of_same_parts_trans rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
   · cases Library.ok_inj h
     exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
@@ -324,8 +334,7 @@ theorem pass_router_work_le (eff : U64) {s s' : ArrayLink} {router : U128}
     exact LinkWorkLe.refl eff s
   · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    have h2 := routers_changed_work_le eff h
-    exact (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans h2
+    exact (routers_changed_work_le eff h).of_same_parts_trans rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 theorem remove_router_work_le (eff : U64) {s s' : ArrayLink} {router : U128}
     (h : discovery.Link.remove_router Mem s router = ok s') : LinkWorkLe eff s s' := by
@@ -347,9 +356,8 @@ theorem remove_router_work_le (eff : U64) {s s' : ArrayLink} {router : U128}
       · obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
         obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
         cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    have h2 := routers_changed_work_le eff h
-    exact (LinkWorkLe.of_same_parts rfl hdrop.1 hdrop.2.1 hdrop.2.2.1 hdrop.2.2.2.1
-      hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2).trans h2
+    exact (routers_changed_work_le eff h).of_same_parts_trans rfl hdrop.1 hdrop.2.1 hdrop.2.2.1 hdrop.2.2.2.1
+      hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2
 
 theorem pop_owed_work_le (eff : U64) {s s' : ArrayLink} {offset : Usize} {item : Owed}
     (h : Link.pop_owed Mem s offset = ok (item, s')) :
@@ -502,7 +510,7 @@ theorem resolve_owed_na_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
             obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
             obtain ⟨k1, -, hl⟩ := Library.bind_ok_inv hl
             obtain ⟨h2, hnd2, hnb2⟩ := ih _ k1 res hl
-            exact ⟨(LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans h2,
+            exact ⟨h2.of_same_parts_trans rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
               hnd2, hnb2⟩
         · obtain ⟨k1, -, hl⟩ := Library.bind_ok_inv hl
           exact ih st k1 res hl
@@ -647,7 +655,7 @@ theorem finish_apply6_set_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     by rw [hresNb, hs2_eq.2.2.1, ← hsch],
     by rw [hres.now, hs2_eq.2.2.2, ← hsch],
     by rw [hres.retrans, hs2_eq.2.1, ← hsch],
-    ⟨{ p with since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl⟩⟩
+    ⟨{ p with entry := e, since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl⟩⟩
   simpa [hresNd, hs2_eq.2.1, ← hsch] using hc_val
 
 end StackGlue.Poll

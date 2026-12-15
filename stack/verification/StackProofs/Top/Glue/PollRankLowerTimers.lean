@@ -415,9 +415,8 @@ theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
             · obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
               obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
               cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          have h2 := routers_changed_work_le eff hst1
-          exact (LinkWorkLe.of_same_parts rfl hdrop.1 hdrop.2.1 hdrop.2.2.1 hdrop.2.2.2.1
-            hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2).trans h2
+          exact (routers_changed_work_le eff hst1).of_same_parts_trans rfl hdrop.1 hdrop.2.1 hdrop.2.2.1 hdrop.2.2.2.1
+            hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2
         · cases Library.ok_inj hst1; exact LinkWorkLe.refl eff st
       obtain ⟨r1, -, hres⟩ := Library.bind_ok_inv hres
       exact h1.trans (ih st1 r1 res hres)
