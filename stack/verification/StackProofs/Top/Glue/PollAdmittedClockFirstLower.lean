@@ -1,0 +1,204 @@
+import StackProofs.Top.Glue.PollAdmittedClockNativeLive
+import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
+
+/-! Recover the admitted outer history from the staged Link state at the first lower call. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_interface_datagrams (IpSend)
+open Machines Machines.Calls Machines.Storage
+open StackDriven.Prepare (chainPrepare ifacePrepare linkTakes ipTakes networkTakes transportsTakes)
+open StackIpTold (ipLessonCall ipLessonAnswer)
+open StackHeadlineJoin (ipUpRouted)
+open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {driver : device.Device D}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ Q₃ A₃ Q₄ A₄ : Type}
+variable {a₃ : Api (fictionet_layer_tcp.Tcp TM B G C O) Q₃ A₃}
+variable {a₄ : Api (fictionet_layer_udp.Udp UM U P Rows Addr) Q₄ A₄}
+variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
+variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
+variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
+variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
+variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
+variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
+variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
+  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
+variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
+variable {sz₂ : IpSend U32 Unit → Nat → Prop}
+variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
+variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃} {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ Q₃ A₃} {b₃ : Nat}
+variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop}
+variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
+variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄} {b₄ : Nat}
+variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
+variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
+variable {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
+
+local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
+local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
+local notation "rowOps" =>
+  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+local notation "udpRowOps" =>
+  udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+local notation "Bundle" =>
+  AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
+    r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
+
+/-- The same four-layer history, allowing Link's native clock to lag the target
+recorded during prefix configuration. -/
+def AdmittedOuterChainInvAtLinkStage (bundle : Bundle)
+    (linkLaws : LinkStagedClockLaws R MB Rel₁) (target : U64) (j : Layers) : Prop :=
+  let _ := bundle
+  ∃ history, ChainInv (networkTakes R MB) (transportsTakes Tcp Udp)
+    (Unlessoned ipLessonCall ipLessonAnswer
+      (ChainInv linkTakes (ipTakes R MB)
+        (fun link h => ∃ log, linkLaws.Stage link target log h)
+        (fun ip h => ∃ log, Rel₂ ip log h)))
+    (PairInv ipUpRouted (fun t h => ∃ log, Rel₃ t log h) (fun u h => ∃ log, Rel₄ u log h))
+    j history
+
+/-- A prefix can retain ordinary admitted history or a staged Link view whose
+target clock is reachable at the next lower call. -/
+def AdmittedStagedOuter (bundle : Bundle)
+    (linkLaws : LinkStagedClockLaws R MB Rel₁) (stack : Stack R MB) (j : Layers) : Prop :=
+  AdmittedOuterChainInv bundle j ∨
+    ∃ target, target.val ≤ stack.last_now.val ∧ AdmittedOuterChainInvAtLinkStage bundle linkLaws target j
+
+theorem AdmittedOuterChainInvAtLinkStage.of_outer
+    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {j : Layers}
+    (outer : AdmittedOuterChainInv bundle j) :
+    AdmittedOuterChainInvAtLinkStage bundle linkLaws j.lower.lower.now j := by
+  obtain ⟨H, net, trans, ⟨source, ⟨h₁, h₂, ⟨g₁, link⟩, ip, paired, rest⟩, same⟩, up, keep⟩ := outer
+  exact ⟨H, net, trans, ⟨source, ⟨h₁, h₂, ⟨g₁, linkLaws.of_rel link⟩, ip, paired, rest⟩, same⟩,
+    up, keep⟩
+
+theorem AdmittedOuterChainInvAtLinkStage.at_target
+    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {target : U64} {j : Layers}
+    (staged : AdmittedOuterChainInvAtLinkStage bundle linkLaws target j) :
+    AdmittedOuterChainInv bundle (joinedWithLinkStage linkLaws j target) := by
+  obtain ⟨H, net, trans, ⟨source, ⟨h₁, h₂, ⟨g₁, link⟩, ip, paired, rest⟩, same⟩, up, keep⟩ := staged
+  exact ⟨H, net, trans, ⟨source, ⟨h₁, h₂, ⟨g₁, linkLaws.at_target link⟩, ip, paired, rest⟩, same⟩,
+    up, keep⟩
+
+theorem AdmittedStagedOuter.to_stage
+    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {j : Layers}
+    (staged : AdmittedStagedOuter bundle linkLaws stack j)
+    (link : j.lower.lower = stack.link) (clock : stack.link.now.val ≤ stack.last_now.val) :
+    ∃ target, target.val ≤ stack.last_now.val ∧ AdmittedOuterChainInvAtLinkStage bundle linkLaws target j := by
+  rcases staged with stable | lagged
+  · exact ⟨j.lower.lower.now, by rw [link]; exact clock, AdmittedOuterChainInvAtLinkStage.of_outer stable⟩
+  · exact lagged
+
+/-- Recover all four admitted histories at the exact first lower writeback. The
+native prepare bridge moves the proof view to Link's target before replaying
+the actual step. The receipt starts at the original native point. -/
+theorem recovering_first_lower_step_of_admitted_staged_outer
+    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {point : Point} {now : time.Instant} {answer : iface.Went} {stack : Stack R MB} {dev : D}
+    (staged : AdmittedStagedOuter bundle linkLaws point.concrete.ifaceState.stack point.joined)
+    (ready : AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets)
+    (related : RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined frame,
+      let next : Point :=
+        ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now Tcp Udp point answer frame next ∧
+      RelatedByRows rowOps next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+      AdmittedNativePollReady udp next.concrete.ifaceState next.concrete.sockets ∧
+      OuterChainInvAtIpCeiling bundle point.concrete.ifaceState.stack.last_now next.joined := by
+  have linkEq : point.joined.lower.lower = point.concrete.ifaceState.stack.link := by
+    rw [related.2]; rfl
+  obtain ⟨target, targetBound, atStage⟩ := staged.to_stage linkEq ready.lowerReady.linkClock
+  have reached : target.val ≤ (callNow point.concrete.ifaceState.stack.last_now).val := by
+    rw [(callNow_eq_of_le_max_instant_ms ready.lastNowLeMax).2]
+    exact targetBound
+  have liveAtTarget := AdmittedOuterChainInvAtLinkStage.at_target atStage
+  obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, linkStage⟩, _, _, _⟩, _⟩, _, _⟩ := atStage
+  rw [linkEq] at linkStage
+  let before := point.concrete.ifaceState.stack
+  let shiftedStack : Stack R MB := { before with link := linkLaws.atTarget before.link target }
+  let shifted : Point :=
+    { point with
+      concrete := { point.concrete with ifaceState := { point.concrete.ifaceState with stack := shiftedStack } }
+      joined := joinedWithLinkStage linkLaws point.joined target }
+  have shiftedRelated : RelatedByRows rowOps shifted.concrete.ifaceState shifted.concrete.sockets
+      shifted.control shifted.joined :=
+    ⟨related.1, congrArg (fun j : Layers => joinedWithLinkStage linkLaws j target) related.2⟩
+  have linkFields := linkLaws.atTarget_fields linkStage
+  have targetClock := linkLaws.atTarget_clock linkStage
+  have shiftedReady : AdmittedNativePollReady udp shifted.concrete.ifaceState shifted.concrete.sockets :=
+    ⟨ready.socketsReady,
+      ⟨by dsimp only [shifted, shiftedStack, before]
+          rw [linkFields.2.1, linkFields.2.2.1]
+          exact ready.lowerReady.linkDue,
+        by dsimp only [shifted, shiftedStack, before]; rw [targetClock]; exact targetBound,
+        ready.lowerReady.ipClock⟩,
+      ready.lastNowLeMax, ready.udpSources.of_cache_eq rfl rfl⟩
+  have shiftedStep : iface.egress.InterfaceOf.lower_step driver shiftedStack now point.concrete.dev =
+      ok (answer, stack, dev) := by
+    have sameStep : iface.egress.InterfaceOf.lower_step driver before now point.concrete.dev =
+        iface.egress.InterfaceOf.lower_step driver shiftedStack now point.concrete.dev := by
+      unfold iface.egress.InterfaceOf.lower_step
+      rw [linkLaws.prepare_lower_bridge linkStage reached]
+    exact sameStep.symm.trans step
+  have cap := Nat.lt_of_le_of_lt ready.lastNowLeMax max_instant_lt_u64_max
+  have ceiling : OuterChainInvAtIpCeiling bundle before.last_now shifted.joined := by
+    apply OuterChainInvAtIpCeiling.of_outer_of_cap liveAtTarget _ cap
+    have ipEq := congrArg (fun j : Layers => j.lower.upper) related.2
+    change point.joined.lower.upper.host.now.val ≤ _
+    rw [ipEq]
+    exact ready.lowerReady.ipClock
+  obtain ⟨control, joined, frame, shiftedCall, rows, nextReady, nextOuter⟩ :=
+    lower_step_replay_of_admitted_native_live (before := shifted) shiftedReady ceiling shiftedRelated
+      sizeBound deviceExact shiftedStep
+  let next : Point :=
+    ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+  change LowerCall driver now Tcp Udp shifted answer frame next at shiftedCall
+  have prepareLinkEq : linkTakes.LayerInst.prepare point.joined.lower.lower before.last_now =
+      linkTakes.LayerInst.prepare shifted.joined.lower.lower before.last_now := by
+    change linkTakes.LayerInst.prepare point.joined.lower.lower before.last_now =
+      linkTakes.LayerInst.prepare (linkLaws.atTarget point.joined.lower.lower target) before.last_now
+    rw [linkEq]
+    exact linkLaws.prepare_bridge linkStage reached
+  have chainEq : chainPrepare R MB point.joined.lower before.last_now =
+      chainPrepare R MB shifted.joined.lower before.last_now := by
+    unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+    rw [prepareLinkEq]
+    rfl
+  have ifaceEq : ifacePrepare Tcp Udp R MB point.joined before.last_now =
+      ifacePrepare Tcp Udp R MB shifted.joined before.last_now := by
+    unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+    have networkEq := chainEq
+    change (networkTakes R MB).LayerInst.prepare point.joined.lower before.last_now =
+      (networkTakes R MB).LayerInst.prepare shifted.joined.lower before.last_now at networkEq
+    rw [networkEq]
+    rfl
+  have actual : LowerCall driver now Tcp Udp point answer frame next := by
+    cases shiftedCall with
+    | idle _ prepared upper pending device =>
+      exact .idle step (chainEq.trans prepared) upper pending device
+    | denied _ network prepared size tx empty writeback =>
+      exact .denied step (chainEq.trans network) (ifaceEq.trans prepared) size tx empty writeback
+    | sent _ network prepared size tx grant emit send =>
+      exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
+  exact ⟨control, joined, frame, actual, rows, nextReady, nextOuter⟩
+
+#print axioms AdmittedOuterChainInvAtLinkStage.of_outer
+#print axioms AdmittedOuterChainInvAtLinkStage.at_target
+#print axioms AdmittedStagedOuter.to_stage
+#print axioms recovering_first_lower_step_of_admitted_staged_outer
+
+end StackGlue.Poll
