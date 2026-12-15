@@ -202,7 +202,7 @@ section TcpFastPath
 variable {M B Runs Rows Owed : Type}
 variable (mem : fictionet_layer_tcp.memory.Memory M B Runs Rows Owed)
 
-private theorem owed_or_mask_zero (owed : Usize) (mask : U8)
+theorem owed_or_mask_zero (owed : Usize) (mask : U8)
     (hZero : (owed ||| UScalar.cast .Usize mask) = 0#usize) :
     owed = 0#usize ∧ mask = 0#u8 := by
   have maskCast : (UScalar.cast .Usize mask).val = mask.val := by

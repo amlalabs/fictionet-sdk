@@ -450,44 +450,91 @@ private theorem tcp_pull_one_step
     {s s' : sockets.tcp.TcpSockets TM TE B Runs Rows Owed} {now : U64} {b : Bool}
     (h : sockets.tcp.TcpSockets.pull_one tcp s now = ok (b, s')) :
     ∃ p, (tcpLayerTakes (tcpMem tcp)).pull s.host now = ok (p, s'.host) ∧
-      (b = false ↔ p = .Nothing) := by
+      (b = false ↔ p = .Nothing) ∧ s'.due_at = s.due_at := by
   unfold sockets.tcp.TcpSockets.pull_one at h
   obtain ⟨⟨p, t⟩, hpull, h⟩ := Library.bind_ok_inv h
   cases p with
   | Nothing =>
     obtain ⟨hb, hs⟩ := Library.ok_pair_inj h; subst hb; subst hs
-    exact ⟨.Nothing, hpull, ⟨fun _ => rfl, fun _ => rfl⟩⟩
+    exact ⟨.Nothing, hpull, ⟨fun _ => rfl, fun _ => rfl⟩, rfl⟩
   | Taken =>
     obtain ⟨hb, hs⟩ := Library.ok_pair_inj h; subst hb; subst hs
-    exact ⟨.Taken, hpull, by simp⟩
+    exact ⟨.Taken, hpull, by simp, rfl⟩
   | Up notice =>
     cases notice with
     | Readable _ | Refused _ =>
       obtain ⟨hb, hs⟩ := Library.ok_pair_inj h; subst hb; subst hs
-      exact ⟨.Up _, hpull, by simp⟩
+      exact ⟨.Up _, hpull, by simp, rfl⟩
     | Report trr =>
       obtain ⟨s1, hkeep, h⟩ := Library.bind_ok_inv h
       obtain ⟨hb, hs⟩ := Library.ok_pair_inj h; subst hb; subst hs
-      have hhost : s1.host = t := by
+      have hhost : s1.host = t ∧ s1.due_at = s.due_at := by
         unfold sockets.tcp.TcpSockets.keep_report at hkeep
         obtain ⟨⟨sl, aback⟩, _, hkeep⟩ := Library.bind_ok_inv hkeep
         obtain ⟨⟨o, gback⟩, _, hkeep⟩ := Library.bind_ok_inv hkeep
         cases o with
-        | none => cases Library.ok_inj hkeep; rfl
+        | none => cases Library.ok_inj hkeep; exact ⟨rfl, rfl⟩
         | some entry =>
           obtain ⟨b0, _, hkeep⟩ := Library.bind_ok_inv hkeep
           cases b0 with
-          | false => cases Library.ok_inj hkeep; rfl
+          | false => cases Library.ok_inj hkeep; exact ⟨rfl, rfl⟩
           | true =>
             cases htrr : trr.report with
             | Icmp _ _ _ | Abandoned _ =>
               rw [htrr] at hkeep
               obtain ⟨_, _, hkeep⟩ := Library.bind_ok_inv hkeep
-              cases Library.ok_inj hkeep; rfl
+              cases Library.ok_inj hkeep; exact ⟨rfl, rfl⟩
             | _ =>
               rw [htrr] at hkeep
-              cases Library.ok_inj hkeep; rfl
-      exact ⟨.Up (.Report trr), by rwa [hhost], by simp⟩
+              cases Library.ok_inj hkeep; exact ⟨rfl, rfl⟩
+      exact ⟨.Up (.Report trr), by rwa [hhost.1], by simp, hhost.2⟩
+
+theorem tcp_pull_reports_fields
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    {s out : sockets.tcp.TcpSockets TM TE B Runs Rows Owed} {now : U64} {pulled : Bool}
+    (h : sockets.tcp.TcpSockets.pull_reports tcp s now = ok (pulled, out)) :
+    TcpPullRun (tcpMem tcp) now s.host out.host ∧
+      out.host.reports_owed = false ∧ out.host.too_big = s.host.too_big ∧
+      out.due_at = s.due_at := by
+  have hkeep : ∀ st st',
+      sockets.tcp.TcpSockets.keep_reports_loop tcp st now = ok st' →
+      TcpPullRun (tcpMem tcp) now st.host st'.host ∧
+        st'.host.reports_owed = false ∧ st'.host.too_big = st.host.too_big ∧ st'.due_at = st.due_at := by
+    apply sockets.tcp.TcpSockets.keep_reports_loop.fixpoint_induct tcp now
+      (motive := fun loop => ∀ st st', loop st = ok st' →
+        TcpPullRun (tcpMem tcp) now st.host st'.host ∧
+          st'.host.reports_owed = false ∧ st'.host.too_big = st.host.too_big ∧ st'.due_at = st.due_at)
+    · exact Loop.answers_admissible1 _
+    · intro loop ih st st' hrun
+      obtain ⟨⟨b, st1⟩, hone, hrun⟩ := Library.bind_ok_inv hrun
+      obtain ⟨p, hpull, hb, due⟩ := tcp_pull_one_step tcp hone
+      have htb := tcp_pull_keeps_too_big (tcpMem tcp) hpull
+      cases b with
+      | false =>
+        cases Library.ok_inj hrun
+        have hp : p = .Nothing := hb.mp rfl
+        subst hp
+        exact ⟨.stop hpull, tcp_pull_nothing_reports_false (tcpMem tcp) hpull, htb, due⟩
+      | true =>
+        have hne : p ≠ .Nothing := fun hp => by have := hb.mpr hp; cases this
+        obtain ⟨htail, hro, htb2, due2⟩ := ih st1 st' hrun
+        exact ⟨.step hne hpull htail, hro, htb2.trans htb, due2.trans due⟩
+  unfold sockets.tcp.TcpSockets.pull_reports at h
+  obtain ⟨⟨b, s1⟩, hone, h⟩ := Library.bind_ok_inv h
+  obtain ⟨p, hpull, hb, due⟩ := tcp_pull_one_step tcp hone
+  have htb := tcp_pull_keeps_too_big (tcpMem tcp) hpull
+  cases b with
+  | false =>
+    cases (Library.ok_pair_inj h).2
+    have hp : p = .Nothing := hb.mp rfl
+    subst hp
+    exact ⟨.stop hpull, tcp_pull_nothing_reports_false (tcpMem tcp) hpull, htb, due⟩
+  | true =>
+    have hne : p ≠ .Nothing := fun hp => by have := hb.mpr hp; cases this
+    obtain ⟨s2, hloop, h⟩ := Library.bind_ok_inv h
+    cases (Library.ok_pair_inj h).2
+    obtain ⟨htail, hro, htb2, due2⟩ := hkeep s1 out hloop
+    exact ⟨.step hne hpull htail, hro, htb2.trans htb, due2.trans due⟩
 
 /-- Any succeeding `TcpSockets.pull_reports` yields a `TcpPullRun` ending with
 `reports_owed = false` and unchanged `too_big`. -/
@@ -497,45 +544,8 @@ theorem tcp_pull_reports_to_run
     (h : sockets.tcp.TcpSockets.pull_reports tcp s now = ok (pulled, out)) :
     TcpPullRun (tcpMem tcp) now s.host out.host ∧
       out.host.reports_owed = false ∧ out.host.too_big = s.host.too_big := by
-  have hkeep : ∀ st st',
-      sockets.tcp.TcpSockets.keep_reports_loop tcp st now = ok st' →
-      TcpPullRun (tcpMem tcp) now st.host st'.host ∧
-        st'.host.reports_owed = false ∧ st'.host.too_big = st.host.too_big := by
-    apply sockets.tcp.TcpSockets.keep_reports_loop.fixpoint_induct tcp now
-      (motive := fun loop => ∀ st st', loop st = ok st' →
-        TcpPullRun (tcpMem tcp) now st.host st'.host ∧
-          st'.host.reports_owed = false ∧ st'.host.too_big = st.host.too_big)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih st st' hrun
-      obtain ⟨⟨b, st1⟩, hone, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨p, hpull, hb⟩ := tcp_pull_one_step tcp hone
-      have htb := tcp_pull_keeps_too_big (tcpMem tcp) hpull
-      cases b with
-      | false =>
-        cases Library.ok_inj hrun
-        have hp : p = .Nothing := hb.mp rfl
-        subst hp
-        exact ⟨.stop hpull, tcp_pull_nothing_reports_false (tcpMem tcp) hpull, htb⟩
-      | true =>
-        have hne : p ≠ .Nothing := fun hp => by have := hb.mpr hp; cases this
-        obtain ⟨htail, hro, htb2⟩ := ih st1 st' hrun
-        exact ⟨.step hne hpull htail, hro, htb2.trans htb⟩
-  unfold sockets.tcp.TcpSockets.pull_reports at h
-  obtain ⟨⟨b, s1⟩, hone, h⟩ := Library.bind_ok_inv h
-  obtain ⟨p, hpull, hb⟩ := tcp_pull_one_step tcp hone
-  have htb := tcp_pull_keeps_too_big (tcpMem tcp) hpull
-  cases b with
-  | false =>
-    cases (Library.ok_pair_inj h).2
-    have hp : p = .Nothing := hb.mp rfl
-    subst hp
-    exact ⟨.stop hpull, tcp_pull_nothing_reports_false (tcpMem tcp) hpull, htb⟩
-  | true =>
-    have hne : p ≠ .Nothing := fun hp => by have := hb.mpr hp; cases this
-    obtain ⟨s2, hloop, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    obtain ⟨htail, hro, htb2⟩ := hkeep s1 out hloop
-    exact ⟨.step hne hpull htail, hro, htb2.trans htb⟩
+  obtain ⟨steps, final, kept, _⟩ := tcp_pull_reports_fields tcp h
+  exact ⟨steps, final, kept⟩
 
 /-- Finite sequence of UDP pulls (possibly 0 steps on the sendable single-row fast path). -/
 inductive UdpPullRun (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
@@ -748,6 +758,7 @@ theorem link_pull_ne_taken {l l' : StackEffect.DrainLink} {now : U64} {p : _}
 #print axioms udp_drop_unfit_case
 #print axioms udp_pull_keeps_too_big
 #print axioms report_failed_v6_loop_keeps_too_big
+#print axioms tcp_pull_reports_fields
 #print axioms tcp_pull_reports_to_run
 #print axioms udp_pull_all_to_run
 #print axioms link_pull_ne_taken
