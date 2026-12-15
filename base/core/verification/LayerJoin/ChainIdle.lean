@@ -66,6 +66,69 @@ theorem chain_upper_writeback
     lowerHistory, next, loInv, kept, linked, belowsEq, cameEq, downsEq,
     outsEq, abovesEq, losts, deferrals⟩
 
+/-- Replay an actual upper emission and its lower wrap at the same tick.
+The lower layer's own prepare is outside this scheduled operation. -/
+theorem chain_scheduled_upper_emit
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat}
+    {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
+    {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
+    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
+    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {s : layer.Chain L U Rq' Rq N} {tick : U64}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    {upperPrepared upperWritten : U} {lowerPrepared lowerWritten : L}
+    {unit : layer.Header Rq} {outer : layer.Header Rd}
+    {room payload assembled frame : Slice U8}
+    (timeOk : okT tick)
+    (inv : ChainInv lo up lowerInv upperInv s history)
+    (prepared : up.LayerInst.prepare s.upper tick = ok (some unit, upperPrepared))
+    (roomLen : room.length = unit.len.val)
+    (emitted : up.LayerInst.emit upperPrepared tick room = ok (upperWritten, payload))
+    (header : lo.LayerInst.header s.lower unit.requested = ok (.Now outer, lowerPrepared))
+    (headerFits : outer.len.val ≤ assembled.length)
+    (payloadMatches : assembled.val.drop outer.len.val = payload.val)
+    (wrapped : lo.LayerInst.wrap lowerPrepared tick unit.requested assembled = ok (lowerWritten, frame)) :
+    ∃ beforeSend, GrownOnly (insideUpper s.upper tick) (callTime tick) history beforeSend ∧
+      ChainInv lo up lowerInv upperInv
+        { s with lower := lowerWritten, upper := upperWritten, pending := .Nothing }
+        (beforeSend ++ [.down (.unit outer.requested (pad outer.least.val frame.val))]) := by
+  obtain ⟨lowerHistory, upperHistory, lowerLive, upperLive, linked, below, cameEq,
+    down, out, above, lost, deferrals⟩ := inv
+  obtain ⟨upperOffer, upperState, _, ranPrepare, grewUpper, _, output⟩ :=
+    upperLaws.prepare tick timeOk upperLive
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ranPrepare.symm.trans prepared)
+  obtain ⟨_, sized, canEmit, _⟩ := output unit rfl
+  obtain ⟨upperOut, actualPayload, ranEmit, payloadLen, upperAfter⟩ := canEmit room roomLen
+  obtain ⟨upperEq, payloadEq⟩ := Library.ok_pair_inj (ranEmit.symm.trans emitted)
+  subst upperOut
+  subst actualPayload
+  obtain ⟨lowerOffer, lowerState, ranHeader, _, _, output, _⟩ := lowerLaws.header unit.requested lowerLive
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ranHeader.symm.trans header)
+  obtain ⟨_, _, canWrap, _⟩ := output outer rfl
+  have sizedPayload : sizedMid unit.requested (assembled.length - outer.len.val) := by
+    have length := congrArg List.length payloadMatches
+    rw [List.length_drop] at length
+    change assembled.length - outer.len.val = payload.length at length
+    rwa [length, payloadLen]
+  obtain ⟨lowerOut, actualFrame, ranWrap, _, _, _, lowerAfter⟩ :=
+    canWrap tick timeOk assembled headerFits sizedPayload
+  obtain ⟨lowerEq, frameEq⟩ := Library.ok_pair_inj (ranWrap.symm.trans wrapped)
+  subst lowerOut
+  subst actualFrame
+  obtain ⟨beforeSend, grew, linked', below', cameEq', down', out', above', lost', deferrals'⟩ :=
+    chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grewUpper
+      linked below cameEq down out above lost deferrals
+  refine ⟨beforeSend, grew.mono (fun why => why.resolve_left id), ?_⟩
+  exact chain_record_forwarded_unit unit.requested payload.val outer.requested
+    (pad outer.least.val frame.val) linked' below' cameEq' down' out' above' lost' deferrals'
+    (by simpa only [payloadMatches] using lowerAfter) upperAfter
+
 /-- Scheduler operations performed separately from the ordinary chain calls. -/
 inductive ChainScheduleCall where
   | prepare (tick : U64)
@@ -363,6 +426,7 @@ theorem chain_schedule_reach
 
 #print axioms chain_lower_prepare_none
 #print axioms chain_upper_writeback
+#print axioms chain_scheduled_upper_emit
 #print axioms Reach.withScheduleCalls
 #print axioms chain_schedule_reach
 
