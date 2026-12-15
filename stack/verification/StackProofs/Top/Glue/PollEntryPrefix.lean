@@ -32,10 +32,9 @@ local notation "EInput" => PollEgressInput R MB D TM UM TE UE B Runs Rows Owed M
 local notation "Layers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
 local notation "Socks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
 
-/-- Parametric bridge for host-level operations outside `Takes` that can occur
-on reconfiguring ordinary polls or IPv4 acquisition polls. Every configuration
-and acquisition field is vacuous on a steady-state ordinary poll. -/
-structure PrefixConfigBridge
+/-- Layer operations required when the clock and bootstrap flag can
+be handled by the entry invariant itself. -/
+structure PrefixSteps
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers)
@@ -50,15 +49,6 @@ structure PrefixConfigBridge
       ok (answer, joined') →
     Related { s with stack := st' } ss' { control with holder := joined'.upper.holder } joined' →
     Live { s with stack := st' } ss' { control with holder := joined'.upper.holder } joined'
-  liveAdvanceTime : ∀ s s' ss control joined,
-    Related s ss control joined → Live s ss control joined →
-    s'.stack = { s.stack with last_now := s'.stack.last_now } →
-    s.stack.last_now.val ≤ s'.stack.last_now.val →
-    Related s' ss control joined →
-    Live s' ss control joined
-  liveClearChanged : ∀ s ss control joined,
-    Related s ss control joined → Live s ss control joined →
-    Live { s with changed := false } ss control joined
   reportFailedV6 : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial
   postDrainLinkIdle : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
     (changed : Bool) (control : Control) (joined : Layers),
@@ -106,6 +96,33 @@ structure PrefixConfigBridge
     (ss.udp_quiet = true →
       ss'.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss'.udp = ok false) ∧
     Live s ss' control j'
+  setAcquiring4 : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
+    (acquiring : Bool) (control : Control) (joined : Layers),
+    PollReach tcp udp api initial joined →
+    Related s ss control joined → Live s ss control joined →
+    Stack.set_acquiring4 s.stack acquiring = ok s' →
+    let j' := joinedView { s with stack := s' } ss control
+    PollReach tcp udp api initial j' ∧
+    Live { s with stack := s' } ss control j'
+
+/-- Parametric bridge for host-level operations outside `Takes` that can occur
+on reconfiguring ordinary polls or IPv4 acquisition polls. Every configuration
+and acquisition field is vacuous on a steady-state ordinary poll. -/
+structure PrefixConfigBridge
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers)
+    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
+    extends PrefixSteps tcp udp api initial Live where
+  liveAdvanceTime : ∀ s s' ss control joined,
+    Related s ss control joined → Live s ss control joined →
+    s'.stack = { s.stack with last_now := s'.stack.last_now } →
+    s.stack.last_now.val ≤ s'.stack.last_now.val →
+    Related s' ss control joined →
+    Live s' ss control joined
+  liveClearChanged : ∀ s ss control joined,
+    Related s ss control joined → Live s ss control joined →
+    Live { s with changed := false } ss control joined
   prepareBootstrap : ∀ (s : iface.InterfaceOf R MB) (ss ss' : Socks) (active : Bool)
     (control : Control) (joined : Layers),
     PollReach tcp udp api initial joined →
@@ -116,14 +133,6 @@ structure PrefixConfigBridge
     ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
     ss'.udp.udp.too_big = ss.udp.udp.too_big ∧
     Live s ss' control j'
-  setAcquiring4 : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
-    (acquiring : Bool) (control : Control) (joined : Layers),
-    PollReach tcp udp api initial joined →
-    Related s ss control joined → Live s ss control joined →
-    Stack.set_acquiring4 s.stack acquiring = ok s' →
-    let j' := joinedView { s with stack := s' } ss control
-    PollReach tcp udp api initial j' ∧
-    Live { s with stack := s' } ss control j'
 
 /-- All egress-entry invariants established by `pollBeforeEgress`. -/
 structure EgressEntryInv

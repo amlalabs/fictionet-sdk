@@ -102,6 +102,24 @@ theorem prepare_bootstrap {Q X : Type} {api : Api Layers Q X} {initial : Layers}
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   exact ⟨reached, t, u, live'.generation g, flag⟩
 
+/-- The concrete entry invariant supplies the time, flag and bootstrap
+steps of the generic prefix proof. -/
+theorem bridge {Q X : Type} {api : Api Layers Q X} {initial : Layers}
+    (steps : PrefixSteps tcp udp api initial (PrefixLive tcp udp layers)) :
+    PrefixConfigBridge tcp udp api initial (PrefixLive tcp udp layers) where
+  toPrefixSteps := steps
+  liveAdvanceTime _ _ _ _ _ _ live _ mono rel := live.advance mono rel
+  liveClearChanged _ _ _ _ _ live := live.clear_changed
+  prepareBootstrap s ss after active control joined prior related live run := by
+    have sync := fun next performed =>
+      steps.syncSocketsSlow s ss next control joined prior related live performed
+    obtain ⟨reached, t, u, kept, _⟩ := prepare_bootstrap prior live
+      (fun next performed => by
+        obtain ⟨reach, ht, hu, _, _, kept'⟩ := sync next performed
+        exact ⟨reach, ht, hu, kept'⟩) run
+    exact ⟨reached, t, u, kept⟩
+
+#print axioms bridge
 #print axioms advance
 #print axioms clear_changed
 #print axioms generation
