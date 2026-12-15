@@ -217,12 +217,25 @@ theorem exactLowerQuiet_of_ip_prepare_quiet
       ok (none, ⟨point.concrete.ifaceState.stack.link, point.concrete.ifaceState.stack.ip, pending⟩) :=
   exactLowerQuiet_of_settled_link ready.linkDue linkIdle linkSettled ready.ipClock ipQuiet.prepare_none
 
+/-- The joined prepare reads both component fixed points and clears its
+reservation, regardless of the previous reservation. -/
+theorem chainPrepare_none_of_fixed_points (s : Stack R MB)
+    (pending : layer.Pending (fictionet_interface_packets.Frame U32))
+    (linkQuiet : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, s.link))
+    (ipQuiet : (ipLayer R MB).prepare s.ip s.last_now = ok (none, s.ip)) :
+    chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) := by
+  unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+  rw [linkQuiet, Std.bind_ok, uncurry_apply_pair]
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    (ipMem R MB) s.ip s.last_now = _ at ipQuiet
+  simp [ipQuiet]
+
 /-- At an addressed transport cursor, the component fixed points give
 the same quiet prepare on the exact joined network state. -/
 theorem exactLowerQuiet_of_component_prepares
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     {point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
-    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (_ready : LowerStackReady point.concrete.ifaceState.stack)
     (linkQuiet : linkTakes.LayerInst.prepare point.concrete.ifaceState.stack.link
       point.concrete.ifaceState.stack.last_now = ok (none, point.concrete.ifaceState.stack.link))
     (ipQuiet : IpPrepareQuietAt point.concrete.ifaceState.stack.ip point.concrete.ifaceState.stack.last_now) :
@@ -231,14 +244,14 @@ theorem exactLowerQuiet_of_component_prepares
         (joinedView point.concrete.ifaceState point.concrete.sockets point.control).lower
         point.concrete.ifaceState.stack.last_now =
       ok (none, ⟨point.concrete.ifaceState.stack.link, point.concrete.ifaceState.stack.ip, pending⟩) :=
-  ⟨.Nothing, (prepare_lower_both_idle point.concrete.ifaceState.stack point.concrete.ifaceState.stack.link
-    point.concrete.ifaceState.stack.ip point.control.networkPending ready.linkDue ready.linkClock ready.ipClock
-    linkQuiet ipQuiet.prepare_none).2⟩
+  ⟨.Nothing, chainPrepare_none_of_fixed_points point.concrete.ifaceState.stack
+    point.control.networkPending linkQuiet ipQuiet.prepare_none⟩
 
 #print axioms link_prepare_none_of_settled
 #print axioms IpPrepareQuietAt.prepare_none
 #print axioms IpPrepareQuietAt.of_settled_clock
 #print axioms exactLowerQuiet_of_ip_prepare_quiet
+#print axioms chainPrepare_none_of_fixed_points
 #print axioms exactLowerQuiet_of_component_prepares
 
 end StackGlue.Poll
