@@ -204,4 +204,48 @@ theorem configured_egress_history_of_bounded_native_steps
 
 #print axioms configured_egress_history_of_bounded_native_steps
 
+/-- The initialized joined state has the same bounded native readiness
+required by the configured egress replay. -/
+theorem configured_bounded_network_live_of_iface_new
+    {address : Option (Std.Array U8 6#usize)}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {dev dev' : D} {s : iface.InterfaceOf R MB}
+    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ (joinedView s ss initControl)}
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
+      s.stack (joinedView s ss initControl).lower := by
+  have live := configured_network_live_of_iface_new (bundle := bundle) created
+  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
+  exact ⟨live.2, live.1, facts.ifaceInvariants.lastNowLeMax⟩
+
+/-- The native prefix gives the joined network history, the bounded clock,
+and the socket facts on the actual egress point. -/
+theorem configured_bounded_egress_point_after_prefix
+    {deviceMtu : U32}
+    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+    {timestamp : time.Instant} {startControl control : Control}
+    {joined : Joined R MB TM UM B G C O U P Rows Addr}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    (extract : ∀ {final}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final →
+      LayerStatesLive bundle final)
+    (ready : LowerStackReady start.ifaceState.stack)
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input)
+    (reached : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (entry : EgressEntryByRows tcp udp input startControl control joined) :
+    UdpNetworkLiveEgressPoint tcp udp
+      (NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
+      ⟨input.state, control, joined⟩ := by
+  have kept := (poll_before_egress_keeps_ready driver tcp udp run ready).1
+  have live := (extract reached).configuredNetworkLive kept
+  exact ⟨entry.live, live.2, kept, entry.ifaceInv.lastNowLeMax⟩
+
+#print axioms configured_bounded_network_live_of_iface_new
+#print axioms configured_bounded_egress_point_after_prefix
+
 end StackGlue.Poll
