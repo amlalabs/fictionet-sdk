@@ -449,6 +449,60 @@ theorem configured_full_outcome_at_cursor
 
 #print axioms configured_full_outcome_at_cursor
 
+/-- Settle a native transport retry from either cursor position. The
+transport writeback is already reached when the next lower call arrives. -/
+theorem configured_retry_outcome_at_cursor
+    {deviceMtu : U32} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {dev0 : D} {start after : State} {turn : layer.Turn}
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+      LayerStatesLive bundle s)
+    (hooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
+    (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (cursor : EgressCursor driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 start)
+    (retry : (match turn with
+      | .First => iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets
+      | .Second => iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets) =
+        ok (.Retry, after.toTuple))
+    (replay : ∀ (point : Point), point.concrete = start →
+      LayerStatesLive bundle (point.chooseTransport turn).joined →
+      stackReady point.concrete.ifaceState.stack →
+      let selected := point.chooseTransport turn
+      RelatedByRows TcpRows selected.concrete.ifaceState selected.concrete.sockets selected.control selected.joined →
+      ∃ pending, after.dev = start.dev ∧
+        scheduledUpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+          (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control)
+          selected.concrete.ifaceState.stack.last_now =
+          ok (some (joinedView after.ifaceState after.sockets
+            { selected.control with networkPending := pending, transportPending := .Nothing }))) :
+    TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) dev0 .Retry after := by
+  obtain ⟨point, _, rfl, reach, tx, live⟩ :=
+    egress_idle_cursor_exact_of_schedule (fun ran => with_addressed_config_api ran) cursor
+  let selected := point.chooseTransport turn
+  have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial selected.joined :=
+    reach.append ((choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls)
+  have selectedRelated := live.1.1.chooseTransport turn
+  obtain ⟨pending, device, ran⟩ := replay point rfl (extract selectedReach) live.2.2 selectedRelated
+  obtain ⟨joined, reached, related⟩ :=
+    scheduled_upper_retry_of_addressed_config_by_rows hooks.tcpRows selectedReach selectedRelated ran
+  have post : PrefixUdp Udp after.sockets.udp.count after.sockets.udp.udp ∧ stackReady after.ifaceState.stack := by
+    cases turn with
+    | First => exact ⟨tcp_step_keeps_prefixUdp live.1.2 retry,
+        keepsTcpReady (by intro impossible; cases impossible) live.2.2 retry⟩
+    | Second => exact ⟨udp_step_keeps_prefixUdp hooks.udpRows live.1.2 retry,
+        keepsUdpReady (by intro impossible; cases impossible) live.2.2 retry⟩
+  let mid : Point := ⟨after, { selected.control with networkPending := pending, transportPending := .Nothing }, joined⟩
+  exact .retry (preRetry := mid) (mid := mid) reached (device ▸ tx)
+    (retryHandoff_of_scheduled_lower (fun ran => with_addressed_config_api ran))
+    ⟨⟨related, post.1⟩, ⟨networkChainHistory_of_layerStatesLive (extract reached), post.2⟩⟩
+
+#print axioms configured_retry_outcome_at_cursor
+
 /-- The configured loop uses the scheduled cursor proofs for successful
 TCP and UDP steps, including every send in a continuing burst. -/
 theorem configured_egress_history_of_scheduled_sends
