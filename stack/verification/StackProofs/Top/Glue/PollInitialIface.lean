@@ -46,7 +46,7 @@ theorem stack_is_ip_medium_spec {R MB : Usize} (st : Stack R MB) :
   | Ethernet =>
     refine ⟨rfl, fun isIp hEq => ?_⟩
     cases Library.ok_inj hEq
-    exact ⟨fun hc => by cases hc, fun hc => by cases hc⟩
+    exact ⟨(fun hc => by cases hc), (fun hc => by cases hc)⟩
   | Ip =>
     refine ⟨rfl, fun isIp hEq => ?_⟩
     cases Library.ok_inj hEq
@@ -133,7 +133,7 @@ theorem link_advanced_driven_and_inv
     cases medium with
     | Ip =>
       have hRel0 := LinkLayerBareIp.new_ok_bare_ip_rel fictionet_layer_link.memory.Config.DEFAULT
-        arenas address sources deviceMtu link0 (LinkDriven.withBroadcasts cfg []) start
+        arenas address sources deviceMtu link0 _ start
       obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_bare initMs hRel0
       obtain ⟨q, _, _, hInv⟩ := hRel1
       exact Or.inr ⟨_, q, hInv⟩
@@ -161,7 +161,7 @@ theorem link_advanced_driven_and_inv
       simp [Std.Array.val_to_slice, arenas.routers6.property]
     have hRel0 := LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel
       fictionet_layer_link.memory.Config.DEFAULT arenas address sources
-      (LinkDriven.withBroadcasts cfg []) hRouters deviceMtu link0 start hLt
+      _ hRouters deviceMtu link0 start hLt
     obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_disabled_v6 initMs hRel0
     obtain ⟨q, _, _, hInv⟩ := hRel1
     exact ⟨_, q, hInv⟩
@@ -214,8 +214,9 @@ theorem ip_build_of_stack_ip_new {R MB : Usize} (mtu : Usize) (loopback : Bool)
       decide)
     (by
       show (IpEffect.buildMinMtu (initEmptySlice fictionet_layer_ip.Cidr6)).val ≤ mtu.val
-      rw [IpEffect.buildMinMtu_val]
-      simpa [initEmptySlice, Slice.from] using hmtuLo)
+      have hval : (initEmptySlice fictionet_layer_ip.Cidr6).val = [] := rfl
+      rw [IpEffect.buildMinMtu_val, hval]
+      simpa using hmtuLo)
     rfl
   exact IpEffect.ip_build_empty_of_new_and_configured (ipMem R MB) _ _ _ _ _ _ _
     (hempty _) (hempty _) (hempty _) (hempty _) hchecks haddrsValid hnew hcfg
@@ -252,6 +253,35 @@ theorem stack_ip_rel_hosts_of_build {R MB : Usize}
   rw [hRelEq] at hStart
   exact ⟨g4, g6, hStart⟩
 
+/-- Constructor readback witnesses for `InterfaceOf::new`. -/
+def InitialIfaceReadback {R MB : Usize} {D : Type}
+    (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
+    (linkSources : fictionet_layer_link.Sources)
+    (dev : D) (s : iface.InterfaceOf R MB) : Prop :=
+  ∃ (caps : device.DeviceCapabilities) (medium : fictionet_layer_link.Medium)
+    (linkAddr : Std.Array U8 6#usize) (mtu : Usize)
+    (larenas : StackHeadlineJoin.ArrayLinkArenas) (link0 : LinkLayerState.ArrayLink)
+    (limits : fictionet_layer_ip.memory.Limits) (ip0 ipCfg : StackEffect.StackIp R MB),
+    driver.capabilities dev = ok caps ∧
+    (∃ mtu0, iface.link_of caps address = ok (medium, linkAddr, mtu0)) ∧
+    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
+      ok larenas ∧
+    fictionet_layer_link.Link.new linkMem fictionet_layer_link.memory.Config.DEFAULT
+      larenas medium linkAddr linkSources s.cx.device_ip_mtu = ok (some link0) ∧
+    s.stack.link = LinkEffect.advancedLink link0 s.stack.last_now ∧
+    (s.stack.last_now = 0#u64 → s.stack.link = link0) ∧
+    s.cx.device_ip_mtu = UScalar.cast .U32 mtu ∧
+    s.cx.device_ip_mtu.val = mtu.val ∧
+    StackDifftest.configuredIpLimits R MB = ok limits ∧
+    fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
+    fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu caps.loopback) limits
+      (StackEffect.stackIpArenas R MB) = ok (some ip0) ∧
+    fictionet_layer_ip.Ip.configured (ipMem R MB) ip0 = ok ipCfg ∧
+    s.stack.ip =
+      { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } ∧
+    s.stack.ip.host.config = initStackIpConfig mtu caps.loopback ∧
+    s.stack.ip.host.now = 0#u64
+
 /-- Complete initial interface and network facts produced by `InterfaceOf::new`. -/
 structure InitialIfaceFacts {R MB : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
@@ -267,37 +297,7 @@ structure InitialIfaceFacts {R MB : Usize} {D : Type}
   own : ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
     StackDriven.Own ⟨s.stack, up⟩
-  caps : device.DeviceCapabilities
-  medium : fictionet_layer_link.Medium
-  linkAddr : Std.Array U8 6#usize
-  mtu : Usize
-  larenas : StackHeadlineJoin.ArrayLinkArenas
-  link0 : LinkLayerState.ArrayLink
-  limits : fictionet_layer_ip.memory.Limits
-  ip0 : StackEffect.StackIp R MB
-  ipCfg : StackEffect.StackIp R MB
-  capsEq : driver.capabilities dev = ok caps
-  linkOfEq : ∃ mtu0, iface.link_of caps address = ok (medium, linkAddr, mtu0)
-  linkArenasEq :
-    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
-      ok larenas
-  linkNew :
-    fictionet_layer_link.Link.new linkMem fictionet_layer_link.memory.Config.DEFAULT
-      larenas medium linkAddr linkSources s.cx.device_ip_mtu = ok (some link0)
-  linkEq : s.stack.link = LinkEffect.advancedLink link0 s.stack.last_now
-  linkZeroEq : s.stack.last_now = 0#u64 → s.stack.link = link0
-  deviceMtuEq : s.cx.device_ip_mtu = UScalar.cast .U32 mtu
-  deviceMtuVal : s.cx.device_ip_mtu.val = mtu.val
-  limitsEq : StackDifftest.configuredIpLimits R MB = ok limits
-  limitsValid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true
-  ipNew :
-    fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu caps.loopback) limits
-      (StackEffect.stackIpArenas R MB) = ok (some ip0)
-  ipConfigured : fictionet_layer_ip.Ip.configured (ipMem R MB) ip0 = ok ipCfg
-  ipEq :
-    s.stack.ip = { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
-  ipConfigEq : s.stack.ip.host.config = initStackIpConfig mtu caps.loopback
-  ipNowZero : s.stack.ip.host.now = 0#u64
+  readback : InitialIfaceReadback driver address linkSources dev s
 
 /-- Unconditional readback of `InterfaceOf::new` for arbitrary `now : time.Instant`
 and both Ethernet and bare-IP media. -/
@@ -330,7 +330,7 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
       simpa only [Std.bind_ok] using hInstMs
     obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros
     have hMsSame : msSpec = initMs := Library.ok_inj (hMsEq.symm.trans hMicros)
-    subst hMsSame
+    subst msSpec
     obtain ⟨⟨larenas, link0, hArenas, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
         _, _, _, hCast, ip0, ipCfg, limits, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ :=
       stack_new_set_loopback_parts medium linkAddr mtu1 linkSources initMs caps.loopback hStackNew hSetLb
@@ -351,35 +351,16 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
         isIpMedium := (stack_is_ip_medium_spec st1).1
         own := fun up => stack_new_own medium linkAddr mtu1 linkSources initMs caps.loopback
           hStackNew hSetLb up
-        caps := caps
-        medium := medium
-        linkAddr := linkAddr
-        mtu := mtu1
-        larenas := larenas
-        link0 := link0
-        limits := limits
-        ip0 := ip0
-        ipCfg := ipCfg
-        capsEq := hCaps
-        linkOfEq := ⟨mtu0, hLinkOf⟩
-        linkArenasEq := hArenas
-        linkNew := hLinkNew
-        linkEq := by dsimp only; rw [hNow]; exact hLinkEq
-        linkZeroEq := fun hZero => by
-          dsimp only at hZero ⊢
-          rw [hLinkEq, ← hNow, hZero]
-          unfold LinkEffect.advancedLink LinkEffect.advancedNow
-          rw [Machines.callNow_of_lt (by simp [U64.max_eq]), hLink0Now]
-          simp [hLink0Now]
-        deviceMtuEq := rfl
-        deviceMtuVal := hCast
-        limitsEq := hLim
-        limitsValid := hValid
-        ipNew := hIpNew
-        ipConfigured := hIpCfg
-        ipEq := hIpEq
-        ipConfigEq := hIpCfgEq
-        ipNowZero := hIpNow }
+        readback := ⟨caps, medium, linkAddr, mtu1, larenas, link0, limits, ip0, ipCfg,
+          hCaps, ⟨mtu0, hLinkOf⟩, hArenas, hLinkNew,
+          by dsimp only; rw [hNow]; exact hLinkEq,
+          fun hZero => by
+            dsimp only at hZero ⊢
+            rw [hLinkEq, ← hNow, hZero]
+            unfold LinkEffect.advancedLink LinkEffect.advancedNow
+            rw [Machines.callNow_of_lt (by simp [U64.max_eq]), hLink0Now]
+            simp [hLink0Now],
+          rfl, hCast, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ }
 
 /-- Direct projection of the concrete poll-entry interface invariants from
 `InterfaceOf::new`. -/
@@ -426,21 +407,24 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [])
         (initStackIpConfig mtu loopback) [] g4 g6 (fun _ => True) s.stack.ip [] [] := by
   have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
-  obtain ⟨_, hLinkInv, hDisInv⟩ := link_advanced_driven_and_inv f.larenas f.medium f.linkAddr
-    linkSources s.cx.device_ip_mtu s.stack.last_now f.link0 f.linkNew
-  have hLinkMed : s.stack.link.medium = f.medium := by
-    rw [f.linkEq]
+  obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,
+      _, _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
+    f.readback
+  obtain ⟨_, hLinkInv, hDisInv⟩ := link_advanced_driven_and_inv larenas medium linkAddr
+    linkSources s.cx.device_ip_mtu s.stack.last_now link0 hLinkNew
+  have hLinkMed : s.stack.link.medium = medium := by
+    rw [hLinkEq]
     match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-        f.larenas f.medium f.linkAddr linkSources s.cx.device_ip_mtu (some f.link0) f.linkNew with
+        larenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
     | .created (fields := lf) .. => exact lf.mediumEq
-  have hBuild := ip_build_of_stack_ip_new f.mtu f.caps.loopback f.limits f.ip0 f.ipCfg
-    (by rw [← f.deviceMtuVal]; exact hMtuLo) f.limitsValid f.ipNew f.ipConfigured
+  have hBuild := ip_build_of_stack_ip_new mtu caps.loopback limits ip0 ipCfg
+    (by rw [← hMtuVal]; exact hMtuLo) hLimValid hIpNew hIpCfg
   obtain ⟨g4, g6, hIpRel⟩ :=
-    stack_ip_rel_hosts_of_build (initStackIpConfig f.mtu f.caps.loopback) f.limits f.ipCfg hBuild
-  refine ⟨fun h => by rw [f.linkEq]; exact hLinkInv (by rwa [← hLinkMed]),
-    fun h => by rw [f.linkEq]; exact hDisInv (by rwa [← hLinkMed]),
-    f.mtu, f.caps.loopback, f.limits, f.ipCfg, g4, g6, f.deviceMtuVal, hBuild, f.ipEq, ?_⟩
-  rw [f.ipEq]
+    stack_ip_rel_hosts_of_build (initStackIpConfig mtu caps.loopback) limits ipCfg hBuild
+  refine ⟨fun h => by rw [hLinkEq]; exact hLinkInv (by rwa [← hLinkMed]),
+    fun h => by rw [hLinkEq]; exact hDisInv (by rwa [← hLinkMed]),
+    mtu, caps.loopback, limits, ipCfg, g4, g6, hMtuVal, hBuild, hIpEq, ?_⟩
+  rw [hIpEq]
   simpa only [initStackIpConfig] using hIpRel
 
 /-- The initial `Chain Link Ip` state inside `joinedView s ss initControl`
