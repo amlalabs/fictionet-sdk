@@ -72,9 +72,8 @@ private theorem slice_range_length (buf s : Slice U8) (a b : Usize)
   obtain ⟨range, putRange, rangeRun, rangeVal, _⟩ :=
     Machines.Calls.index_range_mut buf a b ⟨hba, hbl⟩
   have eq := congrArg Prod.fst (Library.ok_inj (h.symm.trans rangeRun))
-  subst eq
-  change range.val.length = b.val - a.val
-  rw [rangeVal]
+  change s.val.length = b.val - a.val
+  rw [eq, rangeVal]
   simp only [List.slice, List.length_take, List.length_drop]
   change min (b.val - a.val) (buf.length - a.val) = b.val - a.val
   omega
@@ -172,7 +171,6 @@ private theorem emit_udp_eth_egressWork
       obtain rfl := Library.ok_inj hsync
       rfl
   have hst' : st' = { st1 with turn := .First } ∧ u₂ = u_em := by
-    dsimp only [] at rest8
     split at rest8
     · obtain ⟨⟨s6, back4⟩, _, rest9⟩ := Library.bind_ok_inv rest8
       simp only [Std.uncurry_apply_pair] at rest9
@@ -275,7 +273,7 @@ theorem udp_step_egressWork
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₁, workLe⟩ := udp_prepare_egressWork_le mem hM hRows live hprep
-      exact ⟨live₁, workLe, fun h => by rcases h with h | h <;> cases h, rfl, rfl⟩
+      exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
     | some unit =>
       obtain ⟨sending, _, hsendRest⟩ := Library.bind_ok_inv hprepRest
       cases sending with
@@ -295,7 +293,7 @@ theorem udp_step_egressWork
           simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
           obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
           obtain ⟨live₁, workLe⟩ := udp_prepare_egressWork_le mem hM hRows live hprep
-          exact ⟨live₁, workLe, fun h => by rcases h with h | h <;> cases h, rfl, rfl⟩
+          exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
         | some buf =>
           obtain ⟨⟨st3, u3, buf3⟩, hemit, hsendTail⟩ := Library.bind_ok_inv hsendBody
           simp only [Std.uncurry_apply_pair] at hsendTail
@@ -343,7 +341,7 @@ theorem udp_step_egressWork
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₁, workLe⟩ := udp_prepare_egressWork_le mem hM hRows live hprep
-      exact ⟨live₁, workLe, fun h => by rcases h with h | h <;> cases h, rfl, rfl⟩
+      exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
     | some unit =>
       unfold tx.Stack.prepare_udp_eth_unit at hprepRest
       obtain ⟨⟨sending, ip1⟩, _, hunitRest⟩ := Library.bind_ok_inv hprepRest
@@ -391,7 +389,7 @@ theorem udp_step_egressWork
             simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
             obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
             obtain ⟨live₁, workLe⟩ := udp_prepare_egressWork_le mem hM hRows live hprep
-            exact ⟨live₁, workLe, fun h => by rcases h with h | h <;> cases h, rfl, rfl⟩
+            exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
           | some buf =>
             obtain ⟨⟨st3, u3, buf3⟩, hemit, hsendTail⟩ := Library.bind_ok_inv hsendBody
             simp only [Std.uncurry_apply_pair] at hsendTail
@@ -402,7 +400,8 @@ theorem udp_step_egressWork
             obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
             have hbuf : plan.frame_len ≤ Slice.len buf := lent_some_ge hlent
             obtain ⟨live₃, workLt, hstNow⟩ :=
-              emit_udp_eth_egressWork mem hM hRows hsendFacts live hprep
+              emit_udp_eth_egressWork mem hM hRows hsendFacts
+                (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hprep
                 (hph ▸ hlink) (hph ▸ hpt ▸ hord) (hpt ▸ hframe) (hph ▸ hpt ▸ hlen) hbuf hemit
             exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
         | Later =>
@@ -412,7 +411,8 @@ theorem udp_step_egressWork
           simp only [Result.ok.injEq, Prod.mk.injEq] at rest
           obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
           obtain ⟨live₂, workLt, hstNow⟩ :=
-            prepare_udp_unresolved_eth_egressWork mem hM hRows live hnow hprep hunres
+            prepare_udp_unresolved_eth_egressWork mem hM hRows
+              (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep hunres
           exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
         | Never why =>
           obtain ⟨sr, _, hnev1⟩ := Library.bind_ok_inv hlinkRest
