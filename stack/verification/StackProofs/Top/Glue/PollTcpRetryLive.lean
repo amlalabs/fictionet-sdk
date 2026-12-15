@@ -5,8 +5,8 @@ import StackProofs.Top.Glue.TcpRetry
 
 /-! Match a returned TCP retry using the live transport and lower receipts. -/
 
-open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_link
-open fictionet_core fictionet_interface_datagrams fictionet_interface_packets
+open Aeneas Aeneas.Std Result fictionet_stack
+open fictionet_core fictionet_interface_datagrams fictionet_interface_packets fictionet_layer_link
 open StackDriven.Prepare (ifacePrepare ipLayer ipTakes networkTakes)
 open StackEffect.Tx (linkMem)
 
@@ -223,5 +223,88 @@ theorem tcp_ip_wait_live
 
 #print axioms tcp_ip_wait_live
 
+
+/-- A Link refusal is translated to transport payload units before
+the live transport drops the prepared offer. -/
+theorem tcp_ethernet_link_refused_live
+    {start : Point} {nativeStart out : State} {went : iface.Went}
+    {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {offered : fictionet_layer_tcp.Tcp TM B G C O}
+    {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
+    {why : SendRefusal} {link : StackDriven.LinkState}
+    {finalNetwork : Network R MB} {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
+    {networkPending : layer.Pending (Frame U32)}
+    {TEv TF TU TW TN TQ TA : Type} {tcpApi : Machines.Calls.Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
+    {tcpRfc : Machines.Rfc TEv TF TU TW TN}
+    {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival ipLogs ipHistory}
+    (ipSpec : Machines.Calls.MeetsRfc (StackDriven.Prepare.ipTakes R MB) ipApi ipRfc
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
+    (ipLive : ipRel nativeStart.ifaceState.stack.ip ipLogs ipHistory)
+    (tcpSpec : Machines.Calls.MeetsRfc TcpTakes tcpApi tcpRfc
+      tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival)
+    (tcpLive : tcpRel nativeStart.sockets.tcp.host tcpLogs tcpHistory)
+    (related : start.related)
+    (turn : nativeStart.ifaceState.stack.turn = start.concrete.ifaceState.stack.turn)
+    (clock : nativeStart.ifaceState.stack.last_now = start.concrete.ifaceState.stack.last_now)
+    (device : nativeStart.dev = start.concrete.dev)
+    (udpIdle : nativeStart.ifaceState.stack.turn = .Second →
+      (udpLayer Udp).prepare start.concrete.sockets.udp.udp
+        nativeStart.ifaceState.stack.last_now = ok (none, idleUdp))
+    (udpWrite : nativeStart.sockets.udp.udp =
+      udp_after_preference nativeStart.ifaceState.stack.turn start.concrete.sockets.udp.udp idleUdp)
+    (tcpSame : nativeStart.sockets.tcp.host = start.concrete.sockets.tcp.host)
+    (quiet : (networkTakes R MB).LayerInst.prepare start.joined.lower nativeStart.ifaceState.stack.last_now =
+      ok (none, ⟨nativeStart.ifaceState.stack.link, nativeStart.ifaceState.stack.ip, networkPending⟩))
+    (tcpReady : (tcpLayer Tcp).prepare nativeStart.sockets.tcp.host
+      nativeStart.ifaceState.stack.last_now = ok (some offer, offered))
+    (carried : Link.supports_family linkMem nativeStart.ifaceState.stack.link offer.requested.destination =
+      ok true)
+    (ready : (ipLayer R MB).header nativeStart.ifaceState.stack.ip offer.requested =
+      ok (.Now header, nativeStart.ifaceState.stack.ip))
+    (refused : Link.prepare_header linkMem nativeStart.ifaceState.stack.link header.requested =
+      ok (.Never why, link))
+    (sizeBound : ipBound ≤ U32.max)
+    (lower : (networkTakes R MB).LayerInst.prepare ⟨link, nativeStart.ifaceState.stack.ip, networkPending⟩
+      nativeStart.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
+    (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp nativeStart.ifaceState now
+      nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoined driver tcp udp now start.concrete.ifaceState start.concrete.dev
+        start.concrete.sockets start.control start.joined went frames
+        out.ifaceState out.dev out.sockets control joined := by
+  let s := nativeStart.ifaceState.stack
+  obtain ⟨actualTcp, staged, _, actual, _, _, tcpOffers, _⟩ := tcpSpec.prepare s.last_now tcpLive
+  obtain ⟨rfl, same⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans tcpReady))
+  subst staged
+  obtain ⟨answer, ipOut, actualHeader, _, _, readyHeader, _⟩ := ipSpec.header offer.requested ipLive
+  obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (actualHeader.symm.trans ready))
+  have headerBound := (readyHeader header rfl).1.trans sizeBound
+  obtain ⟨reported, translated⟩ : ∃ report, tx.transport_refusal why header.len = ok report := by
+    cases why <;> simp only [tx.transport_refusal, lift, Std.bind_ok] <;> exact ⟨_, rfl⟩
+  obtain ⟨next, _, unsent, _⟩ := (tcpOffers offer rfl).2.2.2.2.1 reported
+  obtain ⟨native, joinedPrep⟩ := prepare_tcp_eth_link_refused_after_lower Tcp Udp s
+    nativeStart.sockets.tcp.host offered next start.concrete.sockets.udp.udp idleUdp
+    start.control.holder start.joined.lower networkPending start.control.transportPending
+    offer header why reported link finalNetwork lowerOffer tcpReady udpIdle quiet carried ready refused headerBound translated unsent lower
+  let stackOut : fictionet_stack.Stack R MB := { s with link, turn := .Second }
+  let ifaceOut : iface.InterfaceOf R MB := { nativeStart.ifaceState with stack := stackOut }
+  let socketsOut := { nativeStart.sockets with tcp := { nativeStart.sockets.tcp with host := next } }
+  let control : Control := { start.control with networkPending, transportPending := .Nothing }
+  let nextJoined := joinedView ifaceOut socketsOut control
+  have prior : start.joined = ⟨start.joined.lower,
+      ⟨start.concrete.sockets.tcp.host, fictionet_layer_tcp.PROTOCOL, start.concrete.sockets.udp.udp,
+        fictionet_layer_udp.PROTOCOL, s.turn, start.control.holder⟩, start.control.transportPending⟩ := by
+    rw [related, joinedView, turn]
+  have stagedPrep : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
+      ok (lowerOffer, ⟨finalNetwork, nextJoined.upper, lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+    rw [prior, ← clock]
+    simpa only [nextJoined, ifaceOut, socketsOut, stackOut, joinedView, control, tcpSame, udpWrite] using joinedPrep
+  exact tcp_retry_matches (isIp := false) related device rfl native stagedPrep
+    (by simpa only [← clock] using lower) returned
+
+#print axioms tcp_ethernet_link_refused_live
 
 end StackGlue.Poll
