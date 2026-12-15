@@ -95,7 +95,7 @@ theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
                   cases Library.ok_inj hst1
                   have hnbEq : st2.neighbours = st.neighbours := by
                     have hsame := hqKeep .neighbours (by decide)
-                    exact (by simpa [LinkRecord.Part.Same] using hsame : st.neighbours = st2.neighbours).symm
+                    simpa [LinkRecord.Part.Same] using hsame
                   have hb2 := LinkLayerResCap.slice_index_mut_ok_bounds st2.neighbours at_ n2 put hidx
                   have hn2 : n2 = n := by
                     have hg2 := hb2.2.1
@@ -183,7 +183,7 @@ private theorem oldest_of_gives_way {s : ArrayLink} {now : U64} {origin : Origin
             unfold LinkEffect.replacesBest at hrep
             simp only [Bool.and_eq_true] at hrep
             exact hrep.1
-          have hsp := (LinkEffect.givesWay_true.mp hgw).2.2
+          have hsp := (LinkEffect.givesWay_true hgw).spaced
           have hiff := (LinkEffect.spacedNow_iff n.asked now).mp hsp
           refine ⟨n, hget, ?_⟩
           cases hw : n.asked with
@@ -218,7 +218,7 @@ private theorem oldest_of_le_eight {s : ArrayLink} {now : U64} {origin : Origin}
         | keep _ _ => exact hle
         | take hread _ =>
           have hb := (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).1
-          rw [LinkLayerState.nb_len_8] at hb
+          have h8 : s.neighbours.val.length = 8 := s.neighbours.property
           omega
     exact hinv hfold (by dsimp only; omega)
 
@@ -335,14 +335,19 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
         | own hhas _ =>
           unfold LinkEffect.lookupRow LinkEffect.startRow at hnew
           rw [ite_eq_right hhas] at hnew
-          have hasked : (if LinkEffect.pendingAt _ 8#usize before = true then n else { n with sent := 0#u8 }).asked = n.asked := by
+          have hasked : (if LinkEffect.pendingAt at_ 8#usize before = true then n else { n with sent := 0#u8 }).asked = n.asked := by
             split <;> rfl
           unfold arpSlotCanAsk at hnew ⊢
           dsimp only at hnew
           rw [hasked] at hnew
           cases n.kept <;> simp [hnew]
-      rw [haskKeep, hforgetEq]
-      exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, harp, rfl, rfl⟩
+      exact ⟨by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
+        harp,
+        by rw [haskKeep, hforgetEq],
+        by rw [haskKeep, hforgetEq]⟩
 
 theorem resolve6_now_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : LinkWorkLe eff s s' := by
