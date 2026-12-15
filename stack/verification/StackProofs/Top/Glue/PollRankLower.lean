@@ -77,7 +77,7 @@ theorem lower_step_keeps_last_now
                   have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                   subst hs1
                   obtain ⟨_, _, _, _, _, _, _, hfr⟩ := LinkLayerNdWire.emit_dad_own_update hed
-                  rw [← hfr]
+                  rw [← hfr]; rfl
                 · obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
                   obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
                   split at hnd
@@ -102,7 +102,7 @@ theorem lower_step_keeps_last_now
                     simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at hens
                     obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
                     have hfr := (Prod.mk.inj (Library.ok_inj hens)).1
-                    rw [← hfr]
+                    rw [← hfr]; rfl
                   · obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
                     split at hnd
                     · obtain ⟨⟨s1, _⟩, hers, hnd⟩ := Library.bind_ok_inv hnd
@@ -121,7 +121,7 @@ theorem lower_step_keeps_last_now
                       obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
                       obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
                       have hfr := (Prod.mk.inj (Library.ok_inj hers)).1
-                      rw [← hfr]
+                      rw [← hfr]; rfl
                     · have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                       subst hs1; rfl
               cases wrote with
