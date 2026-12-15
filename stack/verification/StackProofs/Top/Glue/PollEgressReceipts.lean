@@ -73,6 +73,7 @@ theorem egress_udp_pull_after_idle {Q A : Type} {api : Api Layers Q A}
     ∃ pre' post',
       PollReach tcp udp api pre.joined pre'.joined ∧
       LowerCall driver now Tcp Udp pre' .Nothing none post' ∧
+      pre'.concrete = { pre.concrete with sockets := { pre.concrete.sockets with udp := nextUdp } } ∧
       post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := nextUdp } } ∧
       post'.concrete.sockets = pre'.concrete.sockets ∧
       EgressRelated (tcp := tcp) pre' ∧ EgressRelated (tcp := tcp) post' := by
@@ -96,7 +97,7 @@ theorem egress_udp_pull_after_idle {Q A : Type} {api : Api Layers Q A}
     exact ⟨postRelated.1,
       congrArg (fun joined : Layers =>
         (show Layers from { joined with upper := { joined.upper with second := nextUdp.udp } })) postRelated.2⟩
-  exact ⟨pre', post', reached, idle', rfl, by simp only [pre', post', socketsEq], preKept, postKept⟩
+  exact ⟨pre', post', reached, idle', rfl, rfl, by simp only [pre', post', socketsEq], preKept, postKept⟩
 
 /-- The quiet branch has both eligibility checks false. A skipped check
 records its cache flag, while a performed check records its actual result. -/

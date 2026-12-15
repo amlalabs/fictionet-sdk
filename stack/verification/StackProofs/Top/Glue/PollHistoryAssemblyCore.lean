@@ -61,6 +61,8 @@ inductive LowerDrainHistory
       (lower : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post)
       (socketsEq : post.concrete.sockets = pre.concrete.sockets)
+      (ifaceEq : post.concrete.ifaceState =
+        { pre.concrete.ifaceState with stack := post.concrete.ifaceState.stack })
       (livePre : inv pre) (livePost : inv post) :
       LowerDrainHistory driver now tcp udp api initial inv dev0 true post.concrete
 
@@ -100,7 +102,7 @@ theorem lower_drain_reaches_and_tx
     | idle lstep lprep lupper lpending ldev =>
       dsimp only at ldev
       have hTx' : TxDeviceTrace driver now dev0 ops nextDev := ldev.symm ▸ hTx
-      exact .idle hReach hTx' (.idle lstep lprep lupper lpending ldev) rfl hInv kept
+      exact .idle hReach hTx' (.idle lstep lprep lupper lpending ldev) rfl rfl hInv kept
   | blocked step =>
     intro point dev0 ops hStack hDev hReach hTx hInv
     obtain ⟨control, joined, output, call, kept⟩ :=
@@ -170,6 +172,8 @@ inductive EgressCursor
       (lower : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post)
       (socketsEq : post.concrete.sockets = pre.concrete.sockets)
+      (ifaceEq : post.concrete.ifaceState =
+        { pre.concrete.ifaceState with stack := post.concrete.ifaceState.stack })
       (livePre : inv pre) (livePost : inv post) :
       EgressCursor driver now tcp udp api initial inv dev0 post.concrete
 
@@ -342,6 +346,7 @@ structure EgressHistorySpec
       PollReach tcp udp api pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst pre' .Nothing none post' ∧
+      pre'.concrete = { pre.concrete with sockets := { pre.concrete.sockets with udp := us' } } ∧
       post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := us' } } ∧
       post'.concrete.sockets = pre'.concrete.sockets ∧
       inv pre' ∧ inv post'
@@ -409,6 +414,7 @@ theorem udpPullAfterIdle_of_upperOnly
       PollReach tcp udp api pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst pre' .Nothing none post' ∧
+      pre'.concrete = { pre.concrete with sockets := { pre.concrete.sockets with udp := us' } } ∧
       post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := us' } } ∧
       post'.concrete.sockets = pre'.concrete.sockets ∧
       inv pre' ∧ inv post' := by
@@ -426,7 +432,7 @@ theorem udpPullAfterIdle_of_upperOnly
     have h := LowerCall.idle_mapUpper idle { pre.concrete.sockets with udp := us' } upper'
     simpa only [pre', post', hSock] using h
   have hPost' : inv post' := framePost pre post us' upper' hPre hPost hPre'
-  exact ⟨pre', post', hReach, hIdle', rfl, by simp only [pre', post', hSock], hPre', hPost'⟩
+  exact ⟨pre', post', hReach, hIdle', rfl, rfl, by simp only [pre', post', hSock], hPre', hPost'⟩
 
 #print axioms LowerCall.idle_mapUpper
 #print axioms LowerCall.idle_keeps_last_now

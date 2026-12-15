@@ -39,7 +39,7 @@ private theorem cursor_setTcpNow
       { pt with concrete := { pt.concrete with sockets := { pt.concrete.sockets with
         tcp := { pt.concrete.sockets.tcp with now := pt.concrete.ifaceState.stack.last_now } } } }
     exact .exact (pt := pt') hReach hTx (spec.setTcpNow pt hInv)
-  | @afterLowerIdle pre post ops hReach hTx hIdle hSock hPre hPost =>
+  | @afterLowerIdle pre post ops hReach hTx hIdle hSock hIface hPre hPost =>
     let newSock : Sockets := { post.concrete.sockets with
       tcp := { post.concrete.sockets.tcp with now := post.concrete.ifaceState.stack.last_now } }
     have hClk : post.concrete.ifaceState.stack.last_now = pre.concrete.ifaceState.stack.last_now :=
@@ -50,7 +50,7 @@ private theorem cursor_setTcpNow
       simpa only [pre', newSock, hSock, hClk] using spec.setTcpNow pre hPre
     have hPostInv : inv post' := spec.setTcpNow post hPost
     exact .afterLowerIdle (pre := pre') (post := post') hReach hTx
-      (LowerCall.withSockets hIdle newSock) rfl hPreInv hPostInv
+      (LowerCall.withSockets hIdle newSock) rfl hIface hPreInv hPostInv
 
 /-- Fold one `egressRound` from an `EgressCursor`:
 - continuing rounds produce the next `EgressCursor` (reusing the same joined
@@ -180,7 +180,7 @@ theorem egress_round_history
           have hFinConc : final.concrete = ⟨s3, dev3, set1⟩ := hDrainConc
           have hFinDev : final.concrete.dev = dev3 := congrArg EgressState.dev hFinConc
           exact ⟨final, drainOps, hFinConc, hReach3, hFinDev ▸ hTx3, hInv3⟩
-        | @idle pre3 post3 drainOps hReach3 hTx3 hIdle3 hSock3 hPre3 hPost3 =>
+        | @idle pre3 post3 drainOps hReach3 hTx3 hIdle3 hSock3 hIface3 hPre3 hPost3 =>
           have hPost3Conc : post3.concrete = ⟨s3, dev3, set1⟩ := hDrainConc
           simp only [↓reduceIte] at ran
           obtain ⟨tcpFirst, _, ran⟩ := Library.bind_ok_inv ran
@@ -190,7 +190,7 @@ theorem egress_round_history
             subst adv
             dsimp only
             rw [← hPost3Conc]
-            exact EgressCursor.afterLowerIdle hReach3 hTx3 hIdle3 hSock3 hPre3 hPost3
+            exact EgressCursor.afterLowerIdle hReach3 hTx3 hIdle3 hSock3 hIface3 hPre3 hPost3
           | true =>
             simp only [↓reduceIte] at ran
             obtain ⟨us', hPull, ran⟩ := Library.bind_ok_inv ran
@@ -199,7 +199,7 @@ theorem egress_round_history
             have hPull' : sockets.udp.UdpSockets.pull_all udp post3.concrete.sockets.udp
                 post3.concrete.ifaceState.stack.last_now = ok us' := by
               simpa only [hPost3Conc] using hPull
-            obtain ⟨pre4, post4, hReachPull, hIdle4, hConc4, hSock4, hPre4, hPost4⟩ :=
+            obtain ⟨pre4, post4, hReachPull, hIdle4, hPreConc4, hConc4, hSock4, hPre4, hPost4⟩ :=
               spec.udpPullAfterIdle pre3 post3 us' hIdle3 hSock3 hPre3 hPost3 hPull'
             have hReach4 : PollReach tcp udp api initial pre4.joined :=
               PollReach.append hReach3 hReachPull
@@ -209,7 +209,11 @@ theorem egress_round_history
               rw [hConc4]; exact hTx3
             dsimp only
             rw [← hPost4Conc]
-            exact EgressCursor.afterLowerIdle hReach4 hTx4 hIdle4 hSock4 hPre4 hPost4
+            have hIface4 : post4.concrete.ifaceState =
+                { pre4.concrete.ifaceState with stack := post4.concrete.ifaceState.stack } := by
+              rw [hConc4, hPreConc4]
+              exact hIface3
+            exact EgressCursor.afterLowerIdle hReach4 hTx4 hIdle4 hSock4 hIface4 hPre4 hPost4
   · simp only [hEn, Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
     subst adv
     exact spec.quietRound curReady eligibility (Bool.eq_false_of_not_eq_true hEn)
@@ -275,13 +279,13 @@ theorem until_blocked_history
          ifaceState := { startPt.concrete.ifaceState with stack },
          dev := dev } : State) = outState at hDrain
     cases hDrain with
-    | @idle pre post ops hR hT hIdle hSock hPre hPost =>
+    | @idle pre post ops hR hT hIdle hSock hIface hPre hPost =>
       have hCur : EgressCursor driver now tcp udp api initial inv dev0
           { startPt.concrete with
             ifaceState := { startPt.concrete.ifaceState with stack },
             dev := dev } := by
         rw [hOut]
-        exact EgressCursor.afterLowerIdle hR hT hIdle hSock hPre hPost
+        exact EgressCursor.afterLowerIdle hR hT hIdle hSock hIface hPre hPost
       exact until_run_history spec turns hCur
 
 /-- Lift `pullAfterRetry` (which only mutates UDP reports when `tcp_first`) into

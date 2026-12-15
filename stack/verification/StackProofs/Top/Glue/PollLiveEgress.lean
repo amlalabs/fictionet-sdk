@@ -102,7 +102,7 @@ theorem egress_quiet_round_with_caches {Q A : Type} {api : Api Layers Q A}
       TxDeviceTrace driver now dev0 ops ready.dev ∧ LiveEgressPoint tcp live pt := by
   cases cursor with
   | exact reach tx livePt => exact ⟨_, _, rfl, reach, tx, livePt⟩
-  | @afterLowerIdle pre post ops reach tx idle socketsEq preLive postLive =>
+  | @afterLowerIdle pre post ops reach tx idle socketsEq _ preLive postLive =>
     obtain ⟨reservation, tcpQuiet, udpQuiet⟩ :=
       egress_quiet_prepares udpRowsLaw (quietFacts _ postLive.2) eligibility quiet
     rw [socketsEq, idle.idle_keeps_last_now] at tcpQuiet udpQuiet
