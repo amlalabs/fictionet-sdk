@@ -93,7 +93,7 @@ theorem ip_meets_rfc
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩, ?_⟩
   exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
 
-private theorem ipInv_with_changes
+theorem ipInv_with_changes
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
