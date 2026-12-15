@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollEntryAcquireReplay
-import StackProofs.Top.Glue.PollEntrySocketSyncReplay
+import StackProofs.Top.Glue.PollEntrySocketSyncRows
 import StackProofs.Top.Glue.PollEntryRoutesReplay
 
 /-! Entry replay under the same configuration and transport API as egress. -/
@@ -103,6 +103,58 @@ theorem set_acquiring4_reaches_in_addressed_config_by_rows
   refine ⟨_, replayed, ⟨related.1, rfl⟩, ?_⟩
   rw [same, exactView]
   rfl
+
+/-- The configured API keeps both TCP row views through native socket synchronization. -/
+theorem sync_sockets_slow_reaches_in_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {ss next : Sockets} {control : Control}
+    (rows : RowsLawful TcpRows)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows s ss control joined)
+    (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      RelatedByRows TcpRows s next control final := by
+  obtain ⟨final, reached, kept⟩ := sync_sockets_slow_reaches_by_rows_of_lift
+    (deviceMtu := deviceMtu) rows (fun base => base.withAcquireCalls) Reach.start related ran
+  exact ⟨final, prior.append (with_addressed_transport_api reached.withRoutesCalls), kept⟩
+
+/-- Bootstrap synchronization and the run's actual acquisition bit preserve the reached row view. -/
+theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
+    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {ss next : Sockets} {control : Control} {active : Bool}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (related : RelatedByRows TcpRows s ss control joined)
+    (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
+    (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      RelatedByRows TcpRows s next control final ∧
+      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst next.udp.count next.udp.udp ∧
+      facade.has_aux_flag next.config_gen = ok active := by
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  rw [Std.bind_ok] at ran
+  obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨middle, synced, ran⟩ := Library.bind_ok_inv ran
+  have kept : ∃ joined', PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined' ∧
+      RelatedByRows TcpRows s middle control joined' ∧
+      PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst middle.udp.count middle.udp.udp := by
+    cases needs with
+    | false =>
+      cases Library.ok_inj synced
+      exact ⟨joined, prior, related, ready⟩
+    | true =>
+      obtain ⟨joined', reached, byRows⟩ :=
+        sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows prior related synced
+      obtain ⟨ready', count, _, _, _, _, _, _⟩ := sync_socket_fields udpRows ready synced
+      exact ⟨joined', reached, byRows, count.symm ▸ ready'⟩
+  obtain ⟨joined', reached, byRows, ready'⟩ := kept
+  unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at ran
+  obtain ⟨bit, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨gen, set, flag⟩ := has_aux_flag_aux_gen_set middle.config_gen bit
+  rw [set, Std.bind_ok] at ran
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+  exact ⟨joined', reached, byRows, ready', flag⟩
 
 /-- The native entry execution establishes its reach and socket facts in the
 same call API that egress and closing use. -/
@@ -210,6 +262,8 @@ theorem public_poll_history_of_addressed_config
 #print axioms prefixOperations_of_addressed_config
 #print axioms routes_applied_reaches_in_addressed_config_by_rows
 #print axioms set_acquiring4_reaches_in_addressed_config_by_rows
+#print axioms sync_sockets_slow_reaches_in_addressed_config_by_rows
+#print axioms prepare_bootstrap_reaches_in_addressed_config_by_rows
 #print axioms PrefixLive.of_addressed_config
 #print axioms egress_history_of_addressed_config
 #print axioms public_poll_history_of_addressed_config

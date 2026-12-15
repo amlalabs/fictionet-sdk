@@ -315,26 +315,22 @@ theorem udp_set_sizes_zero_send_no_drop
     cases u; dsimp only [uMid] at noErr ⊢; rw [← noErr]
   exact ⟨huEq.trans hmidEq, by rw [huEq]⟩
 
-/-- Replay `InterfaceOf.sync_sockets_slow` in `openPollSocketSyncApi`,
-discharging `PrefixOperations.syncSocketsSlow`. Replays both pending-UDP-error
-drains through `openPollApi`'s addressed `UdpPullCall.inr ()`, skips
-`TcpSyncCall.setDeviceMtu` when `s.cx.device_ip_mtu = ss.tcp.host.device_mtu`,
-and replays `SocketSet.unblocked_cold` through `ChainScheduleCall.unblock`. -/
-theorem sync_sockets_slow_reaches_of_lift
+/-- Replay the exact component steps of native socket synchronization. -/
+theorem sync_sockets_slow_steps_reach_of_lift
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {deviceMtu : U32} {Q A : Type} {api : Api Layers Q A} {initial joined : Layers}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
+    {addrs' uPre uSized uDrained uChecked tMtu}
     (embed : ∀ {before after}, PollReach tcp udp (openPollApi tcp udp deviceMtu) before after →
       PollReach tcp udp api before after)
     (prior : PollReach tcp udp (chainSocketSyncApi tcp udp api) initial joined)
     (related : Related s ss control joined)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    (steps : SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu) :
     PollReach tcp udp (chainSocketSyncApi tcp udp api) initial (joinedView s ss' control) := by
   unfold Related at related
   subst joined
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu,
-    _, hpre, _, hsizes, hpost, _, hchk, hmtu, hunb⟩ := sync_sockets_slow_factor run
+  rcases steps with ⟨_, hpre, _, hsizes, hpost, _, hchk, hmtu, hunb⟩
   let tick := s.stack.last_now
   let j0 : Layers := joinedView s ss control
   let j1 : Layers := { j0 with upper := { j0.upper with
@@ -369,6 +365,25 @@ theorem sync_sockets_slow_reaches_of_lift
     Reach.call (now := tick) (q := .inr .unblock) (x := .inr true) Reach.start trivial
       (chainScheduleApi.call_unblock (hunb s.stack.turn control.holder))
   exact r6.append (embed hUnbStep).withSocketSyncCalls
+
+/-- Replay `InterfaceOf.sync_sockets_slow` in `openPollSocketSyncApi`,
+discharging `PrefixOperations.syncSocketsSlow`. Replays both pending-UDP-error
+drains through `openPollApi`'s addressed `UdpPullCall.inr ()`, skips
+`TcpSyncCall.setDeviceMtu` when `s.cx.device_ip_mtu = ss.tcp.host.device_mtu`,
+and replays `SocketSet.unblocked_cold` through `ChainScheduleCall.unblock`. -/
+theorem sync_sockets_slow_reaches_of_lift
+    {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {deviceMtu : U32} {Q A : Type} {api : Api Layers Q A} {initial joined : Layers}
+    {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
+    (embed : ∀ {before after}, PollReach tcp udp (openPollApi tcp udp deviceMtu) before after →
+      PollReach tcp udp api before after)
+    (prior : PollReach tcp udp (chainSocketSyncApi tcp udp api) initial joined)
+    (related : Related s ss control joined)
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    PollReach tcp udp (chainSocketSyncApi tcp udp api) initial (joinedView s ss' control) := by
+  obtain ⟨_, _, _, _, _, _, steps⟩ := sync_sockets_slow_factor run
+  exact sync_sockets_slow_steps_reach_of_lift embed prior related steps
 
 /-- Replay native socket sync in the open poll scheduler. -/
 theorem sync_sockets_slow_reaches_joined
@@ -540,6 +555,7 @@ theorem PrefixLive.of_socket_sync_operations
 #print axioms udp_queue_failed_v6_sources_commute
 #print axioms udp_send_error_drain_sources_commute
 #print axioms udp_set_sizes_zero_send_no_drop
+#print axioms sync_sockets_slow_steps_reach_of_lift
 #print axioms sync_sockets_slow_reaches_of_lift
 #print axioms sync_sockets_slow_reaches_joined
 #print axioms sync_sockets_slow_reaches_joined_pre_drain_first

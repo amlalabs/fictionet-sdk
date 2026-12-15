@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpOfferRows
 import TcpLayer.Effect.Tcp.ClearDeferred
+import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferredLoop
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
@@ -63,6 +64,21 @@ private theorem clear_deferred_rows (law : Machines.Storage.RowsLawful rowOps)
     cases Library.ok_inj run
     exact ⟨out, by simp only [← same.count, counted, scanOther, Std.bind_ok], sameOut⟩
   · rw [ite_eq_right marked] at run ⊢
+    cases Library.ok_inj run
+    exact ⟨other, rfl, same⟩
+
+/-- The native unblocking call clears the same deferrals in row-agreeing tables. -/
+theorem tcp_unblocked_rows (law : Machines.Storage.RowsLawful rowOps)
+    {host next : Host} {other : C} (same : RowsAgree rowOps host.rows other)
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked tcp host = ok next) :
+    ∃ written, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      tcp { host with rows := other } = ok { next with rows := written } ∧
+      RowsAgree rowOps next.rows written := by
+  rw [TcpEffect.Tcp.layer_unblocked_eq] at run ⊢
+  by_cases blocked : (host.deferred_mask != 0#u8) = true
+  · rw [ite_eq_left blocked] at run ⊢
+    exact clear_deferred_rows law same run
+  · rw [ite_eq_right blocked] at run ⊢
     cases Library.ok_inj run
     exact ⟨other, rfl, same⟩
 
@@ -410,6 +426,7 @@ theorem tcp_prepare_rows (law : Machines.Storage.RowsLawful rowOps)
         exact ⟨out, by simp only [uncurry_apply_pair, address, Std.bind_ok], sameChosen⟩
 
 #print axioms tcp_prepare_rows
+#print axioms tcp_unblocked_rows
 #print axioms tcp_maybe_clear_deferred_rows
 
 end StackGlue.Poll
