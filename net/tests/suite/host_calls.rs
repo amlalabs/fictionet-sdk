@@ -8,13 +8,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{CookieKey, Interface, OwnedSocketSet, SocketConfig, TcpHandle};
+use fictionet_net::iface::CookieKey;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream};
 
-use super::memory::{owned, tcp_only, tcp_options};
+use super::memory::net_tcp_only;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 type Log = Rc<RefCell<Vec<(u8, Vec<u8>)>>>;
@@ -51,38 +52,49 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> Interface {
-    let mut config = super::config_of(HardwareAddress::Ip, u64::from(last));
+/// The limits of each end: four TCP rows with buffers of 65535 octets
+/// each way.
+const LIMITS: Limits = net_tcp_only(4, 65535);
+
+/// The network at 10.0.0.`last`, its UDP ports drawn from `[last; 32]`.
+fn net(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> OwnedNet {
+    let mut config = super::net_config_of(HardwareAddress::Ip, u64::from(last), last);
     if let Some(key) = cookie_key {
-        config = config.with_cookie_key(key);
+        config = config.cookie_key(key);
     }
-    let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
-    iface
+    let mut net = Net::builder(config)
+        .limits(LIMITS)
+        .build(device, Instant::from_millis(0))
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
                 .unwrap()
         })
         .unwrap();
-    iface
+    net
 }
 
-/// The limits of each end: TCP buffers of 65535 octets each way.
-const fn limits(id: u32) -> SocketConfig {
-    tcp_only(id, 4, 65535)
+/// A listener of `net` on `port` with immediate ACKs.
+fn listener(net: &mut OwnedNet, port: u16) -> TcpListener {
+    net.listen_with(port, |o| o.ack_delay = None).unwrap()
 }
 
-/// A socket of `set` with immediate ACKs.
-fn sock(set: &mut OwnedSocketSet) -> TcpHandle {
-    let h = set.add_tcp().unwrap();
-    tcp_options(set.tcp_mut(), h, |o| o.ack_delay = None);
-    h
+/// A connection of `net` to the server from `port`, with immediate ACKs.
+fn connect(net: &mut OwnedNet, port: u16) -> Result<TcpStream, Error> {
+    net.connect_with(server_end(), port, |o| o.ack_delay = None)
 }
 
-/// A socket of `set` listening on `port`.
-fn listener(set: &mut OwnedSocketSet, port: u16) -> TcpHandle {
-    let h = sock(set);
-    set.tcp_mut().listen(h, port.into()).unwrap();
-    h
+/// The connection `listener` took once its handshake is done.
+fn accept(net: &mut OwnedNet, listener: &mut TcpListener) -> TcpStream {
+    net.accept(listener)
+        .unwrap()
+        .expect("the listener took a connection")
+}
+
+/// The state of `stream`.
+fn state(net: &mut OwnedNet, stream: &TcpStream) -> tcp::State {
+    net.tcp(stream).status().unwrap().state
 }
 
 /// The remote end every client connects to.
@@ -91,12 +103,10 @@ fn server_end() -> IpEndpoint {
 }
 
 struct World {
-    a: Interface,
-    b: Interface,
+    a: OwnedNet,
+    b: OwnedNet,
     da: Pipe,
     db: Pipe,
-    sa: OwnedSocketSet,
-    sb: OwnedSocketSet,
     log: Log,
 }
 
@@ -123,26 +133,17 @@ impl World {
             log: log.clone(),
             who: 2,
         };
-        let a = iface(&mut da, 1, None);
-        let b = iface(&mut db, 2, key);
-        let (sa, sb) = (owned(&limits(1), &a), owned(&limits(2), &b));
-        Self {
-            a,
-            b,
-            da,
-            db,
-            sa,
-            sb,
-            log,
-        }
+        let a = net(&mut da, 1, None);
+        let b = net(&mut db, 2, key);
+        Self { a, b, da, db, log }
     }
 
     /// Polls both ends at `ms` until the link is quiet.
     fn settle(&mut self, ms: i64) {
         let now = Instant::from_millis(ms);
         for _ in 0..100 {
-            self.a.poll(now, &mut self.da, &mut self.sa);
-            self.b.poll(now, &mut self.db, &mut self.sb);
+            self.a.poll(now, &mut self.da);
+            self.b.poll(now, &mut self.db);
             if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
                 return;
             }
@@ -177,23 +178,21 @@ const ACK: u8 = 0x10;
 #[test]
 fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
     let mut w = World::new();
-    let _server = listener(&mut w.sb, 80);
-    let client = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(client, w.a.context(), server_end().into(), 10000.into())
-        .unwrap();
+    let _server = listener(&mut w.b, 80);
+    let client = connect(&mut w.a, 10000).unwrap();
     for t in 0..4 {
         w.settle(t);
     }
-    assert!(w.sa.tcp().status(client).unwrap().may_send);
+    assert!(w.a.tcp(&client).status().unwrap().may_send);
     for t in [1_000, 10_000, 30_000, 60_000] {
         w.settle(t);
     }
     let before = w.log.borrow().len();
-    tcp_options(w.sa.tcp_mut(), client, |o| {
-        o.keep_alive = Some(Duration::from_millis(5_000));
-    });
-    let wake = w.a.poll_at(Instant::from_millis(60_000), &w.sa);
+    let mut c = w.a.tcp_mut(&client);
+    let mut options = c.options().unwrap();
+    options.keep_alive = Some(Duration::from_millis(5_000));
+    c.set_options(&options).unwrap();
+    let wake = w.a.poll_at(Instant::from_millis(60_000));
     assert!(
         wake.is_some_and(|t| t >= Instant::from_millis(65_000)),
         "the keep-alive is due five seconds after the call: {wake:?}"
@@ -213,21 +212,15 @@ fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
 }
 
 /// A second connection with the ends of one that exists is
-/// refused (RFC 9293 section 3.10.1: "error: connection already exists").
+/// refused (RFC 9293 section 3.10.1: "error: connection already exists"),
+/// and the refused open leaves its row free.
 #[test]
 fn a_second_connect_with_the_same_ends_is_refused() {
     let mut w = World::new();
     w.settle(0);
-    let h1 = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(h1, w.a.context(), server_end().into(), 10000.into())
-        .unwrap();
-    let h2 = sock(&mut w.sa);
-    let second =
-        w.sa.tcp_mut()
-            .connect(h2, w.a.context(), server_end().into(), 10000.into());
-    assert_eq!(second, Err(tcp::ConnectError::InvalidState));
-    assert_eq!(w.sa.tcp().status(h2).unwrap().state, tcp::State::Closed);
+    let _first = connect(&mut w.a, 10000).unwrap();
+    let second = connect(&mut w.a, 10000);
+    assert_eq!(second, Err(Error::InvalidState));
     w.settle(1);
     let syns: Vec<_> = w
         .segments(1, 0)
@@ -235,6 +228,13 @@ fn a_second_connect_with_the_same_ends_is_refused() {
         .filter(|&(_, _, f)| f & SYN != 0)
         .collect();
     assert_eq!(syns, vec![(10000, 80, SYN)], "one SYN for the pair");
+    // The refused open holds no row: the three rows left each take a
+    // connection, and a fourth finds none.
+    let elsewhere = IpEndpoint::new(IpAddress::v4(10, 0, 0, 3), 80);
+    for port in 10001..10004 {
+        let _other = w.a.connect(elsewhere, port).unwrap();
+    }
+    assert_eq!(w.a.connect(elsewhere, 10004), Err(Error::Full));
 }
 
 /// Two listeners on one port each take a handshake that
@@ -242,24 +242,19 @@ fn a_second_connect_with_the_same_ends_is_refused() {
 #[test]
 fn two_listeners_on_one_port_each_take_a_handshake() {
     let mut w = World::new();
-    let s1 = listener(&mut w.sb, 80);
-    let s2 = listener(&mut w.sb, 80);
-    let c1 = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(c1, w.a.context(), server_end().into(), 10000.into())
-        .unwrap();
-    let c2 = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(c2, w.a.context(), server_end().into(), 10001.into())
-        .unwrap();
+    let mut s1 = listener(&mut w.b, 80);
+    let mut s2 = listener(&mut w.b, 80);
+    let c1 = connect(&mut w.a, 10000).unwrap();
+    let c2 = connect(&mut w.a, 10001).unwrap();
     for t in 0..4 {
         w.settle(t);
     }
-    for h in [s1, s2] {
-        assert_eq!(w.sb.tcp().status(h).unwrap().state, tcp::State::Established);
+    for l in [&mut s1, &mut s2] {
+        let h = accept(&mut w.b, l);
+        assert_eq!(state(&mut w.b, &h), tcp::State::Established);
     }
-    for h in [c1, c2] {
-        assert_eq!(w.sa.tcp().status(h).unwrap().state, tcp::State::Established);
+    for h in [&c1, &c2] {
+        assert_eq!(state(&mut w.a, h), tcp::State::Established);
     }
     assert!(
         w.segments(2, 0).iter().all(|&(_, _, f)| f & RST == 0),
@@ -270,66 +265,44 @@ fn two_listeners_on_one_port_each_take_a_handshake() {
 #[test]
 fn configured_syn_cookie_admits_the_next_live_listener() {
     let mut w = World::with_server_cookie_key(Some(CookieKey::new([19; 32])));
-    let first = listener(&mut w.sb, 80);
-    let client = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(client, w.a.context(), server_end().into(), 10000.into())
-        .unwrap();
+    let mut first_listener = listener(&mut w.b, 80);
+    let client = connect(&mut w.a, 10000).unwrap();
     w.settle(0);
-    assert_eq!(
-        w.sb.tcp().status(first).unwrap().state,
-        tcp::State::Established
-    );
-    assert_eq!(
-        w.sa.tcp().status(client).unwrap().state,
-        tcp::State::Established
-    );
+    // The port's only listener took the connection and listens no more.
+    let first = accept(&mut w.b, &mut first_listener);
+    w.b.close(first_listener).unwrap();
+    assert_eq!(state(&mut w.b, &first), tcp::State::Established);
+    assert_eq!(state(&mut w.a, &client), tcp::State::Established);
 
-    let next = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(next, w.a.context(), server_end().into(), 10001.into())
-        .unwrap();
+    let next = connect(&mut w.a, 10001).unwrap();
     let before = w.log.borrow().len();
     let now = Instant::from_millis(1);
-    w.a.poll(now, &mut w.da, &mut w.sa);
-    w.b.poll(now, &mut w.db, &mut w.sb);
+    w.a.poll(now, &mut w.da);
+    w.b.poll(now, &mut w.db);
     assert_eq!(w.segments(2, before), [(80, 10001, SYN | ACK)]);
 
-    let listener = listener(&mut w.sb, 80);
+    let mut listener = listener(&mut w.b, 80);
     w.settle(2);
-    assert_eq!(
-        w.sb.tcp().status(first).unwrap().state,
-        tcp::State::Established
-    );
-    assert_eq!(
-        w.sb.tcp().status(listener).unwrap().state,
-        tcp::State::Established
-    );
-    assert_eq!(
-        w.sa.tcp().status(next).unwrap().state,
-        tcp::State::Established
-    );
+    assert_eq!(state(&mut w.b, &first), tcp::State::Established);
+    let taken = accept(&mut w.b, &mut listener);
+    assert_eq!(state(&mut w.b, &taken), tcp::State::Established);
+    assert_eq!(state(&mut w.a, &next), tcp::State::Established);
 }
 
-/// Removing an open socket from its set is ABORT,
-/// so the peer gets the reset (RFC 9293 section 3.10.5).
+/// Aborting an open connection (smoltcp's removal of its socket from the
+/// set) sends the peer the reset (RFC 9293 section 3.10.5).
 #[test]
 fn removing_an_open_socket_sends_a_reset() {
     let mut w = World::new();
-    let server = listener(&mut w.sb, 80);
-    let client = sock(&mut w.sa);
-    w.sa.tcp_mut()
-        .connect(client, w.a.context(), server_end().into(), 10000.into())
-        .unwrap();
+    let mut l = listener(&mut w.b, 80);
+    let client = connect(&mut w.a, 10000).unwrap();
     for t in 0..4 {
         w.settle(t);
     }
-    assert_eq!(
-        w.sb.tcp().status(server).unwrap().state,
-        tcp::State::Established
-    );
+    let server = accept(&mut w.b, &mut l);
+    assert_eq!(state(&mut w.b, &server), tcp::State::Established);
     let before = w.log.borrow().len();
-    w.sa.remove_tcp(client).unwrap();
+    w.a.abort(client).unwrap();
     w.settle(5);
     let resets: Vec<_> = w
         .segments(1, before)
@@ -340,7 +313,7 @@ fn removing_an_open_socket_sends_a_reset() {
     assert_eq!(resets[0].0, 10000);
     assert_eq!(resets[0].2 & !ACK, RST);
     assert_eq!(
-        w.sb.tcp().status(server).unwrap().state,
+        state(&mut w.b, &server),
         tcp::State::Closed,
         "the peer took the reset"
     );

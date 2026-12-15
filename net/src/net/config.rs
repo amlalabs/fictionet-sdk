@@ -7,9 +7,8 @@ use super::Error;
 use crate::iface::Config as InterfaceConfig;
 use crate::wire::HardwareAddress;
 
-/// The first identity `Net::new` and the other
-/// constructors draw for a net given none: identities from here up are
-/// drawn, never chosen. [`Config::id`] takes one below it.
+/// The first identity a [`Builder`](super::Builder) draws for a net
+/// given none: identities from here up are drawn, never chosen. [`Config::id`] takes one below it.
 pub const DRAWN_IDS: u32 = 1 << 31;
 
 /// A net's settings: its hardware address and secret entropy sources.

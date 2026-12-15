@@ -1,14 +1,18 @@
-//! One socket of a net, borrowed: [`Tcp`] and [`Udp`]. Each call is the
-//! set's own call on the socket's handle; making the view looks nothing up.
+//! One socket of a net, borrowed: [`Tcp`], [`Udp`] and [`Listener`]. Each
+//! call is the set's own call on the socket's handle; making the view looks
+//! nothing up. A view from a shared borrow of the net reads; one from a
+//! mutable borrow makes every call.
+
+use core::ops::{Deref, DerefMut};
 
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_stack::sockets::{
     TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets,
 };
 
-use super::Error;
+use super::{Error, TcpListener};
 use crate::iface::{address_of, ip_of};
-use crate::socket::tcp::{TcpOptions, TcpStatus};
+use crate::socket::tcp::{State, TcpOptions, TcpStatus};
 use crate::socket::udp::{UdpOptions, UdpStatus, UdpTo};
 use crate::wire::{IpAddress, IpEndpoint};
 
@@ -72,20 +76,24 @@ impl core::fmt::Display for UdpMetadata {
     }
 }
 
-/// A TCP connection of a net, from [`Net::tcp`](super::Net::tcp): the
-/// smoltcp socket's calls.
-pub struct Tcp<'a, TM: TcpMemory> {
-    table: &'a mut TcpSockets<TM>,
+/// A TCP connection of a net: from [`Net::tcp`](super::Net::tcp), with
+/// `T` a shared borrow of the table, the calls that read; from
+/// [`Net::tcp_mut`](super::Net::tcp_mut), with a mutable one, every call
+/// (smoltcp's socket's calls).
+pub struct Tcp<T> {
+    table: T,
     h: TcpHandle,
 }
 
-impl<'a, TM: TcpMemory> Tcp<'a, TM> {
+impl<T> Tcp<T> {
     /// The socket `h` of `table`.
     #[inline]
-    pub(super) const fn new(table: &'a mut TcpSockets<TM>, h: TcpHandle) -> Self {
+    pub(super) const fn new(table: T, h: TcpHandle) -> Self {
         Self { table, h }
     }
+}
 
+impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// The connection's status, a copy made now. `may_send` is true once
     /// the handshake is done, as smoltcp's; `state` is
     /// [`State::Closed`](crate::socket::tcp::State::Closed) after a
@@ -109,6 +117,47 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
         self.table.options(self.h).map_err(Error::from)
     }
 
+    /// The first run of ready octets, `max` at most, left in the buffer;
+    /// empty when none is ready.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::recv`].
+    #[inline]
+    pub fn peek<'s>(&'s self, max: usize) -> Result<&'s [u8], Error>
+    where
+        TM: 's,
+    {
+        self.table.peek(self.h, max).map_err(Error::from)
+    }
+
+    /// Copies ready octets into `out`, leaving them: how many, zero when
+    /// none is ready.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::recv`].
+    #[inline]
+    pub fn peek_slice(&self, out: &mut [u8]) -> Result<usize, Error> {
+        self.table.peek_slice(self.h, out).map_err(Error::from)
+    }
+
+    /// The first run of ready octets, for [`Self::consume`]: the zero-copy
+    /// receive in two calls.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::recv_with`].
+    #[inline]
+    pub fn fill_buf<'s>(&'s self) -> Result<&'s [u8], Error>
+    where
+        TM: 's,
+    {
+        self.table.readable(self.h).map_err(Error::from)
+    }
+}
+
+impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// Sets the connection's settings.
     ///
     /// # Errors
@@ -215,28 +264,6 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
         Ok(r)
     }
 
-    /// The first run of ready octets, `max` at most, left in the buffer;
-    /// empty when none is ready.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::recv`].
-    #[inline]
-    pub fn peek(&self, max: usize) -> Result<&[u8], Error> {
-        self.table.peek(self.h, max).map_err(Error::from)
-    }
-
-    /// Copies ready octets into `out`, leaving them: how many, zero when
-    /// none is ready.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::recv`].
-    #[inline]
-    pub fn peek_slice(&self, out: &mut [u8]) -> Result<usize, Error> {
-        self.table.peek_slice(self.h, out).map_err(Error::from)
-    }
-
     /// The first run of the send buffer's free room, for [`Self::commit`]:
     /// the zero-copy send in two calls.
     ///
@@ -244,7 +271,10 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     ///
     /// As [`Self::send_with`].
     #[inline]
-    pub fn reserve(&mut self) -> Result<&mut [u8], Error> {
+    pub fn reserve<'s>(&'s mut self) -> Result<&'s mut [u8], Error>
+    where
+        TM: 's,
+    {
         self.table.send_room(self.h).map_err(Error::from)
     }
 
@@ -260,17 +290,6 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
         self.table.send_written(self.h, n).map_err(Error::from)
     }
 
-    /// The first run of ready octets, for [`Self::consume`]: the zero-copy
-    /// receive in two calls.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::recv_with`].
-    #[inline]
-    pub fn fill_buf(&self) -> Result<&[u8], Error> {
-        self.table.readable(self.h).map_err(Error::from)
-    }
-
     /// Takes the first `n` ready octets: after [`Self::peek`] or
     /// [`Self::fill_buf`].
     ///
@@ -283,20 +302,23 @@ impl<'a, TM: TcpMemory> Tcp<'a, TM> {
     }
 }
 
-/// A UDP socket of a net, from [`Net::udp`](super::Net::udp): the smoltcp
-/// socket's calls.
-pub struct Udp<'a, UM: UdpMemory> {
-    table: &'a mut UdpSockets<UM>,
+/// A UDP socket of a net: from [`Net::udp`](super::Net::udp), the calls
+/// that read; from [`Net::udp_mut`](super::Net::udp_mut), every call
+/// (smoltcp's socket's calls).
+pub struct Udp<T> {
+    table: T,
     h: UdpHandle,
 }
 
-impl<'a, UM: UdpMemory> Udp<'a, UM> {
+impl<T> Udp<T> {
     /// The socket `h` of `table`.
     #[inline]
-    pub(super) const fn new(table: &'a mut UdpSockets<UM>, h: UdpHandle) -> Self {
+    pub(super) const fn new(table: T, h: UdpHandle) -> Self {
         Self { table, h }
     }
+}
 
+impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     /// The socket's status, a copy made now.
     ///
     /// # Errors
@@ -317,6 +339,38 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
         self.table.options(self.h).map_err(Error::from)
     }
 
+    /// The oldest datagram, left in the queue.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits.
+    #[inline]
+    pub fn peek<'s>(&'s self) -> Result<(&'s [u8], UdpMetadata), Error>
+    where
+        UM: 's,
+    {
+        match self.table.peek(self.h) {
+            Ok((data, to)) => Ok((data, UdpMetadata(to))),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Copies the oldest datagram into `out`, leaving it in the queue.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits; `Truncated` when it is longer than
+    /// `out`: nothing is copied.
+    #[inline]
+    pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
+        match self.table.peek_slice(self.h, out) {
+            Ok((n, to)) => Ok((n, UdpMetadata(to))),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
+impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     /// Sets the socket's settings, for the datagrams it queues from now on.
     ///
     /// # Errors
@@ -387,7 +441,11 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     ///
     /// `WouldBlock` when none waits; `Truncated` when it is longer than
     /// `out`: nothing is copied and the datagram is taken.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop, as the set's own"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_from(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
         match self.table.recv_slice(self.h, out) {
             Ok((n, to)) => Ok((n, UdpMetadata(to))),
@@ -412,33 +470,6 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
         }
     }
 
-    /// The oldest datagram, left in the queue.
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when none waits.
-    #[inline]
-    pub fn peek(&self) -> Result<(&[u8], UdpMetadata), Error> {
-        match self.table.peek(self.h) {
-            Ok((data, to)) => Ok((data, UdpMetadata(to))),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    /// Copies the oldest datagram into `out`, leaving it in the queue.
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when none waits; `Truncated` when it is longer than
-    /// `out`: nothing is copied.
-    #[inline]
-    pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
-        match self.table.peek_slice(self.h, out) {
-            Ok((n, to)) => Ok((n, UdpMetadata(to))),
-            Err(e) => Err(e.into()),
-        }
-    }
-
     /// The `len` octets of the next datagram to `to`, for [`Self::commit`]:
     /// the zero-copy send in two calls. Another send gives the place up.
     ///
@@ -446,7 +477,14 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     ///
     /// As [`Self::send_to`].
     #[inline]
-    pub fn reserve(&mut self, len: usize, to: impl Into<UdpMetadata>) -> Result<&mut [u8], Error> {
+    pub fn reserve<'s>(
+        &'s mut self,
+        len: usize,
+        to: impl Into<UdpMetadata>,
+    ) -> Result<&'s mut [u8], Error>
+    where
+        UM: 's,
+    {
         let to = to.into();
         self.table
             .send_room(self.h, len, &to.0)
@@ -461,5 +499,104 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     #[inline]
     pub fn commit(&mut self) -> Result<(), Error> {
         self.table.send_written(self.h).map_err(Error::from)
+    }
+}
+
+/// A listener of a net: from [`Net::listener`](super::Net::listener), the
+/// calls that read; from [`Net::listener_mut`](super::Net::listener_mut),
+/// these and its settings changed. `L` borrows the listener, `T` the
+/// table.
+pub struct Listener<L, T> {
+    handle: L,
+    table: T,
+    /// The network's identity.
+    net: u32,
+}
+
+impl<L, T> Listener<L, T> {
+    /// The listener `listener` of the network `net`, whose table is
+    /// `table`.
+    #[inline]
+    pub(super) const fn new(listener: L, table: T, net: u32) -> Self {
+        Self {
+            handle: listener,
+            table,
+            net,
+        }
+    }
+}
+
+impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets<TM>>>
+    Listener<L, T>
+{
+    /// The row it listens on, `None` while it waits for a free row.
+    fn row(&self) -> Result<Option<TcpHandle>, Error> {
+        if self.handle.net == self.net {
+            Ok(self.handle.row)
+        } else {
+            Err(Error::InvalidHandle)
+        }
+    }
+
+    /// The status of the row it listens on, a copy made now: `state` is
+    /// [`State::Listen`](crate::socket::tcp::State::Listen), or
+    /// [`State::SynReceived`](crate::socket::tcp::State::SynReceived) while
+    /// a handshake is under way; `None` while it waits for a free row.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` for another network's listener.
+    #[inline]
+    pub fn status(&self) -> Result<Option<TcpStatus>, Error> {
+        match self.row()? {
+            Some(h) => Ok(Some(self.table.status(h)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Whether it has a row listening now: `false` while it waits for a
+    /// free row.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` for another network's listener.
+    #[inline]
+    pub fn is_listening(&self) -> Result<bool, Error> {
+        Ok(self
+            .status()?
+            .is_some_and(|s| matches!(s.state, State::Listen | State::SynReceived)))
+    }
+
+    /// The settings every connection it takes starts with.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` for another network's listener.
+    #[inline]
+    pub fn options(&self) -> Result<TcpOptions, Error> {
+        self.row()?;
+        Ok(self.handle.options)
+    }
+}
+
+impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpSockets<TM>>>
+    Listener<L, T>
+{
+    /// Sets the settings every connection it takes starts with, the one it
+    /// is taking now (in SYN-RECEIVED) among them.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` for another network's listener, `InvalidOption` for
+    /// a hop limit of zero; nothing changes then.
+    #[inline]
+    pub fn set_options(&mut self, options: &TcpOptions) -> Result<(), Error> {
+        match self.row()? {
+            Some(h) => self.table.set_options(h, options)?,
+            None if matches!(options.hop_limit, Some(0)) => return Err(Error::InvalidOption),
+            None => {}
+        }
+        self.handle.options = *options;
+        Ok(())
     }
 }

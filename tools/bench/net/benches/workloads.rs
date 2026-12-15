@@ -418,7 +418,10 @@ mod ours {
             Medium::Ip => HardwareAddress::Ip,
         };
         let config = net_config(hardware, u32::from(last));
-        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::builder(config)
+            .limits(limits)
+            .build(device, Instant::from_millis(0))
+            .unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -454,7 +457,7 @@ mod ours {
     #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
     #[inline(always)]
     fn read(b: &mut OwnedNet, server: &TcpStream, rx: &mut [u8], got: &mut usize, end: usize) {
-        let mut tcp = b.tcp(server);
+        let mut tcp = b.tcp_mut(server);
         while let Ok(n @ 1..) = tcp.recv(&mut rx[*got..end]) {
             *got += n;
         }
@@ -540,7 +543,11 @@ mod ours {
             let now = Instant::from_millis(self.now);
             while recv < total {
                 if sent < total {
-                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self
+                        .a
+                        .tcp_mut(client)
+                        .send(&self.tx_buf[sent..total])
+                        .unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
@@ -559,7 +566,10 @@ mod ours {
             };
             self.now += 1;
             let now = Instant::from_millis(self.now);
-            assert_eq!(self.a.tcp(client).send(&self.tx_buf[..len]).unwrap(), len);
+            assert_eq!(
+                self.a.tcp_mut(client).send(&self.tx_buf[..len]).unwrap(),
+                len
+            );
             let mut request_got = 0;
             while request_got < len {
                 self.a.poll(now, &mut self.da);
@@ -568,14 +578,14 @@ mod ours {
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
             assert_eq!(
-                self.b.tcp(server).send(&self.reply_buf[..len]).unwrap(),
+                self.b.tcp_mut(server).send(&self.reply_buf[..len]).unwrap(),
                 len
             );
             let mut reply_got = 0;
             while reply_got < len {
                 self.b.poll(now, &mut self.db);
                 self.a.poll(now, &mut self.da);
-                let mut tcp = self.a.tcp(client);
+                let mut tcp = self.a.tcp_mut(client);
                 while let Ok(n @ 1..) = tcp.recv(&mut self.rx_buf[reply_got..len]) {
                     reply_got += n;
                 }
@@ -622,7 +632,10 @@ mod ours {
             let server = server.expect("accepted");
             // The one row is the connection's: the listener holds none.
             self.b.close(listener).unwrap();
-            assert_eq!(self.a.tcp(&client).send(&self.tx_buf[..len]).unwrap(), len);
+            assert_eq!(
+                self.a.tcp_mut(&client).send(&self.tx_buf[..len]).unwrap(),
+                len
+            );
             let mut got = 0;
             while got < len {
                 self.a.poll(now, &mut self.da);
@@ -631,9 +644,9 @@ mod ours {
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
 
-            self.a.tcp(&client).shutdown().unwrap();
+            self.a.tcp_mut(&client).shutdown().unwrap();
             self.poll_until_quiet();
-            self.b.tcp(&server).shutdown().unwrap();
+            self.b.tcp_mut(&server).shutdown().unwrap();
             self.poll_until_quiet();
             assert_eq!(
                 self.b.tcp(&server).status().unwrap().state,
@@ -651,13 +664,13 @@ mod ours {
         pub fn udp_one(&mut self, len: usize) {
             self.now += 1;
             self.a
-                .udp(&self.ua)
+                .udp_mut(&self.ua)
                 .send_to(&self.tx_buf[..len], udp_end())
                 .unwrap();
             self.poll_until_quiet();
             let (n, _) = self
                 .b
-                .udp(&self.ub)
+                .udp_mut(&self.ub)
                 .recv_from(&mut self.rx_buf[..len])
                 .unwrap();
             assert_eq!(n, len);
@@ -670,14 +683,14 @@ mod ours {
             self.now += 1;
             let to = UdpMetadata::from(udp_end());
             {
-                let mut udp = self.a.udp(&self.ua);
+                let mut udp = self.a.udp_mut(&self.ua);
                 for i in 0..count {
                     let off = i * len;
                     udp.send_to(&self.tx_buf[off..off + len], to).unwrap();
                 }
             }
             self.poll_until_quiet();
-            let mut udp = self.b.udp(&self.ub);
+            let mut udp = self.b.udp_mut(&self.ub);
             for i in 0..count {
                 let off = i * len;
                 let (n, _) = udp.recv_from(&mut self.rx_buf[..len]).unwrap();
@@ -697,7 +710,11 @@ mod ours {
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self
+                        .a
+                        .tcp_mut(client)
+                        .send(&self.tx_buf[sent..total])
+                        .unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 {
@@ -726,7 +743,11 @@ mod ours {
             while recv < total {
                 let now = Instant::from_millis(self.now);
                 if sent < total {
-                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self
+                        .a
+                        .tcp_mut(client)
+                        .send(&self.tx_buf[sent..total])
+                        .unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 if !dropped {

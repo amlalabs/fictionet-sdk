@@ -1,8 +1,8 @@
 //! A network's life: its memory, making and destroying it, polling, and
 //! the interface's addresses, routes and groups.
 
-use fictionet_net::AcquiringBorrowedNet;
 use fictionet_net::Config as RustConfig;
+use fictionet_net::Net as RustNet;
 use fictionet_net::iface::PollResult;
 use fictionet_net::iface::{
     CookieKey, DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
@@ -120,13 +120,10 @@ pub unsafe extern "C" fn fnet_new(
         let plan = Plan::new(&limits)?;
         // SAFETY: the caller's contract for `memory`.
         let parts = unsafe { cut(memory, size, &plan) }?;
-        let rust = AcquiringBorrowedNet::new_in_acquiring(
-            parts.arenas,
-            config,
-            plan.limits,
-            &mut device,
-            Instant::from_micros(now_us),
-        )?;
+        let rust = RustNet::builder(config)
+            .limits(plan.limits)
+            .acquiring()
+            .build_in(parts.arenas, &mut device, Instant::from_micros(now_us))?;
         let made = Net {
             magic: MAGIC,
             polling: false,

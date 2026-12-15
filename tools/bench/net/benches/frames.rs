@@ -252,13 +252,10 @@ pub mod ours {
         let mk = |d: &mut Pipe, last: u8| -> OwnedNet {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
             let limits = net_limits(1, 65535, 1, 8, 8192);
-            let mut n = Net::new(
-                net_config(hw, u32::from(last)),
-                limits,
-                d,
-                Instant::from_millis(0),
-            )
-            .unwrap();
+            let mut n = Net::builder(net_config(hw, u32::from(last)))
+                .limits(limits)
+                .build(d, Instant::from_millis(0))
+                .unwrap();
             n.iface_mut()
                 .update_ip_addrs(|a| {
                     a.push(IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap())
@@ -290,7 +287,7 @@ pub mod ours {
                         srv = b.accept(&mut listener).unwrap();
                     }
                     if let Some(s) = &srv {
-                        while let Ok(1..) = b.tcp(s).recv(&mut sink) {}
+                        while let Ok(1..) = b.tcp_mut(s).recv(&mut sink) {}
                     }
                     if da.rx.borrow().is_empty() && db.rx.borrow().is_empty() {
                         break;
@@ -304,22 +301,22 @@ pub mod ours {
         }
         for _ in 0..2 {
             now += 1;
-            a.tcp(&cli).send(&[7; 64]).unwrap();
+            a.tcp_mut(&cli).send(&[7; 64]).unwrap();
             settle!();
         }
         now += 1;
-        a.tcp(&cli).shutdown().unwrap();
+        a.tcp_mut(&cli).shutdown().unwrap();
         settle!();
         now += 1;
-        b.tcp(srv.as_ref().unwrap()).shutdown().unwrap();
+        b.tcp_mut(srv.as_ref().unwrap()).shutdown().unwrap();
         settle!();
         now += 1;
         let to = IpEndpoint::new(addr(v6, 2), 5001);
-        a.udp(&ua).send_to(&[9; 16], to).unwrap();
+        a.udp_mut(&ua).send_to(&[9; 16], to).unwrap();
         settle!();
         now += 1;
         let to = IpEndpoint::new(addr(v6, 2), 5999);
-        a.udp(&ua).send_to(&[9; 16], to).unwrap();
+        a.udp_mut(&ua).send_to(&[9; 16], to).unwrap();
         settle!();
         let out = log.borrow().clone();
         out

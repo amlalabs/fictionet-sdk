@@ -5,7 +5,7 @@ use fictionet_stack::sockets::{
 };
 
 use super::Error;
-use crate::socket::tcp::TcpOptions;
+use crate::socket::tcp::{State, TcpOptions};
 
 pub(super) mod private {
     use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpHandle, UdpMemory};
@@ -23,6 +23,16 @@ pub(super) mod private {
         ) -> Result<(), Error>;
     }
 
+    /// What `Net::abort` does with each TCP handle.
+    pub trait Reset {
+        /// Resets the socket in `set`, of the network named `net`.
+        fn reset<TM: TcpMemory, UM: UdpMemory>(
+            &self,
+            net: u32,
+            set: &mut SocketSet<TM, UM>,
+        ) -> Result<(), Error>;
+    }
+
     /// The UDP handle of a UDP socket of either kind.
     pub trait Udp {
         /// Its handle in the set.
@@ -32,6 +42,10 @@ pub(super) mod private {
 
 /// A handle of any kind: what `Net::close` takes.
 pub trait Socket: private::Sealed {}
+
+/// A TCP socket of either kind, [`TcpStream`] or [`TcpListener`]: what
+/// `Net::abort` takes.
+pub trait TcpSocket: Socket + private::Reset {}
 
 /// A UDP socket of either kind, [`UdpSocket`] or [`BootstrapSocket`]: what
 /// `Net::udp` takes.
@@ -100,11 +114,38 @@ impl private::Sealed for TcpListener {
         set: &mut SocketSet<TM, UM>,
     ) -> Result<(), Error> {
         match self.row {
-            // The listening row has no connection: nothing to send.
+            // A connection it was taking (in SYN-RECEIVED) closes as a
+            // stream does; a row only listening goes at once.
+            Some(h) if set.tcp().status(h)?.state == State::SynReceived => Ok(set.release_tcp(h)?),
             Some(h) => Ok(set.remove_tcp(h)?),
             None if net == self.net => Ok(()),
             None => Err(Error::InvalidHandle),
         }
+    }
+}
+
+impl private::Reset for TcpListener {
+    fn reset<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        net: u32,
+        set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), Error> {
+        match self.row {
+            // A connection it was taking (in SYN-RECEIVED) is reset.
+            Some(h) => Ok(set.remove_tcp(h)?),
+            None if net == self.net => Ok(()),
+            None => Err(Error::InvalidHandle),
+        }
+    }
+}
+
+impl private::Reset for TcpStream {
+    fn reset<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        _: u32,
+        set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), Error> {
+        Ok(set.remove_tcp(self.h)?)
     }
 }
 
@@ -155,5 +196,7 @@ impl Socket for TcpListener {}
 impl Socket for TcpStream {}
 impl Socket for UdpSocket {}
 impl Socket for BootstrapSocket {}
+impl TcpSocket for TcpListener {}
+impl TcpSocket for TcpStream {}
 impl BoundUdp for UdpSocket {}
 impl BoundUdp for BootstrapSocket {}

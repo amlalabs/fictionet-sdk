@@ -40,7 +40,7 @@
 //!     // Three TCP sockets (the listener, the connection it accepts and the
 //!     // client), each with 4096-octet buffers. Allocated now, never after.
 //!     let limits = Limits::new().tcp(3, 4096, 4096);
-//!     let mut net = Net::new(config, limits, &mut device, Instant::ZERO)?;
+//!     let mut net = Net::builder(config).limits(limits).build(&mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
 //!     net.iface_mut().update_ip_addrs(|a| {
 //!         let _ = a.push(address);
@@ -55,11 +55,11 @@
 //!             server = net.accept(&mut listener)?;
 //!         }
 //!         if !sent && net.tcp(&client).status()?.may_send {
-//!             sent = net.tcp(&client).send(b"hello")? == 5;
+//!             sent = net.tcp_mut(&client).send(b"hello")? == 5;
 //!         }
 //!         if let Some(stream) = &server {
 //!             let mut buf = [0; 64];
-//!             let n = net.tcp(stream).recv(&mut buf)?;
+//!             let n = net.tcp_mut(stream).recv(&mut buf)?;
 //!             received.extend_from_slice(&buf[..n]);
 //!         }
 //!     }
@@ -308,8 +308,9 @@ pub mod time;
 pub mod wire;
 
 pub use net::{
-    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Config, Error, Limits, Net,
-    Socket, SocketError, Tcp, TcpListener, TcpStream, Udp, UdpMetadata, UdpSocket,
+    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Config, Error, Limits,
+    Listener, Net, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,
+    UdpSocket,
 };
 #[cfg(feature = "alloc")]
 pub use net::{AcquiringOwnedNet, OwnedNet};

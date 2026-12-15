@@ -309,7 +309,10 @@ mod ours {
             _ => HardwareAddress::Ip,
         };
         let config = net_config(hardware, u32::from(last));
-        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::builder(config)
+            .limits(limits)
+            .build(device, Instant::from_millis(0))
+            .unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -394,7 +397,7 @@ mod ours {
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
                 for s in &self.servers {
-                    while let Ok(n @ 1..) = self.b.tcp(s).recv(&mut self.sink) {
+                    while let Ok(n @ 1..) = self.b.tcp_mut(s).recv(&mut self.sink) {
                         read += n;
                     }
                 }
@@ -410,7 +413,7 @@ mod ours {
             let c = self.next;
             self.next = (self.next + 1) % self.clients.len();
             self.now += 1;
-            let sent = self.a.tcp(&self.clients[c]).send(&self.data[..len]);
+            let sent = self.a.tcp_mut(&self.clients[c]).send(&self.data[..len]);
             assert_eq!(sent.unwrap(), len);
             let r = self.settle();
             if r != len && std::env::var("TRACE").is_ok() {
@@ -431,7 +434,7 @@ mod ours {
             self.now += 1;
             assert_eq!(
                 self.a
-                    .tcp(&self.clients[c])
+                    .tcp_mut(&self.clients[c])
                     .send(&self.data[..len])
                     .unwrap(),
                 len
@@ -446,7 +449,7 @@ mod ours {
                 self.b.poll(now, &mut self.db);
                 mark(2 + 3 * round);
                 for s in &self.servers {
-                    while let Ok(n @ 1..) = self.b.tcp(s).recv(&mut self.sink) {
+                    while let Ok(n @ 1..) = self.b.tcp_mut(s).recv(&mut self.sink) {
                         read += n;
                     }
                 }
@@ -465,7 +468,7 @@ mod ours {
             self.now += 1;
             assert_eq!(
                 self.a
-                    .tcp(&self.clients[c])
+                    .tcp_mut(&self.clients[c])
                     .send(&self.data[..len])
                     .unwrap(),
                 len
@@ -496,7 +499,7 @@ mod ours {
                 show("b -> a", &self.da.rx);
                 let mut read = 0;
                 for s in &self.servers {
-                    while let Ok(n @ 1..) = self.b.tcp(s).recv(&mut self.sink) {
+                    while let Ok(n @ 1..) = self.b.tcp_mut(s).recv(&mut self.sink) {
                         read += n;
                     }
                 }
@@ -521,7 +524,7 @@ mod ours {
             self.now += 1;
             let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
             self.a
-                .udp(&self.udp.0)
+                .udp_mut(&self.udp.0)
                 .send_to(&self.data[..64], to)
                 .unwrap();
             mark(0);
@@ -537,7 +540,11 @@ mod ours {
                     break;
                 }
             }
-            let (n, _) = self.b.udp(&self.udp.1).recv_from(&mut self.sink).unwrap();
+            let (n, _) = self
+                .b
+                .udp_mut(&self.udp.1)
+                .recv_from(&mut self.sink)
+                .unwrap();
             mark(15);
             n
         }
@@ -547,11 +554,15 @@ mod ours {
             self.now += 1;
             let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
             self.a
-                .udp(&self.udp.0)
+                .udp_mut(&self.udp.0)
                 .send_to(&self.data[..64], to)
                 .unwrap();
             self.settle();
-            let (n, _) = self.b.udp(&self.udp.1).recv_from(&mut self.sink).unwrap();
+            let (n, _) = self
+                .b
+                .udp_mut(&self.udp.1)
+                .recv_from(&mut self.sink)
+                .unwrap();
             n
         }
     }

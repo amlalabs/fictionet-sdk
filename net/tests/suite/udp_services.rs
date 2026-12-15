@@ -1,17 +1,15 @@
 //! DHCP and DNS engines using ordinary UDP sockets on an Ethernet link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
-use fictionet_net::iface::{AcquiringOwnedSocketSet, Interface, UdpHandle};
-use fictionet_net::socket::udp_to;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
+use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Error, Net, UdpMetadata, UdpSocket};
 
-use super::memory::{acquiring_owned, sized};
+use super::memory::net_sized;
 use super::support::{dhcp_fixture, dns_fixture, fixed_pipe::FixedPipe};
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
@@ -20,19 +18,26 @@ const CLIENT_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 2);
 const SERVER_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 1);
 const OFFERED_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 10);
 
-fn interface(
+/// A network on `device` whose UDP sockets may acquire IPv4, its UDP
+/// ports drawn from `[udp; 32]`, holding one UDP socket of queues of 3
+/// datagrams and 4096 octets; at `ip`/24 when given.
+fn network(
     device: &mut FixedPipe,
     address: EthernetAddress,
+    udp: u8,
     ip: Option<Ipv4Address>,
-) -> Interface {
-    let mut iface = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(address), u64::from(address.0[5])),
-        device,
-        Instant::ZERO,
-    )
+) -> AcquiringOwnedNet {
+    let mut net = Net::builder(super::net_config_of(
+        HardwareAddress::Ethernet(address),
+        u64::from(address.0[5]),
+        udp,
+    ))
+    .limits(net_sized(0, 4096, 1, 3, 4096))
+    .acquiring()
+    .build(device, Instant::ZERO)
     .unwrap();
     if let Some(ip) = ip {
-        iface
+        net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
                     .push(IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap())
@@ -40,18 +45,7 @@ fn interface(
             })
             .unwrap();
     }
-    iface
-}
-
-/// A set of one UDP socket, its queues of 3 datagrams and 4096 octets.
-fn sockets(id: u32, iface: &Interface) -> AcquiringOwnedSocketSet {
-    acquiring_owned(&sized(id, 0, 4096, 1, 3, 4096), iface)
-}
-
-fn udp(sockets: &mut AcquiringOwnedSocketSet, port: u16) -> UdpHandle {
-    let handle = sockets.add_udp().unwrap();
-    sockets.udp_mut().bind(handle, port.into()).unwrap();
-    handle
+    net
 }
 
 fn endpoint(address: Ipv4Address, port: u16) -> IpEndpoint {
@@ -127,13 +121,11 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     use dhcp::server::{Authority, Link, Outcome, Pool, REPLY_BYTES_MAX};
 
     let (mut client_device, mut server_device) = FixedPipe::pair();
-    let mut client_iface = interface(&mut client_device, CLIENT_MAC, None);
-    let mut server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
-    let mut client_sockets = sockets(1, &client_iface);
-    let mut server_sockets = sockets(2, &server_iface);
-    let client_handle = udp(&mut client_sockets, 68);
-    let server_handle = udp(&mut server_sockets, 67);
-    client_sockets.permit_ipv4_bootstrap(client_handle).unwrap();
+    let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
+    let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
+    let client_handle = client_net.bind_udp(68).unwrap();
+    let server_handle = server_net.bind_udp(67).unwrap();
+    let client_handle = client_net.start_bootstrap(client_handle).unwrap();
 
     let pools = [Pool {
         network: Ipv4Address::new(192, 0, 2, 0).to_bits(),
@@ -168,17 +160,21 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             .encode(client.config(), client.values(), &mut outgoing)
             .unwrap();
         let dest = endpoint(Ipv4Address::from_bits(send.destination), 67);
-        let to = udp_to(dest, Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)));
-        client_sockets
-            .udp_mut()
-            .send_slice(client_handle, &outgoing[..length], &to)
+        let to = UdpMetadata::new(dest, Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)));
+        client_net
+            .udp_mut(&client_handle)
+            .send_to(&outgoing[..length], to)
             .unwrap();
-        client_iface.poll(now, &mut client_device, &mut client_sockets);
-        server_iface.poll(now, &mut server_device, &mut server_sockets);
+        client_net.poll(now, &mut client_device);
+        server_net.poll(now, &mut server_device);
 
-        let (request, from) = server_sockets.udp_mut().recv(server_handle).unwrap();
-        assert_eq!(from.remote, endpoint(Ipv4Address::UNSPECIFIED, 68).into());
-        let result = server.receive(request, SERVER_IP.to_bits(), &mut reply);
+        let result = server_net
+            .udp_mut(&server_handle)
+            .recv_from_with(|request, from| {
+                assert_eq!(from.endpoint(), endpoint(Ipv4Address::UNSPECIFIED, 68));
+                server.receive(request, SERVER_IP.to_bits(), &mut reply)
+            })
+            .unwrap();
         let (length, dest) = match result {
             Outcome::Reply { length, dest } if step == 0 => (length, dest),
             Outcome::Commit { length, dest, .. } if step == 1 => (length, dest),
@@ -192,22 +188,23 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             }
         );
         assert_eq!(dest.destination, OFFERED_IP.to_bits());
-        server_iface.learn_neighbour4(OFFERED_IP, CLIENT_MAC);
-        server_sockets
-            .udp_mut()
-            .send_slice(
-                server_handle,
-                &reply[..length],
-                &endpoint(OFFERED_IP, dest.port).into(),
-            )
+        server_net
+            .iface_mut()
+            .learn_neighbour4(OFFERED_IP, CLIENT_MAC);
+        server_net
+            .udp_mut(&server_handle)
+            .send_to(&reply[..length], endpoint(OFFERED_IP, dest.port))
             .unwrap();
-        server_iface.poll(now, &mut server_device, &mut server_sockets);
-        client_iface.poll(now, &mut client_device, &mut client_sockets);
+        server_net.poll(now, &mut server_device);
+        client_net.poll(now, &mut client_device);
 
-        let (payload, from) = client_sockets.udp_mut().recv(client_handle).unwrap();
-        assert_eq!(from.remote, endpoint(SERVER_IP, 67).into());
-        assert_eq!(from.local, Some(Address::V4(OFFERED_IP.octets())));
-        let parsed = dhcp::Received::new(payload.to_vec()).unwrap();
+        let (payload, from) = client_net
+            .udp_mut(&client_handle)
+            .recv_from_with(|payload, from| (payload.to_vec(), from))
+            .unwrap();
+        assert_eq!(from.endpoint(), endpoint(SERVER_IP, 67));
+        assert_eq!(from.local_address(), Some(IpAddress::Ipv4(OFFERED_IP)));
+        let parsed = dhcp::Received::new(payload).unwrap();
         assert!(client.receive(&DhcpDraw, parsed).is_none());
     }
 
@@ -219,14 +216,15 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         );
     }
     assert_eq!(client.address(), Some(OFFERED_IP.to_bits()));
-    client_iface
+    client_net
+        .iface_mut()
         .update_ip_addrs(|addrs| {
             addrs
                 .push(IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24).unwrap())
                 .unwrap();
         })
         .unwrap();
-    client_sockets.end_ipv4_bootstrap(client_handle).unwrap();
+    let _plain = client_net.end_bootstrap(client_handle).unwrap();
 }
 
 #[test]
@@ -235,14 +233,16 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     use hickory_proto::op::{Message, MessageType};
 
     let (mut client_device, mut server_device) = FixedPipe::pair();
-    let mut client_iface = interface(&mut client_device, CLIENT_MAC, Some(CLIENT_IP));
-    let mut server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
-    let mut client_sockets = sockets(1, &client_iface);
-    let mut server_sockets = sockets(2, &server_iface);
-    let client_handle = udp(&mut client_sockets, 49152);
-    let server_handle = udp(&mut server_sockets, 53);
-    client_iface.learn_neighbour4(SERVER_IP, SERVER_MAC);
-    server_iface.learn_neighbour4(CLIENT_IP, CLIENT_MAC);
+    let mut client_net = network(&mut client_device, CLIENT_MAC, 1, Some(CLIENT_IP));
+    let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
+    let client_handle = client_net.bind_udp(49152).unwrap();
+    let server_handle = server_net.bind_udp(53).unwrap();
+    client_net
+        .iface_mut()
+        .learn_neighbour4(SERVER_IP, SERVER_MAC);
+    server_net
+        .iface_mut()
+        .learn_neighbour4(CLIENT_IP, CLIENT_MAC);
 
     let limits = Limits {
         zones: 1,
@@ -289,38 +289,40 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     let mut query = [0; 512];
     let mut scratch = fictionet_proto_dns::dns_message::Scratch::new();
     let length = dns::query::query_wire(0x1234, &question, None, &mut scratch, &mut query).unwrap();
-    client_sockets
-        .udp_mut()
-        .send_slice(
-            client_handle,
-            &query[..length],
-            &endpoint(SERVER_IP, 53).into(),
-        )
+    client_net
+        .udp_mut(&client_handle)
+        .send_to(&query[..length], endpoint(SERVER_IP, 53))
         .unwrap();
-    client_iface.poll(Instant::ZERO, &mut client_device, &mut client_sockets);
-    server_iface.poll(Instant::ZERO, &mut server_device, &mut server_sockets);
+    client_net.poll(Instant::ZERO, &mut client_device);
+    server_net.poll(Instant::ZERO, &mut server_device);
 
-    let (payload, from) = server_sockets.udp_mut().recv(server_handle).unwrap();
-    assert_eq!(from.remote, endpoint(CLIENT_IP, 49152).into());
     let mut answer = [0; 1232];
-    let Outcome::Reply { length } = server.answer(Transport::Udp, payload, &mut answer, Ask::Never)
-    else {
+    let (outcome, from) = server_net
+        .udp_mut(&server_handle)
+        .recv_from_with(|payload, from| {
+            (
+                server.answer(Transport::Udp, payload, &mut answer, Ask::Never),
+                from,
+            )
+        })
+        .unwrap();
+    assert_eq!(from.endpoint(), endpoint(CLIENT_IP, 49152));
+    let Outcome::Reply { length } = outcome else {
         panic!("expected a DNS answer");
     };
-    server_sockets
-        .udp_mut()
-        .send_slice(
-            server_handle,
-            &answer[..length],
-            &IpEndpoint::from(from.remote).into(),
-        )
+    server_net
+        .udp_mut(&server_handle)
+        .send_to(&answer[..length], from.endpoint())
         .unwrap();
-    server_iface.poll(Instant::ZERO, &mut server_device, &mut server_sockets);
-    client_iface.poll(Instant::ZERO, &mut client_device, &mut client_sockets);
+    server_net.poll(Instant::ZERO, &mut server_device);
+    client_net.poll(Instant::ZERO, &mut client_device);
 
-    let (payload, from) = client_sockets.udp_mut().recv(client_handle).unwrap();
-    assert_eq!(from.remote, endpoint(SERVER_IP, 53).into());
-    let response = Message::from_vec(payload).unwrap();
+    let (payload, from) = client_net
+        .udp_mut(&client_handle)
+        .recv_from_with(|payload, from| (payload.to_vec(), from))
+        .unwrap();
+    assert_eq!(from.endpoint(), endpoint(SERVER_IP, 53));
+    let response = Message::from_vec(&payload).unwrap();
     assert_eq!(response.metadata.id, 0x1234);
     assert_eq!(response.metadata.message_type, MessageType::Response);
     assert_eq!(response.answers.len(), 1);
@@ -334,57 +336,61 @@ const BROADCAST: Ipv4Address = Ipv4Address::new(255, 255, 255, 255);
 struct Bootstrapping {
     client_device: FixedPipe,
     server_device: FixedPipe,
-    client_iface: Interface,
-    server_iface: Interface,
-    client_sockets: AcquiringOwnedSocketSet,
-    server_sockets: AcquiringOwnedSocketSet,
-    client: UdpHandle,
-    server: UdpHandle,
+    client_net: AcquiringOwnedNet,
+    server_net: AcquiringOwnedNet,
+    client: Option<BootstrapSocket>,
+    server: UdpSocket,
 }
 
 impl Bootstrapping {
     fn new() -> Self {
         let (mut client_device, mut server_device) = FixedPipe::pair();
-        let client_iface = interface(&mut client_device, CLIENT_MAC, None);
-        let server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
-        let mut client_sockets = sockets(1, &client_iface);
-        let mut server_sockets = sockets(2, &server_iface);
-        let client = udp(&mut client_sockets, 68);
-        let server = udp(&mut server_sockets, 67);
-        client_sockets.permit_ipv4_bootstrap(client).unwrap();
+        let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
+        let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
+        let client = client_net.bind_udp(68).unwrap();
+        let server = server_net.bind_udp(67).unwrap();
+        let client = client_net.start_bootstrap(client).unwrap();
         Self {
             client_device,
             server_device,
-            client_iface,
-            server_iface,
-            client_sockets,
-            server_sockets,
-            client,
+            client_net,
+            server_net,
+            client: Some(client),
             server,
         }
     }
 
     fn poll(&mut self) {
         let now = Instant::ZERO;
-        self.client_iface
-            .poll(now, &mut self.client_device, &mut self.client_sockets);
-        self.server_iface
-            .poll(now, &mut self.server_device, &mut self.server_sockets);
+        self.client_net.poll(now, &mut self.client_device);
+        self.server_net.poll(now, &mut self.server_device);
     }
 
     /// What the server took, oldest first.
     fn received(&mut self) -> Vec<Vec<u8>> {
         let mut got = Vec::new();
-        while let Ok((data, from)) = self.server_sockets.udp_mut().recv(self.server) {
-            assert_eq!(from.remote, endpoint(Ipv4Address::UNSPECIFIED, 68).into());
-            got.push(data.to_vec());
+        while let Ok((data, from)) = self
+            .server_net
+            .udp_mut(&self.server)
+            .recv_from_with(|data, from| (data.to_vec(), from))
+        {
+            assert_eq!(from.endpoint(), endpoint(Ipv4Address::UNSPECIFIED, 68));
+            got.push(data);
         }
         got
     }
+
+    /// Ends the client's permission, and gives it again.
+    fn end_and_permit(&mut self, between: impl FnOnce(&mut AcquiringOwnedNet, &UdpSocket)) {
+        let client = self.client.take().unwrap();
+        let plain = self.client_net.end_bootstrap(client).unwrap();
+        between(&mut self.client_net, &plain);
+        self.client = Some(self.client_net.start_bootstrap(plain).unwrap());
+    }
 }
 
-fn from_zero() -> fictionet_net::socket::udp::UdpTo {
-    udp_to(
+fn from_zero() -> UdpMetadata {
+    UdpMetadata::new(
         endpoint(BROADCAST, 67),
         Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
     )
@@ -393,15 +399,14 @@ fn from_zero() -> fictionet_net::socket::udp::UdpTo {
 #[test]
 fn a_datagram_queued_from_zero_never_goes_after_the_permission_ends() {
     let mut t = Bootstrapping::new();
-    t.client_sockets
-        .udp_mut()
-        .send_slice(t.client, b"old", &from_zero())
+    t.client_net
+        .udp_mut(t.client.as_ref().unwrap())
+        .send_to(b"old", from_zero())
         .unwrap();
-    t.client_sockets.end_ipv4_bootstrap(t.client).unwrap();
-    t.client_sockets.permit_ipv4_bootstrap(t.client).unwrap();
-    t.client_sockets
-        .udp_mut()
-        .send_slice(t.client, b"new", &from_zero())
+    t.end_and_permit(|_, _| {});
+    t.client_net
+        .udp_mut(t.client.as_ref().unwrap())
+        .send_to(b"new", from_zero())
         .unwrap();
     t.poll();
     assert_eq!(t.received(), vec![b"new".to_vec()]);
@@ -410,18 +415,12 @@ fn a_datagram_queued_from_zero_never_goes_after_the_permission_ends() {
 #[test]
 fn a_place_from_zero_is_given_up_when_the_permission_ends() {
     let mut t = Bootstrapping::new();
-    let place = t
-        .client_sockets
-        .udp_mut()
-        .send_room(t.client, 3, &from_zero())
-        .unwrap();
+    let mut u = t.client_net.udp_mut(t.client.as_ref().unwrap());
+    let place = u.reserve(3, from_zero()).unwrap();
     place.copy_from_slice(b"old");
-    t.client_sockets.end_ipv4_bootstrap(t.client).unwrap();
-    assert_eq!(
-        t.client_sockets.udp_mut().send_written(t.client),
-        Err(fictionet_net::socket::udp::UdpSendError::InvalidCount)
-    );
-    t.client_sockets.permit_ipv4_bootstrap(t.client).unwrap();
+    t.end_and_permit(|net, plain| {
+        assert_eq!(net.udp_mut(plain).commit(), Err(Error::InvalidCount));
+    });
     t.poll();
     assert!(t.received().is_empty());
 }

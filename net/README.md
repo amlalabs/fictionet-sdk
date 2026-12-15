@@ -53,22 +53,25 @@ client on the other.
 A `Net` is one network: the interface and every socket, in the shape of
 smoltcp and lwIP. The network owns the sockets; you hold handles.
 
-- `Limits::new().tcp(connections, receive_bytes, send_bytes)` and
-  `.udp(sockets, entries, payload_bytes)` size it. Every listener and
-  every connection takes one TCP row.
-- `Net::new(config, limits, &mut device, now)` allocates once;
-  `Net::new_in(rows.storage(&mut buffers), config, limits, ..)` takes
-  memory that `net_storage!(ram, MAX)` declares. `Config` holds the
-  hardware address and the entropy sources.
+- `Net::builder(config)` starts one; `Config` holds the hardware address
+  and the entropy sources. `.tcp(connections, receive_bytes, send_bytes)`
+  and `.udp(sockets, entries, payload_bytes)` size it (or `.limits(l)`
+  with a whole `Limits`); every listener and every connection takes one
+  TCP row. `.acquiring()` lets its UDP sockets acquire an IPv4 address.
+- `.build(&mut device, now)` allocates once;
+  `.build_in(rows.storage(&mut buffers), &mut device, now)` takes memory
+  that `net_storage!(ram, MAX)` declares.
 - `net.listen(port)`, `net.connect(remote, local)` and
   `net.bind_udp(port)` give typed, move-only handles (`TcpListener`,
   `TcpStream`, `UdpSocket`); a refused open frees its row again.
   `net.accept(&mut listener)` hands over each connection once its
   handshake is done and keeps the listener listening.
-- `net.tcp(&stream)` and `net.udp(&socket)` give smoltcp's socket calls,
-  zero-copy ones included.
+- `net.tcp(&stream)`, `net.udp(&socket)` and `net.listener(&listener)`
+  read through a shared borrow (status, settings, ready octets);
+  `net.tcp_mut`, `net.udp_mut` and `net.listener_mut` give every call,
+  smoltcp's zero-copy ones included.
 - `net.close(handle)` closes and gives the handle up (a stream's FIN goes
-  at a later poll); `net.abort(stream)` resets. A socket stays open until
+  at a later poll); `net.abort(stream)` or `net.abort(listener)` resets. A socket stays open until
   then; a handle of a closed socket or of another network is refused.
 - `net.start_bootstrap(socket)` gives a `BootstrapSocket`, the one
   kind that sends from 0.0.0.0, for a DHCP client; `end_bootstrap`

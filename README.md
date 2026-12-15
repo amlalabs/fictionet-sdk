@@ -20,7 +20,7 @@ use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource}
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, Net};
+use fictionet_net::{Config, Error, Net};
 
 fn main() -> Result<(), Error> {
     // A device that receives every frame it sends.
@@ -34,8 +34,9 @@ fn main() -> Result<(), Error> {
     );
     // Three TCP sockets (the listener, the connection it accepts and the
     // client), each with 4096-octet buffers. Allocated now, never after.
-    let limits = Limits::new().tcp(3, 4096, 4096);
-    let mut net = Net::new(config, limits, &mut device, Instant::ZERO)?;
+    let mut net = Net::builder(config)
+        .tcp(3, 4096, 4096)
+        .build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
     net.iface_mut().update_ip_addrs(|a| {
         let _ = a.push(address);
@@ -50,11 +51,11 @@ fn main() -> Result<(), Error> {
             server = net.accept(&mut listener)?;
         }
         if !sent && net.tcp(&client).status()?.may_send {
-            sent = net.tcp(&client).send(b"hello")? == 5;
+            sent = net.tcp_mut(&client).send(b"hello")? == 5;
         }
         if let Some(stream) = &server {
             let mut buf = [0; 64];
-            let n = net.tcp(stream).recv(&mut buf)?;
+            let n = net.tcp_mut(stream).recv(&mut buf)?;
             received.extend_from_slice(&buf[..n]);
         }
     }
@@ -100,9 +101,10 @@ raw API calls to `fictionet-net` and ports one echo server from each.
 - Sockets through typed, move-only handles (`TcpListener`, `TcpStream`,
   `UdpSocket`). A handle of a closed socket, or of another network, is
   refused with an error and never reaches another socket.
-- Fixed memory. `Limits` sets the number of sockets and their buffer
-  sizes. `Net::new` allocates once; `Net::new_in` takes memory you
-  declare with `net_storage!` and allocates nothing. No table grows after.
+- Fixed memory. `Net::builder` sets the number of sockets and their
+  buffer sizes. `.build(..)` allocates once; `.build_in(..)` takes memory
+  you declare with `net_storage!` and allocates nothing. No table grows
+  after.
 - A DHCPv4 client and a DNS resolver, as separate crates
   (`fictionet-engine-dhcp`, `fictionet-engine-dns`) that your program
   runs over UDP sockets.

@@ -121,7 +121,7 @@ pub unsafe extern "C" fn fnet_is_listening(
         s.nothing_out()?;
         let out = out?;
         let (net, l) = s.listener(listener)?;
-        out.put(net.is_listening(l)?.into());
+        out.put(net.listener(l).is_listening()?.into());
         Ok(())
     })
 }
@@ -228,7 +228,7 @@ pub unsafe extern "C" fn fnet_tcp_send(
         s.nothing_out()?;
         let (data, out) = (data?, out?);
         let (net, st) = s.stream(stream)?;
-        out.put(net.tcp(st).send(data)?);
+        out.put(net.tcp_mut(st).send(data)?);
         Ok(())
     })
 }
@@ -260,7 +260,7 @@ pub unsafe extern "C" fn fnet_tcp_recv(
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        out.put(net.tcp(st).recv(buf)?);
+        out.put(net.tcp_mut(st).recv(buf)?);
         Ok(())
     })
 }
@@ -363,7 +363,7 @@ pub unsafe extern "C" fn fnet_tcp_set_options(
         s.nothing_out()?;
         let o = given?.rust()?;
         let (net, st) = s.stream(stream)?;
-        net.tcp(st).set_options(&o)?;
+        net.tcp_mut(st).set_options(&o)?;
         Ok(())
     })
 }
@@ -382,7 +382,7 @@ pub unsafe extern "C" fn fnet_tcp_shutdown(net: *mut Net, stream: TcpStream) -> 
     run(state, |s| {
         s.nothing_out()?;
         let (net, st) = s.stream(stream)?;
-        net.tcp(st).shutdown()?;
+        net.tcp_mut(st).shutdown()?;
         Ok(())
     })
 }
@@ -475,7 +475,7 @@ pub unsafe extern "C" fn fnet_tcp_reserve(
         s.nothing_out()?;
         let (room_out, len_out) = (room_out?, len_out?);
         let (net, st) = s.stream(stream)?;
-        let mut view = net.tcp(st);
+        let mut view = net.tcp_mut(st);
         let room = view.reserve()?;
         room_out.put(room.as_mut_ptr());
         len_out.put(room.len());
@@ -506,7 +506,7 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
             _ => return Err(Code::Busy),
         }
         let (net, st) = s.stream(stream)?;
-        let done = net.tcp(st).commit(n);
+        let done = net.tcp_mut(st).commit(n);
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;
         Ok(done?)
@@ -540,7 +540,7 @@ pub unsafe extern "C" fn fnet_tcp_fill_buf(
         s.nothing_out()?;
         let (data_out, len_out) = (data_out?, len_out?);
         let (net, st) = s.stream(stream)?;
-        let view = net.tcp(st);
+        let view = net.tcp_mut(st);
         let ready = view.fill_buf()?;
         data_out.put(ready.as_ptr());
         len_out.put(ready.len());
@@ -569,7 +569,7 @@ pub unsafe extern "C" fn fnet_tcp_consume(net: *mut Net, stream: TcpStream, n: u
             _ => return Err(Code::Busy),
         }
         let (net, st) = s.stream(stream)?;
-        net.tcp(st).consume(n)?;
+        net.tcp_mut(st).consume(n)?;
         s.out = Out::Nothing;
         Ok(())
     })
@@ -589,7 +589,7 @@ pub unsafe extern "C" fn fnet_cancel(net: *mut Net) -> i32 {
         if let Out::TcpRoom(index, serial) = s.out {
             let h = TcpStream::new(s.tag, index, serial);
             let (net, st) = s.stream(h)?;
-            net.tcp(st).commit(0)?;
+            net.tcp_mut(st).commit(0)?;
         }
         s.out = Out::Nothing;
         Ok(())

@@ -51,8 +51,7 @@ pub enum Error {
     /// IPv4 bootstrap: the socket is bound to an address or a remote.
     NotAnyIpv4,
     /// IPv4 bootstrap: this network's UDP memory may not acquire an
-    /// address; make it with `Net::new_acquiring` or
-    /// [`Net::new_in_acquiring`](super::Net::new_in_acquiring).
+    /// address; build it [`acquiring`](super::Builder::acquiring).
     NotAcquiring,
     /// The limits have no layout.
     Layout(LayoutError),

@@ -44,6 +44,7 @@ pub(crate) mod types;
 use fictionet_core::Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
+pub(crate) use arenas::set_on;
 pub use arenas::{
     AcquiringSocketSet, Arena, BorrowTcp, BorrowUdp, Buf, InitError, Runs, SetOn, SocketArenas,
     SocketSet, TcpRow, UdpRow, acquiring_socket_set, socket_set, tcp_row, udp_row,
@@ -67,6 +68,8 @@ pub use fictionet_stack::sockets::{
 pub use fictionet_stack::{
     STANDARD_MESSAGES, STANDARD_REASSEMBLY, arena_mtu, message_arena, reassembly_arena,
 };
+#[cfg(feature = "alloc")]
+pub(crate) use owned::owned_on;
 #[cfg(feature = "alloc")]
 pub use owned::{
     AcquiringOwnedSocketSet, OwnedSetOn, OwnedSocketSet, OwnedTcp, OwnedTcpRow, OwnedUdp,

@@ -9,7 +9,7 @@
 //!
 //! The header is `include/fictionet.h`. Each C call is the Rust API's call
 //! of the same name (`fnet_listen` is `Net::listen`, `fnet_tcp_recv` is
-//! `net.tcp(&s).recv`), with C's types: plain structs, value handles and
+//! `net.tcp_mut(&s).recv`), with C's types: plain structs, value handles and
 //! one error code. The [`porting`] page maps lwIP's calls to these.
 //!
 //! This is the only crate of the SDK with unsafe code, and every unsafe

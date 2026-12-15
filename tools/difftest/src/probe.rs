@@ -877,15 +877,7 @@ impl SimTarget {
         // aimed at it is merged into its table).
         t.stack.receive(arp_reply());
         t.stack.poll(0, &mut out);
-        let rx_bytes = if role == Role::ListenHold {
-            4096
-        } else {
-            65535
-        };
-        let options = TcpOptions {
-            rx_bytes,
-            ..TcpOptions::default()
-        };
+        let options = role.tcp_options();
         match role {
             Role::Closed => {}
             Role::Listen | Role::ListenHold | Role::ListenCloseFirst => {
@@ -1127,12 +1119,30 @@ fn wanted(options: &Options) -> Vec<(usize, Probe)> {
         .collect()
 }
 
+impl Role {
+    /// The options of the socket the target opens: a small receive buffer
+    /// for a listener that holds what it receives.
+    fn tcp_options(self) -> TcpOptions {
+        let rx_bytes = if self == Self::ListenHold {
+            4096
+        } else {
+            65535
+        };
+        TcpOptions {
+            rx_bytes,
+            ..TcpOptions::default()
+        }
+    }
+}
+
 fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
     let mut cells = Vec::new();
     for (index, probe) in wanted(options) {
         let port = 25_000 + index as u16;
         let harness = 45_000 + index as u16;
-        let config = peer_host(options.seed + 300 + index as u64);
+        let mut config = peer_host(options.seed + 300 + index as u64);
+        let tcp = probe.role.tcp_options();
+        config.tcp_bytes = (tcp.rx_bytes, tcp.tx_bytes);
         let stack: Box<dyn Stack> = pairing.subject().make(&config);
         let mut target = SimTarget::new(stack, probe.role, port, harness);
         let mut ctx = Ctx {

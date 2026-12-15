@@ -1077,7 +1077,10 @@ mod ours {
 
     fn net(device: &mut Dev, last: u8, limits: Limits) -> OwnedNet {
         let config = net_config(HardwareAddress::Ip, u32::from(last));
-        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::builder(config)
+            .limits(limits)
+            .build(device, Instant::from_millis(0))
+            .unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -1143,7 +1146,7 @@ mod ours {
             a.poll(t, &mut da);
             b.poll(t, &mut db);
             for f in 0..n {
-                let mut c = a.tcp(&clients[f]);
+                let mut c = a.tcp_mut(&clients[f]);
                 if sent[f] < bytes && c.status().unwrap().can_send {
                     let k = c.send(&data[f][sent[f]..]).unwrap();
                     sent[f] += k;
@@ -1154,7 +1157,7 @@ mod ours {
                 }
                 let from = read[f];
                 if let Some(server) = &servers[f] {
-                    let mut s = b.tcp(server);
+                    let mut s = b.tcp_mut(server);
                     while read[f] < bytes
                         && let Ok(k @ 1..) = s.recv(&mut got[f][read[f]..])
                     {

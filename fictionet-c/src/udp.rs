@@ -79,7 +79,7 @@ fn send_to(
     data: &[u8],
     to: IpEndpoint,
 ) -> Result<(), Code> {
-    Ok(net.udp(socket).send_to(data, to)?)
+    Ok(net.udp_mut(socket).send_to(data, to)?)
 }
 
 /// Copies the oldest datagram into `buf` and takes it: its length and
@@ -89,7 +89,7 @@ fn recv_from(
     socket: &impl BoundUdp,
     buf: &mut [u8],
 ) -> Result<(usize, IpEndpoint), Code> {
-    let (n, meta) = net.udp(socket).recv_from(buf)?;
+    let (n, meta) = net.udp_mut(socket).recv_from(buf)?;
     Ok((n, meta.endpoint()))
 }
 
@@ -261,7 +261,7 @@ pub unsafe extern "C" fn fnet_udp_reserve(
         s.nothing_out()?;
         let (to, out) = (to?.remote()?, out?);
         let (net, u) = s.udp_socket(socket)?;
-        let mut view = net.udp(u);
+        let mut view = net.udp_mut(u);
         out.put(view.reserve(len, to)?.as_mut_ptr());
         let (index, serial) = key(socket);
         s.out = Out::UdpRoom(index, serial);
@@ -287,7 +287,7 @@ pub unsafe extern "C" fn fnet_udp_commit(net: *mut Net, socket: UdpSocket) -> i3
             _ => return Err(Code::Busy),
         }
         let (net, u) = s.udp_socket(socket)?;
-        let done = net.udp(u).commit();
+        let done = net.udp_mut(u).commit();
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;
         Ok(done?)
@@ -322,7 +322,7 @@ pub unsafe extern "C" fn fnet_udp_fill_buf(
         s.nothing_out()?;
         let (data_out, len_out) = (data_out?, len_out?);
         let (net, u) = s.udp_socket(socket)?;
-        let view = net.udp(u);
+        let view = net.udp_mut(u);
         let (datagram, meta) = view.peek()?;
         data_out.put(datagram.as_ptr());
         len_out.put(datagram.len());
@@ -351,7 +351,7 @@ pub unsafe extern "C" fn fnet_udp_consume(net: *mut Net, socket: UdpSocket) -> i
             _ => return Err(Code::Busy),
         }
         let (net, u) = s.udp_socket(socket)?;
-        net.udp(u).recv_from_with(|_, _| ())?;
+        net.udp_mut(u).recv_from_with(|_, _| ())?;
         s.out = Out::Nothing;
         Ok(())
     })
