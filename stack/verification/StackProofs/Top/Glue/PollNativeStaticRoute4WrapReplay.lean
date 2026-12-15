@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
-import StackProofs.Top.Glue.PollStaticRouteSendReplay
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4Aux
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams
@@ -17,8 +16,8 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- The actual native IPv4 wrap yields the exact provisional static send and
-its identification history. The postcondition exposes the native Redirect
-transition and rebuilds the native invariant for a valid persistent route list. -/
+its identification history. The persistent route projection depends on the
+actual Redirect transition and preserves the SEND key's existing lookup. -/
 theorem ipNative_static_route4_wrap_replay
     {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -53,16 +52,19 @@ theorem ipNative_static_route4_wrap_replay
       LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) q.aged (some gateway.bv) ∧
       (let fr : StackBoundary.Frame :=
           ⟨addrOf (.V4 (core.num.U32.to_be_bytes gateway)), wire out'.val, rq.tos.val⟩
-       let after := { q with sent4 := q.sent4 ++ [(s'.host.now.val, dg)] }
-       StaticRouteSendReplay cfg q (redirOf s.host) false
-         (.send4 s'.host.now.val 0 req (.sent (natBytes 4 gateway.val) [dg]) [fr] .sent) after ∧
-       PathsInv c (redirOf s.host) after.paths ∧
-       (redirOf s'.host = redirOf s.host ∨
-         ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
+       let ev := Whole.Ev.send4 s'.host.now.val 0 req (.sent (natBytes 4 gateway.val) [dg]) [fr] .sent
+       let after := { q with
+         paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf s'.host)
+         sent4 := q.sent4 ++ [(s'.host.now.val, dg)] }
+       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+       after.paths.route (sendKey req) = q.paths.route (sendKey req) ∧
+       ((redirOf s'.host = redirOf s.host ∧ after.paths = q.paths ∧
+           StaticRouteSendReplay cfg q (redirOf s.host) false ev after) ∨
+         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
            redirOf s'.host = none ∧ q.owed = [] ∧
-           ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos)) ∧
-       (∀ paths, PathsInv c (redirOf s'.host) paths → paths.paths = q.paths.paths →
-         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' { after with paths := paths })) := by
+           after.paths = redirectEvictedPaths q.paths rs rd rt ∧
+           after.paths.route (redirectPathKey rs rd rt) = none ∧
+           StaticRouteSendReplayEvict cfg q rs rd rt rg ev after))) := by
   let src := core.num.U32.from_be_bytes sa
   let dst := core.num.U32.from_be_bytes da
   let req := sendOf rq (wire (out.val.drop 20))
@@ -137,13 +139,34 @@ theorem ipNative_static_route4_wrap_replay
   have wireFits : dg.header.totalLength.toNat ≤ Whole.sendLimit4 cfg q.paths q.pmtu4 req := by
     rw [total, lengthEq, outSize, currentLimit]
     omega
-  have replay := staticRouteSendReplay_send4 inv.paths
-    (fun i drop occupied => IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied)
-    builtAt (fun h => by cases h) (Or.inl ⟨wireFits, rfl⟩) firstReq hands unique
-  refine ⟨{ s with host := host' }, out', dg, wrapped, lengthEq, dropEq, clock, ?_,
-    replay.1, replay.2, redirect, rebuild⟩
-  rw [aged, dstEq]
-  simpa only [addr4_natBytes] using longest
+  have branch : redirOf host' = redirOf s.host ∨
+      ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧ redirOf host' = none := by
+    rcases redirect with same | ⟨rs, rd, rt, rg, before, after, _, _⟩
+    · exact Or.inl same
+    · exact Or.inr ⟨rs, rd, rt, rg, before, after⟩
+  obtain ⟨persistent, pmtu, _, _, _, _, _, _, replay⟩ :=
+    staticRouteSendReplay_send4_of_redirect_branch inv.paths branch
+      (fun i drop occupied => IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied)
+      builtAt (fun h => by cases h) (Or.inl ⟨wireFits, rfl⟩) firstReq hands unique
+  obtain ⟨_, _, _, _, _, routeProjection⟩ :=
+    ipNativeEvolvedInv_wrap4_rebuild_of_redirect_branch inv.paths redirect rebuild
+  refine ⟨{ s with host := host' }, out', dg, wrapped, lengthEq, dropEq, clock, ?_, ?_⟩
+  · rw [aged, dstEq]
+    simpa only [addr4_natBytes] using longest
+  · refine ⟨rebuild _ persistent pmtu, ?_⟩
+    rcases routeProjection with ⟨sameRedirect, samePaths⟩ | ⟨rs, rd, rt, rg, before, cleared, quiet, _, pathsEq, gone, sendKeyKept⟩
+    · refine ⟨congrArg (fun paths : HostPaths => paths.route (sendKey req)) samePaths, ?_⟩
+      rcases replay with retained | ⟨_, _, _, _, before, cleared, _, _⟩
+      · exact Or.inl retained
+      · rw [before, cleared] at sameRedirect
+        cases sameRedirect
+    · have kept := keyEq ▸ sendKeyKept
+      have noSame : redirOf host' ≠ redirOf s.host := by rw [before, cleared]; simp
+      rcases replay with ⟨same, _⟩ | ⟨rs', rd', rt', rg', before', _, _, evicted⟩
+      · exact False.elim (noSame same)
+      · have sameFields := Option.some.inj (before'.symm.trans before)
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := by simpa only [Prod.mk.injEq] using sameFields
+        exact ⟨kept, Or.inr ⟨_, _, _, _, before, cleared, quiet, pathsEq, gone, evicted⟩⟩
 
 #print axioms ipNative_static_route4_wrap_replay
 
