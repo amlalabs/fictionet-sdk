@@ -47,6 +47,8 @@ inductive LowerCall
       {lent : Option (Slice U8)} {back : Option (Slice U8) → D}
       (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
         before.concrete.dev = ok (.Full, after.concrete.ifaceState.stack, after.concrete.dev))
+      (network : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+        ok (some header, after.joined.lower))
       (prepared : ifacePrepare tcp udp R MB before.joined before.concrete.ifaceState.stack.last_now =
         ok (some header, after.joined))
       (size : header.len = len)
@@ -60,6 +62,8 @@ inductive LowerCall
       {buf bytes : Slice U8} {back : Option (Slice U8) → D}
       (step : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
         before.concrete.dev = ok (.Sent, after.concrete.ifaceState.stack, after.concrete.dev))
+      (network : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+        ok (some header, staged.lower))
       (prepared : ifacePrepare tcp udp R MB before.joined before.concrete.ifaceState.stack.last_now =
         ok (some header, staged))
       (size : header.len = len)
@@ -69,6 +73,24 @@ inductive LowerCall
         ok (after.joined, bytes))
       (send : driver.send (back (some bytes)) = ok after.concrete.dev) :
       LowerCall driver now tcp udp before .Sent (some bytes) after
+
+/-- A lower send attempt identifies the prepared network frame before
+the transport pair could be consulted. -/
+theorem lower_attempted_network_prepare
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
+    {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {went : iface.Went} {frame : Option (Slice U8)}
+    (step : LowerCall driver now tcp udp before went frame after)
+    (attempted : went ≠ .Nothing) :
+    ∃ header next, chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+      ok (some header, next) := by
+  cases step with
+  | idle => exact (attempted rfl).elim
+  | denied _ network | sent _ network => exact ⟨_, _, network⟩
+
+#print axioms lower_attempted_network_prepare
 
 /-- The lower step can send, stop, or be denied by the device. The
 scheduler's defensive Retry branch is unreachable from lower_step. -/

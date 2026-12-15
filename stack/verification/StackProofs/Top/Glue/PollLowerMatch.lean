@@ -63,6 +63,8 @@ theorem lower_offer_to_call
     {stagedControl : Control} {stagedJoined : Joined R MB TM UM B G C O U P Rows Addr}
     (prepared : tx.Stack.prepare_lower before.concrete.ifaceState.stack = ok (some plan, staged))
     (length : tx.LowerStep.frame_len plan = ok header.len)
+    (network : chainPrepare R MB before.joined.lower before.concrete.ifaceState.stack.last_now =
+      ok (some header, stagedJoined.lower))
     (joinedPrep : ifacePrepare tcp udp R MB before.joined before.concrete.ifaceState.stack.last_now =
       ok (some header, stagedJoined))
     (related : Related { before.concrete.ifaceState with stack := staged }
@@ -90,14 +92,14 @@ theorem lower_offer_to_call
   cases transmit_receipt_of_lent lent with
   | denied transmit unavailable =>
     cases Library.ok_inj rest
-    exact ⟨stagedControl, stagedJoined, none, .denied step joinedPrep rfl transmit unavailable rfl, related⟩
+    exact ⟨stagedControl, stagedJoined, none, .denied step network joinedPrep rfl transmit unavailable rfl, related⟩
   | granted transmit enough =>
     have exactLen := deviceSize transmit enough
     obtain ⟨⟨stack, bytes⟩, emitted, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨dev, sent, rest⟩ := Library.bind_ok_inv rest
     cases Library.ok_inj rest
     obtain ⟨control, joined, emission, related'⟩ := emitMatch exactLen emitted
-    exact ⟨control, joined, some bytes, .sent step joinedPrep rfl transmit exactLen emission sent, related'⟩
+    exact ⟨control, joined, some bytes, .sent step network joinedPrep rfl transmit exactLen emission sent, related'⟩
 
 /-- Convert an empty matched network prepare into the exact lower-step receipt. -/
 theorem lower_empty_to_call
@@ -173,7 +175,10 @@ theorem lower_link_plan_to_call
         Related next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
   obtain ⟨joinedPrep, kept⟩ := prepare_lower_lift_link_offer tcp udp before.concrete.ifaceState staged
     before.concrete.sockets before.control before.joined header related turn chain
-  refine lower_offer_to_call fast rfl joinedPrep kept deviceSize ?_ returned
+  have networkState : before.joined.lower = ⟨before.concrete.ifaceState.stack.link,
+      before.concrete.ifaceState.stack.ip, before.control.networkPending⟩ :=
+    congrArg (fun j => j.lower) related
+  refine lower_offer_to_call fast rfl (networkState.symm ▸ chain) joinedPrep kept deviceSize ?_ returned
   intro buf bytes stack length emitted
   have size : buf.length = header.len.val := congrArg (fun n : Usize => n.val) length
   obtain ⟨link', bytes', wrote, size'⟩ := emit buf size
@@ -366,7 +371,7 @@ theorem lower_ip_ready_to_call
         ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
       LowerCall driver now tcp udp before answer frame next ∧
         Related next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
-  obtain ⟨fast, joinedPrep, kept⟩ := prepare_lower_iface_ip_ready tcp udp before.concrete.ifaceState
+  obtain ⟨fast, joinedPrep, kept, network⟩ := prepare_lower_iface_ip_ready tcp udp before.concrete.ifaceState
     before.concrete.sockets before.control before.joined unit header link headed ip total related
     cache linkClock ipClock linkIdle ipReady resolved added
   have sumSpec := UScalar.add_equiv header.len unit.len
@@ -377,7 +382,7 @@ theorem lower_ip_ready_to_call
     split
     · exact le_of_lt (by assumption)
     · exact le_rfl
-  refine lower_offer_to_call fast rfl joinedPrep kept deviceSize ?_ returned
+  refine lower_offer_to_call fast rfl network joinedPrep kept deviceSize ?_ returned
   intro buf bytes final len emitted
   exact lower_ip_emit_match (before := before) (plan := {
     link_len := header.len, total, frame_len := if total < header.least then header.least else total,

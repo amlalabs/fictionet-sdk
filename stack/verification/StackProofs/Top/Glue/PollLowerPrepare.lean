@@ -458,7 +458,9 @@ theorem prepare_lower_iface_ip_ready
     ifacePrepare tcp udp R MB joined s.stack.last_now =
       ok (some { header with len := frameLen, least := 0#usize }, joined') ∧
     Related { s with stack := nextStack } socketSet
-      { control with networkPending := .Upper header.len unit.requested total, transportPending := .Lower } joined' := by
+      { control with networkPending := .Upper header.len unit.requested total, transportPending := .Lower } joined' ∧
+    chainPrepare R MB joined.lower s.stack.last_now =
+      ok (some { header with len := frameLen, least := 0#usize }, joined'.lower) := by
   dsimp only
   let frameLen := if total < header.least then header.least else total
   let plan : tx.IpOnlyPlan :=
@@ -498,11 +500,13 @@ theorem prepare_lower_iface_ip_ready
       simp only [frameLen, prepared, resolved, added, hPad, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
   have hIface := StackDriven.Prepare.prepare_network_first tcp udp R MB _ _
     (joinedView s socketSet control).upper control.transportPending _ _ hChain
-  refine ⟨hFast, ?_, ?_⟩
+  refine ⟨hFast, ?_, ?_, ?_⟩
   · rw [related]
     exact hIface
   · refine Related.frame related
       (fun j => ⟨⟨headed, ip, .Upper header.len unit.requested total⟩, j.upper, .Lower⟩) rfl
+  · rw [related]
+    exact hChain
 
 private def mkLinkOffer (header : layer.Header fictionet_interface_frames.Device) : tx.LowerStep :=
   .Link { len := header.len,

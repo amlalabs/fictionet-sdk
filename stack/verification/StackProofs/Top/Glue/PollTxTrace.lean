@@ -135,10 +135,10 @@ theorem lower_call_tx_trace {before after : Point} {frame : Option (Slice U8)}
   | idle _ _ _ _ unchanged =>
     rw [unchanged]
     exact ⟨[], .nil _, rfl⟩
-  | denied _ _ _ transmit unavailable wrote =>
+  | denied _ _ _ _ transmit unavailable wrote =>
     rw [wrote]
     exact ⟨[], .denied transmit unavailable (.nil _), rfl⟩
-  | sent _ _ _ transmit size _ send =>
+  | sent _ _ _ _ transmit size _ send =>
     exact ⟨_, .sent transmit size send (.nil _), rfl⟩
 
 theorem lower_run_tx_trace {before after : Point} {calls : List iface.Went} {frames : List (Option (Slice U8))}

@@ -54,8 +54,8 @@ theorem lower_transmit_reaches {before after : Point} {initial : Layers}
     PollReach tcp udp api initial after.joined := by
   cases step with
   | idle => exact (transmitted rfl).elim
-  | denied _ prepared => exact Reach.prepare run prepared
-  | sent _ prepared size _ grant emitted =>
+  | denied _ _ prepared => exact Reach.prepare run prepared
+  | sent _ _ prepared size _ grant emitted =>
     refine Reach.emit run prepared ?_ emitted
     exact congrArg (fun len : Usize => len.val) (grant.trans size.symm)
 
@@ -98,21 +98,19 @@ private theorem joined_eq_of_calls {left right : Joined R MB TM UM B G C O U P R
 its joined answer. When native egress next attempts that lower frame,
 extend the joined history using the existing prepare at the same tick. -/
 theorem retry_then_lower_transmit_reaches
-    {before mid after : Point} {initial : Layers} {network : Network R MB}
+    {before mid after : Point} {initial : Layers}
     {Q A : Type} {api : Api Layers Q A} {went : iface.Went} {frame : Option (Slice U8)}
-    {header : layer.Header fictionet_interface_frames.Device}
     (run : PollReach tcp udp api initial before.joined)
     (retry : TurnStepJoined driver tcp udp now before.concrete.ifaceState before.concrete.dev
       before.concrete.sockets before.control before.joined .Retry []
       mid.concrete.ifaceState mid.concrete.dev mid.concrete.sockets mid.control mid.joined)
     (clock : mid.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
-    (ready : chainPrepare R MB mid.joined.lower mid.concrete.ifaceState.stack.last_now =
-      ok (some header, network))
     (lower : LowerCall driver now Tcp Udp mid went frame after)
     (attempted : went ≠ .Nothing) :
     ∃ ops, PollReach tcp udp api initial after.joined ∧
       TxDeviceTrace driver now before.concrete.dev ops after.concrete.dev ∧
       ops.map FrameOp.bytes = frame.toList := by
+  obtain ⟨header, network, ready⟩ := lower_attempted_network_prepare lower attempted
   obtain ⟨ops, observed, bytes⟩ := lower_call_tx_trace lower
   refine ⟨ops, ?_, by simpa only [List.nil_append] using (turn_step_tx_trace retry).append observed, bytes⟩
   rcases before with ⟨⟨s, dev, sockets⟩, control, joined⟩
@@ -134,12 +132,12 @@ theorem retry_then_lower_transmit_reaches
         (joined_eq_of_calls sameNetwork.symm upper pending)
     cases lower with
     | idle => exact (attempted rfl).elim
-    | denied _ prepared =>
+    | denied _ _ prepared =>
       have same := Library.ok_inj (restarted.symm.trans prepared)
       obtain ⟨_, sameState⟩ := Prod.mk.inj same
       rw [← sameState]
       exact Reach.prepare run first
-    | sent _ prepared size _ grant emitted =>
+    | sent _ _ prepared size _ grant emitted =>
       have same := Library.ok_inj (restarted.symm.trans prepared)
       obtain ⟨sameHeader, sameState⟩ := Prod.mk.inj same
       cases sameHeader
