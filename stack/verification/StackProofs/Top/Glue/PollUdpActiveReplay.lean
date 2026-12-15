@@ -1,10 +1,12 @@
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollUdpTcpFrame
+import StackProofs.Top.Glue.PollEgressTransportHistory
 
 /-! Match a UDP send or retry when the native scheduler skips TCP but the
 joined pair first reads a quiet TCP row table. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open Machines.Calls
 
 set_option autoImplicit false
 
@@ -16,6 +18,8 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-- Use the quiet TCP table to match the UDP operation, then restore the
@@ -55,6 +59,171 @@ theorem udp_active_step_with_skipped_tcp
     simpa only [replayed, tcpEq] using rows.symm
   exact ⟨control, joined, frames, replay.withNativeTcpRows active (RowsAgree.refl _ _) writtenBack⟩
 
+abbrev LiveUdpStepByRows (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (live : iface.InterfaceOf R MB → D → Socks → Control → Layers → Prop) : Prop :=
+  ∀ {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D} {set0 set1 : Socks}
+    {c0 : Control} {j0 : Layers} {went : iface.Went},
+    live s0 dev0 set0 c0 j0 →
+    iface.egress.InterfaceOf.udp_step isIp driver tcp udp s0 now dev0 set0 =
+      ok (went, s1, dev1, set1) →
+    ∃ c1 j1 ops,
+      TurnStepJoinedByRows driver tcp udp now s0 dev0 set0 c0 j0 went ops s1 dev1 set1 c1 j1 ∧
+      live s1 dev1 set1 c1 j1
+
+/-- Lift a UDP burst on the same row relation used by the public poll.
+Every successful iteration keeps its ordered device operation. -/
+theorem udp_turn_run_lift_by_rows
+    {isIp tcpDue : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
+    (run : UdpTurnRun isIp driver tcp udp now tcpDue s dev set sent s' dev' set' finalSent went)
+    (live : iface.InterfaceOf R MB → D → Socks → Control → Layers → Prop)
+    (liftStep : LiveUdpStepByRows isIp driver now tcp udp live) :
+    ∀ {control : Control} {joined : Layers}, live s dev set control joined →
+      ∃ control' joined' ops,
+        UdpTurnTraceByRows isIp driver tcp udp now tcpDue s dev set control joined sent
+          s' dev' set' control' joined' finalSent went ops ∧ live s' dev' set' control' joined' := by
+  induction run with
+  | stop notSent step =>
+    intro control joined stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep stateLive step
+    have noFrame : ops = [] := by
+      cases witness <;> first | rfl | exact (notSent rfl).elim
+    subst ops
+    exact ⟨c1, j1, [], .stop notSent step witness, kept⟩
+  | sentYield step yield =>
+    intro control joined stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep stateLive step
+    cases witness with
+    | sent pre prepare mid clock transmit size emit send post clear =>
+      exact ⟨c1, j1, [_], .sentYield step
+        (.sent pre prepare mid clock transmit size emit send post clear) yield, kept⟩
+  | sentMore step noYield _ ih =>
+    intro control joined stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep stateLive step
+    cases witness with
+    | sent pre prepare mid clock transmit size emit send post clear =>
+      obtain ⟨c2, j2, restOps, rest, preserved⟩ := ih kept
+      exact ⟨c2, j2, _ :: restOps, .sentMore step
+        (.sent pre prepare mid clock transmit size emit send post clear) noYield rest, preserved⟩
+
+/-- Fold a native UDP turn from a reached point into the scheduler's
+ordered history, retaining an idle or retry handoff when one was returned. -/
+theorem udp_turn_history_from_reached {Q A : Type} {api : Api Layers Q A}
+    {initial : Layers} {isIp tcpDue changed marked : Bool} {before : Point} {after : State}
+    {went : iface.Went} {dev0 : D} {txPrefix : List (FrameOp D)}
+    (live : iface.InterfaceOf R MB → D → Socks → Control → Layers → Prop)
+    (liftStep : LiveUdpStepByRows isIp driver now tcp udp live)
+    (startLive : live before.concrete.ifaceState before.concrete.dev before.concrete.sockets
+      before.control before.joined)
+    (reached : PollReach tcp udp api initial before.joined)
+    (tx : TxDeviceTrace driver now dev0 txPrefix before.concrete.dev)
+    (returned : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp before.concrete.ifaceState
+      now before.concrete.dev before.concrete.sockets tcpDue changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    ∃ control joined ops,
+      TransportLegHistory driver now tcp udp api initial dev0 went ops ⟨after, control, joined⟩ ∧
+      live after.ifaceState after.dev after.sockets control joined := by
+  obtain ⟨_, run, _⟩ := udp_turn_to_run returned
+  obtain ⟨control, joined, ops, trace, kept⟩ := udp_turn_run_lift_by_rows run live liftStep startLive
+  exact ⟨control, joined, txPrefix ++ ops, udp_transport_trace_history trace reached tx, kept⟩
+
+private theorem active_leg_to_outcome {Q A : Type} {api : Api Layers Q A}
+    {initial : Layers} {dev0 : D} {went : iface.Went} {after : Point} {ops : List (FrameOp D)}
+    {inv : Point → Prop}
+    (history : TransportLegHistory driver now tcp udp api initial dev0 went ops after)
+    (live : inv after) (active : went ≠ .Nothing) :
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after.concrete := by
+  cases history with
+  | reached notRetry reach tx => exact .settled notRetry reach tx live
+  | idle => exact (active rfl).elim
+  | retry reach tx handoff => exact .retry reach tx handoff live
+
+/-- A UDP turn which sends, is denied, or hands a retry to the lower
+drain directly supplies the active scheduler outcome. -/
+theorem udp_active_turn_outcome_from_reached {Q A : Type} {api : Api Layers Q A}
+    {initial : Layers} {isIp tcpDue changed marked : Bool} {before : Point} {after : State}
+    {went : iface.Went} {dev0 : D} {txPrefix : List (FrameOp D)}
+    (live : iface.InterfaceOf R MB → D → Socks → Control → Layers → Prop)
+    (liftStep : LiveUdpStepByRows isIp driver now tcp udp live)
+    (startLive : live before.concrete.ifaceState before.concrete.dev before.concrete.sockets
+      before.control before.joined)
+    (reached : PollReach tcp udp api initial before.joined)
+    (tx : TxDeviceTrace driver now dev0 txPrefix before.concrete.dev)
+    (active : went ≠ .Nothing)
+    (returned : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp before.concrete.ifaceState
+      now before.concrete.dev before.concrete.sockets tcpDue changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp api initial
+      (fun point => live point.concrete.ifaceState point.concrete.dev point.concrete.sockets
+        point.control point.joined) dev0 went after := by
+  obtain ⟨control, joined, _, history, kept⟩ :=
+    udp_turn_history_from_reached live liftStep startLive reached tx returned
+  exact active_leg_to_outcome history kept active
+
+/-- The first active UDP step can consume a previously run idle lower
+prepare. Any continuation runs on the exact point reached by that step. -/
+theorem udp_active_turn_run_after_idle_lower {Q A : Type} {api : Api Layers Q A}
+    {initial : Layers} {isIp tcpDue finalSent : Bool} {before ready : Point} {after : State}
+    {went : iface.Went} {dev0 : D} {txPrefix : List (FrameOp D)}
+    (live : iface.InterfaceOf R MB → D → Socks → Control → Layers → Prop)
+    (liftFirst : ∀ {s1 : iface.InterfaceOf R MB} {dev1 : D} {set1 : Socks} {w : iface.Went},
+      w ≠ .Nothing →
+      iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.concrete.ifaceState
+        now ready.concrete.dev ready.concrete.sockets = ok (w, s1, dev1, set1) →
+      ∃ c1 j1 ops,
+        TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+          before.concrete.sockets before.control before.joined w ops s1 dev1 set1 c1 j1 ∧
+        live s1 dev1 set1 c1 j1)
+    (liftStep : LiveUdpStepByRows isIp driver now tcp udp live)
+    (reached : PollReach tcp udp api initial before.joined)
+    (tx : TxDeviceTrace driver now dev0 txPrefix ready.concrete.dev)
+    (idle : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst before .Nothing none ready)
+    (active : went ≠ .Nothing)
+    (run : UdpTurnRun isIp driver tcp udp now tcpDue ready.concrete.ifaceState ready.concrete.dev
+      ready.concrete.sockets false after.ifaceState after.dev after.sockets finalSent went) :
+    TurnHistoryOutcome driver now tcp udp api initial
+      (fun point => live point.concrete.ifaceState point.concrete.dev point.concrete.sockets
+        point.control point.joined) dev0 went after := by
+  have clock := idle.idle_keeps_last_now
+  have devEq : ready.concrete.dev = before.concrete.dev := by
+    cases idle with
+    | idle _ _ _ _ same => exact same
+  have txBefore : TxDeviceTrace driver now dev0 txPrefix before.concrete.dev := devEq ▸ tx
+  let inv (point : Point) : Prop := live point.concrete.ifaceState point.concrete.dev
+    point.concrete.sockets point.control point.joined
+  rcases ready with ⟨⟨readyIface, readyDev, readySocks⟩, readyControl, readyJoined⟩
+  rcases after with ⟨finalIface, finalDev, finalSocks⟩
+  dsimp only at liftFirst clock run ⊢
+  cases run with
+  | stop _ step =>
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftFirst active step
+    refine turnHistoryOutcome_of_turnStepJoined (inv := inv)
+      (after := ⟨⟨finalIface, finalDev, finalSocks⟩, c1, j1⟩)
+      reached txBefore witness ?_ (fun h => (active h).elim) kept
+    intro retry
+    exact (udp_step_retry_keeps_clock (by simpa only [retry] using step)).trans clock
+  | sentYield step _ =>
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftFirst (fun h => by cases h) step
+    exact turnHistoryOutcome_of_turnStepJoined (inv := inv)
+      (after := ⟨⟨finalIface, finalDev, finalSocks⟩, c1, j1⟩) reached txBefore witness
+      (fun h => by cases h) (fun h => by cases h) kept
+  | sentMore step noYield rest =>
+    rename_i mid midDev midSet
+    obtain ⟨c1, j1, ops1, first, live1⟩ := liftFirst (fun h => by cases h) step
+    obtain ⟨reached1, tx1⟩ :=
+      turn_transmit_reaches (after := ⟨⟨mid, midDev, midSet⟩, c1, j1⟩) reached first (Or.inl rfl)
+    obtain ⟨c2, j2, ops2, tail, kept⟩ := udp_turn_run_lift_by_rows rest live liftStep live1
+    exact active_leg_to_outcome (inv := inv)
+      (udp_transport_trace_history (before := ⟨⟨mid, midDev, midSet⟩, c1, j1⟩)
+        (out := ⟨⟨finalIface, finalDev, finalSocks⟩, c2, j2⟩) tail reached1 (txBefore.append tx1))
+      kept active
+
 #print axioms udp_active_step_with_skipped_tcp
+#print axioms udp_turn_run_lift_by_rows
+#print axioms udp_turn_history_from_reached
+#print axioms udp_active_turn_outcome_from_reached
+#print axioms udp_active_turn_run_after_idle_lower
 
 end StackGlue.Poll
