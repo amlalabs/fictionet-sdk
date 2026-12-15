@@ -38,9 +38,11 @@ lower prepares performed by the native scheduler. -/
 abbrev openPollApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) : Api Layers
-      (Sum (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall) IdleLowerCall)
+      (Sum (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall) ChainScheduleCall)
       (Sum (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpLayerTop.UdpPullAnswer) Bool) :=
-  chainIdleApi (StackDriven.Prepare.networkTakes R MB)
+  chainScheduleApi (StackDriven.Prepare.networkTakes R MB)
+    (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst).LayerInst
     (pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))
 
 /-- Apply the open-API whole-stack proof in the interface's chain shape.

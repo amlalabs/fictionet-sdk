@@ -1,12 +1,14 @@
 import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
+import StackProofs.Top.Glue.PollEntryUdpCalls
+import StackProofs.Top.Glue.PollEntryMaintenance
 
 /-! Replay the prefix report drains at their actual transport addresses.
 An empty TCP report does not run an unrequested UDP pull. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines.Calls
-open StackDriven.Prepare (networkTakes)
+open StackDriven.Prepare (networkTakes ipTakes linkTakes linkTold ipLearns)
 
 set_option autoImplicit false
 
@@ -16,6 +18,7 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
+local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
@@ -49,7 +52,7 @@ theorem pull_transports_addressed_reaches
     exact (tcp_report_pulls_reach_joined
       (udpApi := UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      (deviceMtu := deviceMtu) steps).withIdleLower
+      (deviceMtu := deviceMtu) steps).withScheduleCalls
   have reached := prior.append calls
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   cases quiet with
@@ -65,7 +68,7 @@ theorem pull_transports_addressed_reaches
     have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) middle
         { middle with upper := { middle.upper with second := udpOut.udp } } :=
       (udp_report_pulls_reach_joined
-        (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu) udpSteps).withIdleLower
+        (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu) udpSteps).withScheduleCalls
     exact reached.append calls
 
 /-- The actual final idle link read advances the lower chain without
@@ -81,19 +84,69 @@ theorem idle_link_pull_reaches {initial joined : Layers} {deviceMtu : U32}
     rcases joined with ⟨⟨link, ip, pending⟩, upper, outer⟩
     exact network_pull_nothing_of_link_pull (ip := ip) (inner := pending) pull
   exact Reach.call (now := tick) (q := .inr (.pull tick)) (x := .inr true)
-    prior ⟨_, lower⟩ (chainIdleApi.call_idle_pull lower)
+    prior ⟨_, lower⟩ (chainScheduleApi.call_idle_pull lower)
 
-/-- The open poll API discharges both idle and ordinary report replay.
-The failure callback remains the replay of its actual native drain. -/
+/-- The link report hands the resolution failure to both transports.
+UDP drains the resulting send errors before either transport is unblocked. -/
+theorem failed_v6_report_reaches {initial : Layers} {deviceMtu : U32}
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+    FailedV6ReportHook (R := R) (MB := MB) tcp udp (openPollApi tcp udp deviceMtu) initial := by
+  intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
+    _ _ _ prior pull delivered read _ _ _ callback resume
+  let before : Layers := ⟨⟨l0, i0, control.networkPending⟩,
+    socketPair s turn control.holder, control.transportPending⟩
+  let lower : Network R MB := ⟨l1, i2, control.networkPending⟩
+  have netPull : (networkTakes R MB).pull before.lower now =
+      ok (.Taken, ⟨l1, i1, control.networkPending⟩) :=
+    chain_pull_up_done (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes linkTold
+      (ipLearns R MB) pull (deliver_link_up_notice_true_to_arrive delivered) rfl
+  have netRead : (networkTakes R MB).LayerInst.take_failed_v6
+      ⟨l1, i1, control.networkPending⟩ = ok (some hop, lower) :=
+    chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes linkTold
+      (ipLearns R MB) read
+  obtain ⟨pair, failed, reports⟩ := socket_failure_then_udp_calls
+    (tcp := tcp) (udp := udp)
+    (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
+    entries turn control.holder lower control.transportPending callback
+  have notified : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial
+      ⟨lower, pair, control.transportPending⟩ :=
+    Reach.call (now := now) (q := .inr (.failedPull now)) (x := .inr true)
+      (show PollReach tcp udp (openPollApi tcp udp deviceMtu) initial before from prior)
+      ⟨_, hop, _, netPull, netRead⟩ (chainScheduleApi.call_failed_pull netPull netRead failed)
+  have drained := notified.append reports.withScheduleCalls
+  have unblocked := (pair_unblocked_socket_eq tcp udp turn control.holder resume).1
+  exact Reach.call (now := now) (q := .inr .unblock) (x := .inr true)
+    drained trivial (chainScheduleApi.call_unblock unblocked)
+
+/-- Replay the native link and transport drains from the UDP entry storage law. -/
 theorem prefixReplay_with_addressed_pulls {initial : Layers} {deviceMtu : U32}
-    (failed : FailedV6ReportHook (R := R) (MB := MB) tcp udp (openPollApi tcp udp deviceMtu) initial) :
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
     PrefixReplay tcp udp (openPollApi tcp udp deviceMtu) initial where
-  reportFailedV6 := failed
+  reportFailedV6 := failed_v6_report_reaches entries
   idleLink := idle_link_pull_reaches
   transportReports := pull_transports_addressed_reaches
 
+/-- The concrete poll alphabet supplies the entry replay. Only the three
+configuration operations require separate bridge receipts. -/
+theorem PrefixLive.of_open_poll_operations {initial : Layers} {deviceMtu : U32}
+    (tcpRows : Machines.Storage.RowsLawful
+      (Tcp).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (udpRows : Machines.Storage.RowsLawful (Udp).fictionet_corelayerRowsSelf_RowsSocketInst)
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (operations : PrefixOperations tcp udp (openPollApi tcp udp deviceMtu) initial
+      (PrefixLive tcp udp (PollReach tcp udp (openPollApi tcp udp deviceMtu) initial))) :
+    PrefixConfigBridge tcp udp (openPollApi tcp udp deviceMtu) initial
+      (PrefixLive tcp udp (PollReach tcp udp (openPollApi tcp udp deviceMtu) initial)) :=
+  PrefixLive.of_operations tcpRows udpRows entries
+    (prefixReplay_with_addressed_pulls entries) operations
+
 #print axioms pull_transports_addressed_reaches
 #print axioms idle_link_pull_reaches
+#print axioms failed_v6_report_reaches
 #print axioms prefixReplay_with_addressed_pulls
+#print axioms PrefixLive.of_open_poll_operations
 
 end StackGlue.Poll

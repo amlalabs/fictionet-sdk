@@ -41,21 +41,28 @@ theorem chain_lower_prepare_none
   exact ⟨nextHistory, grownChain.mono (fun reason => reason.resolve_right id),
     _, _, kept, upInv, linked, belowsEq, cameEq, downsEq, outsEq, abovesEq, losts, deferrals⟩
 
-/-- Lower scheduler operations that returned no output at the given tick. -/
-inductive IdleLowerCall where
+/-- Scheduler operations performed separately from the ordinary chain calls. -/
+inductive ChainScheduleCall where
   | prepare (tick : U64)
   | pull (tick : U64)
+  | failedPull (tick : U64)
+  | unblock
 
-/-- A chain can replay a recorded idle lower step at its actual clock.
-The original API remains available with its original call behavior. -/
-def chainIdleApi {K : Type}
-    (lower : layer.Takes L Bl Ab Rf Ur Rq Rd N K)
+/-- Replay the recorded scheduler operations at their actual clocks. The
+resolution failure and the following unblocking can enclose report reads. -/
+def chainScheduleApi
+    (lower : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
+    (upper : layer.Layer U Rq' Rq N)
     (api : Api (layer.Chain L U Rq' Rq N) Q A) :
-    Api (layer.Chain L U Rq' Rq N) (Sum Q IdleLowerCall) (Sum A Bool) where
+    Api (layer.Chain L U Rq' Rq N) (Sum Q ChainScheduleCall) (Sum A Bool) where
   admits state request := match request with
     | .inl q => api.admits state q
     | .inr (.prepare tick) => ∃ s, lower.LayerInst.prepare state.lower tick = ok (none, s)
     | .inr (.pull tick) => ∃ s, lower.pull state.lower tick = ok (.Nothing, s)
+    | .inr (.failedPull tick) => ∃ middle hop next,
+      lower.pull state.lower tick = ok (.Taken, middle) ∧
+      lower.LayerInst.take_failed_v6 middle = ok (some hop, next)
+    | .inr .unblock => True
   call state now request := match request with
     | .inl q => do
       let (answer, next) ← api.call state now q
@@ -75,24 +82,66 @@ def chainIdleApi {K : Type}
         | .Up _ => ok (.inr false, state)
         | .Taken => ok (.inr false, state)
       else ok (.inr false, state)
+    | .inr (.failedPull tick) =>
+      if tick = now then do
+        let (report, middle) ← lower.pull state.lower tick
+        match report with
+        | .Taken =>
+          let (notice, next) ← lower.LayerInst.take_failed_v6 middle
+          match notice with
+          | some hop =>
+            let notified ← upper.failed_v6 state.upper tick hop
+            ok (.inr true, { state with lower := next, upper := notified })
+          | none => ok (.inr false, state)
+        | .Nothing => ok (.inr false, state)
+        | .Up _ => ok (.inr false, state)
+      else ok (.inr false, state)
+    | .inr .unblock => do
+      let next ← upper.unblocked state.upper
+      ok (.inr true, { state with upper := next })
 
-theorem chainIdleApi.call_idle {K : Type}
+theorem chainScheduleApi.call_idle {K : Type}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
+    {up : layer.Layer U Rq' Rq N}
     {api : Api (layer.Chain L U Rq' Rq N) Q A}
     {state : layer.Chain L U Rq' Rq N} {lower : L} {tick : U64}
     (idle : lo.LayerInst.prepare state.lower tick = ok (none, lower)) :
-    (chainIdleApi lo api).call state tick (.inr (.prepare tick)) =
+    (chainScheduleApi lo up api).call state tick (.inr (.prepare tick)) =
       ok (.inr true, { state with lower }) := by
-  simp [chainIdleApi, idle]
+  simp [chainScheduleApi, idle]
 
-theorem chainIdleApi.call_idle_pull {K : Type}
+theorem chainScheduleApi.call_idle_pull {K : Type}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
+    {up : layer.Layer U Rq' Rq N}
     {api : Api (layer.Chain L U Rq' Rq N) Q A}
     {state : layer.Chain L U Rq' Rq N} {lower : L} {tick : U64}
     (idle : lo.pull state.lower tick = ok (.Nothing, lower)) :
-    (chainIdleApi lo api).call state tick (.inr (.pull tick)) =
+    (chainScheduleApi lo up api).call state tick (.inr (.pull tick)) =
       ok (.inr true, { state with lower }) := by
-  simp [chainIdleApi, idle]
+  simp [chainScheduleApi, idle]
+
+theorem chainScheduleApi.call_failed_pull
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Layer U Rq' Rq N}
+    {api : Api (layer.Chain L U Rq' Rq N) Q A}
+    {state : layer.Chain L U Rq' Rq N}
+    {middle lower : L} {upper : U} {tick hop : U64}
+    (pull : lo.pull state.lower tick = ok (.Taken, middle))
+    (read : lo.LayerInst.take_failed_v6 middle = ok (some hop, lower))
+    (failed : up.failed_v6 state.upper tick hop = ok upper) :
+    (chainScheduleApi lo up api).call state tick (.inr (.failedPull tick)) =
+      ok (.inr true, { state with lower, upper }) := by
+  simp [chainScheduleApi, pull, read, failed]
+
+theorem chainScheduleApi.call_unblock
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Layer U Rq' Rq N}
+    {api : Api (layer.Chain L U Rq' Rq N) Q A}
+    {state : layer.Chain L U Rq' Rq N} {upper : U} {tick : U64}
+    (unblock : up.unblocked state.upper = ok upper) :
+    (chainScheduleApi lo up api).call state tick (.inr .unblock) =
+      ok (.inr true, { state with upper }) := by
+  simp [chainScheduleApi, unblock]
 
 private theorem chain_lower_pull_none
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
@@ -116,18 +165,52 @@ private theorem chain_lower_pull_none
   obtain ⟨rfl, rfl⟩ := pull
   exact ⟨h1, h2, by simpa only [pulled, List.append_nil] using kept, frame⟩
 
+private theorem chain_failed_pull
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {api : Api L Q A} {bound : Nat} {back : Rf → Bl → Prop}
+    {backMid : Ur → Ab → Prop}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {inside : L → U64 → Prop}
+    (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown (fun _ => True) inside)
+    (res : JoinResolution lo up lowerInv upperInv (fun _ => True))
+    {state : layer.Chain L U Rq' Rq N} {tick hop : U64} {middle lower : L}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    (inv : ChainInv lo up lowerInv upperInv state history)
+    (pull : lo.pull state.lower tick = ok (.Taken, middle))
+    (read : lo.LayerInst.take_failed_v6 middle = ok (some hop, lower)) :
+    ∃ upper, up.LayerInst.failed_v6 state.upper tick hop = ok upper ∧
+      ChainInv lo up lowerInv upperInv { state with lower, upper } history := by
+  obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
+  obtain ⟨p, s, pulledEq, j₁⟩ := laws.pull tick trivial i₁
+  rw [pull] at pulledEq
+  simp only [ok.injEq, Prod.mk.injEq] at pulledEq
+  obtain ⟨rfl, rfl⟩ := pulledEq
+  obtain ⟨notice, l, readEq, il⟩ := res.takeFailed j₁
+  rw [read] at readEq
+  simp only [ok.injEq, Prod.mk.injEq] at readEq
+  obtain ⟨rfl, rfl⟩ := readEq
+  obtain ⟨upper, report, iu⟩ := res.failed hop j₁ read trivial i₂
+  refine ⟨upper, report, _, _, il, iu,
+    ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed,
+    lk.waiting, eb, ev, ed, eu, ea, eh]
+
 variable {K : Type}
 
-/-- Existing chains still replay their original traces when the idle
-operation is available. -/
-theorem Reach.withIdleLower
+/-- Existing chains still replay their original traces with the separate
+scheduler operations available. -/
+theorem Reach.withScheduleCalls
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {chain : layer.Takes (layer.Chain L U Rq' Rq N) Bl Ab' Rf Ur' Rq' Rd N K}
+    {up : layer.Layer U Rq' Rq N}
     {api : Api (layer.Chain L U Rq' Rq N) Q' A'} {backUp : Ur' → Ab' → Prop}
     {sized : Rq' → Nat → Prop} {initial final : layer.Chain L U Rq' Rq N}
     (run : Reach chain api backUp initial sized final) :
-    Reach chain (chainIdleApi lo api) backUp initial sized final := by
-  refine run.oneCall (P := Reach chain (chainIdleApi lo api) backUp initial sized) .start ?_
+    Reach chain (chainScheduleApi lo up api) backUp initial sized final := by
+  refine run.oneCall (P := Reach chain (chainScheduleApi lo up api) backUp initial sized) .start ?_
   intro before after tick kind reached step
   cases step with
   | arrive e neq => exact .arrive reached e neq
@@ -137,7 +220,7 @@ theorem Reach.withIdleLower
     exact .heldRefused reached arrive held backs refuse release
   | @call _ request answer admitted returned =>
     refine .call (now := tick) (q := .inl request) (x := .inl answer) reached admitted ?_
-    simp [chainIdleApi, returned]
+    simp [chainScheduleApi, returned]
   | pull e => exact .pull reached e
   | pulledRefused pull backs refuse => exact .pulledRefused reached pull backs refuse
   | want e => exact .want reached e
@@ -147,10 +230,9 @@ theorem Reach.withIdleLower
   | deferred prepare defer => exact .deferred reached prepare defer
   | wrap header len sized wrap => exact .wrap reached header len sized wrap
 
-/-- Replay the original calls through their original history laws. Empty
-lower operations have no transport event. A lower prepare can still record
-an internal deferral. -/
-theorem chain_idle_reach
+/-- Replay scheduler calls with the component history laws. The split
+resolution call records the failure before any addressed report reads. -/
+theorem chain_schedule_reach
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
     {chain : layer.Takes (layer.Chain L U Rq' Rq N) Bl Ab' Rf Ur' Rq' Rd N K}
@@ -164,11 +246,16 @@ theorem chain_idle_reach
     {chainInside : layer.Chain L U Rq' Rq N → U64 → Prop}
     (lowerLaws : Lawful lo lowerApi lowerBound back backMid lowerInv sizedMid sizedDown
       (fun _ => True) lowerInside)
+    {upperApi : Api U Q' A'} {upperBound : Nat} {upperInside : U → U64 → Prop} {upperArrival : Ab → Prop}
+    (upperLaws : Lawful up
+      upperApi upperBound backMid backUp upperInv sizedUp sizedMid
+      (fun _ => True) upperInside upperArrival)
+    (res : JoinResolution lo up lowerInv upperInv (fun _ => True))
     (chainLaws : Lawful chain baseApi chainBound back backUp (ChainInv lo up lowerInv upperInv)
       sizedUp sizedDown (fun _ => True) chainInside)
     (answers : Answers chain backUp (ChainInv lo up lowerInv upperInv))
     {initial final : layer.Chain L U Rq' Rq N}
-    (run : Reach chain (chainIdleApi lo baseApi) backUp initial sizedUp final)
+    (run : Reach chain (chainScheduleApi lo up.LayerInst baseApi) backUp initial sizedUp final)
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (start : ChainInv lo up lowerInv upperInv initial history) :
     ∃ nextHistory, ChainInv lo up lowerInv upperInv final nextHistory := by
@@ -199,25 +286,42 @@ theorem chain_idle_reach
         obtain ⟨lower, idle⟩ := admitted
         by_cases current : tick = now
         · subst tick
-          have eq := (chainIdleApi.call_idle idle).symm.trans returned
+          have eq := (chainScheduleApi.call_idle idle).symm.trans returned
           simp only [ok.injEq, Prod.mk.injEq] at eq
           obtain ⟨_, rfl⟩ := eq
           obtain ⟨h', _, kept⟩ := chain_lower_prepare_none lowerLaws trivial inv idle
           exact ⟨h', kept⟩
-        · simp [chainIdleApi, current] at returned
+        · simp [chainScheduleApi, current] at returned
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
       | pull tick =>
         obtain ⟨lower, idle⟩ := admitted
         by_cases current : tick = now
         · subst tick
-          have eq := (chainIdleApi.call_idle_pull idle).symm.trans returned
+          have eq := (chainScheduleApi.call_idle_pull idle).symm.trans returned
           simp only [ok.injEq, Prod.mk.injEq] at eq
           obtain ⟨_, rfl⟩ := eq
           exact ⟨h, chain_lower_pull_none lowerLaws trivial inv idle⟩
-        · simp [chainIdleApi, current] at returned
+        · simp [chainScheduleApi, current] at returned
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
+      | failedPull tick =>
+        obtain ⟨pulled, hop, lower, pull, read⟩ := admitted
+        by_cases current : tick = now
+        · subst tick
+          obtain ⟨upper, failed, kept⟩ := chain_failed_pull lowerLaws res inv pull read
+          have eq := (chainScheduleApi.call_failed_pull pull read failed).symm.trans returned
+          simp only [ok.injEq, Prod.mk.injEq] at eq
+          exact ⟨h, eq.2 ▸ kept⟩
+        · simp [chainScheduleApi, current] at returned
+          obtain ⟨_, rfl⟩ := returned
+          exact ⟨h, inv⟩
+      | unblock =>
+        obtain ⟨h₁, h₂, loInv, upInv, frame⟩ := inv
+        obtain ⟨upper, unblocked, kept⟩ := upperLaws.unblocked upInv
+        have eq := (chainScheduleApi.call_unblock unblocked).symm.trans returned
+        simp only [ok.injEq, Prod.mk.injEq] at eq
+        exact ⟨h, eq.2 ▸ ⟨h₁, h₂, loInv, kept, frame⟩⟩
   | arrive e neq => exact keep (.arrive e neq)
   | refused arrive backs refuse => exact keep (.refused arrive backs refuse)
   | release arrive release => exact keep (.release arrive release)
@@ -233,7 +337,7 @@ theorem chain_idle_reach
   | wrap header len sized wrap => exact keep (.wrap header len sized wrap)
 
 #print axioms chain_lower_prepare_none
-#print axioms Reach.withIdleLower
-#print axioms chain_idle_reach
+#print axioms Reach.withScheduleCalls
+#print axioms chain_schedule_reach
 
 end Machines.Calls

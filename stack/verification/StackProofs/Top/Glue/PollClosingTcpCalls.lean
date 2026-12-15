@@ -32,11 +32,14 @@ abbrev pollTcpCallsApi
 /-- Closing operations retain the same transport addresses when the
 scheduler has recorded an idle lower prepare. -/
 abbrev pollTcpCallsWithIdle
-    (tcp : sockets.TcpMemory TM TE B G C O) (deviceMtu : U32)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (deviceMtu : U32)
     {QU AU : Type} (udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU) :
-    Api Layers (Sum (layer.Either TcpSettleCall QU) IdleLowerCall)
+    Api Layers (Sum (layer.Either TcpSettleCall QU) ChainScheduleCall)
       (Sum (layer.Either TcpSettleAnswer AU) Bool) :=
-  chainIdleApi (StackDriven.Prepare.networkTakes R MB) (pollTcpCallsApi tcp deviceMtu udpApi)
+  chainScheduleApi (StackDriven.Prepare.networkTakes R MB)
+    (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (pollTcpCallsApi tcp deviceMtu udpApi)
 
 /-- A native report pull changes exactly the TCP state in the join. -/
 theorem tcp_report_pull_reaches_joined
@@ -94,20 +97,20 @@ theorem finish_egress_poll_reaches_with_idle_lower
     {deviceMtu : U32} {initial joined : Layers} {mid out : State}
     {control : Control} {swept : Bool}
     (rowsLaw : Machines.Storage.RowsLawful rowOps)
-    (run : PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial joined)
+    (run : PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial joined)
     (related : RelatedByRows rowOps mid.ifaceState mid.sockets control joined)
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets))
     (ifaceEq : mid.ifaceState = out.ifaceState) :
     ∃ final,
-      PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial final ∧
-      PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) joined final ∧
+      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial final ∧
+      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) joined final ∧
       RelatedByRows rowOps out.ifaceState out.sockets control final ∧
       ClosingSweepBookkeeping tcp mid.sockets swept out.sockets := by
   obtain ⟨final, _, closing, kept, book⟩ :=
     finish_egress_poll_reaches_with_tcp_calls (deviceMtu := deviceMtu) (udpApi := udpApi)
       rowsLaw (initial := joined) Reach.start related sweep ifaceEq
-  have steps : PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) joined final :=
-    closing.withIdleLower
+  have steps : PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) joined final :=
+    closing.withScheduleCalls
   exact ⟨final, run.append steps, steps, kept, book⟩
 
 #print axioms tcp_report_pull_reaches_joined

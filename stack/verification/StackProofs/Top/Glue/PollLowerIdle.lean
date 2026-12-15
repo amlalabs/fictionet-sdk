@@ -18,15 +18,17 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "TransportOps" => StackDriven.Prepare.transportsTakes
+  tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
 
 /-- Read back the reached lower state without running either transport's
 prepare or changing the joined reservation. -/
 theorem lower_idle_reaches {Q A : Type} {api : Api Layers Q A}
     {initial : Layers} {before after : Point}
-    (reach : PollReach tcp udp (chainIdleApi (networkTakes R MB) api) initial before.joined)
+    (reach : PollReach tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst api) initial before.joined)
     (idle : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst before .Nothing none after) :
-    PollReach tcp udp (chainIdleApi (networkTakes R MB) api) initial after.joined := by
+    PollReach tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst api) initial after.joined := by
   cases idle with
   | idle _ prepared upper pending _ =>
     let tick := before.concrete.ifaceState.stack.last_now
@@ -39,17 +41,17 @@ theorem lower_idle_reaches {Q A : Type} {api : Api Layers Q A}
       ok (none, after.joined.lower) at prepared
     refine Reach.call (now := tick) (q := .inr (.prepare tick)) (x := .inr true)
       reach ⟨after.joined.lower, prepared⟩ ?_
-    exact (chainIdleApi.call_idle prepared).trans
+    exact (chainScheduleApi.call_idle prepared).trans
       (congrArg (fun state => ok ((Sum.inr true : Sum A Bool), state)) written)
 
 /-- The quiet continuation preserves the native device trace and the
 exact live point even when a previously selected UDP socket was removed. -/
 theorem egress_idle_cursor_exact {Q A : Type} {api : Api Layers Q A}
     {initial : Layers} {inv : Point → Prop} {dev0 : D} {ready : State}
-    (cursor : EgressCursor driver now tcp udp (chainIdleApi (networkTakes R MB) api)
+    (cursor : EgressCursor driver now tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst api)
       initial inv dev0 ready) :
     ∃ point ops, point.concrete = ready ∧
-      PollReach tcp udp (chainIdleApi (networkTakes R MB) api) initial point.joined ∧
+      PollReach tcp udp (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst api) initial point.joined ∧
       TxDeviceTrace driver now dev0 ops ready.dev ∧ inv point := by
   cases cursor with
   | exact reach tx live => exact ⟨_, _, rfl, reach, tx, live⟩

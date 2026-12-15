@@ -296,18 +296,18 @@ theorem egress_loop_closing_related_and_sweep
     {changed swept : Bool}
     (rowsLaw : RowsLawful rowOps)
     (entry : EgressEntryInv tcp udp live controlStart input control' joined')
-    (prior : PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial joined')
+    (prior : PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial joined')
     (egressLiveStart : egressLive input.state)
     (egressSpec : ∀ tcpIdle, EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
       EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-        (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial (LiveEgressPoint tcp egressLive))
+        (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial (LiveEgressPoint tcp egressLive))
     (run : EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty
       input.state mid input.received changed)
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets))
     (ifaceEq : mid.ifaceState = out.ifaceState) :
     ∃ tx controlOut final,
       TxDeviceTrace driver input.now input.state.dev tx mid.dev ∧
-      PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial final ∧
+      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial final ∧
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧
       ClosingSweepBookkeeping tcp mid.sockets swept out.sockets ∧
       egressLive mid := by
@@ -338,7 +338,7 @@ theorem public_poll_reach_live_egress_with_bookkeeping
     {timestamp : time.Instant} {answer : iface.PollResult}
     (rowsLaw : RowsLawful rowOps)
     (live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop)
-    (entry : PrefixConfigBridge tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial live)
+    (entry : PrefixConfigBridge tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial live)
     (egressLive : Input → State → Prop)
     (enteredLive : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
@@ -346,9 +346,9 @@ theorem public_poll_reach_live_egress_with_bookkeeping
     (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
       EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-        (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial (LiveEgressPoint tcp (egressLive input)))
+        (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial (LiveEgressPoint tcp (egressLive input)))
     (related : Related start.ifaceState start.sockets control joined)
-    (prior : PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial joined)
+    (prior : PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clockMicros : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (linkDue : start.ifaceState.stack.link_due.val =
@@ -362,7 +362,7 @@ theorem public_poll_reach_live_egress_with_bookkeeping
       RxDeviceTrace driver input.now start.dev rx input.state.dev ∧
       input.received = !rx.isEmpty ∧
       TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
-      PollReach tcp udp (pollTcpCallsWithIdle tcp deviceMtu udpApi) initial final ∧
+      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial final ∧
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧
       egressLive input mid ∧
       mid.ifaceState = out.ifaceState ∧

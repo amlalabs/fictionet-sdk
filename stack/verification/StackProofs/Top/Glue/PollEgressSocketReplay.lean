@@ -21,6 +21,8 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "TransportOps" => StackDriven.Prepare.transportsTakes
+  tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
 local notation "UdpSockets" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
 local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -98,11 +100,11 @@ theorem egress_udp_pull_all_with_idle_lower {Q A : Type} {tcpApi : Api TcpState 
     (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
       point.concrete.ifaceState.stack.last_now = ok next) :
     ∃ control joined,
-      PollReach tcp udp (chainIdleApi (StackDriven.Prepare.networkTakes R MB) (pollUdpCallsApi udp tcpApi))
+      PollReach tcp udp (chainScheduleApi (StackDriven.Prepare.networkTakes R MB) (TransportOps).LayerInst (pollUdpCallsApi udp tcpApi))
         point.joined joined ∧
       Live ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := next } }, control, joined⟩ := by
   obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed (tcpApi := tcpApi) live.1 pull
-  exact ⟨_, _, reached.withIdleLower, related, udp_pull_keeps_ready rows live.2 pull⟩
+  exact ⟨_, _, reached.withScheduleCalls, related, udp_pull_keeps_ready rows live.2 pull⟩
 
 /-- Moving the addressed drain before an idle lower prepare preserves both
 exact native points and their live socket facts. -/
@@ -116,7 +118,7 @@ theorem egress_udp_pull_after_idle_with_idle_lower {Q A : Type} {tcpApi : Api Tc
     (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
       post.concrete.ifaceState.stack.last_now = ok next) :
     ∃ pre' post',
-      PollReach tcp udp (chainIdleApi (StackDriven.Prepare.networkTakes R MB) (pollUdpCallsApi udp tcpApi))
+      PollReach tcp udp (chainScheduleApi (StackDriven.Prepare.networkTakes R MB) (TransportOps).LayerInst (pollUdpCallsApi udp tcpApi))
         pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst pre' .Nothing none post' ∧
@@ -127,11 +129,11 @@ theorem egress_udp_pull_after_idle_with_idle_lower {Q A : Type} {tcpApi : Api Tc
     egress_udp_pull_after_idle_addressed (tcpApi := tcpApi) idle socketsEq preLive.1 postLive.1 pull
   have prePull := pull
   rw [socketsEq, idle.idle_keeps_last_now] at prePull
-  exact ⟨pre', post', reached.withIdleLower, idle', preEq, postEq, same,
+  exact ⟨pre', post', reached.withScheduleCalls, idle', preEq, postEq, same,
     ⟨preRelated, preEq.symm ▸ udp_pull_keeps_ready rows preLive.2 prePull⟩,
     ⟨postRelated, postEq.symm ▸ udp_pull_keeps_ready rows postLive.2 pull⟩⟩
 
-local notation "ApiWithIdle" api => chainIdleApi (StackDriven.Prepare.networkTakes R MB) (pollUdpCallsApi udp api)
+local notation "ApiWithIdle" api => chainScheduleApi (StackDriven.Prepare.networkTakes R MB) (TransportOps).LayerInst (pollUdpCallsApi udp api)
 
 /-- Assemble the scheduler history from its lower and active transport
 receipts. The clock write, addressed UDP drains and quiet round follow

@@ -101,11 +101,12 @@ private theorem PrefixLive.replayed {layers : Layers → Prop}
 /-- The common entry invariant supplies all scheduling and bookkeeping
 fields for both ordinary polls and polls acquiring an IPv4 address. -/
 theorem PrefixLive.of_operations {Q X : Type} {api : Api Layers Q X} {initial : Layers}
+    (replay : PrefixReplay tcp udp api initial)
     (operations : PrefixOperations tcp udp api initial
       (PrefixLive tcp udp (PollReach tcp udp api initial))) :
     PrefixConfigBridge tcp udp api initial (PrefixLive tcp udp (PollReach tcp udp api initial)) :=
   PrefixLive.bridge {
-    toPrefixReplay := operations.toPrefixReplay
+    toPrefixReplay := replay
     routesApplied := fun s out set ctrl joined prior rel live run => by
       obtain ⟨reach, medium⟩ := operations.routesApplied s out set ctrl joined prior rel live run
       obtain ⟨_, _, applied, _⟩ := routes_due_related s set run rel

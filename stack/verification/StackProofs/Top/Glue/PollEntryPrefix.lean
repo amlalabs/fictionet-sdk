@@ -49,8 +49,7 @@ structure PrefixOperations
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers)
-    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
-    extends PrefixReplay tcp udp api initial where
+    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop where
   routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (control : Control) (joined : Layers),
     PollReach tcp udp api initial joined →

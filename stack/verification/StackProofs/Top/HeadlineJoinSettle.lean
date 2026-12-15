@@ -78,7 +78,7 @@ theorem iface_reach_joined_with_settle
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem tcp₁ deviceMtu = ok s₀.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas = ok (some s₀.upper.second))
     (run : Reach (ifaceShapeT ipMem tcpMem udpMem)
-      (chainIdleApi (linkIpTakes ipMem) (chainApi
+      (chainScheduleApi (linkIpTakes ipMem) (transportsT tcpMem udpMem).LayerInst (chainApi
         (pairApi (TcpLayerTopJoin.tcpHostApiWithSettleOn tcpMem deviceMtu) (UdpLayerTop.udpApiWithPull udpMem (udpApi udpMem)))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
