@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeTransportFullReservation
 import StackProofs.Top.Glue.PollConfiguredNativePrefix
 import StackProofs.Top.Glue.PollRecoveringEgressHistory
 import StackProofs.Top.Glue.PollConfiguredNetworkHistory
@@ -208,167 +209,24 @@ private theorem local_egress_full_step
   have selectedReach : PollReach tcp udp (pollAddressedTransportApi tcp udp (openPollApi tcp udp deviceMtu))
       point.joined selected.joined :=
     (choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls
-  have selectedRelated : RelatedByRows TcpRows selected.concrete.ifaceState selected.concrete.sockets
-      selected.control selected.joined := live.1.1.chooseTransport turn
   obtain ⟨⟨linkLog, linkHistory, linkLive⟩, ⟨ipLog, ipHistory, ipLive⟩⟩ :=
     link_ip_live_of_networkChainHistory live.1.1 live.2.1
   have medium := hooks.linkMedium linkLive
-  have payloadFits (bare : isIp = true) := hooks.ipPayloadFits bare ipLive
-  have own (bare : isIp = true) : StackDriven.Own
-      (⟨selected.concrete.ifaceState.stack,
-        ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
-          StackDriven.State R MB TM B G C O UM U P Rows Addr) := by
-    have native := own_of_udp_ready_point (ready := point.concrete) hooks live.2.2
+  have bareFits (bare : isIp = true) {request} {header : layer.Header (fictionet_interface_packets.Frame U32)}
+      (head : (ipLayer R MB).header point.concrete.ifaceState.stack.ip request =
+        ok (.Now header, point.concrete.ifaceState.stack.ip)) :
+      ¬ header.requested.bytes > LinkEffect.sendMtu point.concrete.ifaceState.stack.link header.requested.next_hop := by
+    have own := own_of_udp_ready_point (ready := point.concrete) hooks live.2.2
       ⟨linkLog, linkHistory, linkLive⟩ ⟨ipLog, ipHistory, ipLive⟩ bare
-    exact ⟨native.link_due, native.link_clock, native.ip_fits_link, native.ip_clock⟩
-  have hDenial : ∀ {offset total : Usize} {request : IpSend U32 Unit}
-      {unit : layer.Header (IpSend U32 Unit)} {outerH : layer.Header fictionet_interface_frames.Device}
-      {raw : Option (Slice U8)} {back : Option (Slice U8) → D},
-      (transportsTakes Tcp Udp).LayerInst.prepare
-        (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).upper
-        selected.concrete.ifaceState.stack.last_now =
-        ok (some unit, (joinedView after.ifaceState after.sockets
-          { selected.control with transportPending := .Upper outerH.len unit.requested total }).upper) →
-      (networkTakes R MB).LayerInst.header
-        (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
-        ok (.Now outerH, (joinedView after.ifaceState after.sockets
-          { selected.control with transportPending := .Upper outerH.len unit.requested total }).lower) →
-      outerH.len + unit.len = ok total →
-      driver.transmit selected.concrete.dev now (if total < outerH.least then outerH.least else total) =
-        ok (raw, back) →
-      (raw = none ∨ ∃ buf, raw = some buf ∧ buf.len < (if total < outerH.least then outerH.least else total)) →
-      after.dev = back raw →
-      offset = outerH.len → request = unit.requested →
-      ∃ joined,
-        PollReach tcp udp (pollAddressedTransportApi tcp udp (openPollApi tcp udp deviceMtu)) point.joined joined ∧
-        RelatedByRows TcpRows after.ifaceState after.sockets
-          { selected.control with transportPending := .Upper offset request total } joined ∧
-        TxDeviceTrace driver now point.concrete.dev [] after.dev ∧
-        OuterChainInv bundle joined := by
-    intro offset total request unit outerH raw back prepared header added transmit denial writeback rfl rfl
-    obtain ⟨_, reserved, agrees⟩ := scheduled_upper_reservation_by_rows hooks.tcpRows selectedRelated.1
-      prepared header added rfl
-    rw [← selectedRelated.2] at reserved
-    have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) selected.joined _ :=
-      scheduled_upper_reservation_reaches .start reserved
-    have totalReach : PollReach tcp udp (pollAddressedTransportApi tcp udp (openPollApi tcp udp deviceMtu))
-        point.joined _ := selectedReach.append (with_addressed_transport_api ran)
-    refine ⟨_, totalReach, Related.byRows rfl |>.writeTcpRows agrees, ?_,
-      (layerStatesLive_of_egress_only_from outer totalReach).outerInv⟩
-    rw [writeback]
-    exact .denied transmit denial (.nil _)
-  cases turn with
-  | First =>
-    have offered : ∃ unit prepared, (StackGlue.tcpLayer Tcp).prepare point.concrete.sockets.tcp.host
-        point.concrete.ifaceState.stack.last_now = ok (some unit, prepared) := by
-      cases isIp with
-      | true => obtain ⟨u, _, _, p, _, _, _, r, _⟩ := tcp_ip_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-      | false => obtain ⟨u, _, _, _, _, _, _, _, p, _, _, _, r, _⟩ := tcp_eth_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-    obtain ⟨_, _, offered⟩ := offered
-    have denied := (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
-      point.concrete.dev point.concrete.sockets offered).trans full
-    cases isIp with
-    | true =>
-      obtain ⟨unit, header, total, prepared, _, raw, back, offered', _, _, ipHeader, least, enabled,
-        added, _, _, _, transmit, unavailable, _, written, _, _, state, socketsWrite⟩ :=
-          tcp_ip_step_full_operations driver tcp udp denied
-      let ctrl : Control := { selected.control with transportPending := .Upper header.len unit.requested total }
-      have net := tcp_ip_step_full_network_header selected.control.networkPending medium ipHeader least enabled
-        (bare_ip_offer_fits_link_of_payload_bounds (own rfl) medium (payloadFits rfl) ipHeader)
-      have headerRun : (networkTakes R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
-          ok (.Now ⟨header.len, (), 0#usize⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
-      have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
-          (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).upper
-          selected.concrete.ifaceState.stack.last_now =
-          ok (some unit, (joinedView after.ifaceState after.sockets ctrl).upper) := by
-        have sel := pair_prepare_tcp_ready Tcp Udp selected.concrete.sockets.tcp.host prepared
-          selected.concrete.sockets.udp.udp selected.concrete.sockets.udp.udp .First selected.control.holder
-          selected.concrete.ifaceState.stack.last_now unit offered' (by intro imp; cases imp)
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport,
-          udp_after_preference, ctrl, state, socketsWrite] using sel
-      have noPad : ¬ total < (0#usize : Usize) := Nat.not_lt_zero _
-      obtain ⟨j, rj, kj, tj, oj⟩ := hDenial prepRun headerRun added
-        (by simpa only [noPad, ↓reduceIte, selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit)
-        (by simpa only [noPad, ↓reduceIte] using unavailable) written rfl rfl
-      exact ⟨header.len, unit.requested, total, j, rj, kj, tj, oj⟩
-    | false =>
-      obtain ⟨unit, header, _, _, _, _, offset, total, prepared, _, raw, back, offered', _, _,
-        ipHeader, least, _, _, linkHeader, _, _, _, offsetSize, added, _, _, _, transmit, unavailable, _,
-        written, _, _, state, socketsWrite⟩ := tcp_eth_step_full_operations driver tcp udp denied
-      let ctrl : Control := { selected.control with transportPending := .Upper offset unit.requested total }
-      obtain ⟨_, _, net⟩ := tcp_eth_step_full_network_header selected.control.networkPending
-        medium ipHeader least linkHeader offsetSize
-      have headerRun : (networkTakes R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
-          ok (.Now ⟨offset, (), MIN_FRAME⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
-      have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
-          (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).upper
-          selected.concrete.ifaceState.stack.last_now =
-          ok (some unit, (joinedView after.ifaceState after.sockets ctrl).upper) := by
-        have sel := pair_prepare_tcp_ready Tcp Udp selected.concrete.sockets.tcp.host prepared
-          selected.concrete.sockets.udp.udp selected.concrete.sockets.udp.udp .First selected.control.holder
-          selected.concrete.ifaceState.stack.last_now unit offered' (by intro imp; cases imp)
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport,
-          udp_after_preference, ctrl, state, socketsWrite] using sel
-      obtain ⟨j, rj, kj, tj, oj⟩ := hDenial prepRun headerRun added
-        (by simpa only [selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit) unavailable written rfl rfl
-      exact ⟨offset, unit.requested, total, j, rj, kj, tj, oj⟩
-  | Second =>
-    have offered : ∃ unit prepared, (StackGlue.udpLayer Udp).prepare point.concrete.sockets.udp.udp
-        point.concrete.ifaceState.stack.last_now = ok (some unit, prepared) := by
-      cases isIp with
-      | true => obtain ⟨u, _, _, p, _, _, _, r, _⟩ := udp_ip_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-      | false => obtain ⟨u, _, _, _, _, _, p, _, _, _, _, _, r, _⟩ := udp_eth_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-    obtain ⟨_, _, offered⟩ := offered
-    have denied := (udp_step_with_preferred_turn (ready := point.concrete) isIp offered).trans full
-    cases isIp with
-    | true =>
-      obtain ⟨unit, header, total, _, _, raw, back, offered', _, _, _, ipHeader, least, enabled,
-        added, _, _, _, transmit, unavailable, _, written, _, _, state, socketsWrite⟩ :=
-          udp_ip_step_full_operations driver tcp udp denied
-      let ctrl : Control := { selected.control with transportPending := .Upper header.len unit.requested total }
-      have net := udp_ip_step_full_network_header selected.control.networkPending medium ipHeader least enabled
-        (bare_ip_offer_fits_link_of_payload_bounds (own rfl) medium (payloadFits rfl) ipHeader)
-      have headerRun : (networkTakes R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
-          ok (.Now ⟨header.len, (), 0#usize⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
-      have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
-          (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).upper
-          selected.concrete.ifaceState.stack.last_now =
-          ok (some unit, (joinedView after.ifaceState after.sockets ctrl).upper) := by
-        have sel := pair_prepare_udp_ready Tcp Udp selected.concrete.sockets.tcp.host
-          selected.concrete.sockets.tcp.host selected.concrete.sockets.udp.udp _ .Second
-          selected.control.holder selected.concrete.ifaceState.stack.last_now unit offered' (by intro imp; cases imp)
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport,
-          tcp_after_preference, ctrl, state, socketsWrite] using sel
-      have noPad : ¬ total < (0#usize : Usize) := Nat.not_lt_zero _
-      obtain ⟨j, rj, kj, tj, oj⟩ := hDenial prepRun headerRun added
-        (by simpa only [noPad, ↓reduceIte, selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit)
-        (by simpa only [noPad, ↓reduceIte] using unavailable) written rfl rfl
-      exact ⟨header.len, unit.requested, total, j, rj, kj, tj, oj⟩
-    | false =>
-      obtain ⟨unit, header, _, _, offset, total, _, _, raw, back, _, _, offered', _,
-        ipHeader, least, _, linkHeader, _, _, offsetSize, added, _, _, _, transmit, unavailable, _,
-        written, _, _, state, socketsWrite⟩ := udp_eth_step_full_operations driver tcp udp denied
-      let ctrl : Control := { selected.control with transportPending := .Upper offset unit.requested total }
-      obtain ⟨_, _, net⟩ := udp_eth_step_full_network_header selected.control.networkPending
-        medium ipHeader least linkHeader offsetSize
-      have headerRun : (networkTakes R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
-          ok (.Now ⟨offset, (), MIN_FRAME⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
-      have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
-          (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).upper
-          selected.concrete.ifaceState.stack.last_now =
-          ok (some unit, (joinedView after.ifaceState after.sockets ctrl).upper) := by
-        have sel := pair_prepare_udp_ready Tcp Udp selected.concrete.sockets.tcp.host
-          selected.concrete.sockets.tcp.host selected.concrete.sockets.udp.udp _ .Second
-          selected.control.holder selected.concrete.ifaceState.stack.last_now unit offered' (by intro imp; cases imp)
-        simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport,
-          tcp_after_preference, ctrl, state, socketsWrite] using sel
-      obtain ⟨j, rj, kj, tj, oj⟩ := hDenial prepRun headerRun added
-        (by simpa only [selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit) unavailable written rfl rfl
-      exact ⟨offset, unit.requested, total, j, rj, kj, tj, oj⟩
+    exact bare_ip_offer_fits_link_of_payload_bounds own (by simpa only [bare, ↓reduceIte] using medium)
+      (hooks.ipPayloadFits bare ipLive) head
+  obtain ⟨offset, request, total, joined, _, reserve, related, trace⟩ :=
+    native_transport_full_reservation hooks.tcpRows live.1.1 medium bareFits full
+  have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) selected.joined joined :=
+    scheduled_upper_reservation_reaches .start reserve
+  have totalReach := selectedReach.append (with_addressed_transport_api ran)
+  exact ⟨offset, request, total, joined, totalReach, related, trace,
+    (layerStatesLive_of_egress_only_from outer totalReach).outerInv⟩
 
 /-- Local-outer stable `EgressHistorySpec` over `pollAddressedTransportApi (openPollApi ...)`
 carrying `OuterChainInv bundle point.joined` directly inside `inv`: requires
