@@ -98,6 +98,22 @@ theorem IpNativeStaticRoutes4Clean.arriveReady
   noBcastTie4 := clean.toRoutes4NoBcastTie
   monoRoutes := Or.inr clock
 
+/-- If an off-link IPv4 send persists its RFC cache entry while static
+routes are installed, the prepare invariant requires that entry to be the
+active Redirect. This also applies when the selected static route is absent. -/
+theorem IpNativeStaticRoutes4Clean.cacheAfterSend_redirect
+    {cfg : HostConfig} {e4 : List Cidr4} {r4 : List routes.Route4}
+    {s : StackDriven.IpState R MB} {before after : HostPaths} {key : PathKey} {hop : List UInt8}
+    (clean : IpNativeStaticRoutes4Clean e4 r4 s after)
+    (nonempty : r4 ≠ []) (family : key.ipv6 = false)
+    (remote : direct cfg key.ipv6 key.source key.destination = false)
+    (sent : CacheAfterSend cfg before key hop after) :
+    Nonempty (RedirectRoute (redirOf s.host) ⟨key, hop⟩) := by
+  have cached := sent.2.2.2.2 remote
+  exact redirect_route (clean.noStaleDefault nonempty ⟨key, hop⟩
+    (List.mem_of_find?_eq_some cached) family)
+
+#print axioms IpNativeStaticRoutes4Clean.cacheAfterSend_redirect
 #print axioms IpNativeStaticRoutes4Clean.of_commit
 #print axioms IpNativeStaticRoutes4Clean.after_wrap4
 #print axioms IpNativeStaticRoutes4Clean.toRoutes4NoBcastTie
