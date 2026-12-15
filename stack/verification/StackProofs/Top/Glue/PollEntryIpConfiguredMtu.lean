@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFields
+import StackProofs.Top.Glue.PollEntryIpConfiguredAcquire
+import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 
 /-! The native configuration writes preserve the IP MTU and the payload
@@ -24,6 +25,17 @@ theorem IpEgressMtu.of_ipInv {mtu : Usize} {ip : StackDriven.IpState R MB}
     (fixed : ip.host.config.mtu = mtu) :
     IpEgressMtu mtu ip := by
   refine ⟨fixed, ?_, IpPayloadFitsMtu.of_ipInv live⟩
+  rw [← fixed, live.cfgEq, ← live.pmax.mtu6_eq]
+  exact live.pmax.mtu6_le
+
+theorem IpEgressMtu.of_configuredInv {mtu : Usize} {ip : StackDriven.IpState R MB}
+    {c e4 e6 r4 r6 g4 g6 q}
+    (live : IpConfiguredInv c e4 e6 r4 r6 g4 g6 ip q)
+    (fixed : ip.host.config.mtu = mtu) :
+    IpEgressMtu mtu ip := by
+  have floor := live.bounds.mtuGe
+  rw [live.cfgEq] at floor
+  refine ⟨fixed, ?_, IpPayloadFitsMtu.of_payloadMax live.cfgEq floor live.pmax⟩
   rw [← fixed, live.cfgEq, ← live.pmax.mtu6_eq]
   exact live.pmax.mtu6_le
 
@@ -162,9 +174,33 @@ theorem ipAcquireStep_with_egressMtu
   obtain ⟨after, native, related⟩ := acquire link ip log history active start.1
   exact ⟨after, native, related, start.2.set_acquiring4 native⟩
 
+/-- Configured routes preserve the IP MTU bounds on the public poll reading. -/
+theorem ipConfigPollRel_egressMtu_routesStep
+    (hosts : Whole.Hosts) (ctor : Whole.State → Prop) (mtu : Usize) :
+    IpRoutesStep (applyIpRoutesCall (R := R) (MB := MB)) (fun _ => none)
+      (fun ip log history => IpConfigPollRel hosts ctor ip log history ∧ IpEgressMtu mtu ip) := by
+  intro ip log history call state
+  exact ipConfigRel_egressMtu_routesStep hosts ctor mtu ip log (history.map pollIpEvToControl) call state
+
+/-- The public acquisition reading can retain the same bare-IP egress MTU
+used by the configured route steps. -/
+theorem ipConfigPollRel_egressMtu_acquireStep
+    (hosts : Whole.Hosts) (ctor : Whole.State → Prop) (mtu : Usize) :
+    IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
+      (fun enabled => IpConfigEv.normal (.setAcquiring4 enabled))
+      RfcFormIpReading.IpCall.acquiring
+      (fun ip log history => IpConfigPollRel hosts ctor ip log history ∧ IpEgressMtu mtu ip) :=
+  ipAcquireStep_with_egressMtu (ipConfigPollRel_acquireStep R MB hosts ctor)
+
+#print axioms IpEgressMtu.of_configuredInv
 #print axioms IpConfiguredPostCommit.keeps_ipEgressMtu
 #print axioms applyIpRoutesCall_keeps_ipEgressMtu
 #print axioms ipConfigRel_egressMtu_routesStep
 #print axioms ipAcquireStep_with_egressMtu
+#print axioms ipConfigPollRel_egressMtu_routesStep
+#print axioms ipConfigPollRel_egressMtu_acquireStep
 
 end StackGlue.Poll

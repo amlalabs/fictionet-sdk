@@ -209,17 +209,24 @@ def IpPayloadFitsMtu (ip : StackDriven.IpState R MB) : Prop :=
   20 + ip.host.payload_max.1.val ≤ ip.host.config.mtu.val ∧
   40 + ip.host.payload_max.2.val ≤ ip.host.config.mtu.val
 
+theorem IpPayloadFitsMtu.of_payloadMax
+    {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
+    (cfgEq : ip.host.config = cfg) (floor : 576 ≤ cfg.mtu.val)
+    (pmax : IpLayerSend.PayloadMax cfg e4 e6 g4 g6 ip q) :
+    IpPayloadFitsMtu ip := by
+  unfold IpPayloadFitsMtu
+  rw [cfgEq, pmax.payload4, pmax.payload6]
+  have low := pmax.mtu6_floor
+  have high := pmax.mtu6_le
+  omega
+
 theorem IpPayloadFitsMtu.of_ipInv
     {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
     (live : IpLayerSend.IpInv (ipMem R MB) cfg e4 e6 g4 g6 ip q) :
     IpPayloadFitsMtu ip := by
-  unfold IpPayloadFitsMtu
-  rw [live.cfgEq, live.pmax.payload4, live.pmax.payload6]
+  refine IpPayloadFitsMtu.of_payloadMax live.cfgEq ?_ live.pmax
   have configFloor := live.cfgOk.mtu_ge
-  have floor : 576 ≤ cfg.mtu.val := by split at configFloor <;> omega
-  have low := live.pmax.mtu6_floor
-  have high := live.pmax.mtu6_le
-  omega
+  split at configFloor <;> omega
 
 /-- The outgoing payload and the native header fit the Link MTU on bare IP. -/
 theorem bare_ip_offer_fits_link_of_payload_bounds
