@@ -140,19 +140,21 @@ theorem tcp_ethernet_emit_to_joined
 /-- Match the TCP Ethernet step's actual loan, emit and device writeback
 after joining the native and layer preparations. -/
 theorem tcp_ethernet_ready_step_to_joined
-    {start staged : Point} {out : State} {went : iface.Went} {plan : tx.EthPlan}
+    {start staged : Point} {nativeStart out : State} {went : iface.Went} {plan : tx.EthPlan}
     {offer : fictionet_core.layer.Header fictionet_interface_frames.Device}
     {headerLen least : Usize}
     (related : start.related) (stagedRelated : staged.related)
     (prepared : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
       ok (some offer, staged.joined))
-    (nativePrepare : tx.Stack.prepare_tcp_eth Tcp start.concrete.ifaceState.stack
-      start.concrete.sockets.tcp.host =
+    (nativePrepare : tx.Stack.prepare_tcp_eth Tcp nativeStart.ifaceState.stack
+      nativeStart.sockets.tcp.host =
       ok (.Emit plan, staged.concrete.ifaceState.stack, staged.concrete.sockets.tcp.host))
-    (socketWrite : staged.concrete.sockets = { start.concrete.sockets with
-      tcp := { start.concrete.sockets.tcp with host := staged.concrete.sockets.tcp.host } })
+    (socketWrite : staged.concrete.sockets = { nativeStart.sockets with
+      tcp := { nativeStart.sockets.tcp with host := staged.concrete.sockets.tcp.host } })
     (clock : staged.concrete.ifaceState.stack.last_now = start.concrete.ifaceState.stack.last_now)
     (dev : staged.concrete.dev = start.concrete.dev)
+    (sourceDev : nativeStart.dev = start.concrete.dev)
+    (sourceIface : nativeStart.ifaceState = { start.concrete.ifaceState with stack := nativeStart.ifaceState.stack })
     (facade : staged.concrete.ifaceState = { start.concrete.ifaceState with stack := staged.concrete.ifaceState.stack })
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.ip_request plan.total)
     (length : offer.len = plan.frame_len)
@@ -171,8 +173,8 @@ theorem tcp_ethernet_ready_step_to_joined
     (frameFits : plan.total ≤ plan.frame_len)
     (deviceSize : ∀ {buf : Slice U8} {back}, driver.transmit staged.concrete.dev now offer.len =
       ok (some buf, back) → offer.len ≤ buf.len → buf.len = offer.len)
-    (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp start.concrete.ifaceState now
-      start.concrete.dev start.concrete.sockets = ok (went, out.toTuple)) :
+    (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp nativeStart.ifaceState now
+      nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
     ∃ control joined frames,
       TurnStepJoined driver tcp udp now start.concrete.ifaceState start.concrete.dev
         start.concrete.sockets start.control start.joined went frames
@@ -186,17 +188,19 @@ theorem tcp_ethernet_ready_step_to_joined
       ok (sent, final, sockets, devOut) := by
     rw [length]
     unfold transportSend
-    rw [dev]
+    rw [dev, ← sourceDev]
     have same := congrArg (fun ss : SocketState =>
-      iface.egress.InterfaceOf.send_tcp_eth driver tcp udp staged.concrete.ifaceState.stack ss plan now start.concrete.dev)
+      iface.egress.InterfaceOf.send_tcp_eth driver tcp udp staged.concrete.ifaceState.stack ss plan now nativeStart.dev)
       socketWrite
     exact same.trans send
   cases out
   dsimp only [EgressState.toTuple] at rest
   cases sent <;> cases Library.ok_inj rest <;>
     refine transport_send_to_joined
-      (out := ⟨{ start.concrete.ifaceState with stack := final }, devOut, sockets⟩)
-      _ _ related stagedRelated prepared clock dev pending deviceSize ?_ rfl facade nativeSend
+      (out := ⟨{ nativeStart.ifaceState with stack := final }, devOut, sockets⟩)
+      _ _ related stagedRelated prepared clock dev pending deviceSize ?_
+      (congrArg (fun state : iface.InterfaceOf R MB => { state with stack := final }) sourceIface)
+      facade nativeSend
   all_goals
     intro buf bytes stack host exactLen emit
     obtain ⟨joined, output, kept⟩ := tcp_ethernet_emit_to_joined stagedRelated pending selected medium ipHeader
