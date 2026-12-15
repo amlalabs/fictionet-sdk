@@ -25,7 +25,7 @@ other library without it. A new folder is one `lean_lib` here. Modules are found
 target), and `cargo xtask verify` the programs from
 `.lake/build/executables.json` (the `executables` target). -/
 
-require aeneas from git "https://github.com/amlalabs/aeneas" @ "d44b42b62958acbca03fe25351d18129926e8f63" / "backends/lean"
+require aeneas from git "https://github.com/amlalabs/aeneas" @ "7c0bd56293c24b0a39c27bf4b1aa304e466be805" / "backends/lean"
 
 package fictionet where
   -- A warning fails the build, so a `sorry` does too. The heartbeat limit
