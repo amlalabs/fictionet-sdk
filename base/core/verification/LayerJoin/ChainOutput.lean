@@ -224,6 +224,29 @@ theorem chain_grown {X P₁ P₂ : Prop} {now : Nat} {H : List (Ev Bl Ab' Rq' Ur
   · rw [gH'.resolvings_eq, g₁.resolvings_eq, g₂.resolvings_eq]; exact dk.resolving
   · rw [gH'.failedUps_eq, g₂.failedUps_eq]; exact dk.failed
 
+/-- Record an emitted upper unit and its wrapped frame from the exact
+component histories. The history step does not require another prepare
+of the lower component. -/
+theorem chain_record_forwarded_unit
+    {s : layer.Chain L U Rq' Rq N}
+    {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    (request : Rq) (payload : List U8) (device : Rd) (frame : List U8)
+    (linked : Linked h₁ h₂)
+    (below : belows H = belows h₁) (cameEq : came H = came h₁) (down : downs H = downs h₁)
+    (out : outs H = ups h₂) (above : aboves H = aboves h₂)
+    (lost : losts H = [] ∨
+      ((∃ t now b t', lo.arrive t now b = ok (.Held, t')) ∧
+       (∃ t now b y t', up.arrive t now b = ok (.Up y, t'))))
+    (deferrals : KeepsDeferrals h₁ h₂ H)
+    (lower : I₁ s.lower (h₁ ++ [.above (.unit request payload), .down (.unit device frame)]))
+    (upper : I₂ s.upper (h₂ ++ [.down (.unit request payload)])) :
+    ChainInv lo up I₁ I₂ s (H ++ [.down (.unit device frame)]) := by
+  refine ⟨_, _, lower, upper, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp [deferrals.lower, deferrals.upper, deferrals.resolving, deferrals.failed,
+    Item.asked, linked.up, linked.down, linked.failed, linked.waiting, below, cameEq, down, out, above, lost]
+
 /-- The calls a join makes while an output waits on the layer below:
 scheduling retries keeps the upper layer's invariant after it defers the
 selected output. The resolution the output waits on is `JoinResolution`'s. -/
@@ -619,22 +642,22 @@ theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
               rw [hb3, setSlice_eq (by rw [hzl]; simp; omega), hzl, hout2, List.take_left' hs3,
                 List.drop_of_length_le (by simp [List.length_drop, hl1, hs3]; omega)]
               simp [pad, hs3]
-            refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back3 z, ?_, ?_,
-              _, _, j₁', j₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back3 z, ?_, ?_, ?_⟩
             · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ei1, ee₂,
                 ei2, ew₁, Slice.len_val, Slice.length, hl2, cf, ei3, ez]
             · simp only [Slice.length]; rw [hfin]; simp [pad, hs3]; omega
-            all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hdrop, hfin]
+            · exact chain_record_forwarded_unit unit.requested s1.val outer.requested (back3 z).val
+                lk eb ev ed eu ea eh dk (by simpa only [hdrop, hfin] using j₁') j₂'
           · have hL : out.val.length = en.val := by omega
             have hfin : (back2 s3).val = pad outer.least.val s3.val := by
               rw [pad_of_le (by omega), hout2, List.drop_of_length_le (by omega)]
               simp
-            refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back2 s3, ?_, ?_,
-              _, _, j₁', j₂', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back2 s3, ?_, ?_, ?_⟩
             · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ei1, ee₂,
                 ei2, ew₁, Slice.len_val, Slice.length, hl2, hL]
             · simp only [Slice.length]; omega
-            all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hdrop, hfin]
+            · exact chain_record_forwarded_unit unit.requested s1.val outer.requested (back2 s3).val
+                lk eb ev ed eu ea eh dk (by simpa only [hdrop, hfin] using j₁') j₂'
         -- The chain's output dropped: the upper layer drops its unit, the lower
         -- layer passes the error up as its SEND's.
         have unsentOk : ∀ f : N, ∃ s'', (chainT up lo tells learns).LayerInst.unsent
