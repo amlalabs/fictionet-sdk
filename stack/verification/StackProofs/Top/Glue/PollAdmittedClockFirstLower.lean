@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollAdmittedClockStableEgress
+import StackProofs.Top.Glue.PollAdmittedClockTransportTurn
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 
 /-! Recover the admitted outer history from the staged Link state at the first lower call. -/
@@ -198,7 +198,7 @@ theorem recovering_first_lower_step_of_admitted_staged_outer
       exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
   exact ⟨control, joined, frame, actual, rows, nextReady, nextOuter⟩
 
-/-- Build native admitted receipts from the staged prefix and selected active turn.
+/-- Build native admitted receipts from the staged prefix and the selected non-idle transport step.
 The first lower call and closing sweep supply their histories directly. -/
 def AdmittedPollStepReceipts.of_native_staged_egress
     {deviceMtu : U32} {initial : Layers}
@@ -218,6 +218,7 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (linkLaws : LinkStagedClockLaws R MB Rel₁)
+    (tcpRows : RowsLawful rowOps)
     (udpRows : RowsLawful
       udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
@@ -235,20 +236,22 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         (AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
           AdmittedStagedOuter bundle linkLaws input.state.ifaceState.stack joinedEntry) ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
-    (activeTurn : ∀ {start : State} {timestamp : time.Instant} {input : Input}
+    (activeStep : ∀ {start : State} {timestamp : time.Instant} {input : Input}
       {control : Control} {joined : Layers} {tcpIdle : Bool},
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
         (AdmittedNativePollLive bundle deviceMtu) initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
+      ∀ {dev0 : D} {turn : layer.Turn} {before after : State} {went : iface.Went},
         EgressCursor driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-          (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 ready →
-        EgressEligibility tcp udp ready input.udpEmpty tcpIdle due waits →
-        (due || waits) = true →
-        iface.egress.InterfaceOf.turn input.isIp driver tcp udp ready.ifaceState input.now ready.dev ready.sockets
-          (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
+          (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 before →
+        went ≠ .Nothing →
+        (match turn with
+          | .First => iface.egress.InterfaceOf.tcp_step input.isIp driver tcp udp before.ifaceState input.now
+              before.dev before.sockets
+          | .Second => iface.egress.InterfaceOf.udp_step input.isIp driver tcp udp before.ifaceState input.now
+              before.dev before.sockets) = ok (went, after.toTuple) →
         TurnHistoryOutcome driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
           (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 went after)
     : AdmittedPollStepReceipts driver tcp udp
@@ -265,8 +268,10 @@ def AdmittedPollStepReceipts.of_native_staged_egress
     (fun live => live.2.2) prefixByRows
     (by
       intro _ _ input _ _ _ live prepared choice
-      exact admitted_stable_egress_history_of_turn udpRows sizeBound (exactGrants input.now)
-        (activeTurn live prepared choice))
+      apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactGrants input.now)
+      intro _ _ _ _ _ _ _ _ cursor _ active returned
+      exact admitted_egress_turn_of_active_step tcpRows udpRows
+        (activeStep live prepared choice) cursor active returned)
     (by
       intro start timestamp input _ control _ joined answer stack dev _ _ _ related entry returned
       obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
