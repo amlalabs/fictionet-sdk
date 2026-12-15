@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpStartReplay
 import StackProofs.Top.Glue.PollUdpStepDecision
+import StackProofs.Top.Glue.PollIpWantReadback
 
 /-! Match the actual native UDP ready and retry decisions against the
 joined step on the earlier reachable row table. -/
@@ -35,8 +36,6 @@ structure UdpRetryNetwork (ready after : State) (pending : layer.Pending (Frame 
   ipWait : ∀ {request : IpSend U32 Unit} {waiting : StackDriven.IpState R MB},
     (ipLayer R MB).header ready.ifaceState.stack.ip request = ok (.Later, ready.ifaceState.stack.ip) →
     (ipLayer R MB).want ready.ifaceState.stack.ip ready.ifaceState.stack.last_now request = ok waiting →
-    (networkTakes R MB).LayerInst.resolving_v6 ⟨ready.ifaceState.stack.link, waiting, pending⟩ request =
-      ok (none, ⟨ready.ifaceState.stack.link, waiting, pending⟩) ∧
     UdpRetryPrepare ⟨ready.ifaceState.stack.link, waiting, pending⟩ ready.ifaceState.stack.last_now
   linkWait : ∀ {request : Frame U32} {link : StackDriven.LinkState},
     Link.prepare_header linkMem ready.ifaceState.stack.link request = ok (.Later, link) →
@@ -103,9 +102,9 @@ theorem udp_active_step_replay
   cases decision with
   | ipWait header =>
     obtain ⟨waiting, _, want, _⟩ := ipSpec.want ready.ifaceState.stack.last_now send.requested ipLive
-    obtain ⟨noResolution, _, _, lower⟩ := retry.ipWait header want
+    obtain ⟨_, _, lower⟩ := retry.ipWait header want
     exact udp_ip_wait_replay isIp ipSpec ipLive udpSpec udpLive rows related start
-      udpReady header want noResolution lower returned
+      udpReady header want (network_ip_wait_has_no_resolution header want) lower returned
   | ipRefused header =>
     obtain ⟨_, _, lower⟩ := retry.unchanged
     exact udp_ip_refused_replay isIp udpSpec udpLive rows related start udpReady header lower returned
