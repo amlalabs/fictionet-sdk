@@ -248,14 +248,16 @@ theorem configured_network_live_of_iface_new
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {dev dev' : D} {s : iface.InterfaceOf R MB}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {bundleInitial : Layers}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ (joinedView s ss initControl)}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (seed : LayerStatesLive bundle (joinedView s ss initControl) := by exact layerStatesLive_start) :
     ConfiguredNetworkLive Rel₁ Rel₂ s.stack (joinedView s ss initControl).lower := by
   have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
   have own := facts.own ⟨ss.tcp.host, ss.udp.udp⟩
-  exact (layerStatesLive_start (bundle := bundle)).configuredNetworkLive
+  exact seed.configuredNetworkLive
     ⟨own.link_due, own.link_clock.trans (Nat.min_le_left _ _), own.ip_clock⟩
 
 /-- The exact configured receive prefix supplies the network history at
@@ -315,9 +317,10 @@ theorem configured_lower_step_replay
 same Link/IP history. -/
 theorem configured_egress_history_of_native_steps
     {deviceMtu : U32} {allowTcp : Bool} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (udpHooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
     (keepsLowerReady : ∀ {s s' : Stack R MB} {dev dev' : D} {answer : iface.Went},
       stackReady s →
@@ -348,9 +351,10 @@ theorem configured_egress_history_of_native_steps
 denial with its prepared reservation and original device loan return. -/
 theorem configured_full_outcome_at_cursor
     {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {dev0 : D} {start after : State} {turn : layer.Turn}
     (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
@@ -437,9 +441,10 @@ theorem configured_full_outcome_at_cursor
 transport writeback is already reached when the next lower call arrives. -/
 theorem configured_retry_outcome_at_cursor
     {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {stackReady : Stack R MB → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {dev0 : D} {start after : State} {turn : layer.Turn}
     (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
@@ -493,12 +498,13 @@ theorem configured_egress_history_of_scheduled_sends
     {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)
     (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
@@ -578,13 +584,15 @@ theorem configured_bounded_network_live_of_iface_new
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {dev dev' : D} {s : iface.InterfaceOf R MB}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {bundleInitial : Layers}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ (joinedView s ss initControl)}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (seed : LayerStatesLive bundle (joinedView s ss initControl) := by exact layerStatesLive_start) :
     NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
       s.stack (joinedView s ss initControl).lower := by
-  have live := configured_network_live_of_iface_new (bundle := bundle) created
+  have live := configured_network_live_of_iface_new (bundle := bundle) created seed
   have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
   exact ⟨live.2, live.1, facts.ifaceInvariants.lastNowLeMax⟩
 
@@ -596,9 +604,10 @@ theorem configured_bounded_egress_point_after_prefix
     {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
     {timestamp : time.Instant} {startControl control : Control}
     {joined : Joined R MB TM UM B G C O U P Rows Addr}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (extract : ∀ {final}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final →
       LayerStatesLive bundle final)
     (ready : LowerStackReady start.ifaceState.stack)
@@ -666,11 +675,12 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
     {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

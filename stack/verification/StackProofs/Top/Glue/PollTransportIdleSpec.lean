@@ -573,12 +573,6 @@ local notation "Bundle" =>
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
 
-private theorem outerChainInv_start (bundle : Bundle) : OuterChainInv bundle initial :=
-  ⟨[], [], [], ⟨[], ⟨[], [], ⟨[], bundle.start₁⟩, ⟨[], bundle.start₂⟩, Linked.nil, rfl, rfl,
-    rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩,
-    ⟨[], [], ⟨[], bundle.start₃⟩, ⟨[], bundle.start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
-    rfl, Or.inl rfl, KeepsDeferrals.nil⟩
-
 /-- API-independent transfer of `LayerStatesLive` across an actual idle TCP
 prepare, keeping UDP, lower state, and incoming outer reservation untouched. -/
 theorem layerStatesLive_of_transport_idle_tcp {bundle : Bundle}
@@ -607,12 +601,13 @@ theorem layerStatesLive_of_transport_idle_udp {bundle : Bundle}
 for any `baseApi` preserving `OuterChainInv bundle`. -/
 theorem layerStatesLive_of_reach_transport_idle_of {QBase ABase : Type}
     {baseApi : Api (Joined R MB TM UM B G C O U P Rows Addr) QBase ABase}
-    {bundle : Bundle} {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {bundle : Bundle} {pre s : Joined R MB TM UM B G C O U P Rows Addr}
     (baseStep : ∀ {before after}, PollReach tcp udp baseApi before after →
       OuterChainInv bundle before → OuterChainInv bundle after)
-    (run : PollReach tcp udp (chainTransportIdleApi tcp udp baseApi) initial s) :
+    (run : PollReach tcp udp (chainTransportIdleApi tcp udp baseApi) pre s)
+    (seed : OuterChainInv bundle pre := by exact (layerStatesLive_start (bundle := bundle)).outerInv) :
     LayerStatesLive bundle s := by
-  obtain ⟨H₀, hStart⟩ := outerChainInv_start bundle
+  obtain ⟨H₀, hStart⟩ := seed
   obtain ⟨H, hInv⟩ := chain_transport_idle_reach_of bundle.m₃.lawful bundle.m₄.lawful
     (fun one inv => baseStep one ⟨_, inv⟩) run hStart
   exact layerStatesLive_of_outerChainInv ⟨H, hInv⟩

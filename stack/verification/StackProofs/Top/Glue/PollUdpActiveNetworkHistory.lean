@@ -305,9 +305,10 @@ theorem udpStepOutcomeAtCursor_with_network
 any lower writeback already recorded by the cursor. -/
 theorem udp_sent_outcome_at_cursor_with_network
     {Q A : Type} {base : Api Layers Q A}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {isIp : Bool} {stackReady : Stack R MB → Prop} {dev0 : D} {start after : State}
     (scheduleLift : ∀ {before after}, PollReach tcp udp
       (chainScheduleApi (networkTakes R MB) (TransportOps).LayerInst (chainApi (pairApi a₃ a₄))) before after →

@@ -46,6 +46,7 @@ theorem configured_bare_ip_active_network_hooks_of_live_prefix
     {linkRel : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
     {ipRfc : Rfc E₂ B₂ U₂ W₂ D₂}
     {ipRel : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       linkRfc rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       bk₁ linkRel sz₁ sz₁d
@@ -54,7 +55,7 @@ theorem configured_bare_ip_active_network_hooks_of_live_prefix
       r₃ rd₃ TcpProtoSpec.maxIpPayload
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ initial}
+      al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ bundleInitial}
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr}
     {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
@@ -129,6 +130,7 @@ def configured_bare_ip_poll_step_receipts
     {rd₄' : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
     {Rel₄' : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
@@ -140,7 +142,7 @@ def configured_bare_ip_poll_step_receipts
       r₃ rd₃ TcpProtoSpec.maxIpPayload
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄' Udp.maxLength Rel₄' al₄ ev₄ initial}
+      al₃ ev₃ r₄ rd₄' Udp.maxLength Rel₄' al₄ ev₄ bundleInitial}
     (extract : ∀ {final}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final →
       LayerStatesLive bundle final)
     (linkMtu : ∀ {link log history}, linkRel link log history →

@@ -256,9 +256,10 @@ scheduled send and the granted device frame. -/
 theorem tcp_sent_outcome_at_cursor_with_network
     {isIp : Bool} {Q A : Type} {base : Api Layers Q A}
     {stackReady : Stack R MB → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {dev0 : D} {start after : State}
     (scheduleLift : ∀ {before after}, PollReach tcp udp
       (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄))) before after →
@@ -330,11 +331,12 @@ theorem tcp_sent_outcome_at_cursor_of_addressed_config
     {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {dev0 : D} {start after : State}
     (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial s →
       LayerStatesLive bundle s)

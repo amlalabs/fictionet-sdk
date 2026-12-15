@@ -267,24 +267,39 @@ theorem layerStatesLive_of_outerChainInv
   · rw [← lk.up, ups_unlesson, ups_unlesson, ← eu, outs_of_losts _ nl]
   · rw [← lk.down, aboves_unlesson, aboves_unlesson, ea]
 
-/-- The concrete component start relations give the live joined starting point. -/
-theorem layerStatesLive_start
+/-- Assemble the initial joined history when internal constructor events
+have already run and all four boundary histories are still empty. -/
+theorem layerStatesLive_of_empty_boundary_histories
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    : LayerStatesLive bundle initial := by
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    (link : ∃ log, Rel₁ s.lower.lower log [])
+    (ip : ∃ log, Rel₂ s.lower.upper log [])
+    (tcpLive : ∃ log, Rel₃ s.upper.first log [])
+    (udpLive : ∃ log, Rel₄ s.upper.second log []) :
+    LayerStatesLive bundle s := by
   have hStart : ChainInv (networkTakes R MB)
       (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
       (Unlessoned ipLessonCall ipLessonAnswer
         (ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
           (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)))
       (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
-      initial [] :=
-    ⟨[], [], ⟨[], ⟨[], [], ⟨[], bundle.start₁⟩, ⟨[], bundle.start₂⟩, Linked.nil, rfl, rfl,
+      s [] :=
+    ⟨[], [], ⟨[], ⟨[], [], link, ip, Linked.nil, rfl, rfl,
       rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩,
-      ⟨[], [], ⟨[], bundle.start₃⟩, ⟨[], bundle.start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
+      ⟨[], [], tcpLive, udpLive, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
       rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   exact layerStatesLive_of_outerChainInv ⟨[], hStart⟩
+
+/-- The concrete component start relations give the live joined starting point. -/
+theorem layerStatesLive_start
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    : LayerStatesLive bundle initial :=
+  layerStatesLive_of_empty_boundary_histories
+    ⟨[], bundle.start₁⟩ ⟨[], bundle.start₂⟩ ⟨[], bundle.start₃⟩ ⟨[], bundle.start₄⟩
 
 /-- A transport prepare at the reached pair supplies the IP payload size
 for the returned offer. -/

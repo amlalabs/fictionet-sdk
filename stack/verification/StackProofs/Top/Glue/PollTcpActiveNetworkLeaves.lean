@@ -308,9 +308,10 @@ theorem tcp_live_of_layerStatesLive_by_rows
 theorem tcpStepLiveAt_of_ready_point
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A}
     {stackReady : Stack R MB → Prop}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {before ready : Point}
     (extract : ∀ {s}, PollReach tcp udp api initial s → LayerStatesLive bundle s)
     (hooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)

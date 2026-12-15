@@ -1008,15 +1008,16 @@ theorem layerStatesLive_of_reach_addressed_transport_of
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {pre s : Joined R MB TM UM B G C O U P Rows Addr}
     (baseStep : ∀ {before after}, PollReach tcp udp base before after →
       OuterChainInv bundle before → OuterChainInv bundle after)
-    (run : PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial s) :
+    (run : PollReach tcp udp (pollAddressedTransportApi tcp udp base) pre s)
+    (seed : OuterChainInv bundle pre := by exact (layerStatesLive_start (bundle := bundle)).outerInv) :
     LayerStatesLive bundle s :=
   layerStatesLive_of_reach_transport_idle_of
     (fun ran outer => poll_transport_choice_invariant ran outer baseStep
       (fun _ turn live =>
-        (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)) run
+        (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)) run seed
 
 /-- Preserve acquisition and addressed transport operations in the joined component histories. -/
 theorem layerStatesLive_of_reach_addressed_transport
@@ -1169,7 +1170,7 @@ theorem layerStatesLive_of_reach_configured_transport_with_sync_admission
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {pre s : Joined R MB TM UM B G C O U P Rows Addr}
     {event : Bool → E₂} {allowTcp : Bool}
     (acquire : IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
@@ -1188,7 +1189,8 @@ theorem layerStatesLive_of_reach_configured_transport_with_sync_admission
       (pollAddressedTransportApi tcp udp
         (chainRoutesApi (chainSocketSyncApi tcp udp
           (chainAcquireApi (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))) allowTcp)))
-      initial s) :
+      pre s)
+    (seed : OuterChainInv bundle pre := by exact (layerStatesLive_start (bundle := bundle)).outerInv) :
     LayerStatesLive bundle s :=
   layerStatesLive_of_reach_addressed_transport_of
     (fun ran outer => outerChainInv_of_routes_from
@@ -1196,7 +1198,7 @@ theorem layerStatesLive_of_reach_configured_transport_with_sync_admission
         (fun acquireRun beforeAcquire => (layerStatesLive_of_acquire_from acquire
           (layerStatesLive_of_outerChainInv beforeAcquire) acquireRun).outerInv)
         tcpSync udpSync beforeSync syncRun)
-      linkStep ipStep internalCall outer ran) run
+      linkStep ipStep internalCall outer ran) run seed
 
 /-- Follow the four layer histories across configuration and addressed transport steps. -/
 theorem layerStatesLive_of_reach_configured_transport

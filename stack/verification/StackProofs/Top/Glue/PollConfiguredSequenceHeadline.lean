@@ -124,9 +124,9 @@ theorem configured_sync_admission_of_tcp_live
   obtain ⟨_, _, _, _, topInv, _, _, _, _⟩ := tcpLive reached
   exact topInv.clock_inv.device_mtu_eq
 
-/-- Replay every native poll using the configured sync admission policy.
-For fixed MTU, constructor agreement and the reached TCP relation justify
-the prefix, and the native poll context frame carries agreement across calls. -/
+/-- Replay every native poll from the constructor's joined history, including
+an initial silent advance recorded in the seed. For fixed MTU, agreement
+with the constructor's context supplies each native prefix sync. -/
 theorem poll_sequence_bounded_configured_network_with_sync_admission_of_new
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
@@ -143,12 +143,13 @@ theorem poll_sequence_bounded_configured_network_with_sync_admission_of_new
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {calls : List (time.Instant × iface.PollResult)}
+    {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
     {bundle : ParametricJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ (joinedView s ss initControl)}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {event : Bool → E₂}
     (tcpRows : RowsLawful
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -195,7 +196,8 @@ theorem poll_sequence_bounded_configured_network_with_sync_admission_of_new
         (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out)
     (tcpSync : allowTcp = true → TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
-      (fun state history => ∃ log, Rel₃ state log history) := by simp) :
+      (fun state history => ∃ log, Rel₃ state log history) := by simp)
+    (seed : OuterChainInv bundle (joinedView s ss initControl) := by exact (layerStatesLive_start (bundle := bundle)).outerInv) :
     ∃ control final,
       dev' = dev ∧
       PollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ calls out ∧
@@ -215,8 +217,8 @@ theorem poll_sequence_bounded_configured_network_with_sync_admission_of_new
   have extract : ∀ {joined : Joined R MB TM UM B G C O U P Rows Addr},
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) (joinedView s ss initControl) joined →
       LayerStatesLive bundle joined :=
-    layerStatesLive_of_reach_configured_transport_with_sync_admission
-      acquire tcpSync udpSync linkStep ipStep internalCall
+    fun run => layerStatesLive_of_reach_configured_transport_with_sync_admission
+      acquire tcpSync udpSync linkStep ipStep internalCall run seed
   have admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp (joinedView s ss initControl) := by
     cases allowTcp
     · refine configured_sync_admission_of_reached_tcp_mtu fun reached => ?_
@@ -229,7 +231,8 @@ theorem poll_sequence_bounded_configured_network_with_sync_admission_of_new
     poll_sequence_addressed_config_of_new_with_live tcpRows udpRows ifaceNew startTcp installed
       onDevice startUdp sockNew
       (fun ready => WithPollContext.intro_parts
-        ⟨ready, configured_bounded_network_live_of_iface_new (bundle := bundle) ifaceNew⟩ startMtu)
+        ⟨ready, configured_bounded_network_live_of_iface_new (bundle := bundle) ifaceNew
+          (layerStatesLive_of_outerChainInv seed)⟩ startMtu)
       receipts (fun _ run => extract run) seq
   exact ⟨control, final, devEq, traces, state, live, live.unpacked⟩
 
