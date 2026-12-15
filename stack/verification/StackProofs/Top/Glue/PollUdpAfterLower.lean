@@ -8,6 +8,7 @@ the fused scheduler. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
 open fictionet_interface_packets (Frame)
+open fictionet_layer_link
 open StackDriven.Prepare (chainPrepare ipLayer ipTakes)
 open StackEffect.Tx (ipMem linkMem)
 open Machines.Calls Machines.Storage
@@ -109,5 +110,85 @@ theorem udp_bare_ready_after_idle_lower
     exact ⟨control, withTcpRows joined written, frames, replayed⟩
 
 #print axioms udp_bare_ready_after_idle_lower
+
+/-- A ready Ethernet UDP offer on UDP's turn uses the preceding idle
+lower prepare and preserves the joined TCP row table. -/
+theorem udp_ethernet_ready_after_idle_lower
+    {before ready : Point} {out : State} {went : iface.Went}
+    {nextUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {offer : layer.Header (IpSend U32 Unit)} {header : layer.Header (Frame U32)}
+    {ip : StackDriven.IpState R MB} {link : StackDriven.LinkState}
+    {mac : Std.Array U8 6#usize}
+    {UEv UF UU UW UN UQ UA : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) UQ UA}
+    {udpRfc : Machines.Rfc UEv UF UU UW UN}
+    {udpReading udpBound udpBack udpBackUp udpRel udpSized udpWait udpArrival udpLogs udpHistory}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSizedDown ipWait ipArrival ipLogs ipHistory}
+    (udpSpec : MeetsRfc (StackDriven.udpTakes Udp) udpApi udpRfc
+      udpReading udpBound udpBack udpBackUp udpRel udpSized (fun request n => n = request.payload.val)
+      udpWait udpArrival)
+    (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
+      ipReading ipBound ipBack ipBackUp ipRel (fun request n => n = request.payload.val) ipSizedDown
+      ipWait ipArrival)
+    (rowsLaw : RowsLawful rowOps)
+    (beforeRelated : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets
+      before.control before.joined)
+    (readyRelated : RelatedByRows rowOps ready.concrete.ifaceState ready.concrete.sockets
+      ready.control ready.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none ready)
+    (socketsEq : ready.concrete.sockets = before.concrete.sockets)
+    (ifaceEq : ready.concrete.ifaceState =
+      { before.concrete.ifaceState with stack := ready.concrete.ifaceState.stack })
+    (udpFirst : ready.concrete.ifaceState.stack.turn = .Second)
+    (udpLive : udpRel ready.concrete.sockets.udp.udp udpLogs udpHistory)
+    (ipLive : ipRel ready.concrete.ifaceState.stack.ip ipLogs ipHistory)
+    (coherent : LinkLayerArp.LinkCoherent ready.concrete.ifaceState.stack.link)
+    (medium : ready.concrete.ifaceState.stack.link.medium = .Ethernet)
+    (udpReady : (StackDriven.udpTakes Udp).LayerInst.prepare ready.concrete.sockets.udp.udp
+      ready.concrete.ifaceState.stack.last_now = ok (some offer, nextUdp))
+    (ipReady : (ipLayer R MB).header ready.concrete.ifaceState.stack.ip offer.requested =
+      ok (.Now header, ip))
+    (linkReady : Link.prepare_header linkMem ready.concrete.ifaceState.stack.link header.requested =
+      ok (.Now ⟨HEADER, mac, MIN_FRAME⟩, link))
+    (bound : HEADER.val + ipBound + udpBound ≤ Usize.max)
+    (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit before.concrete.dev now len =
+      ok (some buf, back) → len ≤ buf.len → buf.len = len)
+    (returned : iface.egress.InterfaceOf.udp_step false driver tcp udp ready.concrete.ifaceState now
+      ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went frames
+        out.ifaceState out.dev out.sockets control joined := by
+  have clock := lower.idle_keeps_last_now
+  cases lower with
+  | idle _ prepared upper _ device =>
+    let view : Point := ⟨before.concrete, before.control,
+      joinedView before.concrete.ifaceState before.concrete.sockets before.control⟩
+    have projected := congrArg (fun joined : Layers => joined.lower) beforeRelated.2
+    have beforeLower : before.joined.lower = view.joined.lower := projected
+    have readyLower : ready.joined.lower = ⟨ready.concrete.ifaceState.stack.link,
+        ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩ :=
+      congrArg (fun joined : Layers => joined.lower) readyRelated.2
+    have beforeTurn : before.joined.upper.turn = before.concrete.ifaceState.stack.turn :=
+      congrArg (fun joined : Layers => joined.upper.turn) beforeRelated.2
+    have readyTurn : ready.joined.upper.turn = ready.concrete.ifaceState.stack.turn :=
+      congrArg (fun joined : Layers => joined.upper.turn) readyRelated.2
+    have turn := readyTurn.symm.trans ((congrArg (fun pair => pair.turn) upper).trans beforeTurn)
+    rw [beforeLower, readyLower, ← clock] at prepared
+    have tcpFirst (first : ready.concrete.ifaceState.stack.turn = .First) : False := by
+      rw [udpFirst] at first
+      cases first
+    obtain ⟨control, joined, frames, step⟩ := udp_ethernet_ready_live (start := view)
+      (idleTcp := before.concrete.sockets.tcp.host) udpSpec ipSpec udpLive ipLive coherent rfl turn clock device
+      ifaceEq (fun first => (tcpFirst first).elim)
+      (by rw [udpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.udp.udp) socketsEq)
+      medium prepared udpReady ipReady linkReady bound deviceSize returned
+    obtain ⟨written, replayed, _⟩ := step.replayRows rowsLaw beforeRelated.1
+    have same : withTcpRows view.joined before.joined.upper.first.rows = before.joined := beforeRelated.2.symm
+    rw [same] at replayed
+    exact ⟨control, withTcpRows joined written, frames, replayed⟩
+
+#print axioms udp_ethernet_ready_after_idle_lower
 
 end StackGlue.Poll
