@@ -54,7 +54,6 @@ macro_rules! net_storage {
         /// Typed memory for a network's sockets, declared by
         /// `net_storage!`.
         $vis mod $name {
-            #![allow(unused_imports)]
             use super::*;
 
             /// The length of each arena.
