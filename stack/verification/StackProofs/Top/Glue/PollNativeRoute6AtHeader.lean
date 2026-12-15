@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Effect.Host.Route6For
+import IpLayer.Effect.Host.HeaderFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_interface_datagrams
@@ -123,8 +124,103 @@ theorem ipNative_route6_for_at_poll_clock
           rw [← Library.ok_inj made]
           rfl
 
+/-- The native IPv6 header decision uses the poll-clock route and both
+native payload checks. Route-level refusals carry through directly. -/
+theorem ipNative_header6_at_poll_clock
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {request : IpSend U32 Unit} {dest : Array U8 16#usize}
+    {answer : layer.Sending (fictionet_interface_packets.Frame U32) SendRefusal}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q)
+    (ready : IpLast6FreshAtPollClock s)
+    (hDestination : request.destination = .V6 dest)
+    (hHeader : Host.header_for (ipMem R MB) s.ip.host request = ok answer) :
+    let dst := core.num.U128.from_be_bytes dest
+    let hop := (hop6Of ((selectRoute6 r6 dst (callNow s.last_now)).getD c.gateway6) e6 dst).map
+      (fun gateway => addresses.Address.V6 (core.num.U128.to_be_bytes gateway))
+    Host.route6_for (ipMem R MB) s.ip.host request dst = ok (.Err answer) ∨
+      (∃ nextHop limit, hop = some nextHop ∧
+        Host.payload_max6 (ipMem R MB) s.ip.host dst = ok limit ∧
+        request.payload > limit ∧ answer = .Never (.TooLarge limit)) ∨
+      (∃ limit, Host.payload_max6 (ipMem R MB) s.ip.host dst = ok limit ∧
+        (∀ nextHop, hop = some nextHop → request.payload ≤ limit) ∧
+        IpEffect.HeaderToRun request v6.HEADER s.ip.host.payload_max.2 hop answer) := by
+  dsimp only
+  have run := (IpEffect.header_for_effect (ipMem R MB) s.ip.host request answer).mp hHeader
+  cases run with
+  | mixed destination _ => cases hDestination.symm.trans destination
+  | zeroTtl destination _ _ => cases hDestination.symm.trans destination
+  | unspecifiedRefused destination _ _ _ _ _ => cases hDestination.symm.trans destination
+  | unspecified destination _ _ _ _ _ _ => cases hDestination.symm.trans destination
+  | held destination _ _ _ _ _ _ => cases hDestination.symm.trans destination
+  | anyIp destination _ _ _ _ _ _ _ => cases hDestination.symm.trans destination
+  | unowned destination _ _ _ _ _ _ => cases hDestination.symm.trans destination
+  | v6 destination found header =>
+      obtain rfl := addresses.Address.V6.inj (hDestination.symm.trans destination)
+      have built := (IpEffect.header_to_effect _ _ _ _ _).mp header
+      have via := (IpEffect.hop6_for_effect (ipMem R MB) s.ip.host request _ _).mp found
+      cases via with
+      | noHop hRoute hLimit =>
+          have hHop := ipNative_route6_for_at_poll_clock inv ready hRoute
+          rw [← hHop]
+          exact Or.inr (Or.inr ⟨_, hLimit, (fun _ impossible => by cases impossible), built⟩)
+      | fits hRoute hLimit hWithin =>
+          have hHop := ipNative_route6_for_at_poll_clock inv ready hRoute
+          rw [← hHop]
+          exact Or.inr (Or.inr ⟨_, hLimit, fun _ _ => le_of_not_gt hWithin, built⟩)
+  | v6Refused destination found =>
+      obtain rfl := addresses.Address.V6.inj (hDestination.symm.trans destination)
+      have via := (IpEffect.hop6_for_effect (ipMem R MB) s.ip.host request _ _).mp found
+      cases via with
+      | refused hRoute => exact Or.inl hRoute
+      | tooLarge hRoute hLimit hOver =>
+          exact Or.inr (Or.inl ⟨_, _, (ipNative_route6_for_at_poll_clock inv ready hRoute).symm,
+            hLimit, hOver, rfl⟩)
+
+/-- A native IPv6 header offered to the next lower layer carries the exact
+poll-clock next hop and fits both the path and link payload limits. -/
+theorem ipNative_header6_now_at_poll_clock
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {request : IpSend U32 Unit} {dest : Array U8 16#usize}
+    {hd : layer.Header (fictionet_interface_packets.Frame U32)}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q)
+    (ready : IpLast6FreshAtPollClock s)
+    (hDestination : request.destination = .V6 dest)
+    (hHeader : Host.header_for (ipMem R MB) s.ip.host request = ok (.Now hd)) :
+    let dst := core.num.U128.from_be_bytes dest
+    ∃ gateway limit,
+      hop6Of ((selectRoute6 r6 dst (callNow s.last_now)).getD c.gateway6) e6 dst = some gateway ∧
+      hd.requested.next_hop = .V6 (core.num.U128.to_be_bytes gateway) ∧
+      Host.payload_max6 (ipMem R MB) s.ip.host dst = ok limit ∧
+      request.payload ≤ limit ∧ request.payload ≤ s.ip.host.payload_max.2 ∧
+      hd.len = v6.HEADER ∧ hd.least = 0#usize ∧ hd.requested.tos = request.tos := by
+  dsimp only
+  rcases ipNative_header6_at_poll_clock inv ready hDestination hHeader with
+    hRefused | ⟨_, _, _, _, _, hImpossible⟩ | ⟨limit, hLimit, hWithinPath, hBuild⟩
+  · have route := (IpEffect.route6_for_effect (ipMem R MB) s.ip.host request _ _).mp hRefused
+    cases route with
+    | checked _ _ _ _ _ _ _ pick =>
+        cases pick with
+        | lookup _ _ lookup => cases lookup
+  · cases hImpossible
+  · cases hGateway : hop6Of
+        ((selectRoute6 r6 (core.num.U128.from_be_bytes dest) (callNow s.last_now)).getD c.gateway6)
+        e6 (core.num.U128.from_be_bytes dest) with
+    | none =>
+        rw [hGateway] at hBuild
+        cases hBuild
+    | some gateway =>
+        rw [hGateway] at hBuild hWithinPath
+        cases hBuild with
+        | now hWithinLink _ _ =>
+            exact ⟨gateway, limit, rfl, rfl, hLimit, hWithinPath _ rfl, le_of_not_gt hWithinLink,
+              rfl, rfl, rfl⟩
+
 #print axioms selectRoute6_eq_before_deadline
 #print axioms IpConfiguredRouteCache.last6_selectRoute6_of_fresh
 #print axioms ipNative_route6_for_at_poll_clock
+#print axioms ipNative_header6_at_poll_clock
+#print axioms ipNative_header6_now_at_poll_clock
 
 end StackGlue.Poll
