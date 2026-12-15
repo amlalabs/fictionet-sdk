@@ -157,6 +157,14 @@ theorem revoke_loop_spec
       exact skip (by simp [revokeMeta, hent'])
         (by rw [Queue.revoke_unspecified_loop]; simp [hc, hi2, hslot, hm, hmi, hent', hseen1])
 
+/-- `revoke_unspecified` rewrites only the entries. -/
+theorem revoke_rest {q q' : Queue M P} {port : U16}
+    (h : Queue.revoke_unspecified refM mutM refP mutP q port = ok q') : q' = { q with «meta» := q'.meta } := by
+  unfold Queue.revoke_unspecified at h
+  obtain ⟨s, _, h1⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨t, _, h2⟩ := Library.bind_eq_ok.mp h1
+  rw [← Library.ok_inj h2]
+
 /-- What `revoke_unspecified port` leaves of a queue `q` holding `es`: the
 queue with its entries rewritten, holding `es` each revoked. -/
 structure RevokeOut (q : Queue M P) (es : List Meta) (pay : Slice U8) (port : U16) (q' : Queue M P)
