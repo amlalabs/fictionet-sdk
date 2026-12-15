@@ -271,9 +271,94 @@ theorem LowerCall.keeps_network_history_at_link_target
   exact call.keeps_network_history_of_prepare_eq laws lowerLive
     (chain_prepare_eq_at_link_target before.joined.lower clock reached)
 
-/-- Replay the first lower call at a staged Ethernet point using the exact
-native prepare and emit equations. The stable network history belongs to
-the actual returned point. -/
+/-- Replay the exact first lower call and preserve all four component histories
+from the local scheduler segment at the target Link clock. -/
+theorem lower_step_replay_at_link_target_with_outer
+    {D : Type} {driver : device.Device D} {now : time.Instant} {bundle : EthBundle}
+    {point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {went : iface.Went} {stack : Stack R MB} {dev : D} {targetClock : U64}
+    (staged : OuterChainInvAtLinkClock bundle targetClock point.joined)
+    (reached : targetClock.val ≤ (Machines.callNow point.concrete.ifaceState.stack.last_now).val)
+    (related : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (exactDevice : DeviceTransmitExact driver point.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (went, stack, dev)) :
+    ∃ control joined frame,
+      let next : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
+        ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst point went frame next ∧
+      RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+        next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+      LayerStatesLive bundle next.joined := by
+  let s := point.concrete.ifaceState.stack
+  let atTarget := { s with link := { s.link with now := targetClock } }
+  let shifted : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
+    { point with
+      concrete := { point.concrete with ifaceState := { point.concrete.ifaceState with stack := atTarget } }
+      joined := joinedWithLinkClock point.joined targetClock }
+  obtain ⟨clock, outer, shiftedLive⟩ := staged.at_target_outerChainInv
+  have clockNative : s.link.now.val ≤ targetClock.val := by
+    have sameLink := congrArg (fun l : Layers => l.lower.lower) related.2
+    change point.joined.lower.lower = s.link at sameLink
+    rw [← sameLink]
+    exact clock
+  have shiftedRelated : RelatedByRows
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      shifted.concrete.ifaceState shifted.concrete.sockets shifted.control shifted.joined :=
+    ⟨related.1, congrArg (fun l : Layers => joinedWithLinkClock l targetClock) related.2⟩
+  have readyShifted : LowerStackReady atTarget := by
+    exact ⟨ready.linkDue, reached.trans (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _), ready.ipClock⟩
+  have stepShifted : iface.egress.InterfaceOf.lower_step driver atTarget now point.concrete.dev = ok (went, stack, dev) :=
+    (lower_step_eq_at_link_target driver s now point.concrete.dev clockNative reached).symm.trans step
+  obtain ⟨_, _, _, ⟨_, ⟨linkHistory, ipHistory, ⟨linkLog, linkLive⟩, ⟨ipLog, ipLive⟩, _⟩, _⟩, _, _⟩ := outer
+  obtain ⟨control, joined, frame, fromShifted, rows⟩ := lower_step_replay_of_network_live
+    (bundle := bundle) (point := shifted) ⟨linkLog, linkHistory, linkLive⟩ ⟨ipLog, ipHistory, ipLive⟩
+    shiftedRelated readyShifted sizeBound exactDevice stepShifted
+  let next : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
+    ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+  change LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+    udp.fictionet_layer_udpmemoryMemoryInst shifted went frame next at fromShifted
+  have schedulerReach : PollReach tcp udp
+      (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄)))
+      shifted.joined next.joined := by
+    by_cases idle : went = .Nothing
+    · subst went
+      cases fromShifted with
+      | idle native prepared upper pending device =>
+        exact lower_idle_reaches .start (.idle native prepared upper pending device)
+    · exact lower_transmit_reaches .start fromShifted idle
+  have live := layerStatesLive_of_schedule_from shiftedLive schedulerReach
+  have chainEq := chain_prepare_eq_at_link_target point.joined.lower clock reached
+  have ifaceEq :
+      ifacePrepare tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
+        R MB point.joined s.last_now =
+      ifacePrepare tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
+        R MB shifted.joined s.last_now := by
+    unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+    have networkEq := chainEq
+    change (networkTakes R MB).LayerInst.prepare point.joined.lower s.last_now =
+      (networkTakes R MB).LayerInst.prepare shifted.joined.lower s.last_now at networkEq
+    rw [networkEq]
+    rfl
+  have actual : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst point went frame next := by
+    cases fromShifted with
+    | idle _ prepared upper pending device =>
+      exact .idle step (chainEq.trans prepared) upper pending device
+    | denied _ network prepared size tx empty writeback =>
+      exact .denied step (chainEq.trans network) (ifaceEq.trans prepared) size tx empty writeback
+    | sent _ network prepared size tx grant emit send =>
+      exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
+  exact ⟨control, joined, frame, actual, rows, live⟩
+
+/-- The native first lower call returns stable Link/IP history at its exact writeback. -/
 theorem lower_step_replay_at_link_target
     {D : Type} {driver : device.Device D} {now : time.Instant} {bundle : EthBundle}
     {point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
@@ -298,56 +383,9 @@ theorem lower_step_replay_at_link_target
       ∃ history, ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
         (fun state h => ∃ log, LinkConfigRel c₀ state log h)
         (fun state h => ∃ log, Rel₂ state log h) next.joined.lower history := by
-  let s := point.concrete.ifaceState.stack
-  let atTarget := { s with link := { s.link with now := targetClock } }
-  let shifted : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
-    { point with
-      concrete := { point.concrete with ifaceState := { point.concrete.ifaceState with stack := atTarget } }
-      joined := joinedWithLinkClock point.joined targetClock }
-  obtain ⟨clock, outer, _⟩ := staged.at_target_outerChainInv
-  have clockNative : s.link.now.val ≤ targetClock.val := by
-    have sameLink := congrArg (fun l : Layers => l.lower.lower) related.2
-    change point.joined.lower.lower = s.link at sameLink
-    rw [← sameLink]
-    exact clock
-  have shiftedRelated : RelatedByRows
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      shifted.concrete.ifaceState shifted.concrete.sockets shifted.control shifted.joined :=
-    ⟨related.1, congrArg (fun l : Layers => joinedWithLinkClock l targetClock) related.2⟩
-  have readyShifted : LowerStackReady atTarget := by
-    exact ⟨ready.linkDue, reached.trans (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _), ready.ipClock⟩
-  have stepShifted : iface.egress.InterfaceOf.lower_step driver atTarget now point.concrete.dev = ok (went, stack, dev) :=
-    (lower_step_eq_at_link_target driver s now point.concrete.dev clockNative reached).symm.trans step
-  obtain ⟨_, _, _, ⟨_, ⟨linkHistory, ipHistory, ⟨linkLog, linkLive⟩, ⟨ipLog, ipLive⟩, _⟩, _⟩, _, _⟩ := outer
-  obtain ⟨control, joined, frame, fromShifted, rows⟩ := lower_step_replay_of_network_live
-    (bundle := bundle) (point := shifted) ⟨linkLog, linkHistory, linkLive⟩ ⟨ipLog, ipHistory, ipLive⟩
-    shiftedRelated readyShifted sizeBound exactDevice stepShifted
-  let next : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
-    ⟨{ point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
-  change LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
-    udp.fictionet_layer_udpmemoryMemoryInst shifted went frame next at fromShifted
-  have chainEq := chain_prepare_eq_at_link_target point.joined.lower clock reached
-  have ifaceEq :
-      ifacePrepare tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
-        R MB point.joined s.last_now =
-      ifacePrepare tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
-        R MB shifted.joined s.last_now := by
-    unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
-    have networkEq := chainEq
-    change (networkTakes R MB).LayerInst.prepare point.joined.lower s.last_now =
-      (networkTakes R MB).LayerInst.prepare shifted.joined.lower s.last_now at networkEq
-    rw [networkEq]
-    rfl
-  have actual : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
-      udp.fictionet_layer_udpmemoryMemoryInst point went frame next := by
-    cases fromShifted with
-    | idle _ prepared upper pending device =>
-      exact .idle step (chainEq.trans prepared) upper pending device
-    | denied _ network prepared size tx empty writeback =>
-      exact .denied step (chainEq.trans network) (ifaceEq.trans prepared) size tx empty writeback
-    | sent _ network prepared size tx grant emit send =>
-      exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
-  exact ⟨control, joined, frame, actual, rows, actual.keeps_network_history_at_link_target staged reached⟩
+  obtain ⟨control, joined, frame, call, rows, _⟩ :=
+    lower_step_replay_at_link_target_with_outer staged reached related ready sizeBound exactDevice step
+  exact ⟨control, joined, frame, call, rows, call.keeps_network_history_at_link_target staged reached⟩
 
 /-- Native `tx.Stack.prepare_lower` entry recovery lifted directly onto
 `OuterChainInvAtLinkClock`: BOTH the active `needs_link_drain = true` branch
@@ -668,6 +706,7 @@ end MixedClockOuter
 #print axioms outerChainInv_clock_stack_configure
 #print axioms outerChainInv_clock_recover_by_advance
 #print axioms LowerCall.keeps_network_history_at_link_target
+#print axioms lower_step_replay_at_link_target_with_outer
 #print axioms lower_step_replay_at_link_target
 #print axioms outerChainInv_clock_prepare_lower_entry_recovers
 #print axioms outerChainInv_clock_pull_bridge
