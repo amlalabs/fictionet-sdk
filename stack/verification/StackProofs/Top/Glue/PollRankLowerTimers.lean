@@ -30,8 +30,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact hR
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       exact hR.trans (give_up_place_work_le eff giveUp)
-    | forget (sl := sl) (evicted := evicted) (s2 := s2) (sl2 := sl2) (sl3 := sl3) (back := back)
-        _ hslice hrow hnote hborrow hclear =>
+    | @forget sl evicted s2 sl2 sl3 back _ hslice hrow hnote hborrow hclear =>
       simp only [array_as_ref_eq, ok.injEq] at hslice
       rw [← hslice] at hrow
       have hget : s1.nd.cache.val[pl.val]? = some evicted :=
@@ -58,7 +57,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         · exact hwl.1 hn
         · exact hwl.2 hn
       exact hR.trans ⟨Nat.le_refl _, Nat.le_refl _, hns, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
-    | fresh (v := v) (sl := sl) (before := before) _ _ _ _ place =>
+    | @fresh _ _ v sl before _ _ _ _ _ _ _ _ _ _ _ place =>
       have hslice := place.slice
       simp only [array_as_ref_eq, ok.injEq] at hslice
       have hrow := place.row
@@ -95,7 +94,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-      | note (s1' := s1') _ hheld hgiveUp hnote =>
+      | @note s1' _ _ hheld hgiveUp hnote =>
         have hG := give_up_place_work_le eff hgiveUp
         have hGF := LinkLayerResCap.give_up_place_fields hgiveUp
         unfold discovery.Link.note_ns_evicted at hnote
@@ -128,7 +127,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
         · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
         · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-    | update (sl := sl) (before := before) found place =>
+    | @update _ sl before _ _ _ _ _ _ _ _ found place =>
       have hslice := place.slice
       simp only [array_as_ref_eq, ok.injEq] at hslice
       have hrow := place.row
@@ -362,6 +361,7 @@ theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
             have hback2 : back2 = id := by
               split at hbr
               · obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
+                obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
                 exact (Prod.mk.inj (Library.ok_inj hbr)).2.symm
               · exact (Prod.mk.inj (Library.ok_inj hbr)).2.symm
             subst hback2
