@@ -126,7 +126,7 @@ private theorem quiet_pull_turn
 private theorem queued_sendable_returns
     {c : Cfg} {n : Usize} {q : Udp.Host.Run} {ups : List Up'}
     {u : Udp UM Meta Payload UdpRows Addresses}
-    (sim : Sim mem c u q ups n) (m : Meta) :
+    (sim : Sim mem c u q ups n) (m : fictionet_layer_udp.Meta) :
     ∃ b, Udp.queued_is_sendable mem u m = ok b := by
   have source : unspecified_source mem m u.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
     rw [← UdpLayerMemory.with_boot mem sim.boot.mode]
@@ -289,7 +289,7 @@ private theorem pull_single_of_loops
           cases b with
           | false => simp only [Bool.false_eq_true, ↓reduceIte, loops.notReady, Std.bind_ok]
           | true =>
-            have idle := StackGlue.pull_sendable_single mem s.udp tick sock head sim.count
+            have idle := pull_sendable_single mem s.udp tick sock head sim.count
               access.row front err stamp checked
             have stopped : sockets.udp.pull_once mem s.udp tick = ok (false, s.udp) := by
               simp only [sockets.udp.pull_once, idle, Std.bind_ok, Std.uncurry_apply_pair]
