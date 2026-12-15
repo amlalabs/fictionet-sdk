@@ -207,6 +207,37 @@ fn a_placed_datagram_goes_only_once_written() {
 }
 
 #[test]
+fn a_refused_place_gives_up_the_one_before() {
+    let (mut a, mut b) = links();
+    let (mut ia, mut ib) = (interface(&mut a, 1), interface(&mut b, 2));
+    let (ca, cb) = (limits(1, 0, 1), limits(2, 0, 1));
+    let (mut ma, mut mb) = (Memory::new(&layout(&ca)), Memory::new(&layout(&cb)));
+    let (mut sa, mut sb) = (set(&ca, &mut ma, &ia), set(&cb, &mut mb, &ib));
+    let ua = sa.add_udp().unwrap();
+    let ub = sb.add_udp().unwrap();
+    sa.udp_mut().bind(ua, 1000.into()).unwrap();
+    sb.udp_mut().bind(ub, 2000.into()).unwrap();
+    let to = UdpTo::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 2000));
+    let place = sa.udp_mut().send_room(ua, 4, &to).unwrap();
+    place.copy_from_slice(b"old!");
+    assert!(sa.udp_mut().send_room(ua, 1 << 20, &to).is_err());
+    assert_eq!(
+        sa.udp_mut().send_written(ua),
+        Err(UdpSendError::InvalidCount),
+        "the refused send gave the earlier place up"
+    );
+    for ms in 0..50 {
+        ia.poll(Instant::from_millis(ms), &mut a, &mut sa);
+        ib.poll(Instant::from_millis(ms), &mut b, &mut sb);
+    }
+    assert_eq!(a.sent, 0);
+    assert_eq!(
+        sb.udp_mut().recv(ub).map(|_| ()),
+        Err(UdpRecvError::WouldBlock)
+    );
+}
+
+#[test]
 fn a_device_that_lends_too_little_sends_nothing() {
     let (mut a, mut b) = links();
     let (mut ia, mut ib) = (interface(&mut a, 1), interface(&mut b, 2));

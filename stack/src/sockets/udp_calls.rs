@@ -254,7 +254,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// The `len` octets of the send queue the next datagram to `to` is to
     /// fill. Nothing is queued until [`Self::send_written`] says the
     /// datagram is written; another send or close of the socket before then
-    /// gives the place up.
+    /// gives the place up, a refused `send_room` too.
     ///
     /// # Errors
     ///
@@ -268,6 +268,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            // The place an earlier `send_room` gave, if any, is given up.
+            e.pending.len = usize::MAX;
+        }
         let limits = (self.payload4_max, self.payload6_max);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
