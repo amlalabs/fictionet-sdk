@@ -286,6 +286,28 @@ theorem layerStatesLive_start
       rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   exact layerStatesLive_of_outerChainInv ⟨[], hStart⟩
 
+/-- A transport prepare at the reached pair supplies the IP payload size
+for the returned offer. -/
+theorem scheduled_transport_offer_sized_of_live
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {before : Joined R MB TM UM B G C O U P Rows Addr} {tick : U64}
+    {ready : TransportPair TM UM B G C O U P Rows Addr}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (live : LayerStatesLive bundle before)
+    (prepared : (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare before.upper tick =
+      ok (some unit, ready)) :
+    sz₂ unit.requested unit.len.val := by
+  have transportLaws := pair_lawful (num := ipUpRouted) bundle.m₃.lawful bundle.m₄.lawful
+    (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
+  obtain ⟨_, _, _, _, upperLive, _⟩ := live.outerInv
+  obtain ⟨offer, _, _, ran, _, _, gave⟩ := transportLaws.prepare tick trivial upperLive
+  have same := (Library.ok_pair_inj (ran.symm.trans prepared)).1
+  subst offer
+  exact (gave unit rfl).2.1
+
 /-- Turn a staged emitter result into a scheduled send using the live
 component histories to justify both slice lengths. -/
 theorem scheduled_upper_send_of_live_emitter

@@ -479,7 +479,8 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
     {point : Point} {after : State} {ipCfg e4 e6 g4 g6 q}
     (live : LayerStatesLive bundle point.joined)
-    (related : point.related)
+    (rows : RowsLawful TcpRows)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (first : point.concrete.ifaceState.stack.turn = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
@@ -493,7 +494,8 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
       PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
         point.joined joined ∧
       LayerStatesLive bundle joined ∧
-      Related after.ifaceState after.sockets { point.control with transportPending := .Nothing } joined ∧
+      RelatedByRows TcpRows after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
@@ -507,21 +509,25 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
   have least := (ip_ready_header_state ipHeader).2
   have enabled := ip_ready_next_hop_enabled carried ipHeader
   have fits := bare_ip_offer_fits_link own medium ipInv ipHeader
-  obtain ⟨_, _, _, _, tcpLog, _, _, _, _, _, ipLive, tcpLive, _, _, _⟩ := live.unpacked
-  rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
-    at ipLive tcpLive
-  obtain ⟨actual, tcpOut, _, ranPrepare, _, _, gave⟩ :=
-    bundle.m₃.lawful.prepare s.last_now trivial ⟨tcpLog, tcpLive⟩
-  obtain ⟨offerEq, stateEq⟩ := Library.ok_pair_inj (ranPrepare.symm.trans offered)
-  subst actual
-  subst tcpOut
-  have sized := (gave unit rfl).2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
+  rw [related.2] at ipLive
   let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
   let stagedState : State := { point.concrete with
     ifaceState := { point.concrete.ifaceState with stack := { s with turn := .First } }
     sockets := { point.concrete.sockets with tcp := { point.concrete.sockets.tcp with host := written } } }
   let control : Control := { point.control with transportPending := .Upper header.len unit.requested total }
   let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
+  let view := joinedView point.concrete.ifaceState point.concrete.sockets point.control
+  have nativePrepared : (TransportOps).LayerInst.prepare view.upper s.last_now =
+      ok (some unit, staged.joined.upper) := by
+    have selected := pair_prepare_tcp_ready Tcp u point.concrete.sockets.tcp.host written
+      point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First point.control.holder
+      s.last_now unit offered (by intro impossible; cases impossible)
+    simp only [view, joinedView, first]
+    exact selected
+  obtain ⟨_, prepared, agreesPrepared⟩ := transport_prepare_rows rows related.1 nativePrepared
+  rw [show withTcpRows view point.joined.upper.first.rows = point.joined from related.2.symm] at prepared
+  have sized := scheduled_transport_offer_sized_of_live live prepared
   change DeviceTransmitExact driver staged.concrete.dev now at deviceExact
   cases transmit_receipt_of_lent lent with
   | granted transmit enough =>
@@ -545,17 +551,9 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
     let outer : layer.Header fictionet_interface_frames.Device := ⟨header.len, (), header.least⟩
     have ready : (NetworkOps).LayerInst.header point.joined.lower unit.requested =
         ok (.Now outer, staged.joined.lower) := by
-      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+      rw [related.2]
       exact StackGlue.bare_network_header s point.control.networkPending unit.requested header
         medium ipHeader enabled fits
-    have prepared : (TransportOps).LayerInst.prepare point.joined.upper s.last_now =
-        ok (some unit, staged.joined.upper) := by
-      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
-      have selected := pair_prepare_tcp_ready Tcp u point.concrete.sockets.tcp.host written
-        point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First point.control.holder
-        s.last_now unit offered (by intro impossible; cases impossible)
-      simp only [joinedView, first]
-      exact selected
     have grantLength : grant.length = max total.val outer.least.val := by
       change grant.len.val = max total.val header.least.val
       rw [exactGrant, least]
@@ -564,12 +562,13 @@ theorem bare_tcp_sent_replay_of_layerStatesLive
       (show joined = joinedView after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } from outRelated)
     change joined.pending = .Nothing at settled
+    obtain ⟨writtenRows, wroteRows, agreesWritten⟩ := iface_emit_rows rows agreesPrepared wrote
     obtain ⟨room, assembled, replay⟩ := scheduled_upper_send_of_live_emitter live prepared ready
-      totalLen grantLength wrote settled
+      totalLen grantLength wroteRows settled
     have reached : PollReach tcp udp
         (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
-        point.joined joined := scheduled_upper_send_reaches .start replay
-    exact ⟨joined, _, reached, layerStatesLive_of_schedule_from live reached, outRelated,
+        point.joined (withTcpRows joined writtenRows) := scheduled_upper_send_reaches .start replay
+    exact ⟨_, _, reached, layerStatesLive_of_schedule_from live reached, outRelated.byRows.writeTcpRows agreesWritten,
       .sent transmit exactGrant wire (.nil _)⟩
 
 /-- Replay an Ethernet send with TCP selected using the actual prepared
@@ -580,7 +579,8 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
     {point : Point} {after : State}
     (live : LayerStatesLive bundle point.joined)
-    (related : point.related)
+    (rows : RowsLawful TcpRows)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (first : point.concrete.ifaceState.stack.turn = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
@@ -591,7 +591,8 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
       PollReach tcp udp (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
         point.joined joined ∧
       LayerStatesLive bundle joined ∧
-      Related after.ifaceState after.sockets { point.control with transportPending := .Nothing } joined ∧
+      RelatedByRows TcpRows after.ifaceState after.sockets
+        { point.control with transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
@@ -613,15 +614,8 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
   have firstHeader := (LinkEffect.send_to_header_now StackEffect.Tx.linkMem s.link link header.requested
     HEADER MIN_FRAME mac linkReady).2
   obtain ⟨linkHeader, chosen, stagedMedium⟩ := LinkLayerArp.ethernet_header_destination coherent medium linkReady
-  obtain ⟨_, _, _, _, tcpLog, _, _, _, _, _, ipLive, tcpLive, _, _, _⟩ := live.unpacked
-  rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
-    at ipLive tcpLive
-  obtain ⟨actual, tcpOut, _, ranPrepare, _, _, gave⟩ :=
-    bundle.m₃.lawful.prepare s.last_now trivial ⟨tcpLog, tcpLive⟩
-  obtain ⟨offerEq, stateEq⟩ := Library.ok_pair_inj (ranPrepare.symm.trans offered)
-  subst actual
-  subst tcpOut
-  have sized := (gave unit rfl).2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, ipLive, _, _, _, _⟩ := live.unpacked
+  rw [related.2] at ipLive
   let frameLen := if total < MIN_FRAME then MIN_FRAME else total
   let plan : tx.EthPlan := ⟨offset, total, frameLen, mac, unit.requested, header.requested⟩
   let stagedState : State := { point.concrete with
@@ -629,6 +623,17 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
     sockets := { point.concrete.sockets with tcp := { point.concrete.sockets.tcp with host := written } } }
   let control : Control := { point.control with transportPending := .Upper offset unit.requested total }
   let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
+  let view := joinedView point.concrete.ifaceState point.concrete.sockets point.control
+  have nativePrepared : (TransportOps).LayerInst.prepare view.upper s.last_now =
+      ok (some unit, staged.joined.upper) := by
+    have selected := pair_prepare_tcp_ready Tcp u point.concrete.sockets.tcp.host written
+      point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First point.control.holder
+      s.last_now unit offered (by intro impossible; cases impossible)
+    simp only [view, joinedView, first]
+    exact selected
+  obtain ⟨_, prepared, agreesPrepared⟩ := transport_prepare_rows rows related.1 nativePrepared
+  rw [show withTcpRows view point.joined.upper.first.rows = point.joined from related.2.symm] at prepared
+  have sized := scheduled_transport_offer_sized_of_live live prepared
   cases transmit_receipt_of_lent lent with
   | granted transmit enough =>
     have exactGrant := deviceExact transmit enough
@@ -666,18 +671,10 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
       rw [added, show sum = HEADER from UScalar.eq_of_val_eq (len.trans (Nat.add_zero _))]
     have ready : (NetworkOps).LayerInst.header point.joined.lower unit.requested =
         ok (.Now outer, staged.joined.lower) := by
-      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
+      rw [related.2]
       have minFits : ¬ MIN_FRAME < HEADER := by rw [MIN_FRAME, HEADER]; decide
       exact ethernet_network_header s point.control.networkPending unit.requested header link s.ip offset
         ipHeader firstHeader minFits ipLeast headerSize
-    have prepared : (TransportOps).LayerInst.prepare point.joined.upper s.last_now =
-        ok (some unit, staged.joined.upper) := by
-      rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
-      have selected := pair_prepare_tcp_ready Tcp u point.concrete.sockets.tcp.host written
-        point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First point.control.holder
-        s.last_now unit offered (by intro impossible; cases impossible)
-      simp only [joinedView, first]
-      exact selected
     have grantLength : grant.length = max total.val outer.least.val := by
       change grant.len.val = max total.val MIN_FRAME.val
       rw [exactGrant]
@@ -693,12 +690,13 @@ theorem ethernet_tcp_sent_replay_of_layerStatesLive
     have settled := congrArg (fun state : Layers => state.pending)
       (show joined = joinedView after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } from outRelated)
+    obtain ⟨writtenRows, wroteRows, agreesWritten⟩ := iface_emit_rows rows agreesPrepared wrote
     obtain ⟨room, assembled, replay⟩ := scheduled_upper_send_of_live_emitter live prepared ready
-      totalLen grantLength wrote settled
+      totalLen grantLength wroteRows settled
     have reached : PollReach tcp udp
         (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))
-        point.joined joined := scheduled_upper_send_reaches .start replay
-    exact ⟨joined, _, reached, layerStatesLive_of_schedule_from live reached, outRelated,
+        point.joined (withTcpRows joined writtenRows) := scheduled_upper_send_reaches .start replay
+    exact ⟨_, _, reached, layerStatesLive_of_schedule_from live reached, outRelated.byRows.writeTcpRows agreesWritten,
       .sent transmit exactGrant wire (.nil _)⟩
 
 /-- A native UDP send preserves the caller's TCP table and the joined

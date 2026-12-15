@@ -82,6 +82,16 @@ private theorem pair_emit_rows (law : Machines.Storage.RowsLawful rowOps)
     cases Library.ok_inj run
     exact ⟨other, by rw [emit, Std.bind_ok, uncurry_apply_pair], same⟩
 
+/-- Prepare the transport pair with the TCP rows used by the joined view. -/
+theorem transport_prepare_rows (law : Machines.Storage.RowsLawful rowOps)
+    {before staged : Joined R MB T U B G C O M P D A} {other : C} {tick : U64}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (same : RowsAgree rowOps before.upper.first.rows other)
+    (prepared : (transportsTakes tcp udp).LayerInst.prepare before.upper tick = ok (some unit, staged.upper)) :
+    ∃ written, (transportsTakes tcp udp).LayerInst.prepare (withTcpRows before other).upper tick =
+      ok (some unit, (withTcpRows staged written).upper) ∧ RowsAgree rowOps staged.upper.first.rows written :=
+  pair_prepare_rows law same prepared
+
 private theorem pair_deferred_rows (law : Machines.Storage.RowsLawful rowOps)
     {pair next : Pair} {other : C} {now : U64}
     (same : RowsAgree rowOps pair.first.rows other) (run : (transportsTakes tcp udp).LayerInst.deferred pair now = ok next) :
