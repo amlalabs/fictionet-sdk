@@ -1,5 +1,6 @@
 import LayerRfc.Calls
 import LayerJoin.Pair.Merge
+import LayerJoin.ChainIdle
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollQuietRows
 import StackProofs.Top.Glue.PollTxTrace
@@ -45,6 +46,21 @@ abbrev PollReach
   Reach (pollTakes tcp udp R MB) api
     (pairBackUp (fun _ _ => True) (fun _ _ => True)) initial
     (pairSized (fun _ _ => True) (fun _ _ => True)) current
+
+/-- A transport-only send advances the poll reach using the offered room and
+actual assembled payload, even when the lower layers still have work. -/
+theorem scheduled_upper_send_reaches
+    {Q A : Type} {api : Api Layers Q A} {initial before after : Layers} {tick : U64}
+    {room assembled : Slice U8} {bytes : List U8}
+    (reach : PollReach tcp udp (chainScheduleApi (networkTakes R MB)
+      (transportsTakes Tcp Udp).LayerInst api) initial before)
+    (send : scheduledUpperSend (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      before tick room assembled = ok (some (after, bytes))) :
+    PollReach tcp udp (chainScheduleApi (networkTakes R MB) (transportsTakes Tcp Udp).LayerInst api) initial after :=
+  Reach.call (now := tick) (q := .inr (.sendUpper tick room assembled)) (x := .inr true)
+    reach ⟨after, bytes, send⟩ (chainScheduleApi.call_send_upper send)
+
+#print axioms scheduled_upper_send_reaches
 
 /-- TX denial retains the prepared state. A granted lower frame extends
 the joined history with the prepare and its exact-length emit. -/

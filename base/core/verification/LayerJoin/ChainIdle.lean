@@ -129,9 +129,103 @@ theorem chain_scheduled_upper_emit
     (pad outer.least.val frame.val) linked' below' cameEq' down' out' above' lost' deferrals'
     (by simpa only [payloadMatches] using lowerAfter) upperAfter
 
+/-- The scheduled send starts at the upper prepare and accepts only the
+room and assembled packet that agree with the component writes. -/
+def scheduledUpperSend
+    (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' Rq N)
+    (s : layer.Chain L U Rq' Rq N) (tick : U64) (room assembled : Slice U8) :
+    Result (Option (layer.Chain L U Rq' Rq N × List U8)) := do
+  let (offer, upperPrepared) ← upper.prepare s.upper tick
+  match offer with
+  | none => ok none
+  | some unit =>
+    let (resolved, lowerPrepared) ← lower.header s.lower unit.requested
+    match resolved with
+    | .Later => ok none
+    | .Never _ => ok none
+    | .Now outer =>
+      if room.length = unit.len.val ∧ outer.len.val ≤ assembled.length then
+        let (upperWritten, payload) ← upper.emit upperPrepared tick room
+        if assembled.val.drop outer.len.val = payload.val then
+          let (lowerWritten, frame) ← lower.wrap lowerPrepared tick unit.requested assembled
+          ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, pad outer.least.val frame.val))
+        else ok none
+      else ok none
+
+/-- The native component equations identify the scheduled send and its
+wire bytes. -/
+theorem scheduledUpperSend.of_parts
+    {lower : layer.Layer L Rq Rd N} {upper : layer.Layer U Rq' Rq N}
+    {s : layer.Chain L U Rq' Rq N} {tick : U64}
+    {upperPrepared upperWritten : U} {lowerPrepared lowerWritten : L}
+    {unit : layer.Header Rq} {outer : layer.Header Rd}
+    {room payload assembled frame : Slice U8}
+    (prepared : upper.prepare s.upper tick = ok (some unit, upperPrepared))
+    (header : lower.header s.lower unit.requested = ok (.Now outer, lowerPrepared))
+    (roomLen : room.length = unit.len.val)
+    (headerFits : outer.len.val ≤ assembled.length)
+    (emitted : upper.emit upperPrepared tick room = ok (upperWritten, payload))
+    (payloadMatches : assembled.val.drop outer.len.val = payload.val)
+    (wrapped : lower.wrap lowerPrepared tick unit.requested assembled = ok (lowerWritten, frame)) :
+    scheduledUpperSend lower upper s tick room assembled =
+      ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, pad outer.least.val frame.val)) := by
+  simp [scheduledUpperSend, prepared, header, roomLen, headerFits, emitted, payloadMatches, wrapped]
+
+/-- An admitted scheduled send yields the same history as the actual
+upper emission and lower wrap that produced the supplied bytes. -/
+theorem scheduledUpperSend.keeps_history
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat}
+    {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
+    {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
+    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
+    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {s after : layer.Chain L U Rq' Rq N} {tick : U64}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    {room assembled : Slice U8} {bytes : List U8}
+    (timeOk : okT tick)
+    (inv : ChainInv lo up lowerInv upperInv s history)
+    (send : scheduledUpperSend lo.LayerInst up.LayerInst s tick room assembled = ok (some (after, bytes))) :
+    ∃ beforeSend device, GrownOnly (insideUpper s.upper tick) (callTime tick) history beforeSend ∧
+      ChainInv lo up lowerInv upperInv after (beforeSend ++ [.down (.unit device bytes)]) := by
+  unfold scheduledUpperSend at send
+  obtain ⟨⟨offer, upperPrepared⟩, prepared, send⟩ := Library.bind_ok_inv send
+  simp only [uncurry_apply_pair] at send
+  cases offer with
+  | none => cases Library.ok_inj send
+  | some unit =>
+    obtain ⟨⟨resolved, lowerPrepared⟩, header, send⟩ := Library.bind_ok_inv send
+    simp only [uncurry_apply_pair] at send
+    cases resolved with
+    | Later | Never => cases Library.ok_inj send
+    | Now outer =>
+      dsimp only at send
+      by_cases fits : room.length = unit.len.val ∧ outer.len.val ≤ assembled.length
+      · rw [ite_eq_left fits] at send
+        obtain ⟨⟨upperWritten, payload⟩, emitted, send⟩ := Library.bind_ok_inv send
+        simp only [uncurry_apply_pair] at send
+        by_cases payloadMatches : assembled.val.drop outer.len.val = payload.val
+        · rw [ite_eq_left payloadMatches] at send
+          obtain ⟨⟨lowerWritten, frame⟩, wrapped, send⟩ := Library.bind_ok_inv send
+          simp only [uncurry_apply_pair] at send
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (Library.ok_inj send))
+          obtain ⟨prior, grew, kept⟩ := chain_scheduled_upper_emit lowerLaws upperLaws
+            timeOk inv prepared fits.1 emitted header fits.2 payloadMatches wrapped
+          exact ⟨prior, outer.requested, grew, kept⟩
+        · rw [ite_eq_right payloadMatches] at send
+          cases Library.ok_inj send
+      · rw [ite_eq_right fits] at send
+        cases Library.ok_inj send
+
 /-- Scheduler operations performed separately from the ordinary chain calls. -/
 inductive ChainScheduleCall where
   | prepare (tick : U64)
+  | sendUpper (tick : U64) (room assembled : Slice U8)
   | pull (tick : U64)
   | failedPull (tick : U64)
   | unblock
@@ -146,6 +240,8 @@ def chainScheduleApi
   admits state request := match request with
     | .inl q => api.admits state q
     | .inr (.prepare tick) => ∃ s, lower.LayerInst.prepare state.lower tick = ok (none, s)
+    | .inr (.sendUpper tick room assembled) => ∃ after bytes,
+      scheduledUpperSend lower.LayerInst upper state tick room assembled = ok (some (after, bytes))
     | .inr (.pull tick) => ∃ s, lower.pull state.lower tick = ok (.Nothing, s)
     | .inr (.failedPull tick) => ∃ middle hop next,
       lower.pull state.lower tick = ok (.Taken, middle) ∧
@@ -161,6 +257,13 @@ def chainScheduleApi
         match offer with
         | none => ok (.inr true, { state with lower := prepared })
         | some _ => ok (.inr false, state)
+      else ok (.inr false, state)
+    | .inr (.sendUpper tick room assembled) =>
+      if tick = now then do
+        let sent ← scheduledUpperSend lower.LayerInst upper state tick room assembled
+        match sent with
+        | some (after, _) => ok (.inr true, after)
+        | none => ok (.inr false, state)
       else ok (.inr false, state)
     | .inr (.pull tick) =>
       if tick = now then do
@@ -197,6 +300,17 @@ theorem chainScheduleApi.call_idle {K : Type}
     (chainScheduleApi lo up api).call state tick (.inr (.prepare tick)) =
       ok (.inr true, { state with lower }) := by
   simp [chainScheduleApi, idle]
+
+theorem chainScheduleApi.call_send_upper
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Layer U Rq' Rq N}
+    {api : Api (layer.Chain L U Rq' Rq N) Q A}
+    {state after : layer.Chain L U Rq' Rq N} {tick : U64}
+    {room assembled : Slice U8} {bytes : List U8}
+    (send : scheduledUpperSend lo.LayerInst up state tick room assembled = ok (some (after, bytes))) :
+    (chainScheduleApi lo up api).call state tick (.inr (.sendUpper tick room assembled)) =
+      ok (.inr true, after) := by
+  simp [chainScheduleApi, send]
 
 theorem chainScheduleApi.call_idle_pull {K : Type}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
@@ -382,6 +496,18 @@ theorem chain_schedule_reach
         · simp [chainScheduleApi, current] at returned
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
+      | sendUpper tick room assembled =>
+        obtain ⟨written, bytes, send⟩ := admitted
+        by_cases current : tick = now
+        · subst tick
+          have eq := (chainScheduleApi.call_send_upper send).symm.trans returned
+          simp only [ok.injEq, Prod.mk.injEq] at eq
+          obtain ⟨_, rfl⟩ := eq
+          obtain ⟨_, _, _, kept⟩ := scheduledUpperSend.keeps_history lowerLaws upperLaws trivial inv send
+          exact ⟨_, kept⟩
+        · simp [chainScheduleApi, current] at returned
+          obtain ⟨_, rfl⟩ := returned
+          exact ⟨h, inv⟩
       | pull tick =>
         obtain ⟨lower, idle⟩ := admitted
         by_cases current : tick = now
@@ -427,6 +553,9 @@ theorem chain_schedule_reach
 #print axioms chain_lower_prepare_none
 #print axioms chain_upper_writeback
 #print axioms chain_scheduled_upper_emit
+#print axioms scheduledUpperSend.of_parts
+#print axioms scheduledUpperSend.keeps_history
+#print axioms chainScheduleApi.call_send_upper
 #print axioms Reach.withScheduleCalls
 #print axioms chain_schedule_reach
 

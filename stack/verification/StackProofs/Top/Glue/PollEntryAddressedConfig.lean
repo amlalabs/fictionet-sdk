@@ -40,6 +40,26 @@ theorem with_addressed_config_api {deviceMtu : U32} {before after : Layers}
     PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) before after :=
   with_addressed_transport_api run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls
 
+/-- Attach the scheduled transport send to the configured call history and
+to the actual granted device buffer and transmitted bytes. -/
+theorem scheduled_upper_send_of_addressed_config
+    {deviceMtu : U32} {initial before after : Layers} {tick : U64}
+    {now : time.Instant} {dev written : D} {len : Usize}
+    {grant room assembled frame : Slice U8} {back : Option (Slice U8) → D}
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial before)
+    (prepared : scheduledUpperSend (StackDriven.Prepare.networkTakes R MB).LayerInst
+      (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst).LayerInst before tick room assembled =
+      ok (some (after, frame.val)))
+    (transmit : driver.transmit dev now len = ok (some grant, back))
+    (exactLen : grant.len = len)
+    (wire : driver.send (back (some frame)) = ok written) :
+    PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial after ∧
+      TxDeviceTrace driver now dev [⟨dev, len, grant, frame, written⟩] written := by
+  have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) before after :=
+    scheduled_upper_send_reaches .start prepared
+  exact ⟨reach.append (with_addressed_config_api ran), .sent transmit exactLen wire (.nil written)⟩
+
 /-- The entry report replay stays available after adding the native config calls. -/
 theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -614,6 +634,7 @@ theorem public_poll_history_of_addressed_config
   exact ⟨final, recordedSweep, kept⟩
 
 #print axioms with_addressed_config_api
+#print axioms scheduled_upper_send_of_addressed_config
 #print axioms prefixReplay_with_addressed_config
 #print axioms prefixOperations_of_addressed_config
 #print axioms routes_applied_reaches_in_addressed_config_by_rows
