@@ -170,29 +170,19 @@ theorem egress_turn_of_addressed_transports
       (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
     (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base)
       initial inv dev0 ready)
-    (eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits)
+    (_eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits)
     (active : (due || waits) = true)
     (returned : iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets (due, waits) changed =
       ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base)
       initial inv dev0 went after :=
-  egress_turn_of_transport_replay tcpSpec
-    (fun _ tcpRun => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
-      invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor tcpRun)
-    { udpFallbackAfterTcpNothing := fun _ _ handoff step =>
-        udp_fallback_after_addressed_tcp scheduleLift tcpSpec invIdle
-          (fun cursor' ran => replayUdp cursor' ran) handoff step
-      udpOnlyOnTcpTurn := fun cursor _ _ step => udp_turn_with_addressed_replay
-        (fun cursor' ran => replayUdp cursor' ran) cursor step
-      udpFirstActiveOrOnly := fun cursor _ _ _ step => udp_turn_with_addressed_replay
-        (fun cursor' ran => replayUdp cursor' ran) cursor step } cursor eligibility active returned
-    (tcpAfterUdp := fun {s1 dev1 set1 _} _ udpStep tcpStep => by
-      have idle := udp_turn_with_addressed_replay (after := ⟨s1, dev1, set1⟩)
-        (fun cursor' ran => replayUdp cursor' ran) cursor udpStep
-      exact tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated invIdle
-        tcpSpec.wakeInv tcpSpec.doneInv replayActive
-        (idle.exactCursor (fun impossible => nomatch impossible)) tcpStep)
+  egress_turn_of_native_turns
+    (fun cursor' step => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
+      invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor' step)
+    (fun cursor' step => udp_turn_with_addressed_replay
+      (fun cursor'' ran => replayUdp cursor'' ran) cursor' step)
+    cursor active returned
 
 /-- Use the actual UDP step to preserve the socket facts alongside the
 caller's layer invariant. -/

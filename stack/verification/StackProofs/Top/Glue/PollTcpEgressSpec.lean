@@ -528,6 +528,91 @@ theorem egress_turn_of_transport_replay
         exact udpHooks.udpFirstActiveOrOnly cursor eligibility hTurn (Or.inl (by simp))
           (by simpa only [hS, hD, hSet] using hUdp)
 
+/-- Follow native transport dispatch by composing the returned turns.
+A fallback starts at the exact settled state of the idle first turn. -/
+theorem egress_turn_of_native_turns
+    {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went}
+    (tcpTurn : ∀ {start out : State} {udpMay changed marked : Bool} {went : iface.Went},
+      EgressCursor driver now tcp udp api initial inv dev0 start →
+      iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp start.ifaceState now
+        start.dev start.sockets udpMay changed = ok (went, out.ifaceState, out.dev, out.sockets, marked) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went out)
+    (udpTurn : ∀ {start out : State} {tcpDue changed marked : Bool} {went : iface.Went},
+      EgressCursor driver now tcp udp api initial inv dev0 start →
+      iface.egress.InterfaceOf.udp_turn isIp driver tcp udp start.ifaceState now
+        start.dev start.sockets tcpDue changed = ok (went, out.ifaceState, out.dev, out.sockets, marked) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went out)
+    (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
+    (active : (due || waits) = true)
+    (returned : iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now
+      ready.dev ready.sockets (due, waits) changed =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
+  cases turn : ready.ifaceState.stack.turn with
+  | First =>
+    rw [turn_tcp_first_eq isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
+      due waits changed turn] at returned
+    cases due with
+    | false =>
+      cases waits with
+      | false => cases active
+      | true =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at returned
+        exact udpTurn cursor returned
+    | true =>
+      simp only [↓reduceIte] at returned
+      obtain ⟨⟨first, s1, dev1, set1, changed1⟩, tcpReturned, rest⟩ := Library.bind_ok_inv returned
+      cases first with
+      | Nothing =>
+        cases waits with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at rest
+          have eq := Library.ok_inj rest
+          simp only [Prod.mk.injEq] at eq
+          obtain ⟨rfl, state, device, sockets, rfl⟩ := eq
+          exact tcpTurn cursor (by simpa only [state, device, sockets] using tcpReturned)
+        | true =>
+          simp only [↓reduceIte] at rest
+          have idle := tcpTurn (out := ⟨s1, dev1, set1⟩) cursor tcpReturned
+          exact udpTurn (idle.exactCursor (fun impossible => nomatch impossible)) rest
+      | Sent | Full | Retry =>
+        have eq := Library.ok_inj rest
+        simp only [Prod.mk.injEq] at eq
+        obtain ⟨rfl, state, device, sockets, rfl⟩ := eq
+        exact tcpTurn cursor (by simpa only [state, device, sockets] using tcpReturned)
+  | Second =>
+    rw [turn_udp_first_eq isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
+      due waits changed turn] at returned
+    cases waits with
+    | false =>
+      cases due with
+      | false => cases active
+      | true =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at returned
+        exact tcpTurn cursor returned
+    | true =>
+      simp only [↓reduceIte] at returned
+      obtain ⟨⟨first, s1, dev1, set1, changed1⟩, udpReturned, rest⟩ := Library.bind_ok_inv returned
+      cases first with
+      | Nothing =>
+        cases due with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at rest
+          have eq := Library.ok_inj rest
+          simp only [Prod.mk.injEq] at eq
+          obtain ⟨rfl, state, device, sockets, rfl⟩ := eq
+          exact udpTurn cursor (by simpa only [state, device, sockets] using udpReturned)
+        | true =>
+          simp only [↓reduceIte] at rest
+          have idle := udpTurn (out := ⟨s1, dev1, set1⟩) cursor udpReturned
+          exact tcpTurn (idle.exactCursor (fun impossible => nomatch impossible)) rest
+      | Sent | Full | Retry =>
+        have eq := Library.ok_inj rest
+        simp only [Prod.mk.injEq] at eq
+        obtain ⟨rfl, state, device, sockets, rfl⟩ := eq
+        exact udpTurn cursor (by simpa only [state, device, sockets] using udpReturned)
+
 /-- Replay the original joined scheduler when the skipped UDP prepare is state-preserving. -/
 theorem egress_turn_of_tcp_and_udp
     {isIp udpEmpty tcpIdle : Bool}
@@ -562,6 +647,7 @@ end TopTheorems
 #print axioms tcp_fallback_turn_skipped_udp_outcome
 #print axioms tcp_fallback_turn_after_udp_nothing_outcome
 #print axioms egress_turn_of_transport_replay
+#print axioms egress_turn_of_native_turns
 #print axioms egress_turn_of_tcp_and_udp
 
 end StackGlue.Poll
