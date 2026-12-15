@@ -118,11 +118,11 @@ theorem ip_deferred_for_burst_eq {R MB : Usize}
   cases o with
   | none =>
     cases Library.ok_inj h
-    unfold IpLayerExpire.ipBurst
+    unfold IpLayerExpire.ipBurst IpLayerExpire.activeSlots
     rw [hdefEq.1, hdefEq.2]
   | some _ =>
     cases Library.ok_inj h
-    unfold IpLayerExpire.ipBurst
+    unfold IpLayerExpire.ipBurst IpLayerExpire.activeSlots
     rw [hdefEq.1, hdefEq.2]
 
 theorem ip_lower_progress_burst_eq {R MB : Usize}
@@ -260,15 +260,11 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         subst hl2 hip2 hresEmit
         cases Library.ok_inj h
         have htotalVal : linkHdr.len.val + unit.len.val = total.val := by
-          have hspec := Usize.add_spec (x := linkHdr.len) (y := unit.len)
-          -- Extract from `hadd : linkHdr.len + unit.len = ok total`
-          unfold HAdd.hAdd instHAddOfAdd UScalar.add at hadd
+          change UScalar.add linkHdr.len unit.len = ok total at hadd
+          unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at hadd
           split_ifs at hadd
-          · have heq := Library.ok_inj hadd
-            subst heq
-            simp [UScalar.val]
-            omega
-          · cases hadd
+          · simp [Result.ofOption] at hadd; rw [← hadd]; simp
+          · simp [Result.ofOption] at hadd
         have hflGe : total ≤ frameLen := by
           by_cases hlt : total < linkHdr.least
           · rw [ite_eq_left hlt] at hfl
@@ -299,8 +295,6 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         cases next with
         | none => cases Library.ok_inj h
         | some plan =>
-          cases Library.ok_inj h
-          obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
           have hs3Frame : s3.last_now = s2.last_now ∧ s3.link = s2.link ∧
               IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s3.ip =
                 IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s2.ip := by
@@ -310,16 +304,17 @@ theorem prepare_lower_ip_spec {R MB : Usize}
               exact ⟨rfl, rfl, rfl⟩
             | some r1 =>
               obtain ⟨⟨s4, r2⟩, hs4, hs3⟩ := Library.bind_ok_inv hs3
-              simp only [Std.uncurry_apply_pair] at hs3
               have hs4Eq : s4 = s2 := by
-                simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte] at hs4
+                simp only [core.option.Option.is_none] at hs4
                 exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
               subst hs4Eq
               obtain ⟨ip3, hdef, hs3⟩ := Library.bind_ok_inv hs3
               cases Library.ok_inj hs3
               exact ⟨rfl, rfl, ip_deferred_for_burst_eq hdef⟩
+          cases Library.ok_inj h
+          obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
           have hipLe1 := ip_prepare_burst_le ipLive hipPrep
-          refine .link (hs3Frame.1.trans (hs2N.trans hs1N))
+          refine .link (lPre := s1.link) (hs3Frame.1.trans (hs2N.trans hs1N))
             (by rw [hs1L]; exact hwrEff)
             (by rw [hs1L, hwrRet, hhdrLe.retrans])
             (by rw [hs1L]; exact hwrWork.trans hhdrLe.work_le)
@@ -336,13 +331,15 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         obtain ⟨⟨next, s2⟩, hplink, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair] at h
         obtain ⟨hs2N, hs2I, _, _, _, hs2Some⟩ := prepare_link_spec hplink
+        obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
+        cases Library.ok_inj hs3
         cases next with
         | none => cases Library.ok_inj h
         | some plan =>
           cases Library.ok_inj h
           obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
           have hipLt := ip_unsent_after_prepare_burst_lt ipLive hipPrep hunsent
-          refine .link (hs2N.trans hs1N)
+          refine .link (lPre := s1.link) (hs2N.trans hs1N)
             (by rw [hs1L, hhdrLe.now])
             (by rw [hs1L, hhdrLe.retrans])
             (by rw [hs1L]; exact hhdrLe.work_le)
@@ -481,7 +478,6 @@ theorem prepare_lower_keeps_last_now {R MB : Usize} {s mid : Stack R MB}
           | none => cases Library.ok_inj hs3; exact ⟨rfl, rfl⟩
           | some _ =>
             obtain ⟨⟨s4, r2⟩, hs4, hs3⟩ := Library.bind_ok_inv hs3
-            dsimp only at hs3
             have hs4Eq : s4 = s2 := by
               split_ifs at hs4
               · obtain ⟨b1, -, hs4⟩ := Library.bind_ok_inv hs4
