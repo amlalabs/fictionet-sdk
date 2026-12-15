@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollAdmittedClockTransportTurn
+import StackProofs.Top.Glue.PollAdmittedClockTransportRetry
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 
 /-! Recover the admitted outer history from the staged Link state at the first lower call. -/
@@ -198,7 +198,7 @@ theorem recovering_first_lower_step_of_admitted_staged_outer
       exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
   exact ⟨control, joined, frame, actual, rows, nextReady, nextOuter⟩
 
-/-- Build native admitted receipts from the staged prefix and the selected non-idle transport step.
+/-- Build native admitted receipts from the staged prefix and selected Sent and Full transport steps.
 The first lower call and closing sweep supply their histories directly. -/
 def AdmittedPollStepReceipts.of_native_staged_egress
     {deviceMtu : U32} {initial : Layers}
@@ -222,6 +222,7 @@ def AdmittedPollStepReceipts.of_native_staged_egress
     (udpRows : RowsLawful
       udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
     (exactGrants : ∀ now, ExactTxGrant driver now)
     (prefixByRows : ∀ {start : State} {timestamp : time.Instant} {control : Control} {joined : Layers}
       {input : Input},
@@ -246,7 +247,7 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       ∀ {dev0 : D} {turn : layer.Turn} {before after : State} {went : iface.Went},
         EgressCursor driver input.now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
           (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) dev0 before →
-        went ≠ .Nothing →
+        went ≠ .Nothing → went ≠ .Retry →
         (match turn with
           | .First => iface.egress.InterfaceOf.tcp_step input.isIp driver tcp udp before.ifaceState input.now
               before.dev before.sockets
@@ -270,8 +271,12 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       intro _ _ input _ _ _ live prepared choice
       apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactGrants input.now)
       intro _ _ _ _ _ _ _ _ cursor _ active returned
-      exact admitted_egress_turn_of_active_step tcpRows udpRows
-        (activeStep live prepared choice) cursor active returned)
+      refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
+      intro turn _ _ went cursor nonIdle step
+      by_cases retry : went = .Retry
+      · subst went
+        exact admitted_transport_retry_at_cursor (turn := turn) tcpRows udpRows ipHeaderBound cursor step
+      · exact activeStep live prepared choice (turn := turn) cursor nonIdle retry step)
     (by
       intro start timestamp input _ control _ joined answer stack dev _ _ _ related entry returned
       obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
