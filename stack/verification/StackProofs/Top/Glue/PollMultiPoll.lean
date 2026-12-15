@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.PollClosingRelated
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInitialSockets
-import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollEgressPathNoticeReplay
 
 /-! Base assembly (`InterfaceOf::new` + `SocketSet::new`), single-poll
 preservation of all 7 poll-entry premises (using strictly `RowsLawful`, zero
@@ -306,8 +306,8 @@ structure PollStepReceiptsOf
     mid.ifaceState = out.ifaceState → mid.dev = out.dev →
     live out.ifaceState out.sockets controlOut final
 
-/-- Use the native configured prefix and closing fields to assemble the
-per-poll receipts from egress's remaining history and socket facts. -/
+/-- Assemble the per-poll receipts from the configured prefix, the egress
+history, and native preservation of path notices through egress and closing. -/
 def PollStepReceiptsOf.of_configured_prefix
     {deviceMtu : U32} {initial : Layers}
     (tcpRows : RowsLawful rowOps)
@@ -318,11 +318,7 @@ def PollStepReceiptsOf.of_configured_prefix
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
       EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-        (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpLiveEgressPoint tcp udp))
-    (egressQuiet : ∀ {input : Input} {mid : State} {changed : Bool},
-      EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed →
-      input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none →
-      mid.sockets.tcp.host.too_big = none ∧ mid.sockets.udp.udp.too_big = none) :
+        (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpLiveEgressPoint tcp udp)) :
     PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (fun _ ss _ _ => PrefixUdp.socketReady udp ss) where
   egressLive := fun _ _ _ state => PrefixUdp.socketReady udp state.sockets
@@ -332,7 +328,7 @@ def PollStepReceiptsOf.of_configured_prefix
         ⟨state.lastNowLeMax, state.clockMicros, state.linkDue⟩ state.quiet run
     exact ⟨control, joined, reached, entry.live.1, entry.ifaceInv, entry.live.2, entry.pathNoticesEmpty⟩
   egress := egress
-  egressTooBigQuiet run quiet _ := egressQuiet run quiet
+  egressTooBigQuiet run quiet _ := egress_loop_keeps_empty_notices run quiet
   liveAfterClosing ready _ _ sweep _ _ := by
     unfold PrefixUdp.socketReady at ready ⊢
     rw [sweep.udpKept]
