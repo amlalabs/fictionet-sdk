@@ -126,6 +126,7 @@ variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TcpRows" =>
@@ -497,8 +498,8 @@ theorem tcp_fallback_step_with_network_history
 - active first step via `tcp_fallback_step_with_network_history`;
 - idle first step closed as a quiet pair via `egress_complete_idle_pair` +
   `Reach.prepare` + `extract`;
-- continuing `.Sent` burst steps via `tcp_turn_run_tail` +
-  `tcp_active_exact_with_network` and `terminal_tcp_idle_of_addressed_transport_api`. -/
+- continuing burst steps carry the quiet native network prepare established
+  by the first `.Sent` and preserved by each subsequent `.Sent`. -/
 theorem tcp_fallback_turn_with_network_history
     {isIp changed marked : Bool}
     {Q A Q' A' : Type} {base : Api Layers Q A} {scheduler : Api Layers Q' A'}
@@ -518,8 +519,12 @@ theorem tcp_fallback_turn_with_network_history
       LayerStatesLive bundle s)
     (hooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
     (keepStackReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
-    (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (pollAddressedTransportApi tcp udp base) initial
-      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)))
+    (firstSentQuiet : ∀ {s : iface.InterfaceOf R MB} {dev : D} {set : Sockets},
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now nativeStart.dev
+        nativeStart.sockets = ok (.Sent, s, dev, set) → NetworkPrepareQuiet s.stack)
+    (keepSentQuiet : ∀ {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets},
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (.Sent, s', dev', set') →
+      NetworkPrepareQuiet s.stack → NetworkPrepareQuiet s'.stack)
     (beforeReach : PollReach tcp udp (pollAddressedTransportApi tcp udp base) initial before.joined)
     (tx : TxDeviceTrace driver now dev0 ops0 nativeStart.dev)
     (readyLive : UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady) readyPt)
@@ -590,11 +595,13 @@ theorem tcp_fallback_turn_with_network_history
       (pt := { midPt with concrete := { midPt.concrete with sockets :=
         { midPt.concrete.sockets with tcp := tcpDone } } })
       hReach' tx hDoneLive
-  · intro _ _ _ _ _ _ _ _ _ run pt _ _ same reach txPt livePt _ _ done output
-    refine tcp_turn_run_tail liveTcpWakeInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
-      (fun _ _ => True) ?_ ?_ run (pt := pt) same reach txPt livePt trivial done output
-    · intro pt' out' w' _ reach' tx' live' _ active' step'
-      obtain ⟨pending', quiet'⟩ := exactLowerQuiet pt' reach' live'
+  · intro _ _ _ _ _ _ _ _ _ _ first run pt _ _ same reach txPt livePt _ _ done output
+    refine tcp_turn_run_tail_of_guard liveTcpWakeInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
+      (fun _ => NetworkPrepareQuiet) keepSentQuiet ?_ ?_ run (pt := pt)
+      same reach txPt livePt (firstSentQuiet first) done output
+    · intro pt' out' w' _ reach' tx' live' quiet active' step'
+      obtain ⟨pending', quiet'⟩ :=
+        (networkPrepareQuiet_iff pt'.concrete.ifaceState.stack pt'.control.networkPending).mp quiet
       exact tcp_active_exact_with_network (fun p t => choose_tcp_reaches_of_addressed_transport_api p t)
         extract hooks keepStackReady reach' tx' live' quiet' active' step'
     · intro pt' _ _ _ _ reach' tx' live' _ hIdle' hDone'

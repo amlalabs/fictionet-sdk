@@ -455,17 +455,21 @@ theorem outcome_of_active_stop
         (retryHandoff_of_turnStepJoined (preRetry := pre) (mid := midPt) witness clock)
     exact .retry (preRetry := pre) (mid := donePt) reach (tx0.append hTx1) hHandoff hLiveDone
 
-/-- Fold a native TCP burst using receipts for the active and idle exact steps. -/
-theorem tcp_turn_run_tail
+/-- Fold a native TCP burst with a guard on the current UDP and stack
+state, carried by the actual successful TCP step. -/
+theorem tcp_turn_run_tail_of_guard
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
     {sent finalSent : Bool} {went : iface.Went}
     (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
-    (Guard : fictionet_layer_udp.Udp UM U P Rows Addr → U64 → Prop)
+    (Guard : fictionet_layer_udp.Udp UM U P Rows Addr → Stack R MB → Prop)
+    (keepGuard : ∀ {s₁ s₂ : iface.InterfaceOf R MB} {dev₁ dev₂ : D} {set₁ set₂ : Sockets},
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s₁ now dev₁ set₁ = ok (.Sent, s₂, dev₂, set₂) →
+      Guard set₁.udp.udp s₁.stack → Guard set₂.udp.udp s₂.stack)
     (replayActive : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
       PollReach tcp udp api initial pt.joined →
       TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
-      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack.last_now →
+      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack →
       w ≠ .Nothing →
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
         pt.concrete.dev pt.concrete.sockets = ok (w, out.toTuple) →
@@ -481,7 +485,7 @@ theorem tcp_turn_run_tail
       {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},
       PollReach tcp udp api initial pt.joined →
       TxDeviceTrace driver now dev0 ops pt.concrete.dev → inv pt →
-      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack.last_now →
+      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack →
       (tcpLayer Tcp).prepare pt.concrete.sockets.tcp.host
         pt.concrete.ifaceState.stack.last_now = ok (none, idleTcp) →
       sockets.tcp.TcpSockets.egress_done tcp
@@ -494,7 +498,7 @@ theorem tcp_turn_run_tail
       pt.concrete = ⟨s, dev, set⟩ →
       PollReach tcp udp api initial pt.joined →
       TxDeviceTrace driver now dev0 ops0 pt.concrete.dev → inv pt →
-      Guard set.udp.udp s.stack.last_now →
+      Guard set.udp.udp s.stack →
       sockets.tcp.TcpSockets.egress_done tcp set'.tcp (finalSent || wentActive went) = ok tcpDone →
       after = ⟨s', dev', { set' with tcp := tcpDone }⟩ →
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
@@ -540,9 +544,7 @@ theorem tcp_turn_run_tail
         reach tx0 livePt hUdp (fun h => by cases h) step
     obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
       (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
-    have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
-    have hUdpMid : Guard setMid.udp.udp sMid.stack.last_now := by
-      rw [hKeeps.2, congrArg (fun u => u.udp) hKeeps.1]; exact hUdp
+    have hUdpMid := keepGuard step hUdp
     let wakedPt : Point :=
       ⟨⟨sMid, devMid, { setMid with tcp := { setMid.tcp with due_at := wake } }⟩, c, j⟩
     exact ih (pt := wakedPt) rfl hReach' (txSelected.append hTx1)
@@ -556,10 +558,58 @@ theorem tcp_turn_run_tail
         reach tx0 livePt hUdp (fun h => by cases h) step
     obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
       (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
-    have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
-    have hUdpMid : Guard setMid.udp.udp sMid.stack.last_now := by
-      rw [hKeeps.2, congrArg (fun u => u.udp) hKeeps.1]; exact hUdp
+    have hUdpMid := keepGuard step hUdp
     exact ih (pt := ⟨mid, c, j⟩) rfl hReach' (txSelected.append hTx1) liveMid hUdpMid swept hAfter
+
+/-- Fold a native TCP burst using receipts for the active and idle exact steps. -/
+theorem tcp_turn_run_tail
+    {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+    {sent finalSent : Bool} {went : iface.Went}
+    (wakeInv : LiveTcpWakeInv tcp inv) (doneInv : LiveTcpDoneInv tcp inv)
+    (Guard : fictionet_layer_udp.Udp UM U P Rows Addr → U64 → Prop)
+    (replayActive : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
+      PollReach tcp udp api initial pt.joined →
+      TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
+      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack.last_now →
+      w ≠ .Nothing →
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
+        pt.concrete.dev pt.concrete.sockets = ok (w, out.toTuple) →
+      ∃ (selected : Point), ∃ priorOps' control joined ops,
+        PollReach tcp udp api initial selected.joined ∧
+        TxDeviceTrace driver now dev0 priorOps' selected.concrete.dev ∧
+        selected.concrete.ifaceState.stack.last_now = pt.concrete.ifaceState.stack.last_now ∧
+        TurnStepJoinedByRows driver tcp udp now selected.concrete.ifaceState selected.concrete.dev
+          selected.concrete.sockets selected.control selected.joined w ops
+          out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩)
+    (replayIdle : ∀ {pt : Point} {ops : List (FrameOp D)} {active : Bool}
+      {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
+      {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},
+      PollReach tcp udp api initial pt.joined →
+      TxDeviceTrace driver now dev0 ops pt.concrete.dev → inv pt →
+      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack.last_now →
+      (tcpLayer Tcp).prepare pt.concrete.sockets.tcp.host
+        pt.concrete.ifaceState.stack.last_now = ok (none, idleTcp) →
+      sockets.tcp.TcpSockets.egress_done tcp
+        { pt.concrete.sockets.tcp with host := idleTcp } active = ok tcpDone →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Nothing
+        { pt.concrete with sockets := { pt.concrete.sockets with tcp := tcpDone } })
+    (run : TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went) :
+    ∀ {pt : Point} {ops0 : List (FrameOp D)} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
+      {after : State},
+      pt.concrete = ⟨s, dev, set⟩ →
+      PollReach tcp udp api initial pt.joined →
+      TxDeviceTrace driver now dev0 ops0 pt.concrete.dev → inv pt →
+      Guard set.udp.udp s.stack.last_now →
+      sockets.tcp.TcpSockets.egress_done tcp set'.tcp (finalSent || wentActive went) = ok tcpDone →
+      after = ⟨s', dev', { set' with tcp := tcpDone }⟩ →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after :=
+  tcp_turn_run_tail_of_guard wakeInv doneInv (fun udp stack => Guard udp stack.last_now)
+    (fun step guarded => by
+      have kept := tcp_step_keeps_udp isIp driver tcp udp step
+      rw [kept.2, congrArg (fun u => u.udp) kept.1]
+      exact guarded)
+    replayActive replayIdle run
 
 theorem tcp_turn_run_tail_udp_idle
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
@@ -592,6 +642,7 @@ end Helpers
 #print axioms close_tcp_first_zero_send_quiet
 #print axioms lift_tcp_first_active_step
 #print axioms outcome_of_active_stop
+#print axioms tcp_turn_run_tail_of_guard
 #print axioms tcp_turn_run_tail
 #print axioms tcp_turn_run_tail_udp_idle
 

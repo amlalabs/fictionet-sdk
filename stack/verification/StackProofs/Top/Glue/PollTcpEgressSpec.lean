@@ -59,7 +59,9 @@ theorem tcp_turn_of_replay
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Nothing
         { nativeStart with sockets := { nativeStart.sockets with tcp := tcpDone } })
     (tail : ∀ {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
-      {sent finalSent : Bool}, udpMay = false →
+      {sent finalSent : Bool} {firstSet : Sockets}, udpMay = false →
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
+        nativeStart.dev nativeStart.sockets = ok (.Sent, s, dev, firstSet) →
       TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went →
       ∀ {pt : Point} {ops : List (FrameOp D)} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O},
       pt.concrete = ⟨s, dev, set⟩ →
@@ -143,7 +145,7 @@ theorem tcp_turn_of_replay
     have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
     let wakedPt : Point :=
       ⟨⟨sMid, devMid, { setMid' with tcp := { setMid'.tcp with due_at := wake } }⟩, c, j⟩
-    exact tail rfl rest (pt := wakedPt) rfl hReach' (tx0.append hTx1)
+    exact tail rfl step rest (pt := wakedPt) rfl hReach' (tx0.append hTx1)
       (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) hKeeps.1 hKeeps.2 swept hAfterEq
   | @sentMore _ sMid _ _ devMid _ _ setMid' _ _ _ _ step _ noYield rest =>
     subst noYield
@@ -153,7 +155,7 @@ theorem tcp_turn_of_replay
     obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := pre) (after := ⟨mid, c, j⟩)
       reach witness (Or.inl rfl)
     have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
-    exact tail rfl rest (pt := ⟨mid, c, j⟩) rfl hReach' (tx0.append hTx1) liveMid
+    exact tail rfl step rest (pt := ⟨mid, c, j⟩) rfl hReach' (tx0.append hTx1) liveMid
       hKeeps.1 hKeeps.2 swept hAfterEq
 
 /-- Replay the original joined-pair burst when the UDP prepare preserves its state. -/
@@ -189,7 +191,7 @@ private theorem tcp_turn_of_first_and_tail
       ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   refine tcp_turn_of_replay spec.wakeInv spec.doneInv firstActive firstIdle ?_ returned
-  intro s _ _ _ set _ _ _ noYield run pt _ _ starts reach tx live udpSame clock done afterEq
+  intro s _ _ _ set _ _ _ _ noYield _ run pt _ _ starts reach tx live udpSame clock done afterEq
   have idle : (udpLayer Udp).prepare set.udp.udp s.stack.last_now = ok (none, set.udp.udp) := by
     rw [udpSame, clock]
     exact udpIdem noYield

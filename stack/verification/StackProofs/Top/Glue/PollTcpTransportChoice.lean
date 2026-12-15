@@ -272,7 +272,7 @@ theorem tcp_turn_with_addressed_replay
   refine tcp_turn_of_replay wakeInv doneInv
     (fun _ _ active step => replayActive cursor active step)
     (fun _ _ _ idle done => replayIdle cursor idle done) ?_ returned
-  intro _ _ _ _ _ _ _ _ _ run pt _ _ same reach tx live _ _ done output
+  intro _ _ _ _ _ _ _ _ _ _ _ run pt _ _ same reach tx live _ _ done output
   refine tcp_turn_run_tail wakeInv doneInv (fun _ _ => True) ?_ ?_
     run (pt := pt) same reach tx live trivial done output
   · intro pt out w _ reach tx live _ active returned
