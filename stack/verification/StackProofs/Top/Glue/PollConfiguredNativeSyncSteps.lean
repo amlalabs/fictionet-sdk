@@ -141,7 +141,7 @@ private theorem outer_reports_history_props
       ih.2.2.2.2.1, ih.2.2.2.2.2.1, ih.2.2.2.2.2.2.1, ih.2.2.2.2.2.2.2.1,
       ih.2.2.2.2.2.2.2.2]
 
-private theorem chainInv_upper_reports_step
+theorem chainInv_upper_reports_step
     {Q₁ X₁ Q₃ X₃ : Type}
     {I₁ : Network R MB → List (PollNetEv Q₁ X₁) → Prop}
     {I₃ : fictionet_layer_tcp.Tcp TM B G C O → List (PollTcpEv Q₃ X₃) → Prop}
@@ -265,42 +265,28 @@ theorem stagedOuter_set_acquiring4
       cases Library.ok_inj (hSetIp.symm.trans hSet')
       exact ⟨g₂ ++ [laws.event (acquiringEnabled before.link.medium active)], hI'⟩)
 
-/-- Atomic whole-batch lift of native `InterfaceOf.sync_sockets_slow` across
-`StagedOuter`: preserves both aligned and clock-lagged Link stages, discharges
-TCP MTU admission directly from `laws.fixedTcp` when `allowTcp = false`, and
-uses `laws.udpSyncBatch` with zero `UdpSyncStep`. -/
-theorem stagedOuter_sync_sockets_slow_atomic
-    {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+/-- Replay the native socket-sync writebacks and report history independently
+of whether the poll carries a strict or admitted IP spec. -/
+theorem native_socket_sync_rows_and_component_history
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
     (tcpRows : RowsLawful TcpRows)
+    (tcpUnblocked : ∀ {t l h}, Rel₃ t l h →
+      ∃ next, (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked t = ok next ∧ Rel₃ next l h)
     {s : iface.InterfaceOf R MB} {ss next : Socks} {control : Control}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ready : LowerStackReady s.stack)
     (udpReady : PrefixUdp.socketReady udp ss)
-    (contextMtu : allowTcp = false → s.cx.device_ip_mtu = deviceMtu)
-    (st : StagedOuter bundle laws.linkLaws s.stack joined)
+    (admission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu)
     (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next) :
-    ∃ final,
+    ∃ (t : fictionet_layer_tcp.Tcp TM B G C O) (u : fictionet_layer_udp.Udp UM U P Rows Addr),
+      let final := { joined with upper := { joined.upper with first := t, second := u } }
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows s next control final ∧
-      StagedOuter bundle laws.linkLaws s.stack final := by
-  have admission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu := by
-    cases hAllow : allowTcp with
-    | true => exact Or.inl rfl
-    | false =>
-      right
-      obtain ⟨g₃, h₃, hRel₃⟩ := st.tcp_live
-      have hMtuJoined : joined.upper.first.device_mtu = deviceMtu := laws.fixedTcp hAllow hRel₃
-      have hMtuEq : joined.upper.first.device_mtu = ss.tcp.host.device_mtu :=
-        congrArg (fun j : Layers => j.upper.first.device_mtu) related.2
-      exact (contextMtu hAllow).trans (hMtuJoined.symm.trans hMtuEq)
+      (∀ {h₃}, (∃ l, Rel₃ joined.upper.first l h₃) → ∃ l', Rel₃ t l' h₃) ∧
+      (∀ {h₄}, (∃ l, Rel₄ joined.upper.second l h₄) →
+        ∃ reports, ∃ l', Rel₄ u l' (h₄ ++ pullHistoryOfReports reports)) := by
   obtain ⟨addrs, uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor ran
   have hUnb := steps.unblocked s.stack.turn control.holder
   change (do
@@ -379,7 +365,7 @@ theorem stagedOuter_sync_sockets_slow_atomic
           rfl
         exact laws.tcpSync hAllow ⟨l₃, hR₃⟩ hRunMtu
     obtain ⟨l₃', hR₃'⟩ := hMtuRel
-    obtain ⟨t'', hU'', hR₃''⟩ := bundle.m₃.unblocked hR₃'
+    obtain ⟨t'', hU'', hR₃''⟩ := tcpUnblocked hR₃'
     cases Library.ok_inj (hJoinedUnb.symm.trans hU'')
     exact ⟨l₃', hR₃''⟩
   have hUdpSecEq : joined.upper.second = ss.udp.udp := by rw [related.2]; rfl
@@ -388,11 +374,52 @@ theorem stagedOuter_sync_sockets_slow_atomic
     intro h₄ hI₄
     rw [hUdpSecEq] at hI₄
     exact laws.udpSyncBatch ready udpReady hI₄ ran
-  refine ⟨joinedView s afterView control, hFinalReach, hFinalRel, ?_⟩
-  rw [hJoinedEq]
+  rw [hJoinedEq] at hFinalReach hFinalRel
+  exact ⟨_, _, hFinalReach, hFinalRel, hTcpStep, hUdpStep⟩
+
+/-- Atomic whole-batch lift of native `InterfaceOf.sync_sockets_slow` across
+`StagedOuter`: preserves both aligned and clock-lagged Link stages, discharges
+TCP MTU admission directly from `laws.fixedTcp` when `allowTcp = false`, and
+uses `laws.udpSyncBatch` with zero `UdpSyncStep`. -/
+theorem stagedOuter_sync_sockets_slow_atomic
+    {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
+    {bundle : ParametricJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
+      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (tcpRows : RowsLawful TcpRows)
+    {s : iface.InterfaceOf R MB} {ss next : Socks} {control : Control}
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
+    (related : RelatedByRows TcpRows s ss control joined)
+    (ready : LowerStackReady s.stack)
+    (udpReady : PrefixUdp.socketReady udp ss)
+    (contextMtu : allowTcp = false → s.cx.device_ip_mtu = deviceMtu)
+    (st : StagedOuter bundle laws.linkLaws s.stack joined)
+    (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next) :
+    ∃ final,
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
+      RelatedByRows TcpRows s next control final ∧
+      StagedOuter bundle laws.linkLaws s.stack final := by
+  have admission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu := by
+    cases hAllow : allowTcp with
+    | true => exact Or.inl rfl
+    | false =>
+      right
+      obtain ⟨g₃, h₃, hRel₃⟩ := st.tcp_live
+      have hMtuJoined : joined.upper.first.device_mtu = deviceMtu := laws.fixedTcp hAllow hRel₃
+      have hMtuEq : joined.upper.first.device_mtu = ss.tcp.host.device_mtu :=
+        congrArg (fun j : Layers => j.upper.first.device_mtu) related.2
+      exact (contextMtu hAllow).trans (hMtuJoined.symm.trans hMtuEq)
+  obtain ⟨_, _, reach, rows, tcpStep, udpStep⟩ :=
+    native_socket_sync_rows_and_component_history laws tcpRows (fun rel => bundle.m₃.unblocked rel)
+      prior related ready udpReady admission ran
+  refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
-  · exact Or.inl (chainInv_upper_reports_step hChain hTcpStep hUdpStep)
-  · exact Or.inr ⟨t₀, ht₀, chainInv_upper_reports_step hChain hTcpStep hUdpStep⟩
+  · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
+  · exact Or.inr ⟨t₀, ht₀, chainInv_upper_reports_step hChain tcpStep udpStep⟩
 
 /-- Single upper-layer `call` (TCP or UDP) preserves both `OuterChainInv` and
 `OuterChainInvAtLinkStage` verbatim without touching `s.lower`. -/
@@ -494,6 +521,7 @@ theorem outerChainInvAtLinkStage_upper_second_call
 
 end NativeSyncSteps
 
+#print axioms native_socket_sync_rows_and_component_history
 #print axioms stagedOuter_stack_configure
 #print axioms stagedOuter_set_acquiring4
 #print axioms stagedOuter_sync_sockets_slow_atomic
