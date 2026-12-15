@@ -97,6 +97,36 @@ theorem egress_phase_to_run
     cases out
     exact run
 
+/-- Each resume pre-pull is followed by a blocking phase. Only a returned
+resume bit requires a smaller rank, and the last phase retains its writeback. -/
+theorem ResumeRun.of_progress
+    {Rank : Type} {below : Rank → Rank → Prop} (wf : WellFounded below)
+    (inv : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop)
+    (rank : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Rank)
+    (progress : ∀ start, inv start →
+      ∃ ready out changed resume, pullAfterRetry udp start = ok ready ∧
+        UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready }
+          true out changed resume ∧ inv out ∧ (resume = true → below (rank out) (rank start)))
+    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} (live : inv start) :
+    ∃ out, ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out ∧ inv out := by
+  suffices ∀ r state, rank state = r → inv state →
+      ∃ out, ResumeRun driver now tcp udp isIp udpEmpty tcpIdle state out ∧ inv out from
+    this _ start rfl live
+  intro r
+  induction r using wf.induction with
+  | h r ih =>
+    intro state atRank live
+    obtain ⟨ready, out, changed, resume, pulled, phase, preserved, smaller⟩ := progress state live
+    have result := egress_phase_of_run phase
+    cases resume with
+    | false =>
+      exact ⟨out, .stop pulled result, preserved⟩
+    | true =>
+      obtain ⟨final, rest, kept⟩ := ih _ (atRank ▸ smaller rfl) out rfl preserved
+      exact ⟨final, .again pulled result rest, kept⟩
+
+#print axioms ResumeRun.of_progress
+
 /-- A queue-specialized egress call has an initial blocking phase and, if
 asked by that phase, the subsequent resume run. It returns the changed
 bit of the first phase even when it resumes. -/
