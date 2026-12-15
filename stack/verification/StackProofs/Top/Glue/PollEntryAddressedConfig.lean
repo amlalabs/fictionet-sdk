@@ -31,14 +31,50 @@ local notation "TcpRows" =>
 /-- The native report, route, acquisition, socket sync and addressed transport calls. -/
 abbrev openPollAddressedConfigApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) :=
+    (deviceMtu : U32) (allowTcp : Bool := true) :=
   pollAddressedTransportApi (R := R) (MB := MB) tcp udp
-    (chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu)))
+    (chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp))
 
 theorem with_addressed_config_api {deviceMtu : U32} {before after : Layers}
-    (run : PollReach tcp udp (openPollApi tcp udp deviceMtu) before after) :
-    PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) before after :=
-  with_addressed_transport_api run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls
+    (run : PollReach tcp udp (openPollApi tcp udp deviceMtu) before after) (allowTcp : Bool := true) :
+    PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) before after :=
+  with_addressed_transport_api (run.withAcquireCalls.withSocketSyncCalls allowTcp).withRoutesCalls
+
+/-- At native sync points, the reached row view supplies the MTU match when
+the configured history omits TCP synchronization requests. -/
+abbrev ConfiguredSyncAdmission
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (deviceMtu : U32) (allowTcp : Bool) (initial : Layers) : Prop :=
+  ∀ {s : iface.InterfaceOf R MB} {ss : Sockets} {control : Control} {joined : Layers},
+    (allowTcp = false → s.cx.device_ip_mtu = deviceMtu) →
+    PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined →
+    RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      s ss control joined →
+    allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu
+
+theorem advance_time_keeps_context
+    {before after : iface.InterfaceOf R MB} {timestamp effective : time.Instant}
+    (run : iface.InterfaceOf.advance_time before timestamp = ok (effective, after)) :
+    after.cx = before.cx := by
+  unfold iface.InterfaceOf.advance_time at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · cases (Library.ok_pair_inj run).2
+    rfl
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases (Library.ok_pair_inj run).2
+    rfl
+
+theorem routes_due_keeps_context {before after : iface.InterfaceOf R MB}
+    (run : iface.InterfaceOf.routes_due before = ok after) : after.cx = before.cx := by
+  unfold iface.InterfaceOf.routes_due at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  rfl
 
 /-- Attach the scheduled transport send to the configured call history and
 to the actual granted device buffer and transmitted bytes. -/
@@ -168,13 +204,13 @@ theorem prefixOperations_of_addressed_config {initial : Layers} {deviceMtu : U32
 
 /-- Native route configuration works with the reached TCP row table unchanged. -/
 theorem routes_applied_reaches_in_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {s : iface.InterfaceOf R MB}
     {next : Stack R MB} {ss : Sockets} {control : Control}
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ran : Stack.configure s.stack s.cx.addressing.v4 s.cx.addressing.n4
       s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (true, next)) :
-    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows { s with stack := next, changed := false } ss control final ∧
       final.upper = joined.upper ∧ next.link.medium = s.stack.link.medium := by
   let view : Sockets := { ss with tcp := { ss.tcp with host := { ss.tcp.host with
@@ -182,7 +218,7 @@ theorem routes_applied_reaches_in_addressed_config_by_rows
   have exactView : Related s view control joined := related.2
   obtain ⟨replayed, medium⟩ := routes_applied_reaches Reach.start exactView ran
     (tcp := tcp) (udp := udp)
-    (api := chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu))
+    (api := chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp)
   have turn : next.turn = s.stack.turn := (stack_configure_factor ran).2.2.2.1
   refine ⟨_, prior.append (with_addressed_transport_api replayed), ⟨related.1, rfl⟩, ?_, medium⟩
   rw [exactView]
@@ -190,19 +226,19 @@ theorem routes_applied_reaches_in_addressed_config_by_rows
 
 /-- IPv4 acquisition records its actual IP write without changing either transport view. -/
 theorem set_acquiring4_reaches_in_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {s : iface.InterfaceOf R MB}
     {next : Stack R MB} {ss : Sockets} {control : Control} {active : Bool}
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ran : Stack.set_acquiring4 s.stack active = ok next) :
-    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows { s with stack := next } ss control final ∧
       final.upper = joined.upper := by
   let view : Sockets := { ss with tcp := { ss.tcp with host := { ss.tcp.host with
     rows := joined.upper.first.rows } } }
   have exactView : Related s view control joined := related.2
   have replayed := set_acquiring4_reaches_of_lift
-    (fun step => with_addressed_transport_api step.withSocketSyncCalls.withRoutesCalls)
+    (fun step => with_addressed_transport_api (step.withSocketSyncCalls allowTcp).withRoutesCalls)
     prior exactView ran
   obtain ⟨write, _⟩ := set_acquiring4_related s view active exactView
   have same := Library.ok_inj (ran.symm.trans write)
@@ -212,29 +248,34 @@ theorem set_acquiring4_reaches_in_addressed_config_by_rows
 
 /-- The configured API keeps both TCP row views through native socket synchronization. -/
 theorem sync_sockets_slow_reaches_in_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {s : iface.InterfaceOf R MB}
     {ss next : Sockets} {control : Control}
     (rows : RowsLawful TcpRows)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
-    (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next) :
-    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+    (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next)
+    (admission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu := by
+      exact .inl rfl) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows s next control final := by
   obtain ⟨final, reached, kept⟩ := sync_sockets_slow_reaches_by_rows_of_lift
-    (deviceMtu := deviceMtu) rows (fun base => base.withAcquireCalls) Reach.start related ran
+    (deviceMtu := deviceMtu) (allowTcp := allowTcp) rows (fun base => base.withAcquireCalls) Reach.start related ran admission
   exact ⟨final, prior.append (with_addressed_transport_api reached.withRoutesCalls), kept⟩
 
 /-- Bootstrap synchronization and the run's actual acquisition bit preserve the reached row view. -/
 theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {s : iface.InterfaceOf R MB}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {s : iface.InterfaceOf R MB}
     {ss next : Sockets} {control : Control} {active : Bool}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
-    (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
-    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+    (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next))
+    (contextMtu : allowTcp = false → s.cx.device_ip_mtu = deviceMtu := by simp)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows s next control final ∧
       PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst next.udp.count next.udp.udp ∧
       facade.has_aux_flag next.config_gen = ok active ∧
@@ -243,7 +284,7 @@ theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
   rw [Std.bind_ok] at ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨middle, synced, ran⟩ := Library.bind_ok_inv ran
-  have kept : ∃ joined', PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined' ∧
+  have kept : ∃ joined', PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined' ∧
       RelatedByRows TcpRows s middle control joined' ∧
       PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst middle.udp.count middle.udp.udp ∧
       middle.tcp.host.too_big = ss.tcp.host.too_big ∧ middle.udp.udp.too_big = ss.udp.udp.too_big := by
@@ -253,7 +294,7 @@ theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
       exact ⟨joined, prior, related, ready, rfl, rfl⟩
     | true =>
       obtain ⟨joined', reached, byRows⟩ :=
-        sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows prior related synced
+        sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows prior related synced (admitSync contextMtu prior related)
       obtain ⟨ready', count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready synced
       exact ⟨joined', reached, byRows, count.symm ▸ ready', tcpNotice, udpNotice⟩
   obtain ⟨joined', reached, byRows, ready', tcpNotice, udpNotice⟩ := kept
@@ -266,18 +307,21 @@ theorem prepare_bootstrap_reaches_in_addressed_config_by_rows
 
 /-- Replay the actual pull phase, including optional socket sync, on both row views. -/
 theorem pull_phase_reaches_in_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {s next : iface.InterfaceOf R MB}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {s next : iface.InterfaceOf R MB}
     {ss after : Sockets} {control : Control} {udpEmpty : Bool}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
     (linkDue : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val)
-    (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, next, after)) :
-    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+    (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, next, after))
+    (contextMtu : allowTcp = false → s.cx.device_ip_mtu = deviceMtu := by simp)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
+    ∃ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows next after control final ∧
       PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.udp.count after.udp.udp ∧
       next.now = s.now ∧ next.cx = s.cx ∧ next.changed = s.changed ∧
@@ -296,7 +340,7 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
     poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows entries
       Reach.start related linkDue maintained
   have medium := maintenance_keeps_medium tcp udp (self := s) maintained
-  have phaseReach := prior.append (with_addressed_config_api maintainedReach)
+  have phaseReach := prior.append (with_addressed_config_api maintainedReach allowTcp)
   rw [pull_phase_eq tcp udp s ss maintained] at ran
   cases changed with
   | false =>
@@ -321,6 +365,7 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
       obtain ⟨rfl, rfl, rfl⟩ := result
       obtain ⟨final, finalReach, finalRows⟩ :=
         sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows phaseReach maintainedRows synced
+          (admitSync contextMtu phaseReach maintainedRows)
       have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) ready maintained
       obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
@@ -348,13 +393,13 @@ structure EgressEntryByRows
 /-- The ordinary ingress and pull phase produce the exact egress input from
 both row views, without a TCP deadline-cache premise. -/
 theorem ordinary_before_egress_reaches_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {isIp : Bool} {start : State}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {isIp : Bool} {start : State}
     {now : time.Instant} {input : Input} {control : Control}
     (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
     (ready : PrefixUdp.socketReady udp start.sockets)
     (medium : (isIp = true → start.ifaceState.stack.link.medium = .Ip) ∧
@@ -366,21 +411,25 @@ theorem ordinary_before_egress_reaches_addressed_config_by_rows
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
         driver tcp udp start.ifaceState now start.dev start.sockets
       let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
-      ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input) :
+      ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input)
+    (contextMtu : allowTcp = false → start.ifaceState.cx.device_ip_mtu = deviceMtu := by simp)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
     ∃ frames control' final,
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       EgressEntryByRows tcp udp input control control' final := by
   obtain ⟨⟨_, _, _, _⟩, received, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, pulled, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   obtain ⟨frames, control', _, trace, flag, rxReach, rxRows, rxTcp, rxUdp, networkPending,
-    transportPending, rxNow, _, rxChanged, rxClock, _, rxMedium, rxReady, rxDue⟩ :=
+    transportPending, rxNow, rxContext, rxChanged, rxClock, _, rxMedium, rxReady, rxDue⟩ :=
     receive_frames_reaches_by_rows tcpRows tcpArrival udpRows entries prior (fun _ => medium) related quiet
       ready inv.linkDue received
   obtain ⟨final, reached, keptRows, keptReady, pullNow, _, pullChanged, pullClock, _, pullMedium,
     due, reports, tcpNotice, udpNotice, udpEmpty⟩ :=
     pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries rxReach rxRows rxReady rxDue pulled
+      (fun disabled => by rw [rxContext]; exact contextMtu disabled) admitSync
   have keptMedium := pullMedium.trans rxMedium
   refine ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩, ?_,
     ⟨fun ip => keptMedium.trans (medium.1 ip), fun eth => keptMedium.trans (medium.2 eth)⟩,
@@ -401,13 +450,13 @@ private theorem set_acquiring4_fields {s : iface.InterfaceOf R MB} {stack : Stac
 /-- The acquisition ingress uses the returned auxiliary flag, runs the real
 receive loop and clears acquisition before the final native maintenance phase. -/
 theorem acquisition_before_egress_reaches_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {start : State}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {start : State}
     {now : time.Instant} {input : Input} {control : Control}
     (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
     (ready : PrefixUdp.socketReady udp start.sockets)
     (nowEq : start.ifaceState.now = now) (changedFalse : start.ifaceState.changed = false)
@@ -423,10 +472,13 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
       let stack ← Stack.set_acquiring4 state.stack false
       let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp { state with stack } sockets
       let isIp ← Stack.is_ip_medium state.stack
-      ok ⟨⟨state, dev, sockets⟩, now, isIp, received, false⟩) = ok input) :
+      ok ⟨⟨state, dev, sockets⟩, now, isIp, received, false⟩) = ok input)
+    (contextMtu : allowTcp = false → start.ifaceState.cx.device_ip_mtu = deviceMtu := by simp)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
     ∃ frames control' final,
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       EgressEntryByRows tcp udp input control control' final := by
   obtain ⟨⟨_, _⟩, initialBootstrap, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, state, _⟩, initialPull, run⟩ := Library.bind_ok_inv run
@@ -438,14 +490,14 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
   obtain ⟨_, mediumRead, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   obtain ⟨_, firstReach, firstRows, firstReady, _, firstTcp, firstUdp⟩ :=
-    prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows prior related ready initialBootstrap
-  obtain ⟨_, secondReach, secondRows, secondReady, pullNow, _, pullChanged, pullClock,
+    prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows prior related ready initialBootstrap contextMtu admitSync
+  obtain ⟨_, secondReach, secondRows, secondReady, pullNow, pullContext, pullChanged, pullClock,
     _, _, pullDue, _, secondTcp, secondUdp, _⟩ :=
     pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries firstReach firstRows firstReady
-      inv.linkDue initialPull
+      inv.linkDue initialPull contextMtu admitSync
   obtain ⟨_, bootReach, bootRows, bootReady, _, bootTcp, bootUdp⟩ :=
     prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows secondReach secondRows secondReady
-      refreshedBootstrap
+      refreshedBootstrap (fun disabled => by rw [pullContext]; exact contextMtu disabled) admitSync
   obtain ⟨_, beforeRxReach, beforeRxRows, _⟩ :=
     set_acquiring4_reaches_in_addressed_config_by_rows bootReach bootRows setAcquiring
   obtain ⟨acquiringClock, acquiringLink, acquiringDue⟩ :=
@@ -453,7 +505,7 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
   have beforeRxDue : acquiring.link_due.val = min acquiring.link.due.val acquiring.link.arp_due.val := by
     rw [acquiringDue, acquiringLink]; exact pullDue
   obtain ⟨frames, control', _, trace, flag, rxReach, rxRows, rxTcp, rxUdp, networkPending, transportPending,
-    rxNow, _, rxChanged, rxClock, _, _, rxReady, rxDue⟩ :=
+    rxNow, rxContext, rxChanged, rxClock, _, _, rxReady, rxDue⟩ :=
     receive_frames_reaches_by_rows tcpRows tcpArrival udpRows entries beforeRxReach (fun impossible => by cases impossible)
       beforeRxRows ⟨bootTcp.trans (secondTcp.trans (firstTcp.trans quiet.1)),
         bootUdp.trans (secondUdp.trans (firstUdp.trans quiet.2))⟩ bootReady beforeRxDue received
@@ -465,7 +517,8 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
     rw [clearDue, clearLink]; exact rxDue
   obtain ⟨final, reached, keptRows, keptReady, finalNow, _, finalChanged, finalClock, _, _, due, reports,
     tcpNotice, udpNotice, _⟩ :=
-    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries clearedReach clearedRows rxReady clearedDue finalPull
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries clearedReach clearedRows
+      rxReady clearedDue finalPull (fun disabled => by rw [rxContext, pullContext]; exact contextMtu disabled) admitSync
   refine ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩, ?_, is_ip_medium_spec mediumRead,
     finalNow.trans (rxNow.trans (pullNow.trans nowEq)),
     finalChanged.trans (rxChanged.trans (pullChanged.trans changedFalse)),
@@ -477,21 +530,24 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
 
 /-- The full configured poll prefix on successive native TCP row views. -/
 theorem poll_before_egress_reaches_addressed_config_by_rows
-    {initial joined : Layers} {deviceMtu : U32} {start : State} {timestamp : time.Instant}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {start : State} {timestamp : time.Instant}
     {input : Input} {control : Control}
     (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
     (ready : PrefixUdp.socketReady udp start.sockets)
     (inv : PollIfaceInvariants start.ifaceState)
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input)
+    (contextMtu : allowTcp = false → start.ifaceState.cx.device_ip_mtu = deviceMtu := by simp)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
     ∃ frames control' final,
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       EgressEntryByRows tcp udp input control control' final := by
   unfold pollBeforeEgress at run
   obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
@@ -510,8 +566,17 @@ theorem poll_before_egress_reaches_addressed_config_by_rows
       (isIp = false → timed.stack.link.medium = .Ethernet) := by
     rw [sameStack]; exact medium
   obtain ⟨cfg, config, run⟩ := Library.bind_ok_inv run
+  have cfgContext : cfg.cx = start.ifaceState.cx := by
+    have timeContext := advance_time_keeps_context advance
+    split at config
+    · exact (routes_due_keeps_context config).trans timeContext
+    · cases Library.ok_inj config
+      exact timeContext
+  have cfgMtu : allowTcp = false → cfg.cx.device_ip_mtu = deviceMtu := fun disabled => by
+    rw [cfgContext]
+    exact contextMtu disabled
   have configured : ∃ current,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial current ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial current ∧
       RelatedByRows TcpRows cfg start.sockets control current ∧
       PollIfaceInvariants cfg ∧ cfg.now = now ∧ cfg.changed = false ∧
       (isIp = true → cfg.stack.link.medium = .Ip) ∧ (isIp = false → cfg.stack.link.medium = .Ethernet) := by
@@ -546,40 +611,43 @@ theorem poll_before_egress_reaches_addressed_config_by_rows
     | true =>
       exact acquisition_before_egress_reaches_addressed_config_by_rows
         (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
-        reached cfgRows ready cfgNow cfgChanged cfgInv quiet run
+        reached cfgRows ready cfgNow cfgChanged cfgInv quiet run cfgMtu admitSync
     | false =>
       obtain ⟨synced, sync, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, syncReach, syncRows⟩ := sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows reached cfgRows sync
+      obtain ⟨_, syncReach, syncRows⟩ := sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows reached cfgRows sync (admitSync cfgMtu reached cfgRows)
       obtain ⟨syncReady, count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready sync
       exact ordinary_before_egress_reaches_addressed_config_by_rows
         (start := { start with ifaceState := cfg, sockets := synced }) tcpRows tcpArrival udpRows entries
         syncReach syncRows (show PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst
           synced.udp.count synced.udp.udp from count.symm ▸ syncReady) cfgMedium cfgNow cfgChanged cfgInv
-        ⟨tcpNotice.trans quiet.1, udpNotice.trans quiet.2⟩ run
+        ⟨tcpNotice.trans quiet.1, udpNotice.trans quiet.2⟩ run cfgMtu admitSync
   · exact ordinary_before_egress_reaches_addressed_config_by_rows
       (start := { start with ifaceState := cfg }) tcpRows tcpArrival udpRows entries
-      reached cfgRows ready cfgMedium cfgNow cfgChanged cfgInv quiet run
+      reached cfgRows ready cfgMedium cfgNow cfgChanged cfgInv quiet run cfgMtu admitSync
 
 /-- The native configured poll prefix replays on independently written TCP tables. -/
 theorem poll_prefix_of_addressed_config
-    {initial joined : Layers} {deviceMtu : U32} {start : State} {timestamp : time.Instant}
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool} {start : State} {timestamp : time.Instant}
     {input : Input} {control : Control}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
     (ready : PrefixUdp.socketReady udp start.sockets)
     (inv : PollIfaceInvariants start.ifaceState)
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    (run : pollBeforeEgress driver tcp udp start timestamp = ok input)
+    (contextMtu : allowTcp = false → start.ifaceState.cx.device_ip_mtu = deviceMtu := by simp)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
+      exact fun {_ _ _ _} _ _ _ => .inl rfl) :
     ∃ frames control' final,
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       EgressEntryByRows tcp udp input control control' final :=
   poll_before_egress_reaches_addressed_config_by_rows tcpRows (tcp_arrival_rows_with_storage tcpRows)
-    udpRows entries prior related ready inv quiet run
+    udpRows entries prior related ready inv quiet run contextMtu admitSync
 
 /-- The native entry execution establishes its reach and socket facts in the
 same call API that egress and closing use. -/

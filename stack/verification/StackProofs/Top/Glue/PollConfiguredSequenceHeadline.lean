@@ -93,6 +93,26 @@ theorem configured_composed_rfc_of_reach
     (bundle := bundle) acquire tcpSync udpSync linkStep ipStep internalCall run
   exact ⟨live, live.unpacked⟩
 
+/-- A reached fixed-MTU TCP relation supplies the native socket sync match.
+The row projection permits different TCP tables and keeps their host MTU equal. -/
+theorem configured_sync_admission_of_tcp_live
+    {deviceMtu : U32} {initial : Joined R MB TM UM B G C O U P Rows Addr}
+    {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
+    {config : fictionet_layer_tcp.memory.Config}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    (tcpLive : ∀ {joined},
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial joined →
+      ∃ log history, TcpLayerTopJoin.OpenResolutionRelWithSettle
+        tcp.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
+        joined.upper.first log history) :
+    ConfiguredSyncAdmission tcp udp deviceMtu false initial := by
+  intro s ss control joined context reached related
+  obtain ⟨_, _, _, _, topInv, _, _, _, _⟩ := tcpLive reached
+  have joinedMtu : joined.upper.first.device_mtu = ss.tcp.host.device_mtu :=
+    congrArg (fun layers : Joined R MB TM UM B G C O U P Rows Addr =>
+      layers.upper.first.device_mtu) related.2
+  exact .inr ((context rfl).trans (topInv.clock_inv.device_mtu_eq.symm.trans joinedMtu))
+
 /-- Replay the native poll sequence from the successful constructors using
 the configured scheduler and the same layer laws for every prefix and the
 final composed RFC result. -/
@@ -372,6 +392,7 @@ theorem poll_sequence_configured_network_only_headline_of_new
 end ConfiguredSequenceHeadline
 
 #print axioms configured_composed_rfc_of_reach
+#print axioms configured_sync_admission_of_tcp_live
 #print axioms poll_sequence_bounded_configured_network_headline_of_new
 #print axioms poll_sequence_configured_network_headline_of_new
 #print axioms poll_sequence_configured_network_only_headline_of_new

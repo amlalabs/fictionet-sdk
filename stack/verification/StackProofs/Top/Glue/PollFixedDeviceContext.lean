@@ -19,30 +19,6 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-private theorem advance_time_keeps_context
-    {before after : iface.InterfaceOf R MB} {timestamp effective : time.Instant}
-    (run : iface.InterfaceOf.advance_time before timestamp = ok (effective, after)) :
-    after.cx = before.cx := by
-  unfold iface.InterfaceOf.advance_time at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · cases (Library.ok_pair_inj run).2
-    rfl
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases (Library.ok_pair_inj run).2
-    rfl
-
-private theorem routes_due_keeps_context {before after : iface.InterfaceOf R MB}
-    (run : iface.InterfaceOf.routes_due before = ok after) : after.cx = before.cx := by
-  unfold iface.InterfaceOf.routes_due at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  rfl
-
 private theorem pull_phase_keeps_context {before after : iface.InterfaceOf R MB}
     {sockets written : Sockets} {empty : Bool}
     (run : iface.InterfaceOf.pull_phase tcp udp before sockets = ok (empty, after, written)) :

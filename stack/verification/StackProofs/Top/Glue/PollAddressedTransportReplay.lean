@@ -1063,6 +1063,30 @@ theorem outerChainInv_of_socket_sync_from
   exact chain_socket_sync_reach_of (fun ran _ before => baseStep ran ⟨_, before⟩)
     tcpSync udpSync run.socketSync_to_pairSync outer
 
+/-- Follow the sync history, using the TCP law only when TCP configuration
+requests are admitted. -/
+theorem outerChainInv_of_admitted_socket_sync_from
+    {Q A : Type} {base : Api Layers Q A} {allowTcp : Bool}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {pre s : Layers}
+    (baseStep : ∀ {before after}, PollReach tcp udp base before after →
+      OuterChainInv bundle before → OuterChainInv bundle after)
+    (tcpSync : allowTcp = true → TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₃ state log history))
+    (udpSync : UdpSyncStep udp.fictionet_layer_udpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₄ state log history))
+    (live : OuterChainInv bundle pre)
+    (run : PollReach tcp udp (chainSocketSyncApi tcp udp base allowTcp) pre s) :
+    OuterChainInv bundle s := by
+  cases allowTcp
+  · obtain ⟨_, outer⟩ := live
+    exact chain_socket_sync_reach_of (fun reached _ inv => baseStep reached ⟨_, inv⟩)
+      (fun inv returned => (Library.ok_inj returned) ▸ inv) udpSync
+      (run.socketSyncWithoutTcp_to_pairSync (fun state (_ : Unit) => ok state)) outer
+  · exact outerChainInv_of_socket_sync_from baseStep (tcpSync rfl) udpSync live run
+
 /-- Native socket sync at a matching TCP MTU preserves the outer history
 using ordinary poll steps and the UDP sync law. -/
 theorem outerChainInv_of_native_socket_sync_same_mtu
@@ -1086,10 +1110,8 @@ theorem outerChainInv_of_native_socket_sync_same_mtu
     ∃ after, RelatedByRows TcpRows s ss' control after ∧ OuterChainInv bundle after := by
   obtain ⟨after, replay, matched⟩ :=
     sync_sockets_slow_reaches_by_rows_of_lift (allowTcp := false) rows embed .start related run (.inr same)
-  obtain ⟨_, outer⟩ := live
-  refine ⟨after, matched, chain_socket_sync_reach_of (fun reached _ inv => baseStep reached ⟨_, inv⟩)
-    ?_ udpSync (replay.socketSyncWithoutTcp_to_pairSync (fun state (_ : Unit) => ok state)) outer⟩
-  exact fun inv returned => (Library.ok_inj returned) ▸ inv
+  exact ⟨after, matched, outerChainInv_of_admitted_socket_sync_from baseStep
+    (fun impossible => False.elim (Bool.false_ne_true impossible)) udpSync live replay⟩
 
 /-- Direct route commands preserve the outer history when the component
 relations admit their native state changes. -/
@@ -1146,6 +1168,40 @@ theorem layerStatesLive_of_reach_addressed_transport_with_sync
       tcpSync udpSync outer ran) run
 
 /-- Follow the four layer histories across configuration and addressed transport steps. -/
+theorem layerStatesLive_of_reach_configured_transport_with_sync_admission
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {event : Bool → E₂} {allowTcp : Bool}
+    (acquire : IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      event RfcFormIpReading.IpCall.acquiring Rel₂)
+    (tcpSync : allowTcp = true → TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₃ state log history))
+    (udpSync : UdpSyncStep udp.fictionet_layer_udpmemoryMemoryInst
+      (fun state history => ∃ log, Rel₄ state log history))
+    {callOf : IpRoutesCall → Option RfcFormIpReading.IpCall}
+    (linkStep : LinkRoutesStep applyLinkRoutesCall Rel₁)
+    (ipStep : IpRoutesStep applyIpRoutesCall callOf Rel₂)
+    (internalCall : ∀ ic q, callOf ic = some q → ipLessonCall q = true)
+    (run : PollReach tcp udp
+      (pollAddressedTransportApi tcp udp
+        (chainRoutesApi (chainSocketSyncApi tcp udp
+          (chainAcquireApi (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))) allowTcp)))
+      initial s) :
+    LayerStatesLive bundle s :=
+  layerStatesLive_of_reach_addressed_transport_of
+    (fun ran outer => outerChainInv_of_routes_from
+      (fun syncRun beforeSync => outerChainInv_of_admitted_socket_sync_from
+        (fun acquireRun beforeAcquire => (layerStatesLive_of_acquire_from acquire
+          (layerStatesLive_of_outerChainInv beforeAcquire) acquireRun).outerInv)
+        tcpSync udpSync beforeSync syncRun)
+      linkStep ipStep internalCall outer ran) run
+
+/-- Follow the four layer histories across configuration and addressed transport steps. -/
 theorem layerStatesLive_of_reach_configured_transport
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
@@ -1171,13 +1227,8 @@ theorem layerStatesLive_of_reach_configured_transport
           (chainAcquireApi (chainScheduleApi NetworkOps (TransportOps).LayerInst (chainApi (pairApi a₃ a₄)))))))
       initial s) :
     LayerStatesLive bundle s :=
-  layerStatesLive_of_reach_addressed_transport_of
-    (fun ran outer => outerChainInv_of_routes_from
-      (fun syncRun beforeSync => outerChainInv_of_socket_sync_from
-        (fun acquireRun beforeAcquire => (layerStatesLive_of_acquire_from acquire
-          (layerStatesLive_of_outerChainInv beforeAcquire) acquireRun).outerInv)
-        tcpSync udpSync beforeSync syncRun)
-      linkStep ipStep internalCall outer ran) run
+  layerStatesLive_of_reach_configured_transport_with_sync_admission
+    acquire (fun _ => tcpSync) udpSync linkStep ipStep internalCall run
 
 end LiveHistory
 
@@ -1208,6 +1259,7 @@ end LiveHistory
 #print axioms layerStatesLive_of_reach_addressed_transport_with_sync
 #print axioms layerStatesLive_of_reach_configured_transport
 
+#print axioms layerStatesLive_of_reach_configured_transport_with_sync_admission
 #print axioms outerChainInv_of_native_socket_sync_same_mtu
 
 end StackGlue.Poll
