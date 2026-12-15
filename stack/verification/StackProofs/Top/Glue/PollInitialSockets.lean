@@ -56,8 +56,8 @@ structure SocketSetNewFields
   configGen : ss.config_gen = 0#u64
   arrivedChanged : ss.arrived_changed = false
   udpQuiet : ss.udp_quiet = false
-  tcpRowsCount : ∃ n, rowOps.count ss.tcp.host.rows = ok n
-  udpRowsCount : ∃ n, udpRowOps.count ss.udp.udp.rows = ok n
+  tcpRowsCount : ∃ n, (rowOps).count ss.tcp.host.rows = ok n
+  udpRowsCount : ∃ n, (udpRowOps).count ss.udp.udp.rows = ok n
 
 private theorem tcp_entries_match_true_shape
     {ts ts' : sockets.tcp.TcpSockets TM TE B G C O}
@@ -66,7 +66,7 @@ private theorem tcp_entries_match_true_shape
   unfold sockets.tcp.TcpSockets.entries_match at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨entries, back⟩, -, h⟩ := Library.bind_ok_inv h
-  dsimp only at h
+  change (if (entries.len != _) = true then _ else _) = ok (true, ts') at h
   split at h
   · cases (Prod.mk.inj (Library.ok_inj h)).1
   · obtain ⟨entries1, -, h⟩ := Library.bind_ok_inv h
@@ -80,7 +80,7 @@ private theorem udp_entries_match_true_shape
   unfold sockets.udp.UdpSockets.entries_match at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨entries, back⟩, -, h⟩ := Library.bind_ok_inv h
-  dsimp only at h
+  change (if (entries.len != _) = true then _ else _) = ok (true, us') at h
   split at h
   · cases (Prod.mk.inj (Library.ok_inj h)).1
   · obtain ⟨entries1, -, h⟩ := Library.bind_ok_inv h
@@ -98,13 +98,13 @@ theorem socket_set_new_fields
   unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hNew
   simp only [Std.bind_ok] at hNew
   obtain ⟨⟨b, tcp2⟩, hTcpMatch, hNew⟩ := Library.bind_ok_inv hNew
-  dsimp only at hNew
+  change (if b = true then _ else _) = ok (.Ok ss) at hNew
   cases b with
   | false => cases Library.ok_inj hNew
   | true =>
     simp only [↓reduceIte] at hNew
     obtain ⟨⟨b1, udp2⟩, hUdpMatch, hNew⟩ := Library.bind_ok_inv hNew
-    dsimp only at hNew
+    change (if b1 = true then _ else _) = ok (.Ok ss) at hNew
     cases b1 with
     | false => cases Library.ok_inj hNew
     | true =>
@@ -119,10 +119,10 @@ theorem socket_set_new_fields
       · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hNew)
         obtain ⟨eT, hTcp2⟩ := tcp_entries_match_true_shape hTcpMatch
         obtain ⟨eU, hUdp2⟩ := udp_entries_match_true_shape hUdpMatch
-        have hCntT : rowOps.count tcp2.host.rows = ok nT := by
+        have hCntT : (rowOps).count tcp2.host.rows = ok nT := by
           unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at hRowsT
           simpa only [Std.bind_ok] using hRowsT
-        have hCntU : udpRowOps.count udp2.udp.rows = ok nU := by
+        have hCntU : (udpRowOps).count udp2.udp.rows = ok nU := by
           unfold sockets.udp.UdpSockets.rows at hRowsU
           exact hRowsU
         refine ⟨by rw [hTcp2], by rw [hUdp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
@@ -142,8 +142,8 @@ private theorem tcp_new_raw_fields
     tcp₀.clock = 0#u64 ∧
     tcp₀.owed_len = 0#usize ∧
     tcp₀.deferred_mask = 0#u8 ∧
-    ∃ count, rowOps.count tcp₀.rows = ok count ∧
-      ∀ (i : Usize) row, i < count → rowOps.row tcp₀.rows i = ok (some row) →
+    ∃ count, (rowOps).count tcp₀.rows = ok count ∧
+      ∀ (i : Usize) row, i < count → (rowOps).row tcp₀.rows i = ok (some row) →
         row.owes = false ∧ row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
   rw [TcpEffect.Tcp.new_eq] at startTcp
   obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
@@ -188,8 +188,8 @@ theorem tcp_new_initial_fields
     tcpHost.owed_len = 0#usize ∧
     tcpHost.deferred_mask = 0#u8 ∧
     tcpHost.device_mtu = deviceMtu ∧
-    ∃ count, rowOps.count tcpHost.rows = ok count ∧
-      ∀ (i : Usize) row, i < count → rowOps.row tcpHost.rows i = ok (some row) →
+    ∃ count, (rowOps).count tcpHost.rows = ok count ∧
+      ∀ (i : Usize) row, i < count → (rowOps).row tcpHost.rows i = ok (some row) →
         row.owes = false ∧ row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
   have hRaw := tcp_new_raw_fields (tcp := tcp) hTRows startTcp
   have hDev : tcpHost = { tcp₁ with device_mtu := deviceMtu } := by
@@ -238,7 +238,7 @@ theorem tcp_new_open_resolution_with_settle_start
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
     (mtuRange : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     let laws : TcpLayerTopInv.TcpStorageLaws Tcp := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
-    TcpLayerTopInv.TcpTopInvPlus Tcp laws tcpCfg tcpKey cookieKey deviceMtu tcpHost [] [] ∧
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus Tcp laws tcpCfg tcpKey cookieKey deviceMtu tcpHost [] [] ∧
     TcpLayerTop.RowsUntagged Tcp tcpHost.rows ∧
     TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp laws tcpCfg tcpKey cookieKey deviceMtu
       tcpHost [] [] := by
@@ -268,8 +268,8 @@ theorem udp_new_initial_fields
     udpLayer.chosen = core.num.Usize.MAX ∧
     udpLayer.send_error = none ∧
     udpLayer.deferred_at = core.num.U64.MAX ∧
-    ∃ n, udpRowOps.count udpLayer.rows = ok n ∧
-      ∀ (i : Usize) sock, i < n → udpRowOps.row udpLayer.rows i = ok (some sock) →
+    ∃ n, (udpRowOps).count udpLayer.rows = ok n ∧
+      ∀ (i : Usize) sock, i < n → (udpRowOps).row udpLayer.rows i = ok (some sock) →
         sock.tx.len = 0#usize := by
   have hRowsOk := udp_new_rowsOk (udp := udp) hURows
   unfold fictionet_layer_udp.Udp.new at startUdp
@@ -397,7 +397,7 @@ theorem socket_set_new_udp_entry_guards
       ok (.Ok ss)) :
     ss.udp.udp.too_big = none ∧
     ss.udp.udp.chosen = core.num.Usize.MAX ∧
-    (∃ n, udpRowOps.count ss.udp.udp.rows = ok n) ∧
+    (∃ n, (udpRowOps).count ss.udp.udp.rows = ok n) ∧
     UdpNoNamedEmpty udp ss.udp ∧
     UdpQuietCacheOk udp ss := by
   have hS := socket_set_new_fields hNew
@@ -426,7 +426,7 @@ structure InitialSocketsFacts
   reportsOwed : ss.tcp.host.reports_owed = false
   tcpDueRaw : ∀ tick : U64, TcpDueCacheRaw tcp ss.tcp tick
   tcpDueOk : ∀ tick : U64, TcpDueCacheOk tcp ss.tcp tick
-  udpCount : ∃ n, udpRowOps.count ss.udp.udp.rows = ok n
+  udpCount : ∃ n, (udpRowOps).count ss.udp.udp.rows = ok n
   udpNoNamed : UdpNoNamedEmpty udp ss.udp
   udpUnchosen : ss.udp.udp.chosen = core.num.Usize.MAX
   udpQuietOk : UdpQuietCacheOk udp ss
