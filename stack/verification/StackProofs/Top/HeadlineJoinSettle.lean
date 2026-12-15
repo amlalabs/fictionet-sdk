@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Start.ResolutionWaiters
 import TcpLayer.Top.Join.ResolutionCallbacks
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import IpLayer.Top.Join.MeetsRfcJoin
+import UdpLayer.Top.Join.ReportPullResolution
 
 /-! # Headline whole-stack joins with TCP in-place closed-row settlement
 
@@ -26,11 +27,11 @@ set_option autoImplicit false
 
 namespace StackHeadlineJoin
 
-/-- **Headline theorem (interface shape, open TCP API with `Tcp.settle`).**
+/-- **Headline theorem (interface shape, with addressed transport report pulls).**
 As `iface_reach_joined_open_api`, over `Chain (Chain Link Ip) (Pair Tcp Udp)`,
 with TCP's extended host API `TcpLayerTopJoin.tcpHostApiWithSettleOn` and RFC
-9293 §3.10 closed-row settlement specification
-`TcpLayerTopJoin.openResolutionFormWithSettle`. -/
+9293 §3.10 closed-row settlement specification. The UDP API also lets
+the scheduler pull UDP reports without draining TCP. -/
 theorem iface_reach_joined_with_settle
     (linkCfg : fictionet_layer_link.memory.Config) (linkArenas : ArrayLinkArenas)
     (medium : fictionet_layer_link.Medium) (linkAddr : Std.Array U8 6#usize)
@@ -77,7 +78,7 @@ theorem iface_reach_joined_with_settle
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem tcp₁ deviceMtu = ok s₀.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas = ok (some s₀.upper.second))
     (run : Reach (ifaceShapeT ipMem tcpMem udpMem)
-      (chainApi (pairApi (TcpLayerTopJoin.tcpHostApiWithSettleOn tcpMem deviceMtu) (udpApi udpMem)))
+      (chainApi (pairApi (TcpLayerTopJoin.tcpHostApiWithSettleOn tcpMem deviceMtu) (UdpLayerTop.udpApiWithPull udpMem (udpApi udpMem))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -100,7 +101,7 @@ theorem iface_reach_joined_with_settle
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
+    let r₄ := UdpLayerTop.udpPullForm
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
@@ -109,7 +110,7 @@ theorem iface_reach_joined_with_settle
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading
         r₃ TcpLayerTopJoin.tcpReadingWithSettle
-        r₄ Udp.Host.udpResolutionReading ipUpRouted
+        r₄ UdpLayerTop.udpPullReading ipUpRouted
         s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   intro r₁ r₂ r₃ v4 v6 s4 r₄
   have hmtu := (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr
@@ -144,12 +145,19 @@ theorem iface_reach_joined_with_settle
   obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
-  have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
+  have m₄ := UdpLayerTop.udp_meets_rfc_with_report_pull
+    (meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len)
   let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
     udpCfg.payload_bytes udpHost.ephemeral_key
     (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
-  have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
+  have baseUdpStart : ∃ q tagged,
+      UdpLayerTop.StableCallRel udpMem c udpFacts n s₀.upper.second [] [] q tagged :=
+    ⟨q₀, tagged₀, start₄⟩
+  have udpStart := UdpLayerTop.udp_pull_initial
+    (Rel := fun s l h => ∃ q tagged, UdpLayerTop.StableCallRel udpMem c udpFacts n s l h q tagged)
+    baseUdpStart (m₄raw.kept baseUdpStart)
+  have q₄ := UdpLayerTop.udp_report_pull_learns_quiet (mem := udpMem) (c := c) (n := n)
     (facts := udpFacts) (valid := fun _ => True) (fun _ _ _ _ _ _ _ _ => trivial)
   have udpRows : UdpLayerSim.RowsOk udpMem.fictionet_corelayerRowsSelf_RowsSocketInst := by
     obtain ⟨agree, write, past, noneBack⟩ := hURows
@@ -157,7 +165,7 @@ theorem iface_reach_joined_with_settle
   have transportResolution : JoinResolution (linkIpTakes ipMem) (transportsT tcpMem udpMem)
       (ChainInv linkTakes (ipTakes ipMem) (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
       (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h)
-        (fun s h => ∃ l q tagged, UdpLayerTop.StableCallRel udpMem c udpFacts n s l h q tagged))
+        (fun s h => ∃ l, UdpLayerTop.UdpReportPullRel udpMem c udpFacts n s l h))
       (fun _ => True) := by
     apply JoinResolution.pairUpperResolving
     · intro _ _ related
@@ -173,13 +181,15 @@ theorem iface_reach_joined_with_settle
       have nonzero := (link_ip_failed_token ipMem linkTold (ipLearns ipMem) took).2
       exact TcpLayerTopJoin.tcp_resolution_failed_with_settle now token nonzero related
     · intro _ _ _ _ _ now token _ _ _ related
-      exact UdpLayerTop.udp_resolution_failed udpRows now token related
+      exact UdpLayerTop.udp_report_pull_failed udpRows now token related
     · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
       have nonzero := (link_ip_resolution_token ipMem linkTold (ipLearns ipMem) hd.requested receipt).1
       exact TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
         token nonzero before prepare ready
-    · intro _ _ _ _ _ _ _ _ _ _ token _ receipt before prepare ready _
-      exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hURows token receipt before prepare ready
+    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+      have ipv6 := link_ip_resolution_is_ipv6 ipMem linkTold (ipLearns ipMem) hd.requested receipt
+      exact UdpLayerTop.udp_report_pull_waiting (UdpLayerRfc.Lawful.of_chain hUM)
+        udpRows token before prepare ipv6 ready
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
     iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)
       (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
@@ -192,7 +202,7 @@ theorem iface_reach_joined_with_settle
         (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
         (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
       (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
-      networkResolution transportResolution run start₁ start₂ openStart ⟨q₀, tagged₀, start₄⟩
+      networkResolution transportResolution run start₁ start₂ openStart udpStart
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- **Headline theorem (the stack's own shape, open TCP API with `Tcp.settle`).**

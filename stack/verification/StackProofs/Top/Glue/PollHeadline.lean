@@ -2,6 +2,7 @@ import StackProofs.Top.HeadlineJoinSettle
 import StackProofs.Effect.Stack.New
 import StackProofs.Top.Glue.PollHistoryComposition
 import StackProofs.Top.Glue.PollClosingTcpCalls
+import StackProofs.Top.Glue.PollEgressUdpCalls
 
 /-! The public poll refines Link and IP joined below the TCP/UDP pair, the
 nesting used by the native receive and egress paths. When Link consumes a
@@ -31,17 +32,14 @@ local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "rowOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 local notation "ipMem" => StackEffect.Tx.ipMem R MB
-local notation "UdpQuery" => fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8
-local notation "UdpAnswer" => Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
-  fictionet_interface_datagrams.IcmpMessage) × Slice U8
 
-/-- The open TCP and UDP APIs with addressed TCP closing calls. -/
+/-- The socket APIs, addressed transport report pulls and TCP settlement. -/
 abbrev openPollApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) : Api Layers
-      (layer.Either TcpLayerTopJoin.TcpSettleCall UdpQuery)
-      (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpAnswer) :=
-  pollSettleApi tcp deviceMtu (udpApi udp.fictionet_layer_udpmemoryMemoryInst)
+      (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall)
+      (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpLayerTop.UdpPullAnswer) :=
+  pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
 
 /-- Apply the open-API whole-stack proof in the interface's chain shape.
 The named receipts cover native entry, scheduling and the closing sweep. -/
@@ -154,7 +152,7 @@ theorem public_poll_history_joined_open_api
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
       (fictionet_layer_udp.source4_of (Udp).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
-    let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
+    let r₄ := UdpLayerTop.udpPullForm
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
         udpCfg.payload_bytes udpHost.ephemeral_key
@@ -170,7 +168,7 @@ theorem public_poll_history_joined_open_api
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
-          r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+          r₄ UdpLayerTop.udpPullReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
     clockMicros linkDue quiet startLive ?_ ?_ returned
   · intro input point swept invariant reach sweep ifaceEq
