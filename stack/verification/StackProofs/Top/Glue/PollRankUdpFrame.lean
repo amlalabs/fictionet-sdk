@@ -73,7 +73,8 @@ private theorem defer_tcp_eth_last_now
   obtain ⟨_, _, rest5⟩ := Library.bind_ok_inv rest4
   simp only [Result.ok.injEq, Prod.mk.injEq] at rest5
   obtain ⟨rfl, -⟩ := rest5
-  exact sync_link_due_last_now_frame hsync
+  have hnow := sync_link_due_last_now_frame hsync
+  exact hnow
 
 private theorem prepare_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -105,7 +106,8 @@ private theorem prepare_tcp_eth_last_now
         obtain ⟨⟨st1, t2⟩, hdef, rest3⟩ := Library.bind_ok_inv rest2
         simp only [Std.uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at rest3
         obtain ⟨-, rfl, -⟩ := rest3
-        exact defer_tcp_eth_last_now tcpMem hdef
+        have hnow := defer_tcp_eth_last_now tcpMem hdef
+        exact hnow
       | Never why =>
         obtain ⟨_, _, rest3⟩ := Library.bind_ok_inv rest2
         obtain ⟨_, _, rest4⟩ := Library.bind_ok_inv rest3
@@ -131,9 +133,11 @@ private theorem emit_tcp_ip_last_now
     (h : tx.Stack.emit_tcp_ip tcpMem st t plan buf = ok (st', t', out')) :
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_tcp_ip at h
+  dsimp only [] at h
   split at h
   · obtain ⟨⟨pkt, b1⟩, _, rest1⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at rest1
+    dsimp only [] at rest1
     split at rest1
     · obtain ⟨⟨s, b2⟩, _, rest2⟩ := Library.bind_ok_inv rest1
       simp only [Std.uncurry_apply_pair] at rest2
@@ -159,6 +163,7 @@ private theorem emit_tcp_eth_last_now
     (h : tx.Stack.emit_tcp_eth tcpMem st t plan buf = ok (st', t', out')) :
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_tcp_eth at h
+  dsimp only [] at h
   split at h
   · obtain ⟨⟨out1, b0⟩, _, rest1⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at rest1
@@ -198,7 +203,9 @@ private theorem emit_tcp_eth_last_now
         obtain ⟨st2, hsync, r3⟩ := Library.bind_ok_inv r2
         simp only [Result.ok.injEq, Prod.mk.injEq] at r3
         obtain ⟨rfl, -⟩ := r3
-        exact sync_link_due_last_now_frame hsync
+        have hnow := sync_link_due_last_now_frame hsync
+        exact hnow
+    dsimp only [] at rest6
     split at rest6
     · obtain ⟨⟨_, _⟩, _, r1⟩ := Library.bind_ok_inv rest6
       simp only [Std.uncurry_apply_pair] at r1
@@ -303,21 +310,17 @@ theorem tcp_step_keeps_udp
          obtain ⟨-, rfl, -, rfl⟩ := hret;
          exact ⟨hsendKeep.1, hsendKeep.2.trans hnow1⟩)
 
-/-- Every returned `InterfaceOf.tcp_turn` leaves `set.udp` and `stack.last_now`
-unchanged. -/
-theorem tcp_turn_keeps_udp
+private theorem tcp_turn_run_keeps_udp
     (IS_IP : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {ts : time.Instant} {udpMay : Bool}
+    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
-    {udpMay changed changed' : Bool} {went : iface.Went}
-    (turn : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcp udp s ts dev set udpMay changed =
-      ok (went, s', dev', set', changed')) :
+    {sent finalSent : Bool} {went : iface.Went}
+    (run : TcpTurnRun IS_IP driver tcp udp ts udpMay s dev set sent s' dev' set' finalSent went) :
     set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now := by
-  obtain ⟨setMid, finalSent, tcpDone, run, _, rfl, _⟩ := tcp_turn_to_run turn
-  suffices setMid.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now from this
   induction run with
   | stop _ step =>
     exact tcp_step_keeps_udp IS_IP driver tcp udp step
@@ -333,6 +336,22 @@ theorem tcp_turn_keeps_udp
   | sentMore step _ _ _ ih =>
     have h1 := tcp_step_keeps_udp IS_IP driver tcp udp step
     exact ⟨ih.1.trans h1.1, ih.2.trans h1.2⟩
+
+/-- Every returned `InterfaceOf.tcp_turn` leaves `set.udp` and `stack.last_now`
+unchanged. -/
+theorem tcp_turn_keeps_udp
+    (IS_IP : Bool)
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
+    {udpMay changed changed' : Bool} {went : iface.Went}
+    (turn : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcp udp s ts dev set udpMay changed =
+      ok (went, s', dev', set', changed')) :
+    set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now := by
+  obtain ⟨setMid, finalSent, tcpDone, run, _, rfl, _⟩ := tcp_turn_to_run turn
+  exact tcp_turn_run_keeps_udp IS_IP driver tcp udp run
 
 end TcpFrame
 

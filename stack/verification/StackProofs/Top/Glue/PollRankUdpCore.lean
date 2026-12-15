@@ -182,11 +182,11 @@ theorem udp_waiting_v6_deferred_egressWork_lt
   have hfresh := hres.fresh hd rfl
   obtain ⟨-, at', sock, met, pay, m, rest, -, -, hch, hatn, hsock, hv, -⟩ := (hres.ready hd rfl).2
   obtain ⟨u₁w, hwrote, hsim₁'⟩ := waiting_for_v6_sim mem hRows hsim₁ token
-  have eqW := Library.ok_inj (hwrote.symm.trans hwait)
+  have eqW := Library.ok_inj (hwait.symm.trans hwrote)
   subst eqW
   obtain ⟨hbW, heW, hfW⟩ := udp_waiting_for_v6_preserves_egress_work hRows hsim₁ hwait
   obtain ⟨u₁e, hwroteE, effect⟩ := waiting_for_v6_effect mem hRows u₁ token
-  have eqE := Library.ok_inj (hwroteE.symm.trans hwait)
+  have eqE := Library.ok_inj (hwait.symm.trans hwroteE)
   subst eqE
   obtain ⟨u₂', hdef', hsim₂, hmarks⟩ := deferred_sim mem hRows hsim₁' tick
   have eqD := Library.ok_inj (hdef.symm.trans hdef')
@@ -204,9 +204,9 @@ theorem udp_waiting_v6_deferred_egressWork_lt
       intro hd1; rw [← hch] at hsock; exact hfresh sock hsock hd1
     · have hch' : u₁'.chosen = at' := by rw [fields]; exact hch
       have hda' : u₁'.deferred_at = u₁.deferred_at := by rw [fields]
-      have sameSock : sock0 = sock := by
+      have sameSock : sock = sock0 := by
         rw [hch] at selected0
-        have eqS := selected0.symm.trans hsock
+        have eqS := hsock.symm.trans selected0
         simpa only [Result.ok.injEq, Option.some.injEq] using eqS
       subst sameSock
       let waiting := if sock.tx.len = 0#usize then sock else { sock with wait_v6 := .Resolving token }
@@ -281,7 +281,8 @@ theorem udp_pull_once_egressWork
       lex_lt hlt (free_le mem n tick u')
     exact ⟨⟨q', _, hsteps.sim⟩, Nat.le_of_lt hwork, fun _ _ => hwork⟩
   | Nothing =>
-    obtain ⟨-, rfl⟩ := hsteps.nothingRun rfl
+    obtain ⟨-, hqq⟩ := hsteps.nothingRun rfl
+    subst q'
     have hkept := hsteps.nothing rfl
     have hb : burst mem n u' = burst mem n u :=
       (burst_eq mem hRows hsteps.sim).trans (burst_eq mem hRows hs).symm

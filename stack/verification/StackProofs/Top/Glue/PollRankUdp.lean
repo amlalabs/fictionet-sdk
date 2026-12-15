@@ -49,6 +49,7 @@ private theorem lent_some_ge {driver : device.Device D} {dev : D}
     have eq := congrArg Prod.fst (Library.ok_inj rest)
     cases eq
   | some buf0 =>
+    dsimp only [] at rest
     split at rest
     · rename_i hge
       have eq := congrArg Prod.fst (Library.ok_inj rest)
@@ -97,6 +98,7 @@ private theorem emit_udp_ip_egressWork
     udpEgressWork mem n st.last_now u₂ < udpEgressWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_udp_ip at hemit
+  dsimp only [] at hemit
   have hguard : ((plan.hdr_len <= plan.total) && (plan.total <= Slice.len buf)) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨hord, hbuf⟩
@@ -137,6 +139,7 @@ private theorem emit_udp_eth_egressWork
     udpEgressWork mem n st.last_now u₂ < udpEgressWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_udp_eth at hemit
+  dsimp only [] at hemit
   have hguard :
       ((((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <= plan.total)) &&
         (plan.total <= plan.frame_len)) && (plan.frame_len <= Slice.len buf)) = true := by
@@ -162,12 +165,14 @@ private theorem emit_udp_eth_egressWork
     cases b with
     | true =>
       simp only [↓reduceIte] at hsync
-      exact sync_link_due_last_now hsync
+      have hnow := sync_link_due_last_now hsync
+      exact hnow
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hsync
       obtain rfl := Library.ok_inj hsync
       rfl
   have hst' : st' = { st1 with turn := .First } ∧ u₂ = u_em := by
+    dsimp only [] at rest8
     split at rest8
     · obtain ⟨⟨s6, back4⟩, _, rest9⟩ := Library.bind_ok_inv rest8
       simp only [Std.uncurry_apply_pair] at rest9
@@ -209,7 +214,9 @@ private theorem prepare_udp_unresolved_eth_egressWork
   obtain ⟨u2', hdef, rest5⟩ := Library.bind_ok_inv rest4
   simp only [Result.ok.injEq, Prod.mk.injEq] at rest5
   obtain ⟨rfl, rfl⟩ := rest5
-  have hstNow : st1.last_now = st.last_now := sync_link_due_last_now hsync
+  have hstNow : st1.last_now = st.last_now := by
+    have hnow1 := sync_link_due_last_now hsync
+    exact hnow1
   cases o with
   | none =>
     obtain rfl := Library.ok_inj hwait
@@ -434,6 +441,44 @@ theorem udp_step_egressWork
         obtain ⟨live₂, workLt⟩ := udp_unsent_egressWork_lt mem hM hRows facts hsendFacts live hprep huns
         exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
 
+private theorem udp_turn_run_egressWork
+    (IS_IP : Bool)
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    (hM : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {n : Usize} {facts : Udp.Host.Facts} (hsendFacts : facts.sendFacts = sendFactsOf c)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
+    {tcpDue sent finalSent : Bool} {went : iface.Went}
+    (live : UdpLive udp.fictionet_layer_udpmemoryMemoryInst c n set.udp.udp)
+    (hnow : s.stack.last_now.val < U64.max)
+    (run : UdpTurnRun IS_IP driver tcp udp ts tcpDue s dev set sent s' dev' set' finalSent went) :
+    UdpLive udp.fictionet_layer_udpmemoryMemoryInst c n set'.udp.udp ∧
+    udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp ≤
+      udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp ∧
+    ((went = .Sent ∨ went = .Retry) →
+      udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp <
+        udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp) ∧
+    set'.tcp = set.tcp ∧
+    s'.stack.last_now = s.stack.last_now := by
+  induction run with
+  | stop _ step =>
+    exact udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
+  | sentYield step _ =>
+    exact udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
+  | sentMore step _ _ ih =>
+    obtain ⟨liveMid, _, workLtMid, htcpMid, hnowMid⟩ :=
+      udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
+    obtain ⟨liveEnd, workLeEnd, _, htcpEnd, hnowEnd⟩ :=
+      ih liveMid (hnowMid.symm ▸ hnow)
+    rw [hnowMid] at workLeEnd
+    have workLt := Nat.lt_of_le_of_lt workLeEnd (workLtMid (Or.inl rfl))
+    exact ⟨liveEnd, Nat.le_of_lt workLt, fun _ => workLt, htcpEnd.trans htcpMid,
+      hnowEnd.trans hnowMid⟩
+
 /-- Every returned `InterfaceOf.udp_turn` preserves `UdpLive`, `set.tcp`, and
 `stack.last_now`, never raises `udpEgressWork`, and strictly lowers it on
 `Went.Sent` and `Went.Retry`. -/
@@ -462,20 +507,7 @@ theorem udp_turn_egressWork
     set'.tcp = set.tcp ∧
     s'.stack.last_now = s.stack.last_now := by
   obtain ⟨finalSent, run, _⟩ := udp_turn_to_run turn
-  induction run with
-  | stop _ step =>
-    exact udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
-  | sentYield step _ =>
-    exact udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
-  | sentMore step _ _ ih =>
-    obtain ⟨liveMid, _, workLtMid, htcpMid, hnowMid⟩ :=
-      udp_step_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow step
-    obtain ⟨liveEnd, workLeEnd, _, htcpEnd, hnowEnd⟩ :=
-      ih liveMid (hnowMid.symm ▸ hnow)
-    rw [hnowMid] at workLeEnd
-    have workLt := Nat.lt_of_le_of_lt workLeEnd (workLtMid (Or.inl rfl))
-    exact ⟨liveEnd, Nat.le_of_lt workLt, fun _ => workLt, htcpEnd.trans htcpMid,
-      hnowEnd.trans hnowMid⟩
+  exact udp_turn_run_egressWork IS_IP driver tcp udp hM hRows hsendFacts live hnow run
 
 end UdpSteps
 
