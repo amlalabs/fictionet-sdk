@@ -71,7 +71,7 @@ private theorem slice_range_length (buf s : Slice U8) (a b : Usize)
     exact hval ▸ hb
   obtain ⟨range, putRange, rangeRun, rangeVal, _⟩ :=
     Machines.Calls.index_range_mut buf a b ⟨hba, hbl⟩
-  have eq := congrArg Prod.fst (Library.ok_inj (h.symm.trans rangeRun))
+  have eq : s = range := congrArg Prod.fst (Library.ok_inj (h.symm.trans rangeRun))
   change s.val.length = b.val - a.val
   rw [eq, rangeVal]
   simp only [List.slice, List.length_take, List.length_drop]
