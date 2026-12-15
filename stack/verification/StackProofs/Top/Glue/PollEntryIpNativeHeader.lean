@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 
 /-! Native `68..65535` IP header specification over `IpNativeEvolvedRel`:
 1. `IpNativeHeaderClause`: exact statement matching `IpNativeAdmittedOperations.header`
@@ -250,6 +251,75 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
 
+private theorem ipNative_arguments_rfcPost
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (post : IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq (.Never .Arguments)) :
+    IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq (.Never .Arguments) := by
+  refine {
+    header_eq := post.header_eq
+    now := fun _ bad => by cases bad
+    later := fun bad => by cases bad
+    never := ?_ }
+  intro f same now
+  cases same
+  have refused := post.never .Arguments rfl
+  cases destination : rq.destination with
+  | V4 dst =>
+      simp only [ConfiguredHeaderRefusal, destination] at refused
+      rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
+      · refine ⟨.send4Refused now 0 (RfcFormIpReading.ipRequestOf rq) .arguments,
+          ?_, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+        apply Whole.StepSend4RefusedFacts.step
+        refine ⟨?_, inv.sent4Ids.unique, rfl⟩
+        intro pay length
+        have unbuilt := invalid pay length
+        exact ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => unbuilt ⟨dg, sendable.1⟩⟩,
+          Or.inl ⟨rfl, unbuilt⟩⟩
+      · cases bad
+      · cases bad
+  | V6 dst =>
+      simp only [ConfiguredHeaderRefusal, destination] at refused
+      rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
+      · refine ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments,
+          ?_, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+        apply Whole.StepSend6RefusedFacts.step
+        refine ⟨?_, rfl⟩
+        intro pay length
+        have family : ((RfcFormIpReading.ipRequestOf rq).send pay).ipv6 = true := by
+          simp [Whole.SendRequest.send, RfcFormIpReading.ipRequestOf, destination]
+        exact ⟨family, (fun bad => by cases bad),
+          Or.inr ⟨rfl, Or.inl ⟨rfl, invalid pay length⟩⟩,
+          (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
+      · cases bad
+      · cases bad
+
+/-- The actual `.Never .Arguments` header extends the public poll trace by
+the normal SEND refusal, for any installed route tables. -/
+theorem ipNativeEvolvedRel_header_arguments_at_poll_clock
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv} {rq : IpSend U32 Unit}
+    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
+    (ready : IpLast6FreshAtPollClock s)
+    (header : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never .Arguments)) :
+    IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq := by
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  have post : ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s.ip st.q rq o := by
+    cases destination : rq.destination with
+    | V4 da => exact ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged destination
+    | V6 da =>
+        have fresh : Last6Fresh r6 s.ip := by
+          intro nonempty hasHop
+          have live : liveRoutes6 s.ip ≠ [] := by rwa [atSt.inv.routes6Take]
+          exact (ready.2 live).resolve_left hasHop
+        exact ipNativeEvolvedInv_header_v6 atSt.inv fresh atSt.aged destination
+  obtain ⟨o, post⟩ := post
+  obtain rfl := Library.ok_inj (post.header_eq.symm.trans header)
+  exact ipNativeEvolvedRel_header_of_rfcPost atSt (ipNative_arguments_rfcPost atSt.inv post)
+
 /-- Exact `IpNativeAdmittedOperations.header` clause for any IPv4 request across
 the full `68..65535` native device MTU range on unmodified `IpNativeEvolvedRel`
 whenever IPv4 static routes are empty (`liveRoutes4 s = []`). -/
@@ -413,6 +483,7 @@ theorem ipNativeEvolvedRel_header_of_static_obligation
 
 end NativeHeaderRel
 
+#print axioms ipNativeEvolvedRel_header_arguments_at_poll_clock
 #print axioms ipNativeEvolvedRel_header_v4_of_empty_r4
 #print axioms ipNativeEvolvedRel_header_v6_of_empty_r6
 #print axioms ipNativeEvolvedRel_header_of_empty_routes
