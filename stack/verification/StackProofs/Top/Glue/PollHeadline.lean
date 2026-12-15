@@ -1,7 +1,9 @@
 import StackProofs.Top.HeadlineJoin
+import StackProofs.Top.HeadlineJoinSettle
 import StackProofs.Effect.Stack.New
 import StackProofs.Top.Glue.PollHistoryComposition
 import StackProofs.Top.Glue.PollStackReach
+import StackProofs.Top.Glue.PollSettleReach
 
 /-! Apply the whole-stack RFC theorems to the histories of a returned poll. -/
 
@@ -32,14 +34,13 @@ local notation "UdpQuery" => fictionet_interface_datagrams_with_ports.ToUdp Usiz
 local notation "UdpAnswer" => Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
   fictionet_interface_datagrams.IcmpMessage) × Slice U8
 
-/-- The existing open TCP and UDP calls at the interface boundary. -/
+/-- The open TCP and UDP calls and TCP's internal closing sweep call. -/
 abbrev openPollApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) : Api Layers
-      (layer.Either (fictionet_interface_streams.tcp.TcpHostCall × Slice U8) UdpQuery)
-      (layer.Either (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) UdpAnswer) :=
-  chainApi (pairApi (tcpHostApiOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    (udpApi udp.fictionet_layer_udpmemoryMemoryInst))
+      (layer.Either TcpLayerTopJoin.TcpSettleCall UdpQuery)
+      (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpAnswer) :=
+  pollSettleApi tcp deviceMtu (udpApi udp.fictionet_layer_udpmemoryMemoryInst)
 
 /-- Apply the open-API whole-stack proof in the interface's chain shape.
 The named receipts cover native entry, scheduling and the closing sweep. -/
@@ -137,10 +138,6 @@ theorem public_poll_history_joined_open_api
       point.concrete.sockets.tcp.host.reports_owed = true →
       ∃ report, (StackDriven.udpTakes Udp).pull point.joined.upper.second point.concrete.sockets.tcp.now =
         ok (report, point.joined.upper.second))
-    (settleCall : ∀ (j : Layers) (i : Usize) (nextHost : fictionet_layer_tcp.Tcp TM B G C O),
-      PollReach tcp udp (openPollApi tcp udp deviceMtu) initial j →
-      fictionet_layer_tcp.Tcp.settle Tcp j.upper.first i = ok (true, nextHost) →
-      PollReach tcp udp (openPollApi tcp udp deviceMtu) j { j with upper := { j.upper with first := nextHost } })
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     let r₁ := _root_.Link.Calls.rfc
@@ -161,7 +158,7 @@ theorem public_poll_history_joined_open_api
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -181,12 +178,12 @@ theorem public_poll_history_joined_open_api
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
-        JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
+        JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
           r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
-    clockMicros linkDue quiet startLive hTRows closingRelated networkIdle udpNoop settleCall ?_ returned
+    clockMicros linkDue quiet startLive hTRows closingRelated networkIdle udpNoop tcp_settle_reaches_joined ?_ returned
   intro final run
-  exact iface_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
+  exact iface_reach_joined_with_settle linkCfg linkArenas medium linkAddr linkSources deviceMtu
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6
     groups4 groups6 Tcp hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey
     Udp hUM hUP hURows udpCfg udpHost udpArenas startLink startIp startTcp installed onDevice startUdp run
