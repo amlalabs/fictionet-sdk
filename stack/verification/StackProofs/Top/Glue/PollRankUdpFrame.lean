@@ -221,7 +221,7 @@ private theorem emit_tcp_eth_last_now
     rfl
 
 /-- A TCP step preserves UDP and both scheduler clocks. -/
-theorem tcp_step_frames
+theorem tcp_step_schedule_frame
     (IS_IP : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
@@ -231,7 +231,8 @@ theorem tcp_step_frames
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
-    (set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now) ∧ set'.tcp.now = set.tcp.now := by
+    (set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now) ∧
+      set'.tcp.now = set.tcp.now ∧ set'.tcp.due_at = set.tcp.due_at := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases IS_IP with
   | true =>
@@ -243,30 +244,31 @@ theorem tcp_step_frames
     | None =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨-, rfl, -, rfl⟩ := rest
-      exact ⟨⟨rfl, hnow1⟩, rfl⟩
+      exact ⟨⟨rfl, hnow1⟩, rfl, rfl⟩
     | Retry =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨-, rfl, -, rfl⟩ := rest
-      exact ⟨⟨rfl, hnow1⟩, rfl⟩
+      exact ⟨⟨rfl, hnow1⟩, rfl, rfl⟩
     | Emit plan =>
       obtain ⟨⟨b, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
       simp only [Std.uncurry_apply_pair] at hret
       unfold iface.egress.InterfaceOf.send_tcp_ip at hsend
       obtain ⟨⟨ol, back⟩, _, hsendBody⟩ := Library.bind_ok_inv hsend
       simp only [Std.uncurry_apply_pair] at hsendBody
-      have hsendKeep : set2.udp = set.udp ∧ st2.last_now = st1.last_now ∧ set2.tcp.now = set.tcp.now := by
+      have hsendKeep : set2.udp = set.udp ∧ st2.last_now = st1.last_now ∧
+          set2.tcp.now = set.tcp.now ∧ set2.tcp.due_at = set.tcp.due_at := by
         cases ol with
         | none =>
           simp only [Result.ok.injEq, Prod.mk.injEq] at hsendBody
           obtain ⟨-, rfl, rfl, -⟩ := hsendBody
-          exact ⟨rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl⟩
         | some buf =>
           obtain ⟨⟨st3, t3, buf3⟩, hemit, htail⟩ := Library.bind_ok_inv hsendBody
           simp only [Std.uncurry_apply_pair] at htail
           obtain ⟨_, _, hok⟩ := Library.bind_ok_inv htail
           simp only [Result.ok.injEq, Prod.mk.injEq] at hok
           obtain ⟨-, rfl, rfl, -⟩ := hok
-          exact ⟨rfl, emit_tcp_ip_last_now tcp.fictionet_layer_tcpmemoryMemoryInst hemit, rfl⟩
+          exact ⟨rfl, emit_tcp_ip_last_now tcp.fictionet_layer_tcpmemoryMemoryInst hemit, rfl, rfl⟩
       split at hret <;>
         (simp only [Result.ok.injEq, Prod.mk.injEq] at hret;
          obtain ⟨-, rfl, -, rfl⟩ := hret;
@@ -280,34 +282,50 @@ theorem tcp_step_frames
     | None =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨-, rfl, -, rfl⟩ := rest
-      exact ⟨⟨rfl, hnow1⟩, rfl⟩
+      exact ⟨⟨rfl, hnow1⟩, rfl, rfl⟩
     | Retry =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨-, rfl, -, rfl⟩ := rest
-      exact ⟨⟨rfl, hnow1⟩, rfl⟩
+      exact ⟨⟨rfl, hnow1⟩, rfl, rfl⟩
     | Emit plan =>
       obtain ⟨⟨b, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
       simp only [Std.uncurry_apply_pair] at hret
       unfold iface.egress.InterfaceOf.send_tcp_eth at hsend
       obtain ⟨⟨ol, back⟩, _, hsendBody⟩ := Library.bind_ok_inv hsend
       simp only [Std.uncurry_apply_pair] at hsendBody
-      have hsendKeep : set2.udp = set.udp ∧ st2.last_now = st1.last_now ∧ set2.tcp.now = set.tcp.now := by
+      have hsendKeep : set2.udp = set.udp ∧ st2.last_now = st1.last_now ∧
+          set2.tcp.now = set.tcp.now ∧ set2.tcp.due_at = set.tcp.due_at := by
         cases ol with
         | none =>
           simp only [Result.ok.injEq, Prod.mk.injEq] at hsendBody
           obtain ⟨-, rfl, rfl, -⟩ := hsendBody
-          exact ⟨rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl⟩
         | some buf =>
           obtain ⟨⟨st3, t3, buf3⟩, hemit, htail⟩ := Library.bind_ok_inv hsendBody
           simp only [Std.uncurry_apply_pair] at htail
           obtain ⟨_, _, hok⟩ := Library.bind_ok_inv htail
           simp only [Result.ok.injEq, Prod.mk.injEq] at hok
           obtain ⟨-, rfl, rfl, -⟩ := hok
-          exact ⟨rfl, emit_tcp_eth_last_now tcp.fictionet_layer_tcpmemoryMemoryInst hemit, rfl⟩
+          exact ⟨rfl, emit_tcp_eth_last_now tcp.fictionet_layer_tcpmemoryMemoryInst hemit, rfl, rfl⟩
       split at hret <;>
         (simp only [Result.ok.injEq, Prod.mk.injEq] at hret;
          obtain ⟨-, rfl, -, rfl⟩ := hret;
          exact ⟨⟨hsendKeep.1, hsendKeep.2.1.trans hnow1⟩, hsendKeep.2.2⟩)
+
+/-- Preserve the UDP state and clocks across a TCP step. -/
+theorem tcp_step_frames
+    (IS_IP : Bool)
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
+    {went : iface.Went}
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcp udp s ts dev set =
+      ok (went, s', dev', set')) :
+    (set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now) ∧ set'.tcp.now = set.tcp.now := by
+  obtain ⟨kept, clock, _⟩ := tcp_step_schedule_frame IS_IP driver tcp udp step
+  exact ⟨kept, clock⟩
 
 /-- Every returned `InterfaceOf.tcp_step` leaves `set.udp` and `stack.last_now`
 unchanged. -/
@@ -372,6 +390,7 @@ theorem tcp_turn_keeps_udp
 
 end TcpFrame
 
+#print axioms tcp_step_schedule_frame
 #print axioms tcp_step_keeps_udp
 #print axioms tcp_turn_keeps_udp
 

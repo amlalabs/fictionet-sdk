@@ -518,6 +518,32 @@ theorem liveEgressPoint_invQuietPair
   ⟨rel', prefixSockets_of_quiet_pair tcpRowsLaw udpRowsLaw
       preLive.2.ready readyLive.2 sameUdpCount tcpIdle udpIdle⟩
 
+/-- An active native TCP step preserves the socket facts with the existing due cache. -/
+theorem PrefixSockets.tcp_step_active
+    {driver : device.Device D} {now : time.Instant} {isIp : Bool} {went : iface.Went}
+    {before after : State}
+    (rows : RowsLawful TcpRows)
+    (live : PrefixSockets tcp udp before.ifaceState.stack.last_now before.sockets)
+    (legal : before.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (active : went ≠ .Nothing)
+    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before.ifaceState now
+      before.dev before.sockets = ok (went, after.toTuple)) :
+    PrefixSockets tcp udp after.ifaceState.stack.last_now after.sockets := by
+  have due : before.sockets.tcp.due_at ≤ before.ifaceState.stack.last_now := by
+    rcases live.cache _ (Nat.le_refl _) legal with due | ⟨_, reservation, _, quiet⟩
+    · exact due
+    · obtain ⟨_, idle, _⟩ := tcp_quiet_reason_prepare_none_related _ rows
+        (RowsAgree.refl _ _) reservation quiet
+      have nothing := tcp_step_nothing_eq driver tcp udp isIp before.ifaceState before.sockets
+        now before.dev _ idle
+      exact (active (congrArg Prod.fst (Library.ok_inj (step.symm.trans nothing)))).elim
+  obtain ⟨⟨udpSame, clock⟩, _, dueAt⟩ := tcp_step_schedule_frame isIp driver tcp udp step
+  refine ⟨?_, udpSame.symm ▸ live.ready⟩
+  intro tick later _
+  rw [clock] at later
+  exact Or.inl (dueAt.symm ▸ Nat.le_trans due later)
+
+#print axioms PrefixSockets.tcp_step_active
 #print axioms exactLowerQuiet_of_settled
 #print axioms prefixUdp_of_prepare_none
 #print axioms prefixSockets_of_single_row_idle_wake
