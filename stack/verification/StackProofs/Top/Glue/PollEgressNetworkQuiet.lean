@@ -5,13 +5,39 @@ import StackProofs.Top.Glue.PollLowerStepReplay
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackDriven.Prepare (chainPrepare ipLayer linkTakes)
-open StackEffect.Tx (ipMem)
+open StackEffect.Tx (ipMem linkMem)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
+
+/-- Link can be quiet with its ARP timer due if the native deferral still
+applies at the settled clock. -/
+theorem link_prepare_none_of_settled
+    {link : StackDriven.LinkState} {tick : U64}
+    (clock : link.now = Machines.callNow tick)
+    (ndFuture : link.now < link.due)
+    (empty : link.owed_len = 0#usize)
+    (arpQuiet : link.now < link.arp_due ∨ fictionet_layer_link.Link.deferred_now linkMem link = ok true) :
+    linkTakes.LayerInst.prepare link tick = ok (none, link) := by
+  have advance : fictionet_layer_link.Link.advance linkMem link tick = ok link := by
+    rw [LinkEffect.advance_eq]
+    unfold LinkEffect.advancedLink LinkEffect.advancedNow
+    rw [← clock]
+    simp
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+    linkMem link tick = ok (none, link)
+  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+  rw [advance, Std.bind_ok, ite_eq_right (not_le_of_gt ndFuture), Std.bind_ok]
+  have noOwed : ¬ (0#usize < link.owed_len) := by rw [empty]; exact lt_irrefl _
+  rw [ite_eq_right noOwed, Std.bind_ok, ite_eq_left empty, ite_eq_right (not_le_of_gt ndFuture)]
+  rcases arpQuiet with arpFuture | deferred
+  · rw [ite_eq_left arpFuture]
+  · split
+    · rfl
+    · simp only [deferred, bind_ok, ↓reduceIte]
 
 /-- A returned ICMP head can be quiet because it is absent or because
 the exact native deferral still applies to that head. -/
@@ -191,8 +217,28 @@ theorem exactLowerQuiet_of_ip_prepare_quiet
       ok (none, ⟨point.concrete.ifaceState.stack.link, point.concrete.ifaceState.stack.ip, pending⟩) :=
   exactLowerQuiet_of_settled_link ready.linkDue linkIdle linkSettled ready.ipClock ipQuiet.prepare_none
 
+/-- At an addressed transport cursor, the component fixed points give
+the same quiet prepare on the exact joined network state. -/
+theorem exactLowerQuiet_of_component_prepares
+    {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {point : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (linkQuiet : linkTakes.LayerInst.prepare point.concrete.ifaceState.stack.link
+      point.concrete.ifaceState.stack.last_now = ok (none, point.concrete.ifaceState.stack.link))
+    (ipQuiet : IpPrepareQuietAt point.concrete.ifaceState.stack.ip point.concrete.ifaceState.stack.last_now) :
+    ∃ pending,
+      chainPrepare R MB
+        (joinedView point.concrete.ifaceState point.concrete.sockets point.control).lower
+        point.concrete.ifaceState.stack.last_now =
+      ok (none, ⟨point.concrete.ifaceState.stack.link, point.concrete.ifaceState.stack.ip, pending⟩) :=
+  ⟨.Nothing, (prepare_lower_both_idle point.concrete.ifaceState.stack point.concrete.ifaceState.stack.link
+    point.concrete.ifaceState.stack.ip point.control.networkPending ready.linkDue ready.linkClock ready.ipClock
+    linkQuiet ipQuiet.prepare_none).2⟩
+
+#print axioms link_prepare_none_of_settled
 #print axioms IpPrepareQuietAt.prepare_none
 #print axioms IpPrepareQuietAt.of_settled_clock
 #print axioms exactLowerQuiet_of_ip_prepare_quiet
+#print axioms exactLowerQuiet_of_component_prepares
 
 end StackGlue.Poll
