@@ -449,6 +449,43 @@ theorem prepare_lower_iface_link_ready
     simpa only [hIp] using Related.frame related
       (fun j => ⟨⟨l, j.lower.upper, .Lower⟩, j.upper, .Lower⟩) rfl
 
+/-- A ready IP offer is the next combined frame when Link has no own frame. -/
+theorem chainPrepare_offer_of_ip_ready
+    (s : Stack R MB) (pending : layer.Pending (fictionet_interface_packets.Frame U32))
+    {l headed : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {unit : layer.Header (fictionet_interface_packets.Frame U32)}
+    {header : layer.Header fictionet_interface_frames.Device} {total : Usize}
+    (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, l))
+    (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
+    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header, headed))
+    (added : header.len + unit.len = ok total) :
+    chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now =
+      ok (some { header with len := if total < header.least then header.least else total, least := 0#usize },
+        ⟨headed, ip, .Upper header.len unit.requested total⟩) := by
+  unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+  rw [idle, Std.bind_ok, uncurry_apply_pair]
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+    linkMem l unit.requested = _ at resolved
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    (ipMem R MB) s.ip s.last_now = _ at prepared
+  by_cases pad : total < header.least <;>
+    simp only [prepared, resolved, added, pad, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
+
+/-- A ready IP offer under an idle Link rules out an exact quiet prepare. -/
+theorem not_networkPrepareQuiet_of_ip_ready
+    {s : Stack R MB} {l headed : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {unit : layer.Header (fictionet_interface_packets.Frame U32)}
+    {header : layer.Header fictionet_interface_frames.Device} {total : Usize}
+    (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, l))
+    (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
+    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header, headed))
+    (added : header.len + unit.len = ok total) :
+    ¬ NetworkPrepareQuiet s := by
+  rintro ⟨_, quiet⟩
+  have offer := chainPrepare_offer_of_ip_ready s .Nothing idle prepared resolved added
+  rw [quiet] at offer
+  cases (Library.ok_pair_inj offer).1
+
 /-- IP-ready preparation lifted to `ifacePrepare` and `Poll.Related`, covering
 both `needs_link_drain = true` and `needs_link_drain = false`. -/
 theorem prepare_lower_iface_ip_ready
@@ -511,15 +548,8 @@ theorem prepare_lower_iface_ip_ready
   have hChain :
       chainPrepare R MB ⟨s.stack.link, s.stack.ip, control.networkPending⟩ s.stack.last_now =
         ok (some { header with len := frameLen, least := 0#usize },
-            ⟨headed, ip, .Upper header.len unit.requested total⟩) := by
-    unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
-    rw [idle, Std.bind_ok, uncurry_apply_pair]
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      linkMem l unit.requested = _ at resolved
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (ipMem R MB) s.stack.ip s.stack.last_now = _ at prepared
-    by_cases hPad : total < header.least <;>
-      simp only [frameLen, prepared, resolved, added, hPad, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
+            ⟨headed, ip, .Upper header.len unit.requested total⟩) :=
+    chainPrepare_offer_of_ip_ready s.stack control.networkPending idle prepared resolved added
   have hIface := StackDriven.Prepare.prepare_network_first tcp udp R MB _ _
     (joinedView s socketSet control).upper control.transportPending _ _ hChain
   refine ⟨hFast, ?_, ?_, ?_⟩
@@ -599,6 +629,35 @@ theorem prepare_lower_ip_refused_any (s : Stack R MB)
     cases next <;>
       simp only [empty, prepared, resolved, refused, second, layer.prepare_lower,
         Std.bind_ok, uncurry_apply_pair] <;> rfl
+
+/-- When IP drops a refused head and the second Link prepare is idle,
+the lower prepare ends immediately. If the retained IP state has a
+sendable offer at the same tick, the returned stack is still due. -/
+theorem prepare_lower_idle_of_refused_head_with_ready_successor
+    (s : Stack R MB)
+    {link linkNext linkReady headed : StackDriven.LinkState} {ip ipNext ipReady : StackDriven.IpState R MB}
+    {unit next : layer.Header (fictionet_interface_packets.Frame U32)}
+    {why : fictionet_interface_datagrams.SendRefusal}
+    {header : layer.Header fictionet_interface_frames.Device} {total : Usize}
+    (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
+    (linkClock : s.link.now.val ≤ s.last_now.val)
+    (ipClock : s.ip.host.now.val ≤ s.last_now.val)
+    (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
+    (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
+    (refusal : linkTakes.LayerInst.header link unit.requested = ok (.Never why, link))
+    (discarded : (ipLayer R MB).unsent ip s.last_now why = ok ipNext)
+    (idleAfterRefusal : linkTakes.LayerInst.prepare link s.last_now = ok (none, linkNext))
+    (idleAgain : linkTakes.LayerInst.prepare linkNext s.last_now = ok (none, linkReady))
+    (nextOffer : (ipLayer R MB).prepare ipNext s.last_now = ok (some next, ipReady))
+    (nextReady : linkTakes.LayerInst.header linkReady next.requested = ok (.Now header, headed))
+    (size : header.len + next.len = ok total) :
+    ∃ after, tx.Stack.prepare_lower s = ok (none, after) ∧ ¬ NetworkPrepareQuiet after := by
+  let after :=
+    { s with link := linkNext, ip := ipNext, link_due := if linkNext.due < linkNext.arp_due then linkNext.due else linkNext.arp_due }
+  exact ⟨after,
+    (prepare_lower_ip_refused_any s link linkNext ip ipNext unit why none .Nothing
+      cache linkClock ipClock idle prepared refusal discarded idleAfterRefusal).1,
+    not_networkPrepareQuiet_of_ip_ready (s := after) idleAgain nextOffer nextReady size⟩
 
 /-- IP deferral in `prepare_lower` vs `chainPrepare`, covering both
 `needs_link_drain = true` and `needs_link_drain = false`. -/
@@ -714,8 +773,11 @@ theorem prepare_lower_lift_link_offer
 #print axioms networkPrepareQuiet_iff
 #print axioms prepare_lower_both_idle
 #print axioms prepare_lower_iface_link_ready
+#print axioms chainPrepare_offer_of_ip_ready
+#print axioms not_networkPrepareQuiet_of_ip_ready
 #print axioms prepare_lower_iface_ip_ready
 #print axioms prepare_lower_ip_refused_any
+#print axioms prepare_lower_idle_of_refused_head_with_ready_successor
 #print axioms prepare_lower_ip_deferred_any
 #print axioms prepare_lower_lift_link_offer
 
