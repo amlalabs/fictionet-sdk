@@ -38,7 +38,7 @@ lower prepares performed by the native scheduler. -/
 abbrev openPollApi
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) : Api Layers
-      (Sum (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall) U64)
+      (Sum (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall) IdleLowerCall)
       (Sum (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpLayerTop.UdpPullAnswer) Bool) :=
   chainIdleApi (StackDriven.Prepare.networkTakes R MB)
     (pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu))

@@ -37,7 +37,7 @@ theorem lower_idle_reaches {Q A : Type} {api : Api Layers Q A}
       simp only [upper, pending]
     change (networkTakes R MB).LayerInst.prepare before.joined.lower tick =
       ok (none, after.joined.lower) at prepared
-    refine Reach.call (now := tick) (q := .inr tick) (x := .inr true)
+    refine Reach.call (now := tick) (q := .inr (.prepare tick)) (x := .inr true)
       reach ⟨after.joined.lower, prepared⟩ ?_
     exact (chainIdleApi.call_idle prepared).trans
       (congrArg (fun state => ok ((Sum.inr true : Sum A Bool), state)) written)

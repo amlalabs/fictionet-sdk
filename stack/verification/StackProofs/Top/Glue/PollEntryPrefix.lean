@@ -33,26 +33,15 @@ local notation "EInput" => PollEgressInput R MB D TM UM TE UE B Runs Rows Owed M
 local notation "Layers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
 local notation "Socks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
 
-/-- The notice and idle cases needed when replaying the native pulls. -/
+/-- Replay the native link reports, its final empty read and the
+transport report drains that were actually taken. -/
 structure PrefixReplay
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} (api : Api Layers Q A) (initial : Layers)
-    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop where
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers) : Prop where
   reportFailedV6 : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial
-  postDrainLinkIdle : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
-    (changed : Bool) (control : Control) (joined : Layers),
-    Related s ss control joined → Live s ss control joined →
-    Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
-    ((s.stack.link.owed_up_len > 0#usize) || (s.stack.last_now ≥ s.stack.link_due)) = true →
-    StackEffect.linkPull s1.link s1.last_now = ok (.Nothing, s1.link)
-  udpIdleWhenQuiet : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss afterLink ss1 : Socks)
-    (l0 : StackDriven.LinkState) (changed : Bool) (control : Control) (joined : Layers),
-    Related s ss control joined → Live s ss control joined →
-    Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
-    ss1.udp_quiet = true → afterLink.udp = ss1.udp →
-    (l0 ≠ s1.link ∨ afterLink.tcp.host.reports_owed = true) →
-    (udpLayerTakes (udpMem udp)).pull afterLink.udp.udp s1.last_now = ok (.Nothing, afterLink.udp.udp)
+  idleLink : IdleLinkPullReplay tcp udp api
+  transportReports : TransportReportReplay tcp udp api
 
 /-- History and configuration operations that still need a joined-layer
 argument after the concrete scheduler facts have been discharged. -/
@@ -61,7 +50,7 @@ structure PrefixOperations
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers)
     (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
-    extends PrefixReplay tcp udp api initial Live where
+    extends PrefixReplay tcp udp api initial where
   routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (control : Control) (joined : Layers),
     PollReach tcp udp api initial joined →
@@ -93,7 +82,7 @@ structure PrefixSteps
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers)
     (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
-    extends PrefixReplay tcp udp api initial Live where
+    extends PrefixReplay tcp udp api initial where
   routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (control : Control) (joined : Layers),
     PollReach tcp udp api initial joined →
@@ -236,9 +225,7 @@ theorem pull_phase_reaches
   rw [pull_phase_eq tcp udp self ss hmaint] at hpull0
   obtain ⟨hreach1, hrel1, hnow1, hturn1, hdue1, hro1, htbT1, htbU1, hq1⟩ :=
     poll_maintenance_now_reaches tcp udp prior related linkDue hmaint bridge.reportFailedV6
-      (bridge.postDrainLinkIdle self s1 ss ss1 changed control joined related live hmaint)
-      (fun l0 afterLink hq hEq hneed =>
-        bridge.udpIdleWhenQuiet self s1 ss afterLink ss1 l0 changed control joined related live hmaint hq hEq hneed)
+      bridge.idleLink bridge.transportReports
   have hmed1 := maintenance_keeps_medium tcp udp (self := self) hmaint
   have hlive1 := bridge.liveMaint self s1 ss ss1 changed control joined related live hmaint hreach1 hnow1
   cases changed with
@@ -550,19 +537,8 @@ theorem poll_before_egress_steady_reaches
       Related s' ss control joined →
       Live s' ss control joined)
     (reportFailedV6 : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial)
-    (postDrainLinkIdle : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
-      (changed : Bool) (control : Control) (joined : Layers),
-      Related s ss control joined → Live s ss control joined →
-      Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
-      ((s.stack.link.owed_up_len > 0#usize) || (s.stack.last_now ≥ s.stack.link_due)) = true →
-      StackEffect.linkPull s1.link s1.last_now = ok (.Nothing, s1.link))
-    (udpIdleWhenQuiet : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss afterLink ss1 : Socks)
-      (l0 : StackDriven.LinkState) (changed : Bool) (control : Control) (joined : Layers),
-      Related s ss control joined → Live s ss control joined →
-      Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
-      ss1.udp_quiet = true → afterLink.udp = ss1.udp →
-      (l0 ≠ s1.link ∨ afterLink.tcp.host.reports_owed = true) →
-      (udpLayerTakes (udpMem udp)).pull afterLink.udp.udp s1.last_now = ok (.Nothing, afterLink.udp.udp))
+    (idleLink : IdleLinkPullReplay tcp udp api)
+    (transportReports : TransportReportReplay tcp udp api)
     (liveMaint : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
       (changed : Bool) (control : Control) (joined : Layers),
       Related s ss control joined → Live s ss control joined →
@@ -628,9 +604,7 @@ theorem poll_before_egress_steady_reaches
   rw [pull_phase_eq tcp udp stRx ssRx hmaint] at hpull0
   obtain ⟨hreach1, hrel1, hnow1, _, hdue1, hro1, htbT1, htbU1, hq1⟩ :=
     poll_maintenance_now_reaches tcp udp hreachRx hrelRx hdueRx hmaint reportFailedV6
-      (postDrainLinkIdle stRx s1 ssRx ss1 changed ctrlRx jRx hrelRx hliveRx hmaint)
-      (fun l0 afterLink hq hEq hneed =>
-        udpIdleWhenQuiet stRx s1 ssRx afterLink ss1 l0 changed ctrlRx jRx hrelRx hliveRx hmaint hq hEq hneed)
+      idleLink transportReports
   have hmed1 := maintenance_keeps_medium tcp udp (self := stRx) hmaint
   have hlive1 := liveMaint stRx s1 ssRx ss1 changed ctrlRx jRx hrelRx hliveRx hmaint hreach1 hnow1
   have hfin : udpEmpty = ss1.udp_quiet ∧ stPull = { stRx with stack := s1 } ∧ ssPull = ss1 := by

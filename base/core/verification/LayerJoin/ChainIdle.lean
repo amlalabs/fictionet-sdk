@@ -41,25 +41,39 @@ theorem chain_lower_prepare_none
   exact ⟨nextHistory, grownChain.mono (fun reason => reason.resolve_right id),
     _, _, kept, upInv, linked, belowsEq, cameEq, downsEq, outsEq, abovesEq, losts, deferrals⟩
 
+/-- Lower scheduler operations that returned no output at the given tick. -/
+inductive IdleLowerCall where
+  | prepare (tick : U64)
+  | pull (tick : U64)
+
 /-- A chain can replay a recorded idle lower step at its actual clock.
 The original API remains available with its original call behavior. -/
 def chainIdleApi {K : Type}
     (lower : layer.Takes L Bl Ab Rf Ur Rq Rd N K)
     (api : Api (layer.Chain L U Rq' Rq N) Q A) :
-    Api (layer.Chain L U Rq' Rq N) (Sum Q U64) (Sum A Bool) where
+    Api (layer.Chain L U Rq' Rq N) (Sum Q IdleLowerCall) (Sum A Bool) where
   admits state request := match request with
     | .inl q => api.admits state q
-    | .inr tick => ∃ s, lower.LayerInst.prepare state.lower tick = ok (none, s)
+    | .inr (.prepare tick) => ∃ s, lower.LayerInst.prepare state.lower tick = ok (none, s)
+    | .inr (.pull tick) => ∃ s, lower.pull state.lower tick = ok (.Nothing, s)
   call state now request := match request with
     | .inl q => do
       let (answer, next) ← api.call state now q
       ok (.inl answer, next)
-    | .inr tick =>
+    | .inr (.prepare tick) =>
       if tick = now then do
         let (offer, prepared) ← lower.LayerInst.prepare state.lower tick
         match offer with
         | none => ok (.inr true, { state with lower := prepared })
         | some _ => ok (.inr false, state)
+      else ok (.inr false, state)
+    | .inr (.pull tick) =>
+      if tick = now then do
+        let (report, written) ← lower.pull state.lower tick
+        match report with
+        | .Nothing => ok (.inr true, { state with lower := written })
+        | .Up _ => ok (.inr false, state)
+        | .Taken => ok (.inr false, state)
       else ok (.inr false, state)
 
 theorem chainIdleApi.call_idle {K : Type}
@@ -67,9 +81,40 @@ theorem chainIdleApi.call_idle {K : Type}
     {api : Api (layer.Chain L U Rq' Rq N) Q A}
     {state : layer.Chain L U Rq' Rq N} {lower : L} {tick : U64}
     (idle : lo.LayerInst.prepare state.lower tick = ok (none, lower)) :
-    (chainIdleApi lo api).call state tick (.inr tick) =
+    (chainIdleApi lo api).call state tick (.inr (.prepare tick)) =
       ok (.inr true, { state with lower }) := by
   simp [chainIdleApi, idle]
+
+theorem chainIdleApi.call_idle_pull {K : Type}
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
+    {api : Api (layer.Chain L U Rq' Rq N) Q A}
+    {state : layer.Chain L U Rq' Rq N} {lower : L} {tick : U64}
+    (idle : lo.pull state.lower tick = ok (.Nothing, lower)) :
+    (chainIdleApi lo api).call state tick (.inr (.pull tick)) =
+      ok (.inr true, { state with lower }) := by
+  simp [chainIdleApi, idle]
+
+private theorem chain_lower_pull_none
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {api : Api L Q A} {bound : Nat} {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {okT : U64 → Prop} {inside : L → U64 → Prop} {arrivalOk : Bl → Prop}
+    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk)
+    {state : layer.Chain L U Rq' Rq N} {tick : U64} {lower : L}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    (timeOk : okT tick)
+    (inv : ChainInv lo up lowerInv upperInv state history)
+    (idle : lo.pull state.lower tick = ok (.Nothing, lower)) :
+    ChainInv lo up lowerInv upperInv { state with lower } history := by
+  obtain ⟨h1, h2, related, frame⟩ := inv
+  obtain ⟨report, written, pull, kept⟩ := lawful.pull tick timeOk related
+  rw [idle] at pull
+  simp only [ok.injEq, Prod.mk.injEq] at pull
+  obtain ⟨rfl, rfl⟩ := pull
+  exact ⟨h1, h2, by simpa only [pulled, List.append_nil] using kept, frame⟩
 
 variable {K : Type}
 
@@ -102,9 +147,9 @@ theorem Reach.withIdleLower
   | deferred prepare defer => exact .deferred reached prepare defer
   | wrap header len sized wrap => exact .wrap reached header len sized wrap
 
-/-- Replay the original calls through their original history laws. The
-addressed lower prepare is accounted for by the lower prepare law,
-including its deferrals, without a transport API event. -/
+/-- Replay the original calls through their original history laws. Empty
+lower operations have no transport event. A lower prepare can still record
+an internal deferral. -/
 theorem chain_idle_reach
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
@@ -148,17 +193,31 @@ theorem chain_idle_reach
       change ok ((Sum.inl value : Sum A' Bool), state) = ok (answer, after) at returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       exact ⟨_, returned.2 ▸ kept⟩
-    | inr tick =>
-      obtain ⟨lower, idle⟩ := admitted
-      by_cases current : tick = now
-      · subst tick
-        simp [chainIdleApi, idle] at returned
-        obtain ⟨_, rfl⟩ := returned
-        obtain ⟨h', _, kept⟩ := chain_lower_prepare_none lowerLaws trivial inv idle
-        exact ⟨h', kept⟩
-      · simp [chainIdleApi, current] at returned
-        obtain ⟨_, rfl⟩ := returned
-        exact ⟨h, inv⟩
+    | inr lowerRequest =>
+      cases lowerRequest with
+      | prepare tick =>
+        obtain ⟨lower, idle⟩ := admitted
+        by_cases current : tick = now
+        · subst tick
+          have eq := (chainIdleApi.call_idle idle).symm.trans returned
+          simp only [ok.injEq, Prod.mk.injEq] at eq
+          obtain ⟨_, rfl⟩ := eq
+          obtain ⟨h', _, kept⟩ := chain_lower_prepare_none lowerLaws trivial inv idle
+          exact ⟨h', kept⟩
+        · simp [chainIdleApi, current] at returned
+          obtain ⟨_, rfl⟩ := returned
+          exact ⟨h, inv⟩
+      | pull tick =>
+        obtain ⟨lower, idle⟩ := admitted
+        by_cases current : tick = now
+        · subst tick
+          have eq := (chainIdleApi.call_idle_pull idle).symm.trans returned
+          simp only [ok.injEq, Prod.mk.injEq] at eq
+          obtain ⟨_, rfl⟩ := eq
+          exact ⟨h, chain_lower_pull_none lowerLaws trivial inv idle⟩
+        · simp [chainIdleApi, current] at returned
+          obtain ⟨_, rfl⟩ := returned
+          exact ⟨h, inv⟩
   | arrive e neq => exact keep (.arrive e neq)
   | refused arrive backs refuse => exact keep (.refused arrive backs refuse)
   | release arrive release => exact keep (.release arrive release)

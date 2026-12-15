@@ -6,6 +6,7 @@ An empty TCP report does not run an unrequested UDP pull. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines.Calls
+open StackDriven.Prepare (networkTakes)
 
 set_option autoImplicit false
 
@@ -67,6 +68,32 @@ theorem pull_transports_addressed_reaches
         (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu) udpSteps).withIdleLower
     exact reached.append calls
 
+/-- The actual final idle link read advances the lower chain without
+performing a transport report pull. -/
+theorem idle_link_pull_reaches {initial joined : Layers} {deviceMtu : U32}
+    {tick : U64} {next : StackDriven.LinkState}
+    (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
+    (pull : StackEffect.linkPull joined.lower.lower tick = ok (.Nothing, next)) :
+    PollReach tcp udp (openPollApi tcp udp deviceMtu) initial
+      { joined with lower := { joined.lower with lower := next } } := by
+  have lower : (networkTakes R MB).pull joined.lower tick =
+      ok (.Nothing, { joined.lower with lower := next }) := by
+    rcases joined with ⟨⟨link, ip, pending⟩, upper, outer⟩
+    exact network_pull_nothing_of_link_pull (ip := ip) (inner := pending) pull
+  exact Reach.call (now := tick) (q := .inr (.pull tick)) (x := .inr true)
+    prior ⟨_, lower⟩ (chainIdleApi.call_idle_pull lower)
+
+/-- The open poll API discharges both idle and ordinary report replay.
+The failure callback remains the replay of its actual native drain. -/
+theorem prefixReplay_with_addressed_pulls {initial : Layers} {deviceMtu : U32}
+    (failed : FailedV6ReportHook (R := R) (MB := MB) tcp udp (openPollApi tcp udp deviceMtu) initial) :
+    PrefixReplay tcp udp (openPollApi tcp udp deviceMtu) initial where
+  reportFailedV6 := failed
+  idleLink := idle_link_pull_reaches
+  transportReports := pull_transports_addressed_reaches
+
 #print axioms pull_transports_addressed_reaches
+#print axioms idle_link_pull_reaches
+#print axioms prefixReplay_with_addressed_pulls
 
 end StackGlue.Poll

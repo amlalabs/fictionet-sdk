@@ -34,7 +34,7 @@ scheduler has recorded an idle lower prepare. -/
 abbrev pollTcpCallsWithIdle
     (tcp : sockets.TcpMemory TM TE B G C O) (deviceMtu : U32)
     {QU AU : Type} (udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU) :
-    Api Layers (Sum (layer.Either TcpSettleCall QU) U64)
+    Api Layers (Sum (layer.Either TcpSettleCall QU) IdleLowerCall)
       (Sum (layer.Either TcpSettleAnswer AU) Bool) :=
   chainIdleApi (StackDriven.Prepare.networkTakes R MB) (pollTcpCallsApi tcp deviceMtu udpApi)
 

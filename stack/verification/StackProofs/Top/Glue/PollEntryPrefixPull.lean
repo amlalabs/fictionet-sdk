@@ -614,9 +614,71 @@ theorem drain_link_up_reaches
         exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans htbFailT),
           htbU.trans (htbUnbU.trans (htbRepU.trans htbFailU))⟩
 
-/-- Lift `Stack.poll_maintenance_now` into `PollReach`, `Related`, and post-pull
-stack/transport invariants. When `drain_link_up` is skipped, `LinkEffect.pull_fast`
-discharges the Link pull unconditionally from `linkDue`. -/
+local notation "PullLayers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
+local notation "PullSocks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
+
+/-- Replay the final link pull from the actual lower state reached by the drain. -/
+abbrev IdleLinkPullReplay
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api PullLayers Q A) : Prop :=
+  ∀ {initial joined : PullLayers} {tick : U64} {next : StackDriven.LinkState},
+    PollReach tcp udp api initial joined →
+    StackEffect.linkPull joined.lower.lower tick = ok (.Nothing, next) →
+    PollReach tcp udp api initial { joined with lower := { joined.lower with lower := next } }
+
+/-- Replay exactly the reports taken by native transport maintenance. -/
+abbrev TransportReportReplay
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api PullLayers Q A) : Prop :=
+  ∀ {initial : PullLayers} {s : iface.InterfaceOf R MB} {before after : PullSocks}
+    {control : Control},
+    PollReach tcp udp api initial (joinedView s before control) →
+    sockets.upper.SocketSet.pull_transports tcp udp before s.stack.last_now = ok after →
+    PollReach tcp udp api initial (joinedView s after control)
+
+private theorem pull_transports_facts
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {before after : PullSocks} {tick : U64}
+    (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) :
+    after.tcp.host.reports_owed = false ∧
+    after.tcp.host.too_big = before.tcp.host.too_big ∧
+    after.udp.udp.too_big = before.udp.udp.too_big ∧
+    (after.udp_quiet = true →
+      after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
+  unfold sockets.upper.SocketSet.pull_transports at run
+  obtain ⟨⟨pulled, tcpOut⟩, tcpPull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, owed, tooBig⟩ := tcp_pull_reports_to_run tcp tcpPull
+  obtain ⟨reported, reportFlag, run⟩ := Library.bind_ok_inv run
+  have host : reported.host = tcpOut.host := by
+    cases pulled <;> (cases Library.ok_inj reportFlag; rfl)
+  obtain ⟨quiet, checked, run⟩ := Library.bind_ok_inv run
+  cases quiet with
+  | true =>
+    simp only [↓reduceIte, ok.injEq] at run
+    subst after
+    refine ⟨by rw [host, owed], by rw [host, tooBig], rfl, fun _ => ?_⟩
+    cases err : before.udp.udp.send_error with
+    | some _ =>
+      simp only [err, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true,
+        ↓reduceIte, ok.injEq] at checked
+    | none =>
+      simp only [err, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at checked
+      obtain ⟨waiting, read, checked⟩ := Library.bind_ok_inv checked
+      cases waiting with
+      | true => cases Library.ok_inj checked
+      | false => exact ⟨rfl, read⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨udpOut, drain, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    exact ⟨by rw [host, owed], by rw [host, tooBig], (udp_pull_all_to_run udp drain).2,
+      fun quiet => by cases quiet⟩
+
+/-- Lift native maintenance, including the final link read and the
+transport reports that the socket scheduler actually takes. -/
 theorem poll_maintenance_now_reaches
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
@@ -630,16 +692,8 @@ theorem poll_maintenance_now_reaches
     (linkDue : self.stack.link_due.val = min self.stack.link.due.val self.stack.link.arp_due.val)
     (hmaint : Stack.poll_maintenance_now (socketUpper tcp udp) self.stack ss = ok (changed, s1, ss1))
     (reportHook : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial)
-    (postDrainLinkIdle :
-      ((self.stack.link.owed_up_len > 0#usize) || (self.stack.last_now ≥ self.stack.link_due)) = true →
-      StackEffect.linkPull s1.link s1.last_now = ok (.Nothing, s1.link))
-    (udpIdleWhenQuiet :
-      ∀ (l0 : StackDriven.LinkState)
-        (afterLink : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses),
-        ss1.udp_quiet = true →
-        afterLink.udp = ss1.udp →
-        (l0 ≠ s1.link ∨ afterLink.tcp.host.reports_owed = true) →
-        (udpLayerTakes (udpMem udp)).pull afterLink.udp.udp s1.last_now = ok (.Nothing, afterLink.udp.udp)) :
+    (idleLink : IdleLinkPullReplay tcp udp api)
+    (transportReports : TransportReportReplay tcp udp api) :
     let joined1 : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
       joinedView { self with stack := s1 } ss1 control
     PollReach tcp udp api initial joined1 ∧
@@ -664,14 +718,8 @@ theorem poll_maintenance_now_reaches
   obtain ⟨rfl, rfl, rfl⟩ := hEq
   obtain ⟨hs6Link, hs6Ip, hs6Turn, hs6Now, hs6Due, _, _⟩ :=
     sync6_related { self with stack := lower } afterPull hsync6 (control := control) rfl
-  have hafterPull : ∃ lLast,
-      PollReach tcp udp api initial
-        ⟨⟨lLast, lower.ip, control.networkPending⟩,
-         ⟨afterLink.tcp.host, fictionet_layer_tcp.PROTOCOL, afterLink.udp.udp, fictionet_layer_udp.PROTOCOL,
-           lower.turn, control.holder⟩,
-         control.transportPending⟩ ∧
-      StackEffect.linkPull lLast lower.last_now = ok (.Nothing, lower.link) ∧
-      StackEffect.linkPull lower.link lower.last_now = ok (.Nothing, lower.link) ∧
+  have reachedLower :
+      PollReach tcp udp api initial (joinedView { self with stack := lower } afterLink control) ∧
       lower.last_now = self.stack.last_now ∧
       lower.turn = self.stack.turn ∧
       lower.link_due.val = min lower.link.due.val lower.link.arp_due.val ∧
@@ -681,49 +729,15 @@ theorem poll_maintenance_now_reaches
     | false =>
       simp only [hcond, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hdrainBranch
       obtain ⟨rfl, rfl⟩ := hdrainBranch
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hcond
-      have hzero : self.stack.link.owed_up_len = 0#usize := by scalar_tac
-      have hltDue : self.stack.last_now < self.stack.link.due := by
-        have h1 : self.stack.last_now.val < self.stack.link_due.val := by scalar_tac
-        rw [linkDue] at h1
-        have : self.stack.last_now.val < self.stack.link.due.val := by omega
-        exact this
-      have hltArp : self.stack.last_now < self.stack.link.arp_due := by
-        have h1 : self.stack.last_now.val < self.stack.link_due.val := by scalar_tac
-        rw [linkDue] at h1
-        have : self.stack.last_now.val < self.stack.link.arp_due.val := by omega
-        exact this
-      have hfast : StackEffect.linkPull self.stack.link self.stack.last_now = ok (.Nothing, self.stack.link) :=
-        LinkEffect.pull_fast _ self.stack.link self.stack.last_now hzero hltDue hltArp
-      exact ⟨self.stack.link, prior, hfast, hfast, rfl, rfl, linkDue, rfl, rfl⟩
+      exact ⟨prior, rfl, rfl, linkDue, rfl, rfl⟩
     | true =>
       simp only [hcond, ↓reduceIte] at hdrainBranch
-      obtain ⟨lLast, hreach, hstop, hnow, hturn, hdue, htbT, htbU⟩ :=
+      obtain ⟨_, reached, stop, clock, turn, due, tcpNotice, udpNotice⟩ :=
         drain_link_up_reaches tcp udp prior hdrainBranch reportHook
-      have hidle1 : StackEffect.linkPull lower.link lower.last_now = ok (.Nothing, lower.link) := by
-        have h := postDrainLinkIdle hcond
-        rwa [hs6Link, hs6Now] at h
-      exact ⟨lLast, hreach, by rwa [hnow], hidle1, hnow, hturn, hdue, htbT, htbU⟩
-  obtain ⟨lLast, hreachMid, hstop, hidle1, hlowNow, hlowTurn, hlowDue, htbLinkT, htbLinkU⟩ := hafterPull
-  have hquietUdpEq : afterPull.udp_quiet = true → afterLink.udp = afterPull.udp := by
-    intro hq
-    unfold sockets.upper.SocketSet.pull_transports at hpullTrans
-    obtain ⟨⟨_, _⟩, _, hpullTrans⟩ := Library.bind_ok_inv hpullTrans
-    obtain ⟨_, _, hpullTrans⟩ := Library.bind_ok_inv hpullTrans
-    obtain ⟨q, _, hpullTrans⟩ := Library.bind_ok_inv hpullTrans
-    cases q with
-    | true => cases Library.ok_inj hpullTrans; rfl
-    | false =>
-      obtain ⟨_, _, hpullTrans⟩ := Library.bind_ok_inv hpullTrans
-      cases Library.ok_inj hpullTrans
-      cases hq
-  obtain ⟨hreachPull, _, hro, htbPT, htbPU, hqSpec⟩ :=
-    pull_transports_reaches tcp udp (s := { self with stack := lower }) (ss := afterLink) (ss' := afterPull)
-      (control := control) (joined := joinedView { self with stack := lower } afterLink control)
-      hreachMid rfl hstop hidle1 hpullTrans
-      (fun hq hneed => by
-        have := udpIdleWhenQuiet lLast afterLink hq (hquietUdpEq hq) (by rwa [hs6Link])
-        rwa [hs6Now] at this)
+      exact ⟨idleLink reached stop, clock, turn, due, tcpNotice, udpNotice⟩
+  obtain ⟨hreached, hlowNow, hlowTurn, hlowDue, htbLinkT, htbLinkU⟩ := reachedLower
+  have hreachPull := transportReports hreached hpullTrans
+  obtain ⟨hro, htbPT, htbPU, hqSpec⟩ := pull_transports_facts tcp udp hpullTrans
   have hviewEq : joinedView { self with stack := synced } afterPull control =
       joinedView { self with stack := lower } afterPull control := by
     simp [joinedView, hs6Link, hs6Ip, hs6Turn]
