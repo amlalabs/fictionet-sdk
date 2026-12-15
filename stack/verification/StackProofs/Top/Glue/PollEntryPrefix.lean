@@ -33,9 +33,8 @@ local notation "EInput" => PollEgressInput R MB D TM UM TE UE B Runs Rows Owed M
 local notation "Layers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
 local notation "Socks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
 
-/-- History and configuration operations that still need a joined-layer
-argument after the concrete scheduler facts have been discharged. -/
-structure PrefixOperations
+/-- The notice and idle cases needed when replaying the native pulls. -/
+structure PrefixReplay
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers)
@@ -54,6 +53,47 @@ structure PrefixOperations
     ss1.udp_quiet = true → afterLink.udp = ss1.udp →
     (l0 ≠ s1.link ∨ afterLink.tcp.host.reports_owed = true) →
     (udpLayerTakes (udpMem udp)).pull afterLink.udp.udp s1.last_now = ok (.Nothing, afterLink.udp.udp)
+
+/-- History and configuration operations that still need a joined-layer
+argument after the concrete scheduler facts have been discharged. -/
+structure PrefixOperations
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers)
+    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
+    extends PrefixReplay tcp udp api initial Live where
+  routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
+    (control : Control) (joined : Layers),
+    PollReach tcp udp api initial joined →
+    Related s ss control joined → Live s ss control joined →
+    Stack.configure s.stack s.cx.addressing.v4 s.cx.addressing.n4
+      s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (true, s') →
+    let j' := joinedView { s with changed := false, stack := s' } ss control
+    PollReach tcp udp api initial j' ∧
+    s'.link.medium = s.stack.link.medium
+  syncSocketsSlow : ∀ (s : iface.InterfaceOf R MB) (ss ss' : Socks)
+    (control : Control) (joined : Layers),
+    PollReach tcp udp api initial joined →
+    Related s ss control joined → Live s ss control joined →
+    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
+    let j' := joinedView s ss' control
+    PollReach tcp udp api initial j'
+  setAcquiring4 : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
+    (acquiring : Bool) (control : Control) (joined : Layers),
+    PollReach tcp udp api initial joined →
+    Related s ss control joined → Live s ss control joined →
+    Stack.set_acquiring4 s.stack acquiring = ok s' →
+    let j' := joinedView { s with stack := s' } ss control
+    PollReach tcp udp api initial j'
+
+/-- Layer operations required when the clock and bootstrap flag can
+be handled by the entry invariant itself. -/
+structure PrefixSteps
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} (api : Api Layers Q A) (initial : Layers)
+    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
+    extends PrefixReplay tcp udp api initial Live where
   routesApplied : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (control : Control) (joined : Layers),
     PollReach tcp udp api initial joined →
@@ -74,7 +114,7 @@ structure PrefixOperations
     ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
     ss'.udp.udp.too_big = ss.udp.udp.too_big ∧
     (ss.tcp.host.reports_owed = false → ss'.tcp.host.reports_owed = false) ∧
-    (ss.udp_quiet = true →
+    (sockets.udp.UdpSockets.waiting udp ss.udp = ok false →
       ss'.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss'.udp = ok false) ∧
     Live s ss' control j'
   setAcquiring4 : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
@@ -85,15 +125,6 @@ structure PrefixOperations
     let j' := joinedView { s with stack := s' } ss control
     PollReach tcp udp api initial j' ∧
     Live { s with stack := s' } ss control j'
-
-/-- Layer operations required when the clock and bootstrap flag can
-be handled by the entry invariant itself. -/
-structure PrefixSteps
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} (api : Api Layers Q A) (initial : Layers)
-    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop) : Prop
-    extends PrefixOperations tcp udp api initial Live where
   udpEntriesLaw : Machines.Storage.SliceLawful
     udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
     udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst
@@ -235,7 +266,7 @@ theorem pull_phase_reaches
         bridge.syncSocketsSlow { self with stack := s1 } ss1 ss2 control _ hreach1 hrel1 hlive1 hsync
       exact ⟨hreach2, rfl, relatedByRows_of_related tcp rfl,
         rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro2 hro1,
-        htbT2.trans htbT1, htbU2.trans htbU1, hq2, hlive2⟩
+        htbT2.trans htbT1, htbU2.trans htbU1, fun quiet => hq2 (hq1 quiet).2, hlive2⟩
 
 private theorem is_ip_medium_spec {st : Stack R MB} {isIp : Bool}
     (h : Stack.is_ip_medium st = ok isIp) :
