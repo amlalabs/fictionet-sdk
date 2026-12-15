@@ -406,8 +406,9 @@ private theorem next_sender_raw (mem : memory.Memory UM U P Rows Addr)
 /-- Direct bridge from `RetainedCheckSourcesReceipt` (`s'.send_error = none`) at
 any timestamp `now`: native sender selection succeeds without `Sim cNew`, and
 either every row is empty or deferred at `now`, or it selects a non-empty row
-packaged as a `RetainedSelectedHead`. -/
-theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows Addr)
+packaged as a `RetainedSelectedHead` with its exact tagged and RFC queue
+position. -/
+theorem retainedCheckSourcesReceipt_select_head_position (mem : memory.Memory UM U P Rows Addr)
     (hRows : RowsOk (uRowsCont mem))
     {cOld cNew : Cfg} {s s' : UdpState} {q : Udp.Host.RunWithResolution}
     {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
@@ -428,7 +429,10 @@ theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows
       | some at_ =>
           ∃ sock m' rest met pay ps,
             RetainedSelectedHead mem cOld cNew s' s1 n at_ now sock m' rest met pay ps ∧
-            ps ∈ pendingAtRow at_ tagged := by
+            (pendingAtRow at_ tagged).head? = some ps ∧
+            ∃ pre post, tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
+              q.udp.sending = pre.map (fun entry => entry.2.taken) ++
+                ps.taken :: post.map (fun entry => entry.2.taken) := by
   have mkHead : ∀ (s1 : UdpState) (at_ : Usize) (sock1 : Socket U P),
       s1.send_error = none →
       SimConfig mem cNew s1.source4 s1.source6 s1.size4_max s1.size6_max s1.addresses s1.send_error s1.send_error_at →
@@ -443,7 +447,10 @@ theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows
           ok (u2, at1)) = ok (s1, some at_) →
       ∃ sock m' rest met pay ps,
         RetainedSelectedHead mem cOld cNew s' s1 n at_ now sock m' rest met pay ps ∧
-        ps ∈ pendingAtRow at_ tagged := by
+        (pendingAtRow at_ tagged).head? = some ps ∧
+        ∃ pre post, tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
+          q.udp.sending = pre.map (fun entry => entry.2.taken) ++
+            ps.taken :: post.map (fun entry => entry.2.taken) := by
     intro s1 at_ sock1 hse1 hcfg1 hbm1 hcnt1 hatLt hrow1 hne ⟨sock', hrow', htxEq⟩ hsel
     obtain ⟨sock0, _, hrc⟩ := rec.rowSome at_ sock' hatLt hrow'
     obtain ⟨es, es', met, met', pay, _, hV', _, hL1, hL2, _, _, hEntries⟩ := hrc.txReadback
@@ -457,9 +464,15 @@ theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows
       | cons m0' rest0' =>
         have hEnt0 := hEntries 0 (by simp) (by simp) hPos
         simp only [List.getElem_cons_zero] at hEnt0
-        exact ⟨sock1, m0', rest0', met', pay, (pendingAtRow at_ tagged)[0]'hPos,
+        let ps := (pendingAtRow at_ tagged)[0]'hPos
+        have hHead : (pendingAtRow at_ tagged).head? = some ps := by
+          rw [List.head?_eq_getElem?, List.getElem?_eq_getElem hPos]
+        obtain ⟨pre, post, hTag, hEarlier, _⟩ := pendingAtRow_head_position hHead
+        refine ⟨sock1, m0', rest0', met', pay, ps,
           ⟨hErr, hse1, hcfg1, hbm1, rec.boot.mode, hcnt1, hatLt, hrow1, by rw [htxEq]; exact hV',
-            ⟨m0, hEnt0⟩, hsel⟩, List.getElem_mem hPos⟩
+            ⟨m0, hEnt0⟩, hsel⟩, hHead, pre, post, hTag, hEarlier, ?_⟩
+        rw [← rec.agrees, ← rec.queueMap, hTag]
+        simp only [List.map_append, List.map_cons, List.map_map, Function.comp_def]
   by_cases hdef : s'.deferred_at = core.num.U64.MAX
   · obtain ⟨r, hns, hfound⟩ := next_sender_raw mem hRows rec.count
     have hsel : (if s'.deferred_at = core.num.U64.MAX then do
@@ -525,6 +538,38 @@ theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows
             exact ⟨sock', hA.row, by rw [← hEq]⟩
         exact mkHead s1 at_ sock1 hErr rec.config rec.bootstrapMode hcl.row_count hatLt hrow1 hne hOrig hsel
 
+/-- Sender selection with membership in the selected socket's retained queue. -/
+theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows Addr)
+    (hRows : RowsOk (uRowsCont mem))
+    {cOld cNew : Cfg} {s s' : UdpState} {q : Udp.Host.RunWithResolution}
+    {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged)
+    (hErr : s'.send_error = none) (now : U64) :
+    ∃ (s1 : UdpState) (r : Option Usize),
+      (if s'.deferred_at = core.num.U64.MAX then do
+          let at1 ← Udp.next_sender mem s'
+          ok (s', at1)
+        else do
+          let (at1, u2) ← Udp.next_sender_maybe_deferred mem s' now
+          ok (u2, at1)) = ok (s1, r) ∧
+      match r with
+      | none =>
+          ∀ i sock, i.val < n.val → (uRowsCont mem).row s1.rows i = ok (some sock) →
+            sock.tx.len = 0#usize ∨
+              (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)
+      | some at_ =>
+          ∃ sock m' rest met pay ps,
+            RetainedSelectedHead mem cOld cNew s' s1 n at_ now sock m' rest met pay ps ∧
+            ps ∈ pendingAtRow at_ tagged := by
+  obtain ⟨s1, r, hSelect, hResult⟩ := retainedCheckSourcesReceipt_select_head_position mem hRows rec hErr now
+  refine ⟨s1, r, hSelect, ?_⟩
+  cases r with
+  | none => exact hResult
+  | some at_ =>
+      obtain ⟨sock, m', rest, met, pay, ps, hHead, hFirst, _⟩ := hResult
+      obtain ⟨tail, hQueue⟩ := List.head?_eq_some_iff.mp hFirst
+      exact ⟨sock, m', rest, met, pay, ps, hHead, hQueue ▸ List.mem_cons_self⟩
+
 end RetainedSourceHead
 
 #print axioms awaits_source_false_of_nonzero
@@ -532,6 +577,7 @@ end RetainedSourceHead
 #print axioms same_family_of_bootSend
 #print axioms drop_and_recheck_head
 #print axioms retained_prepared_downstream_outcomes
+#print axioms retainedCheckSourcesReceipt_select_head_position
 #print axioms retainedCheckSourcesReceipt_select_head
 
 end StackGlue.Poll

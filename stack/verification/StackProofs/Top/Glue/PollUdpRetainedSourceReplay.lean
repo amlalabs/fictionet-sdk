@@ -167,10 +167,57 @@ theorem retained_selectedHead_revoked_refusal_replay
   simp [refuseEv, hEnded, ← ent.reported] at hStep
   exact hStep
 
+/-- Replay an unfit selected receipt head through the resolution-aware RFC
+step. The selected tagged occurrence supplies the dequeue position, while
+other sockets' pending queues retain their order. -/
+theorem retained_selectedHead_unfit_resolution_replay
+    {before : Udp UM U P Rows Addr}
+    {q : Udp.Host.RunWithResolution} {facts : Udp.Host.Facts}
+    {ups : List Up'} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew before s0 q ups n tagged)
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk (uRowsCont mem))
+    (hHead : (pendingAtRow at_ tagged).head? = some ps)
+    (hUnfit : fits_family m'.remote m'.len s.size4_max s.size6_max = ok false)
+    (hNotFailed : ps.resolution.isFailed = false)
+    (hFacts : sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request =
+      facts.sendFacts q.udp.host.ports q.udp.host.bootstrap ps.request) :
+    ∃ pre post sPull,
+      tagged = pre ++ (at_, ps) :: post ∧ pendingAtRow at_ pre = [] ∧
+      udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+      (∀ j, pendingAtRow j (pre ++ post) =
+        if j = at_ then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged) ∧
+      let after : Udp.Host.RunWithResolution :=
+        { udp := { q.udp with sending := (pre ++ post).map (fun entry => entry.2.taken) }
+          pending := (pre ++ post).map Prod.snd }
+      Udp.Host.ResolutionEvent.step (Message := Msg) facts q
+        (.ordinary (refuseEv (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request)
+          ps.request ps.taken.source ps.taken.ended .doesNotFit)) after := by
+  obtain ⟨pre, post, hTagged, hEarlier, _⟩ := pendingAtRow_head_position hHead
+  have hPending : q.pending = pre.map Prod.snd ++ ps :: post.map Prod.snd := by
+    rw [← rec.queueMap, hTagged, List.map_append, List.map_cons]
+  have hSending : q.udp.sending = pre.map (fun entry => entry.2.taken) ++
+      ps.taken :: post.map (fun entry => entry.2.taken) := by
+    rw [← rec.agrees, hPending]
+    simp only [List.map_append, List.map_cons, List.map_map, Function.comp_def]
+  obtain ⟨⟨_, sPull, hPull, _⟩, hStep⟩ :=
+    retained_selectedHead_unfit_refusal_replay h hM hRows hUnfit hSending
+  refine ⟨pre, post, sPull, hTagged, hEarlier, hPull, fun _ =>
+    pendingAtRow_drop_head hTagged hEarlier, rec.agrees, ?_, ?_, ?_, ?_⟩
+  · simp only [Udp.Host.RunWithResolution.agrees, List.map_map, Function.comp_def]
+  · exact refuseEv_factual hFacts
+  · simpa only [List.map_append] using hStep
+  · rw [hPending]
+    simpa only [List.map_append, Udp.Host.PendingSend.taken] using
+      (refuseEv_pending (earlier := pre.map Prod.snd) (later := post.map Prod.snd)
+        (packet := ps) rfl rfl hNotFailed)
+
 #print axioms retained_selectedHead_fits_rfc
 #print axioms retained_selectedHead_lost_refusal_boundary
 #print axioms retained_selectedHead_implicit_drift_boundary
 #print axioms retained_selectedHead_unfit_refusal_replay
 #print axioms retained_selectedHead_revoked_refusal_replay
+#print axioms retained_selectedHead_unfit_resolution_replay
 
 end StackGlue.Poll
