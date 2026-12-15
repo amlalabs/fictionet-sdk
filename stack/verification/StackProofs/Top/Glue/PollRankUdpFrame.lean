@@ -137,7 +137,6 @@ private theorem emit_tcp_ip_last_now
   split at h
   · obtain ⟨⟨pkt, b1⟩, _, rest1⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at rest1
-    dsimp only [] at rest1
     split at rest1
     · obtain ⟨⟨s, b2⟩, _, rest2⟩ := Library.bind_ok_inv rest1
       simp only [Std.uncurry_apply_pair] at rest2
@@ -178,8 +177,9 @@ private theorem emit_tcp_eth_last_now
     obtain ⟨⟨st1, out3⟩, haddr, rest6⟩ := Library.bind_ok_inv rest5
     simp only [Std.uncurry_apply_pair] at rest6
     have hst1Now : st1.last_now = st.last_now := by
-      cases plan.link_request.next_hop with
+      cases hnh : plan.link_request.next_hop with
       | V4 _ =>
+        rw [hnh] at haddr
         obtain ⟨⟨_, _⟩, _, r1⟩ := Library.bind_ok_inv haddr
         simp only [Std.uncurry_apply_pair] at r1
         obtain ⟨_, _, r2⟩ := Library.bind_ok_inv r1
@@ -196,6 +196,7 @@ private theorem emit_tcp_eth_last_now
         obtain ⟨rfl, -⟩ := r9
         rfl
       | V6 _ =>
+        rw [hnh] at haddr
         obtain ⟨⟨_, _⟩, _, r1⟩ := Library.bind_ok_inv haddr
         simp only [Std.uncurry_apply_pair] at r1
         obtain ⟨⟨_, _⟩, _, r2⟩ := Library.bind_ok_inv r1
@@ -205,7 +206,6 @@ private theorem emit_tcp_eth_last_now
         obtain ⟨rfl, -⟩ := r3
         have hnow := sync_link_due_last_now_frame hsync
         exact hnow
-    dsimp only [] at rest6
     split at rest6
     · obtain ⟨⟨_, _⟩, _, r1⟩ := Library.bind_ok_inv rest6
       simp only [Std.uncurry_apply_pair] at r1
@@ -325,9 +325,11 @@ private theorem tcp_turn_run_keeps_udp
   | stop _ step =>
     exact tcp_step_keeps_udp IS_IP driver tcp udp step
   | sentIdle step _ _ _ =>
-    exact tcp_step_keeps_udp IS_IP driver tcp udp step
+    have h1 := tcp_step_keeps_udp IS_IP driver tcp udp step
+    exact h1
   | sentYieldWake step _ _ _ _ =>
-    exact tcp_step_keeps_udp IS_IP driver tcp udp step
+    have h1 := tcp_step_keeps_udp IS_IP driver tcp udp step
+    exact h1
   | sentMoreWake step _ _ _ _ _ ih =>
     have h1 := tcp_step_keeps_udp IS_IP driver tcp udp step
     exact ⟨ih.1.trans h1.1, ih.2.trans h1.2⟩
@@ -351,7 +353,8 @@ theorem tcp_turn_keeps_udp
       ok (went, s', dev', set', changed')) :
     set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now := by
   obtain ⟨setMid, finalSent, tcpDone, run, _, rfl, _⟩ := tcp_turn_to_run turn
-  exact tcp_turn_run_keeps_udp IS_IP driver tcp udp run
+  have h := tcp_turn_run_keeps_udp IS_IP driver tcp udp run
+  exact h
 
 end TcpFrame
 

@@ -200,8 +200,8 @@ theorem udp_waiting_v6_deferred_egressWork_lt
       ∃ sock1, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u₁'.rows at' = ok (some sock1) ∧
         sock1.tx.len ≠ 0#usize ∧ (sock1.deferred = true → u₁'.deferred_at = core.num.U64.MAX) := by
     rcases effect with ⟨rfl, -⟩ | ⟨sock0, selected0, fields, -, read⟩
-    · refine ⟨hch, rfl, sock, by rw [← hch]; exact hsock, hne, ?_⟩
-      intro hd1; rw [← hch] at hsock; exact hfresh sock hsock hd1
+    · refine ⟨hch, rfl, sock, hsock, hne, ?_⟩
+      intro hd1; exact hfresh sock (by rw [hch]; exact hsock) hd1
     · have hch' : u₁'.chosen = at' := by rw [fields]; exact hch
       have hda' : u₁'.deferred_at = u₁.deferred_at := by rw [fields]
       have sameSock : sock = sock0 := by
