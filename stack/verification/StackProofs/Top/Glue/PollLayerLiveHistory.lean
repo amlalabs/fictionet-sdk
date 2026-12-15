@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 import StackProofs.Top.Glue.PollHeadline
+import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
 
 /-! Standard constructor instantiation (`openPollApi` and base `pollUdpCallsApi`)
 and native concrete-point live invariant extraction (`OpenLayerLive` and
@@ -156,6 +157,36 @@ theorem concretePointLive_of_openLayerLive_and_rows
       ethCoherent := hLink ▸ live.ethCoherent
       ipInv := hIp ▸ live.ipInv
       retryCalls := live.retryCalls }
+
+/-- Feed the native component histories and scheduler facts to the active TCP dispatcher. -/
+theorem ConcretePointLive.tcpStepLiveAt
+    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {driver : device.Device D} {now : time.Instant} {isIp : Bool}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Rel₁ ipHosts ipCfg e4 g4 g6 ct tcpLaws tcpCfg tcpKey cookieKey deviceMtu udpCfg udpFacts udpSlots}
+    {pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    (live : ConcretePointLive tcp udp Rel₁ ipHosts ipCfg e4 g4 g6 ct
+      tcpLaws tcpCfg tcpKey cookieKey deviceMtu udpCfg udpFacts udpSlots pt)
+    (medium : pt.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
+    (own : isIp = true → StackDriven.Own
+      (⟨pt.concrete.ifaceState.stack, ⟨pt.concrete.sockets.tcp.host, pt.concrete.sockets.udp.udp⟩⟩ :
+        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+    (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back},
+      driver.transmit pt.concrete.dev now len = ok (some buf, back) →
+      len ≤ buf.len → buf.len = len) :
+    TcpStepLiveAt driver now isIp
+      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
+        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
+      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct) Rel₁ pt.concrete where
+  medium := medium
+  tcpLive := live.tcpLive
+  ipLive := live.ipLive
+  linkLive := live.linkLive
+  bareLive := fun h => by
+    obtain ⟨cfg, v6, q, _, ipInv, _⟩ := live.ipInv
+    exact ⟨own h, cfg, e4, v6, g4, g6, q, ipInv⟩
+  ethLive := fun h => live.ethCoherent (by simpa only [h, Bool.false_eq_true, ↓reduceIte] using medium)
+  deviceSize := deviceSize
 
 /-- From the exact constructor inputs of `HeadlineJoinSettle`, construct the
 four-layer `ParametricJoinedBundle` for `openPollApi` / `pollUdpCallsApi` and
@@ -416,6 +447,7 @@ theorem openLayerLive_of_constructors
       joinedHist := ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hj, hjp⟩ }
 
 #print axioms concretePointLive_of_openLayerLive_and_rows
+#print axioms ConcretePointLive.tcpStepLiveAt
 #print axioms openLayerLive_of_constructors
 
 end StackGlue.Poll

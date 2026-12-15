@@ -145,6 +145,37 @@ variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → Li
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 
+/-- The joined layer bundle supplies the ordinary active TCP dispatch laws. -/
+theorem tcpStepSpecs_of_joined_bundle
+    {isIp : Bool}
+    (bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun rq n => n = rq.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial)
+    (rows : RowsLawful TcpRows)
+    (linkBound : fictionet_layer_link.HEADER.val ≤ b₁)
+    (tcpMaxPayload : b₃ ≤ 65535)
+    (ipHeaderBound : b₂ ≤ U32.max) :
+    TcpStepSpecs tcp isIp a₃ r₃
+      (tcpReading := rd₃) (tcpBound := b₃) (tcpBack := bk₂) (tcpBackUp := fun _ _ => True)
+      (tcpRel := Rel₃) (tcpSized := fun _ _ => True)
+      (tcpSizedDown := fun rq n => n = rq.payload.val) (tcpWait := al₃) (tcpArrival := ev₃)
+      (StackIpLessons.ipApi (ipMem R MB)) r₂
+      (ipReading := rd₂) (ipBound := b₂) (ipBack := bk₁) (ipBackUp := pairBack bk₂)
+      (ipRel := Rel₂) (ipSizedDown := sz₁) (ipWait := al₂) (ipArrival := ev₂)
+      StackHeadlineJoin.linkApi r₁
+      (linkReading := rd₁) (linkBound := b₁) (linkBack := fun _ _ => True) (linkBackUp := bk₁)
+      (linkRel := Rel₁) (linkSized := sz₁) (linkSizedDown := sz₁d) := by
+  refine ⟨rows, bundle.m₃, bundle.m₂, bundle.m₁, bundle.insideRetry, ?_, tcpMaxPayload, ipHeaderBound⟩
+  have bound := bundle.hb
+  have tcpBound : b₃ ≤ max b₃ b₄ := Nat.le_max_left _ _
+  cases isIp with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    omega
+  | true =>
+    simp only [↓reduceIte]
+    constructor <;> omega
+
 /-- Addressed prepares and selections preserve the live histories of the base API. -/
 theorem layerStatesLive_of_reach_addressed_transport_of
     {Q A : Type} {base : Api Layers Q A}
@@ -238,6 +269,7 @@ end LiveHistory
 #print axioms terminal_tcp_idle_of_addressed_transport_api
 #print axioms tcp_turn_of_addressed_transports
 #print axioms egress_turn_of_addressed_transports
+#print axioms tcpStepSpecs_of_joined_bundle
 #print axioms layerStatesLive_of_reach_addressed_transport_of
 #print axioms layerStatesLive_of_reach_addressed_transport
 #print axioms outerChainInv_of_socket_sync_from
