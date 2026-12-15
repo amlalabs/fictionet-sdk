@@ -146,6 +146,27 @@ private theorem pair_pull_of_tcp_non_nothing
   | Taken => exact ⟨.Taken, by simp only [hp, bind_ok, uncurry_apply_pair]⟩
   | Up notice => exact ⟨.Up (.First notice), by simp only [hp, bind_ok, uncurry_apply_pair]⟩
 
+private theorem pair_pull_udp_after_tcp_nothing
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {pair : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {t' : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
+    {u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
+    {now : U64} {p : _}
+    (ht : (tcpLayerTakes (tcpMem tcp)).pull pair.first now = ok (.Nothing, t'))
+    (hu : (udpLayerTakes (udpMem udp)).pull pair.second now = ok (p, u')) :
+    ∃ p', (transportsTakes (tcpMem tcp) (udpMem udp)).pull pair now =
+      ok (p', { pair with first := t', second := u' }) := by
+  unfold transportsTakes
+  dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither]
+  unfold layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull
+  dsimp only [tcpLayerTakes] at ht
+  dsimp only [udpLayerTakes] at hu
+  cases p with
+  | Nothing => exact ⟨.Nothing, by simp only [ht, hu, bind_ok, uncurry_apply_pair]⟩
+  | Taken => exact ⟨.Taken, by simp only [ht, hu, bind_ok, uncurry_apply_pair]⟩
+  | Up report => exact ⟨.Up (.Second report), by simp only [ht, hu, bind_ok, uncurry_apply_pair]⟩
+
 private theorem pair_pull_of_tcp_nothing_and_udp
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
@@ -156,16 +177,50 @@ private theorem pair_pull_of_tcp_nothing_and_udp
     (hu : (udpLayerTakes (udpMem udp)).pull u now = ok (p, u')) :
     ∃ p', (transportsTakes (tcpMem tcp) (udpMem udp)).pull
       ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now =
-      ok (p', ⟨t', fictionet_layer_tcp.PROTOCOL, u', fictionet_layer_udp.PROTOCOL, turn, holder⟩) := by
-  unfold transportsTakes
-  dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither]
-  unfold layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull
-  dsimp only [tcpLayerTakes] at ht
-  dsimp only [udpLayerTakes] at hu
-  cases p with
-  | Nothing => exact ⟨.Nothing, by simp only [ht, hu, bind_ok, uncurry_apply_pair]⟩
-  | Taken => exact ⟨.Taken, by simp only [ht, hu, bind_ok, uncurry_apply_pair]⟩
-  | Up report => exact ⟨.Up (.Second report), by simp only [ht, hu, bind_ok, uncurry_apply_pair]⟩
+      ok (p', ⟨t', fictionet_layer_tcp.PROTOCOL, u', fictionet_layer_udp.PROTOCOL, turn, holder⟩) :=
+  pair_pull_udp_after_tcp_nothing tcp udp
+    (pair := ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, holder⟩) ht hu
+
+/-- Pull returned UDP reports through the pair once TCP and the network
+are idle. Both reservations and the actual TCP table are preserved. -/
+theorem udp_pull_run_reaches
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} {api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A}
+    {initial joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {out : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now : U64}
+    (prior : PollReach tcp udp api initial joined)
+    (networkIdle : (networkTakes R MB).pull joined.lower now = ok (.Nothing, joined.lower))
+    (tcpIdle : joined.upper.first.reports_owed = false)
+    (run : UdpPullRun (udpMem udp) now joined.upper.second out) :
+    PollReach tcp udp api initial { joined with upper := { joined.upper with second := out } } := by
+  have tcpPull : (tcpLayerTakes (tcpMem tcp)).pull joined.upper.first now =
+      ok (.Nothing, joined.upper.first) := by
+    dsimp only [tcpLayerTakes]
+    rw [TcpLayerTopClosePull.takes_pull_spec, tcpIdle]
+    rfl
+  generalize h : joined.upper.second = before at run
+  have step {u u' p} (pull : (udpLayerTakes (udpMem udp)).pull u now = ok (p, u'))
+      (reach : PollReach tcp udp api initial { joined with upper := { joined.upper with second := u } }) :
+      PollReach tcp udp api initial { joined with upper := { joined.upper with second := u' } } := by
+    obtain ⟨_, pairPull⟩ := pair_pull_udp_after_tcp_nothing tcp udp
+      (pair := { joined.upper with second := u }) tcpPull pull
+    exact Reach.pull reach
+      (chain_pull_nothing (transportsTakes (tcpMem tcp) (udpMem udp))
+        (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst (networkTakes R MB)
+        (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp)) networkIdle pairPull)
+  have go : ∀ {u v}, UdpPullRun (udpMem udp) now u v →
+      PollReach tcp udp api initial { joined with upper := { joined.upper with second := u } } →
+      PollReach tcp udp api initial { joined with upper := { joined.upper with second := v } } := by
+    intro u v trace
+    induction trace with
+    | nil _ => exact id
+    | single pull => exact step pull
+    | cons pull _ ih => intro reach; exact ih (step pull reach)
+  apply go run
+  rw [← h]
+  cases joined with
+  | mk lower upper pending => cases upper; exact prior
 
 /-- Lift a `TcpPullRun` + `UdpPullRun` into `PollReach`, starting with an initial
 `linkPull l0 now = ok (.Nothing, l1)` and continuing with `linkPull l1 now = ok (.Nothing, l1)`. -/
@@ -190,26 +245,6 @@ theorem tcp_udp_pull_runs_reaches
       ⟨⟨l1, ip, inner⟩, ⟨t1, fictionet_layer_tcp.PROTOCOL, u1, fictionet_layer_udp.PROTOCOL, turn, holder⟩, outer⟩ := by
   have hnet0 := network_pull_nothing_of_link_pull (R := R) (MB := MB) (ip := ip) (inner := inner) hlink0
   have hnet1 := network_pull_nothing_of_link_pull (R := R) (MB := MB) (ip := ip) (inner := inner) hlink1
-  have liftUdp : ∀ {t : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
-      {ua ub : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses},
-      t.reports_owed = false →
-      PollReach tcp udp api initial
-        ⟨⟨l1, ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, ua, fictionet_layer_udp.PROTOCOL, turn, holder⟩, outer⟩ →
-      UdpPullRun (udpMem udp) now ua ub →
-      PollReach tcp udp api initial
-        ⟨⟨l1, ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, ub, fictionet_layer_udp.PROTOCOL, turn, holder⟩, outer⟩ := by
-    intro t ua ub hro hreach hrun
-    have ht0 : (tcpLayerTakes (tcpMem tcp)).pull t now = ok (.Nothing, t) := by
-      dsimp only [tcpLayerTakes]
-      rw [TcpLayerTopClosePull.takes_pull_spec, hro]; rfl
-    induction hrun with
-    | nil _ => exact hreach
-    | single hu =>
-      obtain ⟨_, hpair⟩ := pair_pull_of_tcp_nothing_and_udp tcp udp ht0 hu
-      exact Reach.pull hreach (joined_pull_of_network_nothing tcp udp hnet1 hpair)
-    | cons hu _ ih =>
-      obtain ⟨_, hpair⟩ := pair_pull_of_tcp_nothing_and_udp tcp udp ht0 hu
-      exact ih (Reach.pull hreach (joined_pull_of_network_nothing tcp udp hnet1 hpair))
   have go : ∀ {ta tb : fictionet_layer_tcp.Tcp TM B Runs Rows Owed},
       TcpPullRun (tcpMem tcp) now ta tb → tb = t1 →
       ∀ {la : StackDriven.LinkState},
@@ -233,7 +268,8 @@ theorem tcp_udp_pull_runs_reaches
         exact Reach.pull hreach (joined_pull_of_network_nothing tcp udp hneta hpair)
       | cons hu hrest =>
         obtain ⟨_, hpair⟩ := pair_pull_of_tcp_nothing_and_udp tcp udp hempty hu
-        exact liftUdp hro1 (Reach.pull hreach (joined_pull_of_network_nothing tcp udp hneta hpair)) hrest
+        exact udp_pull_run_reaches tcp udp
+          (Reach.pull hreach (joined_pull_of_network_nothing tcp udp hneta hpair)) hnet1 hro1 hrest
     | step hne hpull _ ih =>
       intro htb la hneta hreach
       obtain ⟨_, hpair⟩ := pair_pull_of_tcp_non_nothing tcp udp hne hpull
@@ -696,6 +732,7 @@ theorem poll_maintenance_now_reaches
 
 #print axioms network_pull_nothing_of_link_pull
 #print axioms joined_pull_of_network_nothing
+#print axioms udp_pull_run_reaches
 #print axioms tcp_udp_pull_runs_reaches
 #print axioms pull_transports_reaches
 #print axioms drain_link_up_reaches

@@ -77,29 +77,35 @@ theorem egress_round_history
         inv final := by
   unfold egressRound egressRoundBody Stack.impl.last_now at ran
   simp only [Std.bind_ok] at ran
-  obtain ⟨due, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨due, hDue, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨udpState, waits⟩, hWait, ran⟩ := Library.bind_ok_inv ran
-  have hUdpEq : udpState = start.sockets.udp := by
+  have hUdpFacts : udpState = start.sockets.udp ∧
+      (if udpEmpty then ok false
+        else if core.option.Option.is_none start.sockets.udp.udp.send_error
+          then sockets.udp.UdpSockets.waiting udp start.sockets.udp else ok false) = ok waits := by
     cases udpEmpty with
     | true =>
       simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hWait
-      exact hWait.1.symm
+      exact ⟨hWait.1.symm, congrArg ok hWait.2⟩
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hWait
-      obtain ⟨_, _, hWait⟩ := Library.bind_ok_inv hWait
-      simp only [ok.injEq, Prod.mk.injEq] at hWait
-      exact hWait.1.symm
+      simp only [Bool.false_eq_true, ↓reduceIte] at hWait ⊢
+      obtain ⟨waiting, waitingRun, pairRun⟩ := Library.bind_ok_inv hWait
+      obtain ⟨hUdpEq, hWaitEq⟩ := Prod.mk.inj (Library.ok_inj pairRun)
+      exact ⟨hUdpEq.symm, hWaitEq ▸ waitingRun⟩
+  obtain ⟨hUdpEq, hWaiting⟩ := hUdpFacts
   subst hUdpEq
   simp only [uncurry_apply_pair] at ran
   let ready : State := { start with sockets := { start.sockets with
     tcp := { start.sockets.tcp with now := start.ifaceState.stack.last_now } } }
   have curReady : EgressCursor driver now tcp udp api initial inv dev0 ready :=
     cursor_setTcpNow spec cur
+  have eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits :=
+    ⟨hDue, hWaiting⟩
   by_cases hEn : (due || waits) = true
   · simp only [hEn, ↓reduceIte] at ran
     obtain ⟨⟨went, s1, dev1, set1, marked1⟩, hTurn, ran⟩ := Library.bind_ok_inv ran
     simp only [uncurry_apply_pair] at ran
-    have hOutcome := spec.turn (ready := ready) (after := ⟨s1, dev1, set1⟩) curReady hEn hTurn
+    have hOutcome := spec.turn (ready := ready) (after := ⟨s1, dev1, set1⟩) curReady eligibility hEn hTurn
     generalize hAfter : (⟨s1, dev1, set1⟩ : State) = afterState at hOutcome
     cases hOutcome with
     | @settled went pt ops hNotRetry hReach hTx hInv =>
@@ -205,7 +211,7 @@ theorem egress_round_history
             exact EgressCursor.afterLowerIdle hReach4 hTx4 hIdle4 hSock4 hPre4 hPost4
   · simp only [hEn, Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
     subst adv
-    exact spec.quietRound curReady
+    exact spec.quietRound curReady eligibility (Bool.eq_false_of_not_eq_true hEn)
 
 /-- Fold an arbitrary finite `UntilRun (egressRound ...)` from an `EgressCursor`
 into a single `PollReach`, ordered `TxDeviceTrace`, and final live point. -/

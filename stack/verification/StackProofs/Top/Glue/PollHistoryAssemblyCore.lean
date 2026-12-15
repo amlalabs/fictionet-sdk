@@ -290,6 +290,16 @@ theorem turnHistoryOutcome_of_turnStepJoined
     have hTx1 := turn_step_tx_trace step
     exact .retry hReach (hTx0.append hTx1) (retryHandoff_of_turnStepJoined step (clock rfl)) liveAfter
 
+/-- The cached flags and the results of the eligibility checks in this round. -/
+structure EgressEligibility
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (ready : State) (udpEmpty tcpIdle due waits : Bool) : Prop where
+  tcpDue : (if tcpIdle then ok false else sockets.tcp.TcpSockets.egress_due tcp
+    ready.sockets.tcp ready.ifaceState.stack.last_now) = ok due
+  udpWaiting : (if udpEmpty then ok false
+    else if core.option.Option.is_none ready.sockets.udp.udp.send_error
+      then sockets.udp.UdpSockets.waiting udp ready.sockets.udp else ok false) = ok waits
+
 /-- Parametric bundle of per-step history receipts for assembling `EgressLoopRun`
 into one `PollReach` and one paired ordered `TxDeviceTrace`. Every step is
 abstracted over `inv : Point → Prop` so callers can supply `RelatedByRows` +
@@ -335,15 +345,19 @@ structure EgressHistorySpec
       post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := us' } } ∧
       post'.concrete.sockets = pre'.concrete.sockets ∧
       inv pre' ∧ inv post'
-  quietRound : ∀ {dev0 : D} {ready : State},
+  quietRound : ∀ {dev0 : D} {ready : State} {udpEmpty tcpIdle due waits : Bool},
     EgressCursor driver now tcp udp api initial inv dev0 ready →
+    EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
+    (due || waits) = false →
     ∃ pt ops,
       pt.concrete = ready ∧
       PollReach tcp udp api initial pt.joined ∧
       TxDeviceTrace driver now dev0 ops ready.dev ∧
       inv pt
-  turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
+  turn : ∀ {dev0 : D} {ready after : State}
+      {udpEmpty tcpIdle due waits changed marked : Bool} {went : iface.Went},
     EgressCursor driver now tcp udp api initial inv dev0 ready →
+    EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
     (due || waits) = true →
     iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
       (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
