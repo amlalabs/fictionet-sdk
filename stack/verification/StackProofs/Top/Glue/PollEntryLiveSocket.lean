@@ -92,7 +92,7 @@ theorem arrive (live : Ready ss) {tick record answer}
       exact live
 
 include rows in
-theorem unblocked (live : Ready ss)
+theorem unblocked_of_udp (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
     (run : (socketUpper tcp udp).unblocked ss = ok after) :
     Ready after := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp ss = ok after at run
@@ -107,9 +107,15 @@ theorem unblocked (live : Ready ss)
   · unfold sockets.udp.UdpSockets.unblock_cold at clear
     obtain ⟨_, unblock, clear⟩ := Library.bind_ok_inv clear
     cases Library.ok_inj clear
-    exact ⟨fun _ _ _ => .inl (by simp), PrefixUdp.unblocked rows live.ready unblock⟩
+    exact ⟨fun _ _ _ => .inl (by simp), PrefixUdp.unblocked rows ready unblock⟩
   · cases Library.ok_inj clear
-    exact ⟨fun _ _ _ => .inl (by simp), live.ready⟩
+    exact ⟨fun _ _ _ => .inl (by simp), ready⟩
+
+include rows in
+theorem unblocked (live : Ready ss)
+    (run : (socketUpper tcp udp).unblocked ss = ok after) :
+    Ready after :=
+  unblocked_of_udp rows live.ready run
 
 theorem learned (live : Ready ss) {lesson}
     (run : (socketUpper tcp udp).too_big_taken ss = ok (lesson, after)) :
