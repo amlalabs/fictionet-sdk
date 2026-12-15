@@ -43,6 +43,46 @@ structure IpPrepareQuietAt (ip : StackDriven.IpState R MB) (tick : U64) : Prop w
     (Machines.callNow tick < ip.reasm.earliest ∧ ip.host.now < ip.reasm.earliest)
   head : IpPrepareQuietHead ip (core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now)
 
+/-- At an already settled host clock, route-cache readback and path-MTU
+aging leave the host in place. -/
+theorem IpPrepareQuietAt.of_settled_clock {ip : StackDriven.IpState R MB} {tick : U64}
+    (clock : ip.host.now = Machines.callNow tick)
+    (cached4 : ip.host.now < ip.host.last4_until) (cached6 : ip.host.now < ip.host.last6_until)
+    (want : ip.host.want_wake = core.num.U64.MAX ∨ ip.host.now < ip.host.want_wake)
+    (ident : ip.host.ident4_wake = 0#u64 ∨ ip.host.now < ip.host.ident4_wake)
+    (owed : ip.host.icmp.len ≠ 0#usize →
+      Host.settle_owed (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
+    (reasm : ip.reasm.earliest = core.num.U64.MAX ∨ ip.host.now < ip.reasm.earliest)
+    (head : IpPrepareQuietHead ip ip.host.now) : IpPrepareQuietAt ip tick := by
+  have clamped : Machines.callNow ip.host.now = ip.host.now := by
+    rw [clock]
+    apply UScalar.eq_of_val_eq
+    simp only [Machines.callNow_val, min_assoc, min_self]
+  have routeClock : Host.set_now (ipMem R MB) ip.host ip.host.now = ok ip.host := by
+    unfold Host.set_now
+    rw [Machines.call_time_eq, clamped, Std.bind_ok]
+    simp only [not_le_of_gt cached4, not_le_of_gt cached6, ↓reduceIte, bind_ok, uncurry_apply_pair]
+  have pathClock : Host.path_mtu_clock (ipMem R MB) ip.host ip.host.now = ok ip.host := by
+    rw [IpLayerPmtu.path_mtu_clock_eq]
+    split
+    · unfold Host.tick
+      rw [Machines.call_time_eq, clamped, Std.bind_ok]
+      simp
+    · rfl
+  refine ⟨?_, fun _ => clock ▸ routeClock, ?_, clock ▸ pathClock, owed, ?_, ?_⟩
+  · rw [← clock]
+    exact want.imp_right fun future => ⟨future, future⟩
+  · rw [← clock]
+    exact ident.imp_right fun future => ⟨future, future⟩
+  · rw [← clock]
+    exact reasm.imp_right fun future => ⟨future, future⟩
+  · rw [← clock]
+    have same : core.cmp.impls.OrdU64.max ip.host.now ip.host.now = ip.host.now := by
+      apply UScalar.eq_of_val_eq
+      simp only [core.cmp.impls.OrdU64.max_val, max_self]
+    rw [same]
+    exact head
+
 /-- The full native IP prepare is a fixed point under its actual settled
 conditions, even when the broad scheduler drain check is enabled. -/
 theorem IpPrepareQuietAt.prepare_none {ip : StackDriven.IpState R MB} {tick : U64}
@@ -152,6 +192,7 @@ theorem exactLowerQuiet_of_ip_prepare_quiet
   exactLowerQuiet_of_settled_link ready.linkDue linkIdle linkSettled ready.ipClock ipQuiet.prepare_none
 
 #print axioms IpPrepareQuietAt.prepare_none
+#print axioms IpPrepareQuietAt.of_settled_clock
 #print axioms exactLowerQuiet_of_ip_prepare_quiet
 
 end StackGlue.Poll
