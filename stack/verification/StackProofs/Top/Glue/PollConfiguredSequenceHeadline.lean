@@ -93,10 +93,9 @@ theorem configured_composed_rfc_of_reach
     (bundle := bundle) acquire tcpSync udpSync linkStep ipStep internalCall run
   exact ⟨live, live.unpacked⟩
 
-/-- Specialize `poll_sequence_addressed_config_of_new_with_live` at the bounded
-configured network invariant produced by
-`PollStepReceiptsOf.of_bounded_configured_scheduled_network` and initialized by
-`configured_bounded_network_live_of_iface_new` on `joinedView s ss initControl`. -/
+/-- Replay the native poll sequence from the successful constructors using
+the configured scheduler and the same layer laws for every prefix and the
+final composed RFC result. -/
 theorem poll_sequence_bounded_configured_network_headline_of_new
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
@@ -117,7 +116,7 @@ theorem poll_sequence_bounded_configured_network_headline_of_new
       (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ (joinedView s ss initControl)}
     {event : Bool → E₂}
     (tcpRows : RowsLawful
@@ -149,12 +148,20 @@ theorem poll_sequence_bounded_configured_network_headline_of_new
     (linkStep : LinkRoutesStep applyLinkRoutesCall Rel₁)
     (ipStep : IpRoutesStep applyIpRoutesCall callOf Rel₂)
     (internalCall : ∀ ic q, callOf ic = some q → ipLessonCall q = true)
-    (receipts : PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
-      (joinedView s ss initControl)
-      (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
-        NetworkReadyHistory Rel₁ Rel₂
-          (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
-          s.stack joined.lower))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (hooks : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {timestamp : time.Instant}
+      {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+      {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr},
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+        (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
+          NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
+            s.stack joined.lower) (joinedView s ss initControl) start.ifaceState start.sockets control joined →
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
+      UdpActiveNetworkHooks driver input.now bundle input.isIp
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     ∃ control final,
       dev' = dev ∧
@@ -174,6 +181,12 @@ theorem poll_sequence_bounded_configured_network_headline_of_new
         Machines.Calls.Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ rd₂ r₃ rd₃ r₄ rd₄ ipUpRouted
           final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have extract : ∀ {joined : Joined R MB TM UM B G C O U P Rows Addr},
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) (joinedView s ss initControl) joined →
+      LayerStatesLive bundle joined :=
+    layerStatesLive_of_reach_configured_transport acquire tcpSync udpSync linkStep ipStep internalCall
+  have receipts :=
+    PollStepReceiptsOf.of_bounded_configured_scheduled_network tcpRows udpRows entries extract hooks
   obtain ⟨control, final, devEq, traces, state, live, rfc⟩ :=
     poll_sequence_addressed_config_of_new_with_live tcpRows udpRows ifaceNew startTcp installed
       onDevice startUdp sockNew

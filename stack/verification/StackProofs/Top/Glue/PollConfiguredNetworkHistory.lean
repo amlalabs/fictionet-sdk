@@ -655,7 +655,7 @@ def PollStepReceiptsOf.of_bounded_configured_network
   PollStepReceiptsOf.of_configured_prefix_with_network tcpRows udpRows entries
     (fun state run reached entry =>
       (configured_bounded_egress_point_after_prefix extract state.startLive.2.2.1 run reached entry).2)
-    (fun run _ =>
+    (fun _ run _ =>
       configured_egress_history_of_bounded_native_steps extract (tcpHooks run) (udpHooks run) (exactLowerQuiet run))
 
 /-- Use the scheduled transport outcomes from the public poll prefix
@@ -681,14 +681,16 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (extract : ∀ {joined}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined →
       LayerStatesLive bundle joined)
-    (tcpHooks : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
+    (hooks : ∀ {start : State} {timestamp : time.Instant}
+      {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+      {control : Control} {joined : Layers},
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu)
+        (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
+          NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
+            s.stack joined.lower) initial start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
-        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))
-    (udpHooks : ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr},
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
       UdpActiveNetworkHooks driver input.now bundle input.isIp
         (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)) :
     PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
@@ -698,9 +700,9 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
   PollStepReceiptsOf.of_configured_prefix_with_network tcpRows udpRows entries
     (fun state run reached entry =>
       (configured_bounded_egress_point_after_prefix extract state.startLive.2.2.1 run reached entry).2)
-    (fun {_ _ input _} run _ => by
-      refine configured_egress_history_of_scheduled_sends extract (tcpHooks run) (udpHooks run)
-        ?_ ?_ ?_
+    (fun {_ _ input _ _ _} state run _ => by
+      obtain ⟨tcpHooks, udpHooks⟩ := hooks state run
+      refine configured_egress_history_of_scheduled_sends extract tcpHooks udpHooks ?_ ?_ ?_
       · intro _ _ _ _ _ ready step
         obtain ⟨kept, clock⟩ := lower_step_keeps_ready step ready.1
         exact ⟨kept, clock.symm ▸ ready.2⟩
