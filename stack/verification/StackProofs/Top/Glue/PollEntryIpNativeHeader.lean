@@ -73,6 +73,66 @@ private theorem forall₂_snoc {α β : Type} {P : α → β → Prop}
   | nil => exact .cons hxy .nil
   | cons hab _ ih => exact .cons hab ih
 
+/-- Lift a link refusal after a header on the current model state into the
+operational history, including its link request and both refusal observations. -/
+theorem ipNativeEvolvedRel_headerRefusal_of_step
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
+    {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
+    {f g : fictionet_interface_datagrams.SendRefusal} {ev : IpEvolvedEv}
+    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (hSameReason : sendRefusalOf g = sendRefusalOf f)
+    (step : IpNativeEvolvedStep c₀ g4 g6 st ev st)
+    (hB : ipEvolvedBelow c₀ ev = [.unsent (sendRefusalOf f)])
+    (hA : ipEvolvedAbove c₀ ev = [.request (RfcFormIpReading.ipRequestOf rq)])
+    (hD : ipEvolvedDown c₀ ev = [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val])
+    (hU : ipEvolvedUp c₀ ev = [.refused (sendRefusalOf f)])
+    (hT : ipEvolvedTime c₀ ev = none)
+    (now : U64) :
+    let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
+    IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ [ev])
+        (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+      r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
+  let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
+  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  have hRuns' := Machines.Rfc.Runs.snoc atSt.runs step
+  have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
+    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
+      hRuns'
+  have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [ev])
+      (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) := by
+    refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
+    · simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading, r, ipNativeEvolvedRfc,
+        Machines.Rfc.ofSteps, hB, List.flatMap_append, ipSendRefusalOf_eq] using
+        congrArg (· ++ [Whole.Below.unsent (sendRefusalOf f)]) atSt.kept.below
+    · simpa [tookAbove_append, tookAbove, RfcFormIpReading.ipReading, r, ipNativeEvolvedRfc,
+        Machines.Rfc.ofSteps, hA, List.flatMap_append, ipSendOf_eq] using
+        congrArg (· ++ [Whole.FromTransport.request (RfcFormIpReading.ipRequestOf rq)]) atSt.kept.above
+    · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons,
+        List.filterMap_nil, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps,
+        hU, List.flatMap_append] using
+        forall₂_snoc atSt.kept.up
+          (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq, hSameReason])
+    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
+        List.filterMap_nil, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps,
+        hD, List.flatMap_append] using
+        forall₂_snoc atSt.kept.down
+          (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq])
+  have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht' => by
+    rw [List.mem_singleton] at hx
+    rw [hx, show r.time ev = none from hT] at ht'
+    cases ht'
+  exact ⟨⟨c, e4, e6, r4, r6, st, {
+    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
+    routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries, kept := hKept'
+    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r ev hT, Nat.max_zero]
+    aged := atSt.aged }⟩, hAt,
+    ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
+      hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+
 private theorem ipNativeEvolvedRel_header_of_rfcPost
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -175,44 +235,13 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
-      have hRuns' := atSt.snoc_normal hStep hNr
-      have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal e]) st :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-          hRuns'
-      have hB : ipEvolvedBelow c₀ (.normal e) = [.unsent (sendRefusalOf f)] := hBel
-      have hA : ipEvolvedAbove c₀ (.normal e) = [.request (RfcFormIpReading.ipRequestOf rq)] := hAbv
-      have hU : ipEvolvedUp c₀ (.normal e) = [.refused (sendRefusalOf f)] := hUp
-      have hD : ipEvolvedDown c₀ (.normal e) = [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] := hDwn
-      have hT : ipEvolvedTime c₀ (.normal e) = none := hTime
-      have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [.normal e])
-          (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) := by
-        refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
-        · simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading, r, ipNativeEvolvedRfc,
-            Machines.Rfc.ofSteps, hB, List.flatMap_append, ipSendRefusalOf_eq] using
-            congrArg (· ++ [Whole.Below.unsent (sendRefusalOf f)]) atSt.kept.below
-        · simpa [tookAbove_append, tookAbove, RfcFormIpReading.ipReading, r, ipNativeEvolvedRfc,
-            Machines.Rfc.ofSteps, hA, List.flatMap_append, ipSendOf_eq] using
-            congrArg (· ++ [Whole.FromTransport.request (RfcFormIpReading.ipRequestOf rq)]) atSt.kept.above
-        · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons,
-            List.filterMap_nil, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps,
-            hU, List.flatMap_append] using
-            forall₂_snoc atSt.kept.up
-              (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq, hSameReason])
-        · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-            List.filterMap_nil, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps,
-            hD, List.flatMap_append] using
-            forall₂_snoc atSt.kept.down
-              (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq])
-      have hAt : r.At (r.clock l now) [.normal e] := fun x hx _ ht' => by
-        simp only [List.mem_singleton] at hx; subst hx; rw [show r.time (.normal e) = none from hT] at ht'; cases ht'
-      exact ⟨[.normal e], ⟨c, e4, e6, r4, r6, st, {
-        cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-        routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-        runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries, kept := hKept'
-        now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal e) hT, Nat.max_zero]
-        aged := atSt.aged }⟩, hAt,
-        ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-          hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+      have step : IpNativeEvolvedStep c₀ g4 g6 st (.normal e) st := by
+        refine ⟨st.q, (Whole.hostStep_iff hNr).2 ?_, rfl⟩
+        change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q e st.q
+        rw [atSt.hostConfig_eq]
+        exact hStep
+      exact ⟨[.normal e], ipNativeEvolvedRel_headerRefusal_of_step atSt hSameReason
+        step hBel hAbv hDwn hUp hTime now⟩
   · intro f ho now
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
     have hRuns' := atSt.snoc_normal hStep hNr
@@ -484,6 +513,7 @@ theorem ipNativeEvolvedRel_header_of_static_obligation
 end NativeHeaderRel
 
 #print axioms ipNativeEvolvedRel_header_arguments_at_poll_clock
+#print axioms ipNativeEvolvedRel_headerRefusal_of_step
 #print axioms ipNativeEvolvedRel_header_v4_of_empty_r4
 #print axioms ipNativeEvolvedRel_header_v6_of_empty_r6
 #print axioms ipNativeEvolvedRel_header_of_empty_routes
