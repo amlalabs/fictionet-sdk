@@ -1,6 +1,7 @@
 import StackProofs.Top.HeadlineJoin
 import StackProofs.Effect.Stack.New
 import StackProofs.Top.Glue.PollHistoryComposition
+import StackProofs.Top.Glue.PollStackReach
 
 /-! Apply the whole-stack RFC theorems to the histories of a returned poll. -/
 
@@ -211,8 +212,8 @@ abbrev closedPollApi
   chainApi (pairApi (Api.none (fictionet_layer_tcp.Tcp TM B G C O))
     (udpApi udp.fictionet_layer_udpmemoryMemoryInst))
 
-/-- Apply the shipped stack theorem. The reachability bridge names both
-the change of chain shape and the stricter TCP refusal relation. -/
+/-- Apply the shipped stack theorem. The reachability bridge changes the
+chain shape after the interface proof has handled TCP upper refusals. -/
 theorem public_poll_history_joined_real
     {initial : Layers} {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     {Secret : Type}
@@ -287,7 +288,8 @@ theorem public_poll_history_joined_real
       ok (some initial.upper.second))
     {initialLinkPending : layer.Pending (Frame U32)}
     {initialIpPending : layer.Pending (IpSend U32 Unit)}
-    (stackReach : ∀ {final : Layers}, PollReach tcp udp (closedPollApi tcp udp) initial final →
+    (stackReach : ∀ {final : Layers},
+      PollReachNoTcpUpperRefusal tcp udp (closedPollApi tcp udp) initial final →
       ∃ linkPending ipPending,
         Reach (stackShapeT ipMem Tcp Udp)
           (chainApi (chainApi (pairApi (Api.none (fictionet_layer_tcp.Tcp TM B G C O)) (udpApi Udp))))
@@ -361,7 +363,7 @@ theorem public_poll_history_joined_real
           r₄ Udp.Host.udpResolutionReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   refine public_poll_history_and_rfc inv ?_ returned prefixMatch egressSpec closingMatch
   intro final run
-  obtain ⟨_, _, stackRun⟩ := stackReach run
+  obtain ⟨_, _, stackRun⟩ := stackReach run.without_tcp_upper_refusals
   exact stack_reach_joined_real linkCfg linkArenas medium linkAddr linkSources deviceMtu
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6
     groups4 groups6 Tcp cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
