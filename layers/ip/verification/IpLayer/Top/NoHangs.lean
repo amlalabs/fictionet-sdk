@@ -66,16 +66,7 @@ theorem ip_no_hangs
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
-        ({ call := fun s now qy => match qy with
-             | .maxSizes q => do
-                 let x ← Ip.max_sizes4 mem s now q
-                 ok (RfcFormIpReading.IpAnswer.sizes x, s)
-             | .pathTooBig t => do
-                 let s' ← Ip.path_too_big mem s now t
-                 ok (RfcFormIpReading.IpAnswer.taken, s')
-           admits := fun _ _ => True } :
-        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-          RfcFormIpReading.IpAnswer)
+        (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.whole
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback

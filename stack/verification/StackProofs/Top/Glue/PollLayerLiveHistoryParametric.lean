@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollLowerIdle
 import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollUdpRetryNetwork
+import StackProofs.Top.Glue.PollEntryAcquireSpec
 
 /-! API-parametric reach-to-layer-invariant extraction and transfer across
 typed poll egress receipts (`LowerCall`, `TurnStepJoinedByRows`,
@@ -316,6 +317,52 @@ theorem layerStatesLive_of_schedule_from
     hc ha run hStart
   exact layerStatesLive_of_outerChainInv ⟨H, hInv⟩
 
+/-- Transfer live component histories across scheduler reach with IPv4 acquisition. -/
+theorem layerStatesLive_of_acquire_from
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {pre s : Joined R MB TM UM B G C O U P Rows Addr}
+    {event : Bool → E₂}
+    (acquire : IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      event RfcFormIpReading.IpCall.acquiring Rel₂)
+    (before : LayerStatesLive bundle pre)
+    (run : PollReach tcp udp
+      (chainAcquireApi (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄)))) pre s) :
+    LayerStatesLive bundle s := by
+  have hC := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
+    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
+    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
+  have haC := chain_answers bundle.joini bundle.resi bundle.m₁.lawful bundle.m₁.answers
+    bundle.m₂.lawful bundle.m₂.answers bundle.hand₁
+  have hP := pair_lawful (num := ipUpRouted) bundle.m₃.lawful bundle.m₄.lawful
+    (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
+  have haP := pair_answers (num := ipUpRouted) bundle.m₃.lawful bundle.m₄.lawful
+    bundle.m₃.answers bundle.m₄.answers ipUpRouted_total
+  have hc := chain_lawful bundle.join.toHeldLessons bundle.retries
+    (bundle.res.unlessoned ipLessonCall ipLessonAnswer) hC.unlessoned haC.unlessoned hP
+    (pair_padsNothing bundle.p₃.ofRel bundle.p₄.ofRel) bundle.hb bundle.hand.unlessoned
+  have ha := chain_answers bundle.join (bundle.res.unlessoned ipLessonCall ipLessonAnswer)
+    hC.unlessoned haC.unlessoned hP haP bundle.hand.unlessoned
+  have acquireLayer (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB)
+      (calls : List PollIpEv) (active : Bool) (live : ∃ log, Rel₂ ip log calls) :
+      ∃ written, fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip
+          (acquiringEnabled link.medium active) = ok written ∧
+        ∃ log, Rel₂ written log (calls ++ [.above (.call (.acquiring (acquiringEnabled link.medium active)))]) := by
+    obtain ⟨log, live⟩ := live
+    obtain ⟨written, ran, kept⟩ := acquire link ip log calls active live
+    exact ⟨written, ran, _, kept⟩
+  obtain ⟨_, hStart⟩ := before.outerInv
+  obtain ⟨H, hInv⟩ :=
+    chain_acquire_schedule_reach hC.unlessoned hP (bundle.res.unlessoned ipLessonCall ipLessonAnswer)
+      hc ha (fun _ => rfl) acquireLayer run hStart
+  exact layerStatesLive_of_outerChainInv ⟨H, hInv⟩
+
 /-- Parametric reach extraction under `chainScheduleApi`. -/
 theorem layerStatesLive_of_reach_schedule
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
@@ -353,6 +400,27 @@ theorem layerStatesLive_of_reach_transport_choice
     LayerStatesLive bundle s :=
   poll_transport_choice_invariant run layerStatesLive_start
     (fun reached before => layerStatesLive_of_schedule_from before reached)
+    (fun _ turn live => layerStatesLive_choose_transport live turn)
+
+/-- Acquisition and addressed transport choices preserve the same joined histories. -/
+theorem layerStatesLive_of_reach_acquire_transport_choice
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr}
+    {event : Bool → E₂}
+    (acquire : IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        fictionet_layer_ip.Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      event RfcFormIpReading.IpCall.acquiring Rel₂)
+    (run : PollReach tcp udp
+      (pollTransportChoiceApi (chainAcquireApi (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst (chainApi (pairApi a₃ a₄))))) initial s) :
+    LayerStatesLive bundle s :=
+  poll_transport_choice_invariant run layerStatesLive_start
+    (fun reached before => layerStatesLive_of_acquire_from acquire before reached)
     (fun _ turn live => layerStatesLive_choose_transport live turn)
 
 /-- Parametric reach extraction under the base `chainApi (pairApi a₃ a₄)`
@@ -723,6 +791,8 @@ end Parametric
 #print axioms layerStatesLive_of_outerChainInv
 #print axioms layerStatesLive_of_reach_schedule
 #print axioms layerStatesLive_of_schedule_from
+#print axioms layerStatesLive_of_acquire_from
+#print axioms layerStatesLive_of_reach_acquire_transport_choice
 #print axioms layerStatesLive_choose_transport
 #print axioms layerStatesLive_of_reach_transport_choice
 #print axioms layerStatesLive_of_reach_base

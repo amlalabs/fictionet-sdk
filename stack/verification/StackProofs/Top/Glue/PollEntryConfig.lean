@@ -38,82 +38,17 @@ theorem set_acquiring4_form
   rw [written]
   exact ⟨q', .snoc run post.step, post⟩
 
-private theorem ip_no_acquiring_request (before calls : List IpLayerTop.IpEv) (b : Bool) :
-    Whole.FromTransport.setAcquiring4 b ∉ tookAbove RfcFormIpReading.ipReading before calls := by
-  induction calls generalizing before with
-  | nil => simp [tookAbove]
-  | cons e calls ih =>
-    intro mem
-    simp only [tookAbove, List.mem_append] at mem
-    rcases mem with first | later
-    · cases e with
-      | above w =>
-        have eq := List.mem_singleton.mp first
-        cases w with
-        | unit | request => cases eq
-        | call query => cases query <;> cases eq
-        | refusal why =>
-          rcases why with ((transport | error) | probe) | port <;> cases eq
-      | released =>
-        have eq : Whole.FromTransport.setAcquiring4 b = .releaseHeld :=
-          List.mem_singleton.mp first
-        cases eq
-      | _ => cases first
-    · exact ih _ later
-
-/-- The current IP call reading has no acquisition request. A log
-containing this host step cannot satisfy its input equality. -/
-theorem ip_kept_excludes_acquiring
-    {hosts : Whole.Hosts} {log : List Whole.Ev} {calls : List IpLayerTop.IpEv}
-    (kept : Kept (Whole.whole hosts ipChoices) RfcFormIpReading.ipReading log calls)
-    (b : Bool) : Whole.Ev.setAcquiring4 b ∉ log := by
-  intro mem
-  apply ip_no_acquiring_request [] calls b
-  rw [← kept.above]
-  exact List.mem_flatMap.mpr ⟨_, mem, List.mem_singleton_self _⟩
-
-private theorem mode_kept {hosts : Whole.Hosts} {q q' : Whole.State} {e : Whole.Ev}
-    (step : Whole.HostStep hosts ipChoices q e q')
-    (other : ∀ b, e ≠ .setAcquiring4 b) : q'.acquiring4 = q.acquiring4 := by
-  by_cases config : e.Reconfig
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, mode, _⟩ := step.reconfig_frame config
-    exact mode
-  replace step := (Whole.hostStep_iff config).mp step
-  cases e
-  case setAcquiring4 b => exact (other b rfl).elim
-  all_goals
-    simp only [Whole.Step, Whole.State.owe, Whole.Aged] at step
-    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
-      (rcases step with step | step))
-    all_goals first | rfl | (rename_i branch; rw [branch.2])
-
-private theorem mode_of_run {hosts : Whole.Hosts} {log : List Whole.Ev} {q : Whole.State}
-    (run : IpLayerRuns.Runs hosts ipChoices log q)
-    (none : ∀ b, Whole.Ev.setAcquiring4 b ∉ log) : q.acquiring4 = false := by
-  induction run with
-  | nil start => exact start.1.fields.not_acquiring
-  | snoc _ step ih =>
-    rw [mode_kept step (fun b eq => none b (List.mem_append_right _ (List.mem_singleton.mpr eq.symm)))]
-    exact ih (fun b mem => none b (List.mem_append_left _ mem))
-
-/-- Every IP state covered by the current join relation has acquisition off
-and both static route tables empty. -/
-theorem ip_join_configuration
+/-- The current IP relation keeps both static route tables empty. -/
+theorem ip_join_routes_empty
     {hosts : Whole.Hosts} {cfg : fictionet_layer_ip.Config} {v4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : StackEffect.StackIp R MB} {log : List Whole.Ev} {calls : List IpLayerTop.IpEv}
     (rel : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) hosts cfg v4 g4 g6 ct s log calls) :
-    s.host.acquiring4 = .No ∧ s.host.routes4_len = 0#usize ∧ s.host.routes6_len = 0#usize := by
-  obtain ⟨_, _, _, q, atState⟩ := rel
-  refine ⟨?_, atState.inv.routes4Empty, atState.inv.routes6Empty⟩
-  have mode := mode_of_run atState.runsInit (ip_kept_excludes_acquiring atState.kept)
-  rw [atState.inv.acquiring4] at mode
-  cases h : s.host.acquiring4 with
-  | No => rfl
-  | OnLink => rw [h] at mode; cases mode
+    s.host.routes4_len = 0#usize ∧ s.host.routes6_len = 0#usize := by
+  obtain ⟨_, _, _, _, atState⟩ := rel
+  exact ⟨atState.inv.routes4Empty, atState.inv.routes6Empty⟩
 
 #print axioms set_acquiring4_form
-#print axioms ip_kept_excludes_acquiring
-#print axioms ip_join_configuration
+#print axioms ip_join_routes_empty
 
 end StackGlue.Poll

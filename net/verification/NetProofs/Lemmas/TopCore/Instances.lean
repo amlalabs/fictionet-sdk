@@ -84,15 +84,8 @@ abbrev netIpTakes (R MB : Usize) :=
 /-- IP's own API in the net: `GET_MAXSIZES` (`Ip::max_sizes4`) and a transport's report of a path
 it validated (`Ip::path_too_big`). -/
 def netIpApi (R MB : Usize) :
-    Machines.Calls.Api (ArrayIp R MB) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer where
-  call := fun s now qy => match qy with
-    | .maxSizes q => do
-        let x ← fictionet_layer_ip.Ip.max_sizes4 (IpMem R MB) s now q
-        ok (.sizes x, s)
-    | .pathTooBig t => do
-        let s' ← fictionet_layer_ip.Ip.path_too_big (IpMem R MB) s now t
-        ok (.taken, s')
-  admits := fun _ _ => True
+    Machines.Calls.Api (ArrayIp R MB) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer :=
+  IpLayerTop.ipTransportApi (IpMem R MB)
 
 def netIpRfc (mtu : Usize) (loopback : Bool) :=
   let c := stackIpConfig mtu loopback

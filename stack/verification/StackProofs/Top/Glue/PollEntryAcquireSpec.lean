@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.Acquire4
 import StackProofs.Top.Glue.PollEntryIpState
 import StackProofs.Top.Glue.PollHeadline
 import LayerJoin.ChainIdle
@@ -97,17 +98,12 @@ abbrev openPollAcquireApi
 commands are excluded from the two-event `Lawful.call` interface. -/
 def ipControlHostApi (R MB : Usize) :
     Api (StackDriven.IpState R MB) IpControlCall RfcFormIpReading.IpAnswer where
-  admits _ request := match request with
-    | .host _ => True
+  admits state request := match request with
+    | .host q => (IpLayerTop.ipTransportApi (StackEffect.Tx.ipMem R MB)).admits state q
     | .acquiring _ => False
   call state now request := match request with
-    | .host (.maxSizes q) => do
-      let x ← Ip.max_sizes4 (StackEffect.Tx.ipMem R MB) state now q
-      ok (.sizes x, state)
-    | .host (.pathTooBig t) => do
-      let state' ← Ip.path_too_big (StackEffect.Tx.ipMem R MB) state now t
-      ok (.taken, state')
-    | .acquiring _ => ok (.taken, state)
+    | .host q => (IpLayerTop.ipTransportApi (StackEffect.Tx.ipMem R MB)).call state now q
+    | .acquiring _ => fail .assertionFailure
 
 theorem chainAcquireApi.call_setAcquiring4
     {Q A : Type} {api : Api Layers Q A} {state : Layers}
@@ -293,6 +289,18 @@ theorem ipControlRel_acquireStep (R MB : Usize) (hosts : Whole.Hosts)
       Nat.max_zero]
   · rw [next, same]
     exact live.aged
+
+/-- Replay acquisition in the ordinary IP host relation used by the joined layers. -/
+theorem ipRelHosts_acquireStep (R MB : Usize) (hosts : Whole.Hosts)
+    (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (ct : Whole.State → Prop) :
+    IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
+      Whole.Ev.setAcquiring4 RfcFormIpReading.IpCall.acquiring
+      (IpRelHosts (StackEffect.Tx.ipMem R MB) hosts c₀ e4 g4 g6 ct) :=
+  fun link _ _ _ active live => ipRelHosts_set_acquiring4 live (acquiringEnabled link.medium active)
 
 /-! ## Nested-chain history lift for one-way acquisition calls -/
 
@@ -577,6 +585,7 @@ end FourLayer
 #print axioms ipControlRel_of_hosts
 #print axioms ipControlRel_kept
 #print axioms ipControlRel_acquireStep
+#print axioms ipRelHosts_acquireStep
 #print axioms chain_inner_acquire_step
 #print axioms unlessoned_acquire_step
 #print axioms chain_outer_acquire_step

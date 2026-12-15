@@ -29,6 +29,23 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
+/-- The ordinary two-event API is for transport requests. The interface's
+one-way acquisition command has its own addressed replay. -/
+def ipTransportApi (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+      RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer where
+  admits _ request := match request with
+    | .maxSizes _ | .pathTooBig _ => True
+    | .acquiring _ => False
+  call s now request := match request with
+    | .maxSizes q => do
+      let sizes ← Ip.max_sizes4 mem s now q
+      ok (.sizes sizes, s)
+    | .pathTooBig report => do
+      let written ← Ip.path_too_big mem s now report
+      ok (.taken, written)
+    | .acquiring _ => fail .assertionFailure
+
 theorem ip_meets_rfc_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -36,16 +53,7 @@ theorem ip_meets_rfc_aux
     (hto_half0 : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
     Machines.Calls.MeetsRfc
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
-      ({ call := fun s now qy => match qy with
-           | .maxSizes q => do
-               let x ← Ip.max_sizes4 mem s now q
-               ok (RfcFormIpReading.IpAnswer.sizes x, s)
-           | .pathTooBig t => do
-               let s' ← Ip.path_too_big mem s now t
-               ok (RfcFormIpReading.IpAnswer.taken, s')
-         admits := fun _ _ => True } :
-        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-          RfcFormIpReading.IpAnswer)
+      (IpLayerTop.ipTransportApi mem)
       (Whole.whole H ipChoices)
       RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen
@@ -512,10 +520,11 @@ theorem ip_meets_rfc_aux
     | Parameters p_ => exact notice_parameters mem H c₀ e4 g4 g6 hH now p_ ⟨c, e6, hc, q, hrq⟩
     | Address r_ => exact notice_address mem H c₀ e4 g4 g6 hH now r_ ⟨c, e6, hc, q, hrq⟩
   · -- `call`: `Ip.max_sizes4`, or `Ip.path_too_big`
-    intro s l h now qy' _ hrel
+    intro s l h now qy' admitted hrel
     obtain ⟨c, e6, hc, q, hrq⟩ := hrel
     have hHq := hrq.host
     cases qy' with
+    | acquiring _ => exact (show False from admitted).elim
     | pathTooBig t =>
       obtain ⟨s', es, h1, h2, h3, h4⟩ := call_path_too_big mem H c₀ e4 g4 g6 hH now t ⟨c, e6, hc, q, hrq⟩
       exact ⟨.taken, s', es, by show (do let s' ← Ip.path_too_big mem s now t; ok (_, s')) = _; rw [h1, bind_tc_ok],
@@ -538,7 +547,7 @@ theorem ip_meets_rfc_aux
               RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
               Whole.whole, Machines.Rfc.ofSteps])
-      refine ⟨.sizes ans, s, [ev], by simp [hans_ok],
+      refine ⟨.sizes ans, s, [ev], by simp [ipTransportApi, hans_ok],
         ⟨c, e6, hc, q, { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_, aged := hrq.aged }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
         onTime_of_runs mem H timed c e4 e6 g4 g6 s s l _ q q hrun hinv (by assumption) hrun' hinv _
