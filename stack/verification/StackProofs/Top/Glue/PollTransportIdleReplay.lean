@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollTcpPrepareRows
 /-! Concrete reach and socket-live replay for single-member addressed idle
 prepares under `chainTransportIdleApi`:
 - Row-agreement single-member TCP-idle and UDP-idle replay (`RelatedByRows`,
-  zero `RowsExtensional`, zero `udpUnchosen`),
+  no row-table extensionality or stale-selection assumption),
 - Concrete `PrefixSockets` and `LiveEgressPoint` preservation,
 - Terminal TCP-idle closure with UDP skipped (supporting arbitrary `egress_done`
   `active : Bool` for both zero-send turns and continuing bursts, without
@@ -279,11 +279,8 @@ theorem egress_cursor_exact_with_transport_idle
   | afterLowerIdle reach tx lower _ _ _ live =>
     exact ⟨_, _, rfl, lower_idle_reaches_with_transport_idle reach lower, tx, live⟩
 
-/-- Direct terminal TCP-idle closure with UDP skipped from an exact reachable
-point, given the actual TCP `prepare = ok (none, idleTcp)` and `egress_done`
-with arbitrary `active : Bool` (covering both zero-send turns `active = false`
-and continuing bursts `active = true`). Requires neither `skippedUdpPrepare`
-nor `exactLowerQuiet`, and preserves any stale `udp.chosen` verbatim. -/
+/-- Direct terminal TCP-idle closure with UDP skipped from an exact point, given
+TCP `prepare = ok (none, idleTcp)` and `egress_done` with arbitrary `active : Bool`. -/
 theorem terminal_tcp_idle_udp_skipped_prepare_exact
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ops0 : List (FrameOp D)} {pt : Point}
@@ -312,10 +309,8 @@ theorem terminal_tcp_idle_udp_skipped_prepare_exact
       sockets := { midPt.concrete.sockets with tcp := tcpDone } } })
     (fun h => by cases h) hReach' tx (doneInv midPt active tcpDone hLiveMid done)
 
-/-- Direct terminal TCP-idle closure with UDP skipped from any `EgressCursor`
-over `scheduleTransportIdleApi tcp udp api`, accepting the actual TCP
-`prepare = ok (none, idleTcp)` and `egress_done` with arbitrary `active : Bool`
-(matching `tcp_turn_with_addressed_replay`'s idle argument). -/
+/-- Direct terminal TCP-idle closure from any `EgressCursor` over `scheduleTransportIdleApi`
+for TCP `prepare = ok (none, idleTcp)` and `egress_done` with arbitrary `active : Bool`. -/
 theorem terminal_tcp_idle_udp_skipped_prepare_cursor
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ready : State} {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
@@ -337,9 +332,7 @@ theorem terminal_tcp_idle_udp_skipped_prepare_cursor
   exact terminal_tcp_idle_udp_skipped_prepare_exact tcpRowsLaw invRelated invTcpIdle doneInv
     hReach hTx hLive tcpIdle done
 
-/-- Terminal TCP-idle closure from an exact point given an observed native
-`InterfaceOf.tcp_step ... = ok (.Nothing, s1, dev1, set1)` and `egress_done`
-with arbitrary `active : Bool`. -/
+/-- Terminal TCP-idle closure from an exact point given `tcp_step = ok (.Nothing, ...)` and `active : Bool`. -/
 theorem terminal_tcp_idle_udp_skipped_exact
     {isIp active : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ops0 : List (FrameOp D)} {pt : Point}
@@ -360,9 +353,7 @@ theorem terminal_tcp_idle_udp_skipped_exact
   exact terminal_tcp_idle_udp_skipped_prepare_exact tcpRowsLaw invRelated invTcpIdle doneInv
     reach tx livePt hTcpIdle done
 
-/-- Terminal TCP-idle closure from any `EgressCursor` over
-`scheduleTransportIdleApi tcp udp api` given `tcp_step = ok (.Nothing, ...)`
-and `egress_done` with arbitrary `active : Bool`. -/
+/-- Terminal TCP-idle closure from any `EgressCursor` given `tcp_step = ok (.Nothing, ...)` and `active : Bool`. -/
 theorem terminal_tcp_idle_udp_skipped_cursor
     {isIp active : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ready : State}
@@ -394,10 +385,7 @@ private theorem tcpTurnRun_sent_mono {isIp udpMay : Bool}
   | sentIdle | sentYieldWake | sentYield => rfl
   | sentMoreWake _ _ _ _ _ _ ih | sentMore _ _ _ _ ih => exact ih rfl
 
-/-- Specialized zero-send (`active = false`) closure when `InterfaceOf.tcp_turn`
-starts with `changed = false` and returns `(Went.Nothing, ..., false)` with UDP
-skipped (covering both `turn = .First` and `turn = .Second` even with stale
-`udp.chosen`). -/
+/-- Specialized zero-send (`active = false`) closure for `tcp_turn ... false = ok (.Nothing, ..., false)`. -/
 theorem terminal_tcp_turn_zero_send_udp_skipped
     {isIp udpMay : Bool} {Q A : Type} {api : Api Layers Q A}
     {initial : Layers} {inv : Point → Prop} {dev0 : D} {ready after : State}
@@ -427,10 +415,7 @@ theorem terminal_tcp_turn_zero_send_udp_skipped
   | sentMoreWake _ _ _ _ _ rest => cases hZeroSent.symm.trans (tcpTurnRun_sent_mono rest rfl)
   | sentMore _ _ _ rest => cases hZeroSent.symm.trans (tcpTurnRun_sent_mono rest rfl)
 
-/-- Concrete `LiveEgressPoint ∧ Extra` specialization of
-`terminal_tcp_idle_udp_skipped_prepare_cursor` for arbitrary `active : Bool`,
-automatically discharging `RelatedByRows` and `PrefixSockets` (unconditional on
-`egress_done` when `active = true`). -/
+/-- Concrete `LiveEgressPoint ∧ Extra` specialization of `terminal_tcp_idle_udp_skipped_prepare_cursor`. -/
 theorem terminal_tcp_idle_udp_skipped_live
     {active : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {Extra : Point → Prop} {dev0 : D} {ready : State}
@@ -538,8 +523,7 @@ private theorem addressed_udp_idle_of_prepare_exact
       tcpEq := hFst, turnEq := hTurn, holderEq := hHold,
       live := invUdpIdle pt idleUdp joined' livePt udpIdle hLo hPend hFst hRel' }⟩
 
-/-- Reusable addressed UDP-idle receipt from an exact point and an observed
-native `InterfaceOf.udp_step ... = ok (.Nothing, s1, dev1, set1)`. -/
+/-- Reusable addressed UDP-idle receipt from an exact point and `udp_step = ok (.Nothing, ...)`. -/
 theorem addressed_udp_idle_of_step_exact
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ops0 : List (FrameOp D)} {pt : Point}
@@ -561,8 +545,7 @@ theorem addressed_udp_idle_of_step_exact
     addressed_udp_idle_of_prepare_exact invRelated invUdpIdle reach tx livePt hUdpIdle
   exact ⟨midPt, idleUdp, rfl, rfl, rfl, receipt⟩
 
-/-- Reusable addressed UDP-idle receipt from an exact point and an observed
-native `InterfaceOf.udp_turn ... true changed = ok (.Nothing, s1, dev1, set1, c1)`. -/
+/-- Reusable addressed UDP-idle receipt from an exact point and `udp_turn ... true = ok (.Nothing, ...)`. -/
 theorem addressed_udp_idle_of_turn_exact
     {isIp changed c1 : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ops0 : List (FrameOp D)} {pt : Point}
@@ -584,8 +567,7 @@ theorem addressed_udp_idle_of_turn_exact
     addressed_udp_idle_of_prepare_exact invRelated invUdpIdle reach tx livePt hUdpIdle
   exact ⟨midPt, idleUdp, rfl, rfl, rfl, rfl, receipt⟩
 
-/-- Reusable addressed UDP-idle receipt from any `EgressCursor` over
-`scheduleTransportIdleApi tcp udp api` and `udp_turn ... true changed = ok (.Nothing, ...)`. -/
+/-- Reusable addressed UDP-idle receipt from any `EgressCursor` and `udp_turn ... true = ok (.Nothing, ...)`. -/
 theorem addressed_udp_idle_of_turn_cursor
     {isIp changed c1 : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ready : State}
@@ -608,9 +590,7 @@ theorem addressed_udp_idle_of_turn_cursor
     addressed_udp_idle_of_turn_exact invRelated invUdpIdle hReach hTx hLive ran
   exact ⟨pt, midPt, ops, idleUdp, rfl, rfl, rfl, rfl, rfl, receipt⟩
 
-/-- Convert an `AddressedUdpIdleReceipt` on UDP's turn (`turn = .Second`) with
-`LowerQuietSettled` directly into `TcpFallbackPrep` at `midPt`, plugging
-directly into `PollTcpFallback` / `PollTcpEgressSpec` / `PollTcpEgressConcrete`. -/
+/-- Convert an `AddressedUdpIdleReceipt` (`turn = .Second`, `LowerQuietSettled`) into `TcpFallbackPrep`. -/
 theorem addressed_udp_idle_to_fallback_prep
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {before midPt : Point} {ops : List (FrameOp D)}
@@ -627,8 +607,7 @@ theorem addressed_udp_idle_to_fallback_prep
     rw [hUdpMid]; exact receipt.udpIdem
   exact ⟨networkPending, TcpFallbackPrep.ofExactSkipped receipt.related udpFirst hUdpIdem hQuiet⟩
 
-/-- Concrete `LiveEgressPoint ∧ Extra` specialization of `addressed_udp_idle_of_turn_cursor`,
-discharging `RelatedByRows` and `PrefixSockets` automatically. -/
+/-- Concrete `LiveEgressPoint ∧ Extra` specialization of `addressed_udp_idle_of_turn_cursor`. -/
 theorem addressed_udp_idle_live_of_turn_cursor
     {isIp changed c1 : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {Extra : Point → Prop} {dev0 : D} {ready : State}
@@ -652,10 +631,7 @@ theorem addressed_udp_idle_live_of_turn_cursor
         extraUdpIdle p w j' h hPrep hLo hPend hFst hRel⟩)
     cursor ran
 
-/-- Compose addressed UDP-idle followed directly by addressed TCP-idle to close
-a doubly-idle fallback turn (`udp_turn = .Nothing`, then TCP `prepare = none` +
-`egress_done` with arbitrary `active : Bool`), requiring neither
-`exactLowerQuiet` nor simultaneous idle-pair replay. -/
+/-- Compose addressed UDP-idle and addressed TCP-idle (arbitrary `active : Bool`) without `exactLowerQuiet`. -/
 theorem terminal_fallback_udp_idle_then_tcp_idle
     {isIp changed c1 active : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ready : State}
