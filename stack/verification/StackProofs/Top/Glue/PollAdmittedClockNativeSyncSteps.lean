@@ -61,7 +61,7 @@ theorem admitted_staged_outer_stack_configure
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
     {pre : Layers}
@@ -90,7 +90,7 @@ theorem admitted_staged_outer_set_acquiring4
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     {before after : Stack R MB} {active : Bool} {pre : Layers}
     (hLinkEq : pre.lower.lower = before.link) (hIpEq : pre.lower.upper = before.ip)
     (hClk : before.link.now.val ≤ before.last_now.val)
@@ -134,13 +134,12 @@ theorem admitted_staged_outer_sync_sockets_slow
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows)
     {s : iface.InterfaceOf R MB} {ss next : Socks} {control : Control}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
-    (ready : LowerStackReady s.stack)
-    (udpReady : PrefixUdp.socketReady udp ss)
+    (ready : AdmittedNativePollReady udp s ss)
     (contextMtu : allowTcp = false → s.cx.device_ip_mtu = deviceMtu)
     (st : AdmittedStagedOuter bundle laws.linkLaws s.stack joined)
     (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next) :
@@ -166,7 +165,7 @@ theorem admitted_staged_outer_sync_sockets_slow
       exact (contextMtu hAllow).trans (hMtuJoined.symm.trans hMtuEq)
   obtain ⟨_, _, reach, rows, tcpStep, udpStep⟩ :=
     native_socket_sync_rows_and_component_history laws tcpRows (fun rel => bundle.m₃.unblocked rel)
-      prior related ready udpReady admission ran
+      prior related ready.lowerReady ready.socketsReady ready.udpSources admission ran
   refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
   · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
@@ -182,13 +181,12 @@ theorem admitted_staged_outer_prepare_bootstrap
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s : iface.InterfaceOf R MB} {ss next : Socks} {control : Control} {active : Bool}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
-    (ready : LowerStackReady s.stack)
-    (udpReady : PrefixUdp.socketReady udp ss)
+    (ready : AdmittedNativePollReady udp s ss)
     (contextMtu : allowTcp = false → s.cx.device_ip_mtu = deviceMtu)
     (st : AdmittedStagedOuter bundle laws.linkLaws s.stack joined)
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
@@ -214,11 +212,11 @@ theorem admitted_staged_outer_prepare_bootstrap
     cases needs with
     | false =>
       cases Library.ok_inj synced
-      exact ⟨joined, prior, related, udpReady, rfl, rfl, st⟩
+      exact ⟨joined, prior, related, ready.socketsReady, rfl, rfl, st⟩
     | true =>
       obtain ⟨joined', reached, byRows, st'⟩ :=
-        admitted_staged_outer_sync_sockets_slow laws tcpRows prior related ready udpReady contextMtu st synced
-      obtain ⟨ready', count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows udpReady synced
+        admitted_staged_outer_sync_sockets_slow laws tcpRows prior related ready contextMtu st synced
+      obtain ⟨ready', count, _, _, udpNotice, tcpNotice, _, _⟩ := sync_socket_fields udpRows ready.socketsReady synced
       have hReadyMid : PrefixUdp.socketReady udp middle := by
         unfold PrefixUdp.socketReady
         rw [count]
@@ -241,7 +239,7 @@ theorem AdmittedStagedOuter.ip_live
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     {stack : Stack R MB} {joined : Layers}
     (staged : AdmittedStagedOuter bundle laws.linkLaws stack joined)
     (ipEq : joined.lower.upper = stack.ip) :
@@ -262,7 +260,7 @@ theorem admitted_prefix_advance_and_routes
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     {before timed configured : iface.InterfaceOf R MB} {ss : Socks}
     {timestamp effective : time.Instant} {control : Control}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)

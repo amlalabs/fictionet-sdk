@@ -65,7 +65,7 @@ theorem admitted_staged_outer_pull_phase
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -177,7 +177,7 @@ theorem admitted_staged_outer_pull_phase
       have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) ready.socketsReady maintained
       obtain ⟨final, finalReach, finalRows, stFinal⟩ :=
         admitted_staged_outer_sync_sockets_slow laws tcpRows phaseReach maintainedRows
-          readyStackAfter readyMiddle contextMtu stMaint synced
+          ⟨readyMiddle, readyStackAfter, clock.symm ▸ ready.lastNowLeMax, sources⟩ contextMtu stMaint synced
       obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyFinal clock rfl, rfl, rfl, rfl,
         clock, turn, medium, readyStackAfter.linkDue, syncReports.trans reports, syncTcp.trans tcpNotice,

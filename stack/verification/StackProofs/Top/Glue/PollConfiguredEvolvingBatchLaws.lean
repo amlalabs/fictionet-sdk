@@ -69,7 +69,7 @@ def NativeConfigBatchLaws.of_evolving
   ipAcquire := ipEvolvedRel_acquireStep ipCfg e4 g4 g6 six ctor
   ipConfigure := ipConfigureCommitStep_of_evolvedRel ipCfg e4 g4 g6 six ctor
   linkLaws := configuredLinkStagedClockLaws R MB linkCfg deviceMtu medium
-  udpSyncBatch := udpSync
+  udpSyncBatch := fun lower sockets _ history returned => udpSync lower sockets history returned
   fixedTcp := by
     intro _ _ _ _ related
     obtain ⟨_, _, topInv, _, _, _, _⟩ := related

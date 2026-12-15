@@ -116,6 +116,22 @@ def StagedUdpSyncBatchStep
     ∃ reports : List Ab, ∃ log',
       Rel₄ ss'.udp.udp log' (h₄ ++ pullHistoryOfReports reports)
 
+/-- Reuse the native synchronization law with readiness established at the same
+interface state as the returned call. -/
+def StagedUdpSyncBatchStepWhen
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (sourceReady : Stack R MB → Prop)
+    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
+      List UdpPullHistoryItem → Prop) : Prop :=
+  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {h₄ : List UdpPullHistoryItem},
+    LowerStackReady s.stack →
+    PrefixUdp.socketReady udp ss →
+    sourceReady s.stack →
+    (∃ log, Rel₄ ss.udp.udp log h₄) →
+    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
+    ∃ reports : List Ab, ∃ log',
+      Rel₄ ss'.udp.udp log' (h₄ ++ pullHistoryOfReports reports)
+
 /-- Staged Link configuration and fused clock-recovery laws across native
 `Stack.configure`, `linkTakes.arrive`, `linkTakes.pull`, `linkLayer.prepare`,
 and `tx.Stack.prepare_lower`, eliminating any unrestricted `LinkRoutesStep` and
@@ -306,7 +322,8 @@ structure NativeConfigBatchLaws
     (Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
       List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop)
     (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop) where
+      List UdpPullHistoryItem → Prop)
+    (sourceReady : Stack R MB → Prop := fun _ => True) where
   event : Bool → E₂
   ipAcquire : IpAcquireStep
     (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
@@ -316,7 +333,7 @@ structure NativeConfigBatchLaws
     event RfcFormIpReading.IpCall.acquiring Rel₂
   ipConfigure : IpConfigureCommitStep Rel₂
   linkLaws : LinkStagedClockLaws R MB Rel₁
-  udpSyncBatch : StagedUdpSyncBatchStep (R := R) (MB := MB) tcp udp Rel₄
+  udpSyncBatch : StagedUdpSyncBatchStepWhen tcp udp sourceReady Rel₄
   fixedTcp : allowTcp = false → ∀ {state log history}, Rel₃ state log history → state.device_mtu = deviceMtu
   tcpSync : allowTcp = true → TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
     (fun state history => ∃ log, Rel₃ state log history)

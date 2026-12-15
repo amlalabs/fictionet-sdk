@@ -12,7 +12,7 @@ open FictionetSpec.Ip.Host
 open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackEffect.StorageSliceVec
-open UdpLayerTop
+open UdpLayerTop UdpLayerSim
 
 set_option autoImplicit false
 
@@ -69,6 +69,7 @@ theorem admitted_native_configured_public_poll_sequence
     (udpLaws : UdpStorageLaws Udp)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (udpAddresses : UdpAddressesLawful udp)
     (exactGrants : ∀ now, ExactTxGrant driver now)
     (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
@@ -87,9 +88,14 @@ theorem admitted_native_configured_public_poll_sequence
     (ipConfigureOfStart : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
       IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
       IpConfigureCommitStep (R := R) (MB := MB) (IpNativeEvolvedRel cfg [] [] [] initialSix ctor))
-    (udpSync : ∀ c facts n, LayerFactsOf c facts →
+    (queuedSources : ∀ c facts n, LayerFactsOf c facts →
       UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
-      StagedUdpSyncBatchStep (R := R) (MB := MB) tcp udp (UdpConfiguredStableRel Udp c facts n))
+      ∀ {state : iface.InterfaceOf R MB} {before after : Socks} {log history q tagged},
+        LowerStackReady state.stack → PrefixUdp.socketReady udp before →
+        StackUdpSourcesValid state.stack →
+        UdpConfiguredStable Udp c facts n before.udp.udp log history q tagged →
+        iface.InterfaceOf.sync_sockets_slow tcp udp state before = ok after →
+        QueueSourcesCompatible (nativeUdpSourceTarget state.stack (cfgWithLive c q.live)) q.res.udp)
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     ∃ (linkCfg : _root_.Link.Calls.Config) (freshLink : StackDriven.LinkState)
       (linkPack : LinkBundlePack freshLink s.cx.device_ip_mtu LinkConfigEv)
@@ -161,7 +167,8 @@ theorem admitted_native_configured_public_poll_sequence
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
       udpSyncBatch := by
         rw [udpRel]
-        exact udpSync _ _ _ udpFacts (udpRel ▸ udpPack.start₄)
+        exact stagedUdpSyncBatchStep_of_evolvedUdp_sources udpLaws udpAddresses udpFacts
+          (queuedSources _ _ _ udpFacts (udpRel ▸ udpPack.start₄))
       fixedTcp := by
         intro _ _ _ _ related
         obtain ⟨_, _, top, _, _, _, _⟩ := related
@@ -170,7 +177,7 @@ theorem admitted_native_configured_public_poll_sequence
       NativeConfigBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
         (IpNativeEvolvedRel _ [] [] [] initialSix _)
         (TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
-        udpPack.Rel₄ }
+        udpPack.Rel₄ StackUdpSourcesValid }
   have media {link log history} (related : linkPack.Rel₁ link log history) :=
     configuredLinkRelForMedium_media (linkRel ▸ related)
   refine ⟨linkCfg, freshLink, linkPack, _, _, udpCfgLive, _, udpCount, udpPack,

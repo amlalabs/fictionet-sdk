@@ -68,7 +68,7 @@ private theorem admitted_acquiring4_by_rows
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control} {active : Bool} {next : Stack R MB}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
@@ -114,7 +114,7 @@ theorem admitted_poll_before_egress_native
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -209,13 +209,12 @@ theorem admitted_poll_before_egress_native
       cases Library.ok_inj run
       obtain ⟨_, r1, rel1, uRdy1, _, t1, u1, st1⟩ :=
         admitted_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
-          cfgReady.lowerReady cfgReady.socketsReady cfgMtu cfgSt initBoot
+          cfgReady cfgMtu cfgSt initBoot
       obtain ⟨_, r2, rel2, ready2, pNow, pCtx, pChg, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
         admitted_staged_outer_pull_phase laws tcpRows udpRows entries r1 rel1
           { cfgReady with socketsReady := uRdy1 } cfgMtu st1 copyValid initPull
       obtain ⟨_, r3, rel3, uRdy3, _, t3, u3, st3⟩ :=
-        admitted_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2.lowerReady
-          ready2.socketsReady (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
+        admitted_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
       obtain ⟨_, r4, rel4, ready4, acqClock, st4⟩ :=
         admitted_acquiring4_by_rows laws r3 rel3 { ready2 with socketsReady := uRdy3 } st3 setAcq
       obtain ⟨frames, control', _, trace, flag, r5, rel5, rxTcp, rxUdp, netP, trP,
@@ -239,7 +238,7 @@ theorem admitted_poll_before_egress_native
       obtain ⟨synced, sync, run⟩ := Library.bind_ok_inv run
       obtain ⟨syncJ, syncReach, syncRows, syncSt⟩ :=
         admitted_staged_outer_sync_sockets_slow laws tcpRows reached cfgRows
-          cfgReady.lowerReady cfgReady.socketsReady cfgMtu cfgSt sync
+          cfgReady cfgMtu cfgSt sync
       obtain ⟨syncReady, count, _, _, udpNot, tcpNot, _, _⟩ := sync_socket_fields udpRows cfgReady.socketsReady sync
       have hSyncReady : PrefixUdp.socketReady udp synced := by
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
@@ -257,7 +256,7 @@ def AdmittedPollStepReceipts.of_native_prefix_and_egress
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -315,7 +314,7 @@ theorem admitted_native_public_poll_sequence
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
     (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpState))
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (laws : NativeConfigBatchLaws R MB tcp udp s.cx.device_ip_mtu false Rel₁ Rel₂ Rel₃ Rel₄)
+    (laws : NativeConfigBatchLaws R MB tcp udp s.cx.device_ip_mtu false Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (copyValid : ∀ {source copied : Stack R MB} {log history},

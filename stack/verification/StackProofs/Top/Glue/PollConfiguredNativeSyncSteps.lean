@@ -269,7 +269,8 @@ theorem stagedOuter_set_acquiring4
 of whether the poll carries a strict or admitted IP spec. -/
 theorem native_socket_sync_rows_and_component_history
     {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    {sourceReady : Stack R MB → Prop}
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ sourceReady)
     (tcpRows : RowsLawful TcpRows)
     (tcpUnblocked : ∀ {t l h}, Rel₃ t l h →
       ∃ next, (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked t = ok next ∧ Rel₃ next l h)
@@ -278,6 +279,7 @@ theorem native_socket_sync_rows_and_component_history
     (related : RelatedByRows TcpRows s ss control joined)
     (ready : LowerStackReady s.stack)
     (udpReady : PrefixUdp.socketReady udp ss)
+    (sources : sourceReady s.stack)
     (admission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu)
     (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next) :
     ∃ (t : fictionet_layer_tcp.Tcp TM B G C O) (u : fictionet_layer_udp.Udp UM U P Rows Addr),
@@ -373,7 +375,7 @@ theorem native_socket_sync_rows_and_component_history
       ∃ reports, ∃ l', Rel₄ next.udp.udp l' (h₄ ++ pullHistoryOfReports reports) := by
     intro h₄ hI₄
     rw [hUdpSecEq] at hI₄
-    exact laws.udpSyncBatch ready udpReady hI₄ ran
+    exact laws.udpSyncBatch ready udpReady sources hI₄ ran
   rw [hJoinedEq] at hFinalReach hFinalRel
   exact ⟨_, _, hFinalReach, hFinalRel, hTcpStep, hUdpStep⟩
 
@@ -415,7 +417,7 @@ theorem stagedOuter_sync_sockets_slow_atomic
       exact (contextMtu hAllow).trans (hMtuJoined.symm.trans hMtuEq)
   obtain ⟨_, _, reach, rows, tcpStep, udpStep⟩ :=
     native_socket_sync_rows_and_component_history laws tcpRows (fun rel => bundle.m₃.unblocked rel)
-      prior related ready udpReady admission ran
+      prior related ready udpReady trivial admission ran
   refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
   · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
