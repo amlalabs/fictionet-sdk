@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.PollInitialIface
+import StackProofs.Top.Glue.PollTcpActiveNetworkHistory
+import StackProofs.Top.Glue.PollUdpActiveNetworkHistory
 
 /-! Network history and scheduler readiness for configured poll egress. -/
 
@@ -130,5 +132,43 @@ theorem configured_lower_step_replay
 #print axioms configured_network_live_of_iface_new
 #print axioms configured_network_live_after_prefix
 #print axioms configured_lower_step_replay
+
+/-- Run both transport replays and the native lower replay on a single
+Link/IP history. Exact transport cursors still supply their quiet prepare. -/
+theorem configured_egress_history_of_native_steps
+    {deviceMtu : U32} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+      LayerStatesLive bundle s)
+    (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
+    (udpHooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
+    (keepsLowerReady : ∀ {s s' : Stack R MB} {dev dev' : D} {answer : iface.Went},
+      stackReady s →
+      iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
+      stackReady s')
+    (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady))) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+      initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
+  refine egress_history_of_addressed_config_with_network tcpHooks.rowsLaw udpHooks.udpRows ?_
+    (fun {_} => tcpActiveReplayAtCursor_of_addressed_config_with_network extract tcpHooks
+      keepsTcpReady exactLowerQuiet)
+    (fun {_} => udpStepOutcomeAtCursor_of_addressed_config_with_network udpHooks
+      keepsUdpReady extract exactLowerQuiet)
+  intro point answer stack dev live step
+  obtain ⟨⟨history, network⟩, ready⟩ := live.2
+  have frameBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max :=
+    Nat.le_trans (Nat.le_add_right _ _) udpHooks.frameBound
+  obtain ⟨control, joined, output, call, related, written⟩ :=
+    lower_step_replay_of_network_history (bundle := bundle) (history := history) network live.1.1
+      (udpHooks.toLowerReady ready) frameBound
+      (deviceTransmitExact_of_exactTxGrant point.concrete.dev udpHooks.exactTx) step
+  exact ⟨control, joined, output, call, related, written, keepsLowerReady ready step⟩
+
+#print axioms configured_egress_history_of_native_steps
 
 end StackGlue.Poll
