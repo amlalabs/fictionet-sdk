@@ -75,16 +75,16 @@ theorem tcp_turn_of_replay
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets udpMay changed =
       ok (went, after.ifaceState, after.dev, after.sockets, marked))
-    (firstSent : ∀ (out : State),
+    (firstOutcome : ∀ (out : State) (w : iface.Went), w ≠ .Nothing →
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
-        nativeStart.dev nativeStart.sockets = ok (.Sent, out.toTuple) →
-      TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent out :=
-      fun out step => by
-        obtain ⟨pre, _, control, joined, _, reach, tx, _, witness, live⟩ :=
-          firstActive out .Sent (by intro impossible; cases impossible) step
+        nativeStart.dev nativeStart.sockets = ok (w, out.toTuple) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 w out :=
+      fun out w active step => by
+        obtain ⟨pre, _, control, joined, _, reach, tx, clock, witness, live⟩ :=
+          firstActive out w active step
         exact turnHistoryOutcome_of_turnStepJoined (before := pre) (after := ⟨out, control, joined⟩)
-          reach tx witness (by intro impossible; cases impossible)
-          (by intro impossible; cases impossible) live) :
+          reach tx witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
+          (fun impossible => (active impossible).elim) live) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   obtain ⟨setMid, finalSent, tcpDone, run, swept, hSetOut, _⟩ := tcp_turn_to_run returned
   have hAfterEq : after = ⟨after.ifaceState, after.dev, { setMid with tcp := tcpDone }⟩ := by
@@ -104,13 +104,12 @@ theorem tcp_turn_of_replay
       rw [hOut]; exact firstIdle idleTcp tcpDone rfl hTcpIdle hSwept
     | Full | Retry =>
       let mid : State := ⟨after.ifaceState, after.dev, setMid⟩
-      obtain ⟨pre, ops0, c, j, ops1, reach, tx0, hPreClock, witness, liveMid⟩ :=
-        firstActive mid _ (by simp) step
-      have hClock := (tcp_step_keeps_udp isIp driver tcp udp step).2.trans hPreClock.symm
-      exact outcome_of_active_stop doneInv reach tx0 notSent (by simp) witness hClock liveMid swept hAfterEq
+      have settled := firstOutcome mid _ (by simp) step
+      rw [hAfterEq]
+      exact settled.finishTcp doneInv swept
   | @sentIdle _ _ _ _ _ setRaw _ wake step idle nz _ =>
     let mid : State := ⟨after.ifaceState, after.dev, setRaw⟩
-    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstSent mid step).sent_parts
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstOutcome mid .Sent (by intro impossible; cases impossible) step).sent_parts
     let wakedPt : Point :=
       ⟨⟨after.ifaceState, after.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
     rw [hAfterEq]
@@ -120,7 +119,7 @@ theorem tcp_turn_of_replay
       (doneInv wakedPt _ tcpDone (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
   | @sentYieldWake _ _ _ _ _ setRaw _ wake step idle nz _ _ =>
     let mid : State := ⟨after.ifaceState, after.dev, setRaw⟩
-    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstSent mid step).sent_parts
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstOutcome mid .Sent (by intro impossible; cases impossible) step).sent_parts
     let wakedPt : Point :=
       ⟨⟨after.ifaceState, after.dev, { setRaw with tcp := { setRaw.tcp with due_at := wake } }⟩, c, j⟩
     rw [hAfterEq]
@@ -130,7 +129,7 @@ theorem tcp_turn_of_replay
       (doneInv wakedPt _ tcpDone (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
   | sentYield step _ _ =>
     let mid : State := ⟨after.ifaceState, after.dev, setMid⟩
-    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstSent mid step).sent_parts
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstOutcome mid .Sent (by intro impossible; cases impossible) step).sent_parts
     let wakedPt : Point := ⟨mid, c, j⟩
     rw [hAfterEq]
     exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
@@ -139,7 +138,7 @@ theorem tcp_turn_of_replay
   | @sentMoreWake _ sMid _ _ devMid _ _ setMid' _ _ _ wake _ step idle nz _ noYield rest =>
     subst noYield
     let mid : State := ⟨sMid, devMid, setMid'⟩
-    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstSent mid step).sent_parts
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstOutcome mid .Sent (by intro impossible; cases impossible) step).sent_parts
     have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
     let wakedPt : Point :=
       ⟨⟨sMid, devMid, { setMid' with tcp := { setMid'.tcp with due_at := wake } }⟩, c, j⟩
@@ -148,7 +147,7 @@ theorem tcp_turn_of_replay
   | @sentMore _ sMid _ _ devMid _ _ setMid' _ _ _ _ step _ noYield rest =>
     subst noYield
     let mid : State := ⟨sMid, devMid, setMid'⟩
-    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstSent mid step).sent_parts
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ := (firstOutcome mid .Sent (by intro impossible; cases impossible) step).sent_parts
     have hKeeps := tcp_step_keeps_udp isIp driver tcp udp step
     exact tail rfl step rest (pt := ⟨mid, c, j⟩) rfl hReach' hTx liveMid
       hKeeps.1 hKeeps.2 swept hAfterEq

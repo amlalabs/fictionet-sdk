@@ -93,13 +93,13 @@ theorem tcp_turn_of_addressed_transports
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets udpMay changed =
       ok (went, after.ifaceState, after.dev, after.sockets, marked))
-    (replaySent : TcpSentOutcomeAtCursor driver now tcp udp
-      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0 := replayActive.sentOutcome) :
+    (replayOutcome : TcpActiveOutcomeAtCursor driver now tcp udp
+      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0 := replayActive.activeOutcome) :
     TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base) initial inv dev0 went after :=
   tcp_turn_with_addressed_replay wakeInv doneInv replayActive
     (fun cursor idle done =>
       terminal_tcp_idle_of_addressed_transport_api scheduleLift rows related invIdle doneInv cursor idle done)
-    cursor returned (replaySent := replaySent)
+    cursor returned (replayOutcome := replayOutcome)
 
 /-- Replay the UDP step under the same API used by addressed TCP and entry. -/
 theorem udp_step_of_addressed_transports

@@ -590,9 +590,9 @@ theorem egress_history_of_addressed_config_with_network
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
     (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
-    (tcpSent : ∀ {dev0 : D}, TcpSentOutcomeAtCursor driver now tcp udp
+    (tcpOutcome : ∀ {dev0 : D}, TcpActiveOutcomeAtCursor driver now tcp udp
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0 :=
-      fun {dev0} => TcpActiveReplayAtCursor.sentOutcome (tcpActive (dev0 := dev0))) :
+      fun {dev0} => TcpActiveReplayAtCursor.activeOutcome (tcpActive (dev0 := dev0))) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
   refine egressHistorySpec_of_udp_network_ready
@@ -610,7 +610,7 @@ theorem egress_history_of_addressed_config_with_network
     (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
     tcpRows (fun _ live => live.1.1) ?_ ?_ ?_
     (fun cursor' activeStep step => tcpActive cursor' activeStep step) tcpCursor tcpRan
-    (replaySent := fun cursor' step => tcpSent cursor' step)
+    (replayOutcome := fun cursor' active step => tcpOutcome cursor' active step)
   · intro _ _ _ live _ sameLower _ _ related
     exact ⟨⟨related, live.1.2⟩, sameLower.symm ▸ live.2⟩
   · intro _ tick live _ _

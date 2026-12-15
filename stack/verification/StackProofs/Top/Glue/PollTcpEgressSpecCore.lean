@@ -415,6 +415,27 @@ theorem lift_tcp_first_active_step
         livePre livePost step
     exact ⟨pre, ops0, c, j, ops1, reach, hRec.2.2.1 ▸ tx, hRec.2.1.symm, witness, liveAfter⟩
 
+/-- Apply the native TCP completion sweep to a settled or retry outcome. -/
+theorem TurnHistoryOutcome.finishTcp
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {mid : State} {went : iface.Went} {active : Bool}
+    {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
+    (outcome : TurnHistoryOutcome driver now tcp udp api initial inv dev0 went mid)
+    (done : LiveTcpDoneInv tcp inv)
+    (swept : sockets.tcp.TcpSockets.egress_done tcp mid.sockets.tcp active = ok tcpDone) :
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went
+      { mid with sockets := { mid.sockets with tcp := tcpDone } } := by
+  cases outcome with
+  | @settled _ point _ notRetry reach tx live =>
+    exact .settled (pt := { point with concrete := { point.concrete with
+      sockets := { point.concrete.sockets with tcp := tcpDone } } })
+      notRetry reach tx (done point active tcpDone live swept)
+  | @retry pre point _ reach tx handoff live =>
+    exact .retry (preRetry := pre)
+      (mid := { point with concrete := { point.concrete with
+        sockets := { point.concrete.sockets with tcp := tcpDone } } })
+      reach tx (retryHandoff_with_sockets _ handoff) (done point active tcpDone live swept)
+
 theorem outcome_of_active_stop
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} {ops0 ops1 : List (FrameOp D)}
@@ -493,19 +514,20 @@ theorem tcp_turn_run_tail_of_guard
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Nothing
         { pt.concrete with sockets := { pt.concrete.sockets with tcp := tcpDone } })
     (run : TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went)
-    (replaySent : ∀ {pt : Point} {out : State} {priorOps : List (FrameOp D)},
+    (replayOutcome : ∀ {pt : Point} {out : State} {w : iface.Went} {priorOps : List (FrameOp D)},
       PollReach tcp udp api initial pt.joined →
       TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
       Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack →
+      w ≠ .Nothing →
       iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
-        pt.concrete.dev pt.concrete.sockets = ok (.Sent, out.toTuple) →
-      TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent out :=
-      fun {_ out _} reach tx live guarded step => by
-        obtain ⟨selected, _, control, joined, _, reached, trace, _, witness, kept⟩ :=
-          replayActive reach tx live guarded (by intro impossible; cases impossible) step
+        pt.concrete.dev pt.concrete.sockets = ok (w, out.toTuple) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 w out :=
+      fun {_ out _ _} reach tx live guarded active step => by
+        obtain ⟨selected, _, control, joined, _, reached, trace, clock, witness, kept⟩ :=
+          replayActive reach tx live guarded active step
         exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out, control, joined⟩)
-          reached trace witness (by intro impossible; cases impossible)
-          (by intro impossible; cases impossible) kept) :
+          reached trace witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
+          (fun impossible => (active impossible).elim) kept) :
     ∀ {pt : Point} {ops0 : List (FrameOp D)} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
       {after : State},
       pt.concrete = ⟨s, dev, set⟩ →
@@ -526,17 +548,16 @@ theorem tcp_turn_run_tail_of_guard
       rw [hAfter]; exact replayIdle reach tx0 livePt hUdp hTcpIdle swept
     | Full | Retry =>
       let mid : State := ⟨s2, dev2, set2⟩
-      obtain ⟨selected, _, c, j, ops1, reached, txSelected, clock, witness, liveMid⟩ :=
-        replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-          reach tx0 livePt hUdp (by simp) step
-      exact outcome_of_active_stop doneInv reached txSelected notSent (by simp) witness
-        ((tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm) liveMid swept hAfter
+      have settled := replayOutcome (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
+        reach tx0 livePt hUdp (by simp) step
+      rw [hAfter]
+      exact settled.finishTcp doneInv swept
   | @sentIdle s1 s2 dev1 dev2 set1 set2 sent1 wake step idle nz _ =>
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨s2, dev2, set2⟩
     obtain ⟨c, j, _, hReach', hTx, liveMid⟩ :=
-      (replaySent (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp step).sent_parts
+      (replayOutcome (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp (by intro impossible; cases impossible) step).sent_parts
     let wakedPt : Point := ⟨⟨s2, dev2, { set2 with tcp := { set2.tcp with due_at := wake } }⟩, c, j⟩
     rw [hAfter]
     exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
@@ -550,7 +571,7 @@ theorem tcp_turn_run_tail_of_guard
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨sMid, devMid, setMid⟩
     obtain ⟨c, j, _, hReach', hTx, liveMid⟩ :=
-      (replaySent (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp step).sent_parts
+      (replayOutcome (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp (by intro impossible; cases impossible) step).sent_parts
     have hUdpMid := keepGuard step hUdp
     let wakedPt : Point :=
       ⟨⟨sMid, devMid, { setMid with tcp := { setMid.tcp with due_at := wake } }⟩, c, j⟩
@@ -561,7 +582,7 @@ theorem tcp_turn_run_tail_of_guard
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨sMid, devMid, setMid⟩
     obtain ⟨c, j, _, hReach', hTx, liveMid⟩ :=
-      (replaySent (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp step).sent_parts
+      (replayOutcome (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp (by intro impossible; cases impossible) step).sent_parts
     have hUdpMid := keepGuard step hUdp
     exact ih (pt := ⟨mid, c, j⟩) rfl hReach' hTx liveMid hUdpMid swept hAfter
 

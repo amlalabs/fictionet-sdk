@@ -249,28 +249,29 @@ abbrev TcpActiveReplayAtCursor
         selected.concrete.sockets selected.control selected.joined w ops
         out.ifaceState out.dev out.sockets control joined ∧ inv ⟨out, control, joined⟩
 
-/-- Settle each successful step at its exact returned cursor point. -/
-abbrev TcpSentOutcomeAtCursor
+/-- Record the outcome of each active TCP step at its returned cursor. -/
+abbrev TcpActiveOutcomeAtCursor
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {Q A : Type} (api : Api Layers Q A) (initial : Layers) (inv : Point → Prop)
     (isIp : Bool) (dev0 : D) : Prop :=
-  ∀ {start out : State}, EgressCursor driver now tcp udp api initial inv dev0 start →
+  ∀ {start out : State} {went : iface.Went}, EgressCursor driver now tcp udp api initial inv dev0 start →
+    went ≠ .Nothing →
     iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now
-      start.dev start.sockets = ok (.Sent, out.toTuple) →
-    TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent out
+      start.dev start.sockets = ok (went, out.toTuple) →
+    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went out
 
-/-- The original joined active receipt still supplies a successful outcome. -/
-theorem TcpActiveReplayAtCursor.sentOutcome
+/-- The original joined active receipt supplies the same cursor outcome. -/
+theorem TcpActiveReplayAtCursor.activeOutcome
     {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {dev0 : D} (replay : TcpActiveReplayAtCursor driver now tcp udp api initial inv isIp dev0) :
-    TcpSentOutcomeAtCursor driver now tcp udp api initial inv isIp dev0 := by
-  intro start out cursor step
-  obtain ⟨selected, _, control, joined, _, reached, tx, _, witness, live⟩ :=
-    replay cursor (by intro impossible; cases impossible) step
+    TcpActiveOutcomeAtCursor driver now tcp udp api initial inv isIp dev0 := by
+  intro start out went cursor active step
+  obtain ⟨selected, _, control, joined, _, reached, tx, clock, witness, live⟩ :=
+    replay cursor active step
   exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out, control, joined⟩)
-    reached tx witness (by intro impossible; cases impossible)
-    (by intro impossible; cases impossible) live
+    reached tx witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step).2.trans clock.symm)
+    (fun impossible => (active impossible).elim) live
 
 /-- Replay a native TCP turn using addressed active prepares and the observed idle writeback. -/
 theorem tcp_turn_with_addressed_replay
@@ -291,16 +292,16 @@ theorem tcp_turn_with_addressed_replay
     (returned : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp ready.ifaceState now
       ready.dev ready.sockets udpMay changed =
       ok (went, after.ifaceState, after.dev, after.sockets, marked))
-    (replaySent : TcpSentOutcomeAtCursor driver now tcp udp api initial inv isIp dev0 :=
-      replayActive.sentOutcome) :
+    (replayOutcome : TcpActiveOutcomeAtCursor driver now tcp udp api initial inv isIp dev0 :=
+      replayActive.activeOutcome) :
     TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after := by
   refine tcp_turn_of_replay wakeInv doneInv
     (fun _ _ active step => replayActive cursor active step)
     (fun _ _ _ idle done => replayIdle cursor idle done) ?_ returned
-    (firstSent := fun _ step => replaySent cursor step)
+    (firstOutcome := fun _ _ active step => replayOutcome cursor active step)
   intro _ _ _ _ _ _ _ _ _ _ _ run pt _ _ same reach tx live _ _ done output
   refine tcp_turn_run_tail_of_guard wakeInv doneInv (fun _ _ => True) (fun _ _ => trivial) ?_ ?_
-    run (replaySent := fun reach tx live _ step => replaySent (.exact reach tx live) step)
+    run (replayOutcome := fun reach tx live _ active step => replayOutcome (.exact reach tx live) active step)
     (pt := pt) same reach tx live trivial done output
   · intro pt out w _ reach tx live _ active returned
     exact replayActive (start := pt.concrete) (out := out) (w := w)

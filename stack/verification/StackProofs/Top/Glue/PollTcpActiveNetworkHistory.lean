@@ -706,18 +706,18 @@ theorem tcp_fallback_turn_with_network_history
         (fun _ quiet' => tcp_active_exact_with_network (fun p t => choose_tcp_reaches_of_addressed_transport_api p t)
           extract hooks keepStackReady reach' tx' live' quiet' active' step')
     refine tcp_turn_run_tail_of_guard liveTcpWakeInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
-      (fun _ => NetworkPrepareQuiet) keepSentQuiet replay ?_ run (replaySent := ?_) (pt := pt)
+      (fun _ => NetworkPrepareQuiet) keepSentQuiet replay ?_ run (replayOutcome := ?_) (pt := pt)
       same reach txPt livePt (firstSentQuiet first) done output
     · intro pt' _ _ _ _ reach' tx' live' _ hIdle' hDone'
       exact terminal_tcp_idle_of_addressed_transport_api scheduleLift hooks.rowsLaw
         (fun _ h => h.1.1) tcpIdleInv_udpNetworkLive liveTcpDoneInv_udpNetworkLive
         (.exact reach' tx' live') hIdle' hDone'
-    · intro pt' out' _ reach' tx' live' quiet step'
-      obtain ⟨selected, _, control, joined, _, reached, trace, _, witness, kept⟩ :=
-        replay reach' tx' live' quiet (by intro impossible; cases impossible) step'
+    · intro pt' out' w' _ reach' tx' live' quiet active' step'
+      obtain ⟨selected, _, control, joined, _, reached, trace, clock, witness, kept⟩ :=
+        replay reach' tx' live' quiet active' step'
       exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out', control, joined⟩)
-        reached trace witness (by intro impossible; cases impossible)
-        (by intro impossible; cases impossible) kept
+        reached trace witness (fun _ => (tcp_step_keeps_udp isIp driver tcp udp step').2.trans clock.symm)
+        (fun impossible => (active' impossible).elim) kept
 
 /-- Direct consumer compatibility check: supplies `tcpActive` to
 `PollEntryAddressedConfig.egress_history_of_addressed_config_with_network`
