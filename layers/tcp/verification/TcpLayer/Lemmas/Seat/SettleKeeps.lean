@@ -62,7 +62,9 @@ theorem reset_closed_in_place_total (row : conn.Conn Bf Rn) :
   have hcg := TcpEffect.Congestion.new_of_iw hiw
   let rtoVal : U128 := UScalar.cast .U128 fictionet_core.rtt.TcpConfig.DEFAULT.initial_rto
   have hrtt : fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT =
-      ok { estimate := none, rto := rtoVal, backoffs := 0#u8, short_syn_timeout := false } := rfl
+      ok { estimate := none, rto := rtoVal, backoffs := 0#u8, short_syn_timeout := false } := by
+    unfold fictionet_core.rtt.Tcp.new
+    simp [lift, rtoVal]
   simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, hcg, hrtt, bind_ok,
     TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
   exact ⟨_, rfl⟩
