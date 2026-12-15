@@ -1,0 +1,216 @@
+//! The header's structs to the Rust API's types and back.
+
+use fictionet_net::iface::Endpoint as StackEndpoint;
+use fictionet_net::iface::ListenEndpoint as StackListen;
+use fictionet_net::socket::tcp::{
+    Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
+};
+use fictionet_net::socket::udp::UdpStatus as RustUdpStatus;
+use fictionet_net::time::Duration;
+use fictionet_net::wire::{IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv6Address};
+
+use crate::error::Code;
+use crate::types::{
+    Cidr, Endpoint, FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip, TcpOptions, TcpStatus, UdpStatus,
+};
+
+/// `FNET_RENO`.
+pub const RENO: u8 = 0;
+/// `FNET_CUBIC`.
+pub const CUBIC: u8 = 1;
+
+impl Ip {
+    /// The address, `None` for family `FAMILY_NONE`.
+    pub(crate) fn rust(&self) -> Result<Option<IpAddress>, Code> {
+        let b = self.bytes;
+        match self.family {
+            FAMILY_NONE => Ok(None),
+            FAMILY_IPV4 => Ok(Some(IpAddress::v4(b[0], b[1], b[2], b[3]))),
+            FAMILY_IPV6 => Ok(Some(IpAddress::Ipv6(Ipv6Address::from(b)))),
+            _ => Err(Code::Argument),
+        }
+    }
+
+    /// The address, which must be given.
+    pub(crate) fn required(&self) -> Result<IpAddress, Code> {
+        self.rust()?.ok_or(Code::Unaddressable)
+    }
+
+    /// `address` as C holds it.
+    pub(crate) fn of(address: Option<IpAddress>) -> Self {
+        let mut bytes = [0; 16];
+        let family = match address {
+            None => FAMILY_NONE,
+            Some(IpAddress::Ipv4(a)) => {
+                bytes[..4].copy_from_slice(&a.octets());
+                FAMILY_IPV4
+            }
+            Some(IpAddress::Ipv6(a)) => {
+                bytes = a.octets();
+                FAMILY_IPV6
+            }
+        };
+        Self { family, bytes }
+    }
+}
+
+impl Endpoint {
+    /// A remote end: its address must be given.
+    pub(crate) fn remote(&self) -> Result<IpEndpoint, Code> {
+        Ok(IpEndpoint::new(self.addr.required()?, self.port))
+    }
+
+    /// A local end: no address is every address.
+    pub(crate) fn local(&self) -> Result<IpListenEndpoint, Code> {
+        Ok(IpListenEndpoint {
+            addr: self.addr.rust()?,
+            port: self.port,
+        })
+    }
+
+    /// `e` as C holds it.
+    pub(crate) fn of(e: IpEndpoint) -> Self {
+        Self {
+            addr: Ip::of(Some(e.addr)),
+            port: e.port,
+        }
+    }
+
+    /// The stack's end `e`, or the empty end for none.
+    fn of_stack(e: Option<StackEndpoint>) -> Self {
+        e.map_or_else(Self::default, |e| Self::of(IpEndpoint::from(e)))
+    }
+
+    /// The stack's listening end `e`.
+    fn of_listen(e: StackListen) -> Self {
+        let e = IpListenEndpoint::from(e);
+        Self {
+            addr: Ip::of(e.addr),
+            port: e.port,
+        }
+    }
+}
+
+impl Cidr {
+    /// The address and prefix.
+    pub(crate) fn rust(&self) -> Result<IpCidr, Code> {
+        IpCidr::new(self.addr.required()?, self.prefix_len).map_err(|_| Code::PrefixTooLong)
+    }
+}
+
+/// `us` microseconds, none below zero.
+const fn duration(us: i64) -> Option<Duration> {
+    if us < 0 {
+        None
+    } else {
+        Some(Duration::from_micros(us as u64))
+    }
+}
+
+/// `d` in microseconds, -1 for none.
+fn micros(d: Option<Duration>) -> i64 {
+    match d {
+        Some(d) => i64::try_from(d.total_micros()).unwrap_or(i64::MAX),
+        None => -1,
+    }
+}
+
+impl TcpOptions {
+    /// The settings, checked.
+    pub(crate) const fn rust(&self) -> Result<RustTcpOptions, Code> {
+        let congestion_control = match self.congestion {
+            RENO => Algorithm::Reno,
+            CUBIC => Algorithm::Cubic,
+            _ => return Err(Code::Argument),
+        };
+        Ok(RustTcpOptions {
+            timeout: duration(self.timeout_us),
+            keep_alive: duration(self.keep_alive_us),
+            ack_delay: duration(self.ack_delay_us),
+            nagle_enabled: self.nagle != 0,
+            hop_limit: if self.hop_limit == 0 {
+                None
+            } else {
+                Some(self.hop_limit)
+            },
+            tos: self.tos,
+            congestion_control,
+            timestamps: self.timestamps != 0,
+        })
+    }
+
+    /// `o` as C holds it.
+    pub(crate) fn of(o: &RustTcpOptions) -> Self {
+        Self {
+            timeout_us: micros(o.timeout),
+            keep_alive_us: micros(o.keep_alive),
+            ack_delay_us: micros(o.ack_delay),
+            nagle: o.nagle_enabled.into(),
+            hop_limit: o.hop_limit.unwrap_or(0),
+            tos: o.tos,
+            congestion: match o.congestion_control {
+                Algorithm::Reno => RENO,
+                Algorithm::Cubic => CUBIC,
+            },
+            timestamps: o.timestamps.into(),
+        }
+    }
+}
+
+/// The state as `FNET_CLOSED` to `FNET_TIME_WAIT`.
+const fn state(s: State) -> u8 {
+    match s {
+        State::Closed => 0,
+        State::Listen => 1,
+        State::SynSent => 2,
+        State::SynReceived => 3,
+        State::Established => 4,
+        State::FinWait1 => 5,
+        State::FinWait2 => 6,
+        State::CloseWait => 7,
+        State::Closing => 8,
+        State::LastAck => 9,
+        State::TimeWait => 10,
+    }
+}
+
+impl TcpStatus {
+    /// `s` as C holds it.
+    pub(crate) fn of(s: &RustTcpStatus) -> Self {
+        Self {
+            state: state(s.state),
+            is_open: s.is_open.into(),
+            is_listening: s.is_listening.into(),
+            is_active: s.is_active.into(),
+            may_send: s.may_send.into(),
+            may_recv: s.may_recv.into(),
+            can_send: s.can_send.into(),
+            can_recv: s.can_recv.into(),
+            recv_capacity: s.recv_capacity,
+            send_capacity: s.send_capacity,
+            recv_queue: s.recv_queue,
+            send_queue: s.send_queue,
+            local: Endpoint::of_stack(s.local),
+            remote: Endpoint::of_stack(s.remote),
+            listen: Endpoint::of_listen(s.listen),
+        }
+    }
+}
+
+impl UdpStatus {
+    /// `s` as C holds it.
+    pub(crate) fn of(s: &RustUdpStatus) -> Self {
+        Self {
+            endpoint: Endpoint::of_listen(s.endpoint),
+            is_open: s.is_open.into(),
+            can_send: s.can_send.into(),
+            can_recv: s.can_recv.into(),
+            packet_recv_capacity: s.packet_recv_capacity,
+            packet_send_capacity: s.packet_send_capacity,
+            payload_recv_capacity: s.payload_recv_capacity,
+            payload_send_capacity: s.payload_send_capacity,
+            send_queue: s.send_queue,
+            recv_queue: s.recv_queue,
+        }
+    }
+}

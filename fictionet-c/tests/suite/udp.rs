@@ -1,0 +1,372 @@
+//! UDP and IPv4 bootstrap through the C calls, between two networks.
+
+use std::ptr;
+
+use super::common::{Host, OK, Queue, any, c, endpoint, ipv4, limits, pair};
+use fictionet_c::types::{BootstrapSocket, Endpoint, UdpSocket, UdpStatus};
+use fictionet_c::*;
+
+/// Polls both hosts until `done` holds.
+fn until(one: &mut Host, two: &mut Host, mut done: impl FnMut(&Host, &Host) -> bool) {
+    for ms in 0..200 {
+        assert_eq!(one.poll(ms), OK);
+        assert_eq!(two.poll(ms), OK);
+        if done(one, two) {
+            return;
+        }
+    }
+    panic!("not done in 200 polls");
+}
+
+/// Whether `u` has a datagram waiting.
+fn waiting(h: &Host, u: UdpSocket) -> bool {
+    let mut st = UdpStatus::default();
+    // SAFETY: live network and local.
+    assert_eq!(unsafe { fnet_udp_status(h.net, u, &raw mut st) }, OK);
+    st.can_recv == 1
+}
+
+/// Two hosts with a UDP socket each: 10.0.0.1 port 4000 and 10.0.0.2
+/// port 7.
+struct Two {
+    a: Host,
+    b: Host,
+    ua: UdpSocket,
+    ub: UdpSocket,
+    _queues: (Box<Queue>, Box<Queue>),
+}
+
+fn two() -> Two {
+    let (a, b, ab, ba) = pair(&limits());
+    let (mut ua, mut ub) = (UdpSocket::default(), UdpSocket::default());
+    // SAFETY (each call in this file): pointers to live locals, live
+    // networks.
+    unsafe {
+        assert_eq!(fnet_bind_udp(a.net, &any(4000), &raw mut ua), OK);
+        assert_eq!(fnet_bind_udp(b.net, &any(7), &raw mut ub), OK);
+    }
+    Two {
+        a,
+        b,
+        ua,
+        ub,
+        _queues: (ab, ba),
+    }
+}
+
+/// B's end.
+const TO_B: Endpoint = endpoint(ipv4(10, 0, 0, 2), 7);
+
+#[test]
+fn send_and_receive() {
+    let mut t = two();
+    unsafe {
+        let r = fnet_bind_udp(t.b.net, &any(0), &mut UdpSocket::default());
+        assert_eq!(r, c(Code::Unaddressable));
+        assert_eq!(
+            fnet_udp_send_to(t.a.net, t.ua, b"ping".as_ptr(), 4, &TO_B),
+            OK
+        );
+        let r = fnet_udp_send_to(t.a.net, t.ua, b"x".as_ptr(), 1, &any(7));
+        assert_eq!(r, c(Code::Unaddressable));
+    }
+    until(&mut t.a, &mut t.b, |_, b| waiting(b, t.ub));
+    let mut buf = [0u8; 64];
+    let (mut n, mut from) = (0, Endpoint::default());
+    unsafe {
+        let r = fnet_udp_recv_from(
+            t.b.net,
+            t.ub,
+            buf.as_mut_ptr(),
+            64,
+            &raw mut n,
+            &raw mut from,
+        );
+        assert_eq!(r, OK);
+        assert_eq!(&buf[..n], b"ping");
+        assert_eq!(from, endpoint(ipv4(10, 0, 0, 1), 4000));
+        let r = fnet_udp_recv_from(
+            t.b.net,
+            t.ub,
+            buf.as_mut_ptr(),
+            64,
+            &raw mut n,
+            ptr::null_mut(),
+        );
+        assert_eq!(r, c(Code::WouldBlock));
+        assert_eq!(fnet_udp_close(t.a.net, &raw mut t.ua), OK);
+        assert_eq!(t.ua, UdpSocket::default());
+        assert_eq!(
+            fnet_udp_close(t.a.net, &raw mut t.ua),
+            c(Code::InvalidHandle)
+        );
+    }
+}
+
+#[test]
+fn reply_written_and_read_in_place() {
+    let mut t = two();
+    let from = endpoint(ipv4(10, 0, 0, 1), 4000);
+    let mut room: *mut u8 = ptr::null_mut();
+    unsafe {
+        assert_eq!(
+            fnet_udp_reserve(t.b.net, t.ub, 4, &raw const from, &raw mut room),
+            OK
+        );
+        assert_eq!(t.b.poll(0), c(Code::Busy));
+        let other = UdpSocket {
+            serial: t.ub.serial + 99,
+            ..t.ub
+        };
+        assert_eq!(fnet_udp_commit(t.b.net, other), c(Code::Busy));
+        room.copy_from_nonoverlapping(b"pong".as_ptr(), 4);
+        assert_eq!(fnet_udp_commit(t.b.net, t.ub), OK);
+        assert_eq!(
+            fnet_udp_commit(t.b.net, t.ub),
+            c(Code::InvalidCount),
+            "nothing placed"
+        );
+    }
+    until(&mut t.a, &mut t.b, |a, _| waiting(a, t.ua));
+    let mut data: *const u8 = ptr::null();
+    let (mut n, mut sender) = (0, Endpoint::default());
+    unsafe {
+        let r = fnet_udp_fill_buf(t.a.net, t.ua, &raw mut data, &raw mut n, &raw mut sender);
+        assert_eq!(r, OK);
+        assert_eq!(std::slice::from_raw_parts(data, n), b"pong");
+        assert_eq!(sender, TO_B);
+        let r = fnet_udp_send_to(t.a.net, t.ua, b"x".as_ptr(), 1, &TO_B);
+        assert_eq!(r, c(Code::Busy));
+        assert_eq!(fnet_udp_consume(t.a.net, t.ua), OK);
+        assert_eq!(fnet_udp_consume(t.a.net, t.ua), c(Code::WouldBlock));
+    }
+}
+
+#[test]
+fn a_long_datagram_is_truncated_and_taken() {
+    let mut t = two();
+    unsafe {
+        let r = fnet_udp_send_to(t.a.net, t.ua, b"0123456789".as_ptr(), 10, &TO_B);
+        assert_eq!(r, OK);
+    }
+    until(&mut t.a, &mut t.b, |_, b| waiting(b, t.ub));
+    let mut buf = [0u8; 4];
+    let mut n = 0;
+    unsafe {
+        let r = fnet_udp_recv_from(
+            t.b.net,
+            t.ub,
+            buf.as_mut_ptr(),
+            4,
+            &raw mut n,
+            ptr::null_mut(),
+        );
+        assert_eq!(r, c(Code::Truncated));
+    }
+    assert!(!waiting(&t.b, t.ub), "the datagram was taken");
+}
+
+#[test]
+fn bootstrap_needs_a_port_alone() {
+    let (a, _b, _ab, _ba) = pair(&limits());
+    let mut u = UdpSocket::default();
+    let mut boot = BootstrapSocket::default();
+    let mut st = UdpStatus::default();
+    unsafe {
+        let on_address = endpoint(ipv4(10, 0, 0, 1), 68);
+        assert_eq!(fnet_bind_udp(a.net, &raw const on_address, &raw mut u), OK);
+        let kept = u;
+        let r = fnet_start_bootstrap(a.net, &raw mut u, &raw mut boot);
+        assert_eq!(r, c(Code::NotAnyIpv4));
+        assert_eq!(u, kept, "a refusal leaves the socket");
+        assert_eq!(fnet_udp_close(a.net, &raw mut u), OK);
+
+        assert_eq!(fnet_bind_udp(a.net, &any(68), &raw mut u), OK);
+        let old = u;
+        assert_eq!(fnet_start_bootstrap(a.net, &raw mut u, &raw mut boot), OK);
+        assert_eq!(u, UdpSocket::default(), "start clears the socket");
+        assert_eq!(
+            fnet_udp_status(a.net, old, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        let as_udp = UdpSocket {
+            net: boot.net,
+            index: boot.index,
+            serial: boot.serial,
+        };
+        assert_eq!(
+            fnet_udp_status(a.net, as_udp, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        let mut kept = boot;
+        assert_eq!(fnet_bootstrap_close(a.net, &raw mut boot), OK);
+        assert_eq!(
+            fnet_bootstrap_close(a.net, &raw mut boot),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_bootstrap_close(a.net, &raw mut kept),
+            c(Code::InvalidHandle)
+        );
+    }
+}
+
+#[test]
+fn bootstrap_broadcast_and_reply() {
+    let (mut client, mut server_host, _ab, _ba) = pair(&limits());
+    let mut socket = UdpSocket::default();
+    let mut boot = BootstrapSocket::default();
+    let mut server = UdpSocket::default();
+    unsafe {
+        assert_eq!(fnet_bind_udp(client.net, &any(68), &raw mut socket), OK);
+        assert_eq!(
+            fnet_start_bootstrap(client.net, &raw mut socket, &raw mut boot),
+            OK
+        );
+        assert_eq!(
+            fnet_bind_udp(server_host.net, &any(67), &raw mut server),
+            OK
+        );
+        let r = fnet_bootstrap_send_broadcast(client.net, boot, 67, b"discover".as_ptr(), 8);
+        assert_eq!(r, OK);
+    }
+    until(&mut client, &mut server_host, |_, b| waiting(b, server));
+    let mut buf = [0u8; 64];
+    let (mut len, mut from) = (0, Endpoint::default());
+    unsafe {
+        let r = fnet_udp_recv_from(
+            server_host.net,
+            server,
+            buf.as_mut_ptr(),
+            64,
+            &raw mut len,
+            &raw mut from,
+        );
+        assert_eq!(r, OK);
+        assert_eq!(&buf[..len], b"discover");
+        assert_eq!(from, endpoint(ipv4(0, 0, 0, 0), 68), "sent from 0.0.0.0");
+        let to_a = endpoint(ipv4(10, 0, 0, 1), 68);
+        assert_eq!(
+            fnet_udp_send_to(
+                server_host.net,
+                server,
+                b"reply!".as_ptr(),
+                6,
+                &raw const to_a
+            ),
+            OK
+        );
+    }
+    until(&mut client, &mut server_host, |host, _| unsafe {
+        fnet_bootstrap_recv_from(
+            host.net,
+            boot,
+            buf.as_mut_ptr(),
+            64,
+            &raw mut len,
+            ptr::null_mut(),
+        ) == OK
+    });
+    assert_eq!(&buf[..len], b"reply!");
+    unsafe {
+        let to_b = endpoint(ipv4(10, 0, 0, 2), 67);
+        assert_eq!(
+            fnet_bootstrap_send_to(client.net, boot, b"req".as_ptr(), 3, &raw const to_b),
+            OK
+        );
+    }
+}
+
+#[test]
+fn bootstrap_ends() {
+    let (host, _q) = Host::looped(1, &limits());
+    let mut socket = UdpSocket::default();
+    let mut boot = BootstrapSocket::default();
+    let mut st = UdpStatus::default();
+    unsafe {
+        assert_eq!(fnet_bind_udp(host.net, &any(68), &raw mut socket), OK);
+        assert_eq!(
+            fnet_start_bootstrap(host.net, &raw mut socket, &raw mut boot),
+            OK
+        );
+        let kept = boot;
+        assert_eq!(
+            fnet_end_bootstrap(host.net, &raw mut boot, &raw mut socket),
+            OK
+        );
+        assert_eq!(boot, BootstrapSocket::default());
+        let r = fnet_bootstrap_send_broadcast(host.net, kept, 67, b"x".as_ptr(), 1);
+        assert_eq!(r, c(Code::InvalidHandle));
+        assert_eq!(fnet_udp_status(host.net, socket, &raw mut st), OK);
+        assert_eq!(st.endpoint.port, 68, "the binding is kept");
+    }
+}
+
+#[test]
+fn foreign_handles_are_refused() {
+    let t = two();
+    let mut st = UdpStatus::default();
+    let mut moved = t.ua;
+    unsafe {
+        assert_eq!(
+            fnet_udp_status(t.b.net, t.ua, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_udp_close(t.b.net, &raw mut moved),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(fnet_udp_status(t.a.net, t.ua, &raw mut st), OK, "untouched");
+    }
+}
+
+#[test]
+fn null_pointers_are_refused() {
+    let t = two();
+    let (net, u) = (t.a.net, t.ua);
+    let null = c(Code::Null);
+    let mut n = 0;
+    let none = BootstrapSocket::default();
+    unsafe {
+        assert_eq!(
+            fnet_bind_udp(net, ptr::null(), &mut UdpSocket::default()),
+            null
+        );
+        assert_eq!(fnet_bind_udp(net, &any(10), ptr::null_mut()), null);
+        assert_eq!(
+            fnet_udp_send_to(net, u, b"x".as_ptr(), 1, ptr::null()),
+            null
+        );
+        assert_eq!(fnet_udp_send_to(net, u, ptr::null(), 1, &TO_B), null);
+        let r = fnet_udp_recv_from(net, u, ptr::null_mut(), 0, ptr::null_mut(), ptr::null_mut());
+        assert_eq!(r, null);
+        assert_eq!(fnet_udp_status(net, u, ptr::null_mut()), null);
+        assert_eq!(fnet_udp_close(net, ptr::null_mut()), null);
+        assert_eq!(
+            fnet_udp_reserve(net, u, 1, ptr::null(), &mut ptr::null_mut()),
+            null
+        );
+        assert_eq!(fnet_udp_reserve(net, u, 1, &TO_B, ptr::null_mut()), null);
+        let r = fnet_udp_fill_buf(net, u, ptr::null_mut(), &raw mut n, ptr::null_mut());
+        assert_eq!(r, null);
+        let r = fnet_start_bootstrap(net, ptr::null_mut(), &mut BootstrapSocket::default());
+        assert_eq!(r, null);
+        assert_eq!(fnet_start_bootstrap(net, &mut { u }, ptr::null_mut()), null);
+        assert_eq!(
+            fnet_end_bootstrap(net, ptr::null_mut(), &mut UdpSocket::default()),
+            null
+        );
+        assert_eq!(
+            fnet_bootstrap_send_broadcast(net, none, 1, ptr::null(), 1),
+            null
+        );
+        let r =
+            fnet_bootstrap_recv_from(net, none, ptr::null_mut(), 1, &raw mut n, ptr::null_mut());
+        assert_eq!(r, null);
+        assert_eq!(fnet_bootstrap_close(net, ptr::null_mut()), null);
+        assert_eq!(fnet_udp_commit(ptr::null_mut(), u), null);
+        assert_eq!(fnet_udp_consume(ptr::null_mut(), u), null);
+        let mut st = UdpStatus::default();
+        assert_eq!(fnet_udp_status(net, u, &raw mut st), OK, "untouched");
+    }
+}

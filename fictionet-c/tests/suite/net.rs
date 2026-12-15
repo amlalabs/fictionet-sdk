@@ -1,0 +1,335 @@
+//! A network's life through the C calls: its memory, making and
+//! destroying it, polling, the interface, and the error messages.
+
+use std::ffi::CStr;
+use std::ptr;
+
+use super::common::{Host, OK, Queue, Wire, c, config, ipv4, limits};
+use fictionet_c::types::{Cidr, Device, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits};
+use fictionet_c::*;
+
+/// The octets `limits` needs.
+fn size_of(limits: &Limits) -> Result<usize, i32> {
+    let mut size = 0;
+    // SAFETY: both pointers are to live locals.
+    match unsafe { fnet_layout(limits, &raw mut size) } {
+        OK => Ok(size),
+        e => Err(e),
+    }
+}
+
+/// A device on a fresh loopback, and its queue and wire.
+fn device() -> (Device, Box<Wire>, Box<Queue>) {
+    let mut q = Box::<Queue>::default();
+    let p = ptr::from_mut(q.as_mut());
+    let mut w = Box::new(Wire::new(p, p));
+    (w.device(), w, q)
+}
+
+/// `fnet_new` on `memory` with these settings.
+fn make(
+    memory: &mut [u8],
+    cfg: &types::Config,
+    limits: &Limits,
+    device: &Device,
+) -> (i32, *mut Net) {
+    let mut net = ptr::null_mut();
+    // SAFETY: every pointer is to a live local; the memory outlives the
+    // network in each test.
+    let r = unsafe {
+        fnet_new(
+            memory.as_mut_ptr(),
+            memory.len(),
+            cfg,
+            limits,
+            device,
+            0,
+            &raw mut net,
+        )
+    };
+    (r, net)
+}
+
+#[test]
+fn layout_grows_with_limits_and_refuses_bad_ones() {
+    let none = Limits::default();
+    let small = size_of(&none).unwrap();
+    let more = size_of(&limits()).unwrap();
+    assert!(more > small);
+    let bad = Limits {
+        udp_payload_bytes: 10,
+        ..limits()
+    };
+    assert_eq!(size_of(&bad), Err(c(Code::Layout)));
+    let huge = Limits {
+        tcp_sockets: usize::MAX,
+        ..limits()
+    };
+    assert_eq!(size_of(&huge), Err(c(Code::Layout)));
+    unsafe {
+        assert_eq!(fnet_layout(ptr::null(), &mut 0), c(Code::Null));
+        assert_eq!(fnet_layout(&raw const none, ptr::null_mut()), c(Code::Null));
+    }
+}
+
+#[test]
+fn new_on_any_alignment_and_destroy() {
+    let (dev, _w, _q) = device();
+    let size = size_of(&limits()).unwrap();
+    let mut memory = vec![0u8; size + 1];
+    // One octet in: memory of any alignment will do.
+    let (r, mut net) = make(&mut memory[1..], &config(1), &limits(), &dev);
+    assert_eq!(r, OK);
+    assert!(!net.is_null());
+    let kept = net;
+    unsafe {
+        assert_eq!(fnet_poll(net, &raw const dev, 0, ptr::null_mut()), OK);
+        assert_eq!(fnet_destroy(&raw mut net), OK);
+        assert!(net.is_null(), "destroy clears the pointer");
+        assert_eq!(fnet_destroy(&raw mut net), c(Code::Null));
+        assert_eq!(fnet_destroy(ptr::null_mut()), c(Code::Null));
+        // A copy of the destroyed network's pointer is refused.
+        let mut delay = 0;
+        assert_eq!(fnet_poll_delay(kept, 0, &raw mut delay), c(Code::Argument));
+    }
+    // The memory serves another network.
+    let (r, mut again) = make(&mut memory[1..], &config(1), &limits(), &dev);
+    assert_eq!(r, OK);
+    unsafe {
+        assert_eq!(fnet_destroy(&raw mut again), OK);
+    }
+}
+
+#[test]
+fn new_refuses_what_it_cannot_take() {
+    let (dev, _w, _q) = device();
+    let l = limits();
+    let size = size_of(&l).unwrap();
+    let mut memory = vec![0u8; size];
+    let short = make(&mut memory[..size - 1], &config(1), &l, &dev).0;
+    assert_eq!(short, c(Code::Memory));
+    let mut no_ports = config(1);
+    no_ports.has_udp_ports = 0;
+    assert_eq!(
+        make(&mut memory, &no_ports, &l, &dev).0,
+        c(Code::NoUdpPorts)
+    );
+    let mut bad_id = config(1);
+    bad_id.has_id = 1;
+    bad_id.id = 1 << 31;
+    assert_eq!(make(&mut memory, &bad_id, &l, &dev).0, c(Code::InvalidId));
+    let mut bad_medium = dev;
+    bad_medium.medium = 9;
+    assert_eq!(
+        make(&mut memory, &config(1), &l, &bad_medium).0,
+        c(Code::Argument)
+    );
+    let mut no_send = dev;
+    no_send.send = None;
+    assert_eq!(
+        make(&mut memory, &config(1), &l, &no_send).0,
+        c(Code::Argument)
+    );
+    let mut tiny_mtu = dev;
+    tiny_mtu.mtu = 20;
+    assert_eq!(
+        make(&mut memory, &config(1), &l, &tiny_mtu).0,
+        c(Code::Device)
+    );
+    // A chosen identity works.
+    let mut named = config(1);
+    named.has_id = 1;
+    named.id = 7;
+    let (r, mut n) = make(&mut memory, &named, &l, &dev);
+    assert_eq!(r, OK);
+    unsafe {
+        assert_eq!(fnet_destroy(&raw mut n), OK);
+    }
+}
+
+#[test]
+fn new_refuses_null_pointers() {
+    let (dev, _w, _q) = device();
+    let (l, cfg) = (limits(), config(1));
+    let size = size_of(&l).unwrap();
+    let mut memory = vec![0u8; size];
+    let m = memory.as_mut_ptr();
+    let mut net = ptr::null_mut();
+    let null = c(Code::Null);
+    unsafe {
+        assert_eq!(
+            fnet_new(
+                ptr::null_mut(),
+                size,
+                &raw const cfg,
+                &raw const l,
+                &raw const dev,
+                0,
+                &raw mut net
+            ),
+            null
+        );
+        assert_eq!(
+            fnet_new(
+                m,
+                size,
+                ptr::null(),
+                &raw const l,
+                &raw const dev,
+                0,
+                &raw mut net
+            ),
+            null
+        );
+        assert_eq!(
+            fnet_new(
+                m,
+                size,
+                &raw const cfg,
+                ptr::null(),
+                &raw const dev,
+                0,
+                &raw mut net
+            ),
+            null
+        );
+        assert_eq!(
+            fnet_new(
+                m,
+                size,
+                &raw const cfg,
+                &raw const l,
+                ptr::null(),
+                0,
+                &raw mut net
+            ),
+            null
+        );
+        assert_eq!(
+            fnet_new(
+                m,
+                size,
+                &raw const cfg,
+                &raw const l,
+                &raw const dev,
+                0,
+                ptr::null_mut()
+            ),
+            null
+        );
+    }
+    assert!(net.is_null(), "nothing written on a refusal");
+}
+
+#[test]
+fn poll_and_delay() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let mut changed = 9;
+    let mut delay = 0;
+    unsafe {
+        assert_eq!(
+            fnet_poll(h.net, &raw const h.device, 0, &raw mut changed),
+            OK
+        );
+        assert!(changed <= 1);
+        assert_eq!(
+            fnet_poll(h.net, ptr::null(), 0, ptr::null_mut()),
+            c(Code::Null)
+        );
+        assert_eq!(
+            fnet_poll(ptr::null_mut(), &raw const h.device, 0, ptr::null_mut()),
+            c(Code::Null)
+        );
+        assert_eq!(fnet_poll_delay(h.net, 0, &raw mut delay), OK);
+        assert!(delay >= -1);
+        assert_eq!(fnet_poll_delay(h.net, 0, ptr::null_mut()), c(Code::Null));
+    }
+    assert_eq!(h.poll(1), OK);
+}
+
+/// An IPv6 address of the interface.
+const V6: Ip = Ip {
+    family: FAMILY_IPV6,
+    bytes: [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+};
+
+/// `addr/prefix_len`.
+const fn cidr(addr: Ip, prefix_len: u8) -> Cidr {
+    Cidr { addr, prefix_len }
+}
+
+#[test]
+fn addresses() {
+    let (h, _q) = Host::looped(1, &limits());
+    let good = [cidr(ipv4(10, 0, 0, 5), 24), cidr(V6, 64)];
+    let unknown = cidr(
+        Ip {
+            family: 5,
+            bytes: [0; 16],
+        },
+        8,
+    );
+    unsafe {
+        assert_eq!(fnet_set_addresses(h.net, good.as_ptr(), 2), OK);
+        let r = fnet_set_addresses(h.net, &cidr(ipv4(127, 0, 0, 1), 8), 1);
+        assert_eq!(r, c(Code::Address));
+        let r = fnet_set_addresses(h.net, &cidr(ipv4(10, 0, 0, 5), 33), 1);
+        assert_eq!(r, c(Code::PrefixTooLong));
+        assert_eq!(
+            fnet_set_addresses(h.net, &raw const unknown, 1),
+            c(Code::Argument)
+        );
+        assert_eq!(fnet_set_addresses(h.net, ptr::null(), 1), c(Code::Null));
+        assert_eq!(
+            fnet_set_addresses(h.net, ptr::null(), 0),
+            OK,
+            "no addresses at all"
+        );
+        assert_eq!(fnet_set_addresses(h.net, good.as_ptr(), 1), OK);
+    }
+}
+
+#[test]
+fn routes_and_groups() {
+    let (h, _q) = Host::looped(1, &limits());
+    let group = ipv4(224, 0, 0, 251);
+    let mut joined = 0;
+    unsafe {
+        assert_eq!(fnet_set_default_route(h.net, &ipv4(10, 0, 0, 254)), OK);
+        assert_eq!(fnet_set_default_route(h.net, &V6), OK);
+        assert_eq!(fnet_set_default_route(h.net, ptr::null()), c(Code::Null));
+        assert_eq!(fnet_remove_default_route(h.net, FAMILY_IPV4), OK);
+        assert_eq!(fnet_remove_default_route(h.net, FAMILY_IPV6), OK);
+        assert_eq!(fnet_remove_default_route(h.net, 3), c(Code::Argument));
+        assert_eq!(
+            fnet_join_multicast(h.net, &raw const group, &raw mut joined),
+            OK
+        );
+        assert_eq!(joined, 1);
+        assert_eq!(
+            fnet_leave_multicast(h.net, &raw const group, ptr::null_mut()),
+            OK
+        );
+        assert_eq!(
+            fnet_leave_multicast(h.net, &raw const group, &raw mut joined),
+            OK
+        );
+        assert_eq!(joined, 0, "no longer joined");
+        let r = fnet_join_multicast(h.net, ptr::null(), &raw mut joined);
+        assert_eq!(r, c(Code::Null));
+    }
+}
+
+#[test]
+fn every_code_has_a_message() {
+    for code in -29..=0 {
+        let m = unsafe { CStr::from_ptr(fnet_error_message(code)) };
+        assert!(!m.is_empty());
+        assert_ne!(m, c"unknown error", "code {code}");
+    }
+    let m = unsafe { CStr::from_ptr(fnet_error_message(-1000)) };
+    assert_eq!(m, c"unknown error");
+    let m = unsafe { CStr::from_ptr(fnet_error_message(c(Code::Busy))) };
+    assert_eq!(m, c"a buffer is out, or the network is polling");
+    assert_eq!(FAMILY_IPV4, 4);
+}

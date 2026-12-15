@@ -48,7 +48,9 @@ and commits it (see `base/core/verification/README.md`, "The pin").
 
 Every crate takes the workspace lints with `[lints] workspace = true` in its
 `Cargo.toml`: clippy's `all`, `pedantic` and `nursery` groups, documentation
-on every public item, and no unsafe code. `clippy.toml` limits a function to
+on every public item, and no unsafe code (`fictionet-c`, the C API, is the
+one crate with unsafe code: it sits at the C boundary, and each unsafe block
+there says why it is sound). `clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 
