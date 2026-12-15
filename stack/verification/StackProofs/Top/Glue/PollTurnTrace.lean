@@ -526,6 +526,142 @@ theorem udp_turn_of_trace {IS_IP : Bool} {driver : device.Device D}
 
 /-- Inductively lift any finite `TcpTurnRun` to an ordered `TcpTurnTrace`, given
 a per-step joined lift for each `tcp_step` executed in the run. -/
+theorem tcp_turn_run_lift_live {IS_IP : Bool} {driver : device.Device D}
+    {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
+    {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
+    {ts : time.Instant} {udpMay : Bool}
+    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+    {sent finalSent : Bool} {went : iface.Went}
+    (run : TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' finalSent went)
+    (live : iface.InterfaceOf R MB → D →
+      sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
+      Control → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop)
+    (liftStep : ∀ {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D}
+      {set0 set1 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+      {c0 : Control} {j0 : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+      {w : iface.Went},
+      Related s0 set0 c0 j0 → live s0 dev0 set0 c0 j0 →
+      iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s0 ts dev0 set0 =
+        ok (w, s1, dev1, set1) →
+      ∃ c1 j1 ops,
+        TurnStepJoined driver tcpMem udpMem ts s0 dev0 set0 c0 j0 w ops s1 dev1 set1 c1 j1 ∧ live s1 dev1 set1 c1 j1)
+    (cacheWake : ∀ s d set c j wake, live s d set c j →
+      fictionet_layer_tcp.Tcp.single_row_idle_wake tcpMem.fictionet_layer_tcpmemoryMemoryInst
+        set.tcp.host = ok wake → wake ≠ 0#u64 →
+      live s d { set with tcp := { set.tcp with due_at := wake } } c j) :
+    ∀ {control : Control}
+      {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses},
+      Related s set control joined → live s dev set control joined →
+      ∃ control' joined' ops,
+        TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
+          s' dev' set' control' joined' finalSent went ops ∧ live s' dev' set' control' joined' := by
+  induction run with
+  | stop notSent step =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    have hNil : ops = [] := witness.ops_nil_iff.mpr notSent
+    subst hNil
+    exact ⟨c1, j1, [], .stop notSent step witness, kept⟩
+  | sentIdle step idle nz future =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      exact ⟨c1, j1, [_],
+        .sentIdle step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          idle nz future, cacheWake _ _ _ _ _ _ kept idle nz⟩
+  | sentYieldWake step idle nz due yield =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      exact ⟨c1, j1, [_],
+        .sentYieldWake step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          idle nz due yield, cacheWake _ _ _ _ _ _ kept idle nz⟩
+  | sentMoreWake step idle nz due noYield _ ih =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      obtain ⟨c2, j2, restOps, restTrace, preserved⟩ :=
+        ih (Related.frame postRel id rfl) (cacheWake _ _ _ _ _ _ kept idle nz)
+      exact ⟨c2, j2, _ :: restOps,
+        .sentMoreWake step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          idle nz due noYield restTrace, preserved⟩
+  | sentYield step idle yield =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      exact ⟨c1, j1, [_],
+        .sentYield step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          idle yield, kept⟩
+  | sentMore step idle noYield _ ih =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      obtain ⟨c2, j2, restOps, restTrace, preserved⟩ := ih postRel kept
+      exact ⟨c2, j2, _ :: restOps,
+        .sentMore step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          idle noYield restTrace, preserved⟩
+
+/-- Inductively lift any finite `UdpTurnRun` to an ordered `UdpTurnTrace`, given
+a per-step joined lift for each `udp_step` executed in the run. -/
+theorem udp_turn_run_lift_live {IS_IP : Bool} {driver : device.Device D}
+    {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
+    {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
+    {ts : time.Instant} {tcpDue : Bool}
+    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+    {sent finalSent : Bool} {went : iface.Went}
+    (run : UdpTurnRun IS_IP driver tcpMem udpMem ts tcpDue s dev set sent s' dev' set' finalSent went)
+    (live : iface.InterfaceOf R MB → D →
+      sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
+      Control → Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop)
+    (liftStep : ∀ {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D}
+      {set0 set1 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
+      {c0 : Control} {j0 : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+      {w : iface.Went},
+      Related s0 set0 c0 j0 → live s0 dev0 set0 c0 j0 →
+      iface.egress.InterfaceOf.udp_step IS_IP driver tcpMem udpMem s0 ts dev0 set0 =
+        ok (w, s1, dev1, set1) →
+      ∃ c1 j1 ops,
+        TurnStepJoined driver tcpMem udpMem ts s0 dev0 set0 c0 j0 w ops s1 dev1 set1 c1 j1 ∧ live s1 dev1 set1 c1 j1) :
+    ∀ {control : Control}
+      {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses},
+      Related s set control joined → live s dev set control joined →
+      ∃ control' joined' ops,
+        UdpTurnTrace IS_IP driver tcpMem udpMem ts tcpDue s dev set control joined sent
+          s' dev' set' control' joined' finalSent went ops ∧ live s' dev' set' control' joined' := by
+  induction run with
+  | stop notSent step =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    have hNil : ops = [] := witness.ops_nil_iff.mpr notSent
+    subst hNil
+    exact ⟨c1, j1, [], .stop notSent step witness, kept⟩
+  | sentYield step yield =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      exact ⟨c1, j1, [_],
+        .sentYield step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          yield, kept⟩
+  | sentMore step noYield _ ih =>
+    intro control joined rel stateLive
+    obtain ⟨c1, j1, ops, witness, kept⟩ := liftStep rel stateLive step
+    cases witness with
+    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
+      obtain ⟨c2, j2, restOps, restTrace, preserved⟩ := ih postRel kept
+      exact ⟨c2, j2, _ :: restOps,
+        .sentMore step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
+          noYield restTrace, preserved⟩
+
+/-- Inductively lift any finite `TcpTurnRun` to an ordered `TcpTurnTrace`, given
+a per-step joined lift for each `tcp_step` executed in the run. -/
 theorem tcp_turn_run_lift {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
@@ -549,55 +685,12 @@ theorem tcp_turn_run_lift {IS_IP : Bool} {driver : device.Device D}
       ∃ control' joined' ops,
         TcpTurnTrace IS_IP driver tcpMem udpMem ts udpMay s dev set control joined sent
           s' dev' set' control' joined' finalSent went ops := by
-  induction run with
-  | stop notSent step =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    have hNil : ops = [] := witness.ops_nil_iff.mpr notSent
-    subst hNil
-    exact ⟨c1, j1, [], .stop notSent step witness⟩
-  | sentIdle step idle nz future =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      exact ⟨c1, j1, [_],
-        .sentIdle step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          idle nz future⟩
-  | sentYieldWake step idle nz due yield =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      exact ⟨c1, j1, [_],
-        .sentYieldWake step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          idle nz due yield⟩
-  | sentMoreWake step idle nz due noYield _ ih =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      obtain ⟨c2, j2, restOps, restTrace⟩ := ih (Related.frame postRel id rfl)
-      exact ⟨c2, j2, _ :: restOps,
-        .sentMoreWake step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          idle nz due noYield restTrace⟩
-  | sentYield step idle yield =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      exact ⟨c1, j1, [_],
-        .sentYield step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          idle yield⟩
-  | sentMore step idle noYield _ ih =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      obtain ⟨c2, j2, restOps, restTrace⟩ := ih postRel
-      exact ⟨c2, j2, _ :: restOps,
-        .sentMore step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          idle noYield restTrace⟩
+  intro control joined related
+  obtain ⟨control', joined', ops, trace, _⟩ := tcp_turn_run_lift_live run
+    (fun _ _ _ _ _ => True) (fun rel _ step => by
+      obtain ⟨c, j, ops, matched⟩ := liftStep rel step
+      exact ⟨c, j, ops, matched, True.intro⟩) (fun _ _ _ _ _ _ h _ _ => h) related True.intro
+  exact ⟨control', joined', ops, trace⟩
 
 /-- Inductively lift any finite `UdpTurnRun` to an ordered `UdpTurnTrace`, given
 a per-step joined lift for each `udp_step` executed in the run. -/
@@ -624,30 +717,12 @@ theorem udp_turn_run_lift {IS_IP : Bool} {driver : device.Device D}
       ∃ control' joined' ops,
         UdpTurnTrace IS_IP driver tcpMem udpMem ts tcpDue s dev set control joined sent
           s' dev' set' control' joined' finalSent went ops := by
-  induction run with
-  | stop notSent step =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    have hNil : ops = [] := witness.ops_nil_iff.mpr notSent
-    subst hNil
-    exact ⟨c1, j1, [], .stop notSent step witness⟩
-  | sentYield step yield =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      exact ⟨c1, j1, [_],
-        .sentYield step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          yield⟩
-  | sentMore step noYield _ ih =>
-    intro control joined rel
-    obtain ⟨c1, j1, ops, witness⟩ := liftStep rel step
-    cases witness with
-    | sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared =>
-      obtain ⟨c2, j2, restOps, restTrace⟩ := ih postRel
-      exact ⟨c2, j2, _ :: restOps,
-        .sentMore step (.sent preRel prep midRel clockSame transmit exactLen emit send postRel cleared)
-          noYield restTrace⟩
+  intro control joined related
+  obtain ⟨control', joined', ops, trace, _⟩ := udp_turn_run_lift_live run
+    (fun _ _ _ _ _ => True) (fun rel _ step => by
+      obtain ⟨c, j, ops, matched⟩ := liftStep rel step
+      exact ⟨c, j, ops, matched, True.intro⟩) related True.intro
+  exact ⟨control', joined', ops, trace⟩
 
 end TurnTraces
 
@@ -661,6 +736,8 @@ end TurnTraces
 #print axioms udp_turn_trace_related
 #print axioms tcp_turn_of_trace
 #print axioms udp_turn_of_trace
+#print axioms tcp_turn_run_lift_live
+#print axioms udp_turn_run_lift_live
 #print axioms tcp_turn_run_lift
 #print axioms udp_turn_run_lift
 
