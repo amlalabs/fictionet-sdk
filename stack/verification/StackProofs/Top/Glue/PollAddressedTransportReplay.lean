@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollLowerStepReplay
+import StackProofs.Top.Glue.PollEgressNetworkHistory
 
 /-! Replay a native transport selection and any addressed idle prepare in the same scheduler. -/
 
@@ -267,6 +268,38 @@ theorem lower_step_replay_of_network_live
   exact lower_step_replay_by_rows bundle.m₁ bundle.m₂ bundle.insideRetry linkLive ipLive related
     ready sizeBound deviceExact step
 
+/-- Replay a native lower step and carry the connected Link/IP history to
+its exact output. This works while the transport retry's prepare is pending. -/
+theorem lower_step_replay_of_network_history
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {point : Point} {answer : iface.Went} {stack : Stack R MB} {dev : D} {history : _}
+    (network : ChainInv StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
+      (fun s h => ∃ log, Rel₁ s log h) (fun s h => ∃ log, Rel₂ s log h) point.joined.lower history)
+    (related : RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets
+      point.control point.joined)
+    (ready : LowerStackReady point.concrete.ifaceState.stack)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
+    (step : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined output,
+      let next : Point := ⟨{ point.concrete with
+        ifaceState := { point.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now Tcp udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
+      RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+      ∃ history', ChainInv StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
+        (fun s h => ∃ log, Rel₁ s log h) (fun s h => ∃ log, Rel₂ s log h) next.joined.lower history' := by
+  have ⟨h₁, h₂, ⟨g₁, linkLive⟩, ⟨g₂, ipLive⟩, _⟩ := network
+  obtain ⟨control, joined, output, call, kept⟩ :=
+    lower_step_replay_of_network_live (bundle := bundle) ⟨g₁, h₁, linkLive⟩ ⟨g₂, h₂, ipLive⟩
+      related ready sizeBound deviceExact step
+  have networkLaws := chain_lawful bundle.joini.toHeldLessons bundle.insideRetry bundle.resi
+    bundle.m₁.lawful bundle.m₁.answers bundle.m₂.lawful bundle.p₂.ofRel
+    (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
+  exact ⟨control, joined, output, call, kept, call.keeps_network_history networkLaws network⟩
+
 /-- Replay a native lower step using the Link and IP histories of the joined state. -/
 theorem lower_step_replay_of_layerStatesLive
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
@@ -367,33 +400,20 @@ theorem lower_step_replay_after_transport_retry
       RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
       PollReach tcp udp api initial next.joined ∧ LayerStatesLive bundle next.joined ∧
       TxDeviceTrace driver now mid.concrete.dev ops next.concrete.dev ∧ ops.map FrameOp.bytes = output.toList := by
-  obtain ⟨g₁, h₁, g₂, h₂, _, _, _, _, _, linkLive, ipLive, _, _, _, _⟩ := live.unpacked
-  rw [congrArg (fun s : Layers => s.lower.lower) related.2] at linkLive
-  rw [congrArg (fun s : Layers => s.lower.upper) related.2] at ipLive
-  have network :
-      (∃ log history, Rel₁ mid.concrete.ifaceState.stack.link log history) ∧
-      (∃ log history, Rel₂ mid.concrete.ifaceState.stack.ip log history) := by
-    have write := retry.elim tcp_step_retry_network_write udp_step_retry_network_write
-    cases write with
-    | unchanged link ip =>
-      exact ⟨⟨g₁, h₁, link.symm ▸ linkLive⟩, ⟨g₂, h₂, ip.symm ▸ ipLive⟩⟩
-    | ipWant request link want =>
-      obtain ⟨_, events, ran, kept, _⟩ := bundle.m₂.want
-        ready.concrete.ifaceState.stack.last_now request ipLive
-      have same := Library.ok_inj (ran.symm.trans want)
-      exact ⟨⟨g₁, h₁, link.symm ▸ linkLive⟩, ⟨g₂ ++ events, h₂, same ▸ kept⟩⟩
-    | linkWant request ip want =>
-      obtain ⟨_, events, ran, kept, _⟩ := bundle.m₁.want
-        ready.concrete.ifaceState.stack.last_now request linkLive
-      have same := Library.ok_inj (ran.symm.trans want)
-      exact ⟨⟨g₁ ++ events, h₁, same ▸ kept⟩, ⟨g₂, h₂, ip.symm ▸ ipLive⟩⟩
-  have linkEq : mid.joined.lower.lower = mid.concrete.ifaceState.stack.link :=
-    congrArg (fun s : Layers => s.lower.lower) midRelated.2
-  have ipEq : mid.joined.lower.upper = mid.concrete.ifaceState.stack.ip :=
-    congrArg (fun s : Layers => s.lower.upper) midRelated.2
-  rw [← linkEq, ← ipEq] at network
-  obtain ⟨control, joined, output, call, kept⟩ :=
-    lower_step_replay_of_network_live (bundle := bundle) network.1 network.2
+  obtain ⟨_, _, _, ⟨_, network, _⟩, _, _⟩ := live.outerInv
+  have readyLower : ready.joined.lower = ⟨ready.concrete.ifaceState.stack.link,
+      ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩ :=
+    congrArg (fun s : Layers => s.lower) related.2
+  have midLower : mid.joined.lower = ⟨mid.concrete.ifaceState.stack.link,
+      mid.concrete.ifaceState.stack.ip, mid.control.networkPending⟩ :=
+    congrArg (fun s : Layers => s.lower) midRelated.2
+  rw [readyLower] at network
+  have write := retry.elim tcp_step_retry_network_write udp_step_retry_network_write
+  have network := write.keeps_network_history (pendingAfter := mid.control.networkPending)
+    bundle.m₁.lawful bundle.m₂.lawful network
+  rw [← midLower] at network
+  obtain ⟨control, joined, output, call, kept, _⟩ :=
+    lower_step_replay_of_network_history (bundle := bundle) network
       midRelated midReady sizeBound deviceExact lower
   obtain ⟨ops, reached, trace, bytes⟩ := handoff reach call
   exact ⟨control, joined, output, ops, call, kept, reached, extract reached, trace, bytes⟩
@@ -620,6 +640,7 @@ end LiveHistory
 #print axioms egress_turn_of_addressed_transports
 #print axioms UdpStepReplay.with_socket_live
 #print axioms lower_step_replay_of_network_live
+#print axioms lower_step_replay_of_network_history
 #print axioms lower_step_replay_of_layerStatesLive
 #print axioms lower_step_replay_of_reached
 #print axioms lower_step_replay_after_transport_retry
