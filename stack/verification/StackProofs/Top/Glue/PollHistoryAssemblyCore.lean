@@ -257,6 +257,18 @@ inductive TurnHistoryOutcome
       (liveMid : inv mid) :
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Retry mid.concrete
 
+/-- Read the reached point, device trace and live state of a successful send. -/
+theorem TurnHistoryOutcome.sent_parts
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv : Point → Prop} {dev0 : D} {after : State}
+    (outcome : TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent after) :
+    ∃ control joined ops, PollReach tcp udp api initial joined ∧
+      TxDeviceTrace driver now dev0 ops after.dev ∧ inv ⟨after, control, joined⟩ := by
+  cases outcome with
+  | @settled _ pt ops _ reached tx live => exact ⟨pt.control, pt.joined, ops, reached, tx, live⟩
+
 /-- Continue from a settled outcome using the exact returned point. -/
 theorem TurnHistoryOutcome.exactCursor
     {driver : device.Device D} {now : time.Instant}

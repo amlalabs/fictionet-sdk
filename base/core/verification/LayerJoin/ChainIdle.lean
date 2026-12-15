@@ -404,10 +404,87 @@ theorem scheduledUpperSend.keeps_history
       · rw [ite_eq_right fits] at send
         cases Library.ok_inj send
 
+/-- Prepare an upper reservation at this tick and compute its grant length.
+The lower layer only resolves the selected request's header. -/
+def scheduledUpperReserve
+    (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' Rq N)
+    (s : layer.Chain L U Rq' Rq N) (tick : U64) :
+    Result (Option (layer.Chain L U Rq' Rq N × Usize)) := do
+  let (offer, upperPrepared) ← upper.prepare s.upper tick
+  match offer with
+  | none => ok none
+  | some unit =>
+    let (resolved, lowerPrepared) ← lower.header s.lower unit.requested
+    match resolved with
+    | .Now outer =>
+      let total ← outer.len + unit.len
+      let grant := if total < outer.least then outer.least else total
+      ok (some (⟨lowerPrepared, upperPrepared, .Upper outer.len unit.requested total⟩, grant))
+    | .Later => ok none
+    | .Never _ => ok none
+
+theorem scheduledUpperReserve.of_parts
+    {lower : layer.Layer L Rq Rd N} {upper : layer.Layer U Rq' Rq N}
+    {s : layer.Chain L U Rq' Rq N} {tick : U64}
+    {upperPrepared : U} {lowerPrepared : L} {total : Usize}
+    {unit : layer.Header Rq} {outer : layer.Header Rd}
+    (prepared : upper.prepare s.upper tick = ok (some unit, upperPrepared))
+    (header : lower.header s.lower unit.requested = ok (.Now outer, lowerPrepared))
+    (added : outer.len + unit.len = ok total) :
+    scheduledUpperReserve lower upper s tick =
+      ok (some (⟨lowerPrepared, upperPrepared, .Upper outer.len unit.requested total⟩,
+        if total < outer.least then outer.least else total)) := by
+  simp [scheduledUpperReserve, prepared, header, added]
+
+/-- Reservation keeps the prepared component states without logging a
+send. Any history growth belongs to the actual upper prepare. -/
+theorem scheduledUpperReserve.keeps_history
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+    {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat}
+    {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop}
+    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
+    {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
+    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
+    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {s after : layer.Chain L U Rq' Rq N} {tick : U64} {grant : Usize}
+    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
+    (timeOk : okT tick)
+    (inv : ChainInv lo up lowerInv upperInv s history)
+    (reserve : scheduledUpperReserve lo.LayerInst up.LayerInst s tick = ok (some (after, grant))) :
+    ∃ nextHistory, GrownOnly (insideUpper s.upper tick) (callTime tick) history nextHistory ∧
+      ChainInv lo up lowerInv upperInv after nextHistory := by
+  obtain ⟨lowerHistory, upperHistory, lowerLive, upperLive, linked, below, came,
+    down, out, above, lost, deferrals⟩ := inv
+  obtain ⟨offer, upper, _, prepared, grewUpper, keptUpper, _⟩ :=
+    upperLaws.prepare tick timeOk upperLive
+  unfold scheduledUpperReserve at reserve
+  rw [prepared, bind_ok, uncurry_apply_pair] at reserve
+  cases offer with
+  | none => cases Library.ok_inj reserve
+  | some unit =>
+    obtain ⟨resolved, lower, header, keptLower, _⟩ := lowerLaws.header unit.requested lowerLive
+    dsimp only at reserve
+    rw [header, bind_ok, uncurry_apply_pair] at reserve
+    cases resolved with
+    | Later | Never _ => cases Library.ok_inj reserve
+    | Now _ =>
+      obtain ⟨_, _, reserve⟩ := Library.bind_ok_inv reserve
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj (Library.ok_inj reserve))
+      obtain ⟨next, grew, linked, below, came, down, out, above, lost, deferrals⟩ :=
+        chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grewUpper
+          linked below came down out above lost deferrals
+      exact ⟨next, grew.mono (fun why => why.resolve_left id),
+        _, _, keptLower, keptUpper, linked, below, came, down, out, above, lost, deferrals⟩
+
 /-- Scheduler operations performed separately from the ordinary chain calls. -/
 inductive ChainScheduleCall where
   | prepare (tick : U64)
   | sendUpper (tick : U64) (room assembled : Slice U8)
+  | reserveUpper (tick : U64)
   | pull (tick : U64)
   | failedPull (tick : U64)
   | unblock
@@ -424,6 +501,8 @@ def chainScheduleApi
     | .inr (.prepare tick) => ∃ s, lower.LayerInst.prepare state.lower tick = ok (none, s)
     | .inr (.sendUpper tick room assembled) => ∃ after bytes,
       scheduledUpperSend lower.LayerInst upper state tick room assembled = ok (some (after, bytes))
+    | .inr (.reserveUpper tick) => ∃ after grant,
+      scheduledUpperReserve lower.LayerInst upper state tick = ok (some (after, grant))
     | .inr (.pull tick) => ∃ s, lower.pull state.lower tick = ok (.Nothing, s)
     | .inr (.failedPull tick) => ∃ middle hop next,
       lower.pull state.lower tick = ok (.Taken, middle) ∧
@@ -444,6 +523,13 @@ def chainScheduleApi
       if tick = now then do
         let sent ← scheduledUpperSend lower.LayerInst upper state tick room assembled
         match sent with
+        | some (after, _) => ok (.inr true, after)
+        | none => ok (.inr false, state)
+      else ok (.inr false, state)
+    | .inr (.reserveUpper tick) =>
+      if tick = now then do
+        let reservation ← scheduledUpperReserve lower.LayerInst upper state tick
+        match reservation with
         | some (after, _) => ok (.inr true, after)
         | none => ok (.inr false, state)
       else ok (.inr false, state)
@@ -493,6 +579,16 @@ theorem chainScheduleApi.call_send_upper
     (chainScheduleApi lo up api).call state tick (.inr (.sendUpper tick room assembled)) =
       ok (.inr true, after) := by
   simp [chainScheduleApi, send]
+
+theorem chainScheduleApi.call_reserve_upper
+    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Layer U Rq' Rq N}
+    {api : Api (layer.Chain L U Rq' Rq N) Q A}
+    {state after : layer.Chain L U Rq' Rq N} {tick : U64} {grant : Usize}
+    (reserve : scheduledUpperReserve lo.LayerInst up state tick = ok (some (after, grant))) :
+    (chainScheduleApi lo up api).call state tick (.inr (.reserveUpper tick)) =
+      ok (.inr true, after) := by
+  simp [chainScheduleApi, reserve]
 
 theorem chainScheduleApi.call_idle_pull {K : Type}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
@@ -690,6 +786,17 @@ theorem chain_schedule_reach
         · simp [chainScheduleApi, current] at returned
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
+      | reserveUpper tick =>
+        obtain ⟨written, grant, reserve⟩ := admitted
+        by_cases current : tick = now
+        · subst tick
+          have eq := (chainScheduleApi.call_reserve_upper reserve).symm.trans returned
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj eq
+          obtain ⟨_, _, kept⟩ := scheduledUpperReserve.keeps_history lowerLaws upperLaws trivial inv reserve
+          exact ⟨_, kept⟩
+        · simp [chainScheduleApi, current] at returned
+          obtain ⟨_, rfl⟩ := returned
+          exact ⟨h, inv⟩
       | pull tick =>
         obtain ⟨lower, idle⟩ := admitted
         by_cases current : tick = now
@@ -739,6 +846,9 @@ theorem chain_schedule_reach
 #print axioms scheduledUpperSend.of_emit_through
 #print axioms scheduledUpperSend.write_lengths
 #print axioms scheduledUpperSend.keeps_history
+#print axioms scheduledUpperReserve.of_parts
+#print axioms scheduledUpperReserve.keeps_history
+#print axioms chainScheduleApi.call_reserve_upper
 #print axioms chainScheduleApi.call_send_upper
 #print axioms Reach.withScheduleCalls
 #print axioms chain_schedule_reach

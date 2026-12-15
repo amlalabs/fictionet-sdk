@@ -60,6 +60,24 @@ theorem scheduled_upper_send_of_addressed_config
     scheduled_upper_send_reaches .start prepared
   exact ⟨reach.append (with_addressed_config_api ran), .sent transmit exactLen wire (.nil written)⟩
 
+/-- Retain the native upper reservation and record the denied device loan
+with its original buffer writeback. -/
+theorem scheduled_upper_denial_of_addressed_config
+    {deviceMtu : U32} {initial before after : Layers} {tick : U64}
+    {now : time.Instant} {dev : D} {len : Usize} {back : Option (Slice U8) → D}
+    (reach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial before)
+    (reserved : scheduledUpperReserve (StackDriven.Prepare.networkTakes R MB).LayerInst
+      (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst).LayerInst before tick = ok (some (after, len)))
+    (lent : iface.egress.lent driver dev now len = ok (none, back)) :
+    PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial after ∧
+      TxDeviceTrace driver now dev [] (back none) := by
+  have ran : PollReach tcp udp (openPollApi tcp udp deviceMtu) before after :=
+    scheduled_upper_reservation_reaches .start reserved
+  cases transmit_receipt_of_lent lent with
+  | denied transmit unavailable =>
+    exact ⟨reach.append (with_addressed_config_api ran), .denied transmit unavailable (.nil _)⟩
+
 /-- The entry report replay stays available after adding the native config calls. -/
 theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -532,7 +550,10 @@ theorem egress_history_of_addressed_config_with_network
     (tcpActive : ∀ {dev0 : D}, TcpActiveReplayAtCursor driver now tcp udp
       (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
     (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0) :
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0)
+    (tcpSent : ∀ {dev0 : D}, TcpSentOutcomeAtCursor driver now tcp udp
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpNetworkLiveEgressPoint tcp udp networkLive) isIp dev0 :=
+      fun {dev0} => TcpActiveReplayAtCursor.sentOutcome (tcpActive (dev0 := dev0))) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
   refine egressHistorySpec_of_udp_network_ready
@@ -550,6 +571,7 @@ theorem egress_history_of_addressed_config_with_network
     (fun ran => ran.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
     tcpRows (fun _ live => live.1.1) ?_ ?_ ?_
     (fun cursor' activeStep step => tcpActive cursor' activeStep step) tcpCursor tcpRan
+    (replaySent := fun cursor' step => tcpSent cursor' step)
   · intro _ _ _ live _ sameLower _ _ related
     exact ⟨⟨related, live.1.2⟩, sameLower.symm ▸ live.2⟩
   · intro _ tick live _ _
@@ -635,6 +657,7 @@ theorem public_poll_history_of_addressed_config
 
 #print axioms with_addressed_config_api
 #print axioms scheduled_upper_send_of_addressed_config
+#print axioms scheduled_upper_denial_of_addressed_config
 #print axioms prefixReplay_with_addressed_config
 #print axioms prefixOperations_of_addressed_config
 #print axioms routes_applied_reaches_in_addressed_config_by_rows

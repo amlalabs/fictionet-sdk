@@ -62,6 +62,19 @@ theorem scheduled_upper_send_reaches
 
 #print axioms scheduled_upper_send_reaches
 
+/-- Record the upper reservation when the device did not lend a usable frame. -/
+theorem scheduled_upper_reservation_reaches
+    {Q A : Type} {api : Api Layers Q A} {initial before after : Layers} {tick : U64} {grant : Usize}
+    (reach : PollReach tcp udp (chainScheduleApi (networkTakes R MB)
+      (transportsTakes Tcp Udp).LayerInst api) initial before)
+    (reserved : scheduledUpperReserve (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      before tick = ok (some (after, grant))) :
+    PollReach tcp udp (chainScheduleApi (networkTakes R MB) (transportsTakes Tcp Udp).LayerInst api) initial after :=
+  Reach.call (now := tick) (q := .inr (.reserveUpper tick)) (x := .inr true)
+    reach ⟨after, grant, reserved⟩ (chainScheduleApi.call_reserve_upper reserved)
+
+#print axioms scheduled_upper_reservation_reaches
+
 /-- The staged transport emitter supplies the room and assembled packet for
 a scheduled send, including padding in the transmitted frame. -/
 theorem scheduled_upper_send_of_iface_emit

@@ -172,14 +172,23 @@ theorem configured_egress_history_of_native_steps
     (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
     (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
     (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady))) :
+      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)))
+    (tcpSent : ∀ {dev0 : D}, TcpSentOutcomeAtCursor driver now tcp udp
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) isIp dev0 :=
+      fun {_} => TcpActiveReplayAtCursor.sentOutcome
+        (tcpActiveReplayAtCursor_of_addressed_config_with_network extract tcpHooks keepsTcpReady exactLowerQuiet))
+    (udpReplay : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
+      (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) isIp dev0 :=
+      fun {_} => udpStepOutcomeAtCursor_of_addressed_config_with_network udpHooks
+        keepsUdpReady extract exactLowerQuiet) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
   refine egress_history_of_addressed_config_with_network tcpHooks.rowsLaw udpHooks.udpRows ?_
     (fun {_} => tcpActiveReplayAtCursor_of_addressed_config_with_network extract tcpHooks
       keepsTcpReady exactLowerQuiet)
-    (fun {_} => udpStepOutcomeAtCursor_of_addressed_config_with_network udpHooks
-      keepsUdpReady extract exactLowerQuiet)
+    udpReplay (tcpSent := tcpSent)
   intro point answer stack dev live step
   obtain ⟨⟨history, network⟩, ready⟩ := live.2
   have frameBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max :=
@@ -191,6 +200,54 @@ theorem configured_egress_history_of_native_steps
   exact ⟨control, joined, output, call, related, written, keepsLowerReady ready step⟩
 
 #print axioms configured_egress_history_of_native_steps
+
+/-- The configured loop uses the scheduled cursor proofs for successful
+TCP and UDP steps, including every send in a continuing burst. -/
+theorem configured_egress_history_of_scheduled_sends
+    {deviceMtu : U32} {isIp udpEmpty tcpIdle : Bool} {stackReady : Stack R MB → Prop}
+    {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
+    {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
+    {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
+      List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop}
+    {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
+    {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
+    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
+      List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
+    {bundle : ParametricJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
+      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    (extract : ∀ {s}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial s →
+      LayerStatesLive bundle s)
+    (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
+    (udpHooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
+    (keepsLowerReady : ∀ {s s' : Stack R MB} {dev dev' : D} {answer : iface.Went},
+      stackReady s →
+      iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
+      stackReady s')
+    (keepsTcpReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
+      (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady))) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
+      initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
+  refine configured_egress_history_of_native_steps extract tcpHooks udpHooks keepsLowerReady
+    keepsTcpReady keepsUdpReady exactLowerQuiet
+    (tcpSent := fun {_} => tcp_sent_outcome_at_cursor_of_addressed_config extract tcpHooks keepsTcpReady)
+    (udpReplay := ?_)
+  intro _ ready after went cursor step
+  cases went with
+  | Sent =>
+    exact udp_sent_outcome_at_cursor_with_network
+      (fun run => run.withAcquireCalls.withSocketSyncCalls.withRoutesCalls)
+      udpHooks keepsUdpReady extract cursor step
+  | Nothing | Full | Retry =>
+    exact udpStepOutcomeAtCursor_of_addressed_config_with_network udpHooks keepsUdpReady
+      extract exactLowerQuiet cursor step
+
+#print axioms configured_egress_history_of_scheduled_sends
 
 /-- The native lower, TCP, and UDP proofs discharge all three readiness
 transfers and preserve the public poll clock bound through each step. -/

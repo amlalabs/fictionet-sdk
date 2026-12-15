@@ -492,7 +492,20 @@ theorem tcp_turn_run_tail_of_guard
         { pt.concrete.sockets.tcp with host := idleTcp } active = ok tcpDone →
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Nothing
         { pt.concrete with sockets := { pt.concrete.sockets with tcp := tcpDone } })
-    (run : TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went) :
+    (run : TcpTurnRun isIp driver tcp udp now false s dev set sent s' dev' set' finalSent went)
+    (replaySent : ∀ {pt : Point} {out : State} {priorOps : List (FrameOp D)},
+      PollReach tcp udp api initial pt.joined →
+      TxDeviceTrace driver now dev0 priorOps pt.concrete.dev → inv pt →
+      Guard pt.concrete.sockets.udp.udp pt.concrete.ifaceState.stack →
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp pt.concrete.ifaceState now
+        pt.concrete.dev pt.concrete.sockets = ok (.Sent, out.toTuple) →
+      TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent out :=
+      fun {_ out _} reach tx live guarded step => by
+        obtain ⟨selected, _, control, joined, _, reached, trace, _, witness, kept⟩ :=
+          replayActive reach tx live guarded (by intro impossible; cases impossible) step
+        exact turnHistoryOutcome_of_turnStepJoined (before := selected) (after := ⟨out, control, joined⟩)
+          reached trace witness (by intro impossible; cases impossible)
+          (by intro impossible; cases impossible) kept) :
     ∀ {pt : Point} {ops0 : List (FrameOp D)} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
       {after : State},
       pt.concrete = ⟨s, dev, set⟩ →
@@ -522,16 +535,13 @@ theorem tcp_turn_run_tail_of_guard
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨s2, dev2, set2⟩
-    obtain ⟨selected, _, c, j, ops1, reached, txSelected, _, witness, liveMid⟩ :=
-      replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-        reach tx0 livePt hUdp (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
-      (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ :=
+      (replaySent (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp step).sent_parts
     let wakedPt : Point := ⟨⟨s2, dev2, { set2 with tcp := { set2.tcp with due_at := wake } }⟩, c, j⟩
     rw [hAfter]
     exact .settled (pt := { wakedPt with concrete := { wakedPt.concrete with
         sockets := { wakedPt.concrete.sockets with tcp := tcpDone } } })
-      (fun h => by cases h) hReach' (txSelected.append hTx1)
+      (fun h => by cases h) hReach' hTx
       (doneInv wakedPt _ tcpDone (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) swept)
   | sentYieldWake _ _ _ _ yield | sentYield _ _ yield => cases yield
   | @sentMoreWake s1 sMid s2 dev1 devMid dev2 set1 setMid set2 sent1 finalSent1 wake w1
@@ -539,27 +549,21 @@ theorem tcp_turn_run_tail_of_guard
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨sMid, devMid, setMid⟩
-    obtain ⟨selected, _, c, j, ops1, reached, txSelected, _, witness, liveMid⟩ :=
-      replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-        reach tx0 livePt hUdp (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
-      (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ :=
+      (replaySent (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp step).sent_parts
     have hUdpMid := keepGuard step hUdp
     let wakedPt : Point :=
       ⟨⟨sMid, devMid, { setMid with tcp := { setMid.tcp with due_at := wake } }⟩, c, j⟩
-    exact ih (pt := wakedPt) rfl hReach' (txSelected.append hTx1)
+    exact ih (pt := wakedPt) rfl hReach' hTx
       (wakeInv ⟨mid, c, j⟩ wake liveMid idle nz) hUdpMid swept hAfter
   | @sentMore s1 sMid s2 dev1 devMid dev2 set1 setMid set2 sent1 finalSent1 w1 step _ _ _ ih =>
     intro pt ops0 tcpDone after hPt reach tx0 livePt hUdp swept hAfter
     rcases pt with ⟨⟨sP, devP, setP⟩, cP, jP⟩; cases hPt
     let mid : State := ⟨sMid, devMid, setMid⟩
-    obtain ⟨selected, _, c, j, ops1, reached, txSelected, _, witness, liveMid⟩ :=
-      replayActive (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid)
-        reach tx0 livePt hUdp (fun h => by cases h) step
-    obtain ⟨hReach', hTx1⟩ := turn_transmit_reaches (before := selected)
-      (after := ⟨mid, c, j⟩) reached witness (Or.inl rfl)
+    obtain ⟨c, j, _, hReach', hTx, liveMid⟩ :=
+      (replaySent (pt := ⟨⟨s1, dev1, set1⟩, cP, jP⟩) (out := mid) reach tx0 livePt hUdp step).sent_parts
     have hUdpMid := keepGuard step hUdp
-    exact ih (pt := ⟨mid, c, j⟩) rfl hReach' (txSelected.append hTx1) liveMid hUdpMid swept hAfter
+    exact ih (pt := ⟨mid, c, j⟩) rfl hReach' hTx liveMid hUdpMid swept hAfter
 
 /-- Fold a native TCP burst using receipts for the active and idle exact steps. -/
 theorem tcp_turn_run_tail
