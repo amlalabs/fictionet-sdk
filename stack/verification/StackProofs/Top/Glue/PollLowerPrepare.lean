@@ -346,6 +346,28 @@ private theorem prepare_lower_after_link_none {s : Stack R MB}
     rw [hAdv, bind_tc_eq, Std.bind_ok]
     rw [hDueEq]
 
+/-- The native joined prepare replaces its previous reservation in every
+branch. It only reads the Link state, IP state, and tick. -/
+theorem chainPrepare_pending_irrel (s : Stack R MB)
+    (pending other : layer.Pending (fictionet_interface_packets.Frame U32)) :
+    chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now =
+      chainPrepare R MB ⟨s.link, s.ip, other⟩ s.last_now := by
+  unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare
+    layer.prepare_through layer.prepare_lower
+  rfl
+
+/-- Read the exact quiet lower receipt on the native stack independent of
+the cursor's prior reservation. -/
+def NetworkPrepareQuiet (s : Stack R MB) : Prop :=
+  ∃ pending, chainPrepare R MB ⟨s.link, s.ip, .Nothing⟩ s.last_now = ok (none, ⟨s.link, s.ip, pending⟩)
+
+theorem networkPrepareQuiet_iff (s : Stack R MB)
+    (pending : layer.Pending (fictionet_interface_packets.Frame U32)) :
+    NetworkPrepareQuiet s ↔
+      ∃ after, chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, after⟩) := by
+  unfold NetworkPrepareQuiet
+  rw [chainPrepare_pending_irrel s pending .Nothing]
+
 /-- Uniform idle lower preparation: covers both `needs_link_drain` and
 `needs_ip_drain` branches without settled-clock or infinite-reassembly
 restrictions. -/
@@ -688,6 +710,8 @@ theorem prepare_lower_lift_link_offer
 
 #print axioms link_prepare_least_zero
 #print axioms ip_prepare_when_stack_skips
+#print axioms chainPrepare_pending_irrel
+#print axioms networkPrepareQuiet_iff
 #print axioms prepare_lower_both_idle
 #print axioms prepare_lower_iface_link_ready
 #print axioms prepare_lower_iface_ip_ready

@@ -321,6 +321,55 @@ theorem chainPrepare_none_of_fixed_points (s : Stack R MB)
     (ipMem R MB) s.ip s.last_now = _ at ipQuiet
   simp [ipQuiet]
 
+/-- The quiet receipt lives on the concrete stack and can be read at any
+joined cursor for that stack. -/
+theorem NetworkPrepareQuiet.of_fixed_points {s : Stack R MB}
+    (linkQuiet : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, s.link))
+    (ipQuiet : (ipLayer R MB).prepare s.ip s.last_now = ok (none, s.ip)) :
+    NetworkPrepareQuiet s :=
+  ⟨.Nothing, chainPrepare_none_of_fixed_points s .Nothing linkQuiet ipQuiet⟩
+
+/-- A lower call from a stack with an exact quiet prepare is idle and
+retains the quiet prepare on its native writeback. -/
+theorem LowerCall.keeps_network_prepare_quiet
+    {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
+    {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {answer : iface.Went} {frame : Option (Slice U8)}
+    (call : LowerCall driver now tcp udp before answer frame after)
+    (prior : before.joined.lower =
+      (joinedView before.concrete.ifaceState before.concrete.sockets before.control).lower)
+    (post : after.joined.lower =
+      (joinedView after.concrete.ifaceState after.concrete.sockets after.control).lower)
+    (quiet : NetworkPrepareQuiet before.concrete.ifaceState.stack) :
+    answer = .Nothing ∧ frame = none ∧ NetworkPrepareQuiet after.concrete.ifaceState.stack := by
+  let stack := before.concrete.ifaceState.stack
+  obtain ⟨pending, prepared⟩ := (networkPrepareQuiet_iff stack before.control.networkPending).mp quiet
+  have exactQuiet : chainPrepare R MB before.joined.lower stack.last_now =
+      ok (none, ⟨stack.link, stack.ip, pending⟩) := by
+    rw [prior]
+    exact prepared
+  by_cases idle : answer = .Nothing
+  · subst answer
+    cases call with
+    | idle step preparedIdle _ _ _ =>
+      have clock := (lower_step_keeps_last_now driver now step).1
+      have returned := (Library.ok_pair_inj (preparedIdle.symm.trans exactQuiet)).2
+      rw [post] at returned
+      have link := congrArg (fun network : Network R MB => network.lower) returned
+      have ip := congrArg (fun network : Network R MB => network.upper) returned
+      refine ⟨rfl, rfl, ?_⟩
+      unfold NetworkPrepareQuiet at quiet ⊢
+      change after.concrete.ifaceState.stack.link = stack.link at link
+      change after.concrete.ifaceState.stack.ip = stack.ip at ip
+      rw [link, ip, clock]
+      exact quiet
+  · obtain ⟨header, next, offered⟩ := lower_attempted_network_prepare call idle
+    rw [exactQuiet] at offered
+    cases (Library.ok_pair_inj offered).1
+
 /-- At an addressed transport cursor, the component fixed points give
 the same quiet prepare on the exact joined network state. -/
 theorem exactLowerQuiet_of_component_prepares
@@ -335,8 +384,8 @@ theorem exactLowerQuiet_of_component_prepares
         (joinedView point.concrete.ifaceState point.concrete.sockets point.control).lower
         point.concrete.ifaceState.stack.last_now =
       ok (none, ⟨point.concrete.ifaceState.stack.link, point.concrete.ifaceState.stack.ip, pending⟩) :=
-  ⟨.Nothing, chainPrepare_none_of_fixed_points point.concrete.ifaceState.stack
-    point.control.networkPending linkQuiet ipQuiet.prepare_none⟩
+  (networkPrepareQuiet_iff point.concrete.ifaceState.stack point.control.networkPending).mp
+    (NetworkPrepareQuiet.of_fixed_points linkQuiet ipQuiet.prepare_none)
 
 #print axioms link_prepare_none_of_settled
 #print axioms link_prepare_none_after_idle_of_future_deadlines
@@ -347,6 +396,8 @@ theorem exactLowerQuiet_of_component_prepares
 #print axioms IpPrepareQuietAt.of_settled_clock
 #print axioms exactLowerQuiet_of_ip_prepare_quiet
 #print axioms chainPrepare_none_of_fixed_points
+#print axioms NetworkPrepareQuiet.of_fixed_points
+#print axioms LowerCall.keeps_network_prepare_quiet
 #print axioms exactLowerQuiet_of_component_prepares
 
 end StackGlue.Poll

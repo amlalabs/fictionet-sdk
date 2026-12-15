@@ -608,6 +608,17 @@ theorem addressed_udp_idle_preserves_lower_quiet
   rw [receipt.concreteEq, receipt.controlEq]
   exact quiet
 
+/-- The stack-only fixed point also transfers directly through UDP idle. -/
+theorem AddressedUdpIdleReceipt.networkPrepareQuiet
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {before midPt : Point} {ops : List (FrameOp D)}
+    {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (receipt : AddressedUdpIdleReceipt driver now tcp udp api initial inv dev0 before midPt ops idleUdp)
+    (quiet : NetworkPrepareQuiet before.concrete.ifaceState.stack) :
+    NetworkPrepareQuiet midPt.concrete.ifaceState.stack := by
+  rw [receipt.concreteEq]
+  exact quiet
+
 /-- Build the exact TCP fallback from the quiet network prepare and the
 idempotent UDP prepare recorded by the addressed idle step. -/
 theorem addressed_udp_idle_to_fallback_prep_of_quiet
@@ -626,6 +637,21 @@ theorem addressed_udp_idle_to_fallback_prep_of_quiet
       midPt.concrete.ifaceState.stack.last_now = ok (none, midPt.concrete.sockets.udp.udp) := by
     rw [hUdpMid]; exact receipt.udpIdem
   exact TcpFallbackPrep.ofExactSkipped receipt.related udpFirst hUdpIdem quiet
+
+/-- A predecessor's stack-only quiet receipt suffices for TCP fallback
+after an addressed UDP idle. -/
+theorem addressed_udp_idle_to_fallback_prep_of_prior_quiet
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
+    {dev0 : D} {before midPt : Point} {ops : List (FrameOp D)}
+    {idleUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (receipt : AddressedUdpIdleReceipt driver now tcp udp api initial inv dev0 before midPt ops idleUdp)
+    (udpFirst : midPt.concrete.ifaceState.stack.turn = .Second)
+    (quiet : NetworkPrepareQuiet before.concrete.ifaceState.stack) :
+    ∃ pending, TcpFallbackPrep tcp udp midPt midPt.concrete pending midPt.concrete.sockets.udp.udp := by
+  obtain ⟨pending, prepared⟩ :=
+    (networkPrepareQuiet_iff midPt.concrete.ifaceState.stack midPt.control.networkPending).mp
+      (receipt.networkPrepareQuiet quiet)
+  exact ⟨pending, addressed_udp_idle_to_fallback_prep_of_quiet receipt udpFirst prepared⟩
 
 /-- Convert an `AddressedUdpIdleReceipt` (`turn = .Second`, `LowerQuietSettled`) into `TcpFallbackPrep`. -/
 theorem addressed_udp_idle_to_fallback_prep
@@ -716,7 +742,9 @@ theorem terminal_fallback_udp_idle_then_tcp_idle
 #print axioms addressed_udp_idle_of_turn_exact
 #print axioms addressed_udp_idle_of_turn_cursor
 #print axioms addressed_udp_idle_preserves_lower_quiet
+#print axioms AddressedUdpIdleReceipt.networkPrepareQuiet
 #print axioms addressed_udp_idle_to_fallback_prep_of_quiet
+#print axioms addressed_udp_idle_to_fallback_prep_of_prior_quiet
 #print axioms addressed_udp_idle_to_fallback_prep
 #print axioms addressed_udp_idle_live_of_turn_cursor
 #print axioms terminal_fallback_udp_idle_then_tcp_idle
