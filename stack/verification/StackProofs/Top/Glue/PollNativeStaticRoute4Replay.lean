@@ -1,0 +1,119 @@
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
+import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
+import IpLayer.Lemmas.Host.StaticRouteSelection
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerHost IpLayerWire IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
+open StackEffect.Tx (ipMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- Under the native invariant, the exact IPv4 table-scan return satisfies
+longest-prefix routing at the clock and destination passed to the scan.
+The next-hop operation uses that same selection with Redirect precedence. -/
+theorem ipNative_next_hop4_at_exact_static_lookup
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {now : U64} {src dst : U32} {tos : U8} {selected hop : Option U32}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok selected)
+    (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hop) :
+    LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (selected.map UScalar.bv) ∧
+      hop = hop4WithStatic c e4 (redirOf s.host) selected src dst tos := by
+  obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
+  obtain ⟨gateway, actualTable, longest, spec⟩ := next_hop4_for_at_static_lookup_spec
+    (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now
+  obtain rfl := Library.ok_inj (actualTable.symm.trans table)
+  have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
+    simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take
+  rw [rows] at longest
+  obtain ⟨result, ran, hopEq⟩ := ok_of_spec spec
+  obtain rfl := Library.ok_inj (ran.symm.trans lookup)
+  rw [inv.cfgEq, entries] at hopEq
+  exact ⟨longest, hopEq⟩
+
+/-- On the off-link static branch, the native next hop is the selected
+gateway and its octets supply the provisional IPv4 first hop. A missing
+native Redirect for this key also gives a cache lookup miss in that view. -/
+theorem ipNative_static_route4_firstHop
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {now : U64} {src dst gateway hop : U32} {tos : U8}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok (some gateway))
+    (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok (some hop))
+    (remote : direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (miss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) :
+    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gateway) none
+    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+    LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 k.destination) now.val (some gateway.bv) ∧
+      hop = gateway ∧ FirstHop cfg (staticRoutePathView q.paths (redirOf s.host) false) k
+        (natBytes 4 hop.val) := by
+  obtain ⟨longest, hopEq⟩ := ipNative_next_hop4_at_exact_static_lookup inv table lookup
+  have remote4 : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+    (direct4_indep c e4 e6 g4 g6 _ _).symm.trans remote
+  rw [hop4WithStatic_of_remote_of_redirect_miss remote4 miss, gatewayHop4] at hopEq
+  have legalGateway : bcastHop4 e4 gateway = false := by
+    cases bcast : bcastHop4 e4 gateway with
+    | false => rfl
+    | true => simp [bcast] at hopEq
+  simp only [legalGateway, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hopEq
+  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gateway) none
+  let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+  have noRedirect : ∀ entry, activeRedirect (redirOf s.host) = some entry → entry.key ≠ k := by
+    intro entry redirect same
+    cases state : redirOf s.host with
+    | none => simp [activeRedirect, state] at redirect
+    | some fields =>
+        obtain ⟨rs, rd, rt, rg⟩ := fields
+        simp only [activeRedirect, state, Option.map_some, Option.some.injEq] at redirect
+        rw [← redirect] at same
+        exact miss rs rd rt rg state
+          ⟨UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (congrArg PathKey.source same)),
+           UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (congrArg PathKey.destination same)),
+           UScalar.eq_of_val_eq (congrArg PathKey.tos same)⟩
+  have cfgRemote : direct cfg k.ipv6 k.source k.destination = false := remote
+  have legal : LinkBroadcastLegal cfg k (natBytes 4 gateway.val) :=
+    legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl gateway legalGateway
+  have choice := (staticRoutePathView_firstHop_iff inv.paths (cfg := cfg) (k := k)
+    (router := natBytes 4 gateway.val) (hop := natBytes 4 gateway.val)
+    noRedirect cfgRemote rfl).mpr ⟨rfl, legal⟩
+  refine ⟨?_, hopEq, ?_⟩
+  · simpa only [k, addr4_natBytes, Option.map_some] using longest
+  · simpa only [hopEq] using choice
+
+/-- Header lookup at the native host clock uses the modeled state's aged
+clock, supplying the route and time evidence for the candidate routed event. -/
+theorem IpNativeEvolvedAt.static_route4_firstHop
+    {s : StackDriven.IpState R MB} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {events : List IpEvolvedEv} {history : List IpEv}
+    {st : IpEvolvedState} {src dst gateway hop : U32} {tos : U8}
+    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s events history st)
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now = ok (some gateway))
+    (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos s.host.now = ok (some hop))
+    (remote : direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (miss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) :
+    let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) (some gateway) none
+    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+    LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 k.destination) st.q.aged (some gateway.bv) ∧
+      hop = gateway ∧ FirstHop cfg (staticRoutePathView st.q.paths (redirOf s.host) false) k
+        (natBytes 4 hop.val) := by
+  have cfgEq : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
+    rw [atSt.addrs4Eq]
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
+  dsimp only
+  rw [atSt.routes4Eq, atSt.aged, cfgEq]
+  exact ipNative_static_route4_firstHop atSt.inv table lookup remote miss
+
+#print axioms ipNative_next_hop4_at_exact_static_lookup
+#print axioms ipNative_static_route4_firstHop
+#print axioms IpNativeEvolvedAt.static_route4_firstHop
+
+end StackGlue.Poll

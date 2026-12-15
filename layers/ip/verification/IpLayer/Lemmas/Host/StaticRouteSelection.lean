@@ -34,9 +34,9 @@ def hop4WithStatic (c : Config) (addresses : List Cidr4)
       if rs = src ∧ rd = dst ∧ rt = tos then gatewayHop4 addresses rg else fallback
     | none => fallback
 
-/-- Selection uses the RFC longest-prefix result at the native clock,
-including its expiration check. A matching Redirect outranks a static route. -/
-theorem next_hop4_for_at_static_spec
+/-- The native table scan supplies the exact gateway used by the next-hop
+selection, including its order among equal-length prefixes. -/
+theorem next_hop4_for_at_static_lookup_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addresses : Slice Cidr4) (table : Slice routes.Route4)
@@ -45,6 +45,7 @@ theorem next_hop4_for_at_static_spec
     (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
     (src dst : U32) (tos : U8) (now : U64) :
     ∃ staticGateway : Option U32,
+      routes.lookup4 table h.routes4_len dst now = ok staticGateway ∧
       LongestPrefixRoute4
         ((table.val.take h.routes4_len.val).map fun r =>
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
@@ -53,7 +54,7 @@ theorem next_hop4_for_at_static_spec
         r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
           (redirOf h) staticGateway src dst tos ⦄ := by
   obtain ⟨staticGateway, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table h.routes4_len dst now
-  refine ⟨staticGateway, longest, ?_⟩
+  refine ⟨staticGateway, lookup, longest, ?_⟩
   have gatewaySpec := gateway4_hop_spec mem h addresses readAddresses addressBound
   have defaultSpec :
       (if h.config.gateway4 = 0#u32 then ok none else Host.gateway4_hop mem h h.config.gateway4) ⦃ r =>
@@ -105,6 +106,42 @@ theorem next_hop4_for_at_static_spec
           | some gw => simp [LongestPrefixRoute4, empty] at longest
         simpa only [count, ↓reduceIte, noStatic, staticOrDefault4] using defaultSpec
 
+/-- Selection uses the RFC longest-prefix result at the native clock,
+including its expiration check. A matching Redirect outranks a static route. -/
+theorem next_hop4_for_at_static_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addresses : Slice Cidr4) (table : Slice routes.Route4)
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (addressBound : h.v4_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
+    (src dst : U32) (tos : U8) (now : U64) :
+    ∃ staticGateway : Option U32,
+      LongestPrefixRoute4
+        ((table.val.take h.routes4_len.val).map fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+        dst.bv now.val (staticGateway.map UScalar.bv) ∧
+      Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
+        r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
+          (redirOf h) staticGateway src dst tos ⦄ := by
+  obtain ⟨gateway, _, longest, spec⟩ := next_hop4_for_at_static_lookup_spec mem h addresses table
+    readAddresses addressBound readTable src dst tos now
+  exact ⟨gateway, longest, spec⟩
+
+theorem hop4WithStatic_of_remote_of_redirect_miss
+    {c : Config} {addresses : List Cidr4} {redir : Option (U32 × U32 × U8 × U32)}
+    {src dst gateway : U32} {tos : U8}
+    (remote : direct4 (hostOf c addresses [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (miss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) :
+    hop4WithStatic c addresses redir (some gateway) src dst tos = gatewayHop4 addresses gateway := by
+  cases redir with
+  | none => simp [hop4WithStatic, remote, staticOrDefault4]
+  | some fields =>
+      obtain ⟨rs, rd, rt, rg⟩ := fields
+      simp [hop4WithStatic, remote, staticOrDefault4, miss rs rd rt rg rfl]
+
+#print axioms next_hop4_for_at_static_lookup_spec
+#print axioms hop4WithStatic_of_remote_of_redirect_miss
 #print axioms next_hop4_for_at_static_spec
 
 /-- Replacing the static lookup with its selected gateway leaves the
