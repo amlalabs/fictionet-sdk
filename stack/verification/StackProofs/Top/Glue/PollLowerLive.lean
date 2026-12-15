@@ -176,7 +176,7 @@ theorem lower_live_ip_deferred_to_call
 /-- Every returned lower step agrees with the joined prepare and any
 ensuing device call. The cases follow the live layer answers in the
 same order as lower_step. -/
-theorem lower_live_step_to_call
+private theorem lower_live_step_to_call_exact
     {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
     {LE LF LU LW LN LQ LA : Type} {linkApi : Machines.Calls.Api StackDriven.LinkState LQ LA}
     {linkRfc : Machines.Rfc LE LF LU LW LN}
@@ -234,6 +234,60 @@ theorem lower_live_step_to_call
       | Later =>
         exact lower_live_ip_deferred_to_call linkSpec ipSpec retryCalls linkLive ipLive related cache linkClock ipClock
           linkPrep ipPrep header deviceSize returned
+
+/-- Match lower prepare and emit under row agreement, keeping the native
+socket set and the joined TCP table through the call. -/
+theorem lower_live_step_to_call
+    {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
+    {LE LF LU LW LN LQ LA : Type} {linkApi : Machines.Calls.Api StackDriven.LinkState LQ LA}
+    {linkRfc : Machines.Rfc LE LF LU LW LN}
+    {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipLogs ipHistory ipWait}
+    (linkSpec : Machines.Calls.MeetsRfc linkTakes linkApi linkRfc
+      linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
+    (ipSpec : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi ipRfc
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+    (retryCalls : Machines.Calls.JoinCalls linkTakes.LayerInst (ipLayer R MB)
+      (fun state history => ∃ log, ipRel state log history))
+    (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
+    (ipLive : ipRel before.concrete.ifaceState.stack.ip ipLogs ipHistory)
+    (related : RelatedByRows tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (cache : before.concrete.ifaceState.stack.link_due.val =
+      min before.concrete.ifaceState.stack.link.due.val before.concrete.ifaceState.stack.link.arp_due.val)
+    (linkClock : before.concrete.ifaceState.stack.link.now.val ≤ before.concrete.ifaceState.stack.last_now.val)
+    (ipClock : before.concrete.ifaceState.stack.ip.host.now.val ≤ before.concrete.ifaceState.stack.last_now.val)
+    (sizeBound : linkBound + ipBound ≤ Usize.max)
+    (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit before.concrete.dev now len =
+      ok (some buf, back) → len ≤ buf.len → buf.len = len)
+    (returned : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+      before.concrete.dev = ok (answer, out, deviceOut)) :
+    ∃ control joined frame,
+      let next : Point := ⟨{ before.concrete with
+        ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
+      LowerCall driver now tcp udp before answer frame next ∧
+        RelatedByRows tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+          next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+  let sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr := { before.concrete.sockets with tcp := { before.concrete.sockets.tcp with
+    host := { before.concrete.sockets.tcp.host with rows := before.joined.upper.first.rows } } }
+  let view : Point := { before with concrete := { before.concrete with sockets } }
+  have exactView : Related view.concrete.ifaceState view.concrete.sockets view.control view.joined :=
+    related.2
+  obtain ⟨control, joined, frame, call, kept⟩ :=
+    lower_live_step_to_call_exact (tcp := tcp) (udp := udp) (before := view) linkSpec ipSpec retryCalls linkLive ipLive
+      exactView cache linkClock ipClock sizeBound deviceSize returned
+  have layout := call.withSockets before.concrete.sockets
+  have written : joined.upper.first.rows = before.joined.upper.first.rows :=
+    congrArg (fun state => state.upper.first.rows) kept
+  refine ⟨control, joined, frame, ?_, ⟨?_, ?_⟩⟩
+  · cases before
+    exact layout
+  · rw [written]
+    exact related.1
+  · rw [written]
+    exact kept
 
 #print axioms lower_live_step_to_call
 

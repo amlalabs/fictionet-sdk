@@ -74,6 +74,25 @@ inductive LowerCall
       (send : driver.send (back (some bytes)) = ok after.concrete.dev) :
       LowerCall driver now tcp udp before .Sent (some bytes) after
 
+/-- The lower call reads the interface and device and leaves the socket set alone. -/
+theorem LowerCall.withSockets
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
+    {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {went : iface.Went} {frame : Option (Slice U8)}
+    (call : LowerCall driver now tcp udp before went frame after)
+    (sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
+    LowerCall driver now tcp udp
+      { before with concrete := { before.concrete with sockets } } went frame
+      { after with concrete := { after.concrete with sockets } } := by
+  cases call with
+  | idle step prepared upper pending device => exact .idle step prepared upper pending device
+  | denied step network prepared size transmit unavailable back =>
+    exact .denied step network prepared size transmit unavailable back
+  | sent step network prepared size transmit grant emitted send =>
+    exact .sent step network prepared size transmit grant emitted send
+
 /-- A lower send attempt identifies the prepared network frame before
 the transport pair could be consulted. -/
 theorem lower_attempted_network_prepare
