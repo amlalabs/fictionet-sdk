@@ -237,6 +237,32 @@ theorem stagedOuter_receive_frames
     hReach, kept, quietTcp, quietUdp, networkPending, transportPending,
     nowEq, contextEq, changedEq, clockEq, turnEq, mediumAfter, readyAfter, dueAfter, hSt'⟩
 
+theorem tcp_pull_steps_preserves
+    {deviceMtu : U32} {now : U64} {Inv : Layers → Prop}
+    {joined : Layers} {tOut : fictionet_layer_tcp.Tcp TM B G C O} {reports : List _}
+    (steps : TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst now joined.upper.first reports tOut)
+    (callStep : ∀ {j : Layers} {t' : fictionet_layer_tcp.Tcp TM B G C O} {rep},
+      Inv j →
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call
+        j.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), t') →
+      Inv { j with upper := { j.upper with first := t' } })
+    (inv : Inv joined) :
+    Inv { joined with upper := { joined.upper with first := tOut } } := by
+  generalize hStart : joined.upper.first = t0 at steps
+  induction steps generalizing joined with
+  | nil _ =>
+    cases hStart
+    exact inv
+  | @cons _ mid _ rep _ read _ ih =>
+    cases hStart
+    have hCall : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call
+        joined.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), mid) := by
+      dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
+      dsimp only [tcpTakesOf] at read
+      rw [read, Std.bind_ok]; rfl
+    have hMid := callStep inv hCall
+    exact ih (joined := { joined with upper := { joined.upper with first := mid } }) hMid rfl
+
 private theorem stagedOuter_tcp_pull_steps
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : ParametricJoinedBundle R MB tcp udp
@@ -250,21 +276,52 @@ private theorem stagedOuter_tcp_pull_steps
     (steps : TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst now joined.upper.first reports tOut)
     (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock joined) :
     OuterChainInvAtLinkStage bundle linkLaws targetClock
-      { joined with upper := { joined.upper with first := tOut } } := by
-  generalize hStart : joined.upper.first = t0 at steps
+      { joined with upper := { joined.upper with first := tOut } } :=
+  tcp_pull_steps_preserves (deviceMtu := deviceMtu) steps
+    (fun live called => outerChainInvAtLinkStage_upper_first_call live trivial called) inv
+
+theorem udp_pull_run_preserves
+    {now : U64} {Inv : Layers → Prop}
+    {joined : Layers} {uOut : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (steps : UdpPullRun udp.fictionet_layer_udpmemoryMemoryInst now joined.upper.second uOut)
+    (callStep : ∀ {j : Layers} {u' : fictionet_layer_udp.Udp UM U P Rows Addr} {rep},
+      Inv j →
+      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
+        j.upper.second now (.inr ()) = ok (.inr rep, u') →
+      Inv { j with upper := { j.upper with second := u' } })
+    (inv : Inv joined) :
+    Inv { joined with upper := { joined.upper with second := uOut } } := by
+  generalize hStart : joined.upper.second = u0 at steps
   induction steps generalizing joined with
-  | nil _ =>
+  | nil pulled =>
     cases hStart
-    exact inv
-  | @cons _ mid _ rep _ read _ ih =>
+    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
+        joined.upper.second now (.inr ()) = ok (.inr .Nothing, joined.upper.second) := by
+      dsimp only [UdpLayerTop.udpApiWithPull]
+      dsimp only [udpLayerTakes] at pulled
+      rw [pulled, Std.bind_ok]; rfl
+    exact callStep inv hCall
+  | @single _ u1 rep pulled =>
     cases hStart
-    have hCall : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call
-        joined.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), mid) := by
-      dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
-      dsimp only [tcpTakesOf] at read
-      rw [read, Std.bind_ok]; rfl
-    have hMid := outerChainInvAtLinkStage_upper_first_call inv trivial hCall
-    exact ih (joined := { joined with upper := { joined.upper with first := mid } }) hMid rfl
+    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
+        joined.upper.second now (.inr ()) = ok (.inr rep, u1) := by
+      dsimp only [UdpLayerTop.udpApiWithPull]
+      dsimp only [udpLayerTakes] at pulled
+      rw [pulled, Std.bind_ok]; rfl
+    exact callStep inv hCall
+  | @cons _ mid _ rep pulled _ ih =>
+    cases hStart
+    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
+        joined.upper.second now (.inr ()) = ok (.inr rep, mid) := by
+      dsimp only [UdpLayerTop.udpApiWithPull]
+      dsimp only [udpLayerTakes] at pulled
+      rw [pulled, Std.bind_ok]; rfl
+    have hMid := callStep inv hCall
+    exact ih (joined := { joined with upper := { joined.upper with second := mid } }) hMid rfl
 
 private theorem stagedOuter_udp_pull_run
     {bundleInitial : Layers} {deviceMtu : U32}
@@ -279,37 +336,9 @@ private theorem stagedOuter_udp_pull_run
     (steps : UdpPullRun udp.fictionet_layer_udpmemoryMemoryInst now joined.upper.second uOut)
     (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock joined) :
     OuterChainInvAtLinkStage bundle linkLaws targetClock
-      { joined with upper := { joined.upper with second := uOut } } := by
-  generalize hStart : joined.upper.second = u0 at steps
-  induction steps generalizing joined with
-  | nil pulled =>
-    cases hStart
-    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        joined.upper.second now (.inr ()) = ok (.inr .Nothing, joined.upper.second) := by
-      dsimp only [UdpLayerTop.udpApiWithPull]
-      dsimp only [udpLayerTakes] at pulled
-      rw [pulled, Std.bind_ok]; rfl
-    exact outerChainInvAtLinkStage_upper_second_call inv trivial hCall
-  | @single _ u1 rep pulled =>
-    cases hStart
-    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        joined.upper.second now (.inr ()) = ok (.inr rep, u1) := by
-      dsimp only [UdpLayerTop.udpApiWithPull]
-      dsimp only [udpLayerTakes] at pulled
-      rw [pulled, Std.bind_ok]; rfl
-    exact outerChainInvAtLinkStage_upper_second_call inv trivial hCall
-  | @cons _ mid _ rep pulled _ ih =>
-    cases hStart
-    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        joined.upper.second now (.inr ()) = ok (.inr rep, mid) := by
-      dsimp only [UdpLayerTop.udpApiWithPull]
-      dsimp only [udpLayerTakes] at pulled
-      rw [pulled, Std.bind_ok]; rfl
-    have hMid := outerChainInvAtLinkStage_upper_second_call inv trivial hCall
-    exact ih (joined := { joined with upper := { joined.upper with second := mid } }) hMid rfl
+      { joined with upper := { joined.upper with second := uOut } } :=
+  udp_pull_run_preserves steps
+    (fun live called => outerChainInvAtLinkStage_upper_second_call live trivial called) inv
 
 private theorem tcp_pull_run_steps_local
     {tick : U64} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
@@ -339,6 +368,71 @@ private theorem tcp_report_steps_by_rows_local
     obtain ⟨last, rest, kept⟩ := ih agreed
     exact ⟨last, .cons pull rest, kept⟩
 
+/-- Replay the native transport pulls on row-related sockets and a supplied history invariant. -/
+theorem native_pull_transports_preserves
+    {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
+    {Inv : Layers → Prop}
+    (tcpRows : RowsLawful TcpRows)
+    {s : iface.InterfaceOf R MB} {before after : Socks} {control : Control}
+    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
+    (related : RelatedByRows TcpRows s before control joined)
+    (tcpStep : ∀ {j : Layers} {out : fictionet_layer_tcp.Tcp TM B G C O} {reports},
+      TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst s.stack.last_now j.upper.first reports out →
+      Inv j → Inv { j with upper := { j.upper with first := out } })
+    (udpStep : ∀ {j : Layers} {out : fictionet_layer_udp.Udp UM U P Rows Addr},
+      UdpPullRun udp.fictionet_layer_udpmemoryMemoryInst s.stack.last_now j.upper.second out →
+      Inv j → Inv { j with upper := { j.upper with second := out } })
+    (st : Inv joined)
+    (run : sockets.upper.SocketSet.pull_transports tcp udp before s.stack.last_now = ok after) :
+    ∃ final,
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
+      RelatedByRows TcpRows s after control final ∧
+      Inv final := by
+  unfold sockets.upper.SocketSet.pull_transports at run
+  obtain ⟨⟨pulled, drained⟩, tcpPull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, steps⟩ := tcp_pull_run_steps_local (tcp_pull_reports_to_run tcp tcpPull).1
+  obtain ⟨tcpOut, reported, run⟩ := Library.bind_ok_inv run
+  have sameHost : tcpOut.host = drained.host := by
+    cases pulled <;> (cases Library.ok_inj reported; rfl)
+  rw [← sameHost] at steps
+  obtain ⟨written, reads, agreed⟩ := tcp_report_steps_by_rows_local tcpRows steps related.1
+  have joinedTcp : joined.upper.first = { before.tcp.host with rows := joined.upper.first.rows } :=
+    congrArg (fun j : Layers => j.upper.first) related.2
+  rw [← joinedTcp] at reads
+  let middle : Layers := { joined with upper := { joined.upper with first := { tcpOut.host with rows := written } } }
+  have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) joined middle :=
+    (tcp_report_pulls_reach_joined (tcp := tcp) (udp := udp)
+      (udpApi := UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)) reads).withScheduleCalls
+  have middleRel : RelatedByRows TcpRows s { before with tcp := tcpOut } control middle := by
+    refine ⟨agreed, ?_⟩
+    dsimp only [middle]; rw [related.2]; rfl
+  have reached := prior.append (with_addressed_config_api calls allowTcp)
+  have hMidSt : Inv middle := tcpStep reads st
+  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
+  cases quiet with
+  | true =>
+    simp only [↓reduceIte, ok.injEq] at run
+    subst after
+    exact ⟨middle, reached, middleRel, hMidSt⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨udpOut, udpPull, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    obtain ⟨udpSteps, _⟩ := udp_pull_all_to_run udp udpPull
+    have sameUdp : middle.upper.second = before.udp.udp :=
+      congrArg (fun j : Layers => j.upper.second) middleRel.2
+    rw [← sameUdp] at udpSteps
+    have more : PollReach tcp udp (openPollApi tcp udp deviceMtu) middle
+        { middle with upper := { middle.upper with second := udpOut.udp } } :=
+      (udp_report_pulls_reach_joined (tcp := tcp) (udp := udp)
+        (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
+        udpSteps).withScheduleCalls
+    have hFinalSt := udpStep udpSteps hMidSt
+    refine ⟨_, reached.append (with_addressed_config_api more allowTcp), ⟨agreed, ?_⟩, hFinalSt⟩
+    conv_lhs => rw [middleRel.2]
+    rfl
+
 /-- Native `SocketSet.pull_transports` preserves `StagedOuter` without touching
 Link or IP. -/
 theorem stagedOuter_pull_transports
@@ -359,62 +453,28 @@ theorem stagedOuter_pull_transports
     ∃ final,
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows s after control final ∧
-      StagedOuter bundle linkLaws s.stack final := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨pulled, drained⟩, tcpPull, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, steps⟩ := tcp_pull_run_steps_local (tcp_pull_reports_to_run tcp tcpPull).1
-  obtain ⟨tcpOut, reported, run⟩ := Library.bind_ok_inv run
-  have sameHost : tcpOut.host = drained.host := by
-    cases pulled <;> (cases Library.ok_inj reported; rfl)
-  rw [← sameHost] at steps
-  obtain ⟨written, reads, agreed⟩ := tcp_report_steps_by_rows_local tcpRows steps related.1
-  have joinedTcp : joined.upper.first = { before.tcp.host with rows := joined.upper.first.rows } :=
-    congrArg (fun j : Layers => j.upper.first) related.2
-  rw [← joinedTcp] at reads
-  let middle : Layers := { joined with upper := { joined.upper with first := { tcpOut.host with rows := written } } }
-  have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) joined middle :=
-    (tcp_report_pulls_reach_joined
-      (udpApi := UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)) reads).withScheduleCalls
-  have middleRel : RelatedByRows TcpRows s { before with tcp := tcpOut } control middle := by
-    refine ⟨agreed, ?_⟩
-    dsimp only [middle]; rw [related.2]; rfl
-  have reached := prior.append (with_addressed_config_api calls allowTcp)
-  have hMidSt : StagedOuter bundle linkLaws s.stack middle := by
-    rcases st with hOut | ⟨t₀, ht₀, hClk0⟩
-    · left
-      exact (layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv hOut) calls).outerInv
-    · right
-      exact ⟨t₀, ht₀, stagedOuter_tcp_pull_steps reads hClk0⟩
-  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
-  cases quiet with
-  | true =>
-    simp only [↓reduceIte, ok.injEq] at run
-    subst after
-    exact ⟨middle, reached, middleRel, hMidSt⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨udpOut, udpPull, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    obtain ⟨udpSteps, _⟩ := udp_pull_all_to_run udp udpPull
-    have sameUdp : middle.upper.second = before.udp.udp :=
-      congrArg (fun j : Layers => j.upper.second) middleRel.2
-    rw [← sameUdp] at udpSteps
-    have more : PollReach tcp udp (openPollApi tcp udp deviceMtu) middle
-        { middle with upper := { middle.upper with second := udpOut.udp } } :=
-      (udp_report_pulls_reach_joined
-        (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-        udpSteps).withScheduleCalls
-    have hFinalSt : StagedOuter bundle linkLaws s.stack
-        { middle with upper := { middle.upper with second := udpOut.udp } } := by
-      rcases hMidSt with hOut | ⟨t₀, ht₀, hClk0⟩
+      StagedOuter bundle linkLaws s.stack final :=
+  native_pull_transports_preserves (Inv := StagedOuter bundle linkLaws s.stack) tcpRows prior related
+    (fun steps live => by
+      rcases live with stable | ⟨target, bounded, staged⟩
       · left
-        exact (layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv hOut) more).outerInv
-      · right
-        exact ⟨t₀, ht₀, stagedOuter_udp_pull_run udpSteps hClk0⟩
-    refine ⟨_, reached.append (with_addressed_config_api more allowTcp), ⟨agreed, ?_⟩, hFinalSt⟩
-    conv_lhs => rw [middleRel.2]
-    rfl
+        have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) _ _ :=
+          (tcp_report_pulls_reach_joined (tcp := tcp) (udp := udp)
+          (udpApi := UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+            (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
+          (deviceMtu := deviceMtu) steps).withScheduleCalls
+        exact (layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv stable) calls).outerInv
+      · exact Or.inr ⟨target, bounded, stagedOuter_tcp_pull_steps steps staged⟩)
+    (fun steps live => by
+      rcases live with stable | ⟨target, bounded, staged⟩
+      · left
+        have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) _ _ :=
+          (udp_report_pulls_reach_joined (tcp := tcp) (udp := udp)
+          (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
+          steps).withScheduleCalls
+        exact (layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv stable) calls).outerInv
+      · exact Or.inr ⟨target, bounded, stagedOuter_udp_pull_run steps staged⟩)
+    st run
 
 /-- Native `Stack.drain_link_up`: fast-path `linkTakes.pull = ok (.Nothing, link)`
 leaves `StagedOuter` untouched; slow-path `linkTakes.pull` recovers full

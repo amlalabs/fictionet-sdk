@@ -423,25 +423,24 @@ theorem stagedOuter_sync_sockets_slow_atomic
 
 /-- Single upper-layer `call` (TCP or UDP) preserves both `OuterChainInv` and
 `OuterChainInvAtLinkStage` verbatim without touching `s.lower`. -/
-theorem outerChainInvAtLinkStage_upper_first_call
-    {bundleInitial : Layers} {deviceMtu : U32}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    {linkLaws : LinkStagedClockLaws R MB Rel₁} {targetClock now : U64}
+theorem chainInv_upper_first_call
+    {Q₁ X₁ : Type}
+    {I₁ : Network R MB → List (PollNetEv Q₁ X₁) → Prop}
+    {I₃ : fictionet_layer_tcp.Tcp TM B G C O →
+      List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop}
+    {I₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List UdpPullHistoryItem → Prop}
     {s : Layers} {q : TcpLayerTopJoin.TcpSettleCall} {x : TcpLayerTopJoin.TcpSettleAnswer}
     {t' : fictionet_layer_tcp.Tcp TM B G C O}
-    (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock s)
-    (adm : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).admits s.upper.first q)
-    (call : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call s.upper.first now q = ok (x, t')) :
-    OuterChainInvAtLinkStage bundle linkLaws targetClock
-      { s with upper := { s.upper with first := t' } } := by
-  obtain ⟨H, hNet, hTrans, hLow, ⟨h₃, h₄, ⟨l₃, hI₃⟩, hI₄, hMerge⟩, hLk, hBel, hCam, hDwn, hOut, hAbv, hLst, hDef⟩ := inv
-  obtain ⟨_, _, _, hCall', hI₃', _, _⟩ := bundle.m₃.call now q adm hI₃
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (call.symm.trans hCall')
+    {H : List (PollOuterEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer)}
+    (inv : ChainInv (networkTakes R MB)
+      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
+      I₁ (PairInv ipUpRouted I₃ I₄) s H)
+    (advance : ∀ {h}, I₃ s.upper.first h →
+      I₃ t' (h ++ [.above (.call q), .up (.answer x)])) :
+    ∃ H', ChainInv (networkTakes R MB)
+      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
+      I₁ (PairInv ipUpRouted I₃ I₄) { s with upper := { s.upper with first := t' } } H' := by
+  obtain ⟨hNet, hTrans, hLow, ⟨h₃, h₄, hI₃, hI₄, hMerge⟩, hLk, hBel, hCam, hDwn, hOut, hAbv, hLst, hDef⟩ := inv
   let es : List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) :=
     [.above (.call q), .up (.answer x)]
   let esUp : List (PollPairEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) :=
@@ -449,7 +448,7 @@ theorem outerChainInvAtLinkStage_upper_first_call
   let esH : List (PollOuterEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) :=
     [.above (.call (.First q)), .up (.answer (.First x))]
   refine ⟨H ++ esH, hNet, hTrans ++ esUp, hLow,
-    ⟨h₃ ++ es, h₄, ⟨_, hI₃'⟩, hI₄,
+    ⟨h₃ ++ es, h₄, advance hI₃, hI₄,
       Merge.first es hMerge (fun _ hb => by simp [es] at hb) (by simp [es])⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨by simpa [esUp, es, liftFirstEv, Ev.lift, Told.lift, Asked.lift] using hLk.up,
@@ -469,9 +468,7 @@ theorem outerChainInvAtLinkStage_upper_first_call
       by simpa [esH, esUp, es, liftFirstEv, Ev.lift, Told.lift, Asked.lift] using hDef.resolving,
       by simpa [esH, esUp, es, liftFirstEv, Ev.lift, Told.lift, Asked.lift] using hDef.failed⟩
 
-/-- Single upper-layer UDP `call` preserves `OuterChainInvAtLinkStage` verbatim
-without touching `s.lower`. -/
-theorem outerChainInvAtLinkStage_upper_second_call
+theorem outerChainInvAtLinkStage_upper_first_call
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : ParametricJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
@@ -480,25 +477,47 @@ theorem outerChainInvAtLinkStage_upper_second_call
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁} {targetClock now : U64}
+    {s : Layers} {q : TcpLayerTopJoin.TcpSettleCall} {x : TcpLayerTopJoin.TcpSettleAnswer}
+    {t' : fictionet_layer_tcp.Tcp TM B G C O}
+    (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock s)
+    (adm : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).admits s.upper.first q)
+    (call : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call s.upper.first now q = ok (x, t')) :
+    OuterChainInvAtLinkStage bundle linkLaws targetClock
+      { s with upper := { s.upper with first := t' } } := by
+  obtain ⟨_, chain⟩ := inv
+  refine chainInv_upper_first_call (q := q) (x := x) chain ?_
+  rintro h ⟨_, live⟩
+  obtain ⟨_, _, _, actual, after, _, _⟩ := bundle.m₃.call now q adm live
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (call.symm.trans actual)
+  exact ⟨_, after⟩
+
+/-- Single upper-layer UDP `call` preserves `OuterChainInvAtLinkStage` verbatim
+without touching `s.lower`. -/
+theorem chainInv_upper_second_call
+    {Q₁ X₁ : Type}
+    {I₁ : Network R MB → List (PollNetEv Q₁ X₁) → Prop}
+    {I₃ : fictionet_layer_tcp.Tcp TM B G C O →
+      List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop}
+    {I₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List UdpPullHistoryItem → Prop}
     {s : Layers} {q : UdpLayerTop.UdpPullCall} {x : UdpLayerTop.UdpPullAnswer}
     {u' : fictionet_layer_udp.Udp UM U P Rows Addr}
-    (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock s)
-    (adm : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-      (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).admits s.upper.second q)
-    (call : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-      (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call s.upper.second now q = ok (x, u')) :
-    OuterChainInvAtLinkStage bundle linkLaws targetClock
-      { s with upper := { s.upper with second := u' } } := by
-  obtain ⟨H, hNet, hTrans, hLow, ⟨h₃, h₄, hI₃, ⟨l₄, hI₄⟩, hMerge⟩, hLk, hBel, hCam, hDwn, hOut, hAbv, hLst, hDef⟩ := inv
-  obtain ⟨_, _, _, hCall', hI₄', _, _⟩ := bundle.m₄.call now q adm hI₄
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (call.symm.trans hCall')
+    {H : List (PollOuterEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer)}
+    (inv : ChainInv (networkTakes R MB)
+      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
+      I₁ (PairInv ipUpRouted I₃ I₄) s H)
+    (advance : ∀ {h}, I₄ s.upper.second h →
+      I₄ u' (h ++ [.above (.call q), .up (.answer x)])) :
+    ∃ H', ChainInv (networkTakes R MB)
+      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
+      I₁ (PairInv ipUpRouted I₃ I₄) { s with upper := { s.upper with second := u' } } H' := by
+  obtain ⟨hNet, hTrans, hLow, ⟨h₃, h₄, hI₃, hI₄, hMerge⟩, hLk, hBel, hCam, hDwn, hOut, hAbv, hLst, hDef⟩ := inv
   let es : List UdpPullHistoryItem := [.above (.call q), .up (.answer x)]
   let esUp : List (PollPairEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) :=
     es.map liftSecondEv
   let esH : List (PollOuterEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) :=
     [.above (.call (.Second q)), .up (.answer (.Second x))]
   refine ⟨H ++ esH, hNet, hTrans ++ esUp, hLow,
-    ⟨h₃, h₄ ++ es, hI₃, ⟨_, hI₄'⟩,
+    ⟨h₃, h₄ ++ es, hI₃, advance hI₄,
       Merge.second es hMerge (fun _ hb => by simp [es] at hb) (by simp [es])⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨by simpa [esUp, es, liftSecondEv, Ev.lift, Told.lift, Asked.lift] using hLk.up,
@@ -517,6 +536,31 @@ theorem outerChainInvAtLinkStage_upper_second_call
       by simpa [esH, esUp, es, liftSecondEv, Ev.lift, Told.lift, Asked.lift] using hDef.upper,
       by simpa [esH, esUp, es, liftSecondEv, Ev.lift, Told.lift, Asked.lift] using hDef.resolving,
       by simpa [esH, esUp, es, liftSecondEv, Ev.lift, Told.lift, Asked.lift] using hDef.failed⟩
+
+theorem outerChainInvAtLinkStage_upper_second_call
+    {bundleInitial : Layers} {deviceMtu : U32}
+    {bundle : ParametricJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
+      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    {linkLaws : LinkStagedClockLaws R MB Rel₁} {targetClock now : U64}
+    {s : Layers} {q : UdpLayerTop.UdpPullCall} {x : UdpLayerTop.UdpPullAnswer}
+    {u' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock s)
+    (adm : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+      (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).admits s.upper.second q)
+    (call : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
+      (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call s.upper.second now q = ok (x, u')) :
+    OuterChainInvAtLinkStage bundle linkLaws targetClock
+      { s with upper := { s.upper with second := u' } } := by
+  obtain ⟨_, chain⟩ := inv
+  refine chainInv_upper_second_call (q := q) (x := x) chain ?_
+  rintro h ⟨_, live⟩
+  obtain ⟨_, _, _, actual, after, _, _⟩ := bundle.m₄.call now q adm live
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (call.symm.trans actual)
+  exact ⟨_, after⟩
 
 
 end NativeSyncSteps
