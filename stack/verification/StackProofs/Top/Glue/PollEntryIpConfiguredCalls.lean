@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathCalls
+import StackProofs.Top.Glue.PollIpWantClockFrame
 import IpLayer.Top.Pads
 import IpLayer.Lemmas.Expire
 import StackProofs.Lemmas.HeadlineResolution
@@ -211,123 +212,15 @@ theorem ipEvolvedInv_want_of_header
     (hHeader : ∃ o, Host.header_for (StackEffect.Tx.ipMem R MB) s.host rq = ok o) :
     ∃ s', (StackDriven.Prepare.ipTakes R MB).LayerInst.want s now rq = ok s' ∧
       s'.host.now = s.host.now ∧ IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  obtain ⟨o, hhf⟩ := hHeader
-  cases o with
-  | Now _ =>
-    exact ⟨s, by
-      change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want _ _ _ _ = _
-      unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-      rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, rfl, hinv⟩
-  | Never _ =>
-    exact ⟨s, by
-      change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want _ _ _ _ = _
-      unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-      rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, rfl, hinv⟩
-  | Later =>
-    let state (ww deadline : U64) : StackDriven.IpState R MB :=
-      { s with host := { s.host with want_wake := ww, ident4_wake := deadline } }
-    let onTime (d : U64) := d.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
-    suffices ∃ ww deadline, onTime deadline ∧
-        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          (StackEffect.Tx.ipMem R MB) s now rq = ok (state ww deadline) by
-      obtain ⟨ww, deadline, bound, run⟩ := this
-      exact ⟨state ww deadline, run, rfl, { hinv with
-        pmax := hinv.pmax.frame rfl rfl rfl
-        routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-        ident4Deadline := bound }⟩
-    let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
-    have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
-      dsimp only [eff]; split_ifs <;> rfl
-    let fallback (deadline : U64) : Result (StackDriven.IpState R MB) := do
-      let cut ← core.num.U64.MAX - 1000#u64
-      if eff < cut then let ww ← eff + 1000#u64; ok (state ww deadline)
-      else ok (state 0#u64 deadline)
-    have retry (deadline : U64) (bound : onTime deadline) :
-        ∃ ww d, onTime d ∧ fallback deadline = ok (state ww d) := by
-      obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec
-        (U64.sub_spec (x := core.num.U64.MAX) (y := 1000#u64) (by decide))
-      unfold fallback; simp only [hi, bind_ok]
-      split
-      · rename_i hlt
-        have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-        have hi_val : i.val = U64.max - 1000 := by rw [hiv.1, hmax64]; rfl
-        obtain ⟨i1, hi1, _⟩ := Library.ok_of_spec
-          (U64.add_spec (x := eff) (y := 1000#u64) (by
-            have hltv : eff.val < i.val := hlt; change eff.val + 1000 ≤ U64.max; omega))
-        exact ⟨i1, deadline, bound, by rw [hi1, bind_ok]⟩
-      · exact ⟨0#u64, deadline, bound, rfl⟩
-    let finish (deadline : U64) :=
-      if eff < deadline then ok (state s.host.want_wake deadline) else fallback deadline
-    have finishOk (deadline : U64) (bound : onTime deadline) :
-        ∃ ww d, onTime d ∧ finish deadline = ok (state ww d) := by
-      unfold finish; split
-      · exact ⟨s.host.want_wake, deadline, bound, rfl⟩
-      · exact retry deadline bound
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-    rw [call_time_eq, bind_ok, hhf, bind_ok]; simp only [bind_ok, ↓reduceIte]; rw [heff_ok, bind_ok]
-    cases hs : rq.source with
-    | V6 _ => exact retry s.host.ident4_wake hinv.ident4Deadline
-    | V4 src =>
-      cases hd : rq.destination with
-      | V6 _ => exact retry s.host.ident4_wake hinv.ident4Deadline
-      | V4 dst =>
-        let dest := core.num.U32.from_be_bytes dst
-        obtain ⟨o, wait⟩ := IpLayerId4.wait_total s.host.ident4
-          ⟨core.num.U32.from_be_bytes src, dest, rq.protocol⟩ s.host.now
-          (by simpa [U64.max_eq] using hinv.nowBelowMax)
-        unfold dest at wait; simp only [lift, bind_ok]; rw [wait]
-        cases o with
-        | none =>
-          simp only [bind_ok, uncurry_apply_pair]
-          exact finishOk s.host.ident4_wake hinv.ident4Deadline
-        | some wake =>
-          obtain ⟨entries, cache, _⟩ := hinv.pmtu4
-          obtain ⟨life, _, lifeVal⟩ := identification_lifetime_spec (StackEffect.Tx.ipMem R MB) s.host
-          rw [hinv.cfgEq] at lifeVal; change life.val = (hostOf c e4 e6 g4 g6).mdl at lifeVal
-          have wakeBound : onTime wake := by
-            unfold onTime; rw [← lifeVal]
-            exact IpLayerId4.wait_bound _ _ _ life (by simpa [U64.max_eq] using hinv.nowBelowMax)
-              (by rw [lifeVal]; exact hinv.ident4Clock) wait
-          let choose (candidate : U64) :=
-            if s.host.ident4_wake = 0#u64 then candidate
-            else if candidate < s.host.ident4_wake then candidate else s.host.ident4_wake
-          have chooseBound (candidate : U64) (le : candidate.val ≤ wake.val) :
-              onTime (choose candidate) := by
-            have cb : onTime candidate := le.trans wakeBound
-            unfold choose; split_ifs <;> first | exact cb | exact hinv.ident4Deadline
-          have chooseOk (candidate : U64) :
-              (if s.host.ident4_wake = 0#u64 then ok candidate
-               else if candidate < s.host.ident4_wake then ok candidate else ok s.host.ident4_wake) =
-                ok (choose candidate) := by unfold choose; split_ifs <;> rfl
-          rcases capacities : s.host.path_mtu_entries with ⟨count, other⟩
-          simp only [fictionet_interface_datagrams.DfMode.Insts.CoreCmpPartialEqDfMode.eq,
-            bind_ok, uncurry_apply_pair]
-          split
-          · split
-            · rename_i nonzero
-              have positive : 0 < count.val := by
-                by_contra! small
-                have zero : count = 0#usize := UScalar.eq_of_val_eq (by change count.val = 0; omega)
-                simp [zero] at nonzero
-              obtain ⟨index, hash, bucket⟩ := IpLayerPmtu.bucket4_spec dest count positive
-              have fits := cache.fits; rw [capacities] at fits
-              have inArena : index.val < entries.length :=
-                Nat.lt_of_lt_of_le (by rw [bucket]; exact Nat.mod_lt _ positive) fits
-              obtain ⟨path, read, _⟩ := Library.ok_of_spec (Slice.index_usize_spec entries index inArena)
-              rcases expiries : s.host.config.path_mtu_expiry_ms with ⟨expiry, _⟩
-              simp only [dest] at hash
-              let expires := core.num.U64.saturating_add path.set_at expiry
-              have earlier : (if expires < wake then ok expires else ok wake) =
-                  ok (if expires < wake then expires else wake) := by split <;> rfl
-              unfold expires at earlier
-              have hread : Array.Insts.CoreConvertAsRefSlice.as_ref s.host.pmtu4 = ok entries := cache.read
-              simp only [hread, bind_ok, hash, read, earlier, uncurry_apply_pair,
-                chooseOk, ← capacities]
-              exact finishOk _ (chooseBound (if expires < wake then expires else wake) (by split <;> scalar_tac))
-            · simp only [bind_ok, uncurry_apply_pair, chooseOk, ← capacities]
-              exact finishOk _ (chooseBound wake le_rfl)
-          · simp only [bind_ok, uncurry_apply_pair, chooseOk, ← capacities]
-            exact finishOk _ (chooseBound wake le_rfl)
+  obtain ⟨s', want, rfl | ⟨wake, deadline, bound, rfl⟩⟩ :=
+    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) (q := q)
+      now rq hinv.cfgEq hinv.nowBelowMax hinv.ident4Clock
+      hinv.ident4Deadline hinv.pmtu4 hHeader
+  · exact ⟨_, want, rfl, hinv⟩
+  · exact ⟨_, want, rfl, { hinv with
+      pmax := hinv.pmax.frame rfl rfl rfl
+      routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
+      ident4Deadline := bound }⟩
 
 /-- Complete `MeetsRfc.want` clause on `IpEvolvedRel` from `Host.header_for` totality. -/
 theorem ipEvolvedRel_want_spec

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
+import StackProofs.Top.Glue.PollIpWantClockFrame
 
 /-! # Full-range (`68..65535`) ordinary laws and `IpAdmittedClockSpec` on `IpNativeEvolvedRel`
 
@@ -484,10 +485,42 @@ theorem ipNativeEvolvedRel_wake_spec
   have hwe := hrun.le_earliest
   exact ⟨fun h => by omega, by omega⟩
 
+/-- Native IP wait follows from successful header readback. It records no RFC event. -/
+theorem ipNativeEvolvedRel_want_of_header
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    (now : U64) (rq : IpSend U32 Unit)
+    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (header : ∃ o v, (ipTakes R MB).LayerInst.header s rq = ok (o, v)) :
+    let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' es, (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+      IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨o, v, header⟩ := header
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header _ _ _ = _ at header
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
+  obtain ⟨_, rawHeader, _⟩ := Library.bind_ok_inv header
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  obtain ⟨s', wanted, frame⟩ :=
+    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) (q := st.q)
+      now rq atSt.inv.cfgEq atSt.inv.nowBelowMax atSt.inv.ident4Clock
+      atSt.inv.ident4Deadline atSt.inv.pmtu4 ⟨_, rawHeader⟩
+  have next : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
+    rcases frame with rfl | ⟨wake, deadline, bound, updated⟩
+    · exact ⟨c, e4, e6, r4, r6, st, atSt⟩
+    · subst s'
+      exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := { atSt.inv with
+        pmax := atSt.inv.pmax.frame rfl rfl rfl
+        routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
+        ident4Deadline := bound } }⟩
+  exact ⟨s', [], wanted, by simpa using next, (fun _ member => by cases member),
+    (fun recoverable => by simpa using recoverable)⟩
+
 /-- Direct `IpAdmittedClockSpec` packager on `IpNativeEvolvedRel` across the
 entire native `68..65535` MTU range, combining the unconditional `kept`/`call`/
-`pull`/`unblocked`/`wake` laws proved above with admitted arrival, header/wrap,
-want, and prepare hooks. -/
+`pull`/`unblocked`/`wake` laws with admitted arrival, header/wrap, and prepare
+hooks. IP wait follows from the header hook. -/
 theorem ipNativeEvolvedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
@@ -540,12 +573,6 @@ theorem ipNativeEvolvedRel_admittedClockSpec
         (∀ f, o = .Never f → ∀ now : U64, ∃ es,
           Rel s' (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
-    (wantHook : ∀ {s l h} (now : U64) (rq : IpSend U32 Unit),
-      IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
-      ∃ s' es, (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
-        IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
     (prepareHook : ∀ {s l h} (now : U64),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -587,7 +614,9 @@ theorem ipNativeEvolvedRel_admittedClockSpec
   call := fun now q adm rel => ipNativeEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeEvolvedRel_pull_spec now rel
   header := fun rq rel => headerHook rq rel
-  want := fun now rq rel => wantHook now rq rel
+  want := fun now rq rel => by
+    obtain ⟨o, next, header, _⟩ := headerHook rq rel
+    exact ipNativeEvolvedRel_want_of_header now rq rel ⟨o, next, header⟩
   prepareAt := fun now rel hclk => prepareHook now rel hclk
   unblocked := fun rel => ipNativeEvolvedRel_unblocked_spec rel
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel
@@ -605,6 +634,7 @@ end NativeOrdinaryAndAdmitted
 #print axioms ipNativeEvolvedRel_lower_progress
 #print axioms ipNativeEvolvedInv_earliest_le_first_timeout
 #print axioms ipNativeEvolvedRel_wake_spec
+#print axioms ipNativeEvolvedRel_want_of_header
 #print axioms ipNativeEvolvedRel_admittedClockSpec
 
 end StackGlue.Poll
