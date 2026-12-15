@@ -26,9 +26,9 @@ private theorem emit_dad_work_lt {s s' : ArrayLink} {eff : U64} {idx : Usize} {o
     change core.slice.index.SliceIndexRangeToUsizeSlice.index
       { «end» := s.nd.own_len } s.nd.own.to_slice = ok _ at howned
     unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
-    split_ifs at howned
-    · simpa [Slice.length, Array.val_to_slice, s.nd.own.property] using ‹_›
-    · cases howned
+    split_ifs at howned with hle
+    · simpa [Slice.length, Array.val_to_slice, s.nd.own.property] using hle
+    · simp at howned
   obtain ⟨ridx, rpost⟩ := LinkLayerNdWire.ready_dad_spec s eff hownLe
   have hidxEq : ridx = idx := Library.ok_inj (rpost.run.symm.trans hready)
   subst hidxEq
@@ -97,9 +97,9 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
     change core.slice.index.SliceIndexRangeToUsizeSlice.index
       { «end» := s.nd.own_len } s.nd.own.to_slice = ok _ at howned
     unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at howned
-    split_ifs at howned
-    · simpa [Slice.length, Array.val_to_slice, s.nd.own.property] using ‹_›
-    · cases howned
+    split_ifs at howned with hle
+    · simpa [Slice.length, Array.val_to_slice, s.nd.own.property] using hle
+    · simp at howned
   obtain ⟨rpl, _, rpost⟩ := LinkLayerNdWire.ready_ns_spec s eff hownLe
   have hplEq : rpl = place := Library.ok_inj (rpost.run.symm.trans hready)
   subst hplEq
