@@ -123,8 +123,8 @@ theorem udp_prepare_some_frame
             obtain ⟨hU, hSt⟩ := Library.ok_pair_inj hPrep
             cases hU; cases hSt
             refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
-            · simp only [hSelf1.1, hErr]
-            · simp only [hSelf1.2 h, hErr]
+            · rw [hSelf1.1]; simp only [hErr]
+            · rw [hSelf1.2 h]; simp only [hErr]
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at hPrep
           obtain ⟨bSend, _, hPrep⟩ := Library.bind_ok_inv hPrep
@@ -140,8 +140,8 @@ theorem udp_prepare_some_frame
             obtain ⟨hU, hSt⟩ := Library.ok_pair_inj hPrep
             cases hU; cases hSt
             refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
-            · simp only [hSelf1.1, hErr]
-            · simp only [hSelf1.2 h, hErr]
+            · rw [hSelf1.1]; simp only [hErr]
+            · rw [hSelf1.2 h]; simp only [hErr]
 
 private theorem link_send_to_now_extract
     {link linkNext : StackDriven.LinkState} {req : Frame U32} {mac : Std.Array U8 6#usize}
@@ -586,10 +586,8 @@ theorem udp_eth_step_full_network_header
   have hLenEq : linkLen = HEADER := congrArg layer.Header.len hSize
   have hLeastEq : linkLeast = MIN_FRAME := congrArg layer.Header.least hSize
   subst hLenEq; subst hLeastEq
-  have hLinkHdr : linkTakes.LayerInst.header s.stack.link header.requested =
-      ok (.Now ⟨HEADER, (), MIN_FRAME⟩, linkNext) :=
-    (LinkEffect.send_to_header_now linkMem s.stack.link linkNext
-      header.requested HEADER MIN_FRAME mac linkPrepHdr).2
+  have hLinkHdr := (LinkEffect.send_to_header_now linkMem s.stack.link linkNext
+    header.requested HEADER MIN_FRAME mac linkPrepHdr).2
   have hZero : (0#usize : Usize).val = 0 := rfl
   have hNoPad : HEADER + 0#usize = ok HEADER := by
     obtain ⟨sum, added, len⟩ := Library.ok_of_spec
