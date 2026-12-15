@@ -197,14 +197,6 @@ theorem udp_step_outcome_at_cursor
         idle socketsEq ifaceEq
       exact activeFrom before ops post.control.networkPending lower liveBefore reached tx
 
-private theorem udp_sent_cursor
-    {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
-    {dev0 : D} {after : State}
-    (sent : TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Sent after) :
-    EgressCursor driver now tcp udp api initial inv dev0 after := by
-  cases sent with
-  | settled _ reach tx live => exact .exact reach tx live
-
 private theorem udp_turn_run_with_addressed_replay
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
     {isIp tcpDue sent finalSent : Bool} {dev0 : D} {ready after : State} {went : iface.Went}
@@ -226,7 +218,8 @@ private theorem udp_turn_run_with_addressed_replay
     exact stepOutcome cursor step
   | @sentMore _ mid _ _ midDev _ _ midSet _ _ _ _ step _ _ ih =>
     intro cursor
-    exact ih (udp_sent_cursor (stepOutcome (after := ⟨mid, midDev, midSet⟩) cursor step))
+    exact ih ((stepOutcome (after := ⟨mid, midDev, midSet⟩) cursor step).exactCursor
+      (fun impossible => nomatch impossible))
 
 /-- Fold the actual UDP burst. Only successful sends start another UDP step. -/
 theorem udp_turn_with_addressed_replay

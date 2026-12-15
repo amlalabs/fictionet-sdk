@@ -123,6 +123,36 @@ theorem udp_step_of_addressed_transports
     obtain ⟨pending, quiet⟩ := tcpSpec.exactLowerQuiet pt live
     exact ⟨pending, UdpLowerStart.of_exact quiet⟩
 
+/-- Record native TCP's idle writeback before starting its UDP fallback. -/
+theorem udp_fallback_after_addressed_tcp
+    {isIp : Bool} {Q A Q' A' : Type} {base : Api Layers Q A} {scheduler : Api Layers Q' A'}
+    {initial : Layers} {inv : Point → Prop} {dev0 : D} {ready mid after : State}
+    {changed marked : Bool} {went : iface.Went}
+    (scheduleLift : ∀ {before after}, PollReach tcp udp
+      (chainScheduleApi NetworkOps (TransportOps).LayerInst scheduler) before after →
+      PollReach tcp udp base before after)
+    (tcpSpec : TcpEgressTurnSpec driver now tcp udp isIp
+      (pollAddressedTransportApi tcp udp base) initial inv)
+    (invIdle : TcpIdleInv tcp inv inv)
+    (replayUdp : UdpStepOutcomeAtCursor driver now tcp udp
+      (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
+    (handoff : TcpFirstNothingFallback driver now tcp udp (pollAddressedTransportApi tcp udp base)
+      initial inv dev0 ready mid)
+    (udpReturned : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp mid.ifaceState now
+      mid.dev mid.sockets false changed = ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    TurnHistoryOutcome driver now tcp udp (pollAddressedTransportApi tcp udp base)
+      initial inv dev0 went after := by
+  apply udp_turn_with_addressed_replay replayUdp ?_ udpReturned
+  cases handoff with
+  | afterSent same reach tx _ live =>
+    cases same
+    exact .exact reach tx live
+  | afterIdle cursor idle done same =>
+    subst mid
+    exact (terminal_tcp_idle_of_addressed_transport_api scheduleLift tcpSpec.rowsLaw
+      tcpSpec.invRelated invIdle tcpSpec.doneInv cursor idle done).exactCursor
+        (fun impossible => nomatch impossible)
+
 /-- Replay an egress round by recording each scheduled member and its actual writeback. -/
 theorem egress_turn_of_addressed_transports
     {isIp udpEmpty tcpIdle : Bool} {Q A Q' A' : Type}
@@ -138,8 +168,6 @@ theorem egress_turn_of_addressed_transports
       (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
     (replayUdp : ∀ {dev0 : D}, UdpStepOutcomeAtCursor driver now tcp udp
       (pollAddressedTransportApi tcp udp base) initial inv isIp dev0)
-    (udpHooks : UdpActiveTurnHooks driver now tcp udp isIp udpEmpty tcpIdle
-      (pollAddressedTransportApi tcp udp base) initial inv)
     (cursor : EgressCursor driver now tcp udp (pollAddressedTransportApi tcp udp base)
       initial inv dev0 ready)
     (eligibility : EgressEligibility tcp udp ready udpEmpty tcpIdle due waits)
@@ -152,7 +180,9 @@ theorem egress_turn_of_addressed_transports
   egress_turn_of_transport_replay tcpSpec
     (fun _ tcpRun => tcp_turn_of_addressed_transports scheduleLift tcpSpec.rowsLaw tcpSpec.invRelated
       invIdle tcpSpec.wakeInv tcpSpec.doneInv replayActive cursor tcpRun)
-    { udpHooks with
+    { udpFallbackAfterTcpNothing := fun _ _ handoff step =>
+        udp_fallback_after_addressed_tcp scheduleLift tcpSpec invIdle
+          (fun cursor' ran => replayUdp cursor' ran) handoff step
       udpOnlyOnTcpTurn := fun cursor _ _ step => udp_turn_with_addressed_replay
         (fun cursor' ran => replayUdp cursor' ran) cursor step
       udpFirstActiveOrOnly := fun cursor _ _ _ step => udp_turn_with_addressed_replay
@@ -396,6 +426,7 @@ end LiveHistory
 #print axioms terminal_tcp_idle_of_addressed_transport_api
 #print axioms tcp_turn_of_addressed_transports
 #print axioms udp_step_of_addressed_transports
+#print axioms udp_fallback_after_addressed_tcp
 #print axioms egress_turn_of_addressed_transports
 #print axioms UdpStepReplay.with_socket_live
 #print axioms tcpStepSpecs_of_joined_bundle

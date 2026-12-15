@@ -257,6 +257,19 @@ inductive TurnHistoryOutcome
       (liveMid : inv mid) :
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Retry mid.concrete
 
+/-- Continue from a settled outcome using the exact returned point. -/
+theorem TurnHistoryOutcome.exactCursor
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv : Point → Prop} {dev0 : D} {went : iface.Went} {after : State}
+    (outcome : TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after)
+    (notRetry : went ≠ .Retry) :
+    EgressCursor driver now tcp udp api initial inv dev0 after := by
+  cases outcome with
+  | settled _ reach tx live => exact .exact reach tx live
+  | retry => exact (notRetry rfl).elim
+
 /-- Direct constructor of `TurnHistoryOutcome` for one `TurnStepJoined` that
 either transmitted/denied (`.Sent`/`.Full`), retried (`.Retry`), or settled on a
 full joined quiet prepare (`.Nothing` via `nothingJoined`). -/
