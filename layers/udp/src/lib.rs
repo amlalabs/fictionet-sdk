@@ -465,6 +465,36 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         self.tail = 0;
     }
 
+    /// Marks every datagram queued from 0.0.0.0 on `port` under a bootstrap
+    /// permission (`SourceCheck::Unspecified`) as queued under one that has
+    /// ended (`SourceCheck::Revoked`).
+    pub fn revoke_unspecified(&mut self, port: u16) {
+        let entries = self.meta.as_ref().len();
+        let mut seen = 0;
+        while seen < self.len {
+            let slot = wrap_slot(self.start + seen, entries);
+            let m = self.meta.as_ref()[slot];
+            if let Entry::Outbound {
+                source_port,
+                tos,
+                hop_limit,
+                df_mode,
+                source: SourceCheck::Unspecified,
+            } = m.entry
+                && source_port == port
+            {
+                self.meta.as_mut()[slot].entry = Entry::Outbound {
+                    source_port,
+                    tos,
+                    hop_limit,
+                    df_mode,
+                    source: SourceCheck::Revoked,
+                };
+            }
+            seen += 1;
+        }
+    }
+
     /// Checks the source of every datagram queued to send against the
     /// host's addresses (`Entry::Outbound`'s `source`).
     pub fn check_sources(&mut self, source4: u32, source6: u128, addresses: &impl AddressList) {
@@ -486,8 +516,8 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     tos,
                     hop_limit,
                     df_mode,
-                    source: if matches!(source, SourceCheck::Unspecified) {
-                        SourceCheck::Unspecified
+                    source: if matches!(source, SourceCheck::Unspecified | SourceCheck::Revoked) {
+                        source
                     } else if same_family(&m.local, &m.remote) {
                         check(source4, source6, addresses, &m.local)
                     } else {
@@ -546,6 +576,11 @@ pub enum SourceCheck {
     /// address, while its socket holds the permission, and from no other
     /// address (RFC 1122 section 3.2.1.3 (a)).
     Unspecified,
+    /// A queued datagram's only: one queued from 0.0.0.0 under a bootstrap
+    /// permission that has since ended. It never goes from 0.0.0.0, even
+    /// when the permission is given again: `pull` refuses it
+    /// (`SourceNotLocal`).
+    Revoked,
 }
 
 /// Whether a socket may send from the unspecified IPv4 address while the
@@ -1296,14 +1331,15 @@ const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address)
 }
 
 /// Whether the datagram queued with `m` names the unspecified address under
-/// its socket's bootstrap permission (`SourceCheck::Unspecified`), in a
+/// its socket's bootstrap permission, or under one that has since ended
+/// (`SourceCheck::Unspecified`, `SourceCheck::Revoked`), in a
 /// memory whose sockets may hold it (`Memory::BOOTSTRAP`): in one whose
 /// may not, UDP queues no such datagram.
 const fn unspecified_source<M: Memory>(m: &Meta, mode: &BootstrapMode<M>) -> bool {
     matches!(
         m.entry,
         Entry::Outbound {
-            source: SourceCheck::Unspecified,
+            source: SourceCheck::Unspecified | SourceCheck::Revoked,
             ..
         }
     ) && mode.acquiring()
@@ -1895,12 +1931,13 @@ impl<M: Memory> Udp<M> {
     }
 
     /// Whether the datagram queued with `m` goes from the unspecified
-    /// address: it names 0.0.0.0 under the bootstrap permission
-    /// (`unspecified_source`), it goes to the limited broadcast address
-    /// (`bootstrap_send`), and the socket bound to the port it was queued
-    /// from holds the permission now (`find_acquiring`). Read at each
-    /// `prepare`, so a datagram queued under the permission goes from 0.0.0.0
-    /// only while its port's binding still holds it.
+    /// address: it names 0.0.0.0 under a bootstrap permission that has not
+    /// ended (`SourceCheck::Unspecified`, not `Revoked`), it goes to the
+    /// limited broadcast address (`bootstrap_send`), and the socket bound to
+    /// the port it was queued from holds the permission now
+    /// (`find_acquiring`). Read at each `prepare`, so a datagram queued under
+    /// the permission goes from 0.0.0.0 only while its port's binding still
+    /// holds it.
     #[allow(
         clippy::inline_always,
         reason = "checked on every datagram prepare chooses"
@@ -1910,9 +1947,13 @@ impl<M: Memory> Udp<M> {
         if !unspecified_source(m, &self.bootstrap) {
             return false;
         }
-        let port = match m.entry {
-            Entry::Outbound { source_port, .. } => source_port,
-            Entry::Datagram { .. } => 0,
+        let Entry::Outbound {
+            source_port: port,
+            source: SourceCheck::Unspecified,
+            ..
+        } = m.entry
+        else {
+            return false;
         };
         bootstrap_send(Bootstrap::Acquiring, &m.local, &m.remote)
             && self.find_acquiring(port).is_some()
@@ -2367,7 +2408,9 @@ impl<M: Memory> Udp<M> {
     /// ([`Bootstrap`]). Refused unless the layer's memory lets a socket hold
     /// it (`Memory::BOOTSTRAP`), the socket is bound, to no address and no
     /// remote, and no other socket holds its port: the permission is that
-    /// binding's alone.
+    /// binding's alone. A new permission is not an old one: what was queued
+    /// from 0.0.0.0 on its port under one that has ended never goes
+    /// (`revoke_ended`).
     ///
     /// # Errors
     ///
@@ -2379,6 +2422,7 @@ impl<M: Memory> Udp<M> {
         let Some(s) = self.rows.row(at) else {
             return Err(BootstrapRefusal::NotBound);
         };
+        let held = matches!(s.bootstrap, Bootstrap::Acquiring);
         let port = s.port;
         if port == 0 {
             return Err(BootstrapRefusal::NotBound);
@@ -2386,15 +2430,11 @@ impl<M: Memory> Udp<M> {
         if s.address.is_some() | s.remote.is_some() {
             return Err(BootstrapRefusal::NotAnyIpv4);
         }
-        let count = self.rows.count();
-        let mut other = 0;
-        while other < count {
-            if let Some(o) = self.rows.row(other)
-                && (other != at) & (o.port == port)
-            {
-                return Err(BootstrapRefusal::PortShared);
-            }
-            other += 1;
+        if self.port_shared(at, port) {
+            return Err(BootstrapRefusal::PortShared);
+        }
+        if !held {
+            self.revoke_ended(port);
         }
         if let Some(s) = self.rows.row_mut(at) {
             s.bootstrap = Bootstrap::Acquiring;
@@ -2402,9 +2442,42 @@ impl<M: Memory> Udp<M> {
         Ok(())
     }
 
+    /// Whether a socket other than the one at `at` is bound to `port`.
+    fn port_shared(&self, at: usize, port: u16) -> bool {
+        let count = self.rows.count();
+        let mut other = 0;
+        while other < count {
+            if let Some(o) = self.rows.row(other)
+                && (other != at) & (o.port == port)
+            {
+                return true;
+            }
+            other += 1;
+        }
+        false
+    }
+
+    /// Marks every datagram any socket queued from 0.0.0.0 on `port` under
+    /// a bootstrap permission (`SourceCheck::Unspecified`), before a new
+    /// one is given on that port: the permission it was queued under has
+    /// ended (its end, close or a new bind), and it never goes from 0.0.0.0
+    /// (`SourceCheck::Revoked`).
+    #[cold]
+    #[inline(never)]
+    fn revoke_ended(&mut self, port: u16) {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at) {
+                s.tx.revoke_unspecified(port);
+            }
+            at += 1;
+        }
+    }
+
     /// Turns the socket at `at`'s permission off: its address acquisition
-    /// has ended. What it queued from 0.0.0.0 no longer goes: `pull`
-    /// refuses it (`SourceNotLocal`).
+    /// has ended. What it queued from 0.0.0.0 no longer goes, even when the
+    /// permission is given again: `pull` refuses it (`SourceNotLocal`).
     pub fn end_bootstrap(&mut self, at: usize) {
         if let Some(s) = self.rows.row_mut(at) {
             s.bootstrap = Bootstrap::Off;

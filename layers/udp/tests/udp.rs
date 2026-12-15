@@ -2085,6 +2085,66 @@ fn with_an_address_held_nothing_but_the_acquisition_goes_from_zero() {
     assert!(u.rows[0].tx.front().is_none());
 }
 
+/// The datagram at the front of row 0, queued from 0.0.0.0 under an ended
+/// permission: not prepared, and refused as not from the host's address.
+fn refused_from_zero(u: &mut Udp<Heap>) {
+    assert!(u.prepare(0).is_none());
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    assert!(u.rows[0].tx.front().is_none());
+}
+
+/// Row 0 bound to port 68 and acquiring, with one broadcast queued from
+/// 0.0.0.0.
+fn queued_from_zero() -> Udp<Heap> {
+    let mut u = acquiring_layer(0, 68);
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(matches!(
+        send_from(
+            &mut u,
+            68,
+            Some(Address::V4([0; 4])),
+            Address::V4([255; 4]),
+            b"old"
+        ),
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    u
+}
+
+/// What a binding queued from 0.0.0.0 under its permission never goes
+/// from 0.0.0.0 once the application ends the permission, even when it
+/// gives it again before the datagram is prepared.
+#[test]
+fn a_datagram_queued_under_an_ended_permission_never_goes_from_zero() {
+    let mut u = queued_from_zero();
+    u.end_bootstrap(0);
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    refused_from_zero(&mut u);
+}
+
+/// The same when the permission ends at close, and the same port is bound
+/// again and given it.
+#[test]
+fn a_datagram_queued_under_a_closed_binding_never_goes_from_zero() {
+    let mut u = queued_from_zero();
+    u.rows[0].close();
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 68,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    refused_from_zero(&mut u);
+}
+
 /// In a memory whose sockets may never hold the permission, it is refused,
 /// and a socket that says it holds it all the same sends nothing from
 /// 0.0.0.0 and takes no acquiring unicast.

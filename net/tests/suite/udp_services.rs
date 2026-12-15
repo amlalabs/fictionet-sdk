@@ -326,3 +326,102 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     assert_eq!(response.answers.len(), 1);
     assert_eq!(response.answers[0].data.to_string(), "192.0.2.42");
 }
+
+const BROADCAST: Ipv4Address = Ipv4Address::new(255, 255, 255, 255);
+
+/// A client with no address whose socket on port 68 holds the bootstrap
+/// permission, and a server with an address on port 67.
+struct Bootstrapping {
+    client_device: FixedPipe,
+    server_device: FixedPipe,
+    client_iface: Interface,
+    server_iface: Interface,
+    client_sockets: AcquiringOwnedSocketSet,
+    server_sockets: AcquiringOwnedSocketSet,
+    client: UdpHandle,
+    server: UdpHandle,
+}
+
+impl Bootstrapping {
+    fn new() -> Self {
+        let (mut client_device, mut server_device) = FixedPipe::pair();
+        let client_iface = interface(&mut client_device, CLIENT_MAC, None);
+        let server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
+        let mut client_sockets = sockets(1, &client_iface);
+        let mut server_sockets = sockets(2, &server_iface);
+        let client = udp(&mut client_sockets, 68);
+        let server = udp(&mut server_sockets, 67);
+        client_sockets.permit_ipv4_bootstrap(client).unwrap();
+        Self {
+            client_device,
+            server_device,
+            client_iface,
+            server_iface,
+            client_sockets,
+            server_sockets,
+            client,
+            server,
+        }
+    }
+
+    fn poll(&mut self) {
+        let now = Instant::ZERO;
+        self.client_iface
+            .poll(now, &mut self.client_device, &mut self.client_sockets);
+        self.server_iface
+            .poll(now, &mut self.server_device, &mut self.server_sockets);
+    }
+
+    /// What the server took, oldest first.
+    fn received(&mut self) -> Vec<Vec<u8>> {
+        let mut got = Vec::new();
+        while let Ok((data, from)) = self.server_sockets.udp_mut().recv(self.server) {
+            assert_eq!(from.remote, endpoint(Ipv4Address::UNSPECIFIED, 68).into());
+            got.push(data.to_vec());
+        }
+        got
+    }
+}
+
+fn from_zero() -> fictionet_net::socket::udp::UdpTo {
+    udp_to(
+        endpoint(BROADCAST, 67),
+        Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
+    )
+}
+
+#[test]
+fn a_datagram_queued_from_zero_never_goes_after_the_permission_ends() {
+    let mut t = Bootstrapping::new();
+    t.client_sockets
+        .udp_mut()
+        .send_slice(t.client, b"old", &from_zero())
+        .unwrap();
+    t.client_sockets.end_ipv4_bootstrap(t.client).unwrap();
+    t.client_sockets.permit_ipv4_bootstrap(t.client).unwrap();
+    t.client_sockets
+        .udp_mut()
+        .send_slice(t.client, b"new", &from_zero())
+        .unwrap();
+    t.poll();
+    assert_eq!(t.received(), vec![b"new".to_vec()]);
+}
+
+#[test]
+fn a_place_from_zero_is_given_up_when_the_permission_ends() {
+    let mut t = Bootstrapping::new();
+    let place = t
+        .client_sockets
+        .udp_mut()
+        .send_room(t.client, 3, &from_zero())
+        .unwrap();
+    place.copy_from_slice(b"old");
+    t.client_sockets.end_ipv4_bootstrap(t.client).unwrap();
+    assert_eq!(
+        t.client_sockets.udp_mut().send_written(t.client),
+        Err(fictionet_net::socket::udp::UdpSendError::InvalidCount)
+    );
+    t.client_sockets.permit_ipv4_bootstrap(t.client).unwrap();
+    t.poll();
+    assert!(t.received().is_empty());
+}
