@@ -86,7 +86,6 @@ theorem admitted_native_configured_public_poll_sequence
         RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
         (IpNativeEvolvedRel cfg [] [] [] initialSix ctor)
         (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none)
-    (ipConfigureReadback : NativeIpConfigureReadbackBelow576 R MB)
     (queuedSources : ∀ c facts n, LayerFactsOf c facts →
       UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
       ∀ {state : iface.InterfaceOf R MB} {before after : Socks} {log history q tagged},
@@ -167,7 +166,7 @@ theorem admitted_native_configured_public_poll_sequence
   have batch :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
       ipAcquire := ipNativeEvolvedRel_acquireStep ipCfg [] [] [] initialSix ipCtor
-      ipConfigure := ipConfigureCommitStep_of_native_readback ipConfigureReadback
+      ipConfigure := ipConfigureCommitStep_native
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
       udpSyncBatch := by
         rw [udpRel]

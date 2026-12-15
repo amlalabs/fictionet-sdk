@@ -14,20 +14,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The low-MTU native configuration leaf supplies only field and ICMP FIFO
-readbacks from the exact successful return. -/
-def NativeIpConfigureReadbackBelow576 (R MB : Usize) : Prop :=
-  ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
-    {frames : List StackBoundary.Frame},
-    before.ip.host.config.mtu.val < 576 →
-    IpNativeLiveBounds before.ip →
-    Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp frames →
-    Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
-    IpNativePostCommit before addrs6 addrs6Len routing out ∧
-      Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
-        (frames.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) []))
-
 /-- The native snapshot determines the silent configuration event and its exact
 history and invariant writebacks, independent of the starting MTU. -/
 theorem IpNativeEvolvedAt.commit_of_native_readback
@@ -89,25 +75,34 @@ theorem IpNativeEvolvedAt.commit_of_native_readback
         latest_singleton_none _ _ rfl, Nat.max_zero]
     aged := by show st.q.aged = out.ip.host.now.val; rw [post.aux.stable.2.2.2.2.1]; exact atSt.aged }⟩
 
-/-- Replay successful configuration throughout the native MTU range, leaving
-the exact field readback below the strict floor as the sole configuration premise. -/
-theorem ipConfigureCommitStep_of_native_readback
+/-- The exact native configure return supplies the snapshot at the 68-byte floor,
+including the revalidated ICMP queue. -/
+theorem stack_configure_native_readback
+    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {frames : List StackBoundary.Frame}
+    (bounds : IpNativeLiveBounds before.ip)
+    (owed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp frames)
+    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    IpNativePostCommit before addrs6 addrs6Len routing out ∧
+      Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
+        (frames.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])) := by
+  obtain ⟨post, legacy, _⟩ := stack_configure_post_commit_native returned bounds.toLiveBounds owed
+  exact ⟨post.toNativeOfFloor (by decide), legacy⟩
+
+/-- Rebuild the native history on every successful configuration call. -/
+theorem ipConfigureCommitStep_native
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    (readback : NativeIpConfigureReadbackBelow576 R MB) :
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
     IpConfigureCommitStep (R := R) (MB := MB) (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
-  by_cases high : 576 ≤ c₀.mtu.val
-  · obtain ⟨event, _, kept⟩ := (related.toEvolved_of_ge_576 high).commit_step returned
-    exact ⟨[event], kept.toNative⟩
-  · obtain ⟨c, e4, e6, r4, r6, st, atIp⟩ := related
-    have mtu : before.ip.host.config.mtu = c₀.mtu := by rw [atIp.inv.cfgEq, atIp.cfgBase]
-    have low : before.ip.host.config.mtu.val < 576 := by rw [mtu]; omega
-    obtain ⟨post, owed⟩ := readback low atIp.inv.nativeBounds atIp.inv.owed returned
-    obtain ⟨final, kept⟩ := atIp.commit_of_native_readback post owed
-    exact ⟨[_], _, _, [], _, _, final, kept⟩
+  obtain ⟨c, e4, e6, r4, r6, st, atIp⟩ := related
+  obtain ⟨post, owed⟩ := stack_configure_native_readback atIp.inv.nativeBounds atIp.inv.owed returned
+  obtain ⟨final, kept⟩ := atIp.commit_of_native_readback post owed
+  exact ⟨[_], _, _, [], _, _, final, kept⟩
 
 #print axioms IpNativeEvolvedAt.commit_of_native_readback
-#print axioms ipConfigureCommitStep_of_native_readback
+#print axioms stack_configure_native_readback
+#print axioms ipConfigureCommitStep_native
 
 end StackGlue.Poll

@@ -139,12 +139,12 @@ address/router, stable-field, cache-clear, change-counter, and live-bound conclu
 of `apply_configure6_exact`, together with both the generalized `revalidate_frame6_static`
 FIFO in `Owes` (at `max(now, ip.host.now)`) and its exact equivalence to
 `IpLayerDropTo.revalidate_frame6 (liveGateway6 ip') []`. -/
-theorem apply_configure6_exact_static {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip)
+theorem apply_configure6_exact_static {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
     {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
     (now : U64) (addrs6 : Slice Cidr6) (router6 : U128) :
     ∃ ip',
       applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' ∧
-      IpConfigStable ip ip' ∧ IpLiveBounds ip' ∧
+      IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.six.len.val = min addrs6.length 8 ∧
       ip'.host.six.gateway = router6 ∧ ip'.host.six.router = ip.host.six.router ∧
       ip'.host.six.changes = core.num.U64.wrapping_add ip.host.six.changes 1#u64 ∧
@@ -230,9 +230,9 @@ theorem apply_configure6_exact_static {ip : StackDriven.IpState R MB} (hb : IpLi
         by show updated.routes4_len.val ≤ 8; rw [hu]; exact hb.routes4Len,
         by show updated.routes6_len.val ≤ 8; rw [hu]; exact hb.routes6Len,
         by show updated.six.len.val ≤ 8; rw [h6]; exact hLen2,
-        by show 576 ≤ updated.config.mtu.val; rw [hu]; exact hb.mtuGe,
+        by show floor ≤ updated.config.mtu.val; rw [hu]; exact hb.mtuGe,
         by show updated.config.mtu.val ≤ 65535; rw [hu]; exact hb.mtuLe,
-        by show 576 ≤ IpLayerPmtu.hostMtu6 updated; rw [hu]; exact hb.mtu6Ge,
+        by show floor ≤ IpLayerPmtu.hostMtu6 updated; rw [hu]; exact hb.mtu6Ge,
         by show IpLayerPmtu.hostMtu6 updated ≤ 65535; rw [hu]; exact hb.mtu6Le,
         by rw [hRev.count_eq]; exact hb.icmpCountHalf⟩,
       by show updated.six.len.val = _; rw [h6]; exact hat,

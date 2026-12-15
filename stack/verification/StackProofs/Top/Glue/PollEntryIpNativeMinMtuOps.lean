@@ -437,11 +437,12 @@ structure IpNativePostCommit
   payloadMax4 : out.ip.host.payload_max.1.val = before.ip.host.config.mtu.val - 20
   payloadMax6 : out.ip.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 before.ip.host - 40) 65535
 
-theorem IpConfiguredPostCommit.toNative
-    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize}
-    {routing : Routing} (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out) :
+theorem IpConfiguredPostCommit.toNativeOfFloor
+    {floor : Nat} {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize}
+    {routing : Routing} (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out floor)
+    (floorBound : 68 ≤ floor) :
     IpNativePostCommit before addrs6 addrs6_len routing out where
-  aux := post.aux; bounds := post.bounds.toNative; configEq := post.configEq
+  aux := post.aux; bounds := post.bounds.toNativeOfFloor floorBound; configEq := post.configEq
   v4Ok := post.v4Ok; v6Empty := post.v6Empty; liveAddrs6Empty := post.liveAddrs6Empty
   gateway4Eq := post.gateway4Eq; gateway6Eq := post.gateway6Eq; sixLenEq := post.sixLenEq
   sixGatewayEq := post.sixGatewayEq; sixChangesEq := post.sixChangesEq
@@ -452,6 +453,12 @@ theorem IpConfiguredPostCommit.toNative
   redirect4Cleared := post.redirect4Cleared; last4Cleared := post.last4Cleared
   last6Cleared := post.last6Cleared; pmtu4Cleared := post.pmtu4Cleared
   payloadMax4 := post.payloadMax4; payloadMax6 := post.payloadMax6
+
+theorem IpConfiguredPostCommit.toNative
+    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize}
+    {routing : Routing} (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out) :
+    IpNativePostCommit before addrs6 addrs6_len routing out :=
+  post.toNativeOfFloor (by decide)
 
 /-- Post-commit `IpNativeEvolvedInv` rebuild over the entire native `68..65535`
 link MTU range, preserving `NativeConfigOk`, RFC 1122 section 3.3.2 `dataRoom`,

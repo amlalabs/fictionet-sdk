@@ -107,15 +107,25 @@ structure IpNativeLiveBounds {R MB : Usize} (ip : StackDriven.IpState R MB) : Pr
   mtu6Le : IpLayerPmtu.hostMtu6 ip.host ≤ 65535
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
-theorem IpLiveBounds.toNative {R MB : Usize} {ip : StackDriven.IpState R MB}
-    (h : IpLiveBounds ip) : IpNativeLiveBounds ip where
+theorem IpLiveBounds.toNativeOfFloor {R MB : Usize} {floor : Nat} {ip : StackDriven.IpState R MB}
+    (h : IpLiveBounds ip floor) (floorBound : 68 ≤ floor) : IpNativeLiveBounds ip where
   memLaws := h.memLaws; v4Len := h.v4Len; v6Len := h.v6Len
   routes4Len := h.routes4Len; routes6Len := h.routes6Len; sixLen := h.sixLen
-  mtuGe := by have := h.mtuGe; omega
+  mtuGe := floorBound.trans h.mtuGe
   mtuLe := h.mtuLe
-  mtu6Ge := by have := h.mtu6Ge; omega
+  mtu6Ge := floorBound.trans h.mtu6Ge
   mtu6Le := h.mtu6Le
   icmpCountHalf := h.icmpCountHalf
+
+theorem IpLiveBounds.toNative {R MB : Usize} {ip : StackDriven.IpState R MB}
+    (h : IpLiveBounds ip) : IpNativeLiveBounds ip :=
+  h.toNativeOfFloor (by decide)
+
+/-- The configuration-specific fields are identical at the native floor. -/
+theorem IpNativeLiveBounds.toLiveBounds {R MB : Usize} {ip : StackDriven.IpState R MB}
+    (bound : IpNativeLiveBounds ip) : IpLiveBounds ip 68 :=
+  ⟨bound.memLaws, bound.v4Len, bound.v6Len, bound.routes4Len, bound.routes6Len,
+    bound.sixLen, bound.mtuGe, bound.mtuLe, bound.mtu6Ge, bound.mtu6Le, bound.icmpCountHalf⟩
 
 /-- `IpPayloadFitsMtu` holds from `PayloadMax` down to the native 68-byte IPv4
 link MTU floor (only `40 ≤ cfg.mtu.val` is needed for both headers). -/
@@ -130,45 +140,10 @@ theorem IpPayloadFitsMtu.of_ge_68 {R MB : Usize}
   have cap := pmax.mtu6_le
   omega
 
-/-- `payload_limits` specification over the entire native link MTU range
-`68 ≤ mtu ≤ 65535` (no `576` premise required). -/
-theorem payload_limits_spec_ge_68 (mtu : Usize) (hlo : 68 ≤ mtu.val) (hhi : mtu.val ≤ 65535) :
-    payload_limits mtu ⦃ p => p.1.val = mtu.val - 20 ∧ p.2.val = mtu.val - 40 ⦄ := by
-  unfold payload_limits v4.HEADER v6.HEADER LENGTH_MAX
-    fictionet_proto_ip.ipv4.HEADER_MIN fictionet_proto_ip.ipv6.HEADER
-    fictionet_interface_datagrams.length
-  simp only [lift, bind_ok]
-  generalize hfour : core.num.Usize.saturating_sub mtu 20#usize = four
-  have hs4 : four.val = mtu.val - 20 := by
-    rw [← hfour, CodecMeaning.usize_sat_sub_val]; rfl
-  generalize hsix : core.num.Usize.saturating_sub mtu 40#usize = six
-  have hs6 : six.val = mtu.val - 40 := by
-    rw [← hsix, CodecMeaning.usize_sat_sub_val]; rfl
-  step as ⟨i, hi⟩
-  have hmax32 : (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val = 4294967295 := by
-    rw [UScalar.cast_val_eq]
-    have h1 : core.num.U32.MAX.val = 4294967295 := rfl
-    rw [h1]; exact Nat.mod_eq_of_lt (by scalar_tac)
-  set c4 : Usize := if four < i then four else i
-  have hc4_eq : (if four < i then ok four else ok i) = ok c4 := by
-    dsimp only [c4]; split_ifs <;> rfl
-  have hc4_val : c4.val = mtu.val - 20 := by
-    dsimp only [c4]; split_ifs with hlt
-    · exact hs4
-    · have : i.val ≤ four.val := by scalar_tac
-      omega
-  rw [hc4_eq, bind_ok]
-  have hle4 : ¬ c4 > UScalar.cast UScalarTy.Usize core.num.U32.MAX := by
-    show ¬ c4.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val; omega
-  have hlt6 : six < 65535#usize := by scalar_tac
-  have hle6 : ¬ six > UScalar.cast UScalarTy.Usize core.num.U32.MAX := by
-    show ¬ six.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val; omega
-  simp only [hle4, hlt6, hle6, ↓reduceIte, bind_ok, WP.spec_ok]
-  refine ⟨?_, ?_⟩
-  · rw [UScalar.cast_val_eq, hc4_val]
-    exact Nat.mod_eq_of_lt (by have : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl; omega)
-  · rw [UScalar.cast_val_eq, hs6]
-    exact Nat.mod_eq_of_lt (by have : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl; omega)
+/-- Payload limits over the native 68-byte to 65535-byte link MTU range. -/
+theorem payload_limits_spec_ge_68 (mtu : Usize) (_hlo : 68 ≤ mtu.val) (hhi : mtu.val ≤ 65535) :
+    payload_limits mtu ⦃ p => p.1.val = mtu.val - 20 ∧ p.2.val = mtu.val - 40 ⦄ :=
+  poll_payload_limits_at_most_65535 mtu hhi
 
 /-- `Host.link_parameters` specification over the entire native link MTU range
 `68 ≤ h.config.mtu ≤ 65535`. -/

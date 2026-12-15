@@ -267,8 +267,8 @@ private theorem hold6_preserves_aux_caches {host host' : StackHost R MB} {dep : 
 
 /-- Exact auxiliary-field and cleared-cache preservation across `Ip.configure6`
 (unconditional on `routes6_len` and `icmp.len`). -/
-theorem configure6_preserves_aux_and_caches {ip ip' : StackDriven.IpState R MB}
-    (hb : IpLiveBounds ip)
+theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.IpState R MB}
+    (hb : IpLiveBounds ip floor)
     {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
     {now : U64} {addrs6 : Slice Cidr6} {router6 : U128}
     (hrun : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok ip') :
@@ -353,9 +353,9 @@ theorem configure6_preserves_aux_and_caches {ip ip' : StackDriven.IpState R MB}
 
 /-- Every constructor of `applyIpRoutesCall` preserves `IpConfigAuxPreserved`
 unconditionally (reusing the exact native specs across all 6 stages). -/
-theorem applyIpRoutesCall_preserves_aux {ip ip' : StackDriven.IpState R MB}
+theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpState R MB}
     {fs : List StackBoundary.Frame}
-    (hb : IpLiveBounds ip) (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
+    (hb : IpLiveBounds ip floor) (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
     {ic : IpRoutesCall} (hrun : applyIpRoutesCall ip ic = ok ip') :
     IpConfigAuxPreserved ip ip' := by
   cases ic with

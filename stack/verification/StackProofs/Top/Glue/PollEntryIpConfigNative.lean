@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpPayloadLimits
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Effect.Stack.InstallRoutes
 import IpLayer.Lemmas.Host.StaticRouteSelection
@@ -40,16 +41,16 @@ def liveGateway6 (ip : StackDriven.IpState R MB) : U128 := ip.host.config.gatewa
 
 /-- Structural bounds needed for all native IP configuration calls and lookup
 readbacks (carried across both settled and staged states). -/
-structure IpLiveBounds (ip : StackDriven.IpState R MB) : Prop where
+structure IpLiveBounds (ip : StackDriven.IpState R MB) (floor : Nat := 576) : Prop where
   memLaws : MemLaws (StackEffect.Tx.ipMem R MB)
   v4Len : ip.host.v4_len.val ≤ 4
   v6Len : ip.host.v6_len.val ≤ 4
   routes4Len : ip.host.routes4_len.val ≤ 8
   routes6Len : ip.host.routes6_len.val ≤ 8
   sixLen : ip.host.six.len.val ≤ 8
-  mtuGe : 576 ≤ ip.host.config.mtu.val
+  mtuGe : floor ≤ ip.host.config.mtu.val
   mtuLe : ip.host.config.mtu.val ≤ 65535
-  mtu6Ge : 576 ≤ IpLayerPmtu.hostMtu6 ip.host
+  mtu6Ge : floor ≤ IpLayerPmtu.hostMtu6 ip.host
   mtu6Le : IpLayerPmtu.hostMtu6 ip.host ≤ 65535
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
@@ -105,13 +106,13 @@ section NativeFrames
 variable {R MB : Usize}
 
 /-- 1. `.clearAddrs4` zeroes `v4_len` (`liveAddrs4 = []`) and frames every other field. -/
-theorem apply_clearAddrs4_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) :
+theorem apply_clearAddrs4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) :
     let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with v4_len := 0#usize } }
     applyIpRoutesCall ip .clearAddrs4 = ok ip' ∧
     liveAddrs4 ip' = [] ∧ liveGateway4 ip' = liveGateway4 ip ∧
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
     liveAddrs6 ip' = liveAddrs6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
-    ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' :=
+    ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' floor :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .refl ip,
     ⟨hb.memLaws, Nat.zero_le 4, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩⟩
@@ -119,11 +120,11 @@ theorem apply_clearAddrs4_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBoun
 /-- 2. `.add4 cidr` validates and appends `cidr` to `liveAddrs4` when room and
 `Ip.addrs_valid` permit; otherwise leaves `liveAddrs4` unchanged; always frames
 `IpConfigStable`, `host.icmp`, routes, gateways, IPv6, redirects, and PMTU. -/
-theorem apply_add4_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (cidr : Cidr4) :
+theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) (cidr : Cidr4) :
     ∃ added ip',
       Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr = ok (added, ip'.host) ∧
       applyIpRoutesCall ip (.add4 cidr) = ok ip' ∧
-      IpConfigStable ip ip' ∧ IpLiveBounds ip' ∧
+      IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.icmp = ip.host.icmp ∧ ip'.host.config = ip.host.config ∧
       ip'.host.v6 = ip.host.v6 ∧ ip'.host.v6_len = ip.host.v6_len ∧
       ip'.host.routes4 = ip.host.routes4 ∧ ip'.host.routes4_len = ip.host.routes4_len ∧
@@ -225,25 +226,25 @@ theorem apply_add4_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) 
         fun hc => Bool.noConfusion hc, fun _ _ _ => rfl⟩
 
 /-- 3. `.setRouter4 gw4` updates only `config.gateway4` and frames every other field. -/
-theorem apply_setRouter4_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (gw4 : U32) :
+theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) (gw4 : U32) :
     let ip' : StackDriven.IpState R MB :=
       { ip with host := { ip.host with config := { ip.host.config with gateway4 := gw4 } } }
     applyIpRoutesCall ip (.setRouter4 gw4) = ok ip' ∧
     liveGateway4 ip' = gw4 ∧ liveAddrs4 ip' = liveAddrs4 ip ∧
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
     liveAddrs6 ip' = liveAddrs6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
-    ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' :=
+    ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' floor :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .refl ip,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩⟩
 
 /-- 4. `.installRoutes routing` installs the ordered clipped prefixes of `routes4`
 and `routes6`, framing `IpConfigStable`, `host.icmp`, addresses, gateways, and `six`. -/
-theorem apply_installRoutes_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip)
+theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
     (routing : Routing) :
     ∃ ip',
       applyIpRoutesCall ip (.installRoutes routing) = ok ip' ∧
-      IpConfigStable ip ip' ∧ IpLiveBounds ip' ∧
+      IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.routes4_len.val = min routing.routes4_len.val (min 8 ip.host.route_limits.1.val) ∧
       ip'.host.routes6_len.val = min routing.routes6_len.val (min 8 ip.host.route_limits.2.val) ∧
       liveRoutes4 ip' = routing.routes4.val.take ip'.host.routes4_len.val ∧
@@ -268,10 +269,10 @@ theorem apply_installRoutes_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBo
 /-- 5. `.configured` clears `last4`, `last6`, `redirect4_set`, `redirect4_gw`,
 `has_pmtu4`, fills every `pmtu4` slot with `NO_PMTU4`, and recomputes `payload_max`,
 while preserving `IpConfigStable`, `host.icmp`, addresses, gateways, routes, and `six`. -/
-theorem apply_configured_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) :
+theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) :
     ∃ ip',
       applyIpRoutesCall ip .configured = ok ip' ∧
-      IpConfigStable ip ip' ∧ IpLiveBounds ip' ∧
+      IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.redirect4_set = false ∧ ip'.host.redirect4_gw = 0#u32 ∧
       ip'.host.has_pmtu4 = false ∧
       ip'.host.last4 = (0#u32, none) ∧ ip'.host.last6 = (0#u128, 0#u128, none) ∧
@@ -288,12 +289,11 @@ theorem apply_configured_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBound
   obtain ⟨cleared, hFill, hClrLen, hEmpty⟩ := Library.ok_of_spec
     (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone slots NO_PMTU4
       (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
-  obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (payload_limits_spec ip.host.config.mtu hb.mtuGe hb.mtuLe)
+  obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 ip.host.config.mtu hb.mtuLe)
   obtain ⟨m6, hm6Call, hm6Val⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.Tx.ipMem R MB)
     (IpEffect.clearedHost ip.host (back cleared))
-  have hm6Lo : 576 ≤ m6.val := by rw [hm6Val]; exact hb.mtu6Ge
   have hm6Hi : m6.val ≤ 65535 := by rw [hm6Val]; exact hb.mtu6Le
-  obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (payload_limits_spec m6 hm6Lo hm6Hi)
+  obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 m6 hm6Hi)
   let ip' : StackDriven.IpState R MB :=
     { ip with host := { IpEffect.clearedHost ip.host (back cleared) with payload_max := (p4.1, p6.2) } }
   have hrun : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip' :=
@@ -405,13 +405,13 @@ and `router6`, clears `v6_len := 0` (`liveAddrs6 = []`), sets
 whenever `routes6_len = 0#usize ∨ icmp.len = 0#usize` (exact scope boundary:
 when `routes6_len > 0 ∧ icmp.len > 0`, `Host.revalidate_owed6` consults static
 IPv6 routes outside `revalidate_frame6`). -/
-theorem apply_configure6_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip)
+theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
     {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
     (hScope : ip.host.routes6_len = 0#usize ∨ ip.host.icmp.len = 0#usize)
     (now : U64) (addrs6 : Slice Cidr6) (router6 : U128) :
     ∃ ip',
       applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' ∧
-      IpConfigStable ip ip' ∧ IpLiveBounds ip' ∧
+      IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.six.len.val = min addrs6.length 8 ∧
       ip'.host.six.gateway = router6 ∧ ip'.host.six.router = ip.host.six.router ∧
       ip'.host.six.addresses.val.take ip'.host.six.len.val = addrs6.val.take ip'.host.six.len.val ∧
@@ -472,9 +472,9 @@ theorem apply_configure6_exact {ip : StackDriven.IpState R MB} (hb : IpLiveBound
         by show updated.routes4_len.val ≤ 8; rw [hu]; exact hb.routes4Len,
         by show updated.routes6_len.val ≤ 8; rw [hu]; exact hb.routes6Len,
         by show updated.six.len.val ≤ 8; rw [h6]; exact hLen2,
-        by show 576 ≤ updated.config.mtu.val; rw [hu]; exact hb.mtuGe,
+        by show floor ≤ updated.config.mtu.val; rw [hu]; exact hb.mtuGe,
         by show updated.config.mtu.val ≤ 65535; rw [hu]; exact hb.mtuLe,
-        by show 576 ≤ IpLayerPmtu.hostMtu6 updated; rw [hu]; exact hb.mtu6Ge,
+        by show floor ≤ IpLayerPmtu.hostMtu6 updated; rw [hu]; exact hb.mtu6Ge,
         by show IpLayerPmtu.hostMtu6 updated ≤ 65535; rw [hu]; exact hb.mtu6Le,
         by rw [hRev.count_eq]; exact hb.icmpCountHalf⟩,
       by show updated.six.len.val = _; rw [h6]; exact hat,

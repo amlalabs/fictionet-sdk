@@ -92,41 +92,42 @@ private theorem ipConfig_step_staged_list {hosts : Whole.Hosts} {ctor : Whole.St
     exact .staged c e4 e6 g4 g6 baseIp baseAt (hSt.trans hStable) hBounds hOwed
 
 private theorem configure_loop1_native_aux_and_v4_ok
+    {floor : Nat}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {ip : StackDriven.IpState R MB}
     (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
       ok (host', link', bcasts', cnt'))
-    (hHost : ip.host = host) (hb : IpLiveBounds ip)
+    (hHost : ip.host = host) (hb : IpLiveBounds ip floor)
     (hV4Ok : ∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) :
     let ip' : StackDriven.IpState R MB := { ip with host := host' }
     ∃ es₁ : List IpConfigEv,
       (∀ ev ∈ es₁, ∀ e, ev ≠ .normal e) ∧
-      IpLiveBounds ip' ∧ IpConfigAuxPreserved ip ip' ∧
+      IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
       (∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e) ∧
       ip'.host.icmp = ip.host.icmp := by
   have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
       (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
       Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ (ip : StackDriven.IpState R MB), ip.host = host → IpLiveBounds ip →
+      ∀ (ip : StackDriven.IpState R MB), ip.host = host → IpLiveBounds ip floor →
         (∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) →
         let ip' : StackDriven.IpState R MB := { ip with host := r.1 }
         ∃ es₁ : List IpConfigEv,
           (∀ ev ∈ es₁, ∀ e, ev ≠ .normal e) ∧
-          IpLiveBounds ip' ∧ IpConfigAuxPreserved ip ip' ∧
+          IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
           (∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e) ∧
           ip'.host.icmp = ip.host.icmp := by
     refine Stack.configure_loop1.fixpoint_induct addrs4 len4
       (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
         (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
         f host link bcasts cnt i = ok r →
-        ∀ (ip : StackDriven.IpState R MB), ip.host = host → IpLiveBounds ip →
+        ∀ (ip : StackDriven.IpState R MB), ip.host = host → IpLiveBounds ip floor →
           (∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) →
           let ip' : StackDriven.IpState R MB := { ip with host := r.1 }
           ∃ es₁ : List IpConfigEv,
             (∀ ev ∈ es₁, ∀ e, ev ≠ .normal e) ∧
-            IpLiveBounds ip' ∧ IpConfigAuxPreserved ip ip' ∧
+            IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
             (∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e) ∧
             ip'.host.icmp = ip.host.icmp)
       (Loop.answers_admissible5 _) ?_
@@ -185,9 +186,9 @@ private theorem configure_loop1_native_aux_and_v4_ok
 `Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)`. -/
 structure IpConfiguredPostCommit
     (before : Stack R MB) (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize)
-    (routing : Routing) (out : Stack R MB) : Prop where
+    (routing : Routing) (out : Stack R MB) (floor : Nat := 576) : Prop where
   aux : IpConfigAuxPreserved before.ip out.ip
-  bounds : IpLiveBounds out.ip
+  bounds : IpLiveBounds out.ip floor
   configEq : out.ip.host.config =
     { before.ip.host.config with
       gateway4 := routing.gateway4
@@ -223,15 +224,15 @@ structure IpConfiguredPostCommit
   payloadMax6 : out.ip.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 before.ip.host - 40) 65535
 
 private theorem stack_configure_post_commit_native_with_events
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
     {fs : List StackBoundary.Frame}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (hb : IpLiveBounds before.ip)
+    (hb : IpLiveBounds before.ip floor)
     (howed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp fs) :
     ∃ es₂ : List IpConfigEv,
       (∀ ev ∈ es₂, ∀ e, ev ≠ .normal e) ∧
-      IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
+      IpConfiguredPostCommit before addrs6 addrs6_len routing out floor ∧
       Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
         (fs.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])) ∧
       Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
@@ -387,13 +388,13 @@ private theorem stack_configure_post_commit_native_with_events
 `Stack.configure before ... = ok (true, out)` (unconditional on routes,
 `addrs6_len`, live owed ICMP, and live reassembly). -/
 theorem stack_configure_post_commit_native
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
     {fs : List StackBoundary.Frame}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (hb : IpLiveBounds before.ip)
+    (hb : IpLiveBounds before.ip floor)
     (howed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp fs) :
-    IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
+    IpConfiguredPostCommit before addrs6 addrs6_len routing out floor ∧
     Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
       (fs.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])) ∧
     Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
