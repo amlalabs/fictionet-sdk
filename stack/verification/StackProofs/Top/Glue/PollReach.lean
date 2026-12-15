@@ -26,6 +26,7 @@ local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
+local notation "rowOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-- The joined layer reached by native poll, with the caller's socket API. -/
 abbrev pollTakes
@@ -191,7 +192,7 @@ theorem public_poll_no_wake
     {control : Control} {joined : Layers}
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple))
-    (related : Related out.ifaceState out.sockets control joined)
+    (related : RelatedByRows rowOps out.ifaceState out.sockets control joined)
     (tcpIdle : out.sockets.tcp.count = 0#usize → out.sockets.tcp.pending = false →
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         Tcp out.sockets.tcp.host = ok core.num.U64.MAX)
@@ -203,8 +204,8 @@ theorem public_poll_no_wake
       ok (answer, out.toTuple) ∧
     iface.InterfaceOf.poll_at tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) ∧
     iface.InterfaceOf.poll_delay tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) :=
-  ⟨returned, poll_at_none_of_joined_max tcp udp _ _ _ _ _ related.byRows tcpIdle udpIdle wake,
-    poll_delay_none_of_joined_max tcp udp _ _ _ _ _ related.byRows tcpIdle udpIdle wake⟩
+  ⟨returned, poll_at_none_of_joined_max tcp udp _ _ _ _ _ related tcpIdle udpIdle wake,
+    poll_delay_none_of_joined_max tcp udp _ _ _ _ _ related tcpIdle udpIdle wake⟩
 
 /-- Append the joined calls of one poll to an earlier open-API run. -/
 theorem PollReach.append {Q A : Type} {api : Api Layers Q A}
@@ -246,11 +247,11 @@ theorem public_poll_rfc_of_joined_calls
       sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) →
       mid.ifaceState = out.ifaceState → mid.dev = out.dev →
       ∃ control final, PollReach tcp udp api joined final ∧
-        Related out.ifaceState out.sockets control final) :
+        RelatedByRows rowOps out.ifaceState out.sockets control final) :
     ∃ input frames control final,
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧
-      input.received = !frames.isEmpty ∧ Related out.ifaceState out.sockets control final ∧ rfc final := by
+      input.received = !frames.isEmpty ∧ RelatedByRows rowOps out.ifaceState out.sockets control final ∧ rfc final := by
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, ifaceEq, devEq⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
   obtain ⟨frames, received, observed⟩ := poll_before_egress_observes_rx driver tcp udp prepared
