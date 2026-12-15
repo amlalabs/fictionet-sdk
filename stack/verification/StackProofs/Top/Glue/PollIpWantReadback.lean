@@ -136,6 +136,25 @@ private theorem ip_want_later_frame {s next : StackDriven.IpState R MB}
     · exact afterWake s.host.ident4_wake run
   · exact afterWake s.host.ident4_wake run
 
+/-- A native IP want can change only the general and IPv4 ID wake clocks,
+independently of which header decision triggered it. -/
+theorem ip_want_wake_fields {s next : StackDriven.IpState R MB}
+    {tick : U64} {request : IpSend U32 Unit}
+    (wanted : (ipLayer R MB).want s tick request = ok next) :
+    ∃ wantWake identWake,
+      next = { s with host := { s.host with want_wake := wantWake, ident4_wake := identWake } } := by
+  have run := wanted
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    (ipMem R MB) s tick request = _ at run
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at run
+  rw [Machines.call_time_eq, bind_ok] at run
+  obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
+  cases answer with
+  | Later => exact ip_want_later_frame header wanted
+  | Now _ | Never _ =>
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
+      exact ⟨s.host.want_wake, s.host.ident4_wake, (Library.ok_inj run).symm⟩
+
 /-- The second header read after IP's native wait is still Later. -/
 theorem ip_want_later_header {s next : StackDriven.IpState R MB} {tick : U64}
     {request : IpSend U32 Unit}
@@ -171,6 +190,7 @@ theorem network_ip_wait_has_no_resolution
     ok (token, (⟨link, written, pending⟩ : Network R MB))) = _
   simp [Std.bind_tc_eq]
 
+#print axioms ip_want_wake_fields
 #print axioms ip_want_later_header
 #print axioms network_ip_wait_has_no_resolution
 
