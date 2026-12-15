@@ -450,16 +450,4 @@ theorem iface_new_joinedView_lower {R MB : Usize}
   have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
   exact ⟨rfl, f.turnFirst, rfl, rfl, rfl⟩
 
-#print axioms stack_new_initial_parts
-#print axioms stack_new_set_loopback_parts
-#print axioms ip_build_of_stack_ip_new
-#print axioms stack_is_ip_medium_spec
-#print axioms stack_new_own
-#print axioms link_advanced_driven_and_inv
-#print axioms stack_ip_rel_hosts_of_build
-#print axioms iface_new_initial_facts
-#print axioms iface_new_poll_invariants
-#print axioms iface_new_network_invariants
-#print axioms iface_new_joinedView_lower
-
 end StackGlue.Poll
