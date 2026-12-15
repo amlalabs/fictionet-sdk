@@ -133,7 +133,9 @@ theorem link_advanced_driven_and_inv
     cases medium with
     | Ip =>
       have hRel0 := LinkLayerBareIp.new_ok_bare_ip_rel fictionet_layer_link.memory.Config.DEFAULT
-        arenas address sources deviceMtu link0 _ start
+        arenas address sources deviceMtu link0
+        (_root_.Link.Calls.linkRouterPlaces
+          linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) start
       obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_bare initMs hRel0
       obtain ⟨q, _, _, hInv⟩ := hRel1
       exact Or.inr ⟨_, q, hInv⟩
@@ -359,7 +361,11 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
             rw [hLinkEq, ← hNow, hZero]
             unfold LinkEffect.advancedLink LinkEffect.advancedNow
             rw [Machines.callNow_of_lt (by simp [U64.max_eq]), hLink0Now]
-            simp [hLink0Now],
+            simp only [lt_irrefl, ↓reduceIte]
+            cases link0
+            simp only at hLink0Now ⊢
+            subst hLink0Now
+            rfl,
           rfl, hCast, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ }
 
 /-- Direct projection of the concrete poll-entry interface invariants from
