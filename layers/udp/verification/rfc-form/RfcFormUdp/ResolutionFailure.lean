@@ -26,9 +26,25 @@ structure PendingSend where
   request : SendRequest
   reportedSource : Option Address
   resolution : SendResolution
+  /-- The bootstrap permission it was made under has ended (`Taken.ended`). -/
+  ended : Bool := false
 
 def PendingSend.requestAndSource (packet : PendingSend) : SendRequest × Option Address :=
   (packet.request, packet.reportedSource)
+
+/-- The send taken this occurrence stands for. -/
+def PendingSend.taken (packet : PendingSend) : Taken :=
+  ⟨packet.request, packet.reportedSource, packet.ended⟩
+
+/-- An occurrence after the event `e` with result `r` on the host `st`: ended
+when it was, or when `e` ends it (`EndsSend`, as `Taken.after`). -/
+def PendingSend.after {Message : Type} (st : State) (e : Event Message) (r : Result Message)
+    (packet : PendingSend) : PendingSend :=
+  { packet with ended := packet.ended || EndsSend st e r packet.request }
+
+theorem PendingSend.taken_after {Message : Type} (st : State) (e : Event Message)
+    (r : Result Message) (packet : PendingSend) :
+    (packet.after st e r).taken = packet.taken.after st e r := rfl
 
 def SendResolution.recordFailure (notice : Nat) : SendResolution → SendResolution
   | .waiting resolution => if resolution = notice then .failed resolution else .waiting resolution
@@ -102,7 +118,7 @@ theorem recordResolutionFailure_counts (token : Nat) (pending : List PendingSend
   induction pending with
   | nil => exact ⟨rfl, rfl⟩
   | cons packet rest ih =>
-    rcases packet with ⟨req, source, state⟩
+    rcases packet with ⟨req, source, state, ended⟩
     cases state with
     | ready | failed _ =>
       simp [recordResolutionFailure, reportsStillOwed, sendsStillPending, SendResolution.recordFailure,
@@ -121,10 +137,10 @@ inductive QueueResolutionError :
   | queue (run : Run) (packet : PendingSend) (before after : List PendingSend) (resolution : Nat)
       (failure : packet.resolution = .failed resolution)
       (room : run.errors = [])
-      (pending : run.sending = (before ++ packet :: after).map PendingSend.requestAndSource) :
+      (pending : run.sending = (before ++ packet :: after).map PendingSend.taken) :
       QueueResolutionError run (before ++ packet :: after)
         { run with host := { run.host with sent := run.host.sent + 1 }
-                   sending := (before ++ after).map PendingSend.requestAndSource
+                   sending := (before ++ after).map PendingSend.taken
                    errors := [.addressUnreachable6] }
         (before ++ after)
 

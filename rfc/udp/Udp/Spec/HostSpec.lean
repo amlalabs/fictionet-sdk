@@ -889,8 +889,10 @@ structure SendRequest where
 * `hostAddresses`: the host's own IP addresses (RFC 1122 4.1.3.6).
 * `bootstrap`: the sending binding holds the permission to send from the
   unspecified address while the host acquires its address, which the
-  application gives a binding of its own (`BootstrapBinding`). Off unless
-  given; it names no port. A send is part of "an initialization procedure
+  application gives a binding of its own (`BootstrapBinding`), and it is the
+  permission the send was made under: one that ended since and was given
+  again is another, and does not hold for it. Off unless given; it names no
+  port. A send is part of "an initialization procedure
   by which the host learns its own IP address" (RFC 1122 3.2.1.3 (a)) when
   it goes under that permission (`InitializationSend`).
 * `ownsSourcePort`: the source port is the sending process's (RFC 768
@@ -949,8 +951,12 @@ def sendTos (tos : Option UInt8) : Nat := (tos.map UInt8.toNat).getD 0
 initialization exactly when the sending binding holds the permission
 (`bootstrap`), it goes from 0.0.0.0, and to the limited broadcast address
 255.255.255.255 ("The client broadcasts a DHCPDISCOVER message on its local
-physical subnet", RFC 2131 3.1). Read per datagram, from the binding's
-permission as it is when the datagram goes; no port enters into it. -/
+physical subnet", RFC 2131 3.1). The permission is the one the datagram
+was sent under: a send made under a permission that has since ended (the
+application ended it, or closed the receive port that held it) is no part of
+the procedure, and a later permission on the same port does not make it
+one, so it never goes from 0.0.0.0 (`SendFacts.bootstrap`). No port enters
+into it. -/
 def InitializationSend (f : SendFacts) (src dst : Address) : Bool :=
   f.bootstrap && src.isV4 && src.zero && dst.limitedBroadcast
 

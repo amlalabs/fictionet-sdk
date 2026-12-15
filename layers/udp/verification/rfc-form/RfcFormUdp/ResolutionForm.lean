@@ -17,14 +17,19 @@ inductive ResolutionEvent (Message : Type) where
 
 /-- Keeps the per-occurrence annotations when an ordinary UDP event
 takes, sends, or refuses a queued datagram. -/
-def pendingSendsStep {Message : Type} (event : Ev Message)
+def pendingSendsStep {Message : Type} (host : State) (event : Ev Message)
     (before after : List PendingSend) : Prop :=
   match event with
-  | .take _ req source => after = before ++ [⟨req, source, .ready⟩]
+  | .step e r => after = before.map (PendingSend.after host e r)
+  | .take _ req source => after = before ++ [⟨req, source, .ready, false⟩]
   | .send _ req source _ | .failSend _ req source _ =>
       ∃ earlier packet later, before = earlier ++ packet :: later ∧
-        packet.requestAndSource = (req, source) ∧ packet.resolution.isFailed = false ∧
-        after = earlier ++ later
+        packet.requestAndSource = (req, source) ∧ packet.ended = false ∧
+        packet.resolution.isFailed = false ∧ after = earlier ++ later
+  | .failEnded _ req source _ =>
+      ∃ earlier packet later, before = earlier ++ packet :: later ∧
+        packet.requestAndSource = (req, source) ∧ packet.ended = true ∧
+        packet.resolution.isFailed = false ∧ after = earlier ++ later
   | _ => after = before
 
 structure RunWithResolution where
@@ -32,7 +37,7 @@ structure RunWithResolution where
   pending : List PendingSend := []
 
 def RunWithResolution.agrees (state : RunWithResolution) : Prop :=
-  state.pending.map PendingSend.requestAndSource = state.udp.sending
+  state.pending.map PendingSend.taken = state.udp.sending
 
 def ResolutionEvent.step {Message : Type} (facts : Facts) (before : RunWithResolution)
     (event : ResolutionEvent Message) (after : RunWithResolution) : Prop :=
@@ -40,7 +45,7 @@ def ResolutionEvent.step {Message : Type} (facts : Facts) (before : RunWithResol
     match event with
     | .ordinary e =>
         e.Factual facts before.udp ∧ RunStep before.udp e after.udp ∧
-        pendingSendsStep e before.pending after.pending
+        pendingSendsStep before.udp.host e before.pending after.pending
     | .notice input =>
         after.udp = before.udp ∧ ResolutionStep before.pending input after.pending
     | .refill =>

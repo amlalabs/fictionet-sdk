@@ -34,6 +34,12 @@ the configuration's (`Facts`), so the engine does not choose them per event.
   (checking both `SendAllowed` and that any reported source equals `o`'s
   source). The RFCs fix no order among datagrams (RFC 8085 5), so `send` may
   take any held send.
+* A held send made from 0.0.0.0 under a bootstrap permission belongs to that
+  permission (RFC 1122 3.2.1.3 (a)). A permission given anew to a receive
+  port that held none (it ended, or the port was closed and bound again)
+  ends the sends still held from 0.0.0.0 on its port (`Taken.ended`): they
+  never go to IP, and `failEnded` refuses each to the application as a send
+  without the permission.
 * IP's `SEND => result` refusal indications (RFC 1122 3.4, 4.1.4) similarly
   split for a call layer whose `unsent` receives the error from below and
   whose `pull` hands it up: `takeError` takes `.sendError reason` from below
@@ -109,7 +115,8 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
     the sending binding holds the permission to send from the unspecified
     address while the host acquires its address, given and taken back by the
     application's calls (`Event.permitBootstrap`, `Event.endBootstrap`) and
-    read from the host's state at each send ("This host on this network.  MUST
+    read from the host's state at each send; a held send whose permission
+    ended (`Taken.ended`) is refused with `bootstrap` off ("This host on this network.  MUST
     NOT be sent, except as a source address as part of an initialization
     procedure by which the host learns its own IP address.", RFC 1122 3.2.1.3
     (a));
@@ -154,6 +161,9 @@ def Facts.Coherent (facts : Facts) : Prop :=
 * `failSend`: a queued send that can no longer be sent (e.g., after IP's
   MMS_S decreased, RFC 1191 6.2 / RFC 8201 5.2), popped and refused
   up to the application under `rfc/udp`'s send rule;
+* `failEnded`: a queued send whose bootstrap permission ended
+  (`Taken.ended`), popped and refused up to the application under
+  `rfc/udp`'s send rule with that permission off;
 * `takeError`: an IP `SEND => result` refusal received from below and queued
   for `pull`;
 * `deliverError`: a queued IP `SEND => result` refusal handed up to the
@@ -165,16 +175,72 @@ inductive Ev (Message : Type) where
   | take (f : SendFacts) (req : SendRequest) (reportedSource : Option Address)
   | send (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (o : IpSend)
   | failSend (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (r : SendRefusal)
+  | failEnded (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (r : SendRefusal)
   | takeError (reason : StackBoundary.SendRefusal)
   | deliverError (reason : StackBoundary.SendRefusal)
   | upperRefusal
+
+/-- A send taken and not yet given to IP: the application's request, the
+source reported for it, and whether the bootstrap permission it was made
+under has ended (`ended`). RFC 1122 3.2.1.3 (a): 0.0.0.0 "MUST NOT be sent,
+except as a source address as part of an initialization procedure by which
+the host learns its own IP address". A send made from 0.0.0.0 is part of the
+procedure of the permission it was made under; once that permission has
+ended, a later one on the same port does not make it part of another, and it
+never goes from 0.0.0.0. -/
+structure Taken where
+  req : SendRequest
+  source : Option Address
+  ended : Bool := false
+
+/-- The send `req` names the unspecified IPv4 address from port `port`: what
+only a binding of that port holding the bootstrap permission may send. -/
+def FromZero (port : Nat) (req : SendRequest) : Bool :=
+  req.srcPort == port && req.source.any (fun a => a.isV4 && a.zero)
+
+/-- The event `e` with result `r`, on the host `st`, ends the send `req`: it
+gives the bootstrap permission to a receive port `p` that did not hold it,
+and `req` was sent from 0.0.0.0 on `p`'s port, so under a permission that
+has ended (the port's own, ended by `endBootstrap`, or a receive port's of
+that port that was closed). -/
+def EndsSend {Message : Type} (st : State) : Event Message → Result Message → SendRequest → Bool
+  | .permitBootstrap p, .bootstrap .permitted, req => !(st.bootstrap.contains p) && FromZero p.port req
+  | _, _, _ => false
+
+/-- A held send after the event `e` with result `r` on the host `st`: ended
+when it was, or when `e` ends it (`EndsSend`). -/
+def Taken.after {Message : Type} (st : State) (e : Event Message) (r : Result Message)
+    (t : Taken) : Taken :=
+  { t with ended := t.ended || EndsSend st e r t.req }
+
+/-- An event that gives no receive port the bootstrap permission ends no send. -/
+theorem Taken.after_eq_self {Message : Type} {st : State} {e : Event Message} {r : Result Message}
+    (h : ∀ p, e = .permitBootstrap p → r = .bootstrap .permitted → False) (t : Taken) :
+    t.after st e r = t := by
+  cases e with
+  | permitBootstrap p =>
+    cases r with
+    | bootstrap b =>
+      cases b with
+      | permitted => exact (h p rfl rfl).elim
+      | _ => simp [Taken.after, EndsSend]
+    | _ => simp [Taken.after, EndsSend]
+  | _ => simp [Taken.after, EndsSend]
+
+/-- An event that gives no receive port the bootstrap permission keeps the
+sends taken as they are. -/
+theorem sending_after_eq_self {Message : Type} {st : State} {e : Event Message}
+    {r : Result Message} (h : ∀ p, e = .permitBootstrap p → r = .bootstrap .permitted → False)
+    (ts : List Taken) : ts.map (Taken.after st e r) = ts := by
+  conv => rhs; rw [← List.map_id ts]
+  exact List.map_congr_left (fun t _ => Taken.after_eq_self h t)
 
 /-- The reading's state: the host's state, the sends taken and not yet given
 to IP, IP's SEND error indications taken from below and not yet handed up
 to the application, and the count of RFC 6056 ephemeral port selections run. -/
 structure Run where
   host : State
-  sending : List (SendRequest × Option Address) := []
+  sending : List Taken := []
   errors : List StackBoundary.SendRefusal := []
   ephemeralBinds : Nat := 0
 
@@ -195,6 +261,7 @@ def Ev.Factual {Message : Type} (facts : Facts) (q : Run) : Ev Message → Prop
   | .take f req _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | .send f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | .failSend f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
+  | .failEnded f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | _ => True
 
 /-- The updated ephemeral bind counter after a single `Event` / `Result` step:
@@ -221,19 +288,24 @@ def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
       (∀ reason, e = .sendError reason → q.errors.length < q.host.sent) ∧
       (∀ s a pu, e = .arrival s a → r = .arrival (.unclaimed pu) →
         ∀ ctx, a.ctx s = some ctx → ¬ IcmpErrorForbidden a ctx.addrs → pu = true) ∧
-      Step q.host e r q'.host ∧ q'.sending = q.sending ∧ q'.errors = q.errors ∧
-      q'.ephemeralBinds = nextEphemeralBinds q.ephemeralBinds e r
+      Step q.host e r q'.host ∧ q'.sending = q.sending.map (Taken.after q.host e r) ∧
+      q'.errors = q.errors ∧ q'.ephemeralBinds = nextEphemeralBinds q.ephemeralBinds e r
   | .take f req rep, q' =>
       (∃ o, SendAllowed f req (.sent o rep)) ∧
-      q'.host = q.host ∧ q'.sending = q.sending ++ [(req, rep)] ∧ q'.errors = q.errors ∧
+      q'.host = q.host ∧ q'.sending = q.sending ++ [⟨req, rep, false⟩] ∧ q'.errors = q.errors ∧
       q'.ephemeralBinds = q.ephemeralBinds
   | .send f req rep o, q' =>
-      (∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post) ∧
+      (∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post) ∧
       Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host ∧
       q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds
   | .failSend f req rep r, q' =>
-      (∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post) ∧
+      (∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post) ∧
       Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host ∧
+      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds
+  | .failEnded f req rep r, q' =>
+      (∃ pre post, q.sending = pre ++ ⟨req, rep, true⟩ :: post ∧ q'.sending = pre ++ post) ∧
+      Step q.host (Event.send (Message := Message) { f with bootstrap := false } req)
+        (.send (.refused r)) q'.host ∧
       q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds
   | .takeError reason, q' =>
       q.errors.length < q.host.sent ∧ q'.host = q.host ∧ q'.sending = q.sending ∧
@@ -266,8 +338,8 @@ structure RunAtStep (q : Run) (e : Event Message) (r : Result Message) (q' : Run
     ∀ ctx, a.ctx s = some ctx → ¬ IcmpErrorForbidden a ctx.addrs → pu = true
   /-- The host steps by `rfc/udp`. -/
   step : Step q.host e r q'.host
-  /-- The sends taken stay. -/
-  sending : q'.sending = q.sending
+  /-- The sends taken stay, those the event ends ended. -/
+  sending : q'.sending = q.sending.map (Taken.after q.host e r)
   /-- The SEND errors taken stay. -/
   errors : q'.errors = q.errors
   /-- The ephemeral selections are counted. -/
@@ -287,7 +359,7 @@ structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option 
   /-- The host's state stays. -/
   host : q'.host = q.host
   /-- The send is taken, after the others. -/
-  sending : q'.sending = q.sending ++ [(req, rep)]
+  sending : q'.sending = q.sending ++ [⟨req, rep, false⟩]
   /-- The SEND errors taken stay. -/
   errors : q'.errors = q.errors
   /-- The ephemeral count stays. -/
@@ -302,8 +374,8 @@ theorem runStep_take_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep :
 @[mk_iff runAtSend_fields]
 structure RunAtSend (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (o : IpSend)
     (q' : Run) : Prop where
-  /-- The send was taken, and leaves the sends taken. -/
-  held : ∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post
+  /-- The send was taken, its permission not ended, and leaves the sends taken. -/
+  held : ∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post
   /-- The host sends it by `rfc/udp`. -/
   step : Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host
   /-- The SEND errors taken stay. -/
@@ -321,8 +393,8 @@ theorem runStep_send_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep :
 @[mk_iff runAtFailSend_fields]
 structure RunAtFailSend (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address)
     (r : SendRefusal) (q' : Run) : Prop where
-  /-- The send was taken, and leaves the sends taken. -/
-  held : ∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post
+  /-- The send was taken, its permission not ended, and leaves the sends taken. -/
+  held : ∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post
   /-- The host refuses it by `rfc/udp`. -/
   step : Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host
   /-- The SEND errors taken stay. -/
@@ -335,6 +407,27 @@ theorem runStep_failSend_iff {q q' : Run} {f : SendFacts} {req : SendRequest}
     RunStep (Message := Message) q (.failSend f req rep r) q' ↔
       RunAtFailSend (Message := Message) q f req rep r q' := by
   simp only [runAtFailSend_fields]
+  exact Iff.rfl
+
+/-- `RunStep` at `.failEnded f req rep r`, by name. -/
+@[mk_iff runAtFailEnded_fields]
+structure RunAtFailEnded (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address)
+    (r : SendRefusal) (q' : Run) : Prop where
+  /-- The send was taken, its permission ended, and leaves the sends taken. -/
+  held : ∃ pre post, q.sending = pre ++ ⟨req, rep, true⟩ :: post ∧ q'.sending = pre ++ post
+  /-- The host refuses it by `rfc/udp`, the permission off. -/
+  step : Step q.host (Event.send (Message := Message) { f with bootstrap := false } req)
+    (.send (.refused r)) q'.host
+  /-- The SEND errors taken stay. -/
+  errors : q'.errors = q.errors
+  /-- The ephemeral count stays. -/
+  ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+
+theorem runStep_failEnded_iff {q q' : Run} {f : SendFacts} {req : SendRequest}
+    {rep : Option Address} {r : SendRefusal} :
+    RunStep (Message := Message) q (.failEnded f req rep r) q' ↔
+      RunAtFailEnded (Message := Message) q f req rep r q' := by
+  simp only [runAtFailEnded_fields]
   exact Iff.rfl
 
 /-- `RunStep` at `.takeError reason`, by name. -/
@@ -452,6 +545,7 @@ def Ev.up {Message : Type} : Ev Message → List (Up Message)
   | .take _ req rep => [.taken req rep]
   | .send .. => []
   | .failSend _ _ _ r => [.result (.send (.refused r))]
+  | .failEnded _ _ _ r => [.result (.send (.refused r))]
   | .takeError _ => []
   | .deliverError reason => [.result (.sendError (.passedUp reason))]
   | .upperRefusal => []
@@ -568,6 +662,10 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
     have h := runStep_failSend_iff.1 h
     obtain ⟨-, hh⟩ := h.step
     rw [hh, h.errors]; exact hle
+  | failEnded _ _ _ _ =>
+    have h := runStep_failEnded_iff.1 h
+    obtain ⟨-, hh⟩ := h.step
+    rw [hh, h.errors]; exact hle
   | takeError _ =>
     have h := runStep_takeError_iff.1 h
     have hlt := h.room
@@ -605,7 +703,7 @@ theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFa
     {req : SendRequest} {rep : Option Address} {o : IpSend}
     (h : Ev.Factual (Message := Message) facts q (.send f req rep o) ∧
       RunStep (Message := Message) q (.send f req rep o) q') :
-    f = facts.sendFacts q.host.ports q.host.bootstrap req ∧ (req, rep) ∈ q.sending ∧
+    f = facts.sendFacts q.host.ports q.host.bootstrap req ∧ ⟨req, rep, false⟩ ∈ q.sending ∧
       SendAllowed f req (.sent o rep) := by
   obtain ⟨fact, hr⟩ := h
   have hr := runStep_send_iff.1 hr
