@@ -112,7 +112,7 @@ theorem tcp_bare_emit_to_joined
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu staged.concrete.ifaceState.stack.link header.requested.next_hop)
-    (wrapLen : ∀ {packet wire ip},
+    (wrapLen : ∀ {packet wire ip}, packet.length = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.request packet = ok (ip, wire) → wire.length = packet.length)
     (head : plan.hdr_len ≤ plan.total) (exactLen : input.len = plan.total)
@@ -141,7 +141,7 @@ theorem tcp_bare_emit_to_joined
   obtain ⟨⟨ip, wire⟩, wrapped, returned⟩ := Library.bind_ok_inv returned
   have networkWrap := StackGlue.bare_network_wrap staged.concrete.ifaceState.stack
     staged.control.networkPending plan.request header packet wire ip medium ipHeader enabled fits
-    wrapped (wrapLen wrapped)
+    wrapped (wrapLen (Counted.len_index_mut_range_to packetPrefix).1 wrapped)
   have matched := StackGlue.emit_tcp_ip_eq Tcp Udp staged.concrete.ifaceState.stack
     staged.concrete.sockets.tcp.host next staged.concrete.sockets.udp.udp
     staged.control.holder staged.control.networkPending plan input payload body packet
@@ -172,7 +172,7 @@ theorem udp_bare_emit_to_joined
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu staged.concrete.ifaceState.stack.link header.requested.next_hop)
-    (wrapLen : ∀ {packet wire ip},
+    (wrapLen : ∀ {packet wire ip}, packet.length = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.request packet = ok (ip, wire) → wire.length = packet.length)
     (head : plan.hdr_len ≤ plan.total) (exactLen : input.len = plan.total)
@@ -192,7 +192,7 @@ theorem udp_bare_emit_to_joined
   obtain ⟨⟨ip, wire⟩, wrapped, returned⟩ := Library.bind_ok_inv returned
   have networkWrap := StackGlue.bare_network_wrap staged.concrete.ifaceState.stack
     staged.control.networkPending plan.request header packet wire ip medium ipHeader enabled fits
-    wrapped (wrapLen wrapped)
+    wrapped (wrapLen (Counted.len_index_mut_range_to packetPrefix).1 wrapped)
   have exactOut : plan.total = (putPacket wire).len := by
     apply UScalar.eq_of_val_eq
     have len := (Counted.len_index_mut_range_to packetPrefix).2.2 wire
@@ -239,7 +239,7 @@ theorem tcp_bare_ready_step_to_joined
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu staged.concrete.ifaceState.stack.link header.requested.next_hop)
-    (wrapLen : ∀ {packet wire ip},
+    (wrapLen : ∀ {packet wire ip}, packet.length = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.request packet = ok (ip, wire) → wire.length = packet.length)
     (head : plan.hdr_len ≤ plan.total)
@@ -308,7 +308,7 @@ theorem udp_bare_ready_step_to_joined
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu staged.concrete.ifaceState.stack.link header.requested.next_hop)
-    (wrapLen : ∀ {packet wire ip},
+    (wrapLen : ∀ {packet wire ip}, packet.length = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.request packet = ok (ip, wire) → wire.length = packet.length)
     (head : plan.hdr_len ≤ plan.total)

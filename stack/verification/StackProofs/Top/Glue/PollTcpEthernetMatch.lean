@@ -57,7 +57,7 @@ theorem tcp_ethernet_emit_to_joined
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, staged.concrete.ifaceState.stack.link))
     (chosen : Link.destination_for_send linkMem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
       ok (some plan.mac, staged.concrete.ifaceState.stack.link))
-    (wrapLen : ∀ {packet wire ip},
+    (wrapLen : ∀ {packet wire ip}, packet.length + HEADER.val = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.ip_request packet = ok (ip, wire) → wire.length = packet.length)
     (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)
@@ -127,7 +127,7 @@ theorem tcp_ethernet_emit_to_joined
     staged.control.holder staged.control.networkPending plan headerLen least
     input payload tcpBytes ipPacket ipWire packet frame output putTcp putIp putFrame ip link
     medium selected roomLink roomIp frameFits exactLen.symm payloadPart emitted ipPart
-    ipHeader linkHeader chosen ipWrap (wrapLen ipWrap) packetPrefix linkWrap frameLen pad
+    ipHeader linkHeader chosen ipWrap (wrapLen (Counted.len_index_mut_range ipPart).1 ipWrap) packetPrefix linkWrap frameLen pad
   dsimp only [] at matched
   cases Library.ok_inj (matched.1.symm.trans returned)
   refine ⟨_, ?_, rfl⟩
@@ -164,7 +164,7 @@ theorem tcp_ethernet_ready_step_to_joined
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, staged.concrete.ifaceState.stack.link))
     (chosen : Link.destination_for_send linkMem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
       ok (some plan.mac, staged.concrete.ifaceState.stack.link))
-    (wrapLen : ∀ {packet wire ip},
+    (wrapLen : ∀ {packet wire ip}, packet.length + HEADER.val = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.ip_request packet = ok (ip, wire) → wire.length = packet.length)
     (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)

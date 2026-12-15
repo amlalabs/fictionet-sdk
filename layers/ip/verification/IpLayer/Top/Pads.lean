@@ -130,6 +130,19 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         cases pick with
         | lookup _ _ lookup => cases lookup
 
+/-- A ready IP header retains the IP state and asks for no padding. -/
+theorem ready_header_state (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (ready : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+      ok (.Now hd, next)) : next = s ∧ hd.least.val = 0 := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
+  obtain ⟨_, read, same⟩ := Library.bind_ok_inv ready
+  cases Library.ok_inj same
+  exact ⟨rfl, header_least mem s rq hd read⟩
+
+#print axioms ready_header_state
+
 /-- IP pads nothing (`PadsNothing`), in every state. -/
 theorem pads_nothing : Machines.Calls.PadsNothing (ipTakes) (fun _ => True) := by
   intro s prepared rq hd _ h
