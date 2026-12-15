@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
+import StackProofs.Lemmas.IpLayerWitness
+import StackProofs.Lemmas.IpLayerNew
 
 /-! # Per-medium public poll headlines and compile-time application matrix
 
@@ -9,8 +11,8 @@ configured public poll headlines directly to each of the three supported media:
 3. Bare IP (`BareIpConfigRel`),
 
 for both multi-poll sequences and single-call `InterfaceOf::poll` invocations.
-Includes explicit compile-time concrete application theorems at concrete IP
-arena capacities (`1024#usize`) across all 18 `(medium × storage × driver)`
+Includes concrete application theorems at the standard IP arena sizes for a
+1500-byte device MTU across all 18 `(medium × storage × driver)`
 combinations (`{IPv6-capable Ethernet, IPv6-disabled Ethernet, Bare IP}` ×
 `{borrowed &mut [T], owned Vec<T>}` × `{native grant, LoopbackStorageSpec,
 FixedLoopbackStorageSpec}`) to verify zero universe, typeclass, or coercion
@@ -236,12 +238,96 @@ section ConcreteCompileTimeApplications
 
 variable {D : Type} {driver : device.Device D}
 
-local notation "R0" => (1024#usize)
-local notation "MB0" => (1024#usize)
+local notation "R0" => (7172#usize)
+local notation "MB0" => (6000#usize)
 local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
 
+/-- With 1,024 bytes in each IP arena, no device can yield a successful
+`InterfaceOf.new`. The reassembly arena cannot meet the IPv4 minimum. -/
+theorem compile_time_applications_small_arenas_rejected
+    (address : Option (Std.Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
+    (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
+    (s : iface.InterfaceOf 1024#usize 1024#usize) :
+    iface.InterfaceOf.new 1024#usize 1024#usize driver address sources ports dev now ≠ ok (some s, dev') := by
+  intro made
+  obtain ⟨_, _, _, mtu, _, _, limits, _, _, _, _, _, _, _, _, _, _, readLimits, valid, _⟩ :=
+    (iface_new_initial_facts driver address sources ports dev dev' now s made).readback
+  have divEq (a b q : Usize) (positive : 0 < b.val) (value : a.val / b.val = q.val) :
+      a / b = ok q := by
+    obtain ⟨got, run, read⟩ := StackDifftest.ok_of_spec (Usize.div_spec (x := a) (y := b) (by scalar_tac))
+    rwa [UScalar.eq_of_val_eq (read.trans value)] at run
+  have data : fictionet_layer_ip.memory.data_in 1024#usize fictionet_layer_ip.reasm.SLOTS = ok 112#usize := by
+    unfold fictionet_layer_ip.memory.data_in fictionet_layer_ip.reasm.SLOTS
+      fictionet_layer_ip.reasm.HEAD fictionet_layer_ip.reasm.DATA_MAX
+    have subtract : (256#usize - 128#usize : Result Usize) = ok 128#usize := by
+      obtain ⟨diff, run, value⟩ := StackDifftest.ok_of_spec
+        (Usize.sub_spec (x := 256#usize) (y := 128#usize) (by decide))
+      rwa [show diff = 128#usize from UScalar.eq_of_val_eq value.1] at run
+    have product : (14#usize * 8#usize : Result Usize) = ok 112#usize := by
+      obtain ⟨n, run, value⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 14#usize) (y := 8#usize) (by scalar_tac))
+      rwa [show n = 112#usize from UScalar.eq_of_val_eq value] at run
+    simp only [show ¬ (4#usize : Usize) = 0#usize by decide, ↓reduceIte,
+      divEq 1024#usize 4#usize 256#usize (by decide) rfl, bind_ok,
+      show ¬ (256#usize : Usize) ≤ 128#usize by decide, subtract,
+      divEq 128#usize 9#usize 14#usize (by decide) rfl, product,
+      show ¬ (112#usize : Usize) > 65472#usize by decide]
+  have queue : fictionet_layer_ip.icmp.QUEUE = 4#usize := by
+    unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS
+    rfl
+  unfold StackDifftest.configuredIpLimits at readLimits
+  rw [queue, divEq 1024#usize 4#usize 256#usize (by decide) rfl, bind_ok, data, bind_ok] at readLimits
+  have dataMax : limits.data_max = 112#usize := by
+    unfold fictionet_layer_ip.memory.Limits.new at readLimits
+    rw [← Result.ok_injective readLimits]
+  obtain ⟨_, layout, plusHeader, validFacts⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
+  obtain ⟨work, layoutFacts⟩ := IpEffect.layout_to_run _ _ validFacts.layoutCall
+  have cap : IpEffect.cappedDataMax limits = 112#usize := by
+    unfold IpEffect.cappedDataMax
+    rw [dataMax, IpEffect.reasm_DATA_MAX_eq]
+    decide
+  have eighths : work.eighths = 14#usize := by
+    have read := layoutFacts.eighthsCall
+    rw [cap, divEq 112#usize 8#usize 14#usize (by decide) rfl] at read
+    exact (Result.ok_injective read).symm
+  have maxData : layout.data_max = 112#usize := by
+    have read := layoutFacts.dataMaxCall
+    rw [eighths] at read
+    obtain ⟨n, calcRun, value⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 14#usize) (y := 8#usize) (by scalar_tac))
+    rw [calcRun] at read
+    exact (Result.ok_injective read).symm.trans (UScalar.eq_of_val_eq value)
+  have header : fictionet_layer_ip.v4.HEADER = 20#usize := by
+    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
+    rfl
+  have sum := validFacts.dataPlusHdrCall
+  rw [maxData, header, StackDifftest.usize_add_eq 112#usize 20#usize 132#usize rfl] at sum
+  have exactSize : plusHeader = 132#usize := (Result.ok_injective sum).symm
+  have bound := validFacts.dataFits
+  rw [exactSize] at bound
+  have impossible := (Nat.le_max_right mtu.val 576).trans bound
+  exact (by decide : ¬ 576 ≤ (132#usize : Usize).val) impossible
+
+/-- The application matrix uses arenas that admit the standard 1500-byte MTU
+and construct the actual native IP layer at that MTU. -/
+theorem compile_time_applications_standard_arenas :
+    arena_mtu R0 MB0 = ok 1500#usize ∧
+    ∃ ip, ip_layer R0 MB0 1500#usize = ok (some ip) := by
+  constructor
+  · unfold arena_mtu
+    rw [StackDifftest.standard_data, bind_ok]
+    have header : fictionet_layer_ip.v4.HEADER = 20#usize := by
+      unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
+      rfl
+    rw [header, StackDifftest.usize_add_eq 1480#usize 20#usize 1500#usize rfl, bind_ok,
+      StackDifftest.standard_message, bind_ok]
+    simp
+  · obtain ⟨limits, makeLimits, validLimits⟩ := StackDifftest.standard_limits_valid
+    obtain ⟨ip, _, run, _, _⟩ :=
+      StackDifftest.ip_layer_some_of_limits_valid R0 MB0 1500#usize 1500#usize 1480#usize limits
+        StackDifftest.standard_message StackDifftest.standard_data makeLimits validLimits
+    exact ⟨ip, run⟩
+
 /-- Reusable concrete compile-time check helper for borrowed `&mut [T]` storage
-at concrete IP arena capacities `1024#usize` and `Bootstrap.Off`. -/
+with the standard IP arenas and `Bootstrap.Off`. -/
 private abbrev BorrowAppPremises (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
     (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
@@ -272,7 +358,7 @@ private abbrev BorrowAppPremises (driver : device.Device D)
       (borrowUdpSocketsMemory .Off) c facts n)
 
 /-- Reusable concrete compile-time check helper for owned `Vec<T>` storage at
-concrete IP arena capacities `1024#usize` and `Bootstrap.Off`. -/
+the standard IP arenas and `Bootstrap.Off`. -/
 private abbrev VecAppPremises (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
     (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
