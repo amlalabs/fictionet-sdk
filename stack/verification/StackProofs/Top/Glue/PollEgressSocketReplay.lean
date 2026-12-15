@@ -55,6 +55,34 @@ theorem egress_set_tcp_socket_now {point : Point} (live : Live point) :
       tcp := { point.concrete.sockets.tcp with now := point.concrete.ifaceState.stack.last_now } } } } :=
   ⟨live.1, ⟨live.2.cache, live.2.ready⟩⟩
 
+/-- Either way the scheduler skips TCP, the pair's earlier TCP prepare can
+produce no offer and can change only the observationally equal row table. -/
+theorem egress_skipped_tcp_prepare {point : Point} {udpEmpty tcpIdle waits : Bool}
+    (rows : RowsLawful TcpRows) (live : Live point)
+    (legal : point.concrete.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (skipped : tcpIdle = true →
+      point.concrete.ifaceState.stack.last_now < point.concrete.sockets.tcp.due_at)
+    (eligible : EgressEligibility tcp udp point.concrete udpEmpty tcpIdle false waits) :
+    ∃ written,
+      (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare point.joined.upper.first
+        point.concrete.ifaceState.stack.last_now =
+        ok (none, { point.concrete.sockets.tcp.host with rows := written }) ∧
+      RowsAgree TcpRows point.concrete.sockets.tcp.host.rows written := by
+  have early : point.concrete.ifaceState.stack.last_now < point.concrete.sockets.tcp.due_at := by
+    cases tcpIdle with
+    | true => exact skipped rfl
+    | false =>
+      have due := eligible.tcpDue
+      simpa only [Bool.false_eq_true, ↓reduceIte, sockets.tcp.TcpSockets.egress_due,
+        ok.injEq, decide_eq_false_iff_not, not_le] using due
+  rcases live.2.cache _ (Nat.le_refl _) legal with due | ⟨_, reservation, _, reason⟩
+  · exact (not_lt_of_ge due early).elim
+  have host : point.joined.upper.first =
+      { point.concrete.sockets.tcp.host with rows := point.joined.upper.first.rows } :=
+    congrArg (fun state : Layers => state.upper.first) live.1.2
+  rw [host]
+  exact tcp_quiet_reason_prepare_none_related _ rows live.1.1 reservation reason
+
 private theorem udp_pull_keeps_ready {state : State} {next : UdpSockets}
     (rows : RowsLawful UdpRows) (ready : Ready state)
     (pull : sockets.udp.UdpSockets.pull_all udp state.sockets.udp
@@ -141,6 +169,7 @@ theorem egressHistorySpec_of_socket_replay {Q A : Type} {tcpApi : Api TcpState Q
 #print axioms egress_socket_replay_of_prefix_live
 #print axioms egress_lower_step_keeps_socket_ready
 #print axioms egress_set_tcp_socket_now
+#print axioms egress_skipped_tcp_prepare
 #print axioms egress_udp_pull_all_with_idle_lower
 #print axioms egress_udp_pull_after_idle_with_idle_lower
 #print axioms egressHistorySpec_of_socket_replay
