@@ -2,6 +2,7 @@ import UdpLayer.Top.ResolutionRemove
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Lemmas.Sim.ResolutionFailure
+import UdpLayer.Lemmas.Rfc.Ended
 
 /-! Apply a failure notice to the socket-indexed UDP call history. -/
 
@@ -11,18 +12,6 @@ open Machines Machines.Calls Udp.Host UdpQueue
 set_option autoImplicit false
 
 namespace UdpLayerTop
-
-private theorem pendingAtRow_map (i : Usize) (f : PendingSend → PendingSend)
-    (tagged : List (Usize × PendingSend)) :
-    pendingAtRow i (tagged.map (fun entry => (entry.1, f entry.2))) =
-      (pendingAtRow i tagged).map f := by
-  unfold pendingAtRow
-  induction tagged with
-  | nil => rfl
-  | cons entry rest ih =>
-    by_cases selected : entry.1 = i
-    · simpa [selected] using congrArg (List.cons (f entry.2)) ih
-    · simpa [selected] using ih
 
 /-- The notice itself marks every matching head. The native scan runs
 after this step and may move one debt into the report slot. -/
@@ -44,7 +33,7 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
   obtain ⟨marked, read, count, run⟩ :=
     failed_resolution_effect mem rows s now token n related.sim.count
   have step := ResolutionStep.failed q.pending token.val
-  have markedAgrees : after.agrees := step.keeps_requests.trans related.agrees
+  have markedAgrees : after.agrees := step.keeps_taken.trans related.agrees
   have committed : ResolutionEvent.step (Message := Msg) facts q (.notice (.failed token.val)) after :=
     ⟨related.agrees, markedAgrees, rfl, step⟩
   have history := Rfc.Runs.snoc related.run committed
@@ -80,7 +69,7 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
       rw [pendingAtRow_map]
       change Row _ _ c q.udp (ups h) i (markResolutionFailed token value)
         ((recordResolutionFailure token.val (pendingAtRow i tagged)).map PendingSend.taken)
-      rw [recordResolutionFailure_keeps_sends]
+      rw [recordResolutionFailure_keeps_taken]
       have original := related.fifo i value inside access.row
       exact ⟨original.handle, RxQueue.socket original.rx rfl rfl rfl rfl, original.tx⟩
   · intro i packet member
@@ -175,7 +164,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
         change pendingAtRow i earlier ++ packet :: pendingAtRow i later = _
         rw [noEarlier]
         rfl
-      have firstPair : ⟨removed.req, removed.rep, removed.ended⟩ = packet.requestAndSource := by
+      have firstPair : ⟨removed.req, removed.rep, removed.ended⟩ = packet.taken := by
         rw [canonical i, pendingHead, List.map_cons] at first
         exact (List.cons.inj first).1.symm
       have fifoTail : remaining = (pendingAtRow i later).map PendingSend.taken := by
@@ -185,7 +174,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
         apply (List.perm_cons ⟨removed.req, removed.rep, removed.ended⟩).1
         have actual := List.perm_middle (a := ⟨removed.req, removed.rep, removed.ended⟩)
           (l₁ := removed.pre) (l₂ := removed.post)
-        have selected := List.perm_middle (a := packet.requestAndSource)
+        have selected := List.perm_middle (a := packet.taken)
           (l₁ := (earlier.map Prod.snd).map PendingSend.taken)
           (l₂ := (later.map Prod.snd).map PendingSend.taken)
         rw [← readback.split] at actual

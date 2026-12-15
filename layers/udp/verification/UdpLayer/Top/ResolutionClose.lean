@@ -204,17 +204,6 @@ theorem ResolutionCallRel.receive {c : Cfg} {facts : Facts} {n : Usize}
       (after := { q.udp with host }) queues effect (fun _ h _ => by cases h) trivial rfl rfl rfl
       (by rw [call_reading]; rfl) rfl rfl rfl⟩
 
-/-- The occurrences of a socket's queue, each after an event. -/
-theorem pendingAtRow_map (i : Usize) (tagged : List (Usize × PendingSend))
-    (F : PendingSend → PendingSend) :
-    pendingAtRow i (tagged.map fun e => (e.1, F e.2)) = (pendingAtRow i tagged).map F := by
-  unfold pendingAtRow
-  rw [List.filterMap_map, List.map_filterMap]
-  congr 1
-  funext e
-  simp only [Function.comp_apply]
-  split <;> rfl
-
 /-- The application's call about a socket's bootstrap permission, read with
 the occurrences of the sends taken: a permission given to a socket that held
 none ends the sends held from 0.0.0.0 on its port, each occurrence after it. -/
@@ -239,7 +228,7 @@ theorem ResolutionCallRel.permit_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
     { udp := { q.udp with host := host, sending := q.udp.sending.map A }
       pending := q.pending.map P } with hafter
   have hrowsP : ∀ i : Usize, pendingAtRow i tagged' = (pendingAtRow i tagged).map P :=
-    fun i => pendingAtRow_map i tagged P
+    fun i => pendingAtRow_map i P tagged
   have hPA : ∀ packet : PendingSend, (P packet).taken = A packet.taken := fun packet =>
     PendingSend.taken_after _ _ _ packet
   have agrees : after.agrees := by

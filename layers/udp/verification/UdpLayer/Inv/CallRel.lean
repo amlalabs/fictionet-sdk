@@ -38,6 +38,20 @@ def pendingAtRow (i : Usize) (tagged : List (Usize × PendingSend)) : List Pendi
   tagged.filterMap fun entry => if entry.1 = i then some entry.2 else none
 
 open Udp.Host in
+/-- The occurrences of a socket's queue, each changed by `f`. -/
+theorem pendingAtRow_map (i : Usize) (f : PendingSend → PendingSend)
+    (tagged : List (Usize × PendingSend)) :
+    pendingAtRow i (tagged.map (fun entry => (entry.1, f entry.2))) =
+      (pendingAtRow i tagged).map f := by
+  unfold pendingAtRow
+  induction tagged with
+  | nil => rfl
+  | cons entry rest ih =>
+    by_cases selected : entry.1 = i
+    · simpa [selected] using congrArg (List.cons (f entry.2)) ih
+    · simpa [selected] using ih
+
+open Udp.Host in
 /-- The first packet of a socket comes from its occurrence in the tagged
 history. Equal packets in other sockets cannot select that occurrence. -/
 theorem pendingAtRow_head_position {i : Usize} {tagged : List (Usize × PendingSend)}

@@ -1,5 +1,6 @@
 import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionClose
+import UdpLayer.Lemmas.Rfc.Ended
 import UdpLayer.Step.Bind
 
 /-! A bind may refresh SEND source checks on its chosen socket. The tagged
@@ -45,15 +46,18 @@ theorem ResolutionCallRel.bind {c : Cfg} {facts : Facts} {n : Usize}
     [.above (.call (.Bind req, out)), .up (.answer (answer, out))]
   have factual : event.Factual facts q.udp :=
     ⟨addresses.symm, ephemeral.symm, by rw [draw], maxPorts.symm⟩
+  have noEnd : ∀ p, command = .permitBootstrap p →
+      (Udp.Host.Result.bind reply : Udp.Host.Result Msg) = .bootstrap .permitted → False :=
+    fun _ impossible _ => by dsimp only [command] at impossible; cases impossible
   have udpStep : RunStep q.udp event after.udp := runStep_step_iff.mpr
     { send_error_room := fun _ impossible => by dsimp only [command] at impossible; cases impossible
       unreachable := fun _ _ _ impossible => by dsimp only [command] at impossible; cases impossible
       step := result.step
-      sending := rfl
+      sending := (sending_after_eq_self noEnd _).symm
       errors := rfl
       ephemeral_binds := rfl }
   have step : ResolutionEvent.step facts q (.ordinary event) after :=
-    ⟨related.agrees, related.agrees, factual, udpStep, rfl⟩
+    ⟨related.agrees, related.agrees, factual, udpStep, (pending_after_eq_self noEnd _).symm⟩
   have trace := Rfc.Runs.snoc related.run step
   have kept := extend_kept related.kept ⟨after, trace⟩ (xs := xs)
     rfl

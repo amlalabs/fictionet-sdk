@@ -1,5 +1,6 @@
 import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionClose
+import UdpLayer.Lemmas.Rfc.Ended
 import UdpLayer.Step.Send
 
 /-! An accepted API send adds one ready entry for the socket chosen by the
@@ -74,15 +75,20 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
   cases ev with
   | step cmd answer =>
     obtain ⟨rfl, reads⟩ := changed
+    have noEnd : ∀ p, cmd = .permitBootstrap p → answer = .bootstrap .permitted → False := by
+      intro p hp _
+      subst hp
+      have above := send.above
+      simp [Udp.Host.Ev.above] at above
     have step : ResolutionEvent.step facts q (.ordinary (.step cmd answer)) q :=
-      ⟨related.agrees, related.agrees, send.factual, send.step, rfl⟩
+      ⟨related.agrees, related.agrees, send.factual, send.step, (pending_after_eq_self noEnd _).symm⟩
     exact ⟨q, [.ordinary (.step cmd answer)], tagged, result.returns,
       related.same_send_queues (SameSendQueues.of_row_eq rows reads)
         (Rfc.Runs.snoc related.run step) (extend step) sim related.agrees rfl,
       fun stable => stable.ordinary step (fun _ impossible => by cases impossible)⟩
   | take f request source =>
     obtain ⟨i, sock, tx, inside, oldRead, reads, nextRows⟩ := changed
-    let packet : PendingSend := ⟨request, source, .ready⟩
+    let packet : PendingSend := ⟨request, source, .ready, false⟩
     let tagged' := tagged ++ [(i, packet)]
     let after : RunWithResolution := { udp, pending := q.pending ++ [packet] }
     have advanced := (runStep_take_iff.mp send.step).sending
@@ -106,7 +112,7 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
       by_cases selected : j = i
       · subst j
         simpa only [↓reduceIte, canonical, List.map_append, List.map_cons, List.map_nil, packet,
-          PendingSend.requestAndSource] using row
+          PendingSend.taken] using row
       · have different : j.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
         simpa only [ite_eq_right selected, ite_eq_right different, canonical] using row
     refine ⟨after, [.ordinary (.take f request source)], tagged', result.returns,

@@ -53,6 +53,12 @@ theorem Taken.after_of_ends {Message : Type} {st : State} {e : Event Message}
   cases t
   simp_all [Taken.after]
 
+/-- Recording a resolution failure changes no send taken. -/
+theorem recordResolutionFailure_keeps_taken (notice : Nat) (pending : List PendingSend) :
+    (recordResolutionFailure notice pending).map PendingSend.taken =
+      pending.map PendingSend.taken := by
+  simp [recordResolutionFailure, List.map_map, Function.comp_def, PendingSend.taken]
+
 /-- A resolution notice changes no send taken: only the occurrences'
 resolutions. -/
 theorem ResolutionStep.keeps_taken {pending next : List PendingSend} {notice : ResolutionInput}
@@ -62,7 +68,6 @@ theorem ResolutionStep.keeps_taken {pending next : List PendingSend} {notice : R
   | waiting recorded =>
     cases recorded
     simp [PendingSend.taken]
-  | failed token =>
-    simp [recordResolutionFailure, List.map_map, Function.comp_def, PendingSend.taken]
+  | failed token => exact recordResolutionFailure_keeps_taken token pending
 
 end Udp.Host

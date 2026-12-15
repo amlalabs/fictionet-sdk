@@ -21,16 +21,20 @@ private theorem send_at_occurrence {facts : Facts} {q : RunWithResolution} {udp 
     {f : SendFacts} {request : SendRequest} {source : Option Address} {unit : IpSend}
     {earlier later : List PendingSend} {packet : PendingSend}
     (agrees : q.agrees) (position : q.pending = earlier ++ packet :: later)
-    (key : packet.requestAndSource = (request, source)) (pending : packet.resolution.isFailed = false)
+    (key : packet.taken = ⟨request, source, false⟩) (pending : packet.resolution.isFailed = false)
     (fact : (Udp.Host.Ev.send f request source unit : Udp.Host.Ev Msg).Factual facts q.udp)
     (step : RunAtSend (Message := Msg) q.udp f request source unit udp) :
     ResolutionEvent.step (Message := Msg) facts q (.ordinary (.send f request source unit))
       { udp := { udp with sending := (earlier ++ later).map PendingSend.taken }
         pending := earlier ++ later } := by
+  have kreq : packet.request = request := congrArg Taken.req key
+  have ksrc : packet.reportedSource = source := congrArg Taken.source key
+  have kend : packet.ended = false := congrArg Taken.ended key
   refine ⟨agrees, rfl, fact, runStep_send_iff.mpr
     { step with held := ⟨earlier.map PendingSend.taken,
                           later.map PendingSend.taken, ?_, List.map_append⟩ },
-    earlier, packet, later, position, key, pending, rfl⟩
+    earlier, packet, later, position,
+    (by simp [PendingSend.requestAndSource, kreq, ksrc]), kend, pending, rfl⟩
   rw [← agrees, position, List.map_append, List.map_cons, key]
 
 private theorem kept_send_match {facts : Facts} {l h xs}
@@ -174,7 +178,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
   obtain ⟨request, source, unit, udp, proof, consumed⟩ := native.after
   have reset : ∀ i sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      g i.val = (request, source) :: (g i.val).drop 1 →
+      g i.val = ⟨request, source, false⟩ :: (g i.val).drop 1 →
       (if request.destination.isV4 then sock.wait_v6 else .None) = .None := by
     intro i sock inside read gAt
     by_cases ipv4 : request.destination.isV4 = true
@@ -184,7 +188,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
       | nil => simp [queue] at gAt
       | cons packet rest =>
         rw [queue, List.map_cons] at gAt
-        have sameRequest := congrArg Prod.fst (List.cons.inj gAt).1
+        have sameRequest := congrArg Taken.req (List.cons.inj gAt).1
         change packet.request = request at sameRequest
         exact related.ipv4_marker inside read (by rw [queue]; rfl) (by rw [sameRequest]; exact ipv4)
     · rw [ite_eq_right ipv4]
