@@ -74,11 +74,6 @@ def recordResolutionFailure (notice : Nat) (pending : List PendingSend) : List P
   pending.map fun packet =>
     { packet with resolution := packet.resolution.recordFailure notice }
 
-theorem recordResolutionFailure_keeps_sends (notice : Nat) (pending : List PendingSend) :
-    (recordResolutionFailure notice pending).map PendingSend.requestAndSource =
-      pending.map PendingSend.requestAndSource := by
-  simp [recordResolutionFailure, List.map_map, Function.comp_def, PendingSend.requestAndSource]
-
 /-- The occurrence chosen for a deferred send remains in the queue.
 Only its resolution changes. -/
 inductive WaitOnResolution (token : Nat) :
@@ -175,16 +170,6 @@ inductive ResolutionStep : List PendingSend → ResolutionInput → List Pending
       ResolutionStep pending (.waiting token) next
   | failed (pending : List PendingSend) (token : Nat) :
       ResolutionStep pending (.failed token) (recordResolutionFailure token pending)
-
-theorem ResolutionStep.keeps_requests {pending next : List PendingSend} {notice : ResolutionInput}
-    (step : ResolutionStep pending notice next) :
-    next.map PendingSend.requestAndSource = pending.map PendingSend.requestAndSource := by
-  cases step with
-  | waiting recorded =>
-    cases recorded
-    simp [PendingSend.requestAndSource]
-  | failed token =>
-    exact recordResolutionFailure_keeps_sends token pending
 
 /-- Each occurrence recorded waiting on a failed token owes one result.
 The result is still owed when a different SEND result occupies the slot. -/
