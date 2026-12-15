@@ -327,7 +327,7 @@ private theorem dad_timer_keeps_medium {s s' : ArrayLink} {now : U64} {at_ : Usi
     exact kept
   · rw [ok.injEq] at h; rw [← h]
 
-private theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
+theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : s'.medium = s.medium := by
   have hloop0 : ∀ (st : ArrayLink) (at_ : Usize) (res : LinkTuple38),
       discovery.Link.timers_loop0 Mem st now at_ = ok res → tuple43Medium res = st.medium := by
