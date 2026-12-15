@@ -110,7 +110,7 @@ theorem ipEvolved_kept_snoc
   kept_evolved_append hrun' hkept (by simpa using hbel) (by simpa using habv)
     (by simpa using hup) (by simpa using hdwn)
 
-private theorem ip_refused_version_ev (pkt : Slice U8) (hne : 0 < pkt.length) :
+theorem ip_refused_version_ev (pkt : Slice U8) (hne : 0 < pkt.length) :
     ∃ b0 ver, core.slice.Slice.is_empty pkt = ok false ∧
       Slice.index_usize pkt 0#usize = ok b0 ∧
       (b0 >>> 4#i32) = ok ver ∧
@@ -133,7 +133,7 @@ theorem ipWire_eq_ev (bs : List U8) : RfcFormIpReading.ipWire bs = wire bs := rf
 theorem ipCastOf_eq_ev (lc : fictionet_interface_packets.LinkCast) :
     RfcFormIpReading.ipCastOf lc = castOf lc := by cases lc <;> rfl
 
-private theorem ip_refused_step_ev
+theorem ip_refused_step_ev
     (s : StackDriven.IpState R MB) (now eff : U64)
     (h_tick h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
