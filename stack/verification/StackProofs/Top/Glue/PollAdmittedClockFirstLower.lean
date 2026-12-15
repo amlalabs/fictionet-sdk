@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollAdmittedClockTransportSent
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
+import StackProofs.Top.Glue.PollConfiguredNativeHooks
 
 /-! Recover the admitted outer history from the staged Link state at the first lower call. -/
 
@@ -224,9 +225,8 @@ def AdmittedPollStepReceipts.of_native_staged_egress
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
     (ipHeaderBound : b₂ ≤ U32.max)
     (exactGrants : ∀ now, ExactTxGrant driver now)
-    (linkMedium : ∀ {start : State} {timestamp : time.Instant} {input : Input},
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      ∀ {link log history}, Rel₁ link log history → link.medium = if input.isIp then .Ip else .Ethernet)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
     (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
     (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
       Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
@@ -260,7 +260,15 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         AdmittedStagedOuter bundle linkLaws point.concrete.ifaceState.stack point.joined)
     (fun live => live.2.2) prefixByRows
     (by
-      intro _ _ input _ _ _ _ prepared _
+      intro start timestamp input control joined tcpIdle live prepared _
+      obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, liveLink⟩, _, _⟩, _⟩, _, _⟩ := live.startLive.2.2
+      have exactLink : joined.lower.lower = start.ifaceState.stack.link :=
+        congrArg (fun j : Layers => j.lower.lower) live.related.2
+      have media := pollBeforeEgress_medium_and_isIp prepared
+      have medium {link log history} (reached : Rel₁ link log history) :
+          link.medium = if input.isIp then .Ip else .Ethernet := by
+        rw [linkMediumStable liveLink reached, exactLink, ← media.1]
+        exact media.2.2
       apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactGrants input.now)
       intro _ _ _ _ _ _ _ _ cursor _ active returned
       refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
@@ -270,10 +278,10 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       | Retry =>
         exact admitted_transport_retry_at_cursor (turn := turn) tcpRows udpRows ipHeaderBound cursor step
       | Full =>
-        exact admitted_transport_full_at_cursor (turn := turn) tcpRows udpRows (linkMedium prepared)
+        exact admitted_transport_full_at_cursor (turn := turn) tcpRows udpRows medium
           (fun _ => ipPayloadFits) (fun _ => bareIpMtus) cursor step
       | Sent =>
-        exact admitted_transport_sent_at_cursor (turn := turn) tcpRows udpRows (linkMedium prepared)
+        exact admitted_transport_sent_at_cursor (turn := turn) tcpRows udpRows medium
           (fun _ => ipPayloadFits) (fun _ => bareIpMtus) ethCoherent (exactGrants input.now) cursor step)
     (by
       intro start timestamp input _ control _ joined answer stack dev _ _ _ related entry returned
