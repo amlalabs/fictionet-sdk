@@ -5,6 +5,7 @@ public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.BootstrapRefusal
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.Udp_revoke_ended_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,17 +26,16 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::permit_bootstrap]: loop 0:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::port_shared]: loop 0:
+    Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
-def Udp.permit_bootstrap_loop
+def Udp.port_shared_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) («at» : Std.Usize) (port : Std.U16) (count : Std.Usize)
   (other : Std.Usize) :
-  Result ((core.result.Result Unit BootstrapRefusal) × Clause0_Rows)
+  Result Bool
   := do
   if other < count
   then
@@ -44,24 +44,29 @@ def Udp.permit_bootstrap_loop
     match o with
     | none =>
       let other1 ← other + 1#usize
-      Udp.permit_bootstrap_loop memoryMemoryInst t «at» port count other1
+      Udp.port_shared_loop memoryMemoryInst t «at» port count other1
     | some o1 =>
       if (other != «at») && (o1.port = port)
-      then ok (core.result.Result.Err BootstrapRefusal.PortShared, t)
+      then ok true
       else
         let other1 ← other + 1#usize
-        Udp.permit_bootstrap_loop memoryMemoryInst t «at» port count other1
-  else
-    let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t
-        «at»
-    match o with
-    | none => let t1 := row_mut_back none
-              ok (core.result.Result.Ok (), t1)
-    | some s =>
-      let t1 := row_mut_back (some { s with bootstrap := Bootstrap.Acquiring })
-      ok (core.result.Result.Ok (), t1)
+        Udp.port_shared_loop memoryMemoryInst t «at» port count other1
+  else ok false
 partial_fixpoint
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::port_shared]:
+    Source: 'layers/udp/src/lib.rs' -/
+def Udp.port_shared
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  («at» : Std.Usize) (port : Std.U16) :
+  Result Bool
+  := do
+  let count ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
+  Udp.port_shared_loop memoryMemoryInst self.rows «at» port count 0#usize
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::permit_bootstrap]:
     Source: 'layers/udp/src/lib.rs'
@@ -84,6 +89,10 @@ def Udp.permit_bootstrap
     match o with
     | none => ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
     | some s =>
+      let held ←
+        match s.bootstrap with
+        | Bootstrap.Off => ok false
+        | Bootstrap.Acquiring => ok true
       if s.port = 0#u16
       then ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
       else
@@ -92,13 +101,26 @@ def Udp.permit_bootstrap
         if b1 || b2
         then ok (core.result.Result.Err BootstrapRefusal.NotAnyIpv4, self)
         else
-          let count ←
-            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-              self.rows
-          let (r, t) ←
-            Udp.permit_bootstrap_loop memoryMemoryInst self.rows «at» 
-              s.port count 0#usize
-          ok (r, { self with rows := t })
+          let b3 ← Udp.port_shared memoryMemoryInst self «at» s.port
+          if b3
+          then ok (core.result.Result.Err BootstrapRefusal.PortShared, self)
+          else
+            let self1 ←
+              if held
+              then ok self
+              else Udp.revoke_ended memoryMemoryInst self s.port
+            let (o1, row_mut_back) ←
+              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
+                self1.rows «at»
+            match o1 with
+            | none =>
+              let t := row_mut_back none
+              ok (core.result.Result.Ok (), { self1 with rows := t })
+            | some s1 =>
+              let t :=
+                row_mut_back (some
+                  { s1 with bootstrap := Bootstrap.Acquiring })
+              ok (core.result.Result.Ok (), { self1 with rows := t })
   else ok (core.result.Result.Err BootstrapRefusal.NotHere, self)
 
 end fictionet_layer_udp

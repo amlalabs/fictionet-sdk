@@ -46,6 +46,7 @@ def Udp.held_source
     | SourceCheck.Unchecked => ok false
     | SourceCheck.Held => ok true
     | SourceCheck.Unspecified => ok false
+    | SourceCheck.Revoked => ok false
   let b2 ← fits_family m.remote m.len self.size4_max self.size6_max
   ok ((b && b1) && b2)
 

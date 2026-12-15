@@ -118,9 +118,10 @@ def Queue.check_sources_loop
         | SourceCheck.Unchecked => ok false
         | SourceCheck.Held => ok false
         | SourceCheck.Unspecified => ok true
+        | SourceCheck.Revoked => ok true
       let sc ←
         if b
-        then ok SourceCheck.Unspecified
+        then ok source
         else
           do
           let b1 ← same_family m.local m.remote

@@ -102,9 +102,10 @@ def Queue.check_sources_loop
         | SourceCheck.Unchecked => _root_.Counted.C.pure false
         | SourceCheck.Held => _root_.Counted.C.pure false
         | SourceCheck.Unspecified => _root_.Counted.C.pure true
+        | SourceCheck.Revoked => _root_.Counted.C.pure true
       let sc ←
         if b
-        then _root_.Counted.C.pure SourceCheck.Unspecified
+        then _root_.Counted.C.pure source
         else
           counted_do
           let b1 ← same_family m.local m.remote

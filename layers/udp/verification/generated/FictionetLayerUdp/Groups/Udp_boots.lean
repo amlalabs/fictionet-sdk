@@ -47,16 +47,20 @@ def Udp.boots
   let b ← unspecified_source memoryMemoryInst m self.bootstrap
   if b
   then
-    let port ←
-      match m.entry with
-      | Entry.Outbound source_port _ _ _ _ => ok source_port
-      | Entry.Datagram _ _ _ => ok 0#u16
-    let b1 ← bootstrap_send Bootstrap.Acquiring m.local m.remote
-    if b1
-    then
-      let o ← Udp.find_acquiring memoryMemoryInst self port
-      ok (core.option.Option.is_some o)
-    else ok false
+    match m.entry with
+    | Entry.Outbound port sc _ _ _ =>
+      match sc with
+      | SourceCheck.Unchecked => ok false
+      | SourceCheck.Held => ok false
+      | SourceCheck.Unspecified =>
+        let b1 ← bootstrap_send Bootstrap.Acquiring m.local m.remote
+        if b1
+        then
+          let o ← Udp.find_acquiring memoryMemoryInst self port
+          ok (core.option.Option.is_some o)
+        else ok false
+      | SourceCheck.Revoked => ok false
+    | Entry.Datagram _ _ _ => ok false
   else ok false
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::sendable_unspecified]:

@@ -31,16 +31,20 @@ def Udp.boots
   let b ← unspecified_source memoryMemoryInst m self.bootstrap
   if b
   then
-    let port ←
-      match m.entry with
-      | Entry.Outbound source_port _ _ _ _ => _root_.Counted.C.pure source_port
-      | Entry.Datagram _ _ _ => _root_.Counted.C.pure 0#u16
-    let b1 ← bootstrap_send Bootstrap.Acquiring m.local m.remote
-    if b1
-    then
-      let o ← Udp.find_acquiring memoryMemoryInst self port
-      _root_.Counted.C.pure (core.option.Option.is_some o)
-    else _root_.Counted.C.pure false
+    match m.entry with
+    | Entry.Outbound port sc _ _ _ =>
+      match sc with
+      | SourceCheck.Unchecked => _root_.Counted.C.pure false
+      | SourceCheck.Held => _root_.Counted.C.pure false
+      | SourceCheck.Unspecified =>
+        let b1 ← bootstrap_send Bootstrap.Acquiring m.local m.remote
+        if b1
+        then
+          let o ← Udp.find_acquiring memoryMemoryInst self port
+          _root_.Counted.C.pure (core.option.Option.is_some o)
+        else _root_.Counted.C.pure false
+      | SourceCheck.Revoked => _root_.Counted.C.pure false
+    | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   else _root_.Counted.C.pure false
 
 def Udp.sendable_unspecified

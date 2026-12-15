@@ -32,6 +32,7 @@ inductive SourceCheck where
 | Unchecked : SourceCheck
 | Held : SourceCheck
 | Unspecified : SourceCheck
+| Revoked : SourceCheck
 
 /-- [fictionet_layer_udp::Entry]
     Source: 'layers/udp/src/lib.rs'

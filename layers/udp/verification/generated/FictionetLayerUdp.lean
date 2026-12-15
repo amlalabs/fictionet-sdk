@@ -53,6 +53,7 @@ public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_front_run
 public import FictionetLayerUdp.Groups.Queue_pop_front
 public import FictionetLayerUdp.Groups.Queue_clear
+public import FictionetLayerUdp.Groups.Queue_revoke_unspecified_loop
 public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.held6_loop
@@ -120,7 +121,8 @@ public import FictionetLayerUdp.Groups.Udp_acquiring_sender
 public import FictionetLayerUdp.Groups.Udp_queue_anywhere_loop
 public import FictionetLayerUdp.Groups.Udp_choose_source
 public import FictionetLayerUdp.Groups.Udp_end_bootstrap
-public import FictionetLayerUdp.Groups.Udp_permit_bootstrap_loop
+public import FictionetLayerUdp.Groups.Udp_revoke_ended_loop
+public import FictionetLayerUdp.Groups.Udp_port_shared_loop
 public import FictionetLayerUdp.Groups.port_family
 public import FictionetLayerUdp.Groups.Udp_find_free_row_loop
 public import FictionetLayerUdp.Groups.Udp_bind_loop0

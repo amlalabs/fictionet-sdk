@@ -7,7 +7,7 @@ public import FictionetLayerUdpCounted.Udp_choose_source
 public import FictionetLayerUdpCounted.Udp_end_bootstrap
 public import FictionetLayerUdpCounted.Udp_find_free_row_loop
 public import FictionetLayerUdpCounted.Udp_own
-public import FictionetLayerUdpCounted.Udp_permit_bootstrap_loop
+public import FictionetLayerUdpCounted.Udp_port_shared_loop
 public import FictionetLayerUdpCounted.Udp_query
 public import FictionetLayerUdpCounted.WaitV6
 public import FictionetLayerUdpCounted.port_family

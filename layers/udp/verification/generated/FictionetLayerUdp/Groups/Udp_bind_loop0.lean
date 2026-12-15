@@ -19,7 +19,7 @@ public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.Udp_query
 public import FictionetLayerUdp.Groups.Udp_choose_source
 public import FictionetLayerUdp.Groups.Udp_end_bootstrap
-public import FictionetLayerUdp.Groups.Udp_permit_bootstrap_loop
+public import FictionetLayerUdp.Groups.Udp_port_shared_loop
 public import FictionetLayerUdp.Groups.port_family
 public import FictionetLayerUdp.Groups.Udp_find_free_row_loop
 @[expose] public section
