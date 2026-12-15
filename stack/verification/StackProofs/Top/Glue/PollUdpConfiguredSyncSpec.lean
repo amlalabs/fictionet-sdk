@@ -279,10 +279,6 @@ structure PendingSourceCheck (mem : memory.Memory UM U P Rows Addr)
   readsTarget : UdpEffect.ReadsAs mem.AddressListInst rawAddrs targetAddrs
   targetOk : CfgOk { cfgWithLive c₀ q.live with
     s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs }
-  queueCompat : QueueSourcesCompatible
-    { cfgWithLive c₀ q.live with
-      s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs } q.res.udp
-
 /-- Orthogonal source-sync mode (`.synced` / `.pendingCheck`) paired with `UdpSizeMode`. -/
 inductive UdpConfiguredMode (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (s : UdpState) (q : RunWithConfig)
@@ -659,14 +655,12 @@ theorem UdpConfiguredRel.set_sources_pending
     (rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
     (hSynced : UdpSizeMode mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged)
     (hReads : UdpEffect.ReadsAs mem.AddressListInst addrs targetAddrs)
-    (hOk : CfgOk { cfgWithLive c₀ q.live with s4 := UdpEffect.source4Of v4 targetAddrs, s6 := v6, addrs := targetAddrs })
-    (hCompat : QueueSourcesCompatible
-      { cfgWithLive c₀ q.live with s4 := UdpEffect.source4Of v4 targetAddrs, s6 := v6, addrs := targetAddrs } q.res.udp) :
+    (hOk : CfgOk { cfgWithLive c₀ q.live with s4 := UdpEffect.source4Of v4 targetAddrs, s6 := v6, addrs := targetAddrs }) :
     UdpConfiguredRel mem c₀ facts₀ n { s with source4 := v4, source6 := v6, addresses := addrs } l h q tagged := by
   let s' : UdpState := { s with source4 := v4, source6 := v6, addresses := addrs }
   have hRestore : { s' with source4 := s.source4, source6 := s.source6, addresses := s.addresses } = s := by cases s; rfl
   refine ⟨rel.run, rel.kept, .pendingCheck
-    ⟨v4, v6, addrs, s.source4, s.source6, s.addresses, targetAddrs, rfl, rfl, rfl, hReads, hOk, hCompat⟩
+    ⟨v4, v6, addrs, s.source4, s.source6, s.addresses, targetAddrs, rfl, rfl, rfl, hReads, hOk⟩
     (by rw [hRestore]; exact hSynced)⟩
 
 end OrthogonalRelationAndEmbeddings

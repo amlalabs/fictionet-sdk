@@ -61,7 +61,8 @@ theorem UdpConfiguredRel.pull_unfit_step
       UdpConfiguredRel mem c₀ facts₀ n s' (l ++ es) h' q' tagged' ∧
       (∀ raw4 raw6 ta, HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 ta →
         HasPendingSources mem c₀ s' q' (ups (projectUdpHistory h')) n tagged' raw4 raw6 ta) ∧
-      q'.live = q.live ∧ q'.res.pending.length < q.res.pending.length ∧
+      q'.live = q.live ∧ (∀ x, x ∈ q'.res.udp.sending → x ∈ q.res.udp.sending) ∧
+      q'.res.pending.length < q.res.pending.length ∧
       (s'.send_error = none → q'.res.ReportSlotSound ∧ AllFrontsFitBelow mem s'.rows s'.size4_max s'.size6_max n) := by
   have stepUnfit : ∀ {u u' : UdpState}, u.send_error = some why → u.send_error_at = UNFIT →
       UdpSizeMode mem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h)) n tagged →
@@ -143,7 +144,6 @@ theorem UdpConfiguredRel.pull_unfit_step
           fun h0 => by rw [hMidErr] at h0; cases h0⟩
   have rewrapPending : ∀ {sOld' : UdpState} {q' : RunWithConfig} {tagged' : List (Usize × Udp.Host.PendingSend)}
       {h' : List UdpPullHistoryItem} (hLv : q'.live = q.live)
-      (hSub : ∀ x, x ∈ q'.res.udp.sending → x ∈ q.res.udp.sending)
       (hSrcSame : s'.source4 = s.source4 ∧ s'.source6 = s.source6 ∧ s'.addresses = s.addresses)
       (hEqOld : ∀ (v4 : U32) (v6 : U128) (ad : Addr),
         ({ s' with source4 := v4, source6 := v6, addresses := ad } : UdpState) =
@@ -151,7 +151,7 @@ theorem UdpConfiguredRel.pull_unfit_step
       (mode' : UdpSizeMode mem (cfgWithLive c₀ q'.live) sOld' q'.res (ups (projectUdpHistory h')) n tagged'),
       ∀ raw4 raw6 ta, HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 ta →
         HasPendingSources mem c₀ s' q' (ups (projectUdpHistory h')) n tagged' raw4 raw6 ta := by
-    rintro sOld' q' tagged' h' hLv hSub ⟨hS4, hS6, hSA⟩ hEqOld mode' raw4 raw6 ta ⟨p2, rfl, rfl, rfl, sm2⟩
+    rintro sOld' q' tagged' h' hLv ⟨hS4, hS6, hSA⟩ hEqOld mode' raw4 raw6 ta ⟨p2, rfl, rfl, rfl, sm2⟩
     have hSameOld : p2.old4 = (cfgWithLive c₀ q.live).s4 ∧ p2.old6 = (cfgWithLive c₀ q.live).s6 ∧
         UdpEffect.ReadsAs mem.AddressListInst p2.oldAddrs (cfgWithLive c₀ q.live).addrs := by
       cases sm2 with
@@ -159,7 +159,7 @@ theorem UdpConfiguredRel.pull_unfit_step
       | unfit _ _ _ _ _ _ b => exact ⟨b.sim.config.source4, b.sim.config.source6, b.sim.config.addresses⟩
     refine ⟨⟨p2.raw4, p2.raw6, p2.rawAddrs, p2.old4, p2.old6, p2.oldAddrs, p2.targetAddrs,
       hS4.trans p2.src4Eq, hS6.trans p2.src6Eq, hSA.trans p2.addrsEq, p2.readsTarget,
-      by rw [hLv]; exact p2.targetOk, by rw [hLv]; exact queueSourcesCompatible_of_subset hSub p2.queueCompat⟩,
+      by rw [hLv]; exact p2.targetOk⟩,
       rfl, rfl, rfl, ?_⟩
     rw [hEqOld p2.old4 p2.old6 p2.oldAddrs]
     exact rewrap_udp_size_mode_sources mode' (by rw [hLv]; exact hSameOld.1)
@@ -173,7 +173,7 @@ theorem UdpConfiguredRel.pull_unfit_step
       obtain ⟨uOld, _, huEq, _, _, _⟩ := udp_pull_error_sources_commute mem hErr hrun'
       rw [huEq]; exact ⟨rfl, rfl, rfl⟩
     exact ⟨hp, es, q', tagged', ⟨hRun', hKept', .synced mode'⟩,
-      rewrapPending hLv hSub hSrcSame (fun _ _ _ => rfl) mode', hLv, hLt, hPost⟩
+      rewrapPending hLv hSrcSame (fun _ _ _ => rfl) mode', hLv, hSub, hLt, hPost⟩
   | pendingCheck pSrc sm =>
     have hsEq := udp_eq_with_sources (o4 := pSrc.old4) (o6 := pSrc.old6) (oa := pSrc.oldAddrs)
       pSrc.src4Eq pSrc.src6Eq pSrc.addrsEq
@@ -188,10 +188,9 @@ theorem UdpConfiguredRel.pull_unfit_step
       rw [hs'Eq]; exact ⟨pSrc.src4Eq.symm, pSrc.src6Eq.symm, pSrc.addrsEq.symm⟩
     let pSrc' : PendingSourceCheck mem c₀ s' q' :=
       ⟨pSrc.raw4, pSrc.raw6, pSrc.rawAddrs, pSrc.old4, pSrc.old6, pSrc.oldAddrs, pSrc.targetAddrs,
-        by rw [hs'Eq], by rw [hs'Eq], by rw [hs'Eq], pSrc.readsTarget, by rw [hLv]; exact pSrc.targetOk,
-        by rw [hLv]; exact queueSourcesCompatible_of_subset hSub pSrc.queueCompat⟩
+        by rw [hs'Eq], by rw [hs'Eq], by rw [hs'Eq], pSrc.readsTarget, by rw [hLv]; exact pSrc.targetOk⟩
     refine ⟨hp, es, q', tagged', ⟨hRun', hKept', .pendingCheck pSrc' (by rw [hRest']; exact mode')⟩,
-      rewrapPending hLv hSub hSrcSame (fun _ _ _ => by rw [hs'Eq]) mode', hLv, hLt, fun h0 => ?_⟩
+      rewrapPending hLv hSrcSame (fun _ _ _ => by rw [hs'Eq]) mode', hLv, hSub, hLt, fun h0 => ?_⟩
     obtain ⟨hSl, hFit⟩ := hPost (by rw [hs'Eq] at h0; exact h0); exact ⟨hSl, by rw [hs'Eq]; exact hFit⟩
 
 /-- Exact `Udp.pull` step from a `.normal` pending IP SEND refusal (`send_error_at ≠ UNFIT`)
@@ -210,7 +209,7 @@ theorem UdpConfiguredRel.pull_ip_refusal_step
       UdpConfiguredRel mem c₀ facts₀ n s' (l ++ es) h' q' tagged' ∧
       (∀ raw4 raw6 ta, HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 ta →
         HasPendingSources mem c₀ s' q' (ups (projectUdpHistory h')) n tagged' raw4 raw6 ta) ∧
-      q'.live = q.live ∧
+      q'.live = q.live ∧ (∀ x, x ∈ q'.res.udp.sending → x ∈ q.res.udp.sending) ∧
       2 * q'.res.pending.length + q'.res.udp.errors.length < 2 * q.res.pending.length + q.res.udp.errors.length ∧
       (s'.send_error = none → q'.res.ReportSlotSound) := by
   have stepIp : ∀ {u u' : UdpState}, u.send_error = some reason → u.send_error_at ≠ UNFIT →
@@ -267,7 +266,6 @@ theorem UdpConfiguredRel.pull_ip_refusal_step
         by simpa only [List.append_assoc] using hRunF, by simpa only [List.append_assoc] using hKeptF, modeF, hSlotF⟩
   have rewrapPending : ∀ {sOld' : UdpState} {q' : RunWithConfig} {tagged' : List (Usize × Udp.Host.PendingSend)}
       {h' : List UdpPullHistoryItem} (hLv : q'.live = q.live)
-      (hSub : ∀ x, x ∈ q'.res.udp.sending → x ∈ q.res.udp.sending)
       (hSrcSame : s'.source4 = s.source4 ∧ s'.source6 = s.source6 ∧ s'.addresses = s.addresses)
       (hEqOld : ∀ (v4 : U32) (v6 : U128) (ad : Addr),
         ({ s' with source4 := v4, source6 := v6, addresses := ad } : UdpState) =
@@ -275,7 +273,7 @@ theorem UdpConfiguredRel.pull_ip_refusal_step
       (mode' : UdpSizeMode mem (cfgWithLive c₀ q'.live) sOld' q'.res (ups (projectUdpHistory h')) n tagged'),
       ∀ raw4 raw6 ta, HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 ta →
         HasPendingSources mem c₀ s' q' (ups (projectUdpHistory h')) n tagged' raw4 raw6 ta := by
-    rintro sOld' q' tagged' h' hLv hSub ⟨hS4, hS6, hSA⟩ hEqOld mode' raw4 raw6 ta ⟨p2, rfl, rfl, rfl, sm2⟩
+    rintro sOld' q' tagged' h' hLv ⟨hS4, hS6, hSA⟩ hEqOld mode' raw4 raw6 ta ⟨p2, rfl, rfl, rfl, sm2⟩
     have hSameOld : p2.old4 = (cfgWithLive c₀ q.live).s4 ∧ p2.old6 = (cfgWithLive c₀ q.live).s6 ∧
         UdpEffect.ReadsAs mem.AddressListInst p2.oldAddrs (cfgWithLive c₀ q.live).addrs := by
       cases sm2 with
@@ -283,7 +281,7 @@ theorem UdpConfiguredRel.pull_ip_refusal_step
       | unfit _ _ _ _ _ _ b => exact ⟨b.sim.config.source4, b.sim.config.source6, b.sim.config.addresses⟩
     refine ⟨⟨p2.raw4, p2.raw6, p2.rawAddrs, p2.old4, p2.old6, p2.oldAddrs, p2.targetAddrs,
       hS4.trans p2.src4Eq, hS6.trans p2.src6Eq, hSA.trans p2.addrsEq, p2.readsTarget,
-      by rw [hLv]; exact p2.targetOk, by rw [hLv]; exact queueSourcesCompatible_of_subset hSub p2.queueCompat⟩,
+      by rw [hLv]; exact p2.targetOk⟩,
       rfl, rfl, rfl, ?_⟩
     rw [hEqOld p2.old4 p2.old6 p2.oldAddrs]
     exact rewrap_udp_size_mode_sources mode' (by rw [hLv]; exact hSameOld.1)
@@ -298,7 +296,7 @@ theorem UdpConfiguredRel.pull_ip_refusal_step
         (v4 := s.source4) (v6 := s.source6) (addrs := s.addresses) rfl (by simpa using hqf)
       rw [huEq]; exact ⟨rfl, rfl, rfl⟩
     exact ⟨hp, es, q', tagged', ⟨hRun', hKept', .synced mode'⟩,
-      rewrapPending hLv hSub hSrcSame (fun _ _ _ => rfl) mode', hLv, hRk, hSl⟩
+      rewrapPending hLv hSrcSame (fun _ _ _ => rfl) mode', hLv, hSub, hRk, hSl⟩
   | pendingCheck pSrc sm =>
     have hsEq := udp_eq_with_sources (o4 := pSrc.old4) (o6 := pSrc.old6) (oa := pSrc.oldAddrs)
       pSrc.src4Eq pSrc.src6Eq pSrc.addrsEq
@@ -313,11 +311,10 @@ theorem UdpConfiguredRel.pull_ip_refusal_step
       rw [hs'Eq]; exact ⟨pSrc.src4Eq.symm, pSrc.src6Eq.symm, pSrc.addrsEq.symm⟩
     exact ⟨hp, es, q', tagged', ⟨hRun', hKept', .pendingCheck
       ⟨pSrc.raw4, pSrc.raw6, pSrc.rawAddrs, pSrc.old4, pSrc.old6, pSrc.oldAddrs, pSrc.targetAddrs,
-        by rw [hs'Eq], by rw [hs'Eq], by rw [hs'Eq], pSrc.readsTarget, by rw [hLv]; exact pSrc.targetOk,
-        by rw [hLv]; exact queueSourcesCompatible_of_subset hSub pSrc.queueCompat⟩
+        by rw [hs'Eq], by rw [hs'Eq], by rw [hs'Eq], pSrc.readsTarget, by rw [hLv]; exact pSrc.targetOk⟩
       (by rw [hRest']; exact mode')⟩,
-      rewrapPending hLv hSub hSrcSame (fun _ _ _ => by rw [hs'Eq]) mode',
-      hLv, hRk, fun h0 => hSl (by rw [hs'Eq] at h0; exact h0)⟩
+      rewrapPending hLv hSrcSame (fun _ _ _ => by rw [hs'Eq]) mode',
+      hLv, hSub, hRk, fun h0 => hSl (by rw [hs'Eq] at h0; exact h0)⟩
 
 /-- Lift any `UdpSendErrorDrain` (`set_sizes_loop0` or `set_sizes_loop1`) across `UdpConfiguredRel`
 in BOTH `.synced` and `.pendingCheck` modes, establishing `final.send_error = none`,
@@ -339,32 +336,33 @@ theorem udp_send_error_drain_preserves_configured_rel
       ∃ k ipReports,
         reports = List.replicate k (.Sent (.Refused .DoesNotFit)) ++ ipReports ∧
         (∀ r ∈ ipReports, ∃ hd why, r = .IpResult (some hd) (.Refused why)) ∧
-        ((u.send_error = none ∨ u.send_error_at ≠ UNFIT) → k = 0) := by
+        ((u.send_error = none ∨ u.send_error_at ≠ UNFIT) → k = 0) ∧
+        (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) := by
   have rows := udpRowsOkOfLawful hRows
   induction drain generalizing l h q tagged with
   | @done u noErr =>
     exact ⟨[], q, tagged, [], by simpa [pullHistoryOfReports] using rel,
       (fun _ _ _ hp => by simpa [pullHistoryOfReports] using hp), noErr, rfl,
       (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩), (fun hne => (hne noErr).elim), 0, [], rfl,
-      (fun _ hm => by cases hm), (fun _ => rfl)⟩
+      (fun _ hm => by cases hm), (fun _ => rfl), (fun _ member => member)⟩
   | @step u mid out why had someErr hpull rest ih =>
     obtain ⟨p, hPull⟩ := pull_once_to_pull mem hpull
     by_cases hUnfit : u.send_error_at = UNFIT
-    · obtain ⟨hp, es1, q1, tagged1, rel1, hPend1, hLv1, _, hSlot1⟩ := rel.pull_unfit_step rows hSendFacts someErr hUnfit hPull
+    · obtain ⟨hp, es1, q1, tagged1, rel1, hPend1, hLv1, hSub1, hSlot1⟩ := rel.pull_unfit_step rows hSendFacts someErr hUnfit hPull
       subst hp
-      obtain ⟨es2, q2, tagged2, reports, rel2, hPend2, hOutNone, hLv2, hIdle2, hSlot2, k, ipR, hRepEq, hIpAll, _⟩ := ih rel1
+      obtain ⟨es2, q2, tagged2, reports, rel2, hPend2, hOutNone, hLv2, hIdle2, hSlot2, k, ipR, hRepEq, hIpAll, _, hSub2⟩ := ih rel1
       refine ⟨es1 ++ es2, q2, tagged2, .Sent (.Refused .DoesNotFit) :: reports,
         by simpa only [pullHistoryOfReports, List.flatMap_cons, List.append_assoc] using rel2,
         (fun r4 r6 ta hp => by simpa only [pullHistoryOfReports, List.flatMap_cons, List.append_assoc] using hPend2 r4 r6 ta (hPend1 r4 r6 ta hp)),
         hOutNone, hLv2.trans hLv1, (fun h0 => by rw [someErr] at h0; cases h0), ?_,
         k + 1, ipR, by rw [hRepEq, List.replicate_succ, List.cons_append], hIpAll,
-        (fun hNot => by cases hNot with | inl h0 => rw [someErr] at h0; cases h0 | inr hne => exact (hne hUnfit).elim)⟩
+        (fun hNot => by cases hNot with | inl h0 => rw [someErr] at h0; cases h0 | inr hne => exact (hne hUnfit).elim), (fun p member => hSub1 p (hSub2 p member))⟩
       intro _; cases hMidErr : mid.send_error with
-      | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdle2 hMidErr; rw [hQEq]; exact (hSlot1 hMidErr).1
+      | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdle2 hMidErr; rw [hQEq]; exact (hSlot1.2 hMidErr).1
       | some _ => exact hSlot2 (by rw [hMidErr]; simp)
-    · obtain ⟨hp, es1, q1, tagged1, rel1, hPend1, hLv1, _, hSlot1⟩ := rel.pull_ip_refusal_step rows someErr hUnfit hPull
+    · obtain ⟨hp, es1, q1, tagged1, rel1, hPend1, hLv1, hSub1, hSlot1⟩ := rel.pull_ip_refusal_step rows someErr hUnfit hPull
       subst hp
-      obtain ⟨es2, q2, tagged2, reports, rel2, hPend2, hOutNone, hLv2, hIdle2, hSlot2, k, ipR, hRepEq, hIpAll, hKZero⟩ := ih rel1
+      obtain ⟨es2, q2, tagged2, reports, rel2, hPend2, hOutNone, hLv2, hIdle2, hSlot2, k, ipR, hRepEq, hIpAll, hKZero, hSub2⟩ := ih rel1
       have hNotUnf1 : mid.send_error = none ∨ mid.send_error_at ≠ UNFIT := by
         have hEff := pull_ip_refusal_effect mem u now someErr hUnfit; rw [hEff] at hPull
         obtain ⟨uPost, hQf, hok⟩ := Library.bind_ok_inv hPull
@@ -384,9 +382,9 @@ theorem udp_send_error_drain_preserves_configured_rel
         hOutNone, hLv2.trans hLv1, (fun h0 => by rw [someErr] at h0; cases h0), ?_,
         0, .IpResult (some u.send_error_at) (.Refused why) :: ipR, by rw [hRepEq]; rfl,
         (fun r hr => by rcases List.mem_cons.mp hr with rfl | hm; exact ⟨u.send_error_at, why, rfl⟩; exact hIpAll r hm),
-        (fun _ => rfl)⟩
+        (fun _ => rfl), (fun p member => hSub1 p (hSub2 p member))⟩
       intro _; cases hMidErr : mid.send_error with
-      | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdle2 hMidErr; rw [hQEq]; exact hSlot1 hMidErr
+      | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdle2 hMidErr; rw [hQEq]; exact hSlot1.2 hMidErr
       | some _ => exact hSlot2 (by rw [hMidErr]; simp)
 
 /-- Local ordinary-call preservation: clearing `too_big` preserves `UdpConfiguredRel` verbatim. -/
@@ -410,7 +408,7 @@ theorem UdpConfiguredRel.clear_too_big
   cases rel.mode with
   | synced sm => exact .synced (modeTooBig sm)
   | pendingCheck p sm => exact .pendingCheck ⟨p.raw4, p.raw6, p.rawAddrs, p.old4, p.old6, p.oldAddrs, p.targetAddrs,
-      p.src4Eq, p.src6Eq, p.addrsEq, p.readsTarget, p.targetOk, p.queueCompat⟩ (modeTooBig sm)
+      p.src4Eq, p.src6Eq, p.addrsEq, p.readsTarget, p.targetOk⟩ (modeTooBig sm)
 
 /-- Native unblocking preserves the normal configured UDP state and its pending error. -/
 theorem UdpConfiguredRel.unblocked_normal_step

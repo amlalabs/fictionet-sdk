@@ -88,12 +88,7 @@ theorem admitted_native_configured_public_poll_sequence
         (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none)
     (queuedSources : ∀ c facts n, LayerFactsOf c facts →
       UdpConfiguredStableRel Udp c facts n ss.udp.udp [] [] →
-      ∀ {state : iface.InterfaceOf R MB} {before after : Socks} {log history q tagged},
-        LowerStackReady state.stack → PrefixUdp.socketReady udp before →
-        StackUdpSourcesValid state.stack →
-        UdpConfiguredStable Udp c facts n before.udp.udp log history q tagged →
-        iface.InterfaceOf.sync_sockets_slow tcp udp state before = ok after →
-        QueueSourcesCompatible (nativeUdpSourceTarget state.stack (cfgWithLive c q.live)) q.res.udp)
+      NativeUdpSyncSurvivorsCompatible (R := R) (MB := MB) tcp udp c facts n)
     (seq : PollSequence driver tcp udp ⟨s, dev', ss⟩ calls out) :
     ∃ (linkCfg : _root_.Link.Calls.Config) (freshLink : StackDriven.LinkState)
       (linkPack : LinkBundlePack freshLink s.cx.device_ip_mtu LinkConfigEv)
@@ -170,7 +165,7 @@ theorem admitted_native_configured_public_poll_sequence
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
       udpSyncBatch := by
         rw [udpRel]
-        exact stagedUdpSyncBatchStep_of_evolvedUdp_sources udpLaws udpAddresses udpFacts
+        exact stagedUdpSyncBatchStep_of_evolvedUdp_survivors udpLaws udpAddresses udpFacts
           (queuedSources _ _ _ udpFacts (udpRel ▸ udpPack.start₄))
       fixedTcp := by
         intro _ _ _ _ related

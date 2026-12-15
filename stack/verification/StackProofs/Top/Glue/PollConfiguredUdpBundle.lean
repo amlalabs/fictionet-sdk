@@ -55,6 +55,51 @@ theorem udpConfiguredBundlePack_of_new {UM U P Rows Addr : Type}
 
 /-- Apply the native synchronization replay between two steady states of the
 same evolving UDP bundle, including after an earlier synchronization. -/
+theorem sync_sockets_slow_preserves_evolved_udp_survivors
+    {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ifaceState : iface.InterfaceOf R MB} {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
+    {log : List UdpConfiguredEvent} {history : List UdpPullHistoryItem} {addresses : UdpEffect.AddressLists}
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (layerFacts : LayerFactsOf c facts)
+    (stable : UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
+      c facts n before.udp.udp log history)
+    (reads : ∀ written, udp.set_addresses before.udp.udp.addresses ifaceState.stack.addresses = ok written →
+      UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst written addresses)
+    (validTarget : ∀ {q tagged}, UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst
+      c facts n before.udp.udp log history q tagged →
+      let target : Cfg := { cfgWithLive c q.live with
+        s4 := UdpEffect.source4Of ifaceState.stack.sources.1 addresses,
+        s6 := ifaceState.stack.sources.2, addrs := addresses }
+      CfgOk target)
+    (compatible : ∀ {q tagged addrs uPre uSized uDrained uChecked tMtu log' history' q' pending},
+      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst
+        c facts n before.udp.udp log history q tagged →
+      SyncSocketsSlowSteps tcp udp ifaceState before after addrs uPre uSized uDrained uChecked tMtu →
+      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c facts n uDrained log' history' q' pending →
+      HasPendingSources udp.fictionet_layer_udpmemoryMemoryInst c uDrained q'
+        (Machines.Calls.ups (projectUdpHistory history')) n pending
+        ifaceState.stack.sources.1 ifaceState.stack.sources.2 addresses →
+      (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
+      QueueSourcesCompatible { cfgWithLive c q'.live with
+        s4 := UdpEffect.source4Of ifaceState.stack.sources.1 addresses,
+        s6 := ifaceState.stack.sources.2, addrs := addresses } q'.res.udp)
+    (control : Control)
+    (returned : iface.InterfaceOf.sync_sockets_slow tcp udp ifaceState before = ok after) :
+    ∃ events reports,
+      UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
+        c facts n after.udp.udp (log ++ events) (history ++ pullHistoryOfReports reports) ∧
+      after.udp.udp.send_error = none := by
+  obtain ⟨q, tagged, ready⟩ := stable
+  have valid := validTarget ready
+  obtain ⟨events, _, _, pre, post, recovered, mode, configured, quiet, sound⟩ :=
+    sync_sockets_slow_udp_configured_survivors storage.metas storage.rows layerFacts.send_facts
+      ready.toConfiguredRel (.normal ready.notUnfit ready.body) ready.slotSound
+      reads valid (compatible ready) control returned
+  rw [← configured] at mode
+  exact ⟨events, pre ++ post, UdpConfiguredStableRel.of_sync_exit recovered mode quiet sound, quiet⟩
+
 theorem sync_sockets_slow_preserves_evolved_udp
     {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -78,17 +123,15 @@ theorem sync_sockets_slow_preserves_evolved_udp
     ∃ events reports,
       UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
         c facts n after.udp.udp (log ++ events) (history ++ pullHistoryOfReports reports) ∧
-      after.udp.udp.send_error = none := by
-  obtain ⟨q, tagged, ready⟩ := stable
-  obtain ⟨valid, compatible⟩ := admit ready
-  obtain ⟨events, _, _, pre, post, recovered, mode, configured, quiet, sound⟩ :=
-    sync_sockets_slow_udp_configured_return storage.metas storage.rows layerFacts.send_facts
-      ready.toConfiguredRel (.normal ready.notUnfit ready.body) ready.slotSound
-      reads valid compatible control returned
-  rw [← configured] at mode
-  exact ⟨events, pre ++ post, UdpConfiguredStableRel.of_sync_exit recovered mode quiet sound, quiet⟩
+      after.udp.udp.send_error = none :=
+  sync_sockets_slow_preserves_evolved_udp_survivors storage layerFacts stable reads
+    (fun state => (admit state).1)
+    (fun state _ _ _ subset => queueSourcesCompatible_of_subset subset
+      (queueSourcesCompatible_of_same_sources rfl rfl rfl (admit state).2))
+    control returned
 
 #print axioms udpConfiguredBundlePack_of_new
 #print axioms sync_sockets_slow_preserves_evolved_udp
+#print axioms sync_sockets_slow_preserves_evolved_udp_survivors
 
 end StackGlue.Poll

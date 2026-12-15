@@ -566,8 +566,7 @@ theorem UdpConfiguredRel.set_sizes_step
       rw [hs'Eq]; exact udp_restore_sources h4o h6o hao
     exact ⟨⟨p.raw4, p.raw6, p.rawAddrs, p.old4, p.old6, p.oldAddrs, p.targetAddrs,
       by rw [hs'Eq], by rw [hs'Eq], by rw [hs'Eq], p.readsTarget,
-      by rw [hCfgEq]; exact cfgWithSizes_ok (some (z4, z6)) p.targetOk,
-      by rw [hCfgEq]; exact queueSourcesCompatible_of_same_sources rfl rfl rfl p.queueCompat⟩,
+      by rw [hCfgEq]; exact cfgWithSizes_ok (some (z4, z6)) p.targetOk⟩,
       rfl, rfl, rfl, by rw [hRest']; exact mode'⟩
   cases rel.mode with
   | synced sm =>

@@ -575,6 +575,12 @@ theorem udpConfiguredStableRel_staged_drain_to_stable {mem : memory.Memory UM U 
     (rel : UdpConfiguredRel mem c₀ facts₀ n u l h q tagged)
     (hSlotIfNone : u.send_error = none → q.res.ReportSlotSound)
     (drain : UdpSendErrorDrain mem now u uDrained)
+    (compatible : ∀ {log history q' pending} raw4 raw6 targetAddrs,
+      UdpConfiguredRel mem c₀ facts₀ n uDrained log history q' pending →
+      HasPendingSources mem c₀ uDrained q' (ups (projectUdpHistory history)) n pending
+        raw4 raw6 targetAddrs →
+      QueueSourcesCompatible { cfgWithLive c₀ q'.live with
+        s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs } q'.res.udp)
     (hchk : Udp.check_sources mem uDrained = ok uChecked) :
     ∃ es reports,
       UdpConfiguredStableRel mem c₀ facts₀ n uChecked (l ++ es) (h ++ pullHistoryOfReports reports) ∧
@@ -586,7 +592,8 @@ theorem udpConfiguredStableRel_staged_drain_to_stable {mem : memory.Memory UM U 
     | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdleD hErr0; rw [hQEq]; exact hSlotIfNone hErr0
     | some _ => exact hSlotD (by rw [hErr0]; simp)
   obtain ⟨esChk, qC, relC, smC, hResEq, _⟩ :=
-    relD.check_sources_step hM hRows (Or.inl hNoneD) hchk
+    relD.check_sources_step hM hRows
+      (fun raw4 raw6 target pending => compatible raw4 raw6 target relD pending) (Or.inl hNoneD) hchk
   have hChkNone : uChecked.send_error = none := by
     unfold Udp.check_sources at hchk
     obtain ⟨_, _, hchk⟩ := Library.bind_ok_inv hchk
