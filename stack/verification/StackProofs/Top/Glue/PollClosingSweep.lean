@@ -201,10 +201,8 @@ theorem finish_egress_poll_bookkeeping
       obtain ⟨hany, h0⟩ := hwake hpf
       exact ⟨hany, fun hc0 => (h0 hc0).1⟩
 
-/-- General closing sweep receipt for `sockets.upper.SocketSet.finish_egress_poll`
-(`PollPublicRun.lean:155`, `PollReach.lean:290`): extends `PollReach`, preserves
-`RelatedByRows` with the same `Control`, and yields `ClosingSweepBookkeeping`. -/
-theorem finish_egress_poll_reaches
+/-- Match the closing sweep using a replay of its TCP report pulls and settlements. -/
+theorem finish_egress_poll_reaches_of_tcp_calls
     {Q A : Type} {api : Api Layers Q A}
     {initial joined : Layers} {mid out : State} {control : Control} {swept : Bool}
     (rowsLaw : Machines.Storage.RowsLawful rowOps)
@@ -212,12 +210,11 @@ theorem finish_egress_poll_reaches
     (related : RelatedByRows rowOps mid.ifaceState mid.sockets control joined)
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets))
     (ifaceEq : mid.ifaceState = out.ifaceState)
-    (networkIdle : mid.sockets.tcp.touched = true → mid.sockets.tcp.pending = true →
-      mid.sockets.tcp.host.reports_owed = true →
-      (networkTakes R MB).pull joined.lower mid.sockets.tcp.now = ok (.Nothing, joined.lower))
-    (udpNoop : mid.sockets.tcp.touched = true → mid.sockets.tcp.pending = true →
-      mid.sockets.tcp.host.reports_owed = true →
-      ∃ p, (udpTakesOf Udp).pull joined.upper.second mid.sockets.tcp.now = ok (p, joined.upper.second))
+    (pullReports : ∀ {reports nextHost},
+      mid.sockets.tcp.touched = true → mid.sockets.tcp.pending = true →
+      TcpPullSteps Tcp mid.sockets.tcp.now joined.upper.first reports nextHost →
+      (reports ≠ [] → mid.sockets.tcp.host.reports_owed = true) →
+      PollReach tcp udp api joined { joined with upper := { joined.upper with first := nextHost } })
     (settleCall : ∀ (j : Layers) (at_ : Usize) (nextHost : fictionet_layer_tcp.Tcp TM B G C O),
       PollReach tcp udp api initial j →
       fictionet_layer_tcp.Tcp.settle Tcp j.upper.first at_ = ok (true, nextHost) →
@@ -265,17 +262,10 @@ theorem finish_egress_poll_reaches
       rw [← hfirst] at hpull
       have hpullReach : PollReach tcp udp api joined
           { joined with upper := { joined.upper with first := { midHost with rows := midRows } } } :=
-        tcp_pull_steps_reaches hpull
-          (fun hne => by
-            cases how : mid.sockets.tcp.host.reports_owed with
-            | false => exact absurd (hnoOwed how).1 hne
-            | true => exact networkIdle ht hp how)
-          (fun hmem => by
-            cases how : mid.sockets.tcp.host.reports_owed with
-            | false =>
-              rw [(hnoOwed how).1] at hmem
-              cases hmem
-            | true => exact udpNoop ht hp how)
+        pullReports ht hp hpull (fun nonempty => by
+          cases owed : mid.sockets.tcp.host.reports_owed with
+          | false => exact (nonempty (hnoOwed owed).1).elim
+          | true => rfl)
       let jMid : Layers :=
         { joined with upper := { joined.upper with first := { midHost with rows := midRows } } }
       have hsettleReach : PollReach tcp udp api jMid
@@ -311,6 +301,40 @@ theorem finish_egress_poll_reaches
           simp only at hlow hsec hpf hps hturn hhold hpend
           subst hlow hsec hpf hps hturn hhold hpend
           rfl
+
+/-- General closing sweep receipt for `sockets.upper.SocketSet.finish_egress_poll`
+(`PollPublicRun.lean:155`, `PollReach.lean:290`): extends `PollReach`, preserves
+`RelatedByRows` with the same `Control`, and yields `ClosingSweepBookkeeping`. -/
+theorem finish_egress_poll_reaches
+    {Q A : Type} {api : Api Layers Q A}
+    {initial joined : Layers} {mid out : State} {control : Control} {swept : Bool}
+    (rowsLaw : Machines.Storage.RowsLawful rowOps)
+    (run : PollReach tcp udp api initial joined)
+    (related : RelatedByRows rowOps mid.ifaceState mid.sockets control joined)
+    (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets))
+    (ifaceEq : mid.ifaceState = out.ifaceState)
+    (networkIdle : mid.sockets.tcp.touched = true → mid.sockets.tcp.pending = true →
+      mid.sockets.tcp.host.reports_owed = true →
+      (networkTakes R MB).pull joined.lower mid.sockets.tcp.now = ok (.Nothing, joined.lower))
+    (udpNoop : mid.sockets.tcp.touched = true → mid.sockets.tcp.pending = true →
+      mid.sockets.tcp.host.reports_owed = true →
+      ∃ p, (udpTakesOf Udp).pull joined.upper.second mid.sockets.tcp.now = ok (p, joined.upper.second))
+    (settleCall : ∀ (j : Layers) (at_ : Usize) (nextHost : fictionet_layer_tcp.Tcp TM B G C O),
+      PollReach tcp udp api initial j →
+      fictionet_layer_tcp.Tcp.settle Tcp j.upper.first at_ = ok (true, nextHost) →
+      PollReach tcp udp api j { j with upper := { j.upper with first := nextHost } }) :
+    ∃ final,
+      PollReach tcp udp api initial final ∧
+      PollReach tcp udp api joined final ∧
+      RelatedByRows rowOps out.ifaceState out.sockets control final ∧
+      ClosingSweepBookkeeping tcp mid.sockets swept out.sockets := by
+  refine finish_egress_poll_reaches_of_tcp_calls rowsLaw run related sweep ifaceEq ?_ settleCall
+  intro reports nextHost touched pending steps owed
+  exact tcp_pull_steps_reaches steps
+    (fun ne => networkIdle touched pending (owed ne))
+    (fun mem => by
+      have ne : reports ≠ [] := by intro nil; simp [nil] at mem
+      exact udpNoop touched pending (owed ne))
 
 /-- Zero-`settleCall` specialization of `finish_egress_poll_reaches` (works
 directly under `tcpHostApiOn` or any `api`) when no entry in `mid.sockets.tcp`
@@ -427,6 +451,7 @@ theorem finish_egress_poll_no_settle_reaches
 #print axioms finish_egress_poll_bookkeeping
 #print axioms tcp_pull_steps_reaches
 #print axioms tcp_settle_steps_reaches
+#print axioms finish_egress_poll_reaches_of_tcp_calls
 #print axioms finish_egress_poll_reaches
 #print axioms finish_egress_poll_no_settle_reaches
 
