@@ -24,6 +24,73 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P D A : Type}
 local notation "upperOps" => socketUpper tcp udp
 local notation "Layers" => Joined R MB TM UM B G C O U P D A
 
+local notation "mem" => udp.fictionet_layer_udpmemoryMemoryInst
+
+include udpRows entries in
+/-- Native maintenance carries the UDP queue facts through reports and size refresh even
+if the TCP cache represents a deferred transport. -/
+theorem PrefixUdp.maintenance_ready {s : iface.InterfaceOf R MB} {out : Stack R MB} {changed}
+    (live : PrefixUdp mem ss.udp.count ss.udp.udp)
+    (run : Stack.poll_maintenance_now upperOps s.stack ss = ok (changed, out, after)) :
+    PrefixUdp mem after.udp.count after.udp.udp := by
+  rw [poll_maintenance_now_eq] at run
+  obtain ⟨⟨lower, middle⟩, branch, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, pull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  have eq := Library.ok_inj run
+  simp only [Prod.mk.injEq] at eq
+  obtain ⟨rfl, rfl, rfl⟩ := eq
+  have ready : PrefixUdp mem middle.udp.count middle.udp.udp := by
+    split at branch
+    · exact PrefixUdp.drain_link_ready udpRows entries live branch
+    · cases (Library.ok_pair_inj branch).2
+      exact live
+  unfold sockets.upper.SocketSet.pull_transports at pull
+  obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
+  obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
+  obtain ⟨quiet, _, pull⟩ := Library.bind_ok_inv pull
+  cases quiet with
+  | true =>
+    cases Library.ok_inj pull
+    exact ready
+  | false =>
+    obtain ⟨_, pulled, pull⟩ := Library.bind_ok_inv pull
+    cases Library.ok_inj pull
+    exact ready.pull_all_ready udpRows pulled
+
+include udpRows entries in
+/-- The native pull phase carries UDP readiness through an optional configuration refresh. -/
+theorem PrefixUdp.pull_phase_ready {s s' : iface.InterfaceOf R MB} {udpEmpty : Bool}
+    (live : PrefixUdp mem ss.udp.count ss.udp.udp)
+    (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) :
+    PrefixUdp mem after.udp.count after.udp.udp := by
+  have native := run
+  unfold iface.InterfaceOf.pull_phase at native
+  obtain ⟨⟨changed, stack, middle⟩, maintained, _⟩ := Library.bind_ok_inv native
+  have ready := PrefixUdp.maintenance_ready udpRows entries (s := s) live maintained
+  rw [pull_phase_eq tcp udp s ss maintained] at run
+  cases changed with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨_, _, rfl⟩ := run
+    exact ready
+  | true =>
+    simp only [↓reduceIte] at run
+    obtain ⟨needs, _, run⟩ := Library.bind_ok_inv run
+    cases needs with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
+      obtain ⟨_, _, rfl⟩ := run
+      exact ready
+    | true =>
+      simp only [↓reduceIte] at run
+      obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
+      have result := Library.ok_inj run
+      simp only [Prod.mk.injEq] at result
+      obtain ⟨_, _, rfl⟩ := result
+      obtain ⟨kept, count, _, _, _, _, _, _⟩ := sync_socket_fields udpRows ready synced
+      exact count.symm ▸ kept
+
 include tcpRows udpRows
 
 theorem PrefixSockets.pull {now}
@@ -129,6 +196,8 @@ theorem PrefixLive.of_operations {Q X : Type} {api : Api Layers Q X} {initial : 
 #print axioms PrefixLive.of_operations
 #print axioms PrefixSockets.pull
 #print axioms PrefixSockets.maintenance
+#print axioms PrefixUdp.maintenance_ready
+#print axioms PrefixUdp.pull_phase_ready
 #print axioms PrefixLive.maintenance
 
 end StackGlue.Poll
