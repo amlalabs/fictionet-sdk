@@ -55,6 +55,8 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   recvEdge : row.incarnation.recv.edge = srvEdge64
   ackOwed : row.incarnation.ack_owed = true
   owes : row.owes = true
+  generation : row.generation = 2#u64
+  owned : row.orphaned = false
   now : row.now = 0#u64
   timers : row.incarnation.timers = conn.Timers.NONE
   twAtFar : row.incarnation.tw_at_far = false
@@ -454,7 +456,7 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     state := rfl, ends := hC.ends, sendIss := hC.sendIss, sendUna := rfl,
     sendNext := hSendNextEq, sendMax := hC.sendMax, sendFin := hC.sendFin,
     sendWindow := hWinVal8192, recvIrs := rfl, recvNext := rfl, recvEdge := rfl,
-    ackOwed := rfl, owes := rfl, now := hC.now, timers := rfl, twAtFar := hC.twAtFar,
+    ackOwed := rfl, owes := rfl, generation := hC.generation, owned := hC.owned, now := hC.now, timers := rfl, twAtFar := hC.twAtFar,
     idle := hC.idle, karnActive := rfl,
     stamps := by change TcpEffect.agreeStamps false seg.stamps = .Off; rfl
     scaling := by change TcpEffect.agreeScaling decoded.options.window_scale = .On; rw [hWs]; rfl

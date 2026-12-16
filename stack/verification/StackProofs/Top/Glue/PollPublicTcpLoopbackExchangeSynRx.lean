@@ -103,6 +103,8 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   isn : row.incarnation.isn = .Due
   owes : row.owes = true
   ackOwed : row.incarnation.ack_owed = false
+  generation : row.generation = 1#u64
+  owned : row.orphaned = false
   reset : row.reset = .None
   now : row.now = 0#u64
   timers : row.incarnation.timers = conn.Timers.NONE
@@ -220,8 +222,8 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
       hMss, hWs, -, hSack, hSegOk, hSegSeq, -, hSegFlags, hSegWin, -, hSegStamps,
       hB13, hB13Syn⟩ :=
     loopback_syn_decode_and_seg serverPort clientPort clientIss synBytes hLen32 hEnc
-  have hListenFields :
-      listenRow.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
+  have listenReadback :
+      (listenRow.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
       listenRow.recv_buffer.storage = loopbackTcpBuf ∧
       listenRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
       listenRow.reset = .None ∧
@@ -235,7 +237,8 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
       listenRow.incarnation.retrans.negative_advice_owed = false ∧
       listenRow.now = 0#u64 ∧
       listenRow.incarnation.last_keep_alive = seq.FAR ∧
-      listenRow.send_buffer.storage = loopbackTcpBuf := by
+      listenRow.send_buffer.storage = loopbackTcpBuf) ∧
+      listenRow.generation = 1#u64 ∧ listenRow.orphaned = false := by
     obtain ⟨rowL0, hPass, hEq⟩ := listenCall
     rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
       closedState] at hPass
@@ -246,10 +249,11 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
     rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
     have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
     rw [hEq, hRow]
-    exact ⟨rfl, closedRecvBuf, closedNextRtt, closedReset, closedResend,
+    exact ⟨⟨rfl, closedRecvBuf, closedNextRtt, closedReset, closedResend,
       hClosedUrg, rfl, rfl, rfl, rfl, closedPending,
       by unfold TcpEffect.passiveRow TcpEffect.passiveInitialState TcpEffect.settingsReset conn.RetransLimits.DEFAULT; rfl,
-      closedNow, hClosedKeepAlive, closedSendBuf⟩
+      closedNow, hClosedKeepAlive, closedSendBuf⟩, rfl, rfl⟩
+  obtain ⟨hListenFields, listenGeneration, listenOwned⟩ := listenReadback
   have hClock : Tcp.step_clock vecTcpMemory host 0#u64 = ok (0#u64, host) :=
     loopback_step_clock_zero host hostClock
   have hKeep : syn_ignored seg.flags .Taken net = ok false := by
@@ -651,6 +655,8 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
       isn := rfl
       owes := rfl
       ackOwed := rfl
+      generation := listenGeneration
+      owned := listenOwned
       reset := hListenFields.2.2.2.1
       now := rfl
       timers := hTimersNone

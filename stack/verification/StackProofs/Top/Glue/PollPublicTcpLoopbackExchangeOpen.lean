@@ -63,6 +63,7 @@ structure BareIpLoopbackTcpOpenedState
   serverState : listenRow.incarnation.state = .Listen
   serverPortEq : listenRow.listener_port = some serverPort
   serverGen : listenRow.generation = 1#u64
+  serverOwned : listenRow.orphaned = false
   serverBound : listenRow.bound = .Any
   serverAckDelay : listenRow.settings.ack_delay_ms = 10#u64
   clientState : synSentRow.incarnation.state = .SynSent
@@ -70,6 +71,7 @@ structure BareIpLoopbackTcpOpenedState
     { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
       local_port := clientPort, remote_port := serverPort }
   clientGen : synSentRow.generation = 2#u64
+  clientOwned : synSentRow.orphaned = false
   clientIss : synSentRow.incarnation.send.iss = fictionet_layer_tcp.seq.CYCLE
   clientNext : synSentRow.incarnation.send.next = fictionet_layer_tcp.seq.CYCLE
   clientIsnDue : synSentRow.incarnation.isn = .Due
@@ -97,6 +99,10 @@ structure BareIpLoopbackTcpOpenedState
   tcpEntries : ∃ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second] ∧
     first.tag = f.tag ∧ first.state = .Named ∧ second.state = .Named
+  tcpEntrySettings : ∀ first second : sockets.TcpEntry,
+    ssConnect.tcp.entries.slice.val = [first, second] →
+    first.opened = some 1#u64 ∧ second.opened = some 2#u64 ∧
+    first.settings = sockets.tcp.Settings.NEW ∧ second.settings = sockets.tcp.Settings.NEW
   openPassiveRow : ∃ rowL0,
     fictionet_layer_tcp.user.Conn.open_passive
         vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -636,8 +642,8 @@ theorem bare_ip_loopback_tcp_open_pair
     rowsEq := rfl, udpEq := rfl, configGenEq := f.configGen,
     rowOfServer := hRowOfSConn, rowOfClient := hRowOfCConn,
     serverState := hRowL0State, serverPortEq := hRowL0Port,
-    serverGen := hRowL0Gen, serverBound := hRowL0Bound, serverAckDelay := rfl,
-    clientState := hRowC0State, clientEnds := hRowC0Ends, clientGen := hRowC0Gen,
+    serverGen := hRowL0Gen, serverOwned := hRowL0Orph, serverBound := hRowL0Bound, serverAckDelay := rfl,
+    clientState := hRowC0State, clientEnds := hRowC0Ends, clientGen := hRowC0Gen, clientOwned := hRowC0Orph,
     clientIss := hRowC0Iss, clientNext := hRowC0Next, clientIsnDue := hRowC0Isn,
     clientOwes := hRowC0Owes, clientAckDelay := rfl,
     hostGen := rfl, hostClock := hHostLClk, hostOwedLen := hHostLOwed,
@@ -651,6 +657,17 @@ theorem bare_ip_loopback_tcp_open_pair
     tcpCount := f.tcpCount, tcpNow := rfl, tcpDueAt := rfl, tcpInput := rfl, tcpTouched := rfl,
     tcpCalled := rfl, tcpReported := f.tcpReported, tcpPending := f.tcpPending,
     tcpRoomGiven := f.tcpRoomGiven, tcpEntries := ⟨eL0, eC1, hEntriesCVal, rfl, rfl, rfl⟩,
+    tcpEntrySettings := by
+      intro first second entries
+      have same := entries.symm.trans hEntriesCVal
+      have firstEq := (List.cons.inj same).1
+      have secondEq := (List.cons.inj (List.cons.inj same).2).1
+      rw [firstEq, secondEq]
+      refine ⟨rfl, rfl, ?_, ?_⟩
+      · unfold eL0 loopbackNamedTcpEntry sockets.TcpEntry.EMPTY
+        rfl
+      · unfold eC1 loopbackNamedTcpEntry sockets.TcpEntry.EMPTY
+        rfl,
     openPassiveRow := ⟨rowL0, hOpenPass, rfl⟩,
     openActiveRow := ⟨rowC0, hOpenActCall, rfl⟩,
     omitPollServerRecv := fun buf =>

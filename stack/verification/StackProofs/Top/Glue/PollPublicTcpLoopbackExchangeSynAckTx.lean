@@ -114,6 +114,8 @@ structure BareIpLoopbackSynAckTxOutcome
 /-- Readback of the server row committed by native SYN-ACK emission. -/
 structure BareIpLoopbackServerSynAckFields
     (before after : LoopbackTcpRow) (serverNext : U64) : Prop where
+  generation : after.generation = 1#u64
+  owned : after.orphaned = false
   now : after.now = 0#u64
   idle : after.incarnation.idle = .Off
   earlyLen : after.early.len = before.early.len
@@ -690,6 +692,8 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
   rw [hFinal]
   refine ⟨?_, ?_⟩
   · refine {
+      generation := ?_
+      owned := ?_
       now := ?_
       idle := ?_
       earlyLen := ?_
@@ -714,6 +718,8 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
       resend := ?_
       keepAliveOwed := ?_
       noTimerHold := hEcnHoldOff }
+    · change serverSeated.generation = _; rw [hSeatedEq]; exact hR.generation
+    · change serverSeated.orphaned = _; rw [hSeatedEq]; exact hR.owned
     · change serverSeated.now = _; rw [hSeatedEq]; exact hR.now
     · change serverSeated.incarnation.idle = _; rw [hSeatedEq]; exact hR.idle
     · change serverSeated.early.len = _; rw [hSeatedEq]

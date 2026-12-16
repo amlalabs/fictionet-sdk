@@ -51,6 +51,8 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
   sendNext : row.incarnation.send.next = cliNext64
   sendMax : row.incarnation.send.max = cliNext64
   sendFin : row.incarnation.send.fin = .None
+  generation : row.generation = 2#u64
+  owned : row.orphaned = false
   now : row.now = 0#u64
   timersWake : row.incarnation.timers.wake = 1000#u64
   timersAck : row.incarnation.timers.ack = seq.FAR
@@ -589,6 +591,12 @@ theorem loopback_syn_tx_row_after_fields
     sendNext := synTx.afterNext
     sendMax := synTx.afterMax
     sendFin := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send.fin = _; rw [hSeatedEq']; exact hS.sendFin)
+    generation := by
+      rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change rowSeated'.generation = _; rw [hSeatedEq']; exact opened.clientGen)
+    owned := by
+      rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change rowSeated'.orphaned = _; rw [hSeatedEq']; exact opened.clientOwned)
     now := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.now = _; rw [hSeatedEq']; exact hS.now)
     timersWake := synTx.afterWake
     timersAck := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> exact hAckFar

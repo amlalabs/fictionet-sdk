@@ -87,6 +87,8 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   recvEdge : row.incarnation.recv.edge = srvEdge64
   ackOwed : row.incarnation.ack_owed = false
   owes : row.owes = false
+  generation : row.generation = 2#u64
+  owned : row.orphaned = false
   now : row.now = 0#u64
   timers : row.incarnation.timers = conn.Timers.NONE
   twAtFar : row.incarnation.tw_at_far = false
@@ -478,7 +480,7 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
     state := hE.state, ends := hE.ends, sendIss := hE.sendIss, sendUna := hE.sendUna,
     sendNext := hNextEq8, sendMax := hMaxEq8, sendFin := hE.sendFin, sendWindow := hE.sendWindow,
     recvIrs := hE.recvIrs, recvNext := hE.recvNext, recvEdge := rfl, ackOwed := rfl, owes := rfl,
-    now := hE.now, timers := hTimers8, twAtFar := hE.twAtFar, reset := hE.reset,
+    generation := hE.generation, owned := hE.owned, now := hE.now, timers := hTimers8, twAtFar := hE.twAtFar, reset := hE.reset,
     reportsPending := hE.reportsPending, recvBufLen := hE.recvBufLen, sendBufLen := hE.sendBufLen,
     earlyLen := hE.earlyLen, initialWindow := hE.initialWindow, coldTxClear := hE.coldTxClear,
     idle := hE.idle, resend := hE.resend, retryEnd := hE.retryEnd,

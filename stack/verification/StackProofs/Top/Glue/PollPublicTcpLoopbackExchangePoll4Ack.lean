@@ -62,6 +62,9 @@ structure BareIpLoopbackPoll4AckOutcome
   tcpEntries : ss4.tcp.entries = p3.ss3.tcp.entries
   udp : ss4.udp = p3.ss3.udp
   configGen : ss4.config_gen = p3.ss3.config_gen
+  tcpNow : ss4.tcp.now = 0#u64
+  tcpDueAt : ss4.tcp.due_at = 0#u64
+  tcpCount : ss4.tcp.count = p3.ss3.tcp.count
 
 /-- Compose the fourth public poll from the exact native ACK receive and the
 quiet native successor. The facade executes its actual pull, egress and sweep. -/
@@ -117,7 +120,7 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 receivedSockets pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
       received pulled finished
-  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl⟩
+  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The two actual established rows and final public poll are tied to
 the exact predecessor which emitted the final ACK. -/
@@ -131,6 +134,11 @@ structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcom
   serverSendMax : server.incarnation.send.max = p2.synAckTx.srvNext64
   serverRecvNext : server.incarnation.recv.next = p2.cliNext64
   serverQuiet : LoopbackFinalAckServerQuiet server
+  hostClock : host.clock = 0#u64
+  hostOwedLen : host.owed_len = 0#usize
+  hostDeferredMask : host.deferred_mask = 0#u8
+  hostPrepared : host.prepared = .Nothing
+  hostReportsOwed : host.reports_owed = false
 
 /-- The fourth public poll executes the actual emitted final ACK on the
 reached host, completes native egress, and returns both established rows. -/
@@ -185,7 +193,7 @@ theorem bare_ip_loopback_tcp_poll4_ack
   have prepare := bare_ip_loopback_tcp_prepare_quiet_pair p3 server host rows clock owed deferred turn
     prepared quiet.wake quiet.twAtFar quiet.owes
   obtain ⟨polled⟩ := bare_ip_loopback_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet⟩
+  exact ⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, owed, deferred, prepared, noReports⟩
 
 /-- A complete public handshake from the actual opened two-row fixture. -/
 theorem bare_ip_loopback_tcp_established

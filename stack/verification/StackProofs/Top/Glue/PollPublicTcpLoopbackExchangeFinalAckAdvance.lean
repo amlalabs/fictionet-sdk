@@ -27,6 +27,9 @@ def loopbackServerAckAdvanceInput (row : LoopbackTcpRow) (window : U16) : Loopba
 /-- Exact native fields used to decide whether any output follows the final ACK. -/
 structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64) : Prop where
   flight : TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut before after ack
+  now : after.now = before.now
+  generation : after.generation = before.generation
+  orphaned : after.orphaned = before.orphaned
   sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
   sendNext : after.incarnation.send.next =
     if before.incarnation.send.next < ack then ack else before.incarnation.send.next
@@ -103,7 +106,7 @@ theorem loopback_server_advance_final_ack_with_readback
       cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
       storage.congestion storage.rttConfig storage.rtt hRoom
   rcases post with ⟨flight, ackOwed, _, _, _, keepAliveOwed, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, ackTimer, timeWaitTimer, persistTimer,
+    sameClock, _, _, _, _, _, _, _, ackTimer, timeWaitTimer, persistTimer,
     idleTimer, wake, hIss, hUna, next, hMax, hWindow, hWl1, hWl2, _, hFin,
     sendRing, _, hLen, _, hRecv, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _,
@@ -127,8 +130,17 @@ theorem loopback_server_advance_final_ack_with_readback
         cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
         storage.congestion storage.rttConfig storage.rtt hRoom
     have sameRow : stoppedRow = advanced := Result.ok_injective (stoppedRun.symm.trans run)
+    obtain ⟨hostRow, hostRun, _, hostOrphaned⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_host_frame bRef bMut eRef eMut
+        (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) before ack none false
+        cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
+        storage.congestion storage.rttConfig storage.rtt hRoom
+    have hostRowEq : hostRow = advanced := Result.ok_injective (hostRun.symm.trans run)
+    have waiter := TcpLayerArrive.advance_una_inner_waiter bRef bMut eRef eMut before advanced ack none false run
+    have sameGen : advanced.generation = row.generation :=
+      UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
-      sendRing, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_⟩
+      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_⟩
     intro max holdOff
     rw [← sameRow]
     exact stops max.symm holdOff

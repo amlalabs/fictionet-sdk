@@ -103,6 +103,9 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
   twAtFar : row.incarnation.tw_at_far = false
   owes : row.owes = false
   initialWindow : (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
+  now : row.now = 0#u64
+  generation : row.generation = 1#u64
+  owned : row.orphaned = false
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
 
 private theorem final_ack_open_keeps_output_fields
@@ -116,11 +119,13 @@ private theorem final_ack_open_keeps_output_fields
     opened.incarnation.tw_at_far = before.incarnation.tw_at_far ∧
     opened.incarnation.timers = before.incarnation.timers ∧
     opened.flight = before.flight ∧ opened.owes = before.owes ∧
-    opened.incarnation.send.next = before.incarnation.send.next := by
+    opened.incarnation.send.next = before.incarnation.send.next ∧
+    opened.now = before.now ∧ opened.generation = before.generation ∧
+    opened.orphaned = before.orphaned := by
   cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before seq32 window ack opened).mp openCall with
   | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
       obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open fictionet_core TcpLayerTopDataGeneralPredictedAckState TcpLayerTopInv
 
@@ -151,7 +156,7 @@ theorem loopback_final_ack_server_quiet
     (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
     LoopbackFinalAckServerQuiet (owedAfter advanced unsent) := by
   obtain ⟨openResend, openRecovery, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
-    openOwes, openNext⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
+    openOwes, openNext, openNow, openGen, openOrphaned⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
   have timers : opening.incarnation.timers =
       { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } :=
     openTimers.trans fields.timers
@@ -237,7 +242,10 @@ theorem loopback_final_ack_server_quiet
       fields.keepAliveOwed, zeroUnsent, fin, noResend]
     simp [distinct]
   rw [owedAfter, ite_eq_right (by rw [more]; decide)]
-  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans p2.synAckTx.afterTwAtFar), noOwes, liveIw, readback.sendRing⟩
+  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans p2.synAckTx.afterTwAtFar), noOwes, liveIw,
+    readback.now.trans (openNow.trans fields.now),
+    readback.generation.trans (openGen.trans fields.generation),
+    readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing⟩
 
 #print axioms loopback_final_ack_server_quiet
 
