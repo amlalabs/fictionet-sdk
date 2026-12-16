@@ -41,6 +41,14 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
   owed : socketsAfter.tcp.host.owed_len = 0#usize
   deferred : socketsAfter.tcp.host.deferred_mask = 0#u8
   mtu : socketsAfter.tcp.host.device_mtu = ss.tcp.host.device_mtu
+  clock : socketsAfter.tcp.host.clock = 0#u64
+  cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
+  turn : socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra
+  reports : socketsAfter.tcp.host.reports_owed = false
+  now : ifcAfter.now = loopbackZeroInstant
+  changed : ifcAfter.changed = false
+  config : socketsAfter.config_gen = ifcAfter.stack.config_gen
+  udp : socketsAfter.udp = ss.udp
   sentFin : sent.incarnation.send.fin = .Sent client.incarnation.send.next
   sentOwes : sent.owes = false
   sentWake : 0#u64 < sent.incarnation.timers.wake
@@ -145,7 +153,9 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
     close, poll, rows := rfl, entries := rfl, count := rfl, pending, room, quiet, prepared := rfl
-    owed, deferred, mtu := rfl, sentFin := fin, sentOwes, sentWake := wake
+    owed, deferred, mtu := rfl, clock, cookie := rfl, turn := rfl
+    reports, now, changed := unchanged, config := synced, udp := rfl
+    sentFin := fin, sentOwes, sentWake := wake
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto
     source := src, destination := dst, payload, sequenceWire, acknowledgmentWire }⟩
 

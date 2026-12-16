@@ -75,4 +75,26 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
   rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
 
+/-- Row-local facts returned by the native advancing ACK after the echo. -/
+structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop where
+  state : after.incarnation.state = before.incarnation.state
+  now : after.now = before.now
+  ends : after.incarnation.ends = before.incarnation.ends
+  agreed : after.incarnation.agreed = before.incarnation.agreed
+  iss : after.incarnation.send.iss = before.incarnation.send.iss
+  fin : after.incarnation.send.fin = before.incarnation.send.fin
+  window : after.incarnation.send.window = 8186#u64
+  idle : after.incarnation.idle = before.incarnation.idle
+  lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
+  keepAlive : after.incarnation.keep_alive_owed = .No
+  resend : after.incarnation.resend = .No
+  retry : after.flight.retry_end = 0#u64
+  reset : after.reset = before.reset
+  reports : after.reports = before.reports
+  ackTimer : after.incarnation.timers.ack = seq.FAR
+  persistTimer : after.incarnation.timers.persist = seq.FAR
+  txBaseSum : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
+  txMaxLen : after.incarnation.tx_max_len = before.incarnation.tx_max_len
+  warm : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 → coldTx after = false
+
 end StackGlue.Poll

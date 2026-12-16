@@ -60,6 +60,17 @@ structure LoopbackTcpEchoFourthFifth
   serverRecv : serverAcked.incarnation.recv = serverSent.incarnation.recv
   serverOwes : serverAcked.owes = false
   serverWake : 0#u64 < serverAcked.incarnation.timers.wake
+  serverReadback : LoopbackEchoServerAckReadback serverSent serverAcked
+  finalCookie : fifth.socketsAfter.tcp.host.cookie_sent_at = none
+  finalCount : fifth.socketsAfter.tcp.count ≠ 0#usize
+  finalUdpErr : fifth.socketsAfter.udp.udp.send_error = none
+  finalUdpCount : fifth.socketsAfter.udp.count = 0#usize
+  serverPeer : serverAcked.incarnation.ends =
+    { network := loopbackFinalAckNet
+      local_port := receiver.incarnation.ends.remote_port
+      remote_port := receiver.incarnation.ends.local_port }
+  peerSendNext : receiver.incarnation.send.next = serverAcked.incarnation.recv.next
+  peerRecvNext : receiver.incarnation.recv.next = serverAcked.incarnation.send.una
 
 /-- Run the actual fourth/fifth public echo continuation. The only input
 frames are the third reply itself and the fourth poll's resulting ACK. -/
@@ -171,8 +182,8 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     (congrArg seq.wire nextEq).symm.trans fourth.ackWire
   have clientLocal : cleared.incarnation.ends.local_port = clientPort :=
     congrArg conn.Ends.local_port clientReceive.ends
-  obtain ⟨serverAcked, ackFlows, took, _, una, serverNext, max, empty, buffer, recv, owes, wake⟩ :=
-    loopback_echo_server_take_final_ack third.sent cleared extra serverReady clientLocal portsNe listen
+  obtain ⟨serverAcked, ackFlows, took, _, una, serverNext, max, empty, buffer, recv, owes, wake, serverReadback⟩ :=
+    loopback_echo_server_take_final_ack_with_readback third.sent cleared extra serverReady clientLocal portsNe listen
       app.read.tcp.host appRows appClock appCookie acknowledgment fourth.sequence fourth.acknowledgment
       posWire ackWire wire
   let hostRx : AppVecTcpHost := { app.read.tcp.host with
@@ -199,6 +210,22 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact udpCount)
     (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending)
     wake owes clientWake spareQuiet
+  have peerSendNext : receiver.incarnation.send.next = serverAcked.incarnation.recv.next := by
+    change client.incarnation.send.next = _
+    rw [recv, serverReady.recvNextEq, ← clientReceive.sendMax]
+    exact clientReady.drainedMax.symm
+  have peerRecvNext : receiver.incarnation.recv.next = serverAcked.incarnation.send.una :=
+    nextEq.trans una.symm
+  have serverPeer : serverAcked.incarnation.ends =
+      { network := loopbackFinalAckNet
+        local_port := receiver.incarnation.ends.remote_port
+        remote_port := receiver.incarnation.ends.local_port } := by
+    rw [serverReadback.ends, serverReady.ends, receiverEnds, clientReceive.ends]
+  have finalCount : fifth.socketsAfter.tcp.count ≠ 0#usize := by
+    rw [fifth.readback.tcpCount, app.count, fourth.readback.tcpCount, third.readback.tcpCount]
+    exact tcpCount
+  have finalUdp : fifth.socketsAfter.udp = ss.udp := by
+    rw [fifth.readback.udp, app.otherSockets, fourth.readback.udp, third.readback.udp]
   exact ⟨{
     receiver, receiverFields, receiverOwned := clientReady.owned, receiverNoReports := clientReady.noReports
     receiverMax := clientReady.drainedMax, receiverSeqBound := clientReady.seqBound
@@ -212,7 +239,11 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     inputUdpCount := by rw [third.readback.udp]; exact udpCount
     spareQuiet, fourth, app, serverAcked, hostRx, hostExact := rfl, fifth
     serverUna := una, serverNext, serverMax := max, serverSentEmpty := empty
-    serverRecvBuffer := buffer, serverRecv := recv, serverOwes := owes, serverWake := wake }⟩
+    serverRecvBuffer := buffer, serverRecv := recv, serverOwes := owes, serverWake := wake
+    serverReadback, finalCookie := fifth.readback.hostCookie.trans appCookie
+    finalCount, finalUdpErr := by rw [finalUdp]; exact udpErr
+    finalUdpCount := by rw [finalUdp]; exact udpCount
+    serverPeer, peerSendNext, peerRecvNext }⟩
 
 /-- Keep the state and the original owned client handle from the earlier
 public polls and the exact reached server application. -/
