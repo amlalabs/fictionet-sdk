@@ -17,15 +17,23 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+/-- The six-byte echo data segment sent from `localPort` to `remotePort` at
+wire sequence `pos`, acknowledging `ack` and advertising `window`. -/
+def loopbackEchoDataSpecWindow (localPort remotePort : U16) (pos ack : U32) (window : U16) :
+    TcpProtoSpec.Segment :=
+  TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) []
+    loopbackEchoPayload.val
+
 /-- The six-byte echo data segment the peer sends from `localPort` to
 `remotePort` at wire sequence `pos`, acknowledging `ack`. -/
 def loopbackEchoDataSpec (localPort remotePort : U16) (pos ack : U32) : TcpProtoSpec.Segment :=
   TcpSegmentRfc.segOf (loopbackEchoDataOutgoing localPort remotePort pos ack) [] loopbackEchoPayload.val
 
 /-- Raw words and native decoded fields of the exact six-byte PSH|ACK data
-segment. The raw reads are the inputs of the TCP prediction path. -/
-structure LoopbackEchoDataWireFields (bytes : Slice U8) (srcPort dstPort : U16)
-    (seqWire ackWire : U32) where
+segment advertising `window`. The raw reads are the inputs of the TCP
+prediction path. -/
+structure LoopbackEchoDataWireFieldsAt (bytes : Slice U8) (srcPort dstPort : U16)
+    (seqWire ackWire : U32) (window : U16) where
   dstSrcWord : U32
   src16Word : U32
   offsetFlagsWindowWord : U32
@@ -44,7 +52,7 @@ structure LoopbackEchoDataWireFields (bytes : Slice U8) (srcPort dstPort : U16)
   flagsShift : offsetFlagsWindowWord >>> 16#i32 = ok high16Word
   offset : UScalar.cast .Usize offsetWord = 5#usize
   flags : UScalar.cast .U8 (high16Word &&& 255#u32) = arrive.ACK ||| arrive.PSH
-  window : UScalar.cast .U16 (offsetFlagsWindowWord &&& 65535#u32) = 8192#u16
+  window : UScalar.cast .U16 (offsetFlagsWindowWord &&& 65535#u32) = window
   sum : be32 bytes 16#usize = ok checksumWord
   byteFlags : Slice.index_usize bytes 13#usize = ok (arrive.ACK ||| arrive.PSH)
   payload : bytes.val.drop 20 = loopbackEchoPayload.val
@@ -52,16 +60,23 @@ structure LoopbackEchoDataWireFields (bytes : Slice U8) (srcPort dstPort : U16)
     (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
     (TcpSegmentRfc.tb bytes.val) = true
 
-/-- The exact encoding of the six-byte echo data segment has these wire fields. -/
-theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (bytes : Slice U8)
+/-- The wire fields of the first data segment, which advertises 8192. -/
+abbrev LoopbackEchoDataWireFields (bytes : Slice U8) (srcPort dstPort : U16)
+    (seqWire ackWire : U32) :=
+  LoopbackEchoDataWireFieldsAt bytes srcPort dstPort seqWire ackWire 8192#u16
+
+/-- The exact encoding of the six-byte echo data segment advertising `window`
+has these wire fields. -/
+theorem loopback_echo_data_wire_fields_at (srcPort dstPort : U16) (pos ack : U32) (window : U16)
+    (bytes : Slice U8)
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-        (loopbackEchoDataSpec srcPort dstPort pos ack)) :
-    Nonempty (LoopbackEchoDataWireFields bytes srcPort dstPort pos ack) := by
+        (loopbackEchoDataSpecWindow srcPort dstPort pos ack window)) :
+    Nonempty (LoopbackEchoDataWireFieldsAt bytes srcPort dstPort pos ack window) := by
   let net : fictionet_proto_tcp.segment.Network :=
     .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
-  let spec := loopbackEchoDataSpec srcPort dstPort pos ack
+  let spec := loopbackEchoDataSpecWindow srcPort dstPort pos ack window
   have opts : spec.options = [] := rfl
   have dataEq : spec.data = TcpSegmentRfc.tb loopbackEchoPayload.val := rfl
   have encodable : TcpProtoSpec.WireRoundTrip.OptionsEncodable spec.options := by
@@ -85,7 +100,7 @@ theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (
     have area : TcpProtoSpec.WireRoundTrip.optionAreaOf spec.options = [] :=
       List.eq_nil_of_length_eq_zero optionLen
     have area' : TcpProtoSpec.WireRoundTrip.optionAreaOf
-        (loopbackEchoDataSpec srcPort dstPort pos ack).options = [] := area
+        (loopbackEchoDataSpecWindow srcPort dstPort pos ack window).options = [] := area
     simp only [TcpProtoSpec.WireRoundTrip.encode, List.append_assoc] at e
     rw [List.drop_left' (TcpProtoSpec.WireRoundTrip.headerBytes_length _), area',
       List.nil_append] at e
@@ -112,41 +127,41 @@ theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (
   have source : d.fields.source_port = srcPort := by
     have eq := congrArg (fun h => h.srcPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpecWindow, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' srcPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.source_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have destination : d.fields.destination_port = dstPort := by
     have eq := congrArg (fun h => h.dstPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpecWindow, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' dstPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.destination_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have sequence : d.fields.sequence = pos := by
     have eq := congrArg (fun h => h.seq.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpecWindow, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' pos.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.sequence.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have acknowledgment : d.fields.acknowledgment = ack := by
     have eq := congrArg (fun h => h.ack.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpecWindow, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' ack.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.acknowledgment.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have flags : d.fields.flags = arrive.ACK ||| arrive.PSH := by
     have eq := congrArg TcpProtoSpec.Header.flags header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpecWindow, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     exact loopback_u8_eq_of_flags_ofNat_eq eq.symm
-  have window : d.fields.window = 8192#u16 := by
+  have windowEq : d.fields.window = window := by
     have eq := congrArg (fun h => h.window.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
-    rw [UInt16.toNat_ofNat_of_lt' (8192#u16 : U16).hBounds,
+      spec, loopbackEchoDataSpecWindow, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+    rw [UInt16.toNat_ofNat_of_lt' window.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.window.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have offset : d.fields.data_offset.val = 5 := by
@@ -166,8 +181,8 @@ theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (
   have eqSq : sq = pos := (congrArg arrive.Seg.seq rawEq).symm.trans (segSq.trans sequence)
   have eqAck : ak = ack :=
     (congrArg arrive.Seg.ack rawEq).symm.trans (segAck.trans acknowledgment)
-  have eqWin : UScalar.cast .U16 (w3 &&& 65535#u32) = 8192#u16 :=
-    (congrArg arrive.Seg.window rawEq).symm.trans (segWin.trans window)
+  have eqWin : UScalar.cast .U16 (w3 &&& 65535#u32) = window :=
+    (congrArg arrive.Seg.window rawEq).symm.trans (segWin.trans windowEq)
   have len20 : len.val = 20 := by
     rw [← congrArg (fun x : arrive.Seg => x.at.val) rawEq, segLen, offset]
   have offset5 : UScalar.cast .Usize i3 = 5#usize := by
@@ -198,6 +213,16 @@ theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (
     eqSq ▸ hSq, eqAck ▸ hAk, hw3, hi3, hi4, offset5, hFlags.trans flags,
     eqWin, hw4, flag13 ▸ hb13, payload, checksum⟩⟩
 
+/-- The exact encoding of the first six-byte echo data segment has these wire
+fields. -/
+theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (bytes : Slice U8)
+    (encoded : TcpSegmentRfc.tb bytes.val =
+      TcpProtoSpec.WireRoundTrip.encode
+        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+        (loopbackEchoDataSpec srcPort dstPort pos ack)) :
+    Nonempty (LoopbackEchoDataWireFields bytes srcPort dstPort pos ack) :=
+  loopback_echo_data_wire_fields_at srcPort dstPort pos ack 8192#u16 bytes encoded
+
 /-- The window line `arrive.Conn.update_window_scaled` keeps or moves on a row
 taking an acceptable segment at `position` acknowledging `ack` (RFC 9293
 section 3.10.7.4, fifth check: SND.WL1/SND.WL2). -/
@@ -214,13 +239,13 @@ def loopbackEchoWindowLine (wl1 wl2 position ack : U64) : Result (U64 × U64) :=
   ok (if newer then (position, ack) else (wl1, wl2))
 
 /-- The reached fields of an established loopback row that the native
-header-predicted data path reads (layers/tcp/src/lib.rs `take_predicted`),
-including its two native guards `last_keep_alive == FAR` and
-`(recv.next >> 61) == 0`, and only a not-yet-due wake timer. It says nothing
-about the cold mask, so the actual established row with its initial-window
-bit fits. -/
-structure LoopbackEchoReceiveRowFields (row : LoopbackTcpRow)
-    (localPort remotePort : U16) (sendSeq recvNext : U64) : Prop where
+header-predicted data path (layers/tcp/src/lib.rs `take_predicted`) reads when
+the segment advertises `window`, including its native guards
+`last_keep_alive == FAR`, `(recv.next >> 61) == 0` and `window > 0`, and only a
+not-yet-due wake timer. It says nothing about the cold mask or the send ring,
+so the actual established rows fit. -/
+structure LoopbackEchoReceiveRowFieldsAt (row : LoopbackTcpRow)
+    (localPort remotePort : U16) (sendSeq recvNext : U64) (window : U16) : Prop where
   state : row.incarnation.state = .Established
   now : row.now = 0#u64
   ends : row.incarnation.ends =
@@ -229,7 +254,7 @@ structure LoopbackEchoReceiveRowFields (row : LoopbackTcpRow)
   idle : row.incarnation.idle = .Off
   sendUna : row.incarnation.send.una = sendSeq
   sendMax : row.incarnation.send.max = sendSeq
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window.val = window.val
   sendFin : row.incarnation.send.fin = .None
   recvNextEq : row.incarnation.recv.next = recvNext
   recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
@@ -247,6 +272,12 @@ structure LoopbackEchoReceiveRowFields (row : LoopbackTcpRow)
   wakeLater : row.incarnation.timers.wake > 0#u64
   keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
   recvBelowShift : recvNext.val < 2 ^ 61
+  windowPos : 0 < window.val
+
+/-- The receive fields for the first data segment, which advertises 8192. -/
+abbrev LoopbackEchoReceiveRowFields (row : LoopbackTcpRow) (localPort remotePort : U16)
+    (sendSeq recvNext : U64) :=
+  LoopbackEchoReceiveRowFieldsAt row localPort remotePort sendSeq recvNext 8192#u16
 
 /-- The anchor's established row fields, with the two native guards the anchor
 does not record, give the receive fields. -/
@@ -262,7 +293,7 @@ theorem LoopbackEchoReceiveRowFields.of_established {row : LoopbackTcpRow}
   idle := est.idle
   sendUna := est.sendUna
   sendMax := est.sendMax
-  sendWindow := est.sendWindow
+  sendWindow := by rw [est.sendWindow]; rfl
   sendFin := est.sendFin
   recvNextEq := est.recvNextEq
   recvEdge := est.recvEdge
@@ -278,7 +309,9 @@ theorem LoopbackEchoReceiveRowFields.of_established {row : LoopbackTcpRow}
   wakeLater := by rw [est.timersIdle.2.2.2.2.2]; unfold seq.FAR; decide
   keepAliveFar := keepAlive
   recvBelowShift := recvLow
+  windowPos := by decide
 
+#print axioms loopback_echo_data_wire_fields_at
 #print axioms loopback_echo_data_wire_fields
 #print axioms LoopbackEchoReceiveRowFields.of_established
 

@@ -1,10 +1,8 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceiveFields
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Stream.ReadyOf
-import TcpLayer.Effect.Ring.Front
-import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
 
 /-! # Native TCP receive of the six echo octets
 
@@ -55,22 +53,63 @@ def loopbackEchoReceivedRow (pre : LoopbackTcpRow) (rx : ring.Ring (alloc.vec.Ve
     changed := true
     owes := true }
 
+/-- The row the native predicted data path writes on `pre` for the six echo
+octets of a segment advertising `window`. -/
+def loopbackEchoReceivedRowAt (pre : LoopbackTcpRow) (rx : ring.Ring (alloc.vec.Vec U8))
+    (next : U64) (wl : U64 × U64) (window : U16) : LoopbackTcpRow :=
+  { pre with
+    incarnation := { pre.incarnation with
+      has_rx_ack_window := true
+      last_rx_ack_window := window
+      send := { pre.incarnation.send with
+        max_window := if UScalar.cast .U64 window > pre.incarnation.send.max_window
+          then UScalar.cast .U64 window else pre.incarnation.send.max_window
+        wl1 := wl.1
+        wl2 := wl.2 }
+      recv := { pre.incarnation.recv with
+        next := next
+        unacknowledged := core.num.U8.saturating_add pre.incarnation.recv.unacknowledged 1#u8 }
+      ack_owed := true }
+    recovery_exit := none
+    recv_buffer := rx
+    changed := true
+    owes := true }
+
+private theorem cast_window_8192 : UScalar.cast .U64 (8192#u16 : U16) = 8192#u64 :=
+  UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
+
+theorem loopbackEchoReceivedRow_eq_at (pre : LoopbackTcpRow) (rx : ring.Ring (alloc.vec.Vec U8))
+    (next : U64) (wl : U64 × U64) :
+    loopbackEchoReceivedRow pre rx next wl = loopbackEchoReceivedRowAt pre rx next wl 8192#u16 := by
+  unfold loopbackEchoReceivedRow loopbackEchoReceivedRowAt
+  rw [cast_window_8192]
+
 /-- `update_window_scaled` on a row whose send window already is the advertised
 8192 octets moves only the window line, as `loopbackEchoWindowLine` says. -/
+theorem loopback_echo_update_window_at (x : LoopbackTcpRow) (position ack offered : U64)
+    (wl : U64 × U64) (window : x.incarnation.send.window = offered)
+    (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack =
+      ok wl) :
+    arrive.Conn.update_window_scaled bRef bMut eRef eMut x position ack offered =
+      ok { x with incarnation := { x.incarnation with
+        send := { x.incarnation.send with wl1 := wl.1, wl2 := wl.2 } } } := by
+  unfold loopbackEchoWindowLine at line
+  unfold arrive.Conn.update_window_scaled
+  simp only [TcpEffect.wire_eq, seq.le32, lift, Std.bind_ok] at line ⊢
+  have notWider : ¬ offered > x.incarnation.send.window := by
+    rw [window]; exact lt_irrefl _
+  split_ifs at line ⊢ <;> simp only [Std.bind_ok, decide_eq_true_eq, notWider, ↓reduceIte] at line ⊢ <;>
+    split_ifs at line ⊢ <;> (obtain rfl := Result.ok_injective line) <;>
+    first | rfl | simp only [window]
+
 theorem loopback_echo_update_window (x : LoopbackTcpRow) (position ack : U64) (wl : U64 × U64)
     (window : x.incarnation.send.window = 8192#u64)
     (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack =
       ok wl) :
     arrive.Conn.update_window_scaled bRef bMut eRef eMut x position ack 8192#u64 =
       ok { x with incarnation := { x.incarnation with
-        send := { x.incarnation.send with wl1 := wl.1, wl2 := wl.2 } } } := by
-  unfold loopbackEchoWindowLine at line
-  unfold arrive.Conn.update_window_scaled
-  simp only [TcpEffect.wire_eq, seq.le32, lift, Std.bind_ok] at line ⊢
-  have notWider : ¬ (8192#u64 : U64) > x.incarnation.send.window := by rw [window]; decide
-  split_ifs at line ⊢ <;> simp only [Std.bind_ok, decide_eq_true_eq, notWider, ↓reduceIte] at line ⊢ <;>
-    split_ifs at line ⊢ <;> (obtain rfl := Result.ok_injective line) <;>
-    first | rfl | simp only [window]
+        send := { x.incarnation.send with wl1 := wl.1, wl2 := wl.2 } } } :=
+  loopback_echo_update_window_at x position ack 8192#u64 wl window line
 
 /-- The storage view of an owned ring is its vector. -/
 theorem loopback_ring_view_length (rb : ring.Ring (alloc.vec.Vec U8)) :
@@ -90,14 +129,15 @@ theorem loopback_empty_ring_wf (rb : ring.Ring (alloc.vec.Vec U8))
     fun _ => by rw [capacity, start]; decide, fun h => by rw [capacity] at h; omega⟩
 
 /-- The native predicted data path on an established loopback row at `at_`
-takes the six echo octets at RCV.NXT acknowledging SND.UNA. -/
-theorem loopback_echo_predict_data_reached
-    {localPort remotePort : U16} {sendSeq recvNext : U64} (pre : LoopbackTcpRow)
-    (est : LoopbackEchoReceiveRowFields pre localPort remotePort sendSeq recvNext)
+takes the six echo octets at RCV.NXT acknowledging SND.UNA, from a segment
+advertising `window`. -/
+theorem loopback_echo_predict_data_at
+    {localPort remotePort : U16} {sendSeq recvNext : U64} {window : U16} (pre : LoopbackTcpRow)
+    (est : LoopbackEchoReceiveRowFieldsAt pre localPort remotePort sendSeq recvNext window)
     (host : AppVecTcpHost) (at_ : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
     (selected : tcpRows.row_mut host.rows at_ = ok (some pre, put))
     (bytes : Slice U8) (pos ack : U32)
-    (wire : LoopbackEchoDataWireFields bytes remotePort localPort pos ack)
+    (wire : LoopbackEchoDataWireFieldsAt bytes remotePort localPort pos ack window)
     (posWire : seq.wire recvNext = ok pos) (ackWire : seq.wire sendSeq = ok ack) :
     ∃ (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (wl : U64 × U64),
       next.val = recvNext.val + 6 ∧
@@ -108,8 +148,8 @@ theorem loopback_echo_predict_data_reached
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
-          wire.checksumWord 5#usize 20#usize (arrive.ACK ||| arrive.PSH) 8192#u16 0#u64 =
-        ok (some (.Row at_), { host with rows := put (some (loopbackEchoReceivedRow pre rx next wl)) }) := by
+          wire.checksumWord 5#usize 20#usize (arrive.ACK ||| arrive.PSH) window 0#u64 =
+        ok (some (.Row at_), { host with rows := put (some (loopbackEchoReceivedRowAt pre rx next wl window)) }) := by
   have keepAlive := est.keepAliveFar
   have recvLow := est.recvBelowShift
   let net : fictionet_proto_tcp.segment.Network :=
@@ -270,16 +310,30 @@ theorem loopback_echo_predict_data_reached
     rw [hn]; congr 1; apply UScalar.eq_of_val_eq; simpa using hv
   have windowVal' : core.num.U64.saturating_sub pre.incarnation.recv.edge pre.incarnation.recv.next =
       8192#u64 := by rw [est.recvNextEq]; exact windowVal
-  have advertised : (core.convert.num.FromU64U16.from 8192#u16 <<< pre.incarnation.agreed.send_shift) =
-      ok 8192#u64 := by
+  have window64 : (UScalar.cast .U64 window : U64).val = window.val := by
+    rw [UScalar.cast_val_eq]
+    have : window.val < 65536 := window.hBounds
+    exact Nat.mod_eq_of_lt (by change window.val < 2 ^ 64; omega)
+  have sendWin : pre.incarnation.send.window = UScalar.cast .U64 window :=
+    UScalar.eq_of_val_eq (by rw [window64]; exact est.sendWindow)
+  have sendWinPos : pre.incarnation.send.window > 0#u64 := by
+    have pos := est.windowPos
+    change 0 < pre.incarnation.send.window.val
+    rw [est.sendWindow]; exact pos
+  have windowPos : window > 0#u16 := by
+    have pos := est.windowPos
+    change 0 < window.val; exact pos
+  have advertised : (core.convert.num.FromU64U16.from window <<< pre.incarnation.agreed.send_shift) =
+      ok (UScalar.cast .U64 window) := by
     rw [est.sendShift]
     obtain ⟨n, shift, val⟩ := Library.ok_of_spec
-      (U64.ShiftLeft_spec (core.convert.num.FromU64U16.from 8192#u16) 0#u8 (by decide))
+      (U64.ShiftLeft_spec (core.convert.num.FromU64U16.from window) 0#u8 (by decide))
     rw [shift]
     congr 1
     apply UScalar.eq_of_val_eq
-    rw [val.1]
-    change (8192 : Nat) <<< 0 % U64.size = 8192
+    rw [val.1, TcpLayerTopDataTakePredictedRow.from_u16, window64]
+    change window.val <<< 0 % U64.size = window.val
+    have : window.val < 65536 := window.hBounds
     rw [Nat.shiftLeft_zero, Nat.mod_eq_of_lt (by scalar_tac)]
   have lenSix : r'.len + 6#usize = ok 6#usize := by
     rw [len', est.recvBufLen]
@@ -290,10 +344,9 @@ theorem loopback_echo_predict_data_reached
   rw [lenEq] at h20
   rw [TcpEffect.Tcp.take_predicted_eq, selected, Std.bind_ok]
   simp only [Std.uncurry_apply_pair, est.state, est.sendFin, est.idle, Std.bind_ok, est.recvNextEq,
-    posWire, notReached, lenEq, maxLen, est.earlyLen, keepAlive, est.sendWindow, est.stampsOff,
+    posWire, notReached, lenEq, maxLen, est.earlyLen, keepAlive, sendWinPos, windowPos, est.stampsOff,
     decide_true, decide_false, Bool.true_and, Bool.and_true, Bool.not_false, ↓reduceIte,
-    show ¬ (5#usize : Usize) = 8#usize by decide, show (26#usize : Usize) ≤ 65515#usize by decide,
-    show (8192#u64 : U64) > 0#u64 by decide, show (8192#u16 : U16) > 0#u16 by decide]
+    show ¬ (5#usize : Usize) = 8#usize by decide, show (26#usize : Usize) ≤ 65515#usize by decide]
   simp only [Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte, lift, Std.bind_ok,
     h20, h22, h24, h26, h28, hTotal, textLen, show (6#usize : Usize) > 0#usize by decide,
     est.sendUna, est.sendMax, ackWire, conn.Conn.receive_window, TcpEffect.sub0_eq, windowVal,
@@ -301,12 +354,12 @@ theorem loopback_echo_predict_data_reached
     hv, valid, le_refl, bne_self_eq_false, Bool.and_true, Bool.true_and]
   simp only [windowVal', windowVal, show (6#u64 : U64) ≤ 8192#u64 by decide, decide_true, Bool.and_true,
     ↓reduceIte, Std.uncurry_apply_pair, hv, valid, bne_self_eq_false, Bool.false_eq_true, Std.bind_ok,
-    notLater, advertised, TcpLayerTopDataTakePredictedRow.ite_ok, loopback_echo_update_window, line,
+    notLater, advertised, TcpLayerTopDataTakePredictedRow.ite_ok, line,
     len', lenSix, est.recvBufLen, est.recvNextEq, nextRun, arrive.Conn.text_taken, est.ackDelayZero,
     lift]
-  rw [loopback_echo_update_window (wl := wl)]
+  rw [loopback_echo_update_window_at (wl := wl)]
   rotate_left
-  · rfl
+  · exact sendWin
   · exact line
   simp only [Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte, est.ackDelayZero, decide_true,
     Bool.true_or, est.recvNextEq, nextRun, len', lenSix, est.recvBufLen]
@@ -317,12 +370,38 @@ theorem loopback_echo_predict_data_reached
   have agreedEq : ({ pre.incarnation.agreed with stamps := .Off } : conn.Agreed) =
       pre.incarnation.agreed := by rw [← est.stampsOff]
   simp only [Bool.false_eq_true, ↓reduceIte, add06, Std.bind_ok, est.recvNextEq, nextRun,
-    loopbackEchoReceivedRow, rx, est.state, est.idle, est.sendFin, est.sendUna, est.sendMax,
-    est.sendWindow, keepAlive, maxLen, agreedEq, start']
-  by_cases wider : (8192#u64 : U64) > pre.incarnation.send.max_window <;>
+    loopbackEchoReceivedRowAt, rx, est.state, est.idle, est.sendFin, est.sendUna, est.sendMax,
+    sendWin, keepAlive, maxLen, agreedEq, start']
+  by_cases wider : (UScalar.cast .U64 window : U64) > pre.incarnation.send.max_window <;>
     simp only [wider, ↓reduceIte]
   all_goals simp only [Std.uncurry, Std.bind_ok, est.recvNextEq, nextRun]
 
+
+/-- The native predicted data path on the first data segment, advertising
+8192. -/
+theorem loopback_echo_predict_data_reached
+    {localPort remotePort : U16} {sendSeq recvNext : U64} (pre : LoopbackTcpRow)
+    (est : LoopbackEchoReceiveRowFields pre localPort remotePort sendSeq recvNext)
+    (host : AppVecTcpHost) (at_ : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
+    (selected : tcpRows.row_mut host.rows at_ = ok (some pre, put))
+    (bytes : Slice U8) (pos ack : U32)
+    (wire : LoopbackEchoDataWireFields bytes remotePort localPort pos ack)
+    (posWire : seq.wire recvNext = ok pos) (ackWire : seq.wire sendSeq = ok ack) :
+    ∃ (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (wl : U64 × U64),
+      next.val = recvNext.val + 6 ∧
+      loopbackEchoWindowLine pre.incarnation.send.wl1 pre.incarnation.send.wl2 recvNext sendSeq =
+        ok wl ∧
+      rx.start = 0#usize ∧ rx.len = 6#usize ∧
+      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      RingWf (bufLaw vecTcpStorageLaws) rx ∧
+      ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
+      Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
+          wire.checksumWord 5#usize 20#usize (arrive.ACK ||| arrive.PSH) 8192#u16 0#u64 =
+        ok (some (.Row at_), { host with rows := put (some (loopbackEchoReceivedRow pre rx next wl)) }) := by
+  obtain ⟨rx, next, wl, nextVal, line, start, len, cap, wf, held, run⟩ :=
+    loopback_echo_predict_data_at pre est host at_ put selected bytes pos ack wire posWire ackWire
+  exact ⟨rx, next, wl, nextVal, line, start, len, cap, wf, held,
+    by rw [loopbackEchoReceivedRow_eq_at]; exact run⟩
 
 /-- The predicted data path on the anchor's established row fields, given the
 two native guards the anchor does not record. -/
@@ -349,135 +428,6 @@ theorem loopback_echo_predict_data
         ok (some (.Row at_), { host with rows := put (some (loopbackEchoReceivedRow pre rx next wl)) }) :=
   loopback_echo_predict_data_reached pre (.of_established est keepAlive recvLow) host at_ put selected
     bytes pos ack wire posWire ackWire
-
-private theorem echo_rows_at (v : alloc.vec.Vec LoopbackTcpRow) (idx : Usize) :
-    tcpRows.row v idx = ok v.slice.val[idx.val]? := by
-  change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow)
-    (alloc.vec.Vec.Insts.CoreConvertAsMutSlice LoopbackTcpRow) v idx = ok v.slice.val[idx.val]?
-  unfold layer.Rows.Blanket.row
-  rw [show (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow).as_ref v = ok v.slice from rfl,
-    Std.bind_ok]
-  rfl
-
-/-- On the two- or three-row loopback table only the server row and the client
-row can answer a segment as its connection: the third row listens. -/
-private theorem echo_connection_rows {server client row : LoopbackTcpRow}
-    {extra : Option LoopbackTcpRow} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    {i : Usize}
-    (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
-    (found : tcpRows.row (loopbackTcpRowsOf server client extra) i = ok (some row))
-    (matched : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net sp dp) :
-    (i = 0#usize ∧ row = server) ∨ (i = 1#usize ∧ row = client) := by
-  rw [echo_rows_at] at found
-  have listOf : (loopbackTcpRowsOf server client extra).slice.val =
-      server :: client :: extra.toList := by
-    cases extra <;> rfl
-  rw [listOf] at found
-  have read := Result.ok_injective found
-  obtain ⟨k, hk⟩ : ∃ k, i.val = k := ⟨_, rfl⟩
-  rw [hk] at read
-  rcases k with _ | _ | k
-  · exact Or.inl ⟨UScalar.eq_of_val_eq hk, (Option.some.inj read).symm⟩
-  · exact Or.inr ⟨UScalar.eq_of_val_eq hk, (Option.some.inj read).symm⟩
-  · exfalso
-    cases extra with
-    | none => simp at read
-    | some r =>
-      rcases k with _ | k
-      · have same : r = row := by simpa using read
-        have state := listen r rfl
-        have four := matched.1
-        rw [← same] at four
-        simp only [conn.Conn.state, state] at four
-        exact four
-      · simp at read
-
-private theorem echo_one_connection {server client : LoopbackTcpRow}
-    {extra : Option LoopbackTcpRow}
-    (distinct : server.incarnation.ends ≠ client.incarnation.ends)
-    (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
-    TcpLayerFlow.OneConnection vecTcpMemory (loopbackTcpRowsOf server client extra) net sp dp := by
-  intro i j hi hj
-  obtain ⟨ri, hri, mi⟩ := TcpLayerFlow.conn_row_of_answers hi
-  obtain ⟨rj, hrj, mj⟩ := TcpLayerFlow.conn_row_of_answers hj
-  have same := TcpLayerFlow.ends_eq_of_matches_conn mi mj
-  rcases echo_connection_rows listen hri mi with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-    rcases echo_connection_rows listen hrj mj with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · rfl
-  · exact False.elim (distinct same)
-  · exact False.elim (distinct same.symm)
-  · rfl
-
-private theorem echo_find_server (host : AppVecTcpHost) (server client : LoopbackTcpRow)
-    (extra : Option LoopbackTcpRow) {serverPort clientPort : U16}
-    (rows : host.rows = loopbackTcpRowsOf server client extra)
-    (state : server.incarnation.state = .Established)
-    (ends : server.incarnation.ends =
-      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
-        local_port := serverPort, remote_port := clientPort }) :
-    Tcp.find_for vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-      clientPort serverPort = ok (some 0#usize) := by
-  refine (TcpLayerFindFor.find_for_effect (mem := vecTcpMemory) host
-    (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) clientPort serverPort
-    (some 0#usize)).mpr ?_
-  refine ⟨_, by rw [rows]; exact loopbackTcpRowsOf_count _ _ _, ?_⟩
-  refine TcpLayerFindFor.Picks.connection (i := 0#usize) (by cases extra <;> simp) ?_ ?_
-  · refine Or.inr ⟨server, by rw [rows]; exact loopbackTcpRowsOf_row0 _ _ _, ?_⟩
-    rw [TcpEffect.matches_peer_eq, state, Std.bind_ok, Std.uncurry_apply_pair,
-      ite_eq_right (by decide : ¬ false = true), ends]
-    simp
-  · intro j hj
-    exact (Nat.not_lt_zero j.val hj).elim
-
-private theorem echo_header_size : (5#usize * 4#usize : Result Usize) = ok 20#usize := by
-  obtain ⟨n, run, val⟩ := Library.ok_of_spec
-    (Usize.mul_spec (x := 5#usize) (y := 4#usize) (by scalar_tac))
-  rwa [show n = 20#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
-
-/-- The readable front of a ring holding exactly the six echo octets from
-offset zero is those octets, with an empty second run. -/
-theorem loopback_echo_ready_of (row : LoopbackTcpRow)
-    (start : row.recv_buffer.start = 0#usize) (len : row.recv_buffer.len = 6#usize)
-    (cap : ((bufLaw vecTcpStorageLaws).view row.recv_buffer.storage).length = 8192)
-    (wf : RingWf (bufLaw vecTcpStorageLaws) row.recv_buffer)
-    (held : ringBytes (bufLaw vecTcpStorageLaws) row.recv_buffer = loopbackEchoPayload.val) :
-    ∃ empty : Slice U8, empty.length = 0 ∧
-      stream.ready_of bRef bMut eRef eMut row = ok (loopbackEchoPayload, empty) := by
-  obtain ⟨a, b, run, joined⟩ := ring_front_spec (bufLaw vecTcpStorageLaws) row.recv_buffer wf
-  have shape := (TcpEffect.front_effect bRef bMut row.recv_buffer row.recv_buffer.len (a, b)).mp run
-  have emptyB : b.val = [] := by
-    cases shape with
-    | empty _ zero => rw [len] at zero; cases zero
-    | whole => rfl
-    | @split sv stop over hd tl view _ stopAt past _ _ _ =>
-      exfalso
-      have read : bRef.as_ref row.recv_buffer.storage =
-          ok ((bufLaw vecTcpStorageLaws).view row.recv_buffer.storage) := by
-        have read := (bufLaw vecTcpStorageLaws).as_ref row.recv_buffer.storage
-        change ok row.recv_buffer.storage.slice = _ at read
-        exact read
-      rw [read] at view
-      cases Result.ok_injective view
-      rw [start, len] at stopAt
-      obtain ⟨n, hn, hv⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := 0#usize) (y := 6#usize) (by scalar_tac))
-      rw [hn] at stopAt
-      have stopVal : stop.val = 6 := by
-        rw [← Result.ok_injective stopAt]; simpa using hv
-      apply past
-      have lenVal := Slice.len_val ((bufLaw vecTcpStorageLaws).view row.recv_buffer.storage)
-      have capVal := cap
-      unfold Slice.length at capVal
-      show stop.val ≤ (Slice.len _).val
-      omega
-  refine ⟨b, by simp [Slice.length, emptyB], ?_⟩
-  rw [TcpEffect.ready_of_eq]
-  unfold user.Conn.readable
-  rw [run]
-  have front : a = loopbackEchoPayload :=
-    Slice.ext a loopbackEchoPayload (by rw [← held, ← joined, emptyB, List.append_nil])
-  rw [front]
 
 /-- The native TCP receive call consumes the peer's exact six-byte PSH|ACK at
 its SND.NXT on an established server row 0 of a two- or three-row table given
@@ -529,7 +479,7 @@ theorem loopback_echo_server_take_data_reached
       bytes pos ack wire posWire ackWire
   obtain ⟨n, count⟩ : ∃ n, tcpRows.count host.rows = ok n := by
     rw [rows]; exact ⟨_, loopbackTcpRowsOf_count _ _ _⟩
-  have chosen := echo_find_server host server client extra rows est.state est.ends
+  have chosen := loopback_echo_find_server host server client extra rows est.state est.ends
   let written : AppVecTcpHost := { host with rows := put (some (loopbackEchoReceivedRow server rx next wl)) }
   obtain ⟨host', filed⟩ := TcpLayerFlow.afterPredicted_ok vecTcpStorageLaws.rows count written
     net clientPort serverPort 0#usize (.Row 0#usize)
@@ -558,12 +508,12 @@ theorem loopback_echo_server_take_data_reached
   rw [TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ long wire.byteFlags noSyn cookie,
     TcpLayerTakeWithCe.take_with_ce_eq,
     TcpLayerFlow.take_by_find_for vecTcpStorageLaws.rows ⟨_, count⟩ net
-      (by rw [rows]; exact echo_one_connection distinct listen net)]
+      (by rw [rows]; exact loopback_echo_one_connection distinct listen net)]
   unfold TcpLayerFlow.takeWith TcpLayerFlow.takeAfterClock
   simp only [loopback_step_clock_zero host clock, Std.bind_ok, lift, hSize, long20, ↓reduceIte,
     wire.ports, wire.sourceShift, wire.source, wire.destination, wire.sequence, wire.acknowledgment,
     wire.flagsWindow, wire.offsetShift, wire.flagsShift, wire.offset, wire.flags, wire.window,
-    wire.sum, echo_header_size, pureAck, Bool.true_or, Bool.and_true, Bool.true_and, decide_true]
+    wire.sum, loopback_echo_header_size, pureAck, Bool.true_or, Bool.and_true, Bool.true_and, decide_true]
   unfold TcpLayerFlow.scanPredicted
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [chosen, Std.bind_ok]
@@ -623,9 +573,9 @@ theorem loopback_echo_server_take_data
     (.of_established a.serverEst keepAlive recvLow) listen distinct host rows clock cookie
     bytes pos ack posWire ackWire encoded
 
+#print axioms loopback_echo_predict_data_at
 #print axioms loopback_echo_predict_data_reached
 #print axioms loopback_echo_predict_data
-#print axioms loopback_echo_ready_of
 #print axioms loopback_echo_server_take_data_reached
 #print axioms loopback_echo_server_take_data
 
