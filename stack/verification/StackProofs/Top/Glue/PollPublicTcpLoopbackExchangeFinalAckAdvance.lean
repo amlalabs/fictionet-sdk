@@ -31,6 +31,11 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   generation : after.generation = before.generation
   orphaned : after.orphaned = before.orphaned
   sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
+  idle : after.incarnation.idle = before.incarnation.idle
+  ends : after.incarnation.ends = before.incarnation.ends
+  txBase : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
+  txMax : after.incarnation.tx_max_len = before.incarnation.tx_max_len
+  agreed : after.incarnation.agreed = before.incarnation.agreed
   sendNext : after.incarnation.send.next =
     if before.incarnation.send.next < ack then ack else before.incarnation.send.next
   ackOwed : after.incarnation.ack_owed = before.incarnation.ack_owed
@@ -105,8 +110,8 @@ theorem loopback_server_advance_final_ack_with_readback
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) before ack none false
       cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
       storage.congestion storage.rttConfig storage.rtt hRoom
-  rcases post with ⟨flight, ackOwed, _, _, _, keepAliveOwed, _, _, _, _, _,
-    sameClock, _, _, _, _, _, _, _, ackTimer, timeWaitTimer, persistTimer,
+  rcases post with ⟨flight, ackOwed, _, _, hIdle, keepAliveOwed, _, _, _, _, _,
+    sameClock, _, _, _, hEnds, hTxBase, hTxMax, hAgreed, ackTimer, timeWaitTimer, persistTimer,
     idleTimer, wake, hIss, hUna, next, hMax, hWindow, hWl1, hWl2, _, hFin,
     sendRing, _, hLen, _, hRecv, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _,
@@ -140,7 +145,7 @@ theorem loopback_server_advance_final_ack_with_readback
     have sameGen : advanced.generation = row.generation :=
       UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
-      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_⟩
+      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_⟩
     intro max holdOff
     rw [← sameRow]
     exact stops max.symm holdOff

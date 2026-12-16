@@ -136,6 +136,12 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   recovery : row.incarnation.congestion.recovery = .None
   sendBufLen : row.send_buffer.len = 0#usize
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufStart : row.recv_buffer.start = 0#usize
+  txBaseSum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const row.incarnation.ends.network = ok pc ∧
+    row.incarnation.tx_base_sum.val =
+      pc.val + row.incarnation.ends.local_port.val + row.incarnation.ends.remote_port.val
+  txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network =
+    ok row.incarnation.tx_max_len
   recvBufLen : row.recv_buffer.len = 0#usize
   recvIrs : row.incarnation.recv.irs = cliIss64
   recvNext : row.incarnation.recv.next = cliNext64
@@ -383,7 +389,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
   obtain ⟨withLocal, hAddLocal, hWithLocalV⟩ := Library.ok_of_spec
     (U64.add_spec (x := pseudo) (y := core.convert.num.FromU64U16.from ends.local_port)
       (by have := serverPort.hBounds; rw [hLocU64]; scalar_tac))
-  obtain ⟨baseSum, hAddRemote, _⟩ := Library.ok_of_spec
+  obtain ⟨baseSum, hAddRemote, baseVal⟩ := Library.ok_of_spec
     (U64.add_spec (x := withLocal) (y := core.convert.num.FromU64U16.from ends.remote_port)
       (by have := serverPort.hBounds; have := clientPort.hBounds; rw [hLocU64] at hWithLocalV; rw [hRemU64]; scalar_tac))
   have hMaxLen : fictionet_proto_tcp.segment.max_segment_len ends.network = ok 65515#usize := by
@@ -688,6 +694,11 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
       recovery := hRecovery
       sendBufLen := rfl
       recvBufStorage := hListenFields.2.1
+      recvBufStart := rfl
+      txBaseSum := ⟨pseudo, hPseudo, by
+        change baseSum.val = pseudo.val + serverPort.val + clientPort.val
+        rw [baseVal, hWithLocalV, hLocU64, hRemU64]⟩
+      txMaxLen := hMaxLen
       recvBufLen := rfl
       recvIrs := rfl
       recvNext := rfl

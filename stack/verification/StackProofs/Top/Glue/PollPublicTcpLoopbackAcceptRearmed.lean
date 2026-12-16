@@ -25,7 +25,7 @@ structure BareIpLoopbackThreeHandshake
   second : BareIpLoopbackThreePoll2Outcome first
   third : BareIpLoopbackThreePoll3Outcome second
   established : BareIpLoopbackThreeTcpEstablishedOutcome third
-  serverTimers : LoopbackFinalAckServerTimers established.server
+  serverTimers : LoopbackFinalAckServerTimers established.server serverPort clientPort
 
 /-- Construct the actual arena and execute four consecutive public polls on
 the same reached bare-IP loopback states and exact queued frames. -/

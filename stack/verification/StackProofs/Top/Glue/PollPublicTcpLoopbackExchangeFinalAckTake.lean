@@ -176,7 +176,7 @@ theorem loopback_tcp_take_final_ack_with_timers
       server.incarnation.send.max = pre.srvNext64 ∧
       server.incarnation.recv.next = pre.cliNext64 ∧
       server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧
-      LoopbackFinalAckServerTimers server := by
+      LoopbackFinalAckServerTimers server serverPort clientPort := by
   let slots := if extra.isSome then (3#usize : Usize) else 2#usize
   have count : tcpRows.count host.rows = ok slots := by
     rw [rows]
@@ -263,7 +263,7 @@ private theorem ack_take_core_with_timers
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server :=
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server serverPort clientPort :=
   loopback_tcp_take_final_ack_with_timers p2.finalAckPredecessor fields storage early keepAlive
     host client none rows (by intro spare impossible; cases impossible) clock distinct bytes ackWire wire ackEq
 
@@ -289,7 +289,7 @@ theorem bare_ip_loopback_tcp_take_final_ack_with_timers
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server serverPort clientPort := by
   let oldHost := p3.ss3.tcp.host
   let client := p3.ackTx.clientQuiet
   have oldRows : oldHost.rows = loopbackTwoTcpRows p2.synAckTx.serverAfter client := by

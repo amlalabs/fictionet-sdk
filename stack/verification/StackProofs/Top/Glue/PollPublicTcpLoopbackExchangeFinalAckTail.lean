@@ -23,6 +23,36 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
   {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
   {p1 : BareIpLoopbackPoll1SynOutcome opened}
 
+/-- The native final ACK preserves these receive and header inputs while
+installing the peer's decoded send window. -/
+structure LoopbackFinalAckNativeDataFrame (before after : LoopbackTcpRow) (window : U16) : Prop where
+  recv : after.incarnation.recv = before.incarnation.recv
+  recvBuffer : after.recv_buffer = before.recv_buffer
+  early : after.early = before.early
+  idle : after.incarnation.idle = before.incarnation.idle
+  ends : after.incarnation.ends = before.incarnation.ends
+  agreed : after.incarnation.agreed = before.incarnation.agreed
+  txBase : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
+  txMax : after.incarnation.tx_max_len = before.incarnation.tx_max_len
+  sendWindow : after.incarnation.send.window = core.convert.num.FromU64U16.from window
+  sendFin : after.incarnation.send.fin = .None
+
+private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
+    (wireSeq : U32) (window : U16) (ack : U64)
+    (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq window ack = ok opened)
+    (shift : before.incarnation.agreed.send_shift = 0#u8)
+    (fin : before.incarnation.send.fin = .None) :
+    LoopbackFinalAckNativeDataFrame before opened window := by
+  let wnd := core.convert.num.FromU64U16.from window
+  have nativeShift : (wnd <<< before.incarnation.agreed.send_shift) = ok wnd := by
+    rw [shift]
+    obtain ⟨u, run, val⟩ := Library.ok_of_spec (U64.ShiftLeft_spec wnd 0#u8 (by decide))
+    rwa [show u = wnd from UScalar.eq_of_val_eq (by simpa using val.1)] at run
+  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq window ack opened).mp call with
+  | established _ _ readShift _ refresh | finWait1 _ _ readShift _ refresh | other _ readShift _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Result.ok_injective (readShift.symm.trans nativeShift), fin⟩
+
 private theorem loopback_ack_window_kept (row : LoopbackTcpRow)
     (position priorUna ack window : U64) (h1 : row.incarnation.send.wl1 = position)
     (h2 : row.incarnation.send.wl2 = ack) (hw : row.incarnation.send.window = window) :
@@ -68,7 +98,8 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       finalRow.incarnation.recv.next = pre.cliNext64 ∧
       finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow ∧
       finalRow.incarnation.timers.wake = seq.FAR ∧
-      finalRow.incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive := by
+      finalRow.incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive ∧
+      LoopbackFinalAckNativeDataFrame pre.serverAfter finalRow seg.window := by
   obtain ⟨lifted, _⟩ := bare_ip_loopback_tcp_server_ack_opened_from_fields pre fields seg seqEq ackEq
   obtain ⟨opening, openCall, state, una, top, recv, wl1, wl2, sendWindow, _, _, openBuffer, _, cold,
     iss, _, fin, openReports, openStorage⟩ :=
@@ -112,12 +143,35 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
   have noOutput :=
     loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced seg.window unsent exactOpenCall
       advance readback empty advFin top (advIss.trans iss) una unsentRun
+  have openedData := final_ack_open_data_frame _ _ pre.cliAck32 seg.window pre.srvNext64 exactOpenCall
+    fields.sendShift fields.sendFin
+  let input : LoopbackTcpRow := { loopbackServerAckAdvanceInput opening seg.window with recovery_exit := none }
+  have advanceInner : arrive.Conn.advance_una_inner bRef bMut eRef eMut input pre.srvNext64 seg.stamps false =
+      ok advanced := by
+    rw [noStamps]
+    rw [TcpEffect.advance_una_eq] at advance
+    exact advance
+  have stores := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut input seg pre.srvNext64
+    true (fun _ => false) false false advanced (by simpa only [ite_true] using advanceInner)
+  have nativeData : LoopbackFinalAckNativeDataFrame pre.serverAfter advanced seg.window := by
+    exact ⟨advRecv.trans openedData.recv, stores.1.trans openedData.recvBuffer,
+      stores.2.trans openedData.early, readback.idle.trans openedData.idle,
+      readback.ends.trans openedData.ends, readback.agreed.trans openedData.agreed,
+      readback.txBase.trans openedData.txBase, readback.txMax.trans openedData.txMax,
+      advWin.trans openedData.sendWindow, advFin⟩
   rw [← noStamps] at advance
   rw [← noTimestamp] at unsentRun
   refine ⟨opening, advanced, owedAfter (tsAfter advanced seg.stamps) unsent, unsent, lifted,
     nativeOpening, advance, takeWindow, afterAck, unsentRun, rfl, ?_, ?_, ?_, ?_, ?_, ?last⟩
   all_goals rw [noTimestamp]
-  case last => exact noOutput
+  case last =>
+    exact ⟨noOutput.1, noOutput.2.1, noOutput.2.2, by
+      unfold owedAfter
+      split
+      · exact ⟨nativeData.recv, nativeData.recvBuffer, nativeData.early, nativeData.idle,
+          nativeData.ends, nativeData.agreed, nativeData.txBase, nativeData.txMax,
+          nativeData.sendWindow, nativeData.sendFin⟩
+      · exact nativeData⟩
   all_goals unfold owedAfter; split
   all_goals first
     | exact advState
@@ -154,7 +208,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
       finalRow.incarnation.recv.next = pre.cliNext64 ∧
       finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow := by
   obtain ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
-      finalEq, state, una, max, recv, noReport, quiet, _, _⟩ :=
+      finalEq, state, una, max, recv, noReport, quiet, _, _, _⟩ :=
     bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields storage seg seqEq ackEq noStamps
   exact ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
     finalEq, state, una, max, recv, noReport, quiet⟩

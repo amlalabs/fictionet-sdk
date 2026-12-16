@@ -112,9 +112,26 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
 
 /-- A reached final ACK leaves no wake deadline or outstanding keep-alive
 history for the established server. -/
-structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) : Prop where
+structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort clientPort : U16) : Prop where
   wakeFar : row.incarnation.timers.wake = seq.FAR
   lastKeepAliveFar : row.incarnation.last_keep_alive = seq.FAR
+  ends : row.incarnation.ends =
+    { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+      local_port := serverPort, remote_port := clientPort }
+  idle : row.incarnation.idle = .Off
+  sendWindow : row.incarnation.send.window = 8192#u64
+  sendFin : row.incarnation.send.fin = .None
+  recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8192
+  sendShift : row.incarnation.agreed.send_shift = 0#u8
+  stamps : row.incarnation.agreed.stamps = .Off
+  txBaseSum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const row.incarnation.ends.network = ok pc ∧
+    row.incarnation.tx_base_sum.val =
+      pc.val + row.incarnation.ends.local_port.val + row.incarnation.ends.remote_port.val
+  txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network = ok row.incarnation.tx_max_len
+  recvBufStart : row.recv_buffer.start = 0#usize
+  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufLen : row.recv_buffer.len = 0#usize
+  earlyLen : row.early.len = 0#usize
 
 private theorem final_ack_open_keeps_output_fields
     (before opened : LoopbackTcpRow) (seq32 : U32) (window : U16) (ack : U64)

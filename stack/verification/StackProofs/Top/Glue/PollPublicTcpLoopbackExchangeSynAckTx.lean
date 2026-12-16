@@ -190,6 +190,15 @@ structure BareIpLoopbackServerSynAckFields
   sendFin : after.incarnation.send.fin = .None
   sendBuffer : after.send_buffer = before.send_buffer
   recvBuffer : after.recv_buffer = before.recv_buffer
+  recvBufStart : after.recv_buffer.start = 0#usize
+  txBaseSum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const after.incarnation.ends.network = ok pc ∧
+    after.incarnation.tx_base_sum.val =
+      pc.val + after.incarnation.ends.local_port.val + after.incarnation.ends.remote_port.val
+  txMaxLen : fictionet_proto_tcp.segment.max_segment_len after.incarnation.ends.network =
+    ok after.incarnation.tx_max_len
+  recvBufStorage : after.recv_buffer.storage = loopbackTcpBuf
+  recvBufLen : after.recv_buffer.len = 0#usize
+  recvEdgeOffset : after.incarnation.recv.edge.val = after.incarnation.recv.next.val + 8192
   sacked : after.sacked = before.sacked
   flight : after.flight = before.flight
   rtt : after.incarnation.rtt = before.incarnation.rtt
@@ -792,6 +801,12 @@ theorem bare_ip_loopback_native_syn_ack_tx
       sendFin := ?_
       sendBuffer := ?_
       recvBuffer := ?_
+      recvBufStart := ?_
+      txBaseSum := ?_
+      txMaxLen := ?_
+      recvBufStorage := ?_
+      recvBufLen := ?_
+      recvEdgeOffset := ?_
       sacked := ?_
       flight := ?_
       rtt := ?_
@@ -818,6 +833,21 @@ theorem bare_ip_loopback_native_syn_ack_tx
     · change serverSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hR.sendFin
     · change serverSeated.send_buffer = _; rw [hSeatedEq]
     · change serverSeated.recv_buffer = _; rw [hSeatedEq]
+    · change serverSeated.recv_buffer.start = _; rw [hSeatedEq]; exact hR.recvBufStart
+    · change ∃ pc, fictionet_proto_tcp.segment.pseudo_const serverSeated.incarnation.ends.network =
+          ok pc ∧ serverSeated.incarnation.tx_base_sum.val =
+            pc.val + serverSeated.incarnation.ends.local_port.val + serverSeated.incarnation.ends.remote_port.val
+      rw [hSeatedEq]
+      exact hR.txBaseSum
+    · change fictionet_proto_tcp.segment.max_segment_len serverSeated.incarnation.ends.network =
+        ok serverSeated.incarnation.tx_max_len
+      rw [hSeatedEq]
+      exact hR.txMaxLen
+    · change serverSeated.recv_buffer.storage = _; rw [hSeatedEq]; exact hR.recvBufStorage
+    · change serverSeated.recv_buffer.len = _; rw [hSeatedEq]; exact hR.recvBufLen
+    · change serverSeated.incarnation.recv.edge.val = serverSeated.incarnation.recv.next.val + 8192
+      rw [hSeatedEq, hR.recvEdge, hR.recvNext]
+      exact hCliEdge
     · change serverSeated.sacked = _; rw [hSeatedEq]
     · change serverSeated.flight = _; rw [hSeatedEq]
     · change serverSeated.incarnation.rtt = _; rw [hSeatedEq]

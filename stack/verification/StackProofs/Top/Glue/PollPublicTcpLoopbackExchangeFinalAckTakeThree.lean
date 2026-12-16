@@ -52,7 +52,7 @@ theorem bare_ip_loopback_three_tcp_take_final_ack_with_timers
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server serverPort clientPort := by
   let oldHost := p3.ss3.tcp.host
   let client := p3.ackTx.clientQuiet
   have oldRows : oldHost.rows = loopbackThreeTcpRows p2.synAckTx.serverAfter client f.closedRow := by

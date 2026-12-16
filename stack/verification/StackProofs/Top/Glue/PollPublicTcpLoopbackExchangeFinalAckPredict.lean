@@ -122,7 +122,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       server.incarnation.send.max = pre.srvNext64 ∧
       server.incarnation.recv.next = pre.cliNext64 ∧
       server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧
-      LoopbackFinalAckServerTimers server := by
+      LoopbackFinalAckServerTimers server serverPort clientPort := by
   let row := pre.serverAfter
   let back := fun next : Option LoopbackTcpRow =>
     alloc.vec.Vec.mk ((loopbackSynTable row client extra).slice.set_opt 0#usize next)
@@ -130,7 +130,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
     rw [rows, loopback_vec_row_mut]
     cases extra <;> rfl
   obtain ⟨opening, advanced, finalRow, u, lifted, openRun, advance, wnd, after, unsent, finalEq,
-    state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive⟩ :=
+    state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive, data⟩ :=
     bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields
       storage wire.seg wire.segSequence (by rw [wire.segAck]; exact ackEq) wire.segStamps
   have hClock : ({ row with now := if (0#u64 : U64) > row.now then 0#u64 else row.now } :
@@ -179,7 +179,32 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
     rw [← fields.stamps]
   have hLift : seq.lift_seq row.incarnation.send.una ackWire = ok pre.srvNext64 := by
     rwa [wire.segAck] at lifted
-  refine ⟨finalRow, ?_, state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive.trans keepAlive⟩
+  have serverData : LoopbackFinalAckServerTimers finalRow serverPort clientPort := by
+    refine {
+      wakeFar := wakeFar
+      lastKeepAliveFar := retainedKeepAlive.trans keepAlive
+      ends := data.ends.trans pre.afterEnds
+      idle := data.idle.trans fields.idle
+      sendWindow := ?_
+      sendFin := data.sendFin
+      recvEdge := ?_
+      sendShift := (congrArg conn.Agreed.send_shift data.agreed).trans fields.sendShift
+      stamps := (congrArg conn.Agreed.stamps data.agreed).trans fields.stamps
+      txBaseSum := ?_
+      txMaxLen := ?_
+      recvBufStart := (congrArg ring.Ring.start data.recvBuffer).trans fields.recvBufStart
+      recvBufStorage := (congrArg ring.Ring.storage data.recvBuffer).trans fields.recvBufStorage
+      recvBufLen := (congrArg ring.Ring.len data.recvBuffer).trans fields.recvBufLen
+      earlyLen := (congrArg assemble.Runs.len data.early).trans early }
+    · rw [data.sendWindow, wire.segWindow]
+      rfl
+    · rw [data.recv]
+      exact fields.recvEdgeOffset
+    · rw [data.ends, data.txBase]
+      exact fields.txBaseSum
+    · rw [data.ends, data.txMax]
+      exact fields.txMaxLen
+  refine ⟨finalRow, ?_, state, una, max, recv, noReport, quiet, serverData⟩
   have finalHost : nextHost = { host with rows := loopbackSynTable finalRow client extra } := by
     rw [nextEq, noReport, Bool.or_false]
     cases extra <;> rfl

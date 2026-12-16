@@ -144,7 +144,7 @@ structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcom
   serverSendMax : server.incarnation.send.max = p2.synAckTx.srvNext64
   serverRecvNext : server.incarnation.recv.next = p2.cliNext64
   serverQuiet : LoopbackFinalAckServerQuiet server
-  serverTimers : LoopbackFinalAckServerTimers server
+  serverTimers : LoopbackFinalAckServerTimers server serverPort clientPort
   hostClock : host.clock = 0#u64
   hostTurn : host.turn = 0#usize
   hostMtu : host.device_mtu = 1500#u32
@@ -163,7 +163,7 @@ theorem bare_ip_loopback_tcp_poll4_ack_with_timers
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
     (early : p2.synAckTx.serverAfter.early.len = 0#usize)
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
-    ∃ result : BareIpLoopbackTcpEstablishedOutcome p3, LoopbackFinalAckServerTimers result.server := by
+    ∃ result : BareIpLoopbackTcpEstablishedOutcome p3, LoopbackFinalAckServerTimers result.server serverPort clientPort := by
   have fits : (p3.ackFrame.val.drop 20).length ≤ Usize.max :=
     by rw [List.length_drop]; exact Nat.le_trans (Nat.sub_le _ _) p3.ackFrame.length_ineq
   let bytes : Slice U8 := Slice.from (p3.ackFrame.val.drop 20) fits
