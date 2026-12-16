@@ -205,7 +205,9 @@ theorem ipNativeEvolvedInv_end_slot6
           by rw [hcore.path_mtu_entries, hcore.config]; simpa [Whole.State.owe] using htm4⟩
       acquiring4 := by rw [hcore.link_mtu6_acquiring4.2]; simpa [Whole.State.owe] using hinv.acquiring4
       sixLen := by rw [hcore.six]; exact hinv.sixLen
-      six := by rw [hcore.six]; simpa [Whole.State.owe] using hinv.six
+      six := by
+        show ConfiguredSix h1.six e6 c.gateway6 (min 4 h1.address_limits.2.val) _
+        rw [hcore.six, hcore.address_limits]; simpa [Whole.State.owe] using hinv.six
       sixValid := by rw [hcore.six]; exact hinv.sixValid
       holdNone := by show r1.holding = r1.count; rw [hfree_post.holding_eq, hfree_post.count_eq]; exact hinv.holdNone }
   let b1 : Bool := match sl.phase with | .Free => false | .Gathering => true | .Abandoned => false | .Held => false

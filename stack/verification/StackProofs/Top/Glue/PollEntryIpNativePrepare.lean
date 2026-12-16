@@ -162,7 +162,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
       have hrunInit_nil : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
       exact ⟨[], st2, {
-        cfgBase := by rw [sp.meta_eq.1]; exact atSt.cfgBase
+        cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
         routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
@@ -204,7 +204,9 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
           latest_all_some_native es (callNow now).val (fun e he => (hsil_es e he).2.2.2.2) (by simp [es]),
           hs3_call]; omega
       exact ⟨es, st_fin, {
-        cfgBase := by rw [show st_fin.gateway4 = st2.gateway4 from rfl, sp.meta_eq.1]; exact atSt.cfgBase
+        cfgBase := by
+          show c = { st2.settings c₀ with gateway4 := st2.gateway4, gateway6 := c.gateway6 }
+          rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
         routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
@@ -238,7 +240,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
         have hfbEq : fb1 = fb2 := Library.ok_inj (hfb1.symm.trans hfb2)
         have hbytesEq : frame.bytes = f.bytes := by rw [← hw2, ← hfbEq, hw1]
         have hmtu' : 1280 < c'.mtu.val := by rwa [related'.inv.cfgEq] at hgt1280
-        have hfits := fitsCurrentLink6 (q := state'.q) (k := Whole.key6 frame.bytes) rfl related'.inv.paths
+        have hfits := related'.inv.paths.fitsCurrentLink6 (q := state'.q) (k := Whole.key6 frame.bytes) rfl
           (show frame.bytes.length ≤ min c'.mtu.val 1280 by rw [hbytesEq]; omega)
           related'.inv.pmax.mtu6_floor related'.inv.pmax.mtu6_le
         rw [related'.hostConfig_eq]; exact Nat.le_min.mp hfits
@@ -262,7 +264,8 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
       refine ipNativeEvolved_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.heldNone
         (fun f hf => by rw [← hMtu]; exact hAtFin.inv.owedWire f hf) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
-      rw [hAtFin.hostConfig_eq] at hlt0
+      rw [hAtFin.hostConfig_eq, show timeout (hostOf c e4 e6 st_fin.groups4 st_fin.groups6) k0 =
+        timeout (hostOf c e4 e6 st2.groups4 st2.groups6) k0 by cases k0 <;> rfl] at hlt0
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; rw [hclk] at hlt0; omega
     · obtain ⟨w0, hwk⟩ := ipNativeEvolvedInv_wake_native hAtFin.inv

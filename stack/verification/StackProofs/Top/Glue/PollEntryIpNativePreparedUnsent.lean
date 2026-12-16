@@ -64,7 +64,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
         hi.2.2.2.2.2.1, trivial⟩) runs
-    have inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' next.q :=
+    have inv : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
       { related.inv with
         pmax := related.inv.pmax.frame rfl rfl rfl
         routeCache := ⟨related.inv.routeCache.last4_empty, related.inv.routeCache.last6_valid⟩

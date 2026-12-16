@@ -95,9 +95,9 @@ theorem ConfiguredPaths.firstHop4_iff (c : Config) (e4 : List Cidr4) (e6 : List 
       ∃ y, hop4For c e4 redir src dst tos = some y ∧ hop = natBytes 4 y.val := by
   by_cases router : c.gateway4 = 0#u32
   · cases redir with
-    | none => exact firstHop4_iff_hop4For c e4 e6 g4 g6 none st (h.pathsInv (.inl rfl)) src dst tos hop
+    | none => exact IpLayerV4.firstHop4_iff_hop4For c e4 e6 g4 g6 none st (h.pathsInv (.inl rfl)) src dst tos hop
     | some r => exact firstHop4_iff_noRouter h router e6 g4 g6 src dst tos hop
-  · exact firstHop4_iff_hop4For c e4 e6 g4 g6 redir st (h.pathsInv (.inr router)) src dst tos hop
+  · exact IpLayerV4.firstHop4_iff_hop4For c e4 e6 g4 g6 redir st (h.pathsInv (.inr router)) src dst tos hop
 
 /-- A send along the path the native lookup gives keeps the clause; where the lookup gives
 nothing, the path has no first hop. -/

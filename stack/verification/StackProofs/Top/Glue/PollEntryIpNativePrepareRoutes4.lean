@@ -238,7 +238,7 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
         · obtain ⟨rfl, rfl, rfl⟩ := hmatch
           simp only [and_self, ↓reduceIte] at hEq
           obtain ⟨hnh_eq, hleg⟩ := hlegal_of_gw rg hEq.symm
-          have hfound := (hred rs rd rt rg hred_eq).2
+          have hfound := hred rs rd rt rg hred_eq
           rw [hnh_eq]
           exact .cached ⟨k, natBytes 4 rg.val⟩ hdf hfound (hrep _) hleg
         · simp only [hmatch, ↓reduceIte] at hEq

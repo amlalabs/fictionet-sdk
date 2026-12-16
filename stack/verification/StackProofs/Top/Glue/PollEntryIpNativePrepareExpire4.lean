@@ -83,7 +83,6 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
-    (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -114,7 +113,8 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   have hk_v4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by
     dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hexp_c0 : r_ent.first + evolvedTimeout c₀ k ≤ eff.val := by rw [← hToC0 k]; exact hexp_rfc
+  have hexp_c0 : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
+    rw [← st.timeout_eq c₀ k, hHost]; exact hexp_rfc
   have hheld_eq : (if q.held = some k then none else q.held) = q.held := by
     have hhn := hinv.heldNone; simp [q, hhn]
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec (ipMem R MB) s.reasm atIdx hreasm.wf hat ss hss
@@ -647,7 +647,6 @@ theorem ipNativeEvolvedInv_end_slot4
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
-    (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
@@ -669,7 +668,7 @@ theorem ipNativeEvolvedInv_end_slot4
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
     ∃ h1 r1 owe ev, NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev :=
-  ipNativeEvolvedInv_end_slot4_of_noBcastTie hHost hMtu hToC0 hR4Eq hR6Eq hinv
+  ipNativeEvolvedInv_end_slot4_of_noBcastTie hHost hMtu hR4Eq hR6Eq hinv
     hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl
     hsl_act hv4 r_ent hmem hunf hexp_rfc hrcfg_to hreasm hmatch
 

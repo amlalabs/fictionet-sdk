@@ -171,7 +171,7 @@ theorem ipNativeEvolvedStep_configuredExpire4_of_native_v4_timed_out {R MB : Usi
     (hSil : Expire4NativeSilence c₀ z)
     (hRun : v4.timed_out (ipMem R MB) s.host s.reasm atIdx nowU = ok h')
     (hMem : (k, r) ∈ st.q.reasm) (hV4 : ∃ src dst pr id, k = .v4 src dst pr id)
-    (hDue : r.first + evolvedTimeout c₀ k ≤ nowU.val) (hUnf : ¬ ∃ n z', Finished r n z')
+    (hDue : r.first + evolvedTimeout (st.settings c₀) k ≤ nowU.val) (hUnf : ¬ ∃ n z', Finished r n z')
     (hRz : r.zero = some z) :
     h' = s.host ∧
     IpNativeEvolvedStep c₀ st (.configuredExpire4 nowU.val k [])

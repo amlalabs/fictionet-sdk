@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
 import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
 import StackProofs.Top.Glue.PollIpPrepareIdleStages
@@ -56,8 +57,7 @@ theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
   refine ⟨keep4, keep6, qa, hAged, { h with
     pmax := h.pmax.frame rfl rfl rfl
     paths := by
-      obtain ⟨failed, shape, routes, redirect⟩ := h.paths
-      exact ⟨failed, fun e he => shape e (List.mem_of_mem_filter he), routes, redirect⟩
+      exact { h.paths with learned := fun e he => h.paths.learned e (List.mem_of_mem_filter he) }
     agedLe := by_now
     pmtu := ⟨entries6, view6, count6, by
       change q.paths.paths.filter keep6 = _
@@ -88,9 +88,9 @@ theorem ipNativePreparedFrameFits_of_mtu_le_1280
   intro c e4 e6 r4 r6 state related frame rest queue _
   have bound := (related.inv.owedWire frame (by rw [queue]; exact List.mem_cons_self)).1
   have mtu : c.mtu.val ≤ 1280 := by rwa [related.inv.cfgEq] at small
-  have fits := fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl related.inv.paths
+  have fits := related.inv.paths.fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl
     (le_min bound (bound.trans mtu)) related.inv.pmax.mtu6_floor related.inv.pmax.mtu6_le
-  rw [show state.hostConfig c₀ = hostOf c e4 e6 g4 g6 by
+  rw [show state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [related.addrs4Eq]
     exact hostsOfConfig_now related.cfgBase related.inv.six]
@@ -154,15 +154,15 @@ theorem ipNativePreparedFrameFits_of_head_check
       show _ = (⟨true, source6 frame.bytes, destination6 frame.bytes, trafficClass6 frame.bytes⟩ : PathKey)
       rw [IpLayerV6.destination6_eq frame.bytes forty, ← destination]
     rw [key] at limitValue
-    have modelCfg : state.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have modelCfg : state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase related.inv.six
     rw [modelCfg]
     have totalSize : total.val = limit.val + 40 := by
       simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
-    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 frame.bytes)) by omega)
+    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)).mtu6
+      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)) (Whole.key6 frame.bytes)) by omega)
 
 /-- Consume the exact prepared head and record its actual emitted bytes. -/
 theorem ipNativeEvolvedRel_prepared_emit
@@ -216,7 +216,7 @@ theorem ipNativeEvolvedRel_prepared_emit
     have step : IpNativeEvolvedStep c₀ state ev { state with q := q } :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
     have timed := related.inv.with_now effGe effLt
-    have inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q :=
+    have inv : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' q :=
       { timed with
         pmax := timed.pmax.frame rfl rfl rfl
         routeCache := ⟨timed.routeCache.last4_empty, timed.routeCache.last6_valid⟩
@@ -231,7 +231,7 @@ theorem ipNativeEvolvedRel_prepared_emit
     let ageEvent : IpEvolvedEv := .normal (.age eff.val keep4 keep6)
     let after : IpEvolvedState := { state with q := aged }
     have sameConfig : ({ state with q := q } : IpEvolvedState).hostConfig c₀ =
-        hostOf c e4 e6 g4 g6 := by
+        hostOf c e4 e6 state.groups4 state.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase inv.six
@@ -286,7 +286,7 @@ theorem ipNativeEvolvedRel_prepared_emit
         inv := agedInv
         kept := history
         v6_entries := by
-          change IpLayerV6.ReasmV6Inv (hostOf c e4 e6 g4 g6) aged.reasm
+          change IpLayerV6.ReasmV6Inv (hostOf c e4 e6 state.groups4 state.groups6) aged.reasm
           have unchanged := congrArg Whole.State.reasm ageEq
           change aged.reasm = state.q.reasm at unchanged
           rw [unchanged]
