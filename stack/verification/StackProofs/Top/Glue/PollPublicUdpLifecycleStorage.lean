@@ -100,4 +100,25 @@ theorem tag_of_ne_zero {set gen : U32} {tag : U64}
   rw [hz] at hm
   simpa using hm.symm
 
+variable {UM UE U P Rows Addr : Type}
+local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
+
+/-- Structural invariant of the public `UdpSockets` handle table:
+row/entry length agreement, no `Use.Leaving` entries, valid nonzero tags on
+named entries, zero tags and empty TX queues on free entries, and exact count
+of named entries. -/
+structure UdpSocketTableInv (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (us : UdpSocks) : Prop where
+  count : ∃ n, (udpRowsOf udp).count us.udp.rows = ok n ∧
+    ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
+      es.length = n.val ∧
+      us.count.val = udpNamedCount es.val ∧
+      ∀ (i : Usize) (e : sockets.UdpEntry), i.val < n.val → es[i]? = some e →
+        e.state ≠ sockets.Use.Leaving ∧
+        (e.state = sockets.Use.Named →
+          e.generation ≠ 0#u32 ∧ sockets.tag_of us.set e.generation = ok e.tag ∧ e.tag ≠ 0#u64) ∧
+        (e.state = sockets.Use.Free →
+          e.tag = 0#u64 ∧
+          ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize)
+
 end StackGlue.Poll

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancyBridge
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollEntryLiveSocket
@@ -80,23 +81,13 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- Structural invariant of the public `UdpSockets` handle table:
-row/entry length agreement, no `Use.Leaving` entries, valid nonzero tags on
-named entries, zero tags and empty TX queues on free entries, and exact count
-of named entries. -/
-structure UdpSocketTableInv (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (us : UdpSocks) : Prop where
-  count : ∃ n, (udpRowsOf udp).count us.udp.rows = ok n ∧
-    ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
-      es.length = n.val ∧
-      us.count.val = udpNamedCount es.val ∧
-      ∀ (i : Usize) (e : sockets.UdpEntry), i.val < n.val → es[i]? = some e →
-        e.state ≠ sockets.Use.Leaving ∧
-        (e.state = sockets.Use.Named →
-          e.generation ≠ 0#u32 ∧ sockets.tag_of us.set e.generation = ok e.tag ∧ e.tag ≠ 0#u64) ∧
-        (e.state = sockets.Use.Free →
-          e.tag = 0#u64 ∧
-          ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize)
+theorem UdpSocketOccupiedTable.toUdpNoNamedEmpty
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {capacity : Usize}
+    (table : UdpSocketOccupiedTable udp us capacity) : UdpNoNamedEmpty udp us := by
+  intro count rows zero i sock inside row
+  have same : capacity = count := Library.ok_inj (table.rowCount.symm.trans rows)
+  subst count
+  exact table.physically_empty_of_zero_count zero i sock inside row
 
 /-- `UdpSocketTableInv` implies `UdpNoNamedEmpty`: when `count = 0`, every row
 has an empty send queue. -/
@@ -490,6 +481,7 @@ end ConstructorBase
 #print axioms tag_of_mod_u32
 #print axioms tag_of_inj
 #print axioms tag_of_ne_zero
+#print axioms UdpSocketOccupiedTable.toUdpNoNamedEmpty
 #print axioms UdpSocketTableInv.toUdpNoNamedEmpty
 #print axioms UdpSocketTableInv.toSocketReady
 #print axioms UdpSocketTableInv.row_of_nonzero_tag_iff

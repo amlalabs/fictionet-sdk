@@ -80,7 +80,7 @@ private theorem table_entry_at
   exact ⟨entries, entries.val[slot.val], read, by
     rw [slice_getElem?_eq_val, List.getElem?_eq_getElem bound]⟩
 
-private theorem UdpSlotMint.keeps_occupancy
+theorem UdpSlotMint.keeps_occupancy
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} {capacity slot : Usize}
     {generation : U32} {tag : U64} (table : UdpSocketOccupiedTable udp before capacity)
     (mint : UdpSlotMint udp before after slot generation tag) : UdpSocketOccupiedTable udp after capacity := by
@@ -93,14 +93,23 @@ private theorem UdpSlotMint.keeps_occupancy
   · exact ⟨nonzero, set.symm ▸ mint.created, tag_of_ne_zero mint.created nonzero⟩
 
 private theorem scan_exact
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : RowsLawful (udpRowsOf udp))
+    {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {invariant : UdpSocks → Prop}
+    (beforeVisit : ∀ {capacity at_ : Usize} {before mid : UdpSocks}, UdpSocketOccupiedTable udp before capacity →
+      invariant before → at_ < capacity → sockets.udp.UdpSockets.free_if_settled udp before at_ = ok mid →
+      UdpSocketOccupiedTable udp mid capacity ∧ invariant mid ∧ mid.set = before.set)
+    (afterSkip : ∀ {before next : UdpSocks} {entries : Slice sockets.UdpEntry},
+      invariant before → udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok entries →
+      udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref next.entries = ok entries → invariant next)
+    (afterMint : ∀ {before after : UdpSocks} {at_ : Usize} {generation : U32} {tag : U64},
+      invariant before → UdpSlotMint udp before after at_ generation tag → invariant after)
     {capacity : Usize} {id : U32} {before after : UdpSocks} {at_ : Usize}
     {answer : core.result.Result sockets.UdpHandle sockets.Full}
-    (table : UdpSocketOccupiedTable udp before capacity) (set : before.set = id)
+    (table : UdpSocketOccupiedTable udp before capacity) (steady : invariant before) (set : before.set = id)
     (native : scan udp capacity id before at_ = ok (answer, after)) :
-    UdpAddScan udp capacity before at_ answer after ∧ UdpSocketOccupiedTable udp after capacity := by
+    UdpAddScan udp capacity before at_ answer after ∧ UdpSocketOccupiedTable udp after capacity ∧ invariant after := by
   generalize measureEq : capacity.val - at_.val = measure
   induction measure using Nat.strong_induction_on generalizing before after at_ answer with
   | h measure ih =>
@@ -108,13 +117,8 @@ private theorem scan_exact
       by_cases inside : at_ < capacity
       · simp only [inside, ↓reduceIte, Std.bind_assoc] at native
         obtain ⟨mid, reclaim, native⟩ := Library.bind_ok_inv native
-        obtain ⟨oldEntries, oldEntry, oldRead, oldFound⟩ := table_entry_at table inside
-        obtain ⟨_, _, reclaimed⟩ := udpSockets_reclaim_exact rows entriesLaw oldRead oldFound reclaim
-        have midTable := reclaimed.preserves_occupancy table oldRead oldFound
-        have midSet : mid.set = id := by
-          cases reclaimed with
-          | kept _ same => simpa only [same] using set
-          | freed _ _ fields _ _ _ => exact (congrArg sockets.udp.UdpSockets.set fields).trans set
+        obtain ⟨midTable, midStable, sameSet⟩ := beforeVisit table steady inside reclaim
+        have midSet : mid.set = id := sameSet.trans set
         obtain ⟨entries, entry, entriesRead, entryRead⟩ := table_entry_at midTable inside
         obtain ⟨seen, back, sameRead, readMut, lens⟩ := entriesLaw mid.entries
         obtain rfl := Library.ok_inj (entriesRead.symm.trans sameRead)
@@ -140,16 +144,16 @@ private theorem scan_exact
         have passed : ∀ reason : entry.state ≠ .Free ∨ ¬ entry.generation < core.num.U32.MAX,
             ∀ nextIndex : Usize, at_ + 1#usize = ok nextIndex →
             scan udp capacity id unchanged nextIndex = ok (answer, after) →
-            UdpAddScan udp capacity before at_ answer after ∧ UdpSocketOccupiedTable udp after capacity := by
+            UdpAddScan udp capacity before at_ answer after ∧ UdpSocketOccupiedTable udp after capacity ∧ invariant after := by
           intro reason nextIndex advance tail
           have advanced := add_val_of_ok advance
           change nextIndex.val = at_.val + 1 at advanced
           have lt : capacity.val - nextIndex.val < measure := by
             change at_.val < capacity.val at inside
             omega
-          obtain ⟨scan, checked⟩ := ih _ lt unchangedTable midSet tail rfl
+          obtain ⟨scan, checked, stable⟩ := ih _ lt unchangedTable (afterSkip midStable entriesRead noWrite) midSet tail rfl
           exact ⟨.passed inside advance reclaim ⟨entries, entry, entriesRead, entryRead, reason, noWrite⟩ rfl scan,
-            checked⟩
+            checked, stable⟩
         cases state : entry.state with
         | Named | Leaving =>
             simp only [state, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok] at native
@@ -180,13 +184,13 @@ private theorem scan_exact
                   have lt : capacity.val - nextIndex.val < measure := by
                     change at_.val < capacity.val at inside
                     omega
-                  obtain ⟨scan, reached⟩ := ih _ lt checked midSet tail rfl
-                  exact ⟨.unrepresentable inside advance reclaim rowWidth minted scan, reached⟩
+                  obtain ⟨scan, reached, stable⟩ := ih _ lt checked (afterMint midStable minted) midSet tail rfl
+                  exact ⟨.unrepresentable inside advance reclaim rowWidth minted scan, reached, stable⟩
               | some row =>
                   have result : ok (.Ok ⟨tag, row⟩, next) = ok (answer, after) := by
                     simpa only [Std.bind_ok, uncurry_apply_pair, newEntries, next, udpMintedEntry] using native
                   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-                  exact ⟨.returned inside reclaim rowWidth minted, checked⟩
+                  exact ⟨.returned inside reclaim rowWidth minted, checked, afterMint midStable minted⟩
             · rw [ite_eq_right openGeneration] at native
               simp only [Std.bind_assoc] at native
               obtain ⟨nextIndex, advance, tail⟩ := Library.bind_ok_inv native
@@ -194,7 +198,7 @@ private theorem scan_exact
       · simp only [inside, ↓reduceIte, Std.bind_ok, uncurry_apply_pair] at native
         have returned : ok (.Err (), before) = ok (answer, after) := by cases before; exact native
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj returned)
-        exact ⟨.end_ inside, table⟩
+        exact ⟨.end_ inside, table, steady⟩
 
 /-- The actual ordinary add, including each exact reclaim the native loop
 visited and the unchanged physical row capacity of the returned table. -/
@@ -208,8 +212,85 @@ theorem udpSockets_add_native_exact
     UdpAddScan udp capacity before 0#usize answer after ∧ UdpSocketOccupiedTable udp after capacity := by
   unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows at run
   rw [table.rowCount, Std.bind_ok] at run
-  exact scan_exact rows entriesLaw table rfl run
+  obtain ⟨walk, reached, _⟩ := scan_exact entriesLaw (invariant := fun _ => True) (by
+    intro capacity at_ before mid table _ inside reclaim
+    obtain ⟨entries, entry, read, picked⟩ := table_entry_at table inside
+    obtain ⟨_, _, exactStep⟩ := udpSockets_reclaim_exact rows entriesLaw read picked reclaim
+    have sameSet : mid.set = before.set := by
+      cases exactStep with
+      | kept _ same => rw [same]
+      | freed _ _ fields _ _ _ =>
+          have readSet := congrArg sockets.udp.UdpSockets.set fields
+          exact readSet
+    exact ⟨exactStep.preserves_occupancy table read picked, trivial, sameSet⟩)
+    (fun _ _ _ => trivial) (fun _ _ => trivial) table trivial rfl run
+  exact ⟨walk, reached⟩
+
+/-- No table entry is Leaving. This is the domain of the original allocation
+reader. The native scan never consults physical TX on this domain. -/
+def UdpEntriesWithoutLeaving (udp : sockets.UdpMemory UM UE U P Rows Addr) (state : UdpSocks) : Prop :=
+  ∀ entries, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref state.entries = ok entries →
+    ∀ e ∈ entries.val, e.state ≠ .Leaving
+
+theorem udpSockets_reclaim_without_leaving
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
+    {capacity slot : Usize} (table : UdpSocketOccupiedTable udp before capacity)
+    (noLeaving : UdpEntriesWithoutLeaving udp before) (inside : slot < capacity)
+    (run : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : after = before := by
+  obtain ⟨entries, entry, read, picked⟩ := table_entry_at table inside
+  have member := List.mem_of_getElem? ((slice_getElem?_eq_val entries slot).symm ▸ picked)
+  have keeping := noLeaving entries read entry member
+  unfold sockets.udp.UdpSockets.free_if_settled at run
+  rw [udpSockets_leaving_of_entry read picked, Std.bind_ok] at run
+  cases state : entry.state with
+  | Leaving => exact (keeping state).elim
+  | Free | Named =>
+      simp only [state, Bool.false_eq_true, ↓reduceIte] at run
+      exact (Library.ok_inj run).symm
+
+theorem UdpSlotMint.preserves_no_leaving
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
+    {at_ : Usize} {generation : U32} {tag : U64}
+    (noLeaving : UdpEntriesWithoutLeaving udp before) (mint : UdpSlotMint udp before after at_ generation tag) :
+    UdpEntriesWithoutLeaving udp after := by
+  intro es ref e member
+  obtain ⟨entries, entry, read, picked, _, _, _, written⟩ := mint.slots
+  obtain rfl := Library.ok_inj (ref.symm.trans written)
+  obtain ⟨index, atE⟩ := List.mem_iff_getElem?.mp member
+  rw [Slice.set_opt_val_eq, list_set_opt_some] at atE
+  by_cases same : at_.val = index
+  · subst index
+    have bound := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries at_).symm ▸ picked)).1
+    rw [List.getElem?_set_self bound] at atE
+    obtain rfl := Option.some.inj atE
+    intro eq
+    cases eq
+  · rw [List.getElem?_set_ne same] at atE
+    exact noLeaving entries read e (List.mem_of_getElem? atE)
+
+/-- The old no-Leaving domain needs only entry read/write laws. Native
+allocation still has the same real chronological scan and physical rows. -/
+theorem udpSockets_add_without_leaving
+    {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {capacity : Usize} {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (table : UdpSocketOccupiedTable udp before capacity) (noLeaving : UdpEntriesWithoutLeaving udp before)
+    (run : sockets.udp.UdpSockets.add udp before = ok (answer, after)) :
+    UdpAddScan udp capacity before 0#usize answer after ∧ UdpSocketOccupiedTable udp after capacity ∧
+      UdpEntriesWithoutLeaving udp after := by
+  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows at run
+  rw [table.rowCount, Std.bind_ok] at run
+  exact scan_exact entriesLaw (invariant := UdpEntriesWithoutLeaving udp) (by
+    intro capacity at_ before mid occupied keeping inside reclaim
+    obtain rfl := udpSockets_reclaim_without_leaving occupied keeping inside reclaim
+    exact ⟨occupied, keeping, rfl⟩)
+    (fun old read written _ seen e mem => old _ read e (by
+      obtain rfl := Library.ok_inj (written.symm.trans seen)
+      exact mem))
+    (fun old minted => minted.preserves_no_leaving old) table noLeaving rfl run
 
 #print axioms udpSockets_add_native_exact
+#print axioms udpSockets_add_without_leaving
 
 end StackGlue.Poll
