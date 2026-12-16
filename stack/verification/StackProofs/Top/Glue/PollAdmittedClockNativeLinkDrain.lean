@@ -8,9 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls Machines.Storage
 open UdpLayerTop (UdpPullHistoryItem)
-open UdpLayerTop (UdpPullHistoryItem)
 open UdpLayerSim (Ab)
-open StackHeadlineJoin (ipUpRouted)
+open StackHeadlineJoin (ipUpRouted ipUpRouted_total)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackDriven.Prepare (ipTakes networkTakes transportsTakes linkTold ipLearns)
 open LinkLayerState LinkLayerTop LinkEffect
@@ -146,15 +145,128 @@ theorem drain_link_up_reaches_at_current_time
       prior ran (failed_v6_report_replays_at entries)
   exact ⟨idle_link_pull_reaches_at drained stopped, clock, turn, due, tcpNotice, udpNotice⟩
 
+private theorem udp_error_reports_keep_ceiling
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundleInitial : Layers} {deviceMtu : U32}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
+      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+    {joined : Layers} {tick : U64} {next : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (drain : UdpSendErrorDrain Udp tick joined.upper.second next)
+    (live : OuterChainInvAtIpCeiling bundle tick joined) :
+    OuterChainInvAtIpCeiling bundle tick { joined with upper := { joined.upper with second := next } } := by
+  generalize origin : joined.upper.second = start at drain
+  induction drain generalizing joined with
+  | done _ => cases origin; exact live
+  | @step _ mid _ _ _ _ pulled _ ih =>
+    cases origin
+    obtain ⟨report, read⟩ := pull_once_to_pull Udp pulled
+    have called : (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp)).call
+        joined.upper.second tick (.inr ()) = ok (.inr report, mid) := by
+      dsimp only [udpLayerTakes] at read
+      simp [read]
+    have advance : ∀ {h : List UdpPullHistoryItem},
+        (∃ log, Rel₄ joined.upper.second log h) →
+        ∃ log, Rel₄ mid log (h ++ [.above (.call (.inr ())), .up (.answer (.inr report))]) := by
+      rintro h ⟨_, component⟩
+      obtain ⟨_, _, _, native, reached, _, _⟩ := bundle.m₄.call tick (.inr ()) trivial component
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans native)
+      exact ⟨_, reached⟩
+    obtain ⟨_, chain⟩ := live
+    exact ih (joined := { joined with upper := { joined.upper with second := mid } })
+      (chainInv_upper_second_call chain advance) rfl
+
+private theorem failed_v6_reports_keep_ceiling
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundleInitial : Layers} {deviceMtu : U32}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
+      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+    FailedV6ReportReplay tcp udp
+      (fun tick state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state) := by
+  intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
+    _ _ _ ⟨cap, live⟩ pull delivered read _ _ _ callback resume
+  let before : Layers := ⟨⟨l0, i0, control.networkPending⟩,
+    socketPair s turn control.holder, control.transportPending⟩
+  let lower : Network R MB := ⟨l1, i2, control.networkPending⟩
+  have netPull : (networkTakes R MB).pull before.lower now =
+      ok (.Taken, ⟨l1, i1, control.networkPending⟩) :=
+    chain_pull_up_done (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes linkTold
+      (ipLearns R MB) pull (deliver_link_up_notice_true_to_arrive delivered) rfl
+  have netRead : (networkTakes R MB).LayerInst.take_failed_v6
+      ⟨l1, i1, control.networkPending⟩ = ok (some hop, lower) :=
+    chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes linkTold
+      (ipLearns R MB) read
+  obtain ⟨udpAfter, failed, steps⟩ :=
+    socket_failed_v6_drain tcp udp entries turn control.holder callback
+  let pair : TransportPair TM UM B G C O U P Rows Addr :=
+    { socketPair middle turn control.holder with second := udpAfter }
+  obtain ⟨history, chain⟩ := live
+  obtain ⟨actual, actualRun, notified⟩ := chain_failed_pull_at
+    ((bundle.networkLawfulAtWithoutHeader now cap).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer))
+    ((bundle.outerResAt now).unlessoned ipLessonCall ipLessonAnswer) rfl chain netPull netRead
+  have notifiedLive : OuterChainInvAtIpCeiling bundle now
+      ⟨lower, pair, control.transportPending⟩ := by
+    have same := Library.ok_inj (actualRun.symm.trans failed)
+    refine ⟨history, ?_⟩
+    change actual = pair at same
+    rw [← same]
+    exact notified
+  have drained := udp_error_reports_keep_ceiling (joined := ⟨lower, pair, control.transportPending⟩)
+    steps notifiedLive
+  have unblocked := (pair_unblocked_socket_eq tcp udp turn control.holder resume).1
+  obtain ⟨_, h₁, h₂, net, transport, frame⟩ := drained
+  have laws := pair_lawful (num := ipUpRouted) bundle.m₃.lawful bundle.m₄.lawful
+    (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
+  obtain ⟨_, ran, reached⟩ := laws.unblocked transport
+  obtain rfl := Library.ok_inj (ran.symm.trans unblocked)
+  exact ⟨cap, _, h₁, h₂, net, reached, frame⟩
+
+/-- Replay the native Link-up drain on the clock ceiling. Its final Link read
+and each queued resolution report preserve the actual joined history. -/
+theorem drain_link_up_keeps_ceiling
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundleInitial : Layers} {deviceMtu : U32}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
+      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {s : iface.InterfaceOf R MB} {next : Stack R MB} {before after : Socks} {control : Control}
+    (cap : s.stack.last_now.val < U64.max)
+    (live : OuterChainInvAtIpCeiling bundle s.stack.last_now (joinedView s before control))
+    (ran : Stack.drain_link_up (socketUpper tcp udp) s.stack before = ok (next, after)) :
+    OuterChainInvAtIpCeiling bundle s.stack.last_now
+      (joinedView { s with stack := next } after control) := by
+  obtain ⟨_, ⟨_, _, chain⟩, stopped, _, _, _⟩ :=
+    drain_link_up_replays tcp udp (control := control)
+      (Inv := fun tick state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state)
+      (fun live read => ⟨live.1, bundle.outerPullAtCeiling _ live.1 live.2 read⟩)
+      ⟨cap, live⟩ ran (failed_v6_reports_keep_ceiling entries)
+  have native := network_pull_nothing_of_link_pull (ip := next.ip)
+    (inner := control.networkPending) stopped
+  exact ⟨_, chain_lower_pull_none_at
+    ((bundle.networkLawfulAtWithoutHeader s.stack.last_now cap).unlessoned
+      (ci := ipLessonCall) (ai := ipLessonAnswer)) rfl chain native⟩
+
 /-- Replay native Link-up maintenance under admitted history, retaining staging
 on the unchanged idle branch and recovering it at the first bridged pull. -/
 theorem admitted_staged_outer_drain_link_up
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -193,7 +305,8 @@ theorem admitted_staged_outer_drain_link_up
     rcases live with stable | ⟨target, bounded, staged⟩
     · left
       have ceiling := OuterChainInvAtIpCeiling.of_outer_of_cap stable ipClock cap
-      exact (AdmittedClockJoinedBundle.outerChainInvAtIpCeiling_of_schedule_reachAt cap ceiling fixed).to_outer
+      rw [initialView] at ceiling
+      exact (drain_link_up_keeps_ceiling entries cap ceiling native).to_outer
     · have stagedKept := staged
       have targetLive := AdmittedOuterChainInvAtLinkStage.at_target staged
       obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, linkStage⟩, _, _, _⟩, _⟩, _, _⟩ := staged
@@ -216,17 +329,12 @@ theorem admitted_staged_outer_drain_link_up
         have nativeAtTarget : Stack.drain_link_up (socketUpper tcp udp) shifted.stack
             (socketWithRows before joined.upper.first.rows) = ok (next, socketWithRows after written) :=
           drain_link_up_of_first_pull_eq advances native
-        have startAtTarget : PollReachAt tcp udp (openPollApi tcp udp deviceMtu)
-            (· = shifted.stack.last_now) (joinedWithLinkStage linkLaws joined target)
-            (joinedView shifted (socketWithRows before joined.upper.first.rows) control) := by
-          have same : joinedWithLinkStage linkLaws joined target =
-              joinedView shifted (socketWithRows before joined.upper.first.rows) control := by
-            rw [related.2]; rfl
-          rw [← same]
-          exact .start
-        have fixedAtTarget := (drain_link_up_reaches_at_current_time entries startAtTarget nativeAtTarget).1
+        have same : joinedWithLinkStage linkLaws joined target =
+            joinedView shifted (socketWithRows before joined.upper.first.rows) control := by
+          rw [related.2]; rfl
         have ceiling := OuterChainInvAtIpCeiling.of_outer_of_cap targetLive ipClock cap
-        exact (AdmittedClockJoinedBundle.outerChainInvAtIpCeiling_of_schedule_reachAt cap ceiling fixedAtTarget).to_outer
+        rw [same] at ceiling
+        exact (drain_link_up_keeps_ceiling (s := shifted) entries cap ceiling nativeAtTarget).to_outer
   obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) ran
   have nextReady : AdmittedNativePollReady udp { s with stack := next } after :=
     ⟨PrefixUdp.drain_link_ready udpRows entries ready.socketsReady ran,

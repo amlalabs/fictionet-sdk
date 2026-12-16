@@ -20,7 +20,8 @@ theorem chain_lower_prepare_none
     {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
     {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {inside : L → U64 → Prop} {arrivalOk : Bl → Prop}
-    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk)
+    {headerEvidence : Option (L → Prop)}
+    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk headerEvidence)
     {state : layer.Chain L U Rq' Rq N} {tick : U64} {lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)

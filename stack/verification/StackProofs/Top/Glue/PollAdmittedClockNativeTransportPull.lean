@@ -55,12 +55,13 @@ local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
 
 private theorem admitted_staged_outer_tcp_report_call
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {joined : Layers}
     {out : fictionet_layer_tcp.Tcp TM B G C O} {report : _}
     (live : AdmittedStagedOuter bundle linkLaws stack joined)
@@ -79,12 +80,13 @@ private theorem admitted_staged_outer_tcp_report_call
   · exact Or.inr ⟨target, bounded, chainInv_upper_first_call chain advance⟩
 
 private theorem admitted_staged_outer_udp_report_call
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {joined : Layers}
     {out : fictionet_layer_udp.Udp UM U P Rows Addr} {report : _}
     (live : AdmittedStagedOuter bundle linkLaws stack joined)
@@ -105,12 +107,13 @@ private theorem admitted_staged_outer_udp_report_call
 /-- Native transport report pulls preserve the admitted history at the current Link
 stage, along with rows, UDP readiness, and the exact report readbacks. -/
 theorem admitted_staged_outer_pull_transports
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     {s : iface.InterfaceOf R MB} {before after : Socks} {control : Control}

@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
 open Machines Machines.Calls Machines.Storage
-open StackDriven.Prepare (chainPrepare ifacePrepare ifaceEmit)
+open StackDriven.Prepare (chainPrepare ifacePrepare ifaceEmit networkTakes networkTold transportsTakes transportsLearns)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackHeadlineJoin (ipUpRouted)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
@@ -49,10 +49,11 @@ local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "udpRowOps" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "Bundle" =>
+local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial guard
+local notation "Bundle" => BundleAt none
 
 /-- Native fields preserved through the closing sweep. -/
 structure AdmittedNativePollReady
@@ -113,7 +114,8 @@ theorem AdmittedNativePollReady.of_lower_step
 /-- The admitted outer chain replay preserves history through native lower idle,
 a denied reservation, and an emitted frame. -/
 theorem LowerCall.keeps_admitted_outer_at
-    {bundle : Bundle} {before after : Point} {now : time.Instant} {answer : iface.Went}
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundle : BundleAt headerGuard} {before after : Point} {now : time.Instant} {answer : iface.Went}
     {frame : Option (Slice U8)}
     (cap : before.concrete.ifaceState.stack.last_now.val < U64.max)
     (outer : OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now before.joined)
@@ -124,9 +126,21 @@ theorem LowerCall.keeps_admitted_outer_at
       OuterChainInvAtIpCeiling bundle tick { before.joined with lower } :=
     outerChainInvAtIpCeiling_of_lower_prepare_none cap outer idle
   obtain ⟨_, initial⟩ := outer
-  have laws := bundle.outerLawfulAt tick cap
-  obtain ⟨offer, staged, _, prepare, _, stageInv, emit⟩ := laws.prepare tick rfl initial
-  change ifacePrepare Tcp Udp R MB before.joined tick = ok (offer, staged) at prepare
+  have laws := (bundle.networkLawfulAtWithoutHeader tick cap).unlessoned
+    (ci := ipLessonCall) (ai := ipLessonAnswer)
+  have prepares {lower : Network R MB} {header : layer.Header fictionet_interface_frames.Device}
+      (network : chainPrepare R MB before.joined.lower tick = ok (some header, lower)) :
+      ifacePrepare Tcp Udp R MB before.joined tick =
+        ok (some header, { before.joined with lower, pending := .Lower }) := by
+    unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare
+      layer.prepare_through layer.prepare_lower
+    unfold chainPrepare at network
+    simp only [network, bind_ok, uncurry_apply_pair]
+  have keepLower {lower : Network R MB} {header : layer.Header fictionet_interface_frames.Device}
+      (prepared : chainPrepare R MB before.joined.lower tick = ok (some header, lower)) :=
+    chain_prepare_lower_some (tells := networkTold R MB) (learns := transportsLearns Tcp Udp)
+      (I₂ := PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
+      (now := tick) laws bundle.retries.progress rfl initial prepared
   cases call with
   | idle _ idle upper pending _ =>
     have same : after.joined = { before.joined with lower := after.joined.lower } := by
@@ -136,12 +150,14 @@ theorem LowerCall.keeps_admitted_outer_at
       simpa using And.intro upper pending
     rw [same]
     exact preserveIdle idle
-  | denied _ _ prepared _ _ _ _ =>
-    exact ⟨_, (Library.ok_pair_inj (prepare.symm.trans prepared)).2 ▸ stageInv⟩
-  | @sent _ _ header len buf _ _ _ _ prepared length _ grant emitted _ =>
-    obtain ⟨sameOffer, sameStage⟩ := Library.ok_pair_inj (prepare.symm.trans prepared)
+  | denied _ network prepared _ _ _ _ =>
+    obtain ⟨_, kept, _⟩ := keepLower network
+    exact ⟨_, (Library.ok_pair_inj ((prepares network).symm.trans prepared)).2 ▸ kept⟩
+  | @sent _ _ header len buf _ _ _ network prepared length _ grant emitted _ =>
+    obtain ⟨_, _, emit⟩ := keepLower network
+    have sameStage := (Library.ok_pair_inj ((prepares network).symm.trans prepared)).2
     have bytesFit : buf.length = header.len.val := congrArg UScalar.val (grant.trans length.symm)
-    obtain ⟨written, bytes, write, _, kept⟩ := (emit header sameOffer).2.2.1 buf bytesFit
+    obtain ⟨written, bytes, write, _, kept⟩ := emit buf bytesFit
     rw [sameStage] at write
     change ifaceEmit Tcp Udp R MB _ tick buf = ok (written, bytes) at write
     exact ⟨_, (Library.ok_pair_inj (write.symm.trans emitted)).1 ▸ kept⟩
@@ -149,7 +165,8 @@ theorem LowerCall.keeps_admitted_outer_at
 /-- Replay one stable native lower step and return its exact writeback with the
 native readiness and the original poll tick's admitted history. -/
 theorem lower_step_replay_of_admitted_native_live
-    {bundle : Bundle} {before : Point} {now : time.Instant} {answer : iface.Went}
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundle : BundleAt headerGuard} {before : Point} {now : time.Instant} {answer : iface.Went}
     {stack : Stack R MB} {dev : D}
     (ready : AdmittedNativePollReady udp before.concrete.ifaceState before.concrete.sockets)
     (outer : OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now before.joined)

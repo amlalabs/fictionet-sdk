@@ -112,8 +112,9 @@ theorem Lawful.reachAt {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q 
     obtain ⟨h', _, _, j'⟩ := hm.oneCall ha hnow c jmid
     exact ⟨h', j'⟩
 
-private theorem chain_lower_pull_none_at
+theorem chain_lower_pull_none_at
     {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU Q A Q' A' : Type}
+    {headerEvidence : Option (L → Prop)}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
     {api : Api L Q A} {bound : Nat} {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop}
@@ -121,7 +122,7 @@ private theorem chain_lower_pull_none_at
     {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
     {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {inside : L → U64 → Prop} {arrivalOk : Bl → Prop}
-    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk)
+    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk headerEvidence)
     {state : layer.Chain L U Rq' Rq N} {tick : U64} {lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
@@ -135,8 +136,9 @@ private theorem chain_lower_pull_none_at
   obtain ⟨rfl, rfl⟩ := pull
   exact ⟨h1, h2, by simpa only [pulled, List.append_nil] using kept, frame⟩
 
-private theorem chain_failed_pull_at
+theorem chain_failed_pull_at
     {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU Q A Q' A' : Type}
+    {headerEvidence : Option (L → Prop)}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
     {api : Api L Q A} {bound : Nat} {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop}
@@ -144,7 +146,7 @@ private theorem chain_failed_pull_at
     {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
     {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {inside : L → U64 → Prop}
-    (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside)
+    (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside (fun _ => True) headerEvidence)
     (res : JoinResolution lo up lowerInv upperInv okT)
     {state : layer.Chain L U Rq' Rq N} {tick hop : U64} {middle lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}

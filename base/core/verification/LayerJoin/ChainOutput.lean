@@ -447,6 +447,30 @@ theorem chain_resolution_step {X : Prop} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A
       rcases hx' with hx' | hx' <;> simp [hx']
     all_goals simp [lk.up, lk.down, lk.failed, eb, ev, ed, eu, ea, dk.lower, dk.upper, dk.failed]
 
+/-- A lower offer is returned before consulting the upper layer. Its
+writeback and the later emit both retain the same joined histories. -/
+theorem chain_prepare_lower_some {headerLo : Option (L → Prop)}
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
+    (progress : ∀ {u h}, I₂ u h → ∃ v, up.LayerInst.lower_progress u = ok v ∧ I₂ v h)
+    {s : layer.Chain L U Rq' Rq N} {lower : L}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {now : U64} {hd : layer.Header Rd}
+    (ht : okT now) (inv : ChainInv lo up I₁ I₂ s H)
+    (ran : lo.LayerInst.prepare s.lower now = ok (some hd, lower)) :
+    let staged := { s with lower, pending := .Lower }
+    ∃ h, ChainInv lo up I₁ I₂ staged h ∧
+      ∀ out : Slice U8, out.length = hd.len.val →
+        ∃ next bytes, (chainT up lo tells learns).LayerInst.emit staged now out = ok (next, bytes) ∧
+          bytes.length = hd.len.val ∧ ChainInv lo up I₁ I₂ next (h ++ [.down (.unit hd.requested bytes.val)]) := by
+  obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
+  obtain ⟨offer, staged, h₁', prepared, grown, next, ops⟩ := hl.prepare now ht i₁
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (prepared.symm.trans ran))
+  obtain ⟨H₁, _, lk, eb, ev, ed, eu, ea, eh, dk⟩ :=
+    chain_grown grown (GrownOnly.refl (P := False) (now := callTime now) h₂) lk eb ev ed eu ea eh dk
+  obtain ⟨_, _, emit, unsent, deferred⟩ := ops hd rfl
+  refine ⟨H₁, ⟨_, h₂, next, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩, ?_⟩
+  exact (chain_lower_out (I₂ := I₂) (tells := tells) (learns := learns) (s := s) progress i₂ lk eb ev ed eu ea eh dk
+    emit unsent deferred).1
+
 theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
     (res : JoinResolution lo up I₁ I₂ okT)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)

@@ -52,14 +52,17 @@ local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "udpRowOps" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "Bundle" =>
+local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial guard
+local notation "Bundle" => BundleAt none
+
+variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
 
 /-- The same four-layer history, allowing Link's native clock to lag the target
 recorded during prefix configuration. -/
-def AdmittedOuterChainInvAtLinkStage (bundle : Bundle)
+def AdmittedOuterChainInvAtLinkStage (bundle : BundleAt headerGuard)
     (linkLaws : LinkStagedClockLaws R MB Rel₁) (target : U64) (j : Layers) : Prop :=
   let _ := bundle
   ∃ history, ChainInv (networkTakes R MB) (transportsTakes Tcp Udp)
@@ -72,13 +75,13 @@ def AdmittedOuterChainInvAtLinkStage (bundle : Bundle)
 
 /-- A prefix can retain ordinary admitted history or a staged Link view whose
 target clock is reachable at the next lower call. -/
-def AdmittedStagedOuter (bundle : Bundle)
+def AdmittedStagedOuter (bundle : BundleAt headerGuard)
     (linkLaws : LinkStagedClockLaws R MB Rel₁) (stack : Stack R MB) (j : Layers) : Prop :=
   AdmittedOuterChainInv bundle j ∨
     ∃ target, target.val ≤ stack.last_now.val ∧ AdmittedOuterChainInvAtLinkStage bundle linkLaws target j
 
 theorem AdmittedOuterChainInvAtLinkStage.of_outer
-    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {j : Layers}
+    {bundle : BundleAt headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁} {j : Layers}
     (outer : AdmittedOuterChainInv bundle j) :
     AdmittedOuterChainInvAtLinkStage bundle linkLaws j.lower.lower.now j := by
   obtain ⟨H, net, trans, ⟨source, ⟨h₁, h₂, ⟨g₁, link⟩, ip, paired, rest⟩, same⟩, up, keep⟩ := outer
@@ -86,7 +89,7 @@ theorem AdmittedOuterChainInvAtLinkStage.of_outer
     up, keep⟩
 
 theorem AdmittedOuterChainInvAtLinkStage.at_target
-    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {target : U64} {j : Layers}
+    {bundle : BundleAt headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁} {target : U64} {j : Layers}
     (staged : AdmittedOuterChainInvAtLinkStage bundle linkLaws target j) :
     AdmittedOuterChainInv bundle (joinedWithLinkStage linkLaws j target) := by
   obtain ⟨H, net, trans, ⟨source, ⟨h₁, h₂, ⟨g₁, link⟩, ip, paired, rest⟩, same⟩, up, keep⟩ := staged
@@ -94,7 +97,7 @@ theorem AdmittedOuterChainInvAtLinkStage.at_target
     up, keep⟩
 
 theorem AdmittedStagedOuter.to_stage
-    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {j : Layers}
+    {bundle : BundleAt headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {j : Layers}
     (staged : AdmittedStagedOuter bundle linkLaws stack j)
     (link : j.lower.lower = stack.link) (clock : stack.link.now.val ≤ stack.last_now.val) :
     ∃ target, target.val ≤ stack.last_now.val ∧ AdmittedOuterChainInvAtLinkStage bundle linkLaws target j := by
@@ -106,7 +109,7 @@ theorem AdmittedStagedOuter.to_stage
 native prepare bridge moves the proof view to Link's target before replaying
 the actual step. The receipt starts at the original native point. -/
 theorem recovering_first_lower_step_of_admitted_staged_outer
-    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : BundleAt headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {point : Point} {now : time.Instant} {answer : iface.Went} {stack : Stack R MB} {dev : D}
     (staged : AdmittedStagedOuter bundle linkLaws point.concrete.ifaceState.stack point.joined)
     (ready : AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets)

@@ -56,12 +56,13 @@ local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
 
 private theorem admitted_ceiling_of_arrive_run
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {now : U64} {before after : Layers} {frames : List (Slice U8)}
     (cap : now.val < U64.max)
     (outer : OuterChainInvAtIpCeiling bundle now before)
@@ -70,19 +71,12 @@ private theorem admitted_ceiling_of_arrive_run
   induction run with
   | nil => exact outer
   | @cons current middle _ frame _ answer step _ ih =>
-    have nonHeld := iface_arrive_ne_held Tcp Udp step
-    obtain ⟨_, chain⟩ := outer
-    obtain ⟨a, s, ran, _, arrived⟩ :=
-      (bundle.outerLawfulAt now cap).arrive now rfl { bytes := frame } trivial chain
-    change StackGlue.ifaceArrive Tcp Udp R MB current now { bytes := frame } = ok (a, s) at ran
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans step)
-    rcases arrived with ⟨_, kept, _⟩ | ⟨_, kept⟩
-    · exact ih ⟨_, kept nonHeld⟩
-    · exact ih ⟨_, kept⟩
+    exact ih (bundle.outerArriveAtCeiling now cap outer step)
 
 /-- Replay the exact native receive loop, preserving readiness and reaching ordinary
 admitted history on the first frame of a nonempty device trace. -/
 theorem admitted_staged_outer_receive_frames
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {isIp acquiring : Bool} {tick : time.Instant}
     {s next : iface.InterfaceOf R MB} {before after : Socks} {d d' : D}
@@ -92,7 +86,7 @@ theorem admitted_staged_outer_receive_frames
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
     (udpRows : RowsLawful UdpRows)

@@ -698,6 +698,63 @@ theorem AdmittedClockJoinedBundle.outerAnswersAt (bundle : BundleAt headerGuard)
     ((bundle.outerResAt T).unlessoned ipLessonCall ipLessonAnswer)
     hC.unlessoned haC.unlessoned hP haP handAt.unlessoned
 
+/-- Replay one native outer arrival at the prefix clock ceiling. No
+transport header is consulted by this native operation. -/
+theorem AdmittedClockJoinedBundle.outerArriveAtCeiling
+    (bundle : BundleAt headerGuard) (tick : U64) (bounded : tick.val < U64.max)
+    {s : Layers} {frame : Slice U8}
+    (live : OuterChainInvAtIpCeiling bundle tick s)
+    {result next} (ran : StackGlue.ifaceArrive Tcp Udp R MB s tick { bytes := frame } =
+      ok (result, next)) : OuterChainInvAtIpCeiling bundle tick next := by
+  obtain ⟨_, initial⟩ := live
+  have net := bundle.networkLawfulAtWithoutHeader tick bounded
+  have transport := pair_lawful (num := ipUpRouted)
+    (Lawful.weaken_okT (okT' := fun now => now = tick) (fun _ _ => trivial) bundle.m₃.lawful)
+    (Lawful.weaken_okT (okT' := fun now => now = tick) (fun _ _ => trivial) bundle.m₄.lawful)
+    (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
+  have hand : HandsOff
+      (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ tick))
+      (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x) :=
+    fun s h x hc hup => bundle.hand s h x (chainInv_ipCeiling_to_base hc).1 hup
+  have nonHeld := iface_arrive_ne_held Tcp Udp ran
+  obtain ⟨a, written, native, _, kept⟩ :=
+    chain_arrive (bundle.outerJoinLessonsAt tick bounded).toHeldLessons net.unlessoned
+      (bundle.networkAnswersAt tick bounded).unlessoned transport hand.unlessoned tick rfl
+      { bytes := frame } trivial initial
+  change StackGlue.ifaceArrive Tcp Udp R MB s tick { bytes := frame } = ok (a, written) at native
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans ran)
+  rcases kept with ⟨_, reached, _⟩ | ⟨_, reached⟩
+  · exact ⟨_, reached nonHeld⟩
+  · exact ⟨_, reached⟩
+
+/-- Replay one native outer pull at the prefix clock ceiling. No
+transport header is consulted by this native operation. -/
+theorem AdmittedClockJoinedBundle.outerPullAtCeiling
+    (bundle : BundleAt headerGuard) (tick : U64) (bounded : tick.val < U64.max)
+    {s : Layers}
+    (live : OuterChainInvAtIpCeiling bundle tick s)
+    {result next} (ran : (chainT (transportsTakes Tcp Udp) (networkTakes R MB)
+      (networkTold R MB) (transportsLearns Tcp Udp)).pull s tick =
+      ok (result, next)) : OuterChainInvAtIpCeiling bundle tick next := by
+  obtain ⟨_, initial⟩ := live
+  have net := bundle.networkLawfulAtWithoutHeader tick bounded
+  have transport := pair_lawful (num := ipUpRouted)
+    (Lawful.weaken_okT (okT' := fun now => now = tick) (fun _ _ => trivial) bundle.m₃.lawful)
+    (Lawful.weaken_okT (okT' := fun now => now = tick) (fun _ _ => trivial) bundle.m₄.lawful)
+    (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
+  have hand : HandsOff
+      (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ tick))
+      (fun x => evidenceOk ev₃ x ∧ evidenceOk ev₄ x) :=
+    fun s h x hc hup => bundle.hand s h x (chainInv_ipCeiling_to_base hc).1 hup
+  obtain ⟨answer, written, native, kept⟩ :=
+    chain_pull (bundle.outerJoinLessonsAt tick bounded).toHeldLessons.toLessons
+      ((bundle.outerResAt tick).unlessoned ipLessonCall ipLessonAnswer) net.unlessoned
+      (bundle.networkAnswersAt tick bounded).unlessoned transport hand.unlessoned tick rfl initial
+  change (chainT (transportsTakes Tcp Udp) (networkTakes R MB)
+      (networkTold R MB) (transportsLearns Tcp Udp)).pull s tick = ok (answer, written) at native
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans ran)
+  exact ⟨_, kept⟩
+
 end AdmittedBundleLaws
 
 #print axioms ip_told_rec_of_admitted
@@ -721,5 +778,7 @@ end AdmittedBundleLaws
 #print axioms AdmittedClockJoinedBundle.networkAnswersAt
 #print axioms AdmittedClockJoinedBundle.outerLawfulAt
 #print axioms AdmittedClockJoinedBundle.outerAnswersAt
+#print axioms AdmittedClockJoinedBundle.outerArriveAtCeiling
+#print axioms AdmittedClockJoinedBundle.outerPullAtCeiling
 
 end StackGlue.Poll
