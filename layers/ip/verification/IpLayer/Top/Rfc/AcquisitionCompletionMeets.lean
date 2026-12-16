@@ -1,0 +1,132 @@
+import IpLayer.Top.Rfc.AcquisitionCompletionArrive
+import IpLayer.Top.Rfc.AcquisitionCompletionCall
+import IpLayer.Top.Rfc.AcquisitionCompletionHeader
+import IpLayer.Top.Rfc.AcquisitionCompletionNonCall
+import IpLayer.Top.Rfc.AcquisitionCompletionPrepare
+import IpLayer.Top.Rfc.Reasm6Delivers
+
+/-! Ordinary IP refinement with every native IP request and its actual completion. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerBuild
+open FictionetSpec.Ip.Host Machines Machines.Calls RfcFormIpReading
+
+set_option autoImplicit false
+
+namespace IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+private theorem ip_meets_rfc_with_acquisition_aux
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop}
+    (configured : HostsOf hosts c₀ e4 g4 g6)
+    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    MeetsRfc (ipCompletionNativeLayer mem) (ipTotalApi mem)
+      (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
+      (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct)
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true := by
+  have old := ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 (ct := ct) configured timeout
+  refine {
+    kept := fun live => live.2
+    arrive := fun now b => ipRelWithCompletion_arrive configured timeout now b
+    call := fun now q _ => ipRelWithCompletion_call configured timeout now q
+    pull := fun now => ipRelWithCompletion_pull configured timeout now
+    header := fun rq => ipRelWithCompletion_header configured timeout rq
+    want := fun now rq => ipRelWithCompletion_want configured timeout now rq
+    prepare := fun now => ipRelWithCompletion_prepare configured now
+    unblocked := fun live => ipRelWithCompletion_unblocked configured timeout live
+    wake := ?_
+    progress := ?_ }
+  · intro s l h live
+    obtain ⟨wake, ran, bound⟩ := old.wake live.1
+    refine ⟨wake, ran, ?_⟩
+    intro recover
+    rw [ipRfcWithCompletion_latest] at recover
+    exact bound recover
+  · obtain ⟨rank, burst, taken, nothing, quiet, later, emit, unsent⟩ := old.progress
+    refine ⟨rank, burst, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro s l h now next live ran
+      exact taken now next live.1 ran
+    · intro s l h now next live ran
+      exact nothing now next live.1 ran
+    · intro s l h now next live ran
+      exact quiet now next live.1 ran
+    · intro s l h now prep next wake live ranPrep ranPull ranWake finite limit
+      rw [ipRfcWithCompletion_clock] at limit ⊢
+      exact later now prep next wake live.1 ranPrep ranPull ranWake finite limit
+    · intro s l h now hd prep out next out' live ran len writes
+      exact emit now hd prep out next out' live.1 ran len writes
+    · intro s l h now hd prep reason after live ran rejects
+      exact unsent now hd prep reason after live.1 ran rejects
+
+/-- Every successful native IP build supplies an initial state of the ordinary
+form whose total API includes the actual unit return of acquisition. -/
+theorem ip_meets_rfc_with_acquisition
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
+      mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
+    (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
+      mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst)
+    (hR4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst
+      mem.coreconvertAsMutSelf_Routes4SliceRoute4Inst)
+    (hR6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst
+      mem.coreconvertAsMutSelf_Routes6SliceRoute6Inst)
+    (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
+      mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
+    (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
+      mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
+    (hMs : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessagesSliceMessageInst
+      mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
+    (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+      mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
+      mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      Machines.Calls.MeetsRfc
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+          mem)
+        (IpLayerTop.ipTotalApi mem)
+        (RfcFormIpReading.ipRfcWithCompletion
+          (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+            config.reassembly_timeout_ms config.loopback
+            (addrs4.val.map fun e => (e.address, e.«prefix»))
+            (addrs6.val.map fun e => (e.address, e.«prefix»))
+            groups4.val groups6.val)
+          RfcFormIpReading.ipHostChoices)
+        RfcFormIpReading.ipReadingWithCompletion
+        RfcFormIpReading.ipMaxPacketLen
+        RfcFormIpReading.ipBack
+        RfcFormIpReading.ipBackUp
+        Rel
+        (fun rq n => n = rq.payload.val)
+        (fun rd n => n = rd.bytes.val) true := by
+  have hlaws : MemLaws mem :=
+    { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
+      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
+  obtain ⟨g4', g6', hb⟩ :=
+    ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  have hto_half := hb.timeout_half
+  let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+    config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  have initial : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) s₀ [] [] :=
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl,
+      ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩
+  exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
+    ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,
+    ip_meets_rfc_with_acquisition_aux hH hto_half⟩
+
+end IpLayerTop
