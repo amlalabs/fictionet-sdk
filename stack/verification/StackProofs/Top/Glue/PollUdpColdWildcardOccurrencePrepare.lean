@@ -114,6 +114,16 @@ private theorem select_entry {ledger : List ColdWildcardLedgerEntry}
     rw [replace, List.filterMap_append, List.filterMap_cons]
     exact reports
 
+/-- Update the phase of the exact selected tracker entry at its structural
+ledger index, keeping the same physical position and all other occurrences. -/
+theorem ColdWildcardLedgerAlignment.replace_queued_phase
+    {ledger : List ColdWildcardLedgerEntry} {older newer : List ColdWildcardTracked}
+    {occ : ColdWildcardOccurrence} {pos : Nat} {phase : ColdWildcardPhase} (next : ColdWildcardPhase)
+    (aligned : ColdWildcardLedgerAlignment ledger (older ++ ⟨occ, pos, phase⟩ :: newer) none) :
+    ∃ id : Nat, ledger[id]? = some ⟨occ, .queued pos phase⟩ ∧
+      ColdWildcardLedgerAlignment (ledger.set id ⟨occ, .queued pos next⟩)
+        (older ++ ⟨occ, pos, next⟩ :: newer) none := select_entry next aligned
+
 private theorem actual_prepared_head {mem : memory.Memory UM U P Rows Addr}
     {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {before : UdpState}
     {ordinary : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
