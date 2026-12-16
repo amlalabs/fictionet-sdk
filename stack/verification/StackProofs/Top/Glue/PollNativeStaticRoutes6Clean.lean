@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollNativeRoute4OperativeHeader
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 
@@ -387,7 +388,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     exact clean.of_same_routes rfl
   | commit _ =>
     obtain ⟨_, rfl⟩ := step
-    exact IpNativeStaticRoutes6Clean.of_routes_nil _ _ rfl
+    exact fun _ _ member => redirectRoutes_ipv4 member
   | configuredOut _ _ =>
     obtain ⟨_, _, _, _, _, rfl⟩ := step
     exact clean

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollEntryIpConfiguredArrival
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
@@ -12,19 +13,19 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- A configuration commit starts with an empty persistent route cache.
+/-- After a configuration the route cache holds the Redirect in force and nothing else.
 Non-broadcast installed gateways give the remaining prepare condition. -/
 theorem IpNativeStaticRoutes4Clean.of_commit
-    {c₀ : Config} {before after : IpEvolvedState}
-    {gw4 : U32} {gw6 : U128} {e4 : List Cidr4} {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {six : Whole.Six} (s : StackDriven.IpState R MB)
-    (committed : IpNativeEvolvedStep c₀ before (.commit gw4 gw6 e4 r4 r6 six) after)
-    (legal : ∀ row ∈ r4, bcastHop4 e4 row.gateway = false) :
+    {c₀ : Config} {before after : IpEvolvedState} {change : IpCommit} (s : StackDriven.IpState R MB)
+    (committed : IpNativeEvolvedStep c₀ before (.commit change) after)
+    (redirect : redirOf s.host = change.redirect (before.settings c₀)
+      ⟨before.gateway4, before.addrs4, before.routes4⟩)
+    (legal : ∀ row ∈ change.routes4, bcastHop4 change.addrs4 row.gateway = false) :
     IpNativeStaticRoutes4Clean after.addrs4 after.routes4 s after.q.paths := by
-  obtain ⟨_, _, rfl⟩ := committed
-  refine ⟨?_, ?_⟩
-  · intro _ row member
-    exact (List.not_mem_nil member).elim
+  obtain ⟨_, rfl⟩ := committed
+  refine ⟨fun _ _ member _ => ?_, ?_⟩
+  · rw [redirect]
+    exact mem_redirectRoutes member
   · intro r₁ member _ _ _ broadcast
     rw [legal r₁ member] at broadcast
     cases broadcast

@@ -239,8 +239,7 @@ structure IpNativeEvolvedInv
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true →
-    bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
   routeCache : IpConfiguredRouteCache c e6 r4 r6 s
   reasm : ∃ reasmCfg : HostConfig,
     (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
@@ -255,7 +254,7 @@ structure IpNativeEvolvedInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : PathsInv c (redirOf s.host) q.paths
+  paths : ConfiguredPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
   ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
   ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
@@ -280,7 +279,7 @@ structure IpNativeEvolvedInv
   pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
-  six : SixRel s.host.six e6 c.gateway6 q.six
+  six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
   sixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   holdNone : s.reasm.holding = s.reasm.count

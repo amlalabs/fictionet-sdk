@@ -112,7 +112,7 @@ private theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : Ip
     exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
       by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi]⟩
   | commit _ =>
-    obtain ⟨_, _, rfl⟩ := h1; obtain ⟨_, _, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl⟩
+    obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl⟩
   | configuredOut _ _ =>
     obtain ⟨_, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi⟩

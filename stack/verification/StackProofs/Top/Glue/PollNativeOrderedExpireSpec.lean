@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrder
 import StackProofs.Top.Glue.PollNativeStaticRoutes4Clean
 
@@ -308,16 +309,18 @@ theorem IpNativeStaticRoutes4CacheClean.noStaleRoute4
   · exact Or.inl hr4
   · exact Or.inr (clean.noStaleDefault hr4)
 
-/-- Every accepted `Stack.configure` commit yields `IpNativeStaticRoutes4CacheClean`
-unconditionally (zero non-broadcast route restriction). -/
+/-- After a configuration the route cache holds the Redirect in force and nothing else,
+whatever the gateways of the new routes are. -/
 theorem IpNativeStaticRoutes4CacheClean.of_commit
-    {c₀ : Config} {before after : IpEvolvedState}
-    {gw4 : U32} {gw6 : U128} {e4 : List Cidr4} {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {six : Whole.Six} (s : StackDriven.IpState R MB)
-    (committed : IpNativeEvolvedStep c₀ before (.commit gw4 gw6 e4 r4 r6 six) after) :
+    {c₀ : Config} {before after : IpEvolvedState} {change : IpCommit} (s : StackDriven.IpState R MB)
+    (committed : IpNativeEvolvedStep c₀ before (.commit change) after)
+    (redirect : redirOf s.host = change.redirect (before.settings c₀)
+      ⟨before.gateway4, before.addrs4, before.routes4⟩) :
     IpNativeStaticRoutes4CacheClean after.routes4 s after.q.paths := by
-  obtain ⟨_, _, rfl⟩ := committed
-  exact ⟨fun _ _ member => (List.not_mem_nil member).elim⟩
+  obtain ⟨_, rfl⟩ := committed
+  refine ⟨fun _ _ member _ => ?_⟩
+  rw [redirect]
+  exact mem_redirectRoutes member
 
 /-- Native static IPv4 wrap preserves `IpNativeStaticRoutes4CacheClean` both when
 the Redirect is unchanged and when its key is evicted. -/
