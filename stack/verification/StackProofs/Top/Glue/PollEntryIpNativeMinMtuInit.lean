@@ -163,8 +163,9 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   simp only [Result.ok.injEq, Prod.mk.injEq] at hmutCache4 hmutCache6
   obtain ⟨slice4, write4⟩ := hmutCache4
   obtain ⟨slice6, write6⟩ := hmutCache6
-  obtain ⟨cache4Init, fill4, size4⟩ := slice_fill_len PathMtu4.Insts.CoreCloneClone
-    (fun _ => rfl) cache4 NO_PMTU4
+  obtain ⟨cache4Init, fill4, size4, empty4⟩ := Library.ok_of_spec
+    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone cache4 NO_PMTU4
+      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
   obtain ⟨cache6Init, fill6, size6, empty6⟩ := Library.ok_of_spec
     (core.slice.Slice.fill.spec Pmtu6.Insts.CoreCloneClone cache6 NO_PMTU6
       (by change (ok NO_PMTU6 : Result Pmtu6) ⦃ e => e = NO_PMTU6 ⦄; simp))
@@ -175,24 +176,10 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     ⟨re, refRe, by rw [hneed_sl, ← hneed_rb]; exact hsre_len⟩ (hostOf cfg [] [] [] [])
   have hr0 : ip0.reasm = r0 := Result.ok_injective (reasmNew.symm.trans hnew0.ok_eq)
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem R MB) ip0 ipCfg).mp hCfg
-  obtain ⟨prior4, configuredBack4, configured4⟩ := hlaws.lawP4.fields_at ip0.host.pmtu4
-  have configuredArena := rC.cacheMut.symm.trans configured4.mut_eq
-  simp only [Result.ok.injEq, Prod.mk.injEq] at configuredArena
-  obtain ⟨configuredRead, configuredWrite⟩ := configuredArena
   have keptArena4 : ip0.host.pmtu4 = backP4 cache4Init := by
     rw [hostEq, rH.outEq]; dsimp only [IpEffect.hostNewState]; rw [write4, ← cache4Eq]
-  have keptArena6 : ip0.host.pmtu6 = backP6 cache6Init := by
-    rw [hostEq, rH.outEq]; dsimp only [IpEffect.hostNewState]; rw [write6, ← cache6Eq]
-  have priorSize : prior4.length = cache4.length := by
-    have same := configured4.ref_eq
-    rw [keptArena4, law4.back_ref cache4Init size4, Result.ok.injEq] at same
-    rw [← same, size4]
-  obtain ⟨cleared4, clear4, clearedSize, empty4⟩ := Library.ok_of_spec
-    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone prior4 NO_PMTU4
-      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
-  have clearedEq := rC.cacheFill; rw [configuredRead, clear4, Result.ok.injEq] at clearedEq
   obtain ⟨m6, hm6, hm6v⟩ :=
-    IpLayerPmtu.host_mtu6_spec (ipMem R MB) (IpEffect.clearedHost ip0.host (wC.back wC.cleared))
+    IpLayerPmtu.host_mtu6_spec (ipMem R MB) (IpEffect.clearedHost ip0.host)
   have hmtu6 : wC.mtu6.val = cfg.mtu.val := by
     have hcall := rC.mtu6Call.symm.trans hm6; rw [Result.ok.injEq] at hcall
     rw [hcall, hm6v]; unfold IpLayerPmtu.hostMtu6
@@ -214,7 +201,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         route_limits := (layout.routes4, layout.routes6),
         last4 := (0#u32, none), last6 := (0#u128, 0#u128, none),
         last4_until := core.num.U64.MAX, last6_until := core.num.U64.MAX,
-        redirect4_set := false, pmtu4 := wC.back wC.cleared, has_pmtu4 := false,
+        redirect4_set := false, redirect4_gw := 0#u32,
         payload_max := (p4.1, p6.2),
         six := { NO_CONFIGURED6 with gateway := cfg.gateway6, changes := 1#u64 } } } := by
     dsimp only [s]; rw [hout, hostEq, rH.outEq, hpay4Eq, hpay6Eq]; rfl
@@ -322,12 +309,12 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         · rw [empty6, List.take_replicate]; exact tableOk_none _ _
       pmtu4 := by
         dsimp only [q₀, initialWholeState]
-        refine ⟨cleared4, ?_, ?_, ?_, ?_⟩
+        refine ⟨cache4Init, ?_, ?_, ?_, ?_⟩
         · refine ⟨?_, ?_, (by rw [hsEq]; intro h; cases h), ?_⟩
-          · rw [hsEq]; show (ipMem R MB).coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref (wC.back wC.cleared) = _
-            rw [configuredWrite, ← clearedEq]; exact configured4.back_ref _ clearedSize
-          · rw [hsEq]; show layout.path_mtu_entries.1.val ≤ cleared4.length
-            rw [clearedSize, priorSize]; have := roomCache4; scalar_tac
+          · rw [hsEq]; show (ipMem R MB).coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref (wH.pmtu4Back wH.pmtu4Filled) = _
+            rw [write4, ← cache4Eq]; exact law4.back_ref _ size4
+          · rw [hsEq]; show layout.path_mtu_entries.1.val ≤ cache4Init.length
+            rw [size4]; have := roomCache4; scalar_tac
           · intro _ row present
             have inArena := List.mem_of_mem_take present
             rw [empty4, List.mem_replicate] at inArena; simp [inArena.2, NO_PMTU4]
