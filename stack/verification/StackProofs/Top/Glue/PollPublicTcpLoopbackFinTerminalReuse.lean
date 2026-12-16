@@ -214,4 +214,48 @@ theorem bare_ip_loopback_tcp_terminal_reuse
 
 #print axioms bare_ip_loopback_tcp_terminal_reuse
 
+/-- The final quiet TCP egress iteration advances socket bookkeeping before
+the native finish call sees the already drained close report. -/
+def loopbackTerminalFinishInput (postPull : AppVecSockets) : AppVecSockets :=
+  { postPull with tcp := { postPull.tcp with now := 0#u64, input := false, touched := true } }
+
+/-- The fifth actual close poll returns the swept sockets. The subsequent
+native allocation consumes precisely that poll result. -/
+structure LoopbackTcpFifthCloseReuse
+    (ifc : iface.InterfaceOf 7172#usize 6000#usize) (ss postPull : AppVecSockets)
+    (packet : Slice U8) (old client : sockets.TcpHandle)
+    (spare : Option (LoopbackTcpRow × sockets.TcpEntry))
+    (start : LoopbackTcpTerminalPreSweep (loopbackTerminalFinishInput postPull) old client spare) where
+  reuse : LoopbackTcpTerminalReuse start
+  poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    ifc loopbackZeroInstant ⟨[packet], none⟩ ss =
+      ok (.SocketStateChanged, ifc, ⟨[], none⟩, reuse.swept)
+
+/-- Assemble the fifth public poll from its exact native receive/pull,
+quiescent scheduler, and the same native terminal finish and allocation. -/
+theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
+    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss received postPull : AppVecSockets}
+    {packet : Slice U8} {old client : sockets.TcpHandle}
+    {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
+    (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
+      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ ss =
+        ok (true, ifc, ⟨[], none⟩, received))
+    (pull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc received =
+      ok (true, ifc, postPull))
+    (due : postPull.tcp.due_at = 0#u64) (input : postPull.tcp.input = true)
+    (prepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      vecTcpMemory postPull.tcp.host 0#u64 = ok (none, postPull.tcp.host))
+    (quiet : BareIpLoopbackStackQuiet ifc.stack)
+    (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
+    (config : ss.config_gen = ifc.stack.config_gen)
+    (start : LoopbackTcpTerminalPreSweep (loopbackTerminalFinishInput postPull) old client spare) :
+    Nonempty (LoopbackTcpFifthCloseReuse ifc ss postPull packet old client spare start) := by
+  obtain ⟨reuse⟩ := bare_ip_loopback_tcp_terminal_reuse start
+  have finish := bare_ip_loopback_egress_quiet_multi ifc postPull reuse.swept _
+    quiet due input prepare reuse.sweep
+  exact ⟨⟨reuse, bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[packet], none⟩ ⟨[], none⟩ ⟨[], none⟩
+    ss received postPull reuse.swept true true .SocketStateChanged quiet now changed config receive pull finish⟩⟩
+
+#print axioms bare_ip_loopback_tcp_fifth_close_poll_and_reuse
+
 end StackGlue.Poll
