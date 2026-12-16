@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
-import FictionetStack.Groups.sockets_udp_calls_UdpSockets_bind
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
+import UdpLayer.Lemmas.Sim.BindFrame
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
 import FictionetStack.Groups.sockets_udp_calls_ends_of
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
@@ -39,45 +40,19 @@ theorem udpSockets_bind_preserves_tableInv
     UdpSocketTableInv udp us' ∧
     us'.entries = us.entries ∧ us'.count = us.count ∧
     us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen := by
-  unfold sockets.udp_calls.UdpSockets.bind at hBind
-  obtain ⟨r, hRowOf, hBind⟩ := Library.bind_ok_inv hBind
-  cases r with
-  | Err _ =>
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-    exact ⟨inv, rfl, rfl, rfl, rfl⟩
-  | Ok slot =>
-    dsimp only at hBind
-    obtain ⟨_, es, eSlot, _, hRef, _, _, hGetSlot, hNamedSlot, _⟩ :=
-      (inv.row_of_nonzero_tag_iff hNz slot).mp hRowOf
-    split at hBind
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-      exact ⟨inv, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 us.udp.rows slot
-      rw [hRowMut, Std.bind_ok] at hBind
-      cases oRow with
-      | none =>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-        rw [udpRows.2.2.2 us.udp.rows slot rowBack hRowMut]
-        exact ⟨inv, rfl, rfl, rfl, rfl⟩
-      | some row =>
-        simp only [uncurry_apply_pair] at hBind
-        have hStep (rowFinal : Socket U P) :
-            UdpSocketTableInv udp { us with udp := { us.udp with rows := rowBack (some rowFinal) } } := by
-          obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut rowFinal
-          exact inv.of_named_row_only hRef hGetSlot hNamedSlot hc
-            (fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte])
-        split at hBind
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-          exact ⟨hStep row, rfl, rfl, rfl, rfl⟩
-        · obtain ⟨⟨bo, row1⟩, _, hBind⟩ := Library.bind_ok_inv hBind
-          cases bo with
-          | Bound _ =>
-            obtain ⟨row2, _, hTail⟩ := Library.bind_ok_inv hBind
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTail)
-            exact ⟨hStep row2, rfl, rfl, rfl, rfl⟩
-          | Refused _ =>
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-            exact ⟨hStep row1, rfl, rfl, rfl, rfl⟩
+  cases udpSockets_checked_bind_of_run hBind with
+  | invalidHandle | missingRow | occupiedRow => exact ⟨inv, rfl, rfl, rfl, rfl⟩
+  | checked slot _ _ final lookup _ _ checked =>
+      obtain ⟨_, _, _, _, hRef, _, _, hGetSlot, hNamedSlot, _⟩ :=
+        (inv.row_of_nonzero_tag_iff hNz slot).mp lookup
+      have laws : UdpLayerSim.RowsOk (udpRowsOf udp) :=
+        ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨udpRows.1, udpRows.2.1⟩, udpRows.2.2.1, udpRows.2.2.2⟩
+      have frame := UdpLayerSim.bind_at_frame laws checked
+      have preserved := inv.of_named_row_only hRef hGetSlot hNamedSlot frame.count frame.others
+      have finalInv : UdpSocketTableInv udp { us with udp := final } := ⟨preserved.count⟩
+      have tooBig := congrArg Udp.too_big frame.fields
+      have chosen := congrArg Udp.chosen frame.fields
+      exact ⟨finalInv, rfl, rfl, tooBig, chosen⟩
 
 /-- `UdpSockets.close` preserves `UdpSocketTableInv`, `count`, `too_big`, and
 `chosen`. -/

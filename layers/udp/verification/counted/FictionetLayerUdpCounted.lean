@@ -85,6 +85,7 @@ public import FictionetLayerUdpCounted.specific
 public import FictionetLayerUdpCounted.takes
 public import FictionetLayerUdpCounted.total
 public import FictionetLayerUdpCounted.udp_addresses
+public import FictionetLayerUdpCounted.unspecified
 public import FictionetLayerUdpCounted.unspecified_source
 public import FictionetLayerUdpCounted.wrap_slot
 public import FictionetLayerUdpCounted.zero_checksum

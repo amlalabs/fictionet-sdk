@@ -304,7 +304,6 @@ fn a_refused_open_frees_its_row() {
             .err(),
         Some(Error::Unaddressable)
     );
-    assert_eq!(a.bind_udp(0).err(), Some(Error::Unaddressable));
     assert_eq!(
         a.listen_with(80, |o| o.hop_limit = Some(0)).err(),
         Some(Error::InvalidOption)
@@ -322,6 +321,43 @@ fn a_refused_open_frees_its_row() {
     for s in u {
         a.close(s).unwrap();
     }
+}
+
+#[test]
+fn a_udp_port_is_bound_once_for_an_address() {
+    let (mut a, _da, _b, _db) = world();
+    let any = a.bind_udp(53).unwrap();
+    assert_eq!(a.bind_udp(53).err(), Some(Error::InUse));
+    let own = IpAddress::v4(10, 0, 0, 1);
+    assert_eq!(a.bind_udp((own, 53)).err(), Some(Error::InUse));
+    let other = a.bind_udp((own, 54)).unwrap();
+    assert_eq!(a.bind_udp(54).err(), Some(Error::InUse));
+    a.close(any).unwrap();
+    let again = a.bind_udp(53).unwrap();
+    a.close(again).unwrap();
+    a.close(other).unwrap();
+}
+
+#[test]
+fn a_udp_bind_names_an_address_the_interface_holds() {
+    // No poll yet: the bind reads the addresses the interface holds now.
+    let (mut a, _da, _b, _db) = world();
+    let foreign = IpAddress::v4(10, 0, 0, 9);
+    assert_eq!(a.bind_udp((foreign, 53)).err(), Some(Error::NotLocal));
+    let own = a.bind_udp((IpAddress::v4(10, 0, 0, 1), 53)).unwrap();
+    a.close(own).unwrap();
+}
+
+#[test]
+fn a_udp_bind_to_port_zero_takes_an_ephemeral_port() {
+    let (mut a, _da, _b, _db) = world();
+    let first = a.bind_udp(0).unwrap();
+    let second = a.bind_udp(0).unwrap();
+    let mut port = |s| a.udp(s).status().unwrap().endpoint.port;
+    let (p, q) = (port(&first), port(&second));
+    assert!(p >= 1024 && q >= 1024 && p != q, "{p} {q}");
+    a.close(first).unwrap();
+    a.close(second).unwrap();
 }
 
 #[test]
@@ -565,13 +601,7 @@ fn ipv4_bootstrap_round_trip() {
     let (mut d, mut peer) = pipes();
     let mut net = Net::new_acquiring(config(2), limits, &mut d, Instant::ZERO).unwrap();
     let shared = net.bind_udp(68).unwrap();
-    let other = net.bind_udp(68).unwrap();
-    let Err(refused) = net.start_bootstrap(shared) else {
-        panic!("a shared port acquired")
-    };
-    assert_eq!(refused.error(), Error::PortShared);
-    let shared = refused.into_socket();
-    net.close(other).unwrap();
+    assert_eq!(net.bind_udp(68).err(), Some(Error::InUse));
     let boot = net.start_bootstrap(shared).unwrap();
     net.send_broadcast(&boot, 67, b"discover").unwrap();
     let r = net.send_broadcast_with(&boot, 67, 3, |room| {

@@ -58,32 +58,6 @@ theorem borrow_check_wildcard4_loopback (addrs : UdpAddresses) :
   unfold check
   simp [hZero, lift, bareIpLoopbackAddr_not_group4, bareIpLoopbackAddr_ne_zero]
 
-theorem borrow_rows_count2 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
-    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
-      (mkSlice [rowA, rowB] (by simp)) = ok 2#usize := by
-  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
-  exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, mkSlice_val]))
-
-theorem borrow_rows_get0 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
-    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row
-      (mkSlice [rowA, rowB] (by simp)) 0#usize = ok (some rowA) := by
-  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-    core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val,
-    mkSlice_val, concrete_usize0_val, List.getElem?_cons_zero, Std.bind_ok]
-
-theorem borrow_rows_get1 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
-    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row
-      (mkSlice [rowA, rowB] (by simp)) 1#usize = ok (some rowB) := by
-  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-    core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val,
-    mkSlice_val, concrete_usize1_val, List.getElem?_cons_succ, List.getElem?_cons_zero, Std.bind_ok]
-
 theorem borrow_fits_family_v4_1480 (len : Usize) (hFit : len.val ≤ 1452) :
     fits_family (.V4 borrowedBareIpLoopbackOctets) len 1480#usize 1460#usize = ok true := by
   unfold fits_family fits
@@ -187,7 +161,8 @@ private theorem check_sources_single_outbound
     have hChk : check borrowUdpMem.AddressListInst bareIpLoopbackCidr.address 0#u128 addrs m.local =
         ok .Held := by rw [hLoc]; exact borrow_check_wildcard4_loopback addrs
     rw [hSameFam, Std.bind_ok, ite_eq_left rfl, hChk, Std.bind_ok]
-    simp only [hLoc, lift, Std.bind_ok, UdpEffect.group4_eq,
+    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8))
+    simp only [hLoc, lift, Std.bind_ok, shifted,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     apply thenOk (a := (met, id)) rfl
     apply thenOk hIdxMut

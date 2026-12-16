@@ -65,8 +65,11 @@
 //!   with `may_send` never set; an ICMP error is in `take_error()`, and
 //!   with a user timeout set (`options.timeout`) the connection closes
 //!   when it runs out. The handle stays valid: close it.
-//! - **Port 0.** `connect(remote, 0)` takes an ephemeral local port;
-//!   `listen(0)` and `bind_udp(0)` are refused with `Unaddressable`.
+//! - **Port 0.** `connect(remote, 0)` and `bind_udp(0)` take an ephemeral
+//!   local port; `listen(0)` is refused with `Unaddressable`.
+//! - **A UDP port in use.** A second `bind_udp` on a port another socket
+//!   holds for the address is `InUse`, and one to an address the interface
+//!   does not hold `NotLocal`, as Linux answers.
 //! - **Short writes.** TCP `send` queues what fits and gives the count,
 //!   zero when the buffer is full. `send_queue` in the status counts octets
 //!   sent and not yet acknowledged as well as those not yet sent.
@@ -599,11 +602,14 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// A UDP socket bound to `local`: a port, `(address, port)` or an
-    /// endpoint. It holds one UDP row.
+    /// endpoint; port 0 takes an ephemeral one (RFC 6056). It holds one UDP
+    /// row.
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free, `Unaddressable` for port 0; the row is
+    /// `Full` when no row is free, `InUse` when another socket holds the
+    /// port for the address, `NotLocal` for an address the interface does
+    /// not hold, `Unaddressable` when no ephemeral port is free; the row is
     /// free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
@@ -622,6 +628,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut UdpOptions),
     ) -> Result<UdpSocket, Error> {
+        self.iface.core().sync_sockets(&mut self.sockets);
         let h = self.sockets.add_udp()?;
         let udp = self.sockets.udp_mut();
         let opened = match udp.options(h) {

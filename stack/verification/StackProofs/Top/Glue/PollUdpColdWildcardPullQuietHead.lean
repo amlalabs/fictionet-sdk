@@ -126,9 +126,9 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
         unfold Udp.held_source
         rw [send.sameFamily, bind_ok, config.source4, config.source6,
           UdpEffect.check_eq config.addresses, hChk, bind_ok, bind_ok, hFit, bind_ok]; rfl
-      have withdrawn : withdrawnOf m.entry = true := by simp [hEnt, hW, withdrawnOf]
+      have named := udp_namedOf_of_nonzero send.sameFamily hNz
       have verdict : Verdict mem s i false false true := by
-        simpa [withdrawn] using Verdict.specified copied hus held awaits hFit
+        simpa [named] using Verdict.specified copied hus held awaits hFit
       exact ⟨true, _, verdict, Or.inr ⟨rfl, rfl⟩,
         retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal send.reported hNz hAbs⟩
 

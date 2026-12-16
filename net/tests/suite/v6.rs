@@ -926,6 +926,7 @@ fn ethernet_refuses_queued_ipv6_datagrams_when_the_link_mtu_disables_ipv6() {
             Some(address) => IpListenEndpoint::from((address, 5000)),
             None => IpListenEndpoint::from(5000),
         };
+        w.a.core().sync_sockets(&mut w.sa);
         w.sa.udp_mut().bind(handle, local.into()).unwrap();
         let socket = w.sa.udp_mut();
         socket

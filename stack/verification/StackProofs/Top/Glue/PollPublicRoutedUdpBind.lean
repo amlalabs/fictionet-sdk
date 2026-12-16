@@ -27,6 +27,20 @@ structure NativeUdpBoundCall (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (.Bind { address := localEndpoint.address, port := localEndpoint.port, remote := none }) scratch =
       ok (some (.Bound answer (some slot)), after.sockets.udp.udp, scratch)
 
+/-- The public bind keeps the path notice UDP owes IP. -/
+private theorem udpSockets_bind_keeps_notice (rows : RowsLawful (udpRowsOf udp))
+    {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle}
+    {endpoint : sockets.ListenEndpoint} {result : core.result.Result Unit sockets.udp.BindError}
+    (run : sockets.udp_calls.UdpSockets.bind udp us handle endpoint = ok (result, us')) :
+    us'.udp.too_big = us.udp.too_big := by
+  cases udpSockets_checked_bind_of_run run with
+  | invalidHandle | missingRow | occupiedRow => rfl
+  | checked _ _ _ _ _ _ _ checked =>
+    have laws : UdpLayerSim.RowsOk (udpRowsOf udp) :=
+      ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨rows.1, rows.2.1⟩, rows.2.2.1, rows.2.2.2⟩
+    have kept := congrArg Udp.too_big (UdpLayerSim.bind_at_frame laws checked).fields
+    exact kept
+
 theorem native_udp_bound_recorded
     {deviceMtu : U32} {before after : State} {handle : sockets.UdpHandle}
     {localEndpoint : sockets.ListenEndpoint} {count slot : Usize} (now : U64) (scratch : Slice U8)
@@ -58,27 +72,8 @@ theorem native_udp_bound_recorded
   have tableFor : UdpSocketTableInv udp before.sockets.udp → UdpSocketTableInv udp after.sockets.udp :=
     fun table => (udpSockets_bind_preserves_tableInv rows table tag native).1
   have tooBig : after.sockets.udp.udp.too_big = none := by
-    unfold sockets.udp_calls.UdpSockets.bind at native
-    rw [named, Std.bind_ok] at native
-    dsimp only at native
-    split at native
-    · cases (Prod.mk.inj (Library.ok_inj native)).1
-    · obtain ⟨row, back, _, read⟩ := rows.1 before.sockets.udp.udp.rows slot
-      rw [read, Std.bind_ok] at native
-      cases row with
-      | none => cases (Prod.mk.inj (Library.ok_inj native)).1
-      | some row =>
-        simp only [uncurry_apply_pair] at native
-        split at native
-        · cases (Prod.mk.inj (Library.ok_inj native)).1
-        · obtain ⟨⟨bound, row'⟩, _, native⟩ := Library.bind_ok_inv native
-          cases bound with
-          | Refused _ => cases (Prod.mk.inj (Library.ok_inj native)).1
-          | Bound _ =>
-            obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
-            have final := (Prod.mk.inj (Library.ok_inj native)).2
-            rw [← final]
-            exact quiet
+    rw [(udpSockets_bind_keeps_notice rows native)]
+    exact quiet
   let domain : PublicUdpBindDomain udp before localEndpoint handle count slot :=
     ⟨tag, counts, named, inside, first, own, apart⟩
   let call : NativeRoutedMixedCall driver tcp udp deviceMtu before after :=

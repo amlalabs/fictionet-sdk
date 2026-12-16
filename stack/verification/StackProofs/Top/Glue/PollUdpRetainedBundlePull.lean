@@ -332,9 +332,9 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
                 rw [hSend0.sameFamily, bind_ok, hss.body.config.source4, hss.body.config.source6,
                   UdpEffect.check_eq hss.body.config.addresses, hChkU0, bind_ok,
                   bind_ok, hfit, bind_ok]; rfl
-              have hWithT : withdrawnOf m.entry = true := by simp [hEnt0, hW0, withdrawnOf]
+              have hNamed := udp_namedOf_of_nonzero hSend0.sameFamily hNz0
               have hVer : Verdict mem s1 at' false false true := by
-                simpa [hWithT] using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
+                simpa [hNamed] using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .sourceNotLocal
                 (.Sent (.Refused .SourceNotLocal)) rfl true rfl hVer fun pay2 packet hBnd2 hSend2 =>
                   retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal hSend2.reported hNz0 hAbs0

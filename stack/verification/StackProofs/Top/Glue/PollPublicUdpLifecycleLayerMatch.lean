@@ -2,20 +2,14 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
 import FictionetLayerUdp.Groups.Udp_bind_loop0
+import UdpLayer.Effect.BindAt
 
-/-! # Layer-call equivalence for `UdpSockets.bind`
-
-Characterizes the exact sufficient premises under which the public facade
-`UdpSockets.bind` matches the verified `Udp.call .Bind` transition on `us.udp`.
-In the Rust source (`stack/src/sockets/udp_calls.rs`), `UdpSockets.bind` writes
-directly to the addressed row via `Socket::bind` + `Socket::check_source`
-rather than delegating to `Udp::bind`, so it does not check `Udp::own` on
-explicit addresses, does not check `overlaps` against other rows, and does not
-require `slot` to be the first unbound row. Stating those three premises
-explicitly gives exact state equivalence with `Udp.call .Bind`. -/
+/-! Native checked bind and the legacy first-free raw bind comparison.
+The raw operation remains a separate API. This comparison is for existing
+fixtures that prove the caller's named row is the first available row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
-open Machines.Storage UdpLayerSim
+open Machines.Storage UdpLayerSim fictionet_interface_datagrams_with_ports
 
 set_option autoImplicit false
 
@@ -225,11 +219,47 @@ private theorem bind_loop1_picks_slot
             (fun h => hGtSlot (by have : at_.val ≠ slot.val := fun hv => hNeSlot (UScalar.eq_of_val_eq hv); omega))
   exact hInd count.val 0#usize core.num.Usize.MAX (by simp) (Nat.zero_le _) (fun _ => rfl) (fun h => by simp at h)
 
-/-- Sufficient premises for `UdpSockets.bind` to match `Udp.call (.Bind ...)`:
-when `slot` is the first unbound row below `count`, any explicit `loc.address`
-is owned by `us.udp` (`Udp.own = ok true`), and no currently bound row overlaps
-`loc`, a succeeding `UdpSockets.bind` produces the exact same `Udp` layer state
-as `Udp.call .Bind`. -/
+private theorem find_free_picks_slot
+    {mem : memory.Memory UM U P Rows Addr} (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {u : Udp UM U P Rows Addr} {count slot : Usize} {row : Socket U P}
+    (countRead : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok count)
+    (inside : slot.val < count.val)
+    (first : ∀ (j : Usize) (sock : Socket U P), j.val < slot.val →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows j = ok (some sock) → sock.port ≠ 0#u16)
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows slot = ok (some row))
+    (free : row.port = 0#u16) :
+    Udp.find_free_row mem u = ok (some slot) := by
+  have search : ∀ (k : Nat) (i : Usize), slot.val - i.val = k → i.val ≤ slot.val →
+      Udp.find_free_row_loop mem u.rows count i = ok (some slot) := by
+    intro k
+    induction k with
+    | zero =>
+        intro i distance le
+        have same : i = slot := UScalar.eq_of_val_eq (by omega)
+        subst i
+        have lt : slot < count := by scalar_tac
+        rw [Udp.find_free_row_loop]
+        simp only [lt, ↓reduceIte, read, Std.bind_ok, free]
+    | succ k ih =>
+        intro i distance le
+        have before : i.val < slot.val := by omega
+        have lt : i < count := by scalar_tac
+        obtain ⟨current, _, rowRead, _⟩ := rows.1 u.rows i
+        obtain ⟨j, next, jVal⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+        change j.val = i.val + 1 at jVal
+        have rest := ih j (by omega) (by omega)
+        rw [Udp.find_free_row_loop]
+        simp only [lt, ↓reduceIte, rowRead, Std.bind_ok]
+        cases current with
+        | none => simpa only [next, Std.bind_ok] using rest
+        | some sock =>
+            simp only [first i sock before rowRead, ↓reduceIte, next, Std.bind_ok]
+            exact rest
+  rw [Udp.find_free_row, countRead, Std.bind_ok]
+  exact search slot.val 0#usize (by simp) (Nat.zero_le _)
+
+/-- Existing first-free fixtures have exactly the same raw layer output.
+The public checked call itself can bind any named free row. -/
 theorem udpSockets_bind_eq_udp_call
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
@@ -256,45 +286,68 @@ theorem udpSockets_bind_eq_udp_call
     intro hm
     have hM : core.num.Usize.MAX.val = Usize.max := by simp [core.num.Usize.MAX, Usize.max]
     have h2 : count.val ≤ Usize.max := by scalar_tac
-    rw [hm, hM] at hSlotLt; omega
-  unfold sockets.udp_calls.UdpSockets.bind at hBind
-  rw [hRowOf, Std.bind_ok] at hBind
-  dsimp only at hBind
-  by_cases hPort0 : loc.port = 0#u16
-  · simp only [hPort0, ↓reduceIte] at hBind; cases (Prod.mk.inj (Library.ok_inj hBind)).1
-  · simp only [hPort0, ↓reduceIte] at hBind
-    obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 us.udp.rows slot
-    rw [hRowMut, Std.bind_ok] at hBind
-    cases oRow with
-    | none => cases (Prod.mk.inj (Library.ok_inj hBind)).1
-    | some row =>
-      simp only [uncurry_apply_pair] at hBind
-      by_cases hRowPort : row.port = 0#u16
-      · have hNotNe : (row.port != 0#u16) = false := by simp [hRowPort]
-        simp only [hNotNe, Bool.false_eq_true, ↓reduceIte] at hBind
-        obtain ⟨⟨bo, row1⟩, hSockBind, hBind⟩ := Library.bind_ok_inv hBind
-        simp only [uncurry_apply_pair] at hBind
-        cases bo with
-        | Refused _ => cases (Prod.mk.inj (Library.ok_inj hBind)).1
-        | Bound bp =>
-          obtain ⟨row2, hCheck, hTail⟩ := Library.bind_ok_inv hBind
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTail)
-          refine ⟨.Bound bp, ?_⟩
-          unfold Udp.call Udp.bind
-          cases hAddr : loc.address with
-          | none =>
-            rw [hAddr] at hSockBind hNoOverlap
-            have hLoop := bind_loop0_picks_slot udpRows hSlotLt hSlotNotMax hFirstFree
-              ⟨row, hRead, hRowPort⟩ hNoOverlap hRowMut hSockBind hCheck
-            simp only [hPort0, ↓reduceIte, hCount, Std.bind_ok, hLoop, uncurry_apply_pair]
-          | some a =>
-            have hOwnA := hOwn a hAddr
-            rw [hAddr] at hSockBind hNoOverlap
-            have hLoop := bind_loop1_picks_slot udpRows hSlotLt hSlotNotMax hFirstFree
-              ⟨row, hRead, hRowPort⟩ hNoOverlap hRowMut hSockBind hCheck
-            simp only [hOwnA, hPort0, ↓reduceIte, hCount, Std.bind_ok, hLoop, uncurry_apply_pair]
-      · have hNe : (row.port != 0#u16) = true := by simp [hRowPort]
-        simp only [hNe, ↓reduceIte] at hBind; cases (Prod.mk.inj (Library.ok_inj hBind)).1
+    rw [hm, hM] at hSlotLt
+    omega
+  have receipt := udpSockets_checked_bind_of_run hBind
+  generalize resultEq : (core.result.Result.Ok () : core.result.Result Unit sockets.udp.BindError) =
+    status at receipt
+  cases receipt with
+  | invalidHandle | missingRow | occupiedRow => cases resultEq
+  | checked actual row outcome final lookup read free bindAt =>
+      have selected := Library.ok_inj (lookup.symm.trans hRowOf)
+      have sameSlot := core.result.Result.Ok.inj selected
+      subst actual
+      cases outcome with
+      | Refused reason => cases reason <;> cases resultEq
+      | Bound answer =>
+          refine ⟨.Bound answer, ?_⟩
+          have bind := (bind_at_effect (udpMemOf udp) _ _ _ _ _).mp bindAt
+          change Udp.call (udpMemOf udp) us.udp now
+            (.Bind { address := loc.address, port := loc.port, remote := none }) out =
+            ok (some (.Bound (.Bound answer) (some slot)), final, out)
+          cases bind with
+          | named _ _ _ fixed _ result =>
+              cases result with
+              | wrote writer bound checked =>
+                  change loc.port ≠ 0#u16 at fixed
+                  unfold Udp.call Udp.bind
+                  cases address : loc.address with
+                  | none =>
+                      rw [address] at hNoOverlap bound
+                      have scan := bind_loop0_picks_slot udpRows hSlotLt hSlotNotMax hFirstFree
+                        ⟨row, read, free⟩ hNoOverlap writer bound checked
+                      simp only [fixed, ↓reduceIte, hCount, Std.bind_ok, scan, uncurry_apply_pair]
+                  | some a =>
+                      have own := hOwn a address
+                      rw [address] at hNoOverlap bound
+                      have scan := bind_loop1_picks_slot udpRows hSlotLt hSlotNotMax hFirstFree
+                        ⟨row, read, free⟩ hNoOverlap writer bound checked
+                      simp only [own, Std.bind_ok, ↓reduceIte, fixed, hCount, scan, uncurry_apply_pair]
+          | drawn _ _ _ zero draw selection result =>
+              cases result with
+              | @wrote back _ _ last _ writer bound checked =>
+                  change loc.port = 0#u16 at zero
+                  have pick := find_free_picks_slot udpRows hCount hSlotLt hFirstFree read free
+                  unfold Udp.call Udp.bind
+                  have rawEphemeral : Udp.bind_ephemeral (udpMemOf udp) us.udp
+                      { address := loc.address, port := loc.port, remote := none } =
+                      ok (.Bound (.Bound answer) (some slot),
+                        { UdpLayerSim.drewPort us.udp with rows := back (some last) }) := by
+                    unfold Udp.bind_ephemeral
+                    rw [pick, Std.bind_ok]
+                    dsimp only
+                    rw [draw, Std.bind_ok]
+                    simp only [UdpLayerSim.drewPort] at selection writer bound checked
+                    simp only [lift, Std.bind_ok, selection, writer, bound, checked,
+                      uncurry_apply_pair]
+                  cases address : loc.address with
+                  | none =>
+                      rw [address, zero] at rawEphemeral
+                      simp only [zero, ↓reduceIte, rawEphemeral, Std.bind_ok, uncurry_apply_pair]
+                  | some a =>
+                      have own := hOwn a address
+                      rw [address, zero] at rawEphemeral
+                      simp only [own, Std.bind_ok, ↓reduceIte, zero, rawEphemeral, uncurry_apply_pair]
 
 end BindLayerMatchAndBypass
 

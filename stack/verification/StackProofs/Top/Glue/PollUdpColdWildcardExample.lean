@@ -166,7 +166,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     _, _, _, _, _, hTcp5, hGen0, _, _, hUdpCount, _, _, _, hUdp5,
     hView5, hLoc5, hRem5, hPort5, hEnt5, hOct5, _, _, _, _, _, _,
     hS2Udp, hS3Udp, hS4Udp, hRowOfA2, hRowOfB3, hRowOfA4⟩ :=
-    standard_borrowed_cold_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB
+    standard_borrowed_cold_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB distinctPorts
       borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
   -- Establish `UdpConfiguredStableRel` on `ss.udp.udp` and advance across the two `bind` calls.
   have storage := borrowUdpStorageLaws .Off

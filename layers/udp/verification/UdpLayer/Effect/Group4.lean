@@ -34,4 +34,12 @@ theorem group4_eq (a : U32) : group4 a = ok (isGroup4 a) := by
       fun h => UScalar.eq_of_val_eq (by rw [hzv]; exact h)⟩
   rw [htop]
 
+/-- The shift `group4` reads, and the group address it tells. -/
+theorem group4_shift (a : U32) : ∃ top, a >>> 28#i32 = ok top ∧
+    isGroup4 a = (decide (top = 14#u32) || decide (a = core.num.U32.MAX)) := by
+  have run := group4_eq a
+  unfold group4 at run
+  obtain ⟨top, shifted, run⟩ := Library.bind_ok_inv run
+  exact ⟨top, shifted, (Library.ok_inj run).symm⟩
+
 end UdpEffect

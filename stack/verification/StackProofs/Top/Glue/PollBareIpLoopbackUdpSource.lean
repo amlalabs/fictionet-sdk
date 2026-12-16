@@ -128,7 +128,8 @@ private theorem check_one_queue (q : OwnedQueue) (ad : UdpAddresses)
     apply thenOk indexRun
     rw [entry]
     simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, family, checkHeld]
-    simp only [localAddr, lift, Std.bind_ok, UdpEffect.group4_eq, Bool.and_false,
+    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8))
+    simp only [localAddr, wildcard4, lift, Std.bind_ok, shifted, Bool.and_false,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     apply thenOk asMut
     apply thenOk indexMut

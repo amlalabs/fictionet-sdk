@@ -126,13 +126,14 @@ def Queue.check_sources_loop
               | fictionet_core.addresses.Address.V4 a =>
                 counted_do
                 let address ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
-                let b2 ← group4 address
-                _root_.Counted.C.pure ((address != 0#u32) && (¬ b2))
+                let i3 ← _root_.Counted.lift (address >>> 28#i32)
+                _root_.Counted.C.pure (((address != 0#u32) && (i3 != 14#u32)) && (address !=
+                  core.num.U32.MAX))
               | fictionet_core.addresses.Address.V6 a =>
                 counted_do
                 let address ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
-                let b2 ← group6 address
-                _root_.Counted.C.pure ((address != 0#u128) && (¬ b2))
+                let i3 ← _root_.Counted.lift (address >>> 120#i32)
+                _root_.Counted.C.pure ((address != 0#u128) && (i3 != 255#u128))
             let b2 ←
               match checked with
               | SourceCheck.Unchecked => _root_.Counted.C.pure true
@@ -270,8 +271,6 @@ theorem Queue.check_sources_loop.up
   have := @fictionet_layer_udp.Counted.wrap_slot.up
   have := @fictionet_layer_udp.Counted.same_family.up
   have := @fictionet_layer_udp.Counted.check.up
-  have := @fictionet_layer_udp.Counted.group4.up
-  have := @fictionet_layer_udp.Counted.group6.up
   apply (up_iff_okThen _ _).mpr
   revert t seen
   apply fictionet_layer_udp.Queue.check_sources_loop.fixpoint_induct (motive := fun countedF => ∀ t seen,
@@ -297,8 +296,6 @@ theorem Queue.check_sources_loop.down
   have := @fictionet_layer_udp.Counted.wrap_slot.down
   have := @fictionet_layer_udp.Counted.same_family.down
   have := @fictionet_layer_udp.Counted.check.down
-  have := @fictionet_layer_udp.Counted.group4.down
-  have := @fictionet_layer_udp.Counted.group6.down
   apply (down_iff_okThen _ _).mpr
   revert t seen
   apply Queue.check_sources_loop.fixpoint_induct (motive := fun countedG => ∀ t seen,

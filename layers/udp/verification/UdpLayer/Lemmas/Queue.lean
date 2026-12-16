@@ -51,12 +51,12 @@ private theorem read_recheck_named (localAddress : fictionet_core.addresses.Addr
       let named ← match localAddress with
         | .V4 a => do
           let address ← lift (core.num.U32.from_be_bytes a)
-          let grouped ← group4 address
-          ok ((address != 0#u32) && (¬ grouped))
+          let top ← address >>> 28#i32
+          ok (((address != 0#u32) && (top != 14#u32)) && (address != core.num.U32.MAX))
         | .V6 a => do
           let address ← lift (core.num.U128.from_be_bytes a)
-          let grouped ← group6 address
-          ok ((address != 0#u128) && (¬ grouped))
+          let top ← address >>> 120#i32
+          ok ((address != 0#u128) && (top != 255#u128))
       let missing ← match checked with
         | .Unchecked => ok true
         | .Held => ok false
@@ -65,8 +65,15 @@ private theorem read_recheck_named (localAddress : fictionet_core.addresses.Addr
         | .Withdrawn => ok false
       if (missing && wasHeld) && named then ok .Withdrawn else ok checked) =
       ok (recheckOf localAddress source checked) := by
-  cases localAddress <;> cases source <;> cases checked <;>
-    simp [lift, UdpEffect.group4_eq, UdpEffect.group6_eq, recheckOf, namedSource] <;> split <;> rfl
+  cases localAddress with
+  | V4 a =>
+    obtain ⟨top, shifted, group⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes a)
+    cases source <;> cases checked <;>
+      simp [lift, shifted, group, recheckOf, namedSource, and_assoc] <;> split <;> rfl
+  | V6 a =>
+    obtain ⟨top, shifted, group⟩ := UdpEffect.group6_shift (core.num.U128.from_be_bytes a)
+    cases source <;> cases checked <;>
+      simp [lift, shifted, group, recheckOf, namedSource] <;> split <;> rfl
 
 theorem recheckOf_unchecked (localAddress : fictionet_core.addresses.Address)
     (previous : SourceCheck) :

@@ -30,7 +30,7 @@ pub enum Error {
     /// the connection is gone.
     InvalidState,
     /// An address or port is unspecified or unreachable: port 0 for a
-    /// listen or bind, an unspecified or broadcast remote.
+    /// listen, an unspecified or broadcast remote.
     Unaddressable,
     /// Nothing to receive now, or no room to send now.
     WouldBlock,
@@ -46,6 +46,12 @@ pub enum Error {
     InvalidOption,
     /// IPv4 bootstrap: another socket holds the port.
     PortShared,
+    /// A UDP bind to a port another socket holds for the address (Linux's
+    /// `EADDRINUSE`).
+    InUse,
+    /// A UDP bind to an address the interface does not hold (Linux's
+    /// `EADDRNOTAVAIL`).
+    NotLocal,
     /// IPv4 bootstrap: the socket is not bound.
     NotBound,
     /// IPv4 bootstrap: the socket is bound to an address or a remote.
@@ -101,6 +107,8 @@ impl core::fmt::Display for Error {
             Self::TooLarge => "the datagram is longer than the interface sends",
             Self::InvalidOption => "a setting out of range",
             Self::PortShared => "another socket holds the port",
+            Self::InUse => "the port is in use",
+            Self::NotLocal => "the interface does not hold the address",
             Self::NotBound => "the socket is not bound",
             Self::NotAnyIpv4 => "the socket is bound to an address or a remote",
             Self::NotAcquiring => "this network's UDP sockets may not acquire an address",
@@ -182,7 +190,7 @@ from_core! {
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }
     RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, InvalidCount }
     OptionsError { InvalidHandle, InvalidOption }
-    BindError { InvalidHandle, InvalidState, Unaddressable }
+    BindError { InvalidHandle, InvalidState, Unaddressable, InUse, NotLocal }
     UdpSendError { InvalidHandle, Unaddressable, WouldBlock, TooLarge, InvalidCount }
     UdpRecvError { InvalidHandle, WouldBlock, Truncated }
     UdpOptionsError { InvalidHandle, InvalidOption }

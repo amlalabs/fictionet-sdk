@@ -128,7 +128,7 @@ theorem standard_borrowed_udp_bare_ip_loopback_exchange
     _, _, _, _, hNe, hTcp5, hGen0, _, _, hUdpCnt5, _, _, _, hUdp5,
     hView5, hLoc5, hRem5, hPort5, hEnt5, hOct5,
     hRowA5, hRowB5, hRecvA5, hRecvB5, hNoObsB5⟩ :=
-    standard_borrowed_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB
+    standard_borrowed_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB distinctPorts
       borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
   have hNoObsA5 : ∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hA out dest data.val := by
     intro dest

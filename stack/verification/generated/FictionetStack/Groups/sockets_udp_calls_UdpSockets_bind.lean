@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
-public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
+public import FictionetLayerUdp.Groups.Udp_bind_row
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -45,53 +46,53 @@ def sockets.udp_calls.UdpSockets.bind
   let r ← sockets.udp.UdpSockets.row_of UdpMemoryInst self h
   match r with
   | core.result.Result.Ok «at» =>
-    if «local».port = 0#u16
-    then ok (core.result.Result.Err sockets.udp.BindError.Unaddressable, self)
-    else
-      let (o, row_mut_back) ←
-        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-          self.udp.rows «at»
-      match o with
-      | none =>
-        let t := row_mut_back none
-        ok (core.result.Result.Err sockets.udp.BindError.InvalidHandle,
-          { self with udp := { self.udp with rows := t } })
-      | some row =>
-        if row.port != 0#u16
-        then
-          let t := row_mut_back o
-          ok (core.result.Result.Err sockets.udp.BindError.InvalidState,
-            { self with udp := { self.udp with rows := t } })
-        else
-          let (bo, row1) ←
-            fictionet_layer_udp.Socket.bind
-              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-              row
-              {
-                address := «local».address,
-                port := «local».port,
-                remote := none
-              }
-          match bo with
-          | fictionet_interface_datagrams_with_ports.BindOutcome.Bound _ =>
-            let row2 ←
-              fictionet_layer_udp.Socket.check_source
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.AddressListInst
-                row1 self.udp.source4 self.udp.source6 self.udp.addresses
-            let t := row_mut_back (some row2)
-            ok (core.result.Result.Ok (),
-              { self with udp := { self.udp with rows := t } })
-          | fictionet_interface_datagrams_with_ports.BindOutcome.Refused _ =>
-            let t := row_mut_back (some row1)
+    let o ←
+      UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
+        self.udp.rows «at»
+    match o with
+    | none =>
+      ok (core.result.Result.Err sockets.udp.BindError.InvalidHandle, self)
+    | some row =>
+      if row.port != 0#u16
+      then ok (core.result.Result.Err sockets.udp.BindError.InvalidState, self)
+      else
+        let (bo, u) ←
+          fictionet_layer_udp.Udp.bind_at
+            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp «at»
+            {
+              address := «local».address,
+              port := «local».port,
+              remote := none
+            }
+        match bo with
+        | fictionet_interface_datagrams_with_ports.BindOutcome.Bound _ =>
+          ok (core.result.Result.Ok (), { self with udp := u })
+        | fictionet_interface_datagrams_with_ports.BindOutcome.Refused br =>
+          match br with
+          | fictionet_interface_datagrams_with_ports.BindRefusal.PortRange =>
             ok (core.result.Result.Err sockets.udp.BindError.Unaddressable,
-              { self with udp := { self.udp with rows := t } })
+              { self with udp := u })
+          | fictionet_interface_datagrams_with_ports.BindRefusal.PortZero =>
+            ok (core.result.Result.Err sockets.udp.BindError.Unaddressable,
+              { self with udp := u })
+          | fictionet_interface_datagrams_with_ports.BindRefusal.NotLocal =>
+            ok (core.result.Result.Err sockets.udp.BindError.NotLocal,
+              { self with udp := u })
+          | fictionet_interface_datagrams_with_ports.BindRefusal.FamilyMismatch
+            =>
+            ok (core.result.Result.Err sockets.udp.BindError.Unaddressable,
+              { self with udp := u })
+          | fictionet_interface_datagrams_with_ports.BindRefusal.InUse =>
+            ok (core.result.Result.Err sockets.udp.BindError.InUse,
+              { self with udp := u })
+          |
+            fictionet_interface_datagrams_with_ports.BindRefusal.NoEphemeralPort
+            =>
+            ok (core.result.Result.Err sockets.udp.BindError.Unaddressable,
+              { self with udp := u })
+          | fictionet_interface_datagrams_with_ports.BindRefusal.TableFull =>
+            ok (core.result.Result.Err sockets.udp.BindError.Unaddressable,
+              { self with udp := u })
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.udp.BindError.InvalidHandle, self)
 

@@ -162,6 +162,7 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
     (settled : RoutedSettledSockets ss) (synced : RoutedSyncedSockets ss) (unused : RoutedUnusedUdp ss)
     (current : ss.config_gen = s.stack.config_gen)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
+    (distinctPorts : portA ≠ portB)
     (data : Slice U8) (fits : data.length ≤ 1452) :
     ∃ (s₁ s₂ s₃ s₄ queued final : AppVecSockets) (a b : sockets.UdpHandle) (frame : Slice U8)
       (packet : Ipv4Datagram),
@@ -178,7 +179,7 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
   obtain ⟨s₁, s₂, s₃, s₄, queued, a, b, rowA, rowB, m, met, pay, addA, addB, distinct, bindA, bindB, send,
       rows, atA, atB, view, loc, remote, toPort, len, held, octets, _, emptyRxB, emptyTxB, entries, count,
       frameQueued⟩ :=
-    routed_settled_udp_send ss synced unused portA portB nonzeroA nonzeroB routedPeerOctets destination data fits
+    routed_settled_udp_send ss synced unused portA portB nonzeroA nonzeroB distinctPorts routedPeerOctets destination data fits
   have tcpSame : queued.tcp = ss.tcp := by rw [frameQueued]
   have genSame : queued.config_gen = s.stack.config_gen := by rw [frameQueued]; exact current
   have udpSame : queued.udp.udp = { ss.udp.udp with rows := queued.udp.udp.rows } :=
@@ -293,7 +294,7 @@ theorem routed_loopback_readdress_tie_send
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
-    (_differentPorts : portA ≠ portB)
+    (differentPorts : portA ≠ portB)
     (data : Slice U8) (_nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (fresh configured restaged reconfigured : iface.InterfaceOf R0 MB0)
       (ss out out' s₁ s₂ s₃ s₄ queued final : AppVecSockets)
@@ -309,7 +310,7 @@ theorem routed_loopback_readdress_tie_send
   obtain ⟨_, _, _, _, _, _, _, _, _, hops, _, unchanged, clock, _⟩ := facts
   obtain ⟨s₁, s₂, s₃, s₄, queued, final, a, b, frame, packet, sent⟩ :=
     settled_send routedHopTwin routedRowTwin routedRowWide reconfigured out' stamp ready polled hops clock
-      unchanged settled synced unused current portA portB nonzeroA nonzeroB data fits
+      unchanged settled synced unused current portA portB nonzeroA nonzeroB differentPorts data fits
   exact ⟨fresh, configured, restaged, reconfigured, ss, out, out', s₁, s₂, s₃, s₄, queued, final, a, b,
     frame, packet, tie, sent⟩
 

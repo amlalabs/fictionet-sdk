@@ -137,7 +137,7 @@ theorem retained_ordinaryHeld_unfit_outcomes (mem : memory.Memory UM U P Rows Ad
     rw [h.select]; simp [hfirst, hus, hsb, hun]
 
 /-- A named source unavailable at the head is dropped and rechecked.
-The withdrawal tag and the size check determine the returned refusal. -/
+The actual address family, nonzero source, and size determine the refusal. -/
 theorem retained_unavailable_named_outcomes (mem : memory.Memory UM U P Rows Addr)
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsOk (uRowsCont mem))
@@ -153,7 +153,7 @@ theorem retained_unavailable_named_outcomes (mem : memory.Memory UM U P Rows Add
     (hSrcOk : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false)
     {fits : Bool} (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok fits) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-    ∃ sPull, udpPull mem s0 now = ok (answerOf false (fits && withdrawnOf m'.entry), sPull) ∧
+    ∃ sPull, udpPull mem s0 now = ok (answerOf false fits, sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -175,9 +175,11 @@ theorem retained_unavailable_named_outcomes (mem : memory.Memory UM U P Rows Add
   have hwaits := awaits_source_false_of_nonzero mem s hNz
   obtain ⟨back, back2, q', sock'', _, _, href, hrm2, hck⟩ := drop_and_recheck_head mem hM hRows h
   let sPop : UdpState := { s with rows := back (some { sock with tx := q', wait_v6 := .None }) }
-  have hun : Udp.unsendable mem s at_ now = ok (answerOf false (fits && withdrawnOf m'.entry), { sPop with rows := back2 (some sock'') }) :=
-    (unsendable_effect mem _ _ _ _ _).mpr
-      (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld hwaits hFits) (.dropped href) (.some hrm2 hck))
+  have named := udp_namedOf_of_nonzero h.sameFamily hNz
+  have verdict : Verdict mem s at_ false false fits := by
+    simpa [named] using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld hwaits hFits
+  have hun : Udp.unsendable mem s at_ now = ok (answerOf false fits, { sPop with rows := back2 (some sock'') }) :=
+    (unsendable_effect mem _ _ _ _ _).mpr (.checked verdict (.dropped href) (.some hrm2 hck))
   refine ⟨?_, { sPop with rows := back2 (some sock'') }, ?_, sPop, back2 (some sock''), href, .some hrm2 hck, rfl⟩
   · unfold udpPrepare Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     simp only [h.sendError0]; rw [h.select]; simp [hfirst, hus, hsb]
@@ -186,7 +188,7 @@ theorem retained_unavailable_named_outcomes (mem : memory.Memory UM U P Rows Add
       h.sendError0]
     rw [h.select]; simp [hfirst, hus, hsb, hun]
 
-/-- A queued named source never marked as held keeps the existing refusal. -/
+/-- An unavailable named source is refused according to the actual size check. -/
 theorem retained_ordinaryLost_outcomes (mem : memory.Memory UM U P Rows Addr)
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsOk (uRowsCont mem))
@@ -199,11 +201,13 @@ theorem retained_ordinaryLost_outcomes (mem : memory.Memory UM U P Rows Addr)
     (hCheck : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m'.local = .Unchecked)
     (hSrcOk : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-    ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+    ∃ fits sPull, fits_family m'.remote m'.len s.size4_max s.size6_max = ok fits ∧
+      udpPull mem s0 now = ok (answerOf false fits, sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   obtain ⟨fits, hFits, _⟩ := fits_family_ok m'.remote m'.len s.size4_max s.size6_max
-  simpa [hEnt, withdrawnOf, answerOf] using
+  obtain ⟨prepared, sPull, pull, popped, rows, drop, recheck, exactRows⟩ :=
     retained_unavailable_named_outcomes mem hM hRows h hEnt (Or.inl rfl) hNz hCheck hSrcOk hFits
+  exact ⟨prepared, fits, sPull, hFits, pull, popped, rows, drop, recheck, exactRows⟩
 
 /-- A fitting head whose previously held named source was withdrawn returns the source refusal. -/
 theorem retained_withdrawn_outcomes (mem : memory.Memory UM U P Rows Addr)
@@ -221,7 +225,7 @@ theorem retained_withdrawn_outcomes (mem : memory.Memory UM U P Rows Addr)
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
     ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
-  simpa [hEnt, withdrawnOf, answerOf] using
+  simpa [answerOf] using
     retained_unavailable_named_outcomes mem hM hRows h hEnt (Or.inr rfl) hNz hCheck hSrcOk hFits
 
 /-- A previously accepted named source which disappeared gives the source
@@ -480,14 +484,9 @@ theorem retained_selectedHead_outcome (mem : memory.Memory UM U P Rows Addr)
       exact .prepared hd false hPull hPrep hSrc hDst hInit ⟨hLen, hLe⟩
   · obtain ⟨hPrep, sPull, hPull, sPop, t', hDrop, hRec, hEq⟩ :=
       retained_unavailable_named_outcomes mem hM hRows h hEnt hChk.2 hNz hChk.1 hSrcOk hFits
-    rcases hChk.2 with hUnchecked | hWithdrawn
-    · have hReason : answerOf false (fits && withdrawnOf m'.entry) =
-          .Up (.Sent (.Refused .DoesNotFit)) := by simp [hEnt, hUnchecked, withdrawnOf, answerOf]
-      exact .refused .DoesNotFit sPull sPop t' hPrep (by rw [← hReason]; exact hPull) hDrop hRec hEq
-    · cases fits
-      · exact .refused .DoesNotFit sPull sPop t' hPrep (by simpa [answerOf] using hPull) hDrop hRec hEq
-      · exact .refused .SourceNotLocal sPull sPop t' hPrep
-          (by simpa [hEnt, hWithdrawn, withdrawnOf, answerOf] using hPull) hDrop hRec hEq
+    cases fits
+    · exact .refused .DoesNotFit sPull sPop t' hPrep hPull hDrop hRec hEq
+    · exact .refused .SourceNotLocal sPull sPop t' hPrep hPull hDrop hRec hEq
 
 end RetainedSourceOutcomes
 

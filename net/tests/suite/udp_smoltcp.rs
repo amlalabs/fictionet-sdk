@@ -8,7 +8,7 @@
 //!   does not hold never reaches UDP (RFC 1122 section 3.2.1.3: a host
 //!   discards a datagram not addressed to it); the test gives the interface
 //!   a second address and checks that a socket bound to the first does not
-//!   take a datagram to the second, and one bound to a port alone does.
+//!   take a datagram to the second.
 //! - `test_doesnt_accept_wrong_port`: the datagram for no socket is answered
 //!   with ICMP Port Unreachable (RFC 1122 section 4.1.3.1), which smoltcp's
 //!   socket test does not see.
@@ -160,6 +160,7 @@ impl Host {
     }
 
     fn bind(&mut self, h: UdpHandle, local: impl Into<IpListenEndpoint>) -> Result<(), BindError> {
+        self.iface.core().sync_sockets(&mut self.set);
         self.set.udp_mut().bind(h, local.into().into())
     }
 
@@ -243,11 +244,29 @@ fn remote_metadata_with_local() -> UdpTo {
     }
 }
 
+/// smoltcp refuses a bind to port 0 with `Unaddressable`; as on Linux, it
+/// takes an ephemeral port here (RFC 6056), and an address the interface
+/// does not hold is refused.
 #[test]
 fn test_bind_unaddressable() {
     let mut host = Host::new(&[LOCAL_ADDR], 0);
     let socket = host.socket();
-    assert_eq!(host.bind(socket, 0), Err(BindError::Unaddressable));
+    assert_eq!(host.bind(socket, REMOTE_END), Err(BindError::NotLocal));
+    assert_eq!(host.bind(socket, 0), Ok(()));
+    assert!(host.status(socket).endpoint.port >= 1024);
+}
+
+/// The bind is made on the socket named, not on the first free one, and a
+/// second socket on its port is refused as on Linux.
+#[test]
+fn a_bind_is_made_on_the_socket_named() {
+    let mut host = Host::new(&[LOCAL_ADDR], 0);
+    let (first, second) = (host.socket(), host.socket());
+    assert_eq!(host.bind(second, 1), Ok(()));
+    assert!(!host.status(first).is_open);
+    assert_eq!(host.bind(first, 1), Err(BindError::InUse));
+    assert!(!host.status(first).is_open);
+    assert_eq!(host.bind(first, 2), Ok(()));
 }
 
 #[test]
@@ -442,16 +461,18 @@ fn test_doesnt_accept_wrong_port() {
     assert!(host.status(h).can_recv);
 }
 
+/// smoltcp binds a second socket to the port of the first on every address;
+/// as on Linux that bind is refused here, so a datagram to the interface's
+/// other address finds no socket.
 #[test]
 fn test_doesnt_accept_wrong_ip() {
     let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
     let ip = host.socket();
     assert_eq!(host.bind(ip, LOCAL_END), Ok(()));
     let port = host.socket();
-    assert_eq!(host.bind(port, LOCAL_PORT), Ok(()));
+    assert_eq!(host.bind(port, LOCAL_PORT), Err(BindError::InUse));
     host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
     assert!(!host.status(ip).can_recv);
-    assert!(host.status(port).can_recv);
 }
 
 #[test]

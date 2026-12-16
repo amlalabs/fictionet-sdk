@@ -4,7 +4,7 @@
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams::IcmpMessage;
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
+use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
 use fictionet_layer_udp::{Entry, Meta, SourceCheck, WaitV6};
 
 use super::udp::{
@@ -122,20 +122,20 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// Binds the socket to `local`: it takes the datagrams for that port
-    /// and address, or every address of the interface.
+    /// and address, or every address of the interface. Port zero takes an
+    /// ephemeral port (RFC 6056). The addresses are those of the last poll
+    /// or [`sync_sockets`](crate::iface::InterfaceOf::sync_sockets).
     ///
     /// # Errors
     ///
-    /// `Unaddressable` for port zero, `InvalidState` when bound.
+    /// `InvalidState` when bound, `InUse` when another socket holds the port
+    /// for the address, `NotLocal` for an address the interface does not
+    /// hold, `Unaddressable` when no ephemeral port is free.
     pub fn bind(&mut self, h: UdpHandle, local: ListenEndpoint) -> Result<(), BindError> {
         let Ok(at) = self.row_of(h) else {
             return Err(BindError::InvalidHandle);
         };
-        if local.port == 0 {
-            return Err(BindError::Unaddressable);
-        }
-        let (source4, source6) = (self.udp.source4, self.udp.source6);
-        let Some(row) = self.udp.rows.row_mut(at) else {
+        let Some(row) = self.udp.rows.row(at) else {
             return Err(BindError::InvalidHandle);
         };
         if row.port != 0 {
@@ -146,11 +146,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             port: local.port,
             remote: None,
         };
-        match row.bind(&req) {
-            BindOutcome::Bound(_) => {
-                row.check_source(source4, source6, &self.udp.addresses);
-                Ok(())
-            }
+        match self.udp.bind_at(at, &req) {
+            BindOutcome::Bound(_) => Ok(()),
+            BindOutcome::Refused(BindRefusal::InUse) => Err(BindError::InUse),
+            BindOutcome::Refused(BindRefusal::NotLocal) => Err(BindError::NotLocal),
             BindOutcome::Refused(_) => Err(BindError::Unaddressable),
         }
     }

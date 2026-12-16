@@ -83,6 +83,27 @@ private theorem v6_ne_zero_of_zero_false {u : Std.Array U8 16#usize}
     simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
   rw [hz] at h; cases h
 
+/-- A named nonzero source passes the literal native `unspecified` test. -/
+theorem udp_unspecified_false_of_nonzero {address : fictionet_core.addresses.Address}
+    (nonzero : (toAddress address).zero = false) :
+    fictionet_layer_udp.unspecified address = ok false := by
+  cases address with
+  | V4 bytes =>
+    simp [fictionet_layer_udp.unspecified, lift, v4_ne_zero_of_zero_false nonzero]
+  | V6 bytes =>
+    simp [fictionet_layer_udp.unspecified, lift, v6_ne_zero_of_zero_false nonzero]
+
+/-- The native refusal guard reads the queued address and its family. -/
+theorem udp_namedOf_of_nonzero {m : Meta}
+    (family : same_family m.local m.remote = ok true)
+    (nonzero : (toAddress m.local).zero = false) :
+    namedOf m = true := by
+  obtain ⟨_, _, familyRead, zeroRead, namedRead⟩ := named_reads m
+  have familyValue := Library.ok_inj (familyRead.symm.trans family)
+  have zeroValue := Library.ok_inj (zeroRead.symm.trans (udp_unspecified_false_of_nonzero nonzero))
+  rw [familyValue, zeroValue] at namedRead
+  exact namedRead.symm
+
 /-- Native `Udp.awaits_source` is unconditionally `ok false` for every nonzero
 local address, regardless of `fits_family` or current interface addresses. -/
 theorem awaits_source_false_of_nonzero (mem : memory.Memory UM U P Rows Addr)
@@ -171,6 +192,21 @@ private theorem sameIp_of_same_family {l r : fictionet_core.addresses.Address}
 theorem same_family_of_bootSend {l r : fictionet_core.addresses.Address}
     (hb : bootSendOf .Acquiring l r = true) : same_family l r = ok true := by
   cases l <;> cases r <;> simp [bootSendOf, same_family] at hb ⊢
+
+/-- A retained head keeps the address family established by its original admission. -/
+theorem RetainedSelectedHead.sameFamily {mem : memory.Memory UM U P Rows Addr}
+    {cOld cNew : Cfg} {s0 s : UdpState} {n at_ : Usize} {now : U64}
+    {sock : Socket U P} {m' : Meta} {rest : List Meta}
+    {met : Slice Meta} {pay : Slice U8} {ps : Udp.Host.PendingSend}
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps) :
+    same_family m'.local m'.remote = ok true := by
+  obtain ⟨_, entry⟩ := h.entry
+  cases entry.status with
+  | bootstrapActive _ _ boot _ => exact same_family_of_bootSend boot.boot_send
+  | bootstrapRevoked _ _ revoked _ => exact same_family_of_bootSend revoked.boot.boot_send
+  | ordinaryHeldCurrent _ _ _ family _ _ _ _ => exact family
+  | ordinaryHeldImplicitDrift _ _ _ family _ _ _ _ _ _ => exact family
+  | ordinaryLost _ _ _ family _ _ _ _ => exact family
 
 /-- Popping the head of a `RetainedSelectedHead` via `Udp.refuse` and rechecking
 the socket row via `Socket.check_source` always succeeds under `Lawful` and
