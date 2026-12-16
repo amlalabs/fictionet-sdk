@@ -52,9 +52,42 @@ private theorem ack_cast_text (row : LoopbackTcpRow) :
     UScalar.cast .Usize (TcpEffect.ackPlan row).text = 0#usize :=
   UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; change 0 % _ = 0; simp)
 
+/-- Exact native 20-byte ACK build from the unscaled advertised window. -/
+theorem loopback_native_pure_ack_build (row : LoopbackTcpRow) (window : U16)
+    (windowField : output.Conn.window_field bRef bMut eRef eMut row arrive.ACK = ok window)
+    (coldClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
+    (stamps : row.incarnation.agreed.stamps = .Off) :
+    output.Conn.build bRef bMut eRef eMut row (TcpEffect.ackPlan row) =
+      ok (some { plan := TcpEffect.ackPlan row, header := 20#usize, window := window }) := by
+  let plan := TcpEffect.ackPlan row
+  let built : output.Built := { plan, header := 20#usize, window }
+  have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
+    rw [TcpEffect.needs_full_header_val, coldClear]
+    change ok (((arrive.ACK &&& arrive.SYN) != 0#u8) || (0#u8 != 0#u8)) = ok false
+    congr 1
+    rw [arrive.ACK_eq, arrive.SYN_eq]
+    decide
+  change output.Conn.build bRef bMut eRef eMut row plan = ok (some built)
+  rw [TcpEffect.build_effect]
+  have fits : UScalar.cast .Usize plan.text ≤ TcpEffect.buildFastCap row.incarnation.agreed.stamps := by
+    rw [ack_cast_text, stamps]
+    decide
+  have fast : TcpEffect.BuildRun bRef bMut eRef eMut row plan
+      (some { plan, header := TcpEffect.buildFastHeader row.incarnation.agreed.stamps, window }) :=
+    .fast windowField ordinary fits
+  simpa [TcpEffect.buildFastHeader, built, stamps] using fast
+
+/-- Exact wire fields of the native pure ACK for the reached endpoint pair. -/
+def loopbackEchoAckOutgoing (row : LoopbackTcpRow) (sequence acknowledgment : U32) (window : U16) :
+    fictionet_proto_tcp.segment.Outgoing :=
+  { source_port := row.incarnation.ends.local_port,
+    destination_port := row.incarnation.ends.remote_port,
+    sequence := sequence, acknowledgment := acknowledgment, flags := arrive.ACK,
+    window := window, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary none }
+
 /-- A bare ACK with timestamps off and the ordinary established header path
 builds and writes a 20-byte segment using the native sender. -/
-theorem loopback_native_pure_ack_write
+theorem loopback_native_pure_ack_write_exact
     (row : LoopbackTcpRow) (window : U16) (out : Slice U8)
     (windowField : output.Conn.window_field bRef bMut eRef eMut row arrive.ACK = ok window)
     (coldClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
@@ -72,7 +105,12 @@ theorem loopback_native_pure_ack_write
       seg.header.seq = UInt32.ofNat row.incarnation.send.max.val ∧
       seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val ∧
       seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
-      seg.header.flags.fin = false ∧ seg.data = [] := by
+      seg.header.flags.fin = false ∧ seg.data = [] ∧
+      ∃ sequence acknowledgment,
+        seq.wire row.incarnation.send.max = ok sequence ∧ seq.wire row.incarnation.recv.next = ok acknowledgment ∧
+        TcpSegmentRfc.tb written.val = TcpProtoSpec.WireRoundTrip.encode
+          (TcpSegmentRfc.netOf row.incarnation.ends.network)
+          (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment window) [] []) := by
   let plan := TcpEffect.ackPlan row
   let built : output.Built := { plan, header := 20#usize, window }
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
@@ -81,14 +119,8 @@ theorem loopback_native_pure_ack_write
     congr 1
     rw [arrive.ACK_eq, arrive.SYN_eq]
     decide
-  have build : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) := by
-    rw [TcpEffect.build_effect]
-    have fits : UScalar.cast .Usize plan.text ≤ TcpEffect.buildFastCap row.incarnation.agreed.stamps := by
-      rw [ack_cast_text, stamps]; decide
-    have fast : TcpEffect.BuildRun bRef bMut eRef eMut row plan
-        (some { plan, header := TcpEffect.buildFastHeader row.incarnation.agreed.stamps, window }) :=
-      .fast windowField ordinary fits
-    simpa [TcpEffect.buildFastHeader, built, stamps] using fast
+  have build : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) :=
+    loopback_native_pure_ack_build row window windowField coldClear stamps
   obtain ⟨⟨pc, pseudo, sumEq⟩, maxEq⟩ := checksum
   have maxLen : row.incarnation.tx_max_len = 65515#usize := by
     rw [network] at maxEq
@@ -113,7 +145,7 @@ theorem loopback_native_pure_ack_write
     row.incarnation.tx_base_sum row.incarnation.tx_max_len row.incarnation.ends.local_port
     row.incarnation.ends.remote_port seqWire ackWire arrive.ACK window none header 0#usize
     baseBound (by rw [maxLen]; decide) hdrSize (by rw [hdrSize, maxLen]; decide)
-  obtain ⟨_, _, sumHolds⟩ := TcpLayerSegmentOut.begin_established_spec
+  obtain ⟨_, beganBytes, sumHolds⟩ := TcpLayerSegmentOut.begin_established_spec
     row.incarnation.ends.network row.incarnation.tx_base_sum pc row.incarnation.tx_max_len
     row.incarnation.ends.local_port row.incarnation.ends.remote_port seqWire ackWire arrive.ACK
     window none header 0#usize sum headerOut pseudo sumEq maxEq began
@@ -133,8 +165,8 @@ theorem loopback_native_pure_ack_write
     apply Slice.ext
     rw [sealView]
     simp [List.slice, headerOutLen, List.take_of_length_le]
-  obtain ⟨crc, crcRun, _⟩ := TableProofs.ok_of_spec (CodecMeaning.value_holds _ _ sumHolds)
-  obtain ⟨sealed, put, _⟩ := TableProofs.ok_of_spec
+  obtain ⟨crc, crcRun, crcValue⟩ := TableProofs.ok_of_spec (CodecMeaning.value_holds _ _ sumHolds)
+  obtain ⟨sealed, put, sealedBytes⟩ := TableProofs.ok_of_spec
     (TcpSegmentRfc.put16_spec headerOut 16#usize crc (by rw [headerOutLen]; decide))
   have sealedCall : fictionet_proto_tcp.segment.seal sealHeader sum = ok sealed := by
     rw [sameSealHeader, fictionet_proto_tcp.segment.seal, crcRun, Std.bind_ok]
@@ -183,7 +215,7 @@ theorem loopback_native_pure_ack_write
   have ackSet : recorded.header.flags.ack = true := flagAck.trans (by rw [builtFlags, arrive.ACK_eq]; decide)
   refine ⟨built, written, TcpProtoSpec.WireRoundTrip.sent
     (TcpSegmentRfc.netOf row.incarnation.ends.network) recorded, rfl, rfl, build, write, writtenLen,
-    wire.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    wire.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact seq
   · exact ack (by rw [builtFlags, arrive.ACK_eq]; decide)
   · exact ackSet
@@ -191,8 +223,52 @@ theorem loopback_native_pure_ack_write
   · exact flagFin.trans (by rw [builtFlags, arrive.ACK_eq]; decide)
   · have empty : recorded.data = [] := List.length_eq_zero_iff.mp (by simpa [built, plan] using dataLen)
     simpa [TcpProtoSpec.WireRoundTrip.sent] using empty
+  · refine ⟨seqWire, ackWire, wireSeq, wireAck, ?_⟩
+    let outgoing := loopbackEchoAckOutgoing row seqWire ackWire window
+    let net := row.incarnation.ends.network
+    have headerEq : headerOut.val = TcpSegmentRfc.hdrR outgoing [] 20 := by
+      rw [beganBytes, hdrSize]
+      rfl
+    have writtenEq : written.val = sealed.val := by
+      change (backSeal sealed).val = sealed.val
+      rw [sealBack]
+      unfold List.setSlice!
+      simp [sealedLen, headerOutLen, List.take_of_length_le, List.drop_of_length_le]
+    rw [writtenEq, sealedBytes, headerEq, crcValue]
+    have encoded := TcpSegmentRfc.encode_eq net outgoing [] [] [] rfl
+      (by simp [outgoing, loopbackEchoAckOutgoing, TcpLayerSegmentOut.estSummary])
+      (by simp [outgoing, loopbackEchoAckOutgoing, TcpLayerSegmentOut.estSummary_optBytesR_none]) 20
+      (by simp [outgoing, loopbackEchoAckOutgoing, TcpLayerSegmentOut.estSummary_optBytesR_none])
+    simpa [net, TcpSegmentRfc.hdrR, headerEq, hdrSize] using encoded
+
+/-- Decoded readback of the same original bare ACK writer. -/
+theorem loopback_native_pure_ack_write
+    (row : LoopbackTcpRow) (window : U16) (out : Slice U8)
+    (windowField : output.Conn.window_field bRef bMut eRef eMut row arrive.ACK = ok window)
+    (coldClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
+    (stamps : row.incarnation.agreed.stamps = .Off)
+    (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+    (checksum : TcpLayerTopInv.TxChecksumAndMtuOk row)
+    (outLength : out.length = 20) :
+    ∃ (built : output.Built) (written : Slice U8) (seg : TcpProtoSpec.Segment),
+      built.plan = TcpEffect.ackPlan row ∧ built.header = 20#usize ∧
+      output.Conn.build bRef bMut eRef eMut row (TcpEffect.ackPlan row) = ok (some built) ∧
+      output.Conn.write bRef bMut eRef eMut row built out = ok (true, written) ∧
+      written.length = 20 ∧
+      TcpProtoSpec.decode (TcpSegmentRfc.netOf row.incarnation.ends.network)
+        (TcpSegmentRfc.tb written.val) = .ok seg ∧
+      seg.header.seq = UInt32.ofNat row.incarnation.send.max.val ∧
+      seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val ∧
+      seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
+      seg.header.flags.fin = false ∧ seg.data = [] := by
+  obtain ⟨built, written, seg, plan, header, build, write, len, decode, seq, ack,
+    flagAck, flagSyn, flagFin, data, _⟩ :=
+      loopback_native_pure_ack_write_exact row window out windowField coldClear stamps network checksum outLength
+  exact ⟨built, written, seg, plan, header, build, write, len, decode, seq, ack, flagAck, flagSyn, flagFin, data⟩
 
 #print axioms loopback_native_pure_ack_plan
+#print axioms loopback_native_pure_ack_build
+#print axioms loopback_native_pure_ack_write_exact
 #print axioms loopback_native_pure_ack_write
 
 end StackGlue.Poll

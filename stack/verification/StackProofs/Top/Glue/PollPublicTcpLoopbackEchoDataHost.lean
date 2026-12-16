@@ -62,15 +62,16 @@ theorem loopback_send_of_with_data26 :
   rfl
 
 /-- The native chosen data row supplies the actual lower-layer send request. -/
-theorem loopback_echo_six_bytes_host_prepare
-    (host chosen : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
-    (choose : Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen))
+theorem loopback_echo_host_prepare_request
+    (host chosen : AppVecTcpHost) (row : LoopbackTcpRow) (slot len : Usize)
+    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (choose : Tcp.choose_len vecTcpMemory host 0#u64 = ok (some len, chosen))
     (prepared : chosen.prepared = .Row slot)
     (lookup : chosen.rows.slice.val[slot.val]? = some row)
     (masked : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
-    (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) :
+    (nativeRequest : send_of_with row.incarnation.ends.network len 0#u8 none = ok request) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-      ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) := by
+      ok (some { len := len, requested := request, least := 0#usize }, chosen) := by
   rw [Tcp.layer_prepare_eq]
   apply bindPairOk choose
   dsimp only
@@ -85,10 +86,23 @@ theorem loopback_echo_six_bytes_host_prepare
     rfl
   rw [maskLift, Std.bind_ok]
   simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
-  rw [network, loopback_send_of_with_data26, Std.bind_ok]
+  rw [nativeRequest, Std.bind_ok]
   cases chosen
   cases prepared
   rfl
+
+/-- The native chosen data row supplies the actual 26-byte send request. -/
+theorem loopback_echo_six_bytes_host_prepare
+    (host chosen : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
+    (choose : Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen))
+    (prepared : chosen.prepared = .Row slot)
+    (lookup : chosen.rows.slice.val[slot.val]? = some row)
+    (masked : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
+    (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) :=
+  loopback_echo_host_prepare_request host chosen row slot 26#usize loopbackData26IpSend choose
+    prepared lookup masked (by rw [network]; exact loopback_send_of_with_data26)
 
 /-- A successful selected-row write records the same native sent result in
 that slot. The row count controls the next native round-robin turn. -/
@@ -149,6 +163,7 @@ theorem loopback_echo_six_bytes_host_emit
   · rw [ite_eq_right within, show turn = 0#usize by exact ite_eq_right within]
 
 #print axioms loopback_send_of_with_data26
+#print axioms loopback_echo_host_prepare_request
 #print axioms loopback_echo_six_bytes_host_prepare
 #print axioms loopback_echo_six_bytes_host_emit
 
