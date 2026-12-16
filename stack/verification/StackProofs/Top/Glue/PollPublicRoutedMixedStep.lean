@@ -67,6 +67,12 @@ local notation "RMixedBundle" devMtu:max init:max =>
     (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
+local notation "RMixedBundleAt" devMtu:max init:max guard:max =>
+  AdmittedClockJoinedBundle R MB tcp udp
+    (tcpHostApiWithSettleOn Tcp devMtu)
+    (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
+    r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init guard
 
 /-! ### Internal proof-aid routing strip for routing-insensitive socket calls -/
 
@@ -192,9 +198,10 @@ private theorem tcpSockets_connect_stripRouting
 on `stripRoutingIface s` as an internal proof aid for routing-insensitive socket
 operations. -/
 theorem routedMixed_live_to_empty_aid
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     (live : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       (AdmittedRouteLifecycleStagedLive bundle linkLaws socketPred) initial s ss control joined) :
@@ -211,9 +218,10 @@ theorem routedMixed_live_to_empty_aid
 /-- Restore `AdmittedRouteLifecycleStagedLive` on the original unstripped
 interface `s` after a routing-insensitive socket operation. -/
 theorem routedMixed_live_of_empty_aid
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     (live : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       (AdmittedNativeEmptyRoutesStagedLive bundle linkLaws)
@@ -232,9 +240,10 @@ theorem routedMixed_live_of_empty_aid
 the real `cx'` update into `{ s with cx := cx' }`) while preserving
 `AdmittedRouteLifecycleStagedLive`, `cx'.addressing`, and `cx'.device_ip_mtu`. -/
 theorem public_routedMixed_tcp_connect_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpRows : RowsLawful TcpRows)
     (fixedTcp : ∀ {st l h}, Rel₃ st l h → st.device_mtu = deviceMtu)
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : sockets.tcp.TcpSockets TM TE B G C O}
@@ -372,9 +381,10 @@ theorem admitted_routedMixed_poll_step_dispatch
 /-! ### UDP socket lifts over `AdmittedRouteLifecycleStagedLive` -/
 
 theorem public_routedMixed_udp_stutter_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     (live : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       (AdmittedRouteLifecycleStagedLive bundle linkLaws socketPred) initial s ss control joined)
@@ -386,9 +396,10 @@ theorem public_routedMixed_udp_stutter_preserves_live
     (pollLiveState_udp_stutter_step (routedMixed_live_to_empty_aid live) hTcp hUdp hReady) hPred
 
 theorem public_routedMixed_udp_matched_call_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control} {now : U64}
     {cmd : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8)}
     {scratch scratch' : Slice U8}
@@ -406,8 +417,9 @@ theorem public_routedMixed_udp_matched_call_preserves_live
     (pollLiveState_udp_matched_call_step (routedMixed_live_to_empty_aid live) hTcp hTooBig hReady hCall) hPred
 
 theorem public_routedMixed_udp_add_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
@@ -423,8 +435,9 @@ theorem public_routedMixed_udp_add_preserves_live
   exact public_routedMixed_udp_stutter_preserves_live live hTcp hUdp (hInv'.toSocketReady (_tcp := tcp)) hInv'
 
 theorem public_routedMixed_udp_permit_bootstrap_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (udpRows : RowsLawful UdpRows)
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     {h : sockets.UdpHandle} {res : core.result.Result Unit sockets.udp.BootstrapError}
@@ -446,8 +459,9 @@ theorem public_routedMixed_udp_permit_bootstrap_preserves_live
       (hInv'.toSocketReady (_tcp := tcp)) hInv' hCall⟩
 
 theorem public_routedMixed_udp_end_bootstrap_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : RMixedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (udpRows : RowsLawful UdpRows)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)

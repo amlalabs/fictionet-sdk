@@ -117,12 +117,13 @@ private theorem tcp_settle_keeps_too_big_local
 /-- Lift any admitted `TcpSettleCall` on `joined.upper.first` into `PollReach`
 over `openPollAddressedConfigApi` and preserve `AdmittedStagedOuter`. -/
 theorem tcp_settle_call_reaches_and_staged
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {stack : Stack R MB} {now : U64} {q : TcpSettleCall} {a : TcpSettleAnswer}
     {nextHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -157,12 +158,13 @@ theorem tcp_settle_call_reaches_and_staged
 /-- Any socket-only update leaving `ss.tcp.host` and `ss.udp` unchanged preserves
 `PollLiveStateByRows` over `AdmittedNativeEmptyRoutesStagedLive`. -/
 theorem tcp_meta_update_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     (live : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
@@ -181,12 +183,13 @@ theorem tcp_meta_update_preserves_live
 /-- Any interface context update leaving `device_ip_mtu` and `addressing` unchanged
 (such as `Context.draw_port`) preserves `PollLiveStateByRows`. -/
 theorem iface_context_ports_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {cx' : iface.context.Context} {ss : Socks} {control : Control}
     (live : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
@@ -207,12 +210,13 @@ theorem iface_context_ports_preserves_live
 /-- Lift a single admitted `TcpSettleCall` whose joined writeback agrees with
 `ss'.tcp.host` by rows into `PollLiveStateByRows`. -/
 theorem tcp_settle_call_preserves_live
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     {now : U64} {q : TcpSettleCall} {a : TcpSettleAnswer} {outRows : C}
@@ -240,12 +244,13 @@ theorem tcp_settle_call_preserves_live
 /-- Lift any admitted non-data `Tcp.host_call` (`OpenPassive`, `OpenActive`, `Close`,
 `Release`, `Abort`, `Status`, `Set`) on `ss.tcp.host` through `PollLiveStateByRows`. -/
 theorem tcp_plain_host_call_preserves_live (law : RowsLawful TcpRows)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}
@@ -277,12 +282,13 @@ theorem tcp_plain_host_call_preserves_live (law : RowsLawful TcpRows)
 
 /-- Lift `TcpSockets.pull_reports` through `PollLiveStateByRows`. -/
 theorem tcp_pull_reports_preserves_live (law : RowsLawful TcpRows)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : sockets.tcp.TcpSockets TM TE B G C O}
     {control : Control} {now : U64} {pulled : Bool}
@@ -337,12 +343,13 @@ theorem tcp_pull_reports_preserves_live (law : RowsLawful TcpRows)
 
 /-- Lift `Tcp.settle` on `ss.tcp.host` through `PollLiveStateByRows`. -/
 theorem tcp_settle_preserves_live (law : RowsLawful TcpRows)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     {at_ : Usize} {settled : Bool}
@@ -365,12 +372,13 @@ theorem tcp_settle_preserves_live (law : RowsLawful TcpRows)
 
 /-- Lift `stream.Tcp.close_at` on `ss.tcp.host` through `PollLiveStateByRows`. -/
 theorem tcp_close_at_preserves_live (law : RowsLawful TcpRows)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     {now : U64} {at_ : Usize}
@@ -394,12 +402,13 @@ theorem tcp_close_at_preserves_live (law : RowsLawful TcpRows)
 
 /-- Lift `stream.Tcp.abort_at` on `ss.tcp.host` through `PollLiveStateByRows`. -/
 theorem tcp_abort_at_preserves_live (law : RowsLawful TcpRows)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
     {now : U64} {at_ : Usize} {res : Option Bool}
