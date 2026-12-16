@@ -44,7 +44,7 @@ structure LoopbackTcpEchoSentFields (row : LoopbackTcpRow) (sendSeq recvNext : U
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
-theorem loopback_echo_six_bytes_sent_window
+theorem loopback_echo_six_bytes_sent_window_and_wake
     {row : LoopbackTcpRow} {sendSeq recvNext : U64}
     (window : U16) (est : LoopbackTcpEchoSentFields row sendSeq recvNext window)
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
@@ -65,7 +65,9 @@ theorem loopback_echo_six_bytes_sent_window
       conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 ∧
       sent.incarnation.timers.retransmit =
         (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
-      sent.owes = decide (endSeq = row.incarnation.send.iss) := by
+      sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
+      (0#u64 < row.incarnation.timers.time_wait → 0#u64 < row.incarnation.timers.idle →
+        0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row → 0#u64 < sent.incarnation.timers.wake) := by
   let queued := { row with owes := true, send_buffer := tx }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   let built : output.Built := { plan := plan, header := 20#usize, window := window }
@@ -401,7 +403,73 @@ theorem loopback_echo_six_bytes_sent_window
     unfold sentFinalRow
     split <;> exact retrans9.trans retransTimer
   obtain ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent⟩ := common
-  exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed⟩
+  have reachedWake (timeWait : 0#u64 < row.incarnation.timers.time_wait)
+      (idle : 0#u64 < row.incarnation.timers.idle)
+      (wake : 0#u64 < row.incarnation.timers.wake) (rtoPositive : 0#u64 < rtoMs row) :
+      0#u64 < (sentFinalRow sent9 false).incarnation.timers.wake := by
+    have timeWait8 : sent8.incarnation.timers.time_wait = row.incarnation.timers.time_wait := by
+      change karn.incarnation.timers.time_wait = _
+      rw [karnInc]
+    have idle8 : sent8.incarnation.timers.idle = row.incarnation.timers.idle := by
+      change karn.incarnation.timers.idle = _
+      rw [karnInc]
+    have wake8 : sent8.incarnation.timers.wake = row.incarnation.timers.wake := by
+      change karn.incarnation.timers.wake = _
+      rw [karnInc]
+    have farPositive : (0 : Nat) < seq.FAR.val := by rw [seq.FAR_val]; decide
+    have retransmit8 : 0#u64 < sent8.incarnation.timers.retransmit := by
+      change 0#u64 < sent6.incarnation.timers.retransmit
+      rw [retransTimer]
+      split
+      · exact farPositive
+      · exact rtoPositive
+    have settledWake : 0#u64 < settled.incarnation.timers.wake := by
+      change 0 < (wakeOf sent8.incarnation.timers).val
+      rw [wakeOf_val, timeWait8, idle8]
+      have ack8 : sent8.incarnation.timers.ack = seq.FAR := ackFar
+      have persist8 : sent8.incarnation.timers.persist = seq.FAR := persistFar
+      rw [ack8, persist8]
+      change 0 < sent8.incarnation.timers.retransmit.val at retransmit8
+      change 0 < row.incarnation.timers.time_wait.val at timeWait
+      change 0 < row.incarnation.timers.idle.val at idle
+      omega
+    have wake9 : 0#u64 < sent9.incarnation.timers.wake := by
+      dsimp only [sent9]
+      split
+      · exact settledWake
+      · rwa [wake8]
+    unfold sentFinalRow
+    split <;> exact wake9
+  exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed, reachedWake⟩
+
+/-- Native sequence and timer readback for the advertised window. -/
+theorem loopback_echo_six_bytes_sent_window
+    {row : LoopbackTcpRow} {sendSeq recvNext : U64}
+    (window : U16) (est : LoopbackTcpEchoSentFields row sendSeq recvNext window)
+    (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
+      (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
+      (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
+      row.incarnation.congestion.cwnd ≥ 1460#u64)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := window }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
+      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
+      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
+      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
+      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 ∧
+      sent.incarnation.timers.retransmit =
+        (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
+      sent.owes = decide (endSeq = row.incarnation.send.iss) := by
+  obtain ⟨endSeq, sent, run, endVal, next, max, una, state, table, ring, ackOwed, last,
+    ack, persist, unsent, retrans, owes, _⟩ :=
+    loopback_echo_six_bytes_sent_window_and_wake window est initial tx len
+  exact ⟨endSeq, sent, run, endVal, next, max, una, state, table, ring, ackOwed, last,
+    ack, persist, unsent, retrans, owes⟩
 
 /-- The original full receive-window specialization. -/
 theorem loopback_echo_six_bytes_sent_exact
@@ -483,6 +551,7 @@ theorem loopback_echo_six_bytes_sent
     owed, last, ack, persist, unsent, _, _⟩ := loopback_echo_six_bytes_sent_with_timers est tx len
   exact ⟨endSeq, sent, native, endVal, next, max, una, state, flight, buffer, owed, last, ack, persist, unsent⟩
 
+#print axioms loopback_echo_six_bytes_sent_window_and_wake
 #print axioms loopback_echo_six_bytes_sent_window
 #print axioms loopback_echo_six_bytes_sent_exact
 #print axioms loopback_echo_six_bytes_sent_with_timers
