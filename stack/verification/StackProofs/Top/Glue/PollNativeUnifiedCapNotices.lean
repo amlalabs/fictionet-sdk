@@ -1,0 +1,283 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
+import StackProofs.Top.Glue.PollEntryIpNativeCapInv
+
+/-! IPv6 link notices on the unified native IP relation: what `Host.link_parameters`
+and `Ip.apply6` change there, and the arrival clause of a notice that answers `Done`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
+open IpLayerSix IpLayerDropTo IpLayerReconfig
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- Dropping the IPv6 route cache entries keeps the IPv4 Redirect and every IPv4 path. -/
+theorem routedPathsInv_strip6 {c c' : Config} {r4 : List routes.Route4}
+    {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
+    (gateway : c'.gateway4 = c.gateway4) (mtu : c'.mtu = c.mtu)
+    (inv : RoutedPathsInv c r4 redir paths) : RoutedPathsInv c' r4 redir (strip6 paths) := by
+  obtain ⟨failed, shape, entries, active⟩ := inv
+  refine ⟨failed, by rw [mtu]; exact shape, fun e he => ?_, fun rs rd rt rg hr => ?_⟩
+  · have old := List.mem_filter.mp he
+    have is4 : e.key.ipv6 = false := by simpa using old.2
+    refine ⟨fun h6 => (by rw [is4] at h6; cases h6), fun h4 => ?_⟩
+    rw [gateway]; exact (entries e old.1).2 h4
+  · obtain ⟨default, found⟩ := active rs rd rt rg hr
+    exact ⟨fun empty => by rw [gateway]; exact default empty,
+      by rw [strip6_route _ _ rfl]; exact found⟩
+
+theorem noStaleRoute4_strip6 {r4 : List routes.Route4}
+    {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
+    (fresh : r4 = [] ∨ NoStaleRoute4 redir paths) :
+    r4 = [] ∨ NoStaleRoute4 redir (strip6 paths) :=
+  fresh.imp_right fun old entry member => old entry (List.mem_filter.mp member).1
+
+theorem routes6Clean_strip6 (r6 : List routes.Route6) (paths : HostPaths) :
+    IpNativeStaticRoutes6Clean r6 (strip6 paths) :=
+  fun _ _ member => by simpa using (List.mem_filter.mp member).2
+
+/-- Native `Host.link_parameters` on the unified invariant: it changes the IPv6
+link MTU and the IPv6 payload limit, and nothing else. -/
+theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
+    (inv : IpNativeUnifiedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (p : fictionet_interface_packets.LinkParameters) :
+    ∃ host, Host.link_parameters (ipMem R MB) s.host p = ok host ∧
+      host.now = s.host.now ∧ host.six = s.host.six ∧ redirOf host = redirOf s.host ∧
+      IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
+        { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) } := by
+  have cfgEq : s.host.config = c := inv.shadowRouted.cfgEq
+  obtain ⟨lo, hi⟩ := nativeConfigOk_mtu4_ge_68 inv.shadowRouted.cfgOk
+  obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem R MB) s.host p
+    (by rw [cfgEq]; exact lo) (by rw [cfgEq]; exact hi)
+  by_cases valid : 1280 ≤ p.link_mtu.val
+  · obtain ⟨mtu, payload, shape⟩ := ite_eq_left valid ▸ fields
+    obtain ⟨shHost, shRun, -, -, -, -, -, shInv⟩ :=
+      ipNativeEvolvedInv_link_parameters inv.shadowRouted.toEvolvedCleared p
+    obtain ⟨h1, run1, fields1⟩ := host_link_parameters_spec_ge_68 (ipMem R MB)
+      { (withShadowSix s e6).host with redirect4_set := false, last4 := (0#u32, none) } p
+      (by change 68 ≤ s.host.config.mtu.val; rw [cfgEq]; exact lo)
+      (by change s.host.config.mtu.val ≤ 65535; rw [cfgEq]; exact hi)
+    obtain rfl : h1 = shHost := Result.ok_injective (run1.symm.trans shRun)
+    obtain ⟨mtu1, payload1, shape1⟩ := ite_eq_left valid ▸ fields1
+    have sameMtu : h1.link_mtu6 = host.link_mtu6 := UScalar.eq_of_val_eq (mtu1.trans mtu.symm)
+    have samePay : h1.payload_max.2 = host.payload_max.2 :=
+      UScalar.eq_of_val_eq (by rw [payload1, payload, sameMtu])
+    rw [sameMtu, samePay] at shape1
+    have pmax := shInv.pmax
+    rw [shape1] at pmax
+    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape]; rfl, ?_⟩
+    rw [shape]
+    exact { inv with
+      shadowRouted := { inv.shadowRouted with
+        pmax := pmax.frame rfl rfl rfl
+        routeCache := ⟨inv.shadowRouted.routeCache.last4_empty, inv.shadowRouted.routeCache.last6_valid⟩ } }
+  · obtain rfl : host = s.host := by simpa only [ite_eq_right valid] using fields
+    refine ⟨s.host, run, rfl, rfl, rfl, ?_⟩
+    have unchanged : linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) =
+        q.linkMtu6 := ite_eq_right valid
+    rw [unchanged]; exact inv
+
+/-- Native `Ip.apply6` on the unified invariant. The held addresses are the
+assigned ones cut at the native capacity; IPv6 route cache entries go, and the
+owed ICMPv6 frames are checked against the new addresses. The IPv4 Redirect and
+the static routes stay. -/
+theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
+    (inv : IpNativeUnifiedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
+    (hMtuOk : installedAssigned6 s six1 ≠ [] → 1280 ≤ c.mtu.val)
+    (v : Whole.Six) (hconf : v.configured = configuredOf six1)
+    (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
+    (now : U64) {s' : StackDriven.IpState R MB}
+    (post : Apply6StaticTruncPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
+    let e6' := installedAssigned6 s six1
+    redirOf s'.host = redirOf s.host ∧ assignedFrom s'.host.six 0 = assignedFrom six1 0 ∧
+    IpNativeUnifiedInv { c with gateway6 := gatewayOf six1 } e4 e6' r4 r6 g4 g6 s'
+      { q with
+        six := { v with held := v.assigned.take (stackV6Cap s) }
+        paths := strip6 q.paths
+        owed := q.owed.filterMap (revalidate_frame6_static (gatewayOf six1) e6'
+          r6 (core.cmp.impls.OrdU64.max now s.host.now)) } := by
+  intro e6'
+  obtain ⟨-, shape, addrs, hcount, hsize, howes⟩ := post
+  generalize hV : s'.host.v6 = V at shape addrs
+  generalize hN : s'.host.v6_len = N at shape addrs
+  generalize hI : s'.host.icmp = I at shape hcount hsize howes
+  generalize hC : s'.host.six.changes = C at shape
+  subst shape
+  dsimp only at addrs hcount hsize howes ⊢
+  have hInstEq : installedAssigned6 { s with host := { s.host with six := six1 } } six1 = e6' := rfl
+  rw [hInstEq] at addrs howes
+  have old := inv.shadowRouted
+  have hCfgOk' : NativeConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
+    { old.cfgOk with
+      mtu_ge := by
+        show (if e6' = [] then 68 else 1280) ≤ c.mtu.val
+        split
+        · exact (nativeConfigOk_mtu4_ge_68 old.cfgOk).1
+        · rename_i hne; exact hMtuOk hne
+      addrs6_ok := fun e he => by
+        have hm := mem_installedAssigned6 he
+        rw [haddr, hlen] at hm
+        exact inv.sixValid e hm }
+  have hOwedWire' : ∀ f ∈ q.owed.filterMap (revalidate_frame6_static (gatewayOf six1)
+      e6' r6 (core.cmp.impls.OrdU64.max now s.host.now)),
+      f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+    intro f hf
+    obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
+    have hbt : f.bytes = a.bytes ∧ f.tos = a.tos := by
+      unfold revalidate_frame6_static at hSurv; dsimp only at hSurv
+      split at hSurv
+      · cases hSurv; exact ⟨rfl, rfl⟩
+      · split at hSurv
+        · split at hSurv
+          · cases hhop : hop6Of ((selectRoute6 r6 ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩
+                (core.cmp.impls.OrdU64.max now s.host.now)).getD (gatewayOf six1))
+                e6' ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩ with
+            | none => simp only [hhop, Option.map_none, reduceCtorEq] at hSurv
+            | some hop =>
+              simp only [hhop, Option.map_some, Option.some.injEq] at hSurv
+              rw [← hSurv]; exact ⟨rfl, rfl⟩
+          · cases hSurv
+        · cases hSurv
+    rw [hbt.1, hbt.2]; exact inv.shadowRouted.owedWire a ha
+  have hLe8 : e6'.length ≤ 8 := (installedAssigned6_length_le_four s six1).trans (by decide)
+  have hHeld : v.assigned.take (stackV6Cap s) = e6'.map cidr6Of := by
+    rw [assigned_configuredOf six1 v hconf, ← List.map_take]; rfl
+  obtain ⟨s6', hRef6, hLe6, -, hTake6⟩ := addrs
+  refine ⟨rfl, rfl, ?_⟩
+  exact
+    { shadowRouted := { old with
+        cfgEq := by
+          show { s.host.config with gateway6 := gatewayOf six1 } = _
+          rw [show s.host.config = c from old.cfgEq]
+        cfgOk := hCfgOk'
+        pmax := { old.pmax with }
+        addr6 := ⟨s6', hRef6, hLe6, hTake6⟩
+        routeCache := ⟨old.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
+        reasm := by
+          obtain ⟨rCfg, hTo, hR⟩ := old.reasm
+          exact ⟨rCfg, fun k => by rw [hTo]; cases k <;> rfl, hR⟩
+        owed := howes
+        icmpCountHalf := by
+          show I.count.val + I.count.val ≤ Usize.max; rw [hcount]; exact old.icmpCountHalf
+        icmpSizeMtu := by show c.mtu.val ≤ I.size.val; rw [hsize]; exact old.icmpSizeMtu
+        icmpSizeMax := by show I.size.val ≤ 65535; rw [hsize]; exact old.icmpSizeMax
+        owedWire := hOwedWire'
+        paths := routedPathsInv_strip6 (c := c) rfl rfl old.paths
+        ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact old.ringFrozen
+        sixLen := by show (shadowSixOf e6' _ _ _).len.val ≤ 8; rw [shadowSixOf_len hLe8]; exact hLe8
+        six := shadowSixOf_sixRel hLe8 (gatewayOf_eq six1)
+        sixValid := fun e he => by
+          change e ∈ (shadowSixOf e6' six1.gateway six1.router C).addresses.val.take
+            (shadowSixOf e6' six1.gateway six1.router C).len.val at he
+          rw [shadowSixOf_addresses_take hLe8] at he
+          exact hCfgOk'.addrs6_ok e he }
+      sixLen := by rw [hlen]; exact inv.sixLen
+      sixValid := by
+        show ∀ e ∈ six1.addresses.val.take six1.len.val, _
+        rw [haddr, hlen]; exact inv.sixValid
+      six :=
+        { configured := hconf, held := hHeld, held_assigned := rfl
+          gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 } }
+
+/-- The arrival clause of a notice that answers `Done` and adds one event without a time. -/
+theorem IpNativeUnifiedAt.notice_arrives
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l h st st' now b ev}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (untimed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time ev = none)
+    (run : (ipTakes R MB).arrive s now b = ok (.Done, s'))
+    (next : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s'
+      (l ++ [ev]) (h ++ .below b :: Machines.Calls.answer .Done) st') :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
+  have hAt : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At
+      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) [ev] := by
+    intro x hx t ht
+    rw [List.mem_singleton.mp hx, untimed] at ht; cases ht
+  exact ⟨.Done, s', run, trivial, Or.inl ⟨[ev], fun _ => ⟨_, _, _, _, _, _, next⟩, hAt,
+    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowRouted.sound k r hm)
+      next.runsInit next.inv.shadowRouted.heldNone
+      (fun f hf => by rw [← next.mtu_eq_base]; exact next.inv.shadowRouted.owedWire f hf) hAt,
+    (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+
+/-- A notice that changes Six: it runs `Ip.apply6` and then `lower_progress`, and
+adds one `configuredReconfig6` event with the held addresses cut at the native capacity. -/
+theorem IpNativeUnifiedAt.reconfig6_arrives
+    {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st now b}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
+    (inv1 : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s1 q1)
+    (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
+    (hredir1 : redirOf s1.host = redirOf s.host) (hpaths1 : q1.paths = st.q.paths)
+    (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
+    (hMtuOk : installedAssigned6 s1 six1 ≠ [] → 1280 ≤ c.mtu.val)
+    (hLow : c₀.mtu.val < 1280 → assignedFrom six1 0 = [])
+    (v : Whole.Six) (hconf : v.configured = configuredOf six1)
+    (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
+    (evW : Whole.Ev)
+    (hCase : (∃ lp, evW = .linkMtu lp ∧
+        q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀ g4 g6).mtu6 st.q.linkMtu6 lp }) ∨
+      (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
+    (hB : ipNativeRoutedBelow c₀ (.evolved (.normal evW)) =
+      tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
+    (s2 : StackDriven.IpState R MB)
+    (post : Apply6StaticTruncPost { s1 with host := { s1.host with six := six1 } } (callNow now) r6 q1.owed s2)
+    (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+        (ipMem R MB) s2 = ok s3 →
+      (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
+  have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
+  obtain ⟨hRedir2, hAss2, inv2⟩ :=
+    inv1.reconfig_static six1 haddr hlen hMtuOk v hconf hvgw hvrt (callNow now) post
+  obtain ⟨s3, hlower, hhost, inv3⟩ := inv2.lower_progress
+  have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
+  have hRedir3 : redirOf s3.host = redirOf s.host := by rw [hhost, hRedir2, hredir1]
+  let e6' := installedAssigned6 s1 six1
+  let now6 := core.cmp.impls.OrdU64.max (callNow now) s1.host.now
+  let six' : Whole.Six := { v with held := v.assigned.take (stackV6Cap s1) }
+  let ev : IpNativeRoutedEv := .evolved (.configuredReconfig6 evW e6' (gatewayOf six1) now6 six')
+  let st' : IpEvolvedState :=
+    { st with
+      q :=
+        { q1 with
+          six := six'
+          paths := strip6 q1.paths
+          owed := q1.owed.filterMap (revalidate_frame6_static (gatewayOf six1) e6' r6 now6) } }
+  have hHeld : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := inv3.six.held
+  have hDef : six'.defaultRouter = routerOf (gatewayOf six1) := by
+    unfold Whole.Six.defaultRouter gatewayOf
+    rw [hvgw, hvrt]
+    by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
+  have hStep : IpNativeRoutedStep c₀ g4 g6 st ev st' := by
+    refine ⟨hHeld, hDef, ?_⟩
+    rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
+    · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+    · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+  have hRuns := atSt.runs.snoc hStep
+  refine atSt.notice_arrives (ev := ev) rfl (run s3 hlower)
+    (st' := st') (c' := { c with gateway6 := gatewayOf six1 }) { atSt with
+      cfgBase := by
+        show { c with gateway6 := gatewayOf six1 } = { c₀ with gateway4 := st.gateway4, gateway6 := gatewayOf six1 }
+        rw [atSt.cfgBase]
+      runs := hRuns
+      inv := inv3
+      noStale4 := by
+        rw [hRedir3]; show r4 = [] ∨ NoStaleRoute4 (redirOf s.host) (strip6 q1.paths)
+        rw [hpaths1]; exact noStaleRoute4_strip6 atSt.noStale4
+      clean6 := routes6Clean_strip6 r6 q1.paths
+      lt1280NoV6 := fun low => by rw [hhost, hAss2]; exact hLow low
+      v6_entries := by show ReasmV6Inv _ q1.reasm; rw [hreasm1]; exact atSt.v6_entries
+      kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
+          ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns) atSt.kept
+        ((List.flatMap_singleton ..).trans hB) rfl .nil .nil
+      now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
+      aged := by show q1.aged = s3.host.now.val; rw [haged1, hnow3]; exact atSt.aged }
+
+end StackGlue.Poll
