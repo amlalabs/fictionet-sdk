@@ -1,8 +1,9 @@
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
+import StackProofs.Top.Glue.PollNativeSixFitOps
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
 
-/-! # Inductive IPv6 table fit (`SixFitBounds`) and non-arrival IP operation leaves
+/-! # Inductive IPv6 table fit (`SixFitBounds`) and its base cases
 
 Establishes:
 1. Addressing fit predicates (`SixFitAddressing`, `EmptySixFitAddressing`,
@@ -12,12 +13,8 @@ Establishes:
    `address_limits.2 = 4#usize`, `SixFitBounds s.stack.ip`, and `EmptySixFitContext s.cx`.
 3. `SixFitBounds` and `4 ≤ address_limits.2` preservation across completed
    `Stack.configure = ok (true, out)` under `SixFitAddressing`.
-4. Unconditional `SameSixFit` preservation (`six.len`, `address_limits`, and
-   `config.mtu`) across every non-arrival poll-time IP operation (`Host.tick`,
-   `Host.set_now`, `Host.path_mtu_clock`, `Host.settle_owed`, `Host.link_parameters`,
-   `Ip.apply6`, `Ip.expire`, `Ip.expire_key`, `Ip.prepare`, `Ip.emit`, `Ip.wrap`,
-   `Ip.unsent`, `Ip.want`, `Ip.deferred`, `Ip.unblocked`, `Ip.lower_progress`,
-   `Ip.set_acquiring4`, `Ip.path_too_big`, `Ip.refused`, and `Ip.release`). -/
+4. `SixFitBounds` from `SameSixFit`, which `PollNativeSixFitOps` proves of the host
+   and IP operations. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerQueue
@@ -61,22 +58,6 @@ theorem sixFitAddressing_of_ge_1280 {deviceMtu : U32} {addressing : iface.Addres
     (h1280 : 1280 ≤ deviceMtu.val) (hLe4 : addressing.n6.val ≤ 4) :
     SixFitAddressing deviceMtu addressing :=
   ⟨hLe4, fun _ => h1280⟩
-
-/-- Two IP hosts have identical configured IPv6 count, address limits, and link MTU. -/
-def SameSixFit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  h'.six.len = h.six.len ∧ h'.address_limits = h.address_limits ∧ h'.config.mtu = h.config.mtu
-
-theorem SameSixFit.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    SameSixFit h h :=
-  ⟨rfl, rfl, rfl⟩
-
-theorem SameSixFit.trans {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {h₁ h₂ h₃ : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (h12 : SameSixFit h₁ h₂) (h23 : SameSixFit h₂ h₃) :
-    SameSixFit h₁ h₃ :=
-  ⟨h23.1.trans h12.1, h23.2.1.trans h12.2.1, h23.2.2.trans h12.2.2⟩
 
 theorem SixFitBounds.of_sameSixFit {R MB : Usize}
     {s s' : StackDriven.IpState R MB}
@@ -172,265 +153,5 @@ theorem stack_configure_true_six_fit {R MB : Usize}
     exact hMtu (by omega)
 
 end SixFitPredicates
-
-section NonArrivalSixFitPreservation
-
-theorem owed_only_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
-    (hf : x = Std.bind x (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))))
-    (hx : x = ok h') : SameSixFit h h' := by
-  rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf⟩
-
-theorem paths_only_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
-    (hf : x = Std.bind x (fun r => ok (IpLayerTop.withPaths h (IpLayerTop.hostPaths r))))
-    (hx : x = ok h') : SameSixFit h h' := by
-  rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf⟩
-
-theorem host_tick_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now t : U64}
-    (ht : Host.tick mem h now = ok (t, h')) : SameSixFit h h' := by
-  unfold Host.tick at ht
-  pop ht
-  split at ht <;> (cases (Library.ok_pair_inj ht).2; exact SameSixFit.refl h)
-
-theorem host_set_now_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    (hs : Host.set_now mem h now = ok h') : SameSixFit h h' := by
-  unfold Host.set_now at hs
-  pop hs; pop2 hs
-  split at hs <;> (cases Library.ok_inj hs; exact SameSixFit.refl h)
-
-theorem host_path_mtu_clock_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    (hp : Host.path_mtu_clock mem h now = ok h') : SameSixFit h h' := by
-  rw [IpLayerPmtu.path_mtu_clock_eq] at hp
-  split at hp
-  · obtain ⟨⟨_, h1⟩, htick, hp⟩ := Library.bind_ok_inv hp
-    simp only [Std.uncurry_apply_pair] at hp
-    cases Library.ok_inj hp
-    exact host_tick_keeps_six_fit htick
-  · cases Library.ok_inj hp
-    exact SameSixFit.refl h
-
-theorem host_settle_owed_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    (hs : Host.settle_owed mem h now = ok h') : SameSixFit h h' := by
-  unfold Host.settle_owed at hs
-  pop2 hs; pop hs; pop hs; pop hs; pop2 hs
-  split at hs
-  · obtain ⟨⟨_, h1⟩, htick, hs⟩ := Library.bind_ok_inv hs
-    simp only [Std.uncurry_apply_pair] at hs
-    cases Library.ok_inj hs
-    have hT := host_tick_keeps_six_fit htick
-    exact ⟨hT.1, hT.2.1, hT.2.2⟩
-  · cases Library.ok_inj hs
-    exact SameSixFit.refl h
-
-theorem host_link_parameters_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {params : fictionet_interface_packets.LinkParameters}
-    (hp : Host.link_parameters (ipMem R MB) h params = ok h') : SameSixFit h h' := by
-  unfold Host.link_parameters at hp
-  pop hp
-  split at hp
-  · iterate 3 pop hp
-    pop2 hp
-    cases Library.ok_inj hp
-    exact SameSixFit.refl h
-  · cases Library.ok_inj hp
-    exact SameSixFit.refl h
-
-private theorem host_add6_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {cidr : Cidr6} {b : Bool}
-    (ha : Host.add6 (ipMem R MB) h cidr = ok (b, h')) : SameSixFit h h' := by
-  rw [IpEffect.add6_eq] at ha
-  pop ha
-  split at ha
-  · pop2 ha
-    split at ha
-    · cases (Library.ok_pair_inj ha).2; exact SameSixFit.refl h
-    · pop ha; pop ha; cases (Library.ok_pair_inj ha).2; exact SameSixFit.refl h
-  · cases (Library.ok_pair_inj ha).2; exact SameSixFit.refl h
-
-private theorem host_hold6_loop_keeps_six_fit {R MB : Usize}
-    {h : StackIpHost R MB} {dep : Bool} {at_ : Usize} {res}
-    (hl : Host.hold6_loop (ipMem R MB) h dep at_ = ok res) :
-    let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sixLen, _, _, _, _, _, _, _, addrLim, _) := res
-    sixLen = h.six.len ∧ addrLim = h.address_limits ∧ c.mtu = h.config.mtu := by
-  revert h at_ res hl
-  apply Host.hold6_loop.fixpoint_induct (ipMem R MB) dep
-    (motive := fun f => ∀ h at_ res, f h at_ = ok res →
-      let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sixLen, _, _, _, _, _, _, _, addrLim, _) := res
-      sixLen = h.six.len ∧ addrLim = h.address_limits ∧ c.mtu = h.config.mtu)
-  · exact Loop.answers_admissible2 _
-  · intro f ih h at_ res hl
-    dsimp only at hl
-    split at hl
-    · pop hl; pop hl
-      obtain ⟨h1, hh1, hl⟩ := Library.bind_ok_inv hl
-      have hSame : SameSixFit h h1 := by
-        split at hh1
-        · pop hh1
-          obtain ⟨⟨_, h2⟩, hadd, hh1⟩ := Library.bind_ok_inv hh1
-          cases Library.ok_inj hh1
-          exact host_add6_keeps_six_fit hadd
-        · cases Library.ok_inj hh1; exact SameSixFit.refl h
-      obtain ⟨at1, -, hl⟩ := Library.bind_ok_inv hl
-      have hRec := ih h1 at1 res hl
-      rcases res with ⟨c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sixLen, _, _, _, _, _, _, _, addrLim, _⟩
-      exact ⟨hRec.1.trans hSame.1, hRec.2.1.trans hSame.2.1, hRec.2.2.trans hSame.2.2⟩
-    · cases Library.ok_inj hl; exact ⟨rfl, rfl, rfl⟩
-
-private theorem host_hold6_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {dep : Bool}
-    (hh : Host.hold6 (ipMem R MB) h dep = ok h') : SameSixFit h h' := by
-  unfold Host.hold6 at hh
-  obtain ⟨res, hloop, hh⟩ := Library.bind_ok_inv hh
-  have hRec := host_hold6_loop_keeps_six_fit hloop
-  rcases res with ⟨c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sixLen, _, _, _, _, _, _, _, addrLim, _⟩
-  cases Library.ok_inj hh
-  exact hRec
-
-private theorem host_revalidate_owed6_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {now : U64}
-    (hr : Host.revalidate_owed6 (ipMem R MB) h now = ok h') : SameSixFit h h' := by
-  unfold Host.revalidate_owed6 at hr
-  pop hr
-  obtain ⟨⟨_, _, _, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr
-  cases Library.ok_inj hr
-  exact SameSixFit.refl h
-
-theorem ip_apply6_keeps_six_fit {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {now : U64}
-    (ha : Ip.apply6 (ipMem R MB) ip now = ok ip') : SameSixFit ip.host ip'.host := by
-  unfold Ip.apply6 at ha
-  obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
-  obtain ⟨h2, hh2, ha⟩ := Library.bind_ok_inv ha
-  pop ha
-  obtain ⟨h3, hh3, ha⟩ := Library.bind_ok_inv ha
-  pop ha
-  cases Library.ok_inj ha
-  have h12 : SameSixFit ip.host h2 :=
-    (host_hold6_keeps_six_fit hh1).trans (host_hold6_keeps_six_fit hh2)
-  split at hh3
-  · have hR := host_revalidate_owed6_keeps_six_fit hh3
-    exact ⟨hR.1.trans h12.1, hR.2.1.trans h12.2.1, hR.2.2.trans h12.2.2⟩
-  · cases Library.ok_inj hh3; exact ⟨h12.1, h12.2.1, h12.2.2⟩
-
-theorem v4_timed_out_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {rsm} {at_ : Usize} {now : U64}
-    (ht : v4.timed_out (ipMem R MB) h rsm at_ now = ok h') : SameSixFit h h' := by
-  have hEq : v4.timed_out (ipMem R MB) h rsm at_ now =
-      Std.bind (v4.timed_out (ipMem R MB) h rsm at_ now)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
-    unfold v4.timed_out
-    frame_steps closing (IpLayerTop.v4_send_owed _ _ _ _ _)
-  exact owed_only_keeps_six_fit hEq ht
-
-theorem v6_timed_out_keeps_six_fit {R MB : Usize}
-    {h h' : StackIpHost R MB} {rsm} {at_ : Usize} {now : U64}
-    (ht : v6.timed_out (ipMem R MB) h rsm at_ now = ok h') : SameSixFit h h' := by
-  have hEq : v6.timed_out (ipMem R MB) h rsm at_ now =
-      Std.bind (v6.timed_out (ipMem R MB) h rsm at_ now)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
-    unfold v6.timed_out
-    frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
-  exact owed_only_keeps_six_fit hEq ht
-
-theorem ip_end_slot_keeps_six_fit {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {at_ : Usize} {now : U64}
-    (he : Ip.end_slot (ipMem R MB) ip at_ now = ok ip') : SameSixFit ip.host ip'.host := by
-  unfold Ip.end_slot at he
-  pop he
-  obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
-  pop he
-  obtain ⟨h1, hh1, he⟩ := Library.bind_ok_inv he
-  pop he
-  cases Library.ok_inj he
-  split at hh1
-  · cases hver : slot.key.version with
-    | V4 =>
-      simp only [hver] at hh1
-      have hT := v4_timed_out_keeps_six_fit hh1
-      exact ⟨hT.1, hT.2.1, hT.2.2⟩
-    | V6 =>
-      simp only [hver] at hh1
-      have hT := v6_timed_out_keeps_six_fit hh1
-      exact ⟨hT.1, hT.2.1, hT.2.2⟩
-  · cases Library.ok_inj hh1; exact SameSixFit.refl _
-
-theorem ip_expire_key_keeps_six_fit {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
-    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameSixFit ip.host ip'.host := by
-  unfold Ip.expire_key at he
-  pop he
-  split at he
-  · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
-    cases b with
-    | false => cases Library.ok_inj he; exact SameSixFit.refl _
-    | true => exact ip_end_slot_keeps_six_fit he
-  · cases Library.ok_inj he; exact SameSixFit.refl _
-
-theorem ip_expire_keeps_six_fit {R MB : Usize}
-    {s s' : StackEffect.StackIp R MB} {now : U64}
-    (h : Ip.expire (ipMem R MB) s now = ok s') : SameSixFit s.host s'.host := by
-  have hLoop : ∀ (n1 : U64) (ip : StackEffect.StackIp R MB) (at_ : Usize) res,
-      Ip.expire_loop (ipMem R MB) ip n1 at_ = ok res → SameSixFit ip.host res.1 := by
-    intro n1
-    apply Ip.expire_loop.fixpoint_induct (ipMem R MB) n1
-      (motive := fun loop => ∀ ip at_ res, loop ip at_ = ok res → SameSixFit ip.host res.1)
-    · exact Loop.answers_admissible2 _
-    · intro loop ih ip at_ res hrun
-      dsimp only at hrun
-      split at hrun
-      · pop hrun
-        obtain ⟨ip1, hend, hrun⟩ := Library.bind_ok_inv hrun
-        pop hrun
-        have hStep : SameSixFit ip.host ip1.host := by
-          split at hend
-          · exact ip_end_slot_keeps_six_fit hend
-          · cases Library.ok_inj hend; exact SameSixFit.refl _
-        exact hStep.trans (ih ip1 _ res hrun)
-      · cases Library.ok_inj hrun; exact SameSixFit.refl _
-  unfold Ip.expire at h
-  obtain ⟨n1, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨h0, t, t1, i, i1, i2, i3, i4, o, i5⟩, hrun, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases Library.ok_inj h
-  exact hLoop n1 s 0#usize _ hrun
-
-theorem ip_unblocked_keeps_six_fit {R MB : Usize}
-    {s s' : StackEffect.StackIp R MB}
-    (h : (ipTakes R MB).LayerInst.unblocked s = ok s') : SameSixFit s.host s'.host := by
-  rw [ip_unblocked_keeps_now h]
-  exact SameSixFit.refl _
-
-theorem ip_lower_progress_keeps_six_fit {R MB : Usize}
-    {s s' : StackEffect.StackIp R MB}
-    (h : (ipTakes R MB).LayerInst.lower_progress s = ok s') : SameSixFit s.host s'.host := by
-  unfold ipTakes at h; dsimp only at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at h
-  pop2 h
-  split at h
-  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at h
-    cases Library.ok_inj h; exact SameSixFit.refl _
-  · cases Library.ok_inj h; exact SameSixFit.refl _
-
-theorem ip_deferred_keeps_six_fit {R MB : Usize}
-    {s s' : StackEffect.StackIp R MB} {now : U64}
-    (h : (ipTakes R MB).LayerInst.deferred s now = ok s') : SameSixFit s.host s'.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred (ipMem R MB) s now = ok s' at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at h
-  pop h
-  split at h <;> (cases Library.ok_inj h; exact SameSixFit.refl _)
-
-
-end NonArrivalSixFitPreservation
 
 end StackGlue.Poll
