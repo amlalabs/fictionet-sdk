@@ -32,6 +32,20 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
       (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp before handle = ok (answer, after)) :
       NativeUdpFacadeCall udp before after
+  | bindRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
+      (localEndpoint : sockets.ListenEndpoint) (error : sockets.udp.BindError)
+      (ran : sockets.udp_calls.UdpSockets.bind udp before handle localEndpoint =
+        ok (.Err error, after)) :
+      NativeUdpFacadeCall udp before after
+  | sendSliceRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
+      (data : Slice U8) (destination : sockets.udp.UdpTo) (error : sockets.udp.UdpSendError)
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data destination =
+        ok (.Err error, after)) :
+      NativeUdpFacadeCall udp before after
+  | sendWrittenRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
+      (error : sockets.udp.UdpSendError)
+      (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Err error, after)) :
+      NativeUdpFacadeCall udp before after
 
 /-- A specific native call, retaining its inputs, return, and states as data
 so observations can identify that call even when other calls share its endpoints. -/
