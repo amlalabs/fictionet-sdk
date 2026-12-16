@@ -22,6 +22,7 @@ structure PollEgressInput (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : 
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 variable (driver : device.Device D)
 variable (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -202,6 +203,82 @@ private theorem acquisition_observed {now : time.Instant} {start : State} {input
   subst input
   exact received_frames_observed driver tcp udp
     (start := ⟨{ state with stack }, start.dev, sockets⟩) (out := ⟨state', dev, sockets'⟩) rx
+
+/-- The native continuation from the exact first synced sockets through the
+public poll's real receive, maintenance and egress-entry transitions. -/
+inductive FirstSyncToEgress (cfg : iface.InterfaceOf R MB) (eff : time.Instant)
+    (dev : D) (synced : Socks) : Input → Prop where
+  | regular {isIp received quiet : Bool} {rxIface final : iface.InterfaceOf R MB}
+      {rxDev : D} {rxSockets finalSockets : Socks}
+      (rx : iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
+        cfg eff dev synced = ok (received, rxIface, rxDev, rxSockets))
+      (pull : iface.InterfaceOf.pull_phase tcp udp rxIface rxSockets = ok (quiet, final, finalSockets)) :
+      FirstSyncToEgress cfg eff dev synced ⟨⟨final, rxDev, finalSockets⟩, eff, isIp, received, quiet⟩
+  | bootstrap {firstActive beforeRx active received afterRx isIp : Bool}
+      {firstSockets beforeRxSockets waiting rxSockets finalSockets : Socks}
+      {beforeRxIface rxIface finalIface : iface.InterfaceOf R MB} {rxDev : D}
+      {acquiring cleared : Stack R MB}
+      (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (firstActive, firstSockets))
+      (firstPull : iface.InterfaceOf.pull_phase tcp udp cfg firstSockets = ok (beforeRx, beforeRxIface, beforeRxSockets))
+      (prepare : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp beforeRxIface beforeRxSockets = ok (active, waiting))
+      (acquire : Stack.set_acquiring4 beforeRxIface.stack active = ok acquiring)
+      (rx : iface.ingress.InterfaceOf.receive_frames false true driver tcp udp
+        { beforeRxIface with stack := acquiring } eff dev waiting = ok (received, rxIface, rxDev, rxSockets))
+      (clear : Stack.set_acquiring4 rxIface.stack false = ok cleared)
+      (lastPull : iface.InterfaceOf.pull_phase tcp udp { rxIface with stack := cleared } rxSockets =
+        ok (afterRx, finalIface, finalSockets))
+      (medium : Stack.is_ip_medium finalIface.stack = ok isIp) :
+      FirstSyncToEgress cfg eff dev synced ⟨⟨finalIface, rxDev, finalSockets⟩, eff, isIp, received, false⟩
+
+/-- Read the actual continuation after a generation mismatch. This applies on
+both native public paths and links each returning state to its real successor. -/
+theorem pollBeforeEgress_after_first_sync
+    {start : State} {timestamp eff : time.Instant} {timed cfg : iface.InterfaceOf R MB}
+    {synced : Socks} {input : Input}
+    (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
+    (mismatch : start.sockets.config_gen ≠ cfg.stack.config_gen)
+    (needs : facade.needs_config_sync start.sockets.config_gen cfg.stack.config_gen = ok true)
+    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp cfg start.sockets = ok synced)
+    (ran : pollBeforeEgress driver tcp udp start timestamp = ok input) :
+    FirstSyncToEgress driver tcp udp cfg eff start.dev synced input := by
+  unfold pollBeforeEgress at ran
+  obtain ⟨isIp, _, ran⟩ := Library.bind_ok_inv ran
+  rw [advance, Std.bind_ok, uncurry_apply_pair, routes, Std.bind_ok, Stack.impl.config_gen, Std.bind_ok,
+    bne_iff_ne.mpr mismatch] at ran
+  simp only [↓reduceIte] at ran
+  obtain ⟨bootstrap, _, ran⟩ := Library.bind_ok_inv ran
+  cases bootstrap with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, sync, Std.bind_ok] at ran
+    unfold receiveAndPull at ran
+    obtain ⟨⟨received, rxIface, rxDev, rxSockets⟩, rx, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨⟨quiet, final, finalSockets⟩, pull, ran⟩ := Library.bind_ok_inv ran
+    obtain rfl := Library.ok_inj ran
+    exact .regular rx pull
+  | true =>
+    simp only [↓reduceIte] at ran
+    unfold acquisitionBeforeEgress at ran
+    obtain ⟨⟨firstActive, firstSockets⟩, prepare, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨⟨beforeRx, beforeRxIface, beforeRxSockets⟩, firstPull, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨⟨active, waiting⟩, prepareRx, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨acquiring, acquire, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨received, rxIface, rxDev, rxSockets⟩, rx, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨cleared, clear, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨afterRx, finalIface, finalSockets⟩, lastPull, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    obtain ⟨isIp, medium, ran⟩ := Library.bind_ok_inv ran
+    obtain rfl := Library.ok_inj ran
+    unfold iface.InterfaceOf.prepare_sockets_bootstrap at prepare
+    rw [Stack.impl.config_gen, Std.bind_ok, needs, Std.bind_ok, ite_eq_left rfl, sync, Std.bind_ok] at prepare
+    exact .bootstrap prepare firstPull prepareRx acquire rx clear lastPull medium
+
+#print axioms pollBeforeEgress_after_first_sync
 
 /-- Every public pre-egress path records the actual receive and release calls.
 The receive bit and device at egress entry are read from that same trace. -/
