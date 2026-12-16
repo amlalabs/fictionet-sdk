@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpCommit
+import StackProofs.Top.Glue.PollEntryIpConfiguredSix
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Rfc.Hosts
 
@@ -67,12 +67,17 @@ theorem hostsOfConfig_timeout (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
 
 theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {six : Configured6} {v : Whole.Six}
-    (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
-    (hSix : SixRel six e6 c.gateway6 v) :
+    {room : Nat} {anyIp : Bool}
+    (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6, any_ip := anyIp })
+    (hSix : ConfiguredSix six e6 c.gateway6 room v) :
     (hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now v = hostOf c e4 e6 g4 g6 := by
   have hH : HostsOf (hostsOfConfig c₀ gw4 e4 g4 g6 six₀) { c₀ with gateway4 := gw4 } e4 g4 g6 :=
     fun _ _ => rfl
-  exact hostsOf_now hH (by simpa [GatewayOf] using hc) hSix
+  unfold Whole.Hosts.now
+  rw [hH, hSix.held, hSix.defaultRouter, hc]
+  unfold hostOf
+  rw [← ipHostAt_eq, List.map_map]
+  rfl
 
 theorem hostsOf_eq_hostsOfConfig {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} (hH : HostsOf H c₀ e4 g4 g6) (v : Whole.Six) :
@@ -156,26 +161,31 @@ end EvolvedHostAndRoutes
 section EvolvedSpec
 
 /-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
-IPv4 addresses, installed IPv4 and IPv6 static route tables, and the `Whole.State`. -/
+IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any
+address, the multicast groups it has joined, and the `Whole.State`. -/
 structure IpEvolvedState where
+  anyIp : Bool
+  groups4 : List U32
+  groups6 : List U128
   gateway4 : U32
   addrs4 : List Cidr4
   routes4 : List routes.Route4
   routes6 : List routes.Route6
   q : Whole.State
 
-def IpEvolvedState.hosts (c₀ : Config) (g4 : List U32) (g6 : List U128)
-    (st : IpEvolvedState) : Whole.Hosts :=
-  hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 st.q.six
+/-- The settings `c₀` the host was built with, with `any_ip` as it is now. -/
+def IpEvolvedState.settings (c₀ : Config) (st : IpEvolvedState) : Config :=
+  { c₀ with any_ip := st.anyIp }
 
-def IpEvolvedState.hostConfig (c₀ : Config) (g4 : List U32) (g6 : List U128)
-    (st : IpEvolvedState) : HostConfig :=
-  (st.hosts c₀ g4 g6).now st.q.six
+def IpEvolvedState.hosts (c₀ : Config) (st : IpEvolvedState) : Whole.Hosts :=
+  hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six
 
-theorem IpEvolvedState.timeout_eq (c₀ : Config) (g4 : List U32) (g6 : List U128)
-    (st : IpEvolvedState) (k : Key) :
-    FictionetSpec.Ip.Host.timeout (st.hostConfig c₀ g4 g6) k = evolvedTimeout c₀ k :=
-  hostsOfConfig_timeout c₀ st.gateway4 st.addrs4 g4 g6 st.q.six st.q.six k
+def IpEvolvedState.hostConfig (c₀ : Config) (st : IpEvolvedState) : HostConfig :=
+  (st.hosts c₀).now st.q.six
+
+theorem IpEvolvedState.timeout_eq (c₀ : Config) (st : IpEvolvedState) (k : Key) :
+    FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k = evolvedTimeout c₀ k :=
+  hostsOfConfig_timeout c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six st.q.six k
 
 /-- Provisional IPv4 route view keeping IPv6 entries and only the active Redirect entry. -/
 def routedWrap4PathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) : HostPaths :=
@@ -244,10 +254,12 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
   | .configuredOut now _ | .configuredExpire4 now _ _ => some now
   | .commit .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
 
-/-- Initial state predicate for `ipEvolvedRfc`. -/
-def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (six₀ : Whole.Six)
-    (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
-  st.gateway4 = c₀.gateway4 ∧ st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
+/-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
+start. -/
+def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
+  (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6) ∧
+  st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
   Whole.State.Initial st.q ∧ st.q.six = six₀ ∧ ctor st.q
 
 /-- Valid ICMPv4 Time Exceeded reply frames for a retained IPv4 reassembly zero-fragment
@@ -265,10 +277,9 @@ def Expire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
       FirstHopWithStatic cfg r4 r6 paths now (Whole.key4 f.bytes) f.nextHop
 
 /-- Transition relation of `ipEvolvedRfc`, grounded 1-to-1 in native IP operations. -/
-def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
-    (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
+def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .normal ev, st' =>
-      ∃ q', Whole.HostStep (st.hosts c₀ g4 g6) ipChoices st.q ev q' ∧ st' = { st with q := q' }
+      ∃ q', Whole.HostStep (st.hosts c₀) ipChoices st.q ev q' ∧ st' = { st with q := q' }
   | .routed ev lookupNow sg4 sg6, st' =>
       ¬ ev.Reconfig ∧
       (lookupNow = st.q.aged ∨ (refWhole c₀).time ev = some lookupNow) ∧
@@ -276,7 +287,7 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
         LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst4 lookupNow (some gw.bv)) ∧
       (∀ gw, sg6 = some gw → ∃ dst6,
         LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookupNow (some gw.bv)) ∧
-      ∃ q', Whole.Step (hostConfigWithStatic (st.hostConfig c₀ g4 g6) sg4 sg6) ipChoices st.q ev q' ∧
+      ∃ q', Whole.Step (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices st.q ev q' ∧
         st' = { st with q := q' }
   | .routedWrap4 ev lookupNow sg4 redirBefore evictedRedirect, st' =>
       ∃ now clock req hop dg fr q',
@@ -287,7 +298,7 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
         (∀ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) →
           st.q.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
             some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩) ∧
-        let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) sg4 none
+        let cfg := hostConfigWithStatic (st.hostConfig c₀) sg4 none
         ((evictedRedirect = false ∧
           (∃ transient, Whole.Step cfg ipChoices
               { st.q with paths := routedWrap4PathView st.q.paths redirBefore } ev transient ∧
@@ -311,18 +322,19 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
         lookupNow = st.q.aged ∧
         LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 req.destination) lookupNow
           (sg6.map UScalar.bv) ∧
-        let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) none sg6
+        let cfg := hostConfigWithStatic (st.hostConfig c₀) none sg6
         (∃ transient, Whole.Step cfg ipChoices
             { st.q with paths := routedWrap6PathView st.q.paths } ev transient ∧
           q' = { transient with paths := { transient.paths with routes := st.q.paths.routes } }) ∧
         st' = { st with q := q' }
   | .commit change, st' =>
       change.Fits st.gateway4 st.q ∧
-      st' = { gateway4 := change.gateway4, addrs4 := change.addrs4
+      st' = { st with
+              gateway4 := change.gateway4, addrs4 := change.addrs4
               routes4 := change.routes4, routes6 := change.routes6
-              q := change.state c₀ ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
+              q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
   | .configuredOut _ f, st' =>
-      let cfg := st.hostConfig c₀ g4 g6
+      let cfg := st.hostConfig c₀
       let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
       ∃ rest, st.q.owed = f :: rest ∧ f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
         (is6 = true → f.bytes.length ≤ (st.q.cfg6 cfg).mtu6 ∧
@@ -334,7 +346,7 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
       ∃ rest, st.q.owed = f :: rest ∧ f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
         st' = { st with q := { st.q with owed := rest } }
   | .configuredExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀ g4 g6
+      let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.first + evolvedTimeout c₀ k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
@@ -348,7 +360,7 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
   | .configuredReconfig6 ev e6' gw6' now6 six', st' =>
-      let cfg := st.hostConfig c₀ g4 g6
+      let cfg := st.hostConfig c₀
       six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) ∧
       six'.defaultRouter = routerOf gw6' ∧
       let routes' := st.q.paths.routes.filter (fun e => !e.key.ipv6)
@@ -363,27 +375,27 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
 
 abbrev IpEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ (fun _ => True)) (IpEvolvedStep c₀ g4 g6) l st
+  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpEvolvedStep c₀) l st
 
 def EvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (log : List IpEvolvedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
-    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀ g4 g6) t
+    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀) t
 
 /-- The evolved IP host RFC over `RfcFormIpReading.ipReading`. -/
 def ipEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) :
     Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
-    (ipEvolvedStart c₀ e4₀ six₀ (fun _ => True))
-    (IpEvolvedStep c₀ g4 g6)
+    (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
+    (IpEvolvedStep c₀)
     (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
     (ipEvolvedBelow c₀) (ipEvolvedAbove c₀) (ipEvolvedUp c₀) (ipEvolvedDown c₀) (ipEvolvedTime c₀)
   { base with
     Finished := fun log => base.Finished log ∧ EvolvedOnTimeLog c₀ e4₀ g4 g6 six₀ log
     controlOnly := fun log b => ∀ st, IpEvolvedRuns c₀ e4₀ g4 g6 six₀ log st →
-      Whole.controlOnly (st.hostConfig c₀ g4 g6) [] b }
+      Whole.controlOnly (st.hostConfig c₀) [] b }
 
 end EvolvedSpec
 

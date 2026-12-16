@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedCommit
 
 /-! Evolved post-commit IP relation (`IpEvolvedAt`, `IpEvolvedRel`) against
 `ipEvolvedRfc` and `RfcFormIpReading.ipReading`.
@@ -8,7 +8,7 @@ egress, ordinary calls, bundle construction, and boundary lesson proofs:
 - `IpEvolvedState`, `IpEvolvedEv`, `IpEvolvedStep`, `ipEvolvedRfc`, `FirstHopWithStatic`;
 - `ipEvolvedRuns_det`, `ipEvolved_overdue_mono`, `ipEvolved_not_overdue_of_recoverable`,
   `ipEvolved_recoverable_of_not_overdue`, `ipEvolved_onTime_of_runs`, `ipEvolved_finished_of_nil`;
-- `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.of_ipInv`, `.of_post_commit`, `.age_step`);
+- `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.of_ipInv`, `.commit`, `.age_step`);
 - `IpEvolvedAt`, `IpEvolvedRel` (+ `.of_ipRelHosts`, `.kept`, `.clock`, `.with_deferred`,
   `.with_retry`, `.snoc_normal`, `.snoc_age`, `.commit_step`, `.set_acquiring4_step`,
   `.record_failed`, `.record_waiting`, `.take_failed_v6`). -/
@@ -36,11 +36,13 @@ structure IpEvolvedAt
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
-  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
+  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6, any_ip := st.anyIp }
+  groups4Eq : st.groups4 = g4
+  groups6Eq : st.groups6 = g6
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6) l st
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm
   kept : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
@@ -62,9 +64,9 @@ theorem IpEvolvedAt.hostConfig_eq
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    st.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-  rw [atSt.addrs4Eq]
+  rw [atSt.addrs4Eq, atSt.groups4Eq, atSt.groups6Eq]
   exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
 
 theorem IpEvolvedAt.runsInit
@@ -99,8 +101,8 @@ theorem IpEvolvedRel.of_ipRelHosts
     (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h) :
     IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
   obtain ⟨c, e6, hgw, q, hAt⟩ := rel
-  refine ⟨c, e4₀, e6, [], [], ⟨c₀.gateway4, e4₀, [], [], q⟩, {
-    cfgBase := hgw, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.gateway4, e4₀, [], [], q⟩, {
+    cfgBase := hgw, groups4Eq := rfl, groups6Eq := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
     runs := ipEvolved_runs_of_normal hH hAt.runs
     inv := IpEvolvedInv.of_ipInv hAt.inv
     v6_entries := hAt.v6_entries
@@ -154,10 +156,10 @@ theorem IpEvolvedAt.snoc_normal
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6)
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
   .snoc atSt.runs ⟨q', (Whole.hostStep_iff hNr).2 (by
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q ev q'
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [atSt.hostConfig_eq]; exact hStep), rfl⟩
 
 /-- Append one silent timed `age` step at `s'.host.now.val` when monotonic `Host.set_now`
@@ -200,7 +202,8 @@ theorem IpEvolvedAt.snoc_age
     change some s'.host.now.val = some tx at htx; injection htx with htx; exact htx.symm
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   refine ⟨k4, k6, qa, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
+    cfgBase := atSt.cfgBase, groups4Eq := atSt.groups4Eq, groups6Eq := atSt.groups6Eq
+    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq, runs := hRun', inv := hInvQa
     v6_entries := by rw [hShape]; exact atSt.v6_entries
     kept := hKept'
@@ -210,9 +213,9 @@ theorem IpEvolvedAt.snoc_age
     ipEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm)
       hRunInit' hInvQa.heldNone (fun f hf => by rw [← hMtu]; exact hInvQa.owedWire f hf) hAt⟩
 
-/-- Actual native `Stack.configure before ... = ok (true, out)` advances `IpEvolvedAt`
-by one silent `.commit` event, preserving `Owes`/revalidation, live reassemblies,
-`Kept`, clock, and aging unconditionally (including repeated commits). -/
+/-- A native configuration the host accepts is the one event `.commit` of its change: no
+frame, no delivery, and the clock and the live reassemblies as they were. It holds after
+any earlier configurations. -/
 theorem IpEvolvedAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -223,52 +226,49 @@ theorem IpEvolvedAt.commit_step
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
-    let c' : Config :=
-      { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let six' : Whole.Six :=
-      ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-        routerOf out.ip.host.six.router⟩
-    let ev : IpEvolvedEv := .commit routing.gateway4 (liveGateway6 out.ip)
-      (liveAddrs4 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip) six'
-    ∃ st', IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c' (liveAddrs4 out.ip) []
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) out.ip (l ++ [ev]) h st' := by
-  intro c' six' ev
-  obtain ⟨post, hOwedLegacy, -⟩ :=
-    stack_configure_post_commit_native hcfg atSt.inv.bounds atSt.inv.owed
-  have hDefR : six'.defaultRouter = routerOf (liveGateway6 out.ip) := by
-    rw [post.gateway6Eq]
-    unfold Whole.Six.defaultRouter IpLayerSix.gatewayOf
-    by_cases hg : out.ip.host.six.gateway = 0#u128 <;> simp [six', hg, routerOf]
-  let st' : IpEvolvedState :=
-    { gateway4 := routing.gateway4, addrs4 := liveAddrs4 out.ip
-      routes4 := liveRoutes4 out.ip, routes6 := liveRoutes6 out.ip
-      q := { st.q with
-        paths := { st.q.paths with routes := [] }
-        owed := st.q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨st.q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := six' } }
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6)
-      (l ++ [ev]) st' := .snoc atSt.runs ⟨rfl, hDefR, rfl⟩
-  have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
+    let change := commitOf before out
+    IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
+      IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
+        { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
+        change.addrs4 change.addrs6 change.routes4 change.routes6 out.ip
+        (l ++ [.commit change]) h
+        { st with
+          gateway4 := change.gateway4, addrs4 := change.addrs4
+          routes4 := change.routes4, routes6 := change.routes6
+          q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q } := by
+  intro change
+  have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
+  obtain ⟨post, fits, inv⟩ := IpEvolvedInv.commit (base := st.settings c₀) hcfg atSt.inv atSt.aged
+    (by rw [gateway]; exact atSt.cfgBase)
+  rw [gateway] at fits
+  rw [gateway, ← atSt.addrs4Eq, ← atSt.routes4Eq] at inv
+  let after : IpEvolvedState :=
+    { st with
+      gateway4 := change.gateway4, addrs4 := change.addrs4
+      routes4 := change.routes4, routes6 := change.routes6
+      q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
+  have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
+      (l ++ [.commit change]) after := .snoc atSt.runs ⟨fits, rfl⟩
+  have init : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.commit change]) after :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
-  have hCfgBase' : c' = { c₀ with gateway4 := st'.gateway4, gateway6 := c'.gateway6 } := by
-    show { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six } = _
-    rw [atSt.cfgBase]
-  refine ⟨st', post, {
-    cfgBase := hCfgBase', addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
-    runs := hRuns', inv := IpEvolvedInv.of_post_commit atSt.inv post hOwedLegacy
+      runs
+  have now := post.aux.stable.2.2.2.2.1
+  refine ⟨post, {
+    cfgBase := by
+      show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
+      rw [atSt.cfgBase]
+    groups4Eq := atSt.groups4Eq, groups6Eq := atSt.groups6Eq
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    runs := runs, inv := inv
     v6_entries := atSt.v6_entries
-    kept := ⟨⟨st', hRunsInit'⟩,
-      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedBelow, ev, List.flatMap_append] using atSt.kept.below,
-      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedAbove, ev, List.flatMap_append] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedUp, ev, List.flatMap_append] using atSt.kept.up,
-      by simpa [Machines.Rfc.madeDown, ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedDown, ev, List.flatMap_append] using atSt.kept.down⟩
+    kept := ⟨⟨_, init⟩,
+      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedBelow, List.flatMap_append] using atSt.kept.below,
+      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedAbove, List.flatMap_append] using atSt.kept.above,
+      by simpa [Machines.Rfc.madeUp, ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedUp, List.flatMap_append] using atSt.kept.up,
+      by simpa [Machines.Rfc.madeDown, ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩
     now_eq := by
-      rw [post.aux.stable.2.2.2.2.1, atSt.now_eq, IpLayerTop.latest_append,
-        latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := by show st.q.aged = out.ip.host.now.val; rw [post.aux.stable.2.2.2.2.1]; exact atSt.aged }⟩
+      rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
+    aged := by show st.q.aged = out.ip.host.now.val; rw [now]; exact atSt.aged }⟩
 
 theorem IpEvolvedRel.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -278,11 +278,11 @@ theorem IpEvolvedRel.commit_step
     {l : List IpEvolvedEv} {h : List IpEv}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) :
-    ∃ ev, IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ [ev]) h := by
+    IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
+      IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ [.commit (commitOf before out)]) h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨st', post, atSt'⟩ := atSt.commit_step hcfg
-  exact ⟨_, post, _, _, _, _, _, st', atSt'⟩
+  obtain ⟨post, after⟩ := atSt.commit_step hcfg
+  exact ⟨post, _, _, _, _, _, _, after⟩
 
 /-- Native `Ip.set_acquiring4` advances `IpEvolvedRel` by `[.normal (.setAcquiring4 active)]`
 and appends `[.above (.call (.acquiring active))]` to the call history. -/
@@ -326,7 +326,8 @@ theorem IpEvolvedRel.set_acquiring4_step
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, ipEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
   exact ⟨s', hSet, c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
+    cfgBase := atSt.cfgBase, groups4Eq := atSt.groups4Eq, groups6Eq := atSt.groups6Eq
+    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq, runs := hRuns', inv := hInv', v6_entries := atSt.v6_entries
     kept := hKept'
     now_eq := by

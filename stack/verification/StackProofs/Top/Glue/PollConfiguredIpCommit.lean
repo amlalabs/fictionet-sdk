@@ -24,7 +24,7 @@ theorem IpEvolvedRel.now_below_max
   exact atIp.inv.nowBelowMax
 
 /-- Replay either returned configuration result on the evolved IP relation. A
-commit records the exact visible configuration in one event. Rejection returns
+commit is one event, the change the native call made. Rejection returns
 the original stack and adds no IP events. -/
 theorem IpEvolvedRel.configure_result
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -35,16 +35,12 @@ theorem IpEvolvedRel.configure_result
     {log : List IpEvolvedEv} {h : List IpEv}
     (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out))
     (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h) :
-    let six' : Whole.Six :=
-      ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-        routerOf out.ip.host.six.router⟩
-    let event := IpEvolvedEv.commit routing.gateway4 (liveGateway6 out.ip)
-      (liveAddrs4 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip) six'
+    let event := IpEvolvedEv.commit (commitOf before out)
     (applied = false → out = before) ∧
     (applied = true → IpConfiguredPostCommit before addrs6 addrs6Len routing out) ∧
     out.last_now = before.last_now ∧ out.turn = before.turn ∧
     IpEvolvedRel c e4 g4 g6 six ctor out.ip (log ++ if applied then [event] else []) h := by
-  intro six' event
+  intro event
   have fields := stack_configure_return_fields returned
   cases applied with
   | false =>
@@ -55,13 +51,12 @@ theorem IpEvolvedRel.configure_result
       cases rejected
     · simpa using related
   | true =>
-    obtain ⟨c', e4', e6', routes4, routes6, state, atIp⟩ := related
-    obtain ⟨next, post, after⟩ := atIp.commit_step returned
+    obtain ⟨post, after⟩ := related.commit_step returned
     have frame := fields.2 rfl
     refine ⟨?_, fun _ => post, frame.2.1, frame.1, ?_⟩
     · intro rejected
       cases rejected
-    · exact ⟨_, _, _, _, _, next, after⟩
+    · exact after
 
 #print axioms stack_configure_return_fields
 #print axioms IpEvolvedRel.now_below_max
