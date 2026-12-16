@@ -42,7 +42,7 @@ def emitBound (n L : Nat) : Nat := 2 * n + 2 * L + 400
 /-- `check_sources`: the host's source looked up again, then each row's sources
 checked: its own address and each of its send queue's `E` entries looked up
 in the host's address lists (`A`). -/
-def checkSourcesBound (n A E : Nat) : Nat := n * (2 * A + 22 + E * (A + 12)) + 2 * A + 4
+def checkSourcesBound (n A E : Nat) : Nat := n * (2 * A + 22 + E * (A + 13)) + 2 * A + 4
 
 /-- `new`: the configuration and the host's addresses checked, the arenas
 checked (one scan of the rows), every row closed (a second scan). -/
@@ -59,14 +59,14 @@ def endBootstrapBound : Nat := 2
 that no longer fit: one scan of the rows), or the next sender found (one or
 two scans) and, when its datagram may not go, refused and its socket's
 sources checked again (`A` the host's address lists, `E` its send queue). -/
-def pullBound (n A E : Nat) : Nat := 15 * n + 3 * A + 200 + E * (A + 12)
+def pullBound (n A E : Nat) : Nat := 15 * n + 3 * A + 200 + E * (A + 13)
 
 /-- `call`, one request of the socket API: a bind (with an ephemeral port, up to
 64512 tries, each a scan of the rows), a send (a try at each row, each
 copying the `L` octets of data), a receive (one copy into the caller's
 buffer of `O` octets), a close, a query or a bootstrap request. -/
 def callBound (n A E L O : Nat) : Nat :=
-  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 12) + n * (14 + L) + L + 2 * O +
+  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 13) + n * (14 + L) + L + 2 * O +
     n * (E * 8 + 8)
 
 end StackWork.Udp

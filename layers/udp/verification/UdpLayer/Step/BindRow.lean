@@ -34,7 +34,7 @@ def BindQueues (c : Cfg) (s next : Udp X M P R AD) (q : Udp.Host.Run)
     RowsWithSends mem c next q history n g
 
 /-- Shared `Sim` preservation when binding a non-clashing nonzero port into free row `F`. -/
-private theorem sim_bind_free
+theorem sim_bind_free
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n F : Usize} {s0 : Socket M P} {back : Option (Socket M P) → R}
     (hs : Sim mem c s q ups n)

@@ -1,12 +1,11 @@
 import FictionetLayerUdp
 import Library
 
-/-! # Effect of `Udp::bind_row`, `Udp::bind_at` and `Udp::bind`
+/-! # Effect of `Udp::bind_row` and `Udp::bind_at`
 
 `BindRowRun`: the socket written by `bind_row`, at the row it is given.
 `BindAtRun`: every run of `bind_at`, its refusals in native order and the
-row it writes. `BindRun`: `bind` is `bind_at` on the first free row. The only
-proofs that unfold the three. -/
+row it writes. The only proofs that unfold the two. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 open fictionet_interface_datagrams_with_ports (BindRequest BindOutcome)
@@ -162,41 +161,5 @@ theorem bind_at_effect (s s' : Udp X M P R AD) (at_ : Usize) (req : BindRequest)
 def boundHandle (at_ : Usize) : BindOutcome → Option Usize
   | .Bound _ => some at_
   | .Refused _ => none
-
-/-- The runs of `bind`: `bind_at` on the first free row. -/
-inductive BindRun (s : Udp X M P R AD) (req : BindRequest) :
-    fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
-      fictionet_interface_datagrams.IcmpMessage → Udp X M P R AD → Prop
-  /-- Every socket is bound. -/
-  | full (scan : Udp.find_free_row mem s = ok none) :
-      BindRun s req (.Bound (.Refused .TableFull) none) s
-  /-- `free` is the first unbound socket. -/
-  | first {free : Usize} {outcome : BindOutcome} {s' : Udp X M P R AD}
-      (scan : Udp.find_free_row mem s = ok (some free))
-      (run : Udp.bind_at mem s free req = ok (outcome, s')) :
-      BindRun s req (.Bound outcome (boundHandle free outcome)) s'
-
-/-- The runs of `bind` are its answers. -/
-theorem bind_effect (s s' : Udp X M P R AD) (req : BindRequest)
-    (answer : fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
-      fictionet_interface_datagrams.IcmpMessage) :
-    Udp.bind mem s req = ok (answer, s') ↔ BindRun mem s req answer s' := by
-  constructor
-  · intro run
-    unfold Udp.bind at run
-    obtain ⟨o, scan, run⟩ := Library.bind_ok_inv run
-    rcases o with _ | free
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact .full scan
-    · obtain ⟨⟨outcome, next⟩, bind, run⟩ := Library.bind_ok_inv run
-      cases outcome <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run) <;>
-        exact .first scan bind
-  · intro run
-    unfold Udp.bind
-    cases run with
-    | full scan => simp [scan]
-    | first scan run =>
-      rename_i outcome
-      cases outcome <;> simp [scan, run, boundHandle]
 
 end UdpLayerSim

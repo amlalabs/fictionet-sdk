@@ -2,6 +2,7 @@ import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionClose
 import UdpLayer.Lemmas.Rfc.Ended
 import UdpLayer.Step.Bind
+import UdpLayer.Step.BindAt
 
 /-! A bind may refresh SEND source checks on its chosen socket. The tagged
 FIFO retains the same datagrams and resolution markers. -/

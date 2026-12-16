@@ -1,4 +1,5 @@
 import FictionetLayerUdpCounted.WaitV6
+import FictionetLayerUdpCounted.Udp_bind_loop0
 import FictionetLayerUdpCounted.port_family
 import UdpWork.Values
 import UdpWork.QueueCheck
@@ -8,7 +9,7 @@ import CoreProofs.Lemmas.Loop.For
 
 /-! # The work of `bind`
 
-`bind` scans the rows for a free row and for a port in use, then binds the
+`bind` scans the rows once for a port in use and a free row, then binds the
 free row and checks its sources (`A`, `E`); an ephemeral port is drawn
 (a ChaCha20 block) and tried until one is free: at most `EPHEMERAL_COUNT`
 tries, each a scan of the rows. -/
@@ -61,6 +62,121 @@ theorem bound_tx_le {M : Type _} {Me Pa Ro Ad : Type _}
 end UdpWork
 
 namespace fictionet_layer_udp.Counted
+
+theorem Udp.bind_loop0_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _}
+    {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (t : Clause0_Rows) (i :
+    Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses) (i2 : Std.U16) (count : Std.Usize) (free :
+    Std.Usize) («at» : Std.Usize) {A E : Nat}
+    (hRows : UdpLayerSim.RowsOk memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hA4 : ∀ s, memoryMemoryInst.AddressListInst.ipv4 t1 = ok s → (Slice.len s).val ≤ A)
+    (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 t1 = ok s → (Slice.len s).val ≤ A)
+    (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
+        → s.tx.len.val ≤ E) :
+    Bounded (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at»)
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+  have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
+  generalize hk : count.val - «at».val = k
+  induction k using Nat.strong_induction_on generalizing free «at» with
+  | _ k ih =>
+  subst hk
+  rw [Udp.bind_loop0]
+  bound_ite
+  · rename_i h
+    obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
+    have IH : ∀ free', Bounded (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free' nxt)
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+      fun free' => ih _ (by scalar_tac) free' nxt rfl
+    clear ih
+    bound_done_split
+  · bound_done_split
+
+theorem Udp.bind_loop1_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _}
+    {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (t : Clause0_Rows) (i :
+    Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses) (a : fictionet_core.addresses.Address) (i2 :
+    Std.U16) (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize) {A E : Nat}
+    (hRows : UdpLayerSim.RowsOk memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hA4 : ∀ s, memoryMemoryInst.AddressListInst.ipv4 t1 = ok s → (Slice.len s).val ≤ A)
+    (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 t1 = ok s → (Slice.len s).val ≤ A)
+    (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
+        → s.tx.len.val ≤ E) :
+    Bounded (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at»)
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+  have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
+  generalize hk : count.val - «at».val = k
+  induction k using Nat.strong_induction_on generalizing free «at» with
+  | _ k ih =>
+  subst hk
+  rw [Udp.bind_loop1]
+  bound_ite
+  · rename_i h
+    obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
+    have IH : ∀ free', Bounded (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free' nxt)
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+      fun free' => ih _ (by scalar_tac) free' nxt rfl
+    clear ih
+    bound_done_split
+  · bound_done_split
+
+theorem Udp.bind_loop2_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _}
+    {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (t : Clause0_Rows) (i :
+    Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses) (i2 : Std.U16) (ra :
+    fictionet_core.addresses.Address) (i3 : Std.U16) (count : Std.Usize) (free : Std.Usize) («at» :
+    Std.Usize) {A E : Nat}
+    (hRows : UdpLayerSim.RowsOk memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hA4 : ∀ s, memoryMemoryInst.AddressListInst.ipv4 t1 = ok s → (Slice.len s).val ≤ A)
+    (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 t1 = ok s → (Slice.len s).val ≤ A)
+    (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
+        → s.tx.len.val ≤ E) :
+    Bounded (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at»)
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+  have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
+  generalize hk : count.val - «at».val = k
+  induction k using Nat.strong_induction_on generalizing free «at» with
+  | _ k ih =>
+  subst hk
+  rw [Udp.bind_loop2]
+  bound_ite
+  · rename_i h
+    obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
+    have IH : ∀ free', Bounded (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free' nxt)
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+      fun free' => ih _ (by scalar_tac) free' nxt rfl
+    clear ih
+    bound_done_split
+  · bound_done_split
+
+theorem Udp.bind_loop3_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _}
+    {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (t : Clause0_Rows) (i :
+    Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses) (a : fictionet_core.addresses.Address) (i2 :
+    Std.U16) (ra : fictionet_core.addresses.Address) (i3 : Std.U16) (count : Std.Usize) (free :
+    Std.Usize) («at» : Std.Usize) {A E : Nat}
+    (hRows : UdpLayerSim.RowsOk memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hA4 : ∀ s, memoryMemoryInst.AddressListInst.ipv4 t1 = ok s → (Slice.len s).val ≤ A)
+    (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 t1 = ok s → (Slice.len s).val ≤ A)
+    (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
+        → s.tx.len.val ≤ E) :
+    Bounded (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at»)
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+  have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
+  generalize hk : count.val - «at».val = k
+  induction k using Nat.strong_induction_on generalizing free «at» with
+  | _ k ih =>
+  subst hk
+  rw [Udp.bind_loop3]
+  bound_ite
+  · rename_i h
+    obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
+    have IH : ∀ free', Bounded (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free'
+        nxt)
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+      fun free' => ih _ (by scalar_tac) free' nxt rfl
+    clear ih
+    bound_done_split
+  · bound_done_split
 
 theorem Udp.select_ephemeral_loop_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload :
     Type _} {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory

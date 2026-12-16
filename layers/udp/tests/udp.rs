@@ -1077,6 +1077,25 @@ fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
         ),
         "no socket is free"
     );
+    // With no socket free, what is wrong with the request comes first.
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(54)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::InUse),
+            handle: None
+        })
+    ));
+    let foreign = BindRequest {
+        address: Some(Address::v4(YOU)),
+        ..req(55)
+    };
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(foreign), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::NotLocal),
+            handle: None
+        })
+    ));
     // Closing row 1 frees a slot for RFC 6056 ephemeral port selection (port 0).
     let _ = u.call(0, ToUdp::Close(1), &mut out);
     let Some(FromUdp::Bound {
