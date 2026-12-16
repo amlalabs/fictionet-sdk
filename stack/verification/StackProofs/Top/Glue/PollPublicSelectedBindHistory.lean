@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
+import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Top.Glue.PollPublicTcpReportReadsLive
 import StackProofs.Top.Glue.PollPublicUdpSelectedBindSegments
 import StackProofs.Top.Glue.PollUdpConfiguredCalls
@@ -170,6 +171,10 @@ inductive NativeSelectedMixedCalls
       (head : NativeMixedDeferredCalls driver tcp udp deviceMtu before middle)
       (rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after) :
       NativeSelectedMixedCalls driver tcp udp deviceMtu before after
+  | readWake {before middle after : State}
+      (call : NativePublicWakeRead tcp udp before middle)
+      (rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after) :
+      NativeSelectedMixedCalls driver tcp udp deviceMtu before after
   | readTcpReport {before middle after : State}
       (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
         tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -194,6 +199,11 @@ inductive NativeSelectedMixedCalls.Observations :
       {rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after}
       (observed : head.Observations) (tail : Observations rest) :
       Observations (.segment head rest)
+  | readWake {before middle after : State}
+      {call : NativePublicWakeRead tcp udp before middle}
+      {rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after}
+      (observed : call.Observation) (tail : Observations rest) :
+      Observations (.readWake call rest)
   | readTcpReport {before middle after : State}
       {entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
         tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst}
@@ -241,6 +251,11 @@ theorem native_selected_mixed_calls_at_reached_state
     obtain ⟨ctrlOut, reached, appliedOut, tail, routeTail, installedOut, endLive⟩ :=
       ih (PollLiveStateByRows.append_after_selected_bind live.prior stepped) (routes.keeps_routes_from installed)
     exact ⟨ctrlOut, reached, appliedOut, .segment observed tail, routes.append routeTail, installedOut, endLive⟩
+  | readWake call _ ih =>
+    obtain ⟨observed, middleEq⟩ := call.observe
+    cases middleEq
+    obtain ⟨ctrlOut, reached, appliedOut, tail, routes, installedOut, endLive⟩ := ih live installed
+    exact ⟨ctrlOut, reached, appliedOut, .readWake observed tail, routes, installedOut, endLive⟩
   | readTcpReport entries call _ ih =>
     have keeps := call.keeps entries
     have stepped := keeps.live (live := PollLive) (fun _ _ _ _ _ hostEq udpEq atState =>
