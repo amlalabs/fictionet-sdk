@@ -28,7 +28,7 @@ def NativeIpNotice.KeepsBook (clock : U64) (notice : NativeIpNotice R MB)
 private theorem keep_notice_book {clock : U64} {notice : NativeIpNotice R MB}
     (calls : notice.Calls clock) {book : IpOwedBook} (here : book.At notice.before.host) :
     ∃ last, notice.KeepsBook clock book last ∧ last.At notice.after.host := by
-  have arrive := IpCallKeeps.arrive (fun _ _ packet => by
+  have arrive := IpCallKeeps.arrive_of (fun _ _ packet => by
     have impossible := calls.upNotice
     rw [packet] at impossible
     exact False.elim impossible) calls.arrive
