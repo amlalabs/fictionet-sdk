@@ -19,25 +19,19 @@ variable {R MB : Usize}
 private theorem dropBind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (run : x = ok a) (rest : f a = r) : (do let y ← x; f y) = r := by rw [run, bind_ok, rest]
 
-/-- Unaddressed IPv6 packets return native Done after the actual conditional
-route clock update and the exact no-output receive observation. -/
-theorem ipNativeRoutedAt_arrive_v6_unaddressed
+/-- The actual conditional IPv6 route clock update, with its exact model
+aging step when a native IPv6 route is live. -/
+theorem ipNativeRoutedAt_arrive_v6_clock_prelude
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (p : Slice U8) (mc : Bool)
+    (now : U64)
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
-    IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
-  let mem := ipMem R MB
-  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have cfg1280 := atSt.inv.cfgOk.toConfigOkWithMtu1280
-  have hpre : ∃ (s1 : StackDriven.IpState R MB) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
-      (if s.host.routes6_len != 0#usize then Host.set_now mem s.host (callNow now) else ok s.host) = ok s1.host ∧
+    (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val) :
+    ∃ (s1 : StackDriven.IpState R MB) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
+      (if s.host.routes6_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now) else ok s.host) = ok s1.host ∧
       s1 = { s with host := s1.host } ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 ∧
       q1.reasm = st.q.reasm ∧ q1.paths.routes = st.q.paths.routes ∧
@@ -66,7 +60,26 @@ theorem ipNativeRoutedAt_arrive_v6_unaddressed
       refine ⟨{ s with host := h0 }, q1, [.evolved (.normal (.age (callNow now).val k4 k6))],
         by simp only [hb, ↓reduceIte]; exact hset, rfl, hInvA, by rw [hShapeA], by rw [hShapeA],
         Or.inr ⟨k4, k6, rfl, h0Now', by rw [hShapeA], hle, hStepA⟩⟩
-  obtain ⟨s1, q1, pre, hsetOk, hs1Eq, hinv1, hq1Reasm, hq1Routes, hpreCase⟩ := hpre
+
+/-- Unaddressed IPv6 packets return native Done after the actual conditional
+route clock update and the exact no-output receive observation. -/
+theorem ipNativeRoutedAt_arrive_v6_unaddressed
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
+    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
+  let mem := ipMem R MB
+  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  have cfg1280 := atSt.inv.cfgOk.toConfigOkWithMtu1280
+  obtain ⟨s1, q1, pre, hsetOk, hs1Eq, hinv1, hq1Reasm, hq1Routes, hpreCase⟩ :=
+    ipNativeRoutedAt_arrive_v6_clock_prelude now atSt hMono
   let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
   have hcast6 : cast6 mc = ok lc := by unfold cast6; dsimp only [lc]; cases mc <;> rfl
   have hv6Done : v6.arrive mem s1 (callNow now) lc p = ok (.Done, s1) := by
