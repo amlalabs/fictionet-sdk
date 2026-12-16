@@ -408,7 +408,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
       injection hu0 with hu0; subst hu0
       have hdg : ∀ pr dg, u = .Upward (.Transport pr dg) →
           40 ≤ dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 6 ∧
-          ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire dg.packet.val) pr0 pos0 := fun pr dg hu_eq => by
+          ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st''.groups4 st''.groups6) (wire dg.packet.val) pr0 pos0 := fun pr dg hu_eq => by
         obtain ⟨h40d, hv6d, ⟨pos0, hacc0⟩, _⟩ := htr_props pr dg hu_eq
         exact ⟨h40d, hv6d, pr.val, pos0, by rw [hG4, hG6]; exact hacc0⟩
       have hupw : ∃ up, u = .Upward up := by

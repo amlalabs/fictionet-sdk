@@ -271,7 +271,10 @@ theorem trace_initial_routed_inv
       routeCache := ⟨fun _ => rfl, hinv0.routeCache.last6_valid⟩, reasm := (by obtain ⟨rc, hto, hri⟩ := hinv0.reasm; exact ⟨rc, hto, hri⟩)
       owed := hinv0.owed, icmpCountHalf := hinv0.icmpCountHalf, icmpSizeMtu := hinv0.icmpSizeMtu, icmpSizeMax := hinv0.icmpSizeMax, owedWire := hinv0.owedWire
       limit := hinv0.limit, limit4 := hinv0.limit4, limitLeNow := hinv0.limitLeNow, nowBelowMax := hinv0.nowBelowMax
-      paths := { hinv0.paths with inForce := fun _ _ _ _ h => by simp [s0, redirOf] at h }
+      paths := {
+        failed := hinv0.paths.failed, learned := hinv0.paths.learned
+        entries6 := (fun _ h => nomatch h), entries4 := (fun _ h => nomatch h)
+        inForce := fun _ _ _ _ h => by simp [s0, redirOf] at h }
       ident4Valid := hinv0.ident4Valid, ident4Clock := hinv0.ident4Clock, ident4Deadline := hinv0.ident4Deadline, sent4Ids := hinv0.sent4Ids, heldNone := hinv0.heldNone
       anyIpOff := hinv0.anyIpOff, routes4Len := by simp [s0], routes4Take := rfl, routes6Len := hinv0.routes6Len, routes6Take := hinv0.routes6Take
       expiry6Min := hinv0.expiry6Min, expiry4Min := hinv0.expiry4Min, agedLe := hinv0.agedLe, slotsFrozen := hinv0.slotsFrozen, ringFrozen := hinv0.ringFrozen

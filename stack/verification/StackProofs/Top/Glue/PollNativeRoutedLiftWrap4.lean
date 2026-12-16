@@ -45,7 +45,7 @@ theorem persistentPathsAfterWrap4_clean6 {r6 : List routes.Route6} {st : HostPat
 /-- Unified provisional IPv4 send replay on `ConfiguredPaths` across both the
 unchanged-Redirect and cleared-Redirect branches. -/
 theorem staticRouteSendReplay_send4_of_redirect_branch_routed
-    {c : Config} {r4 : List routes.Route4} {cfg : HostConfig}
+    {c : Config} {cfg : HostConfig}
     {q : Whole.State} {redirBefore redirAfter : Option (U32 × U32 × U8 × U32)}
     {now clock : Nat} {req : Send} {hop : List UInt8} {datagram : Ipv4Datagram}
     {wire : List Ipv4Datagram} {frames : List StackBoundary.Frame} {keep : Nat → Bool}

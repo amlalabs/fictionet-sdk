@@ -168,7 +168,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     exact ⟨rfl,
       cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
         (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hfits),
-      controlOnly_of_capAt h576 atSt hctrl6, es',
+      controlOnly_of_capAt atSt hctrl6, es',
       by rw [hs'_eq]; exact ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival
     left
@@ -412,7 +412,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
           (by rw [hdwnE]; exact .nil)
       have hInvCap' : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q' :=
         hInvFromSh q'Sh (hq'6.trans hq0_6) hinv'Sh
-      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
+      obtain ⟨es', st'', atSt', hAt', hOn', hG4, hG6⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap' hinv6' hkept1 hlat1_le.1 hAt1 hlat1_le.2
       have hupward : ∃ up, u = .Upward up := by cases hu : u with | Upward up => exact ⟨up, rfl⟩ | ProbeDue _ _ => rw [hu] at hru; exact False.elim hru
@@ -441,7 +441,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
       refine ⟨es', (fun _ => ⟨c, e4, e6, [], [], st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), fun x hx why hbu => ?_⟩
       injection hx with hx; subst hx
       obtain ⟨s'', es2, hrf, _, hrel', hAt2, hOn2⟩ := ipNativeCapEvolvedRel_refused_v6 now h576 u atSt'
-        (fun pr dg hu => by obtain ⟨_, _, hacc, hlim⟩ := htr pr dg hu; exact ⟨⟨pr.val, hacc.choose, hacc.choose_spec⟩, hlim⟩)
+        (fun pr dg hu => by obtain ⟨_, _, hacc, hlim⟩ := htr pr dg hu; exact ⟨⟨pr.val, hacc.choose, by rw [hG4, hG6]; exact hacc.choose_spec⟩, hlim⟩)
         herr_now hupward why hbu
       exact ⟨s'', es2, hrf, hrel', hAt2, hOn2⟩
     · -- Outcome 3: `a = .Held`

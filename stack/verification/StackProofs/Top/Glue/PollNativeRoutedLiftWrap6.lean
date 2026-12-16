@@ -29,7 +29,7 @@ section RoutedLiftWrap6
 variable {R MB : Usize}
 
 /-- Replay a single IPv6 frame using the provisional cache on `ConfiguredPaths`. -/
-theorem staticRouteSendReplay_send6_routed {c : Config} {r4 : List routes.Route4}
+theorem staticRouteSendReplay_send6_routed {c : Config}
     {cfg : HostConfig} {q : Whole.State}
     {redir : Option (U32 × U32 × U8 × U32)} {now : Nat} {req : Send} {frame : StackBoundary.Frame}
     (valid : ConfiguredPaths c redir q.paths) (family : req.ipv6 = true)

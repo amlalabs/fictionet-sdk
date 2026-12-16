@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeSixKept
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV4
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV6
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepare
@@ -32,35 +33,19 @@ section CapArriveFullRange
 
 variable {R MB : Usize}
 
-/-- Below `1280`, the capacity-aware empty-route relation coincides identically
-with `IpNativeEmptyRoutesRel`. -/
-theorem ipNativeEmptyRoutesCapRel_eq_emptyRoutesRel_of_lt_1280
+/-- Below an MTU of 1280 the two relations differ only in this: that no IPv6 address is
+reported unique. -/
+theorem ipNativeEmptyRoutesCapRel_iff_of_lt_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (hLt : c₀.mtu.val < 1280) :
-    IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor =
-      IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor := by
-  funext s l h
-  apply propext
-  constructor
-  · intro rel; exact rel.toEmptyRoutesRel
-  · intro ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩
-    have hMtuLt : c.mtu.val < 1280 := by rw [atSt.cfgBase]; exact hLt
-    have hE6Nil : e6 = [] := by
-      cases he : e6 with
-      | nil => rfl
-      | cons a rest =>
-        have hGe := atSt.inv.cfgOk.mtu_ge
-        rw [he] at hGe; simp at hGe; omega
-    have hAssLen : st.q.six.assigned.length = 0 := by
-      rw [← atSt.inv.six.held_assigned, atSt.inv.six.held, hE6Nil]; rfl
-    have hAssNil : assignedFrom s.host.six 0 = [] := by
-      have h1 : (assignedFrom s.host.six 0).map cidr6Of = st.q.six.assigned := by
-        rw [← assigned_configuredOf s.host.six st.q.six atSt.inv.six.configured]
-      have h2 := congrArg List.length h1
-      rw [List.length_map, hAssLen] at h2
-      exact List.eq_nil_of_length_eq_zero h2
-    exact ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap⟩, hEmpty, fun _ => hAssNil⟩
+    IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ↔
+      IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ∧
+        assignedFrom s.host.six 0 = [] :=
+  ⟨fun rel => ⟨rel.toEmptyRoutesRel, rel.2.2 hLt⟩,
+    fun ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, none⟩ =>
+      ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap⟩, hEmpty, fun _ => none⟩⟩
 
 private theorem cap_empty_of_ge_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -183,8 +168,18 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
     | Address r =>
       exact ipNativeCapEvolvedRel_notice_address now r h1280 ⟨c, e4, e6, [], [], st, atSt⟩
   · have hLt : c₀.mtu.val < 1280 := by omega
-    rw [ipNativeEmptyRoutesCapRel_eq_emptyRoutesRel_of_lt_1280 hLt] at rel ⊢
-    obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩ := rel
+    obtain ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, none⟩ :=
+      (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mp rel
+    have cap : ∀ {s₁ l₁ h₁}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ →
+        IpNativeEmptyRoutes s₁ → s₁.host.six = s.host.six →
+        IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ :=
+      fun rel' empty six => (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mpr ⟨⟨rel', empty⟩, by rw [six]; exact none⟩
+    have other : match b with | .Address _ | .Parameters _ => False | _ => True := by
+      cases b with
+      | Parameters _ | Address _ =>
+        have hGe : 1280 ≤ deviceMtu.val := hEv
+        omega
+      | Packet _ | Unreachable _ => trivial
     have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans hEmpty.1
     have hr6 : r6 = [] := atSt.inv.routes6Take.symm.trans hEmpty.2
     subst hr4; subst hr6
@@ -198,24 +193,27 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
       (fun _ => ipNativeLowMtuPacketObligation) |> fun hArr => by
         obtain ⟨a, s', hrun, hhands, hbody⟩ := hArr
         have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes hrun hEmpty
+        have six := ip_arrive_keeps_six other hrun
         refine ⟨a, s', hrun, hhands, ?_⟩
         rcases hbody with ⟨es, hNotHeld, hAt, hOn, hHeld, hRef⟩ | ⟨rfl, hOwes, hCtrl, es, hEv', hAt, hOn⟩
         · left
-          refine ⟨es, fun hnh => ⟨hNotHeld hnh, hEmpty'⟩, hAt, hOn,
+          refine ⟨es, fun hnh => cap (hNotHeld hnh) hEmpty' six, hAt, hOn,
             fun hh => by
               obtain ⟨⟨s0, es0, hRel0, hEv0, hAt0, hOn0⟩, u, hH, hSome⟩ := hHeld hh
-              refine ⟨⟨s0, es0, hRel0, ⟨hEv0, hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel0)⟩, hAt0, hOn0⟩,
-                u, hH, fun x hx => ?_⟩
+              refine ⟨⟨s0, es0, hRel0, cap hEv0 (hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel0))
+                ((ip_release_keeps_six hRel0).trans six), hAt0, hOn0⟩, u, hH, fun x hx => ?_⟩
               obtain ⟨⟨s1, es1, hRel1, hEv1, hAt1, hOn1⟩, hRefH⟩ := hSome x hx
-              refine ⟨⟨s1, es1, hRel1, ⟨hEv1, hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel1)⟩, hAt1, hOn1⟩,
-                fun why hbu => ?_⟩
+              refine ⟨⟨s1, es1, hRel1, cap hEv1 (hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel1))
+                ((ip_release_keeps_six hRel1).trans six), hAt1, hOn1⟩, fun why hbu => ?_⟩
               obtain ⟨tag, hRT, s2, es2, hRel2, hEv2, hAt2, hOn2⟩ := hRefH why hbu
-              exact ⟨tag, hRT, s2, es2, hRel2, ⟨hEv2, hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel2)⟩, hAt2, hOn2⟩,
+              exact ⟨tag, hRT, s2, es2, hRel2, cap hEv2 (hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel2))
+                ((ip_release_keeps_six hRel2).trans six), hAt2, hOn2⟩,
             fun u hu why hbu => ?_⟩
           obtain ⟨s'', es', hrf, hEv'', hAt', hOn'⟩ := hRef u hu why hbu
-          exact ⟨s'', es', hrf, ⟨hEv'', hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens hrf)⟩, hAt', hOn'⟩
+          exact ⟨s'', es', hrf, cap hEv'' (hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens hrf))
+            ((ip_refused_keeps_six hrf).trans six), hAt', hOn'⟩
         · right
-          exact ⟨rfl, hOwes, hCtrl, es, ⟨hEv', hEmpty'⟩, hAt, hOn⟩
+          exact ⟨rfl, hOwes, hCtrl, es, cap hEv' hEmpty' six, hAt, hOn⟩
 
 /-- Complete full-range (`68..65535`) `IpAdmittedClockSpec` for
 `IpNativeEmptyRoutesCapRel` over the unchanged `ipNativeEvolvedRfc`, carrying

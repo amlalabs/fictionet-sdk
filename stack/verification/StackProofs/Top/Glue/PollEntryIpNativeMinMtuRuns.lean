@@ -108,7 +108,8 @@ theorem ipNativeEvolvedRuns_timeout {l : List IpEvolvedEv} {st : IpEvolvedState}
   have same := (ipNativeEvolvedRuns_settings h).2.2.2.1
   cases k <;> simp [evolvedTimeout, same]
 
-private theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
+/-- A step from states with the same settings, host and reassembly ends in such states. -/
+theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hto : s1.timeout4 = s2.timeout4) (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)

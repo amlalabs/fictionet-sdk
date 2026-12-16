@@ -23,13 +23,13 @@ theorem ipNativeLowMtuPacketObligation_of_v4_fragment
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
       c₀.mtu.val < 576 →
       IpEvolvedArriveReady c e4 r4 r6 s st now →
-      Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) →
+      Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) →
       ¬ Whole4 (wire p.val) →
       IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link))) :
     IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor where
   v4Addressed := by
     intro c e4 e6 r4 r6 s l h st now p link atSt low ready _
-    by_cases addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+    by_cases addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)
     · by_cases whole : Whole4 (wire p.val)
       · exact ipNativeEvolvedAt_arrive_v4_whole_of_lt_576 now p link atSt low ready addressed whole
       · exact fragment now p link atSt low ready addressed whole

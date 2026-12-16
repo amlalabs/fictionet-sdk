@@ -636,21 +636,11 @@ theorem controlOnly_of_capAt
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (h576 : 576 ≤ c₀.mtu.val)
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {b : Whole.Below} (hCtrl : Whole.controlOnly (hostOf c e4 e6 st.groups4 st.groups6) [] b) :
     (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b := by
   intro st' hRun'
-  have h96 : 96 ≤ c₀.mtu.val := by omega
-  have hRunE1 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
-    (ipNativeEvolvedRuns_iff_evolved_of_ge_96 h96 _ _).1 atSt.runsInit
-  have hRunE2 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st' :=
-    (ipNativeEvolvedRuns_iff_evolved_of_ge_96 h96 _ _).1 hRun'
-  have hEq := ipEvolvedRuns_det hRunE1 hRunE2
-  have hhc : st'.hostConfig c₀ = st.hostConfig c₀ := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [← hEq.1, ← hEq.2.1, ← hEq.2.2.2.2.2.2]
-  rw [hhc, atSt.hostConfig_eq]; exact hCtrl
+  rw [ipNativeEvolvedRuns_hostConfig_det hRun' atSt.runsInit, atSt.hostConfig_eq]; exact hCtrl
 
 /-- Unfinished reassemblies on `IpNativeCapEvolvedAt`. -/
 theorem IpNativeCapEvolvedAt.unfinished

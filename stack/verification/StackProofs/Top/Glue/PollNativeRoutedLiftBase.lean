@@ -493,7 +493,7 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
   refine ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, c, e4, e6, r4, r6, st,
     { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
       runs := .nil hs
-      inv := atSt.inv.toRouted
+      inv := atSt.inv
       clean6 := by
         have : r6 = [] := atSt.routes6Eq.symm.trans hs.2.2.2.1
         rw [this]; exact IpNativeStaticRoutes6Clean.of_empty _

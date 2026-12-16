@@ -662,7 +662,7 @@ theorem reached_medium_vs_standalone_apply6_contrast
       5 ≤ (assignedFrom s.host.six 0).length →
       (∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
         e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1) →
-      liveRoutes6 s = r6 → Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs →
+      liveRoutes6 s = r6 → s.host.config.any_ip = false → Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs →
       s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max →
       ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
         s'.host.v6_len.val = 4 ∧
@@ -675,16 +675,16 @@ theorem reached_medium_vs_standalone_apply6_contrast
       s.host.config.mtu.val < 1280 → assignedFrom s.host.six 0 ≠ [] →
       (∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
         e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1) →
-      liveRoutes6 s = r6 → Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs →
+      liveRoutes6 s = r6 → s.host.config.any_ip = false → Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs →
       s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max →
       ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
         1 ≤ s'.host.v6_len.val ∧
         ∀ e4 g4 g6, ¬ NativeConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6) :=
   ⟨configuredLinkRelForMedium_hands_six_notice_mtu medium hMtu,
-   fun s now r6 fs hl hs hl4 hf hv hr6 ho hc =>
-     standalone_apply6_five_assigned_truncates_and_refutes_sixRel s now r6 hl hs hl4 hf hv hr6 fs ho hc,
-   fun s now r6 fs hl hs hlp hlo hne hv hr6 ho hc =>
-     standalone_apply6_low_mtu_synthetic_assigned_refutes_nativeConfigOk s now r6 hl hs hlp hlo hne hv hr6 fs ho hc⟩
+   fun s now r6 fs hl hs hl4 hf hv hr6 off ho hc =>
+     standalone_apply6_five_assigned_truncates_and_refutes_sixRel s now r6 hl hs hl4 hf hv hr6 off fs ho hc,
+   fun s now r6 fs hl hs hlp hlo hne hv hr6 off ho hc =>
+     standalone_apply6_low_mtu_synthetic_assigned_refutes_nativeConfigOk s now r6 hl hs hlp hlo hne hv hr6 off fs ho hc⟩
 
 end CapPublicHeadlines
 
