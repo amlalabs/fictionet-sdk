@@ -34,6 +34,7 @@ structure BareIpLoopbackServerSynAckFields
     ok after.incarnation.tx_max_len
   recvBufStorage : after.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : after.recv_buffer.len = 0#usize
+  recvFin : after.incarnation.recv.fin = false
   recvEdgeOffset : after.incarnation.recv.edge.val = after.incarnation.recv.next.val + 8192
   sacked : after.sacked = before.sacked
   flight : after.flight = before.flight

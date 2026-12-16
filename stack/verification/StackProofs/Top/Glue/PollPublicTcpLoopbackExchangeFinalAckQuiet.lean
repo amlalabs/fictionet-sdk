@@ -172,6 +172,8 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : row.recv_buffer.len = 0#usize
   earlyLen : row.early.len = 0#usize
+  reportsPending : row.reports.pending = false
+  recvFin : row.incarnation.recv.fin = false
   hotMask : row.incarnation.cold_mask.val &&& 19 = 0
   reply : LoopbackFinalAckReplyFields row
   ordinary : LoopbackFinalAckOrdinaryOutput row

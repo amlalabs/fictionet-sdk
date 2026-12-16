@@ -776,6 +776,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       txMaxLen := ?_
       recvBufStorage := ?_
       recvBufLen := ?_
+      recvFin := by change serverSeated.incarnation.recv.fin = _; rw [hSeatedEq]; exact hR.recvFin
       recvEdgeOffset := ?_
       sacked := ?_
       flight := ?_

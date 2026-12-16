@@ -30,7 +30,6 @@ Proves:
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
-
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -144,6 +143,7 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network =
     ok row.incarnation.tx_max_len
   recvBufLen : row.recv_buffer.len = 0#usize
+  recvFin : row.incarnation.recv.fin = false
   recvIrs : row.incarnation.recv.irs = cliIss64
   recvNext : row.incarnation.recv.next = cliNext64
   recvEdge : row.incarnation.recv.edge = cliEdge64
@@ -158,7 +158,6 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   cwnd : row.incarnation.congestion.cwnd.val = 4380
   sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
   iwSentZero : row.incarnation.send_cold.iw_sent = 0#u64
-
 private theorem loopback_armed_listen_timers (row : LoopbackTcpRow)
     (hSet : row.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 })
     (hT : row.incarnation.timers = conn.Timers.NONE) :
@@ -786,6 +785,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask
         rw [baseVal, hWithLocalV, hLocU64, hRemU64]⟩
       txMaxLen := hMaxLen
       recvBufLen := rfl
+      recvFin := rfl
       recvIrs := rfl
       recvNext := rfl
       recvEdge := rfl
