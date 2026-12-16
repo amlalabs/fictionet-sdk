@@ -142,10 +142,11 @@ private theorem host_hold6_keeps_now {R MB : Usize}
   cases Library.ok_inj hh
   exact host_hold6_loop_keeps_now hloop
 
-private theorem host_revalidate_owed6_keeps_now {R MB : Usize}
-    {h h' : StackIpHost R MB} {now : U64}
-    (hr : fictionet_layer_ip.Host.revalidate_owed6 (ipMem R MB) h now = ok h') : h'.now = h.now := by
-  unfold fictionet_layer_ip.Host.revalidate_owed6 at hr
+private theorem host_revalidate_owed_keeps_now {R MB : Usize}
+    {h h' : StackIpHost R MB} {now : U64} {family : fictionet_layer_ip.reasm.Version}
+    (hr : fictionet_layer_ip.Host.revalidate_owed (ipMem R MB) h now family = ok h') :
+    h'.now = h.now := by
+  unfold fictionet_layer_ip.Host.revalidate_owed at hr
   obtain ⟨_, -, hr⟩ := Library.bind_ok_inv hr
   obtain ⟨⟨_, _, _, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr
   cases Library.ok_inj hr; rfl
@@ -164,7 +165,7 @@ theorem ip_apply6_keeps_now {R MB : Usize}
     have h1 := host_hold6_keeps_now hh1
     exact (host_hold6_keeps_now hh2).trans h1
   split at hh3
-  · exact (host_revalidate_owed6_keeps_now hh3).trans h12
+  · exact (host_revalidate_owed_keeps_now hh3).trans h12
   · cases Library.ok_inj hh3; exact h12
 
 theorem ip_configure6_keeps_now {R MB : Usize}
@@ -279,12 +280,12 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
       Stack.configure_loop1 addrs4 len4 h l bc bcN i = ok res →
       res.1.now = h.now ∧ res.2.1.now = l.now) ∧
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
-        (l : ArrayLink) (j : Usize) (l' : ArrayLink),
-      Stack.configure_loop2 addrs6 now len6 l j = ok l' → l'.now = l.now) ∧
-    (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
         (l : ArrayLink) (at_ : Usize) res,
-      Stack.configure_loop3 addrs6 now len6 l at_ = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) := by
+      Stack.configure_loop2 addrs6 now len6 l at_ = ok res →
+      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
+    (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
+        (l : ArrayLink) (j : Usize) (l' : ArrayLink),
+      Stack.configure_loop3 addrs6 now len6 l j = ok l' → l'.now = l.now) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · apply Stack.configure_loop0.fixpoint_induct
       (motive := fun f => ∀ l res, f l = ok res →
@@ -329,22 +330,9 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
         obtain ⟨hrecH, hrecL⟩ := ih h1 l1 bc1 bcN1 i1 res hl
         exact ⟨hrecH.trans h1now, hrecL.trans (link_address4_keeps_now haddr)⟩
       · cases Library.ok_inj hl; exact ⟨rfl, rfl⟩
-  · intro addrs6 now len6 l j l' hl
-    revert l j l' hl
-    apply Stack.configure_loop2.fixpoint_induct addrs6 now len6
-      (motive := fun f => ∀ l j l', f l j = ok l' → l'.now = l.now)
-    · exact Loop.answers_admissible2 _
-    · intro f ih l j l' hl
-      dsimp only at hl
-      split at hl
-      · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨l1, hreq, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨j1, -, hl⟩ := Library.bind_ok_inv hl
-        exact (ih l1 j1 l' hl).trans (link_request_keeps_now hreq)
-      · cases Library.ok_inj hl; rfl
   · intro addrs6 now len6 l at_ res hl
     revert l at_ res hl
-    apply Stack.configure_loop3.fixpoint_induct
+    apply Stack.configure_loop2.fixpoint_induct
       (motive := fun f => ∀ l at_ res, f l at_ = ok res →
         res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
     · exact Loop.answers_admissible2 _
@@ -360,6 +348,23 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
         | false =>
           obtain ⟨l1, hreq, hl⟩ := Library.bind_ok_inv hl
           exact (ih l1 at_ res hl).trans (link_request_keeps_now hreq)
+      · cases Library.ok_inj hl; rfl
+  · intro addrs6 now len6 l j l' hl
+    revert l j l' hl
+    apply Stack.configure_loop3.fixpoint_induct addrs6 now len6
+      (motive := fun f => ∀ l j l', f l j = ok l' → l'.now = l.now)
+    · exact Loop.answers_admissible2 _
+    · intro f ih l j l' hl
+      dsimp only at hl
+      split at hl
+      · iterate 2 obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
+        obtain ⟨l1, hreq, hl⟩ := Library.bind_ok_inv hl
+        obtain ⟨j1, -, hl⟩ := Library.bind_ok_inv hl
+        have kept : l1.now = l.now := by
+          split at hreq
+          · exact link_request_keeps_now hreq
+          · cases Library.ok_inj hreq; rfl
+        exact (ih l1 j1 l' hl).trans kept
       · cases Library.ok_inj hl; rfl
 
 theorem ip_unblocked_keeps_now {R MB : Usize} {ip ip' : StackEffect.StackIp R MB}
