@@ -197,7 +197,7 @@ theorem ipEvolvedStep_imp_native {c₀ : Config} {g4 : List U32} {g6 : List U128
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno)⟩))
     · exact Or.inr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | commit _ _ _ _ _ _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact h
 
 /-- **Independent high-MTU step equivalence (`96 ≤ c₀.mtu.val`)**: above 95 bytes,
@@ -223,7 +223,7 @@ theorem ipNativeEvolvedStep_iff_evolved_of_ge_96 {c₀ : Config} {g4 : List U32}
         · exact absurd hnat (expire4NativeSilence_false_of_ge_96 h96 z)
         · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hno⟩))
       · exact Or.inr hrep
-    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | commit _ _ _ _ _ _ | configuredOut _ _
+    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _ | configuredOut _ _
     | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact h
   · exact ipEvolvedStep_imp_native
 

@@ -189,12 +189,17 @@ def routedWrap4EvictedRoutes (st : HostPaths) (rs rd : U32) (rt : U8) : List Rou
   st.routes.filter (fun entry =>
     decide (entry.key ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩))
 
+/-- Provisional IPv6 route view keeping only IPv4 entries. -/
+def routedWrap6PathView (st : HostPaths) : HostPaths :=
+  { st with routes := st.routes.filter (fun entry => decide (entry.key.ipv6 = false)) }
+
 /-- Events of the evolved post-commit IP RFC (`ipEvolvedRfc`). -/
 inductive IpEvolvedEv where
   | normal (ev : Whole.Ev)
   | routed (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32) (sg6 : Option U128)
   | routedWrap4 (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32)
       (redirBefore : Option (U32 × U32 × U8 × U32)) (evictedRedirect : Bool)
+  | routedWrap6 (ev : Whole.Ev) (lookupNow : Nat) (sg6 : Option U128)
   | commit (gw4 : U32) (gw6 : U128) (e4' : List Cidr4)
       (r4' : List routes.Route4) (r6' : List routes.Route6) (six' : Whole.Six)
   | configuredOut (now : Nat) (f : StackBoundary.Frame)
@@ -209,29 +214,33 @@ private abbrev refWhole (c₀ : Config) :
   Whole.whole (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices
 
 def ipEvolvedBelow (c₀ : Config) : IpEvolvedEv → List Whole.Below
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .configuredReconfig6 ev _ _ _ _ =>
-      (refWhole c₀).below ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _
+  | .configuredReconfig6 ev _ _ _ _ => (refWhole c₀).below ev
   | .configuredOutUnsent _ why => [.unsent why]
   | .commit .. | .configuredOut .. | .configuredExpire4 .. => []
 
 def ipEvolvedAbove (c₀ : Config) : IpEvolvedEv → List Whole.FromTransport
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).above ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+      (refWhole c₀).above ev
   | .commit .. | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedUp (c₀ : Config) : IpEvolvedEv → List Whole.Up
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).up ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+      (refWhole c₀).up ev
   | .commit .. | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedDown (c₀ : Config) : IpEvolvedEv → List Whole.Down
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).down ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+      (refWhole c₀).down ev
   | .configuredOut _ f => [.frame f]
   | .configuredOutUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
   | .commit .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).time ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+      (refWhole c₀).time ev
   | .configuredOut now _ | .configuredExpire4 now _ _ => some now
   | .commit .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
 
@@ -296,6 +305,17 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
             q'.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ = none ∧
             q'.paths.route (sendKey req) = st.q.paths.route (sendKey req) ∧
             st' = { st with q := q' }))
+  | .routedWrap6 ev lookupNow sg6, st' =>
+      ∃ now req fr q',
+        ev = Whole.Ev.send6 now req [fr] .sent ∧
+        lookupNow = st.q.aged ∧
+        LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 req.destination) lookupNow
+          (sg6.map UScalar.bv) ∧
+        let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) none sg6
+        (∃ transient, Whole.Step cfg ipChoices
+            { st.q with paths := routedWrap6PathView st.q.paths } ev transient ∧
+          q' = { transient with paths := { transient.paths with routes := st.q.paths.routes } }) ∧
+        st' = { st with q := q' }
   | .commit gw4 gw6 e4' r4' r6' six', st' =>
       six'.held = [] ∧ six'.defaultRouter = routerOf gw6 ∧
       st' = { gateway4 := gw4, addrs4 := e4', routes4 := r4', routes6 := r6',

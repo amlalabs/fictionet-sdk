@@ -36,6 +36,11 @@ private theorem step_reasm_entry
     intro kr held
     rw [hre] at held
     exact Or.inl held
+  | routedWrap6 _ _ _ =>
+    have hre := (ipEvolvedStep_routedWrap6_frame_fields step).2.2.2.2.1
+    intro kr held
+    rw [hre] at held
+    exact Or.inl held
   | commit gw4 gw6 e4 r4 r6 six =>
     obtain ⟨_, _, rfl⟩ := step
     exact fun _ held => Or.inl held
@@ -93,6 +98,9 @@ private theorem step_v6_transport_origin
     exact origin made
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
+    cases made
+  | routedWrap6 _ _ _ =>
+    obtain ⟨_, _, _, _, rfl, _⟩ := step
     cases made
   | _ => cases made
 
