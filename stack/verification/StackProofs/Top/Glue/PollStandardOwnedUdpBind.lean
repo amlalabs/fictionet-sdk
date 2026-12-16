@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollStandardOwnedUdpPair
 import UdpLayer.Effect.Group4
 import UdpLayer.Effect.Group6
-import UdpLayer.Effect.SocketReceivePort
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindRefusal
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -110,22 +111,25 @@ private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
     (read : s.udp.rows.slice.val[n.val]? = some row)
     (free : row.port = 0#u16) (empty : row.tx.len = 0#usize)
     (source4 : s.udp.source4 = 0#u32) (source6 : s.udp.source6 = 0#u128)
-    (nonzero : port ≠ 0#u16) :
+    (nonzero : port ≠ 0#u16)
+    (apart : Udp.port_overlaps mem s.udp ⟨none, port, none⟩ = ok false) :
     sockets.udp_calls.UdpSockets.bind udpMemory s h ⟨none, port⟩ =
       ok (.Ok (), setRow s n (boundRow row port)) := by
-  unfold sockets.udp_calls.UdpSockets.bind
-  apply thenOk rowOf
-  change (if port = 0#u16 then _ else _) = _
-  simp only [nonzero, ↓reduceIte]
-  apply thenOk (row_mut s n row read)
-  change (if row.port != 0#u16 then _ else _) = _
-  simp only [free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  apply thenOk (wildcard_bind row port nonzero)
-  have checked : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
-      (boundRow row port) s.udp.source4 s.udp.source6 s.udp.addresses = ok (boundRow row port) := by
-    rw [source4, source6]
-    exact wildcard_check row port s.udp.addresses empty
-  exact thenOk checked rfl
+  have fixed : Udp.bind_at mem s.udp n ⟨none, port, none⟩ =
+      ok (.Bound ⟨none, port, none⟩, (setRow s n (boundRow row port)).udp) := by
+    have available := owned_udp_read_row s n row read
+    have notBound : (row.port != 0#u16) = false := by simp [free]
+    simp only [Udp.bind_at, Udp.bind_invalid, Std.bind_ok, available, notBound, Bool.false_eq_true,
+      ↓reduceIte, nonzero, apart]
+    unfold Udp.bind_row
+    apply thenOk (row_mut s n row read)
+    apply thenOk (wildcard_bind row port nonzero)
+    have checked : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
+        (boundRow row port) s.udp.source4 s.udp.source6 s.udp.addresses = ok (boundRow row port) := by
+      rw [source4, source6]
+      exact wildcard_check row port s.udp.addresses empty
+    exact thenOk checked rfl
+  exact udpSockets_checked_bind_of_layer_run (endpoint := ⟨none, port⟩) rowOf (owned_udp_read_row s n row read) free fixed
 
 /-- Use the public UDP mutable view to bind an owned socket to a wildcard
 local address and an explicit port, writing the returned view back. -/
@@ -137,8 +141,9 @@ def ownedUdpBind (ss : AppVecSockets) (h : sockets.UdpHandle) (port : U16) :
 
 private theorem bind_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (port : U16)
     (next : OwnedUdp)
-    (call : sockets.udp_calls.UdpSockets.bind udpMemory ss.udp h ⟨none, port⟩ = ok (.Ok (), next)) :
-    ownedUdpBind ss h port = ok (.Ok (), { ss with udp := next }) := by
+    {answer : core.result.Result Unit sockets.udp.BindError}
+    (call : sockets.udp_calls.UdpSockets.bind udpMemory ss.udp h ⟨none, port⟩ = ok (answer, next)) :
+    ownedUdpBind ss h port = ok (answer, { ss with udp := next }) := by
   unfold ownedUdpBind
   exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk call rfl)
 
@@ -197,9 +202,15 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
   have secondValues : second.udp.rows.slice.val = [boundRow row portA, boundRow row portB] := by
     rw [show second = setRow first 1#usize (boundRow row portB) from rfl, set_row_values, firstValues]
     rfl
+  have apartA : Udp.port_overlaps mem s₂.udp.udp ⟨none, portA, none⟩ = ok false := by
+    simpa only [free, ne_eq, not_true_eq_false, false_and, decide_false] using
+      owned_udp_two_rows_wildcard_overlap s₂.udp row row portA initial₂ free (.inr free)
+  have apartB : Udp.port_overlaps mem first.udp ⟨none, portB, none⟩ = ok false := by
+    simpa only [boundRow, differentPorts, and_false, decide_false] using
+      owned_udp_two_rows_wildcard_overlap first (boundRow row portA) row portB firstValues free (.inl ⟨rfl, rfl⟩)
   exact ⟨s₃, s₄, boundRow row portA, boundRow row portB,
-    bind_owned s₂ a portA first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzeroA),
-    bind_owned s₃ b portB second (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzeroB),
+    bind_owned s₂ a portA first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzeroA apartA),
+    bind_owned s₃ b portB second (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzeroB apartB),
     secondValues, rfl, rfl, differentPorts, rx, rx, tx, tx, rfl, rfl,
     txStart, txTail, metaSize, payloadSize, rfl, pair.payload4Max.trans payload4Max, lookupA, rfl,
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
@@ -208,21 +219,22 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩,
     row, initial₂, free, firstValues, lookupA, lookupB'⟩
 
-/-- Native public bind accepts the same wildcard endpoint on two
-distinct named sockets from the standard owned constructor. -/
-theorem standard_owned_udp_pair_same_port {id : U32} {tcpKey udpKey : Array U8 32#usize}
+/-- A second named socket cannot bind the first socket's wildcard port.
+The same native two-row state remains, with the second row still unbound. -/
+theorem standard_owned_udp_pair_same_port_refused {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {mtu : U32} {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
     (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
     (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
     (port : U16) (nonzero : port ≠ 0#u16) :
-    ∃ (s₃ s₄ : AppVecSockets) (row : Row),
+    ∃ (s₃ : AppVecSockets) (bound free : Row),
       ownedUdpBind s₂ a port = ok (.Ok (), s₃) ∧
-      ownedUdpBind s₃ b port = ok (.Ok (), s₄) ∧
-      s₄.udp.udp.rows.slice.val = [row, row] ∧ row.port = port ∧ row.address = none := by
+      ownedUdpBind s₃ b port = ok (.Err .InUse, s₃) ∧
+      s₃.udp.udp.rows.slice.val = [bound, free] ∧
+      bound.port = port ∧ bound.address = none ∧ free.port = 0#u16 := by
   obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _, _⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row port)
-  let second := setRow first 1#usize (boundRow row port)
+  let s₃ : AppVecSockets := { s₂ with udp := first }
   have initial₂ : s₂.udp.udp.rows.slice.val = [row, row] := by rw [pair.native, initial]
   have readA : s₂.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some row := by rw [initial₂]; rfl
   have src4₂ : s₂.udp.udp.source4 = 0#u32 := by rw [pair.native, src4]
@@ -232,16 +244,49 @@ theorem standard_owned_udp_pair_same_port {id : U32} {tcpKey udpKey : Array U8 3
     rfl
   have readB : first.udp.rows.slice.val[(1#usize : Usize).val]? = some row := by rw [firstValues]; rfl
   have lookupB' : sockets.udp.UdpSockets.row_of udpMemory first b = ok (.Ok 1#usize) := lookupB
-  have secondValues : second.udp.rows.slice.val = [boundRow row port, boundRow row port] := by
-    rw [show second = setRow first 1#usize (boundRow row port) from rfl, set_row_values, firstValues]
-    rfl
-  exact ⟨{ s₂ with udp := first }, { s₂ with udp := second }, boundRow row port,
-    bind_owned s₂ a port first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzero),
-    bind_owned { s₂ with udp := first } b port second
-      (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzero),
-    secondValues, rfl, rfl⟩
+  have apart : Udp.port_overlaps mem s₂.udp.udp ⟨none, port, none⟩ = ok false := by
+    simpa only [free, ne_eq, not_true_eq_false, false_and, decide_false] using
+      owned_udp_two_rows_wildcard_overlap s₂.udp row row port initial₂ free (.inr free)
+  have overlap : Udp.port_overlaps mem first.udp ⟨none, port, none⟩ = ok true := by
+    simpa only [boundRow, nonzero, ne_eq, not_false_eq_true, true_and, decide_true] using
+      owned_udp_two_rows_wildcard_overlap first (boundRow row port) row port firstValues free (.inl ⟨rfl, rfl⟩)
+  have refused : sockets.udp_calls.UdpSockets.bind udpMemory first b ⟨none, port⟩ =
+      ok (.Err .InUse, first) :=
+    udpSockets_checked_bind_in_use (endpoint := ⟨none, port⟩) lookupB' (owned_udp_read_row first 1#usize row readB) free nonzero
+      (by intro _ impossible; cases impossible) overlap
+  exact ⟨s₃, boundRow row port, row,
+    bind_owned s₂ a port first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzero apart),
+    bind_owned s₃ b port first refused, firstValues, rfl, rfl, free⟩
 
-#print axioms standard_owned_udp_pair_same_port
+/-- The second named handle can bind while the first row remains free. -/
+theorem standard_owned_udp_bind_second_before_first {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {mtu : U32} {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
+    (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
+    (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
+    (port : U16) (nonzero : port ≠ 0#u16) :
+    ∃ (after : AppVecSockets) (first second : Row),
+      ownedUdpBind s₂ b port = ok (.Ok (), after) ∧
+      after.udp.udp.rows.slice.val = [first, second] ∧
+      first.port = 0#u16 ∧ second.port = port ∧ second.address = none := by
+  obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _, _⟩ := standard_owned_udp_initial_rows start
+  obtain ⟨_, _, _, lookupB⟩ := standard_owned_udp_pair_lookup pair
+  let next := setRow s₂.udp 1#usize (boundRow row port)
+  have initial₂ : s₂.udp.udp.rows.slice.val = [row, row] := by rw [pair.native, initial]
+  have read : s₂.udp.udp.rows.slice.val[(1#usize : Usize).val]? = some row := by rw [initial₂]; rfl
+  have src4₂ : s₂.udp.udp.source4 = 0#u32 := by rw [pair.native, src4]
+  have src6₂ : s₂.udp.udp.source6 = 0#u128 := by rw [pair.native, src6]
+  have final : next.udp.rows.slice.val = [row, boundRow row port] := by
+    rw [show next = setRow s₂.udp 1#usize (boundRow row port) from rfl, set_row_values, initial₂]
+    rfl
+  have apart : Udp.port_overlaps mem s₂.udp.udp ⟨none, port, none⟩ = ok false := by
+    simpa only [free, ne_eq, not_true_eq_false, false_and, decide_false] using
+      owned_udp_two_rows_wildcard_overlap s₂.udp row row port initial₂ free (.inr free)
+  exact ⟨{ s₂ with udp := next }, row, boundRow row port,
+    bind_owned s₂ b port next (bind_at _ _ _ _ _ lookupB read free tx src4₂ src6₂ nonzero apart),
+    final, free, rfl, rfl⟩
+
+#print axioms standard_owned_udp_bind_second_before_first
+#print axioms standard_owned_udp_pair_same_port_refused
 #print axioms ownedUdpBind
 #print axioms standard_owned_udp_pair_bind
 
