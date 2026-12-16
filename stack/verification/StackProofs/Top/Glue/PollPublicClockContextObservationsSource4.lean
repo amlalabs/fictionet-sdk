@@ -16,13 +16,13 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The destination is on the network of this address. -/
-def onNetwork4 (destination : U32) (c : Cidr4) : Bool :=
+def sourceOnNetwork4 (destination : U32) (c : Cidr4) : Bool :=
   decide (c.prefix.val ≤ 32 ∧ c.address.bv &&& IpLayerHost.maskOf c.prefix.val =
     destination.bv &&& IpLayerHost.maskOf c.prefix.val)
 
 /-- The first address on the destination's network, else the first address. -/
 def sourceChoice4 (addrs : List Cidr4) (destination : U32) : Option U32 :=
-  ((addrs.find? (onNetwork4 destination)).or addrs.head?).map (·.address)
+  ((addrs.find? (sourceOnNetwork4 destination)).or addrs.head?).map (·.address)
 
 private theorem mask4_run (p : U8) : ∃ m, fictionet_layer_ip.mask4 p = ok m ∧ m.bv = IpLayerHost.maskOf p.val :=
   Library.ok_of_spec (IpLayerHost.mask4_spec p)
@@ -35,8 +35,8 @@ private abbrev Found := Bool × U32 × Bool × U32
 
 private def seen (destination : U32) (f : Found) (c : Cidr4) : Found :=
   (true, if f.1 then f.2.1 else c.address,
-    f.2.2.1 || onNetwork4 destination c,
-    if f.2.2.1 then f.2.2.2 else if onNetwork4 destination c then c.address else f.2.2.2)
+    f.2.2.1 || sourceOnNetwork4 destination c,
+    if f.2.2.1 then f.2.2.2 else if sourceOnNetwork4 destination c then c.address else f.2.2.2)
 
 private theorem select_loop (addrs : Slice Cidr4) (destination : U32) (limit : Usize) (fits : limit.val ≤ addrs.length) :
     ∀ (f : Found) (at_ : Usize), select_source4_loop addrs destination limit f.1 f.2.1 f.2.2.1 f.2.2.2 at_ =
@@ -63,7 +63,7 @@ private theorem select_loop (addrs : Slice Cidr4) (destination : U32) (limit : U
     have step (g : Found) := ih _ (by omega) g next rfl
     obtain ⟨hasFirst, first, hasMatch, matched⟩ := f
     simp only [ite_eq_left inRange, read, Std.bind_ok, added]
-    have on : onNetwork4 destination c = true ↔ c.prefix.val ≤ 32 ∧ c.address &&& m = destination &&& m := by
+    have on : sourceOnNetwork4 destination c = true ↔ c.prefix.val ≤ 32 ∧ c.address &&& m = destination &&& m := by
       refine decide_eq_true_iff.trans ?_
       rw [same_network, maskVal]
     by_cases small : c.prefix.val ≤ 32
@@ -71,10 +71,10 @@ private theorem select_loop (addrs : Slice Cidr4) (destination : U32) (limit : U
       · have on := on.2 ⟨small, net⟩
         cases hasFirst <;> cases hasMatch <;>
           simp [small, maskRun, lift, net, ← step, seen, on, uncurry_apply_pair]
-      · have on : onNetwork4 destination c = false := Bool.eq_false_iff.2 fun h => net (on.1 h).2
+      · have on : sourceOnNetwork4 destination c = false := Bool.eq_false_iff.2 fun h => net (on.1 h).2
         cases hasFirst <;> cases hasMatch <;>
           simp [small, maskRun, lift, net, ← step, seen, on, uncurry_apply_pair]
-    · have on : onNetwork4 destination c = false := Bool.eq_false_iff.2 fun h => small (on.1 h).1
+    · have on : sourceOnNetwork4 destination c = false := Bool.eq_false_iff.2 fun h => small (on.1 h).1
       cases hasFirst <;> cases hasMatch <;> simp [small, ← step, seen, on, uncurry_apply_pair]
   · have done : (addrs.val.take limit.val).drop at_.val = [] := by
       apply List.drop_eq_nil_of_le
@@ -85,15 +85,15 @@ private theorem select_loop (addrs : Slice Cidr4) (destination : U32) (limit : U
 private theorem seen_all (destination : U32) : ∀ (addrs : List Cidr4) (f : Found),
     addrs.foldl (seen destination) f =
       (f.1 || !addrs.isEmpty, if f.1 then f.2.1 else (addrs.head?.map (·.address)).getD f.2.1,
-        f.2.2.1 || (addrs.find? (onNetwork4 destination)).isSome,
-        if f.2.2.1 then f.2.2.2 else ((addrs.find? (onNetwork4 destination)).map (·.address)).getD f.2.2.2) := by
+        f.2.2.1 || (addrs.find? (sourceOnNetwork4 destination)).isSome,
+        if f.2.2.1 then f.2.2.2 else ((addrs.find? (sourceOnNetwork4 destination)).map (·.address)).getD f.2.2.2) := by
   intro addrs
   induction addrs with
   | nil => intro ⟨a, b, c, d⟩; cases a <;> cases c <;> rfl
   | cons head rest ih =>
     intro ⟨a, b, c, d⟩
     rw [List.foldl_cons, ih]
-    cases on : onNetwork4 destination head <;> cases a <;> cases c <;> simp [seen, on]
+    cases on : sourceOnNetwork4 destination head <;> cases a <;> cases c <;> simp [seen, on]
 
 /-- `select_source4` answers the choice over the first `len` addresses. -/
 theorem select_source4_eq (addrs : Slice Cidr4) (len : Usize) (destination : U32) :
@@ -114,7 +114,7 @@ theorem select_source4_eq (addrs : Slice Cidr4) (len : Usize) (destination : U32
   rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, same, seen_all]
   simp only [uncurry_apply_pair, sourceChoice4]
   generalize addrs.val.take len.val = l
-  cases found : l.find? (onNetwork4 destination) with
+  cases found : l.find? (sourceOnNetwork4 destination) with
   | some c => simp
   | none => cases l <;> simp
 

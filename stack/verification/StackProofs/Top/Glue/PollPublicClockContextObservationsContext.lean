@@ -194,7 +194,7 @@ theorem sourceChoice4_none_iff (addrs : List Cidr4) (destination : U32) :
   unfold sourceChoice4
   cases addrs with
   | nil => simp
-  | cons head rest => cases (head :: rest).find? (onNetwork4 destination) <;> simp
+  | cons head rest => cases (head :: rest).find? (sourceOnNetwork4 destination) <;> simp
 
 #print axioms directed_broadcast_eq
 #print axioms public_context_reads
