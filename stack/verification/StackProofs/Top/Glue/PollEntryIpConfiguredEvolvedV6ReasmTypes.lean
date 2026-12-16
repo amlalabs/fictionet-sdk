@@ -132,6 +132,12 @@ structure V6HeldEvolved
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 
+/-- The four events that end an IPv6 reassembly: complete for a transport,
+complete as ICMPv6, complete with a header error, or drop. -/
+def ReasmEnd6 : Whole.Ev → Prop
+  | .completeReasm6 .. | .completeReasmIcmp6 .. | .completeReasmReject6 .. | .dropReasm6 .. => True
+  | _ => False
+
 /-- A silent completion or drop step following IPv6 fragment reassembly,
 allowing static-route IPv6 gateway selection `sg6`. -/
 structure SilentStep6Evolved
@@ -153,6 +159,7 @@ structure SilentStep6Evolved
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q2
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   sent4_eq : q2.sent4 = q.sent4
+  reasm6_end : ReasmEnd6 ev := by trivial
 
 /-- Postcondition of `v6.reassembled` on `IpEvolvedInv`. -/
 structure V6ReassembledEvolvedPost

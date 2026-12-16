@@ -348,7 +348,8 @@ theorem v6_gather_finish_evolved
         { not_reconfig := hsilent.not_reconfig, route_ok := hsilent.route_ok, step := hsilent.step
           below := hsilent.below, above := hsilent.above, up := hsilent.up, down := hsilent.down
           time := hsilent.time, time_if_routed := hsilent.time_if_routed
-          inv := hsilent.inv, table := hsilent.table, sent4_eq := hsilent.sent4_eq }⟩⟩
+          inv := hsilent.inv, table := hsilent.table, sent4_eq := hsilent.sent4_eq
+          reasm6_end := hsilent.reasm6_end }⟩⟩
 
 /-- Abandoning an overlapping IPv6 fragment preserves `IpEvolvedInv` and `ReasmV6Inv`. -/
 theorem v6_gather_abandoned_overlap_evolved

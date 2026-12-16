@@ -98,6 +98,7 @@ structure SilentStep6Native
     (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q2
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
+  reasm6_end : ReasmEnd6 ev := by trivial
 
 /-- Full postcondition of low-MTU `v6.reassembled` on `IpNativeEvolvedInv`. -/
 structure V6ReassembledNativePost
