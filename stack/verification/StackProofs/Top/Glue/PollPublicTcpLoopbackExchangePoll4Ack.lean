@@ -136,6 +136,7 @@ structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcom
   serverSendMax : server.incarnation.send.max = p2.synAckTx.srvNext64
   serverRecvNext : server.incarnation.recv.next = p2.cliNext64
   serverQuiet : LoopbackFinalAckServerQuiet server
+  serverTimers : LoopbackFinalAckServerTimers server
   hostClock : host.clock = 0#u64
   hostTurn : host.turn = 0#usize
   hostMtu : host.device_mtu = 1500#u32
@@ -203,7 +204,7 @@ theorem bare_ip_loopback_tcp_poll4_ack_with_timers
   have prepare := bare_ip_loopback_tcp_prepare_quiet_pair p3 server host rows clock owed deferred turn
     prepared quiet.wake quiet.twAtFar quiet.owes
   obtain ⟨polled⟩ := bare_ip_loopback_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, mtu, owed, deferred, prepared, noReports⟩, timers⟩
+  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, timers, clock, turn, mtu, owed, deferred, prepared, noReports⟩, timers⟩
 
 theorem bare_ip_loopback_tcp_poll4_ack
     (p3 : BareIpLoopbackPoll3AckOutcome p2)
