@@ -26,7 +26,7 @@ theorem Udp.bind_ephemeral.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Pa
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.len.val ≤ E) :
     Bounded (Udp.bind_ephemeral memoryMemoryInst self req) (64512 * (8 * n.val + 3) + 2 * n.val + 2
-        * A + 300 + E * (A + 13)) := by
+        * A + 300 + E * (A + 12)) := by
   have hE1 := UdpWork.bound_tx_le memoryMemoryInst self.rows hRows hE
   have hEC : fictionet_layer_udp.EPHEMERAL_COUNT.val = 64512 := by
     unfold fictionet_layer_udp.EPHEMERAL_COUNT
@@ -49,7 +49,7 @@ theorem Udp.bind.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Ty
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.len.val ≤ E) :
     Bounded (Udp.bind memoryMemoryInst self req) ((64512 * (8 * n.val + 3) + 2 * n.val + 2 * A +
-        300 + E * (A + 13)) + A + 60) := by
+        300 + E * (A + 12)) + A + 60) := by
   unfold Udp.bind
   bound_done
 

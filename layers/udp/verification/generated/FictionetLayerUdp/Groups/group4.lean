@@ -142,13 +142,14 @@ def Queue.check_sources_loop
               | fictionet_core.addresses.Address.V4 a =>
                 do
                 let address ← lift (core.num.U32.from_be_bytes a)
-                let b2 ← group4 address
-                ok ((address != 0#u32) && (¬ b2))
+                let i3 ← address >>> 28#i32
+                ok (((address != 0#u32) && (i3 != 14#u32)) && (address !=
+                  core.num.U32.MAX))
               | fictionet_core.addresses.Address.V6 a =>
                 do
                 let address ← lift (core.num.U128.from_be_bytes a)
-                let b2 ← group6 address
-                ok ((address != 0#u128) && (¬ b2))
+                let i3 ← address >>> 120#i32
+                ok ((address != 0#u128) && (i3 != 255#u128))
             let b2 ←
               match checked with
               | SourceCheck.Unchecked => ok true

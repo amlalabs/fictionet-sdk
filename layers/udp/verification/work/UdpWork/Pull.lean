@@ -60,7 +60,7 @@ theorem Udp.unsendable.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payloa
     (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 self.addresses = ok s → (Slice.len s).val ≤ A)
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.len.val ≤ E) :
-    Bounded (Udp.unsendable memoryMemoryInst self «at» now) (3 * A + 100 + E * (A + 13)) := by
+    Bounded (Udp.unsendable memoryMemoryInst self «at» now) (3 * A + 100 + E * (A + 12)) := by
   have hR := fun s2 c h => Udp.refuse_rows memoryMemoryInst self «at» hRows (s2 := s2) (c := c) h
   have hA4r : ∀ s2 c, (Udp.refuse memoryMemoryInst self «at»).run = ok (s2, c) →
       ∀ s, memoryMemoryInst.AddressListInst.ipv4 s2.addresses = ok s → (Slice.len s).val ≤ A := by
@@ -109,7 +109,7 @@ theorem
       (∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows j = ok (some
           s) → s.tx.len.val ≤ E)) :
     Bounded
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull memoryMemoryInst self now) (15 * n.val + 3 * A + 200 + E * (A + 13)) := by
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull memoryMemoryInst self now) (15 * n.val + 3 * A + 200 + E * (A + 12)) := by
   have hMDc := fun o s2 c h => (hMD o s2 c h).1
   have hMDa4 := fun o s2 c h => (hMD o s2 c h).2.1
   have hMDa6 := fun o s2 c h => (hMD o s2 c h).2.2.1

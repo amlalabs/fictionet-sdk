@@ -521,14 +521,16 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     } else if same_family(&m.local, &m.remote) {
                         let checked = check(source4, source6, addresses, &m.local);
                         let was_held = matches!(source, SourceCheck::Held | SourceCheck::Withdrawn);
+                        // `group4` and `group6` written out: a call here is
+                        // one more step for every queued datagram.
                         let named_unicast = match m.local {
                             Address::V4(a) => {
                                 let address = u32::from_be_bytes(a);
-                                (address != 0) & !group4(address)
+                                (address != 0) & ((address >> 28) != 0xe) & (address != u32::MAX)
                             }
                             Address::V6(a) => {
                                 let address = u128::from_be_bytes(a);
-                                (address != 0) & !group6(address)
+                                (address != 0) & ((address >> 120) != 0xff)
                             }
                         };
                         if matches!(checked, SourceCheck::Unchecked) & was_held & named_unicast {

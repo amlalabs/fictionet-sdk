@@ -74,7 +74,7 @@ theorem Udp.bind_loop0_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
         → s.tx.len.val ≤ E) :
     Bounded (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at»)
-      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 12))) := by
   have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing free «at» with
@@ -85,7 +85,7 @@ theorem Udp.bind_loop0_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
     have IH : ∀ free', Bounded (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free' nxt)
-        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 12))) :=
       fun free' => ih _ (by scalar_tac) free' nxt rfl
     clear ih
     bound_done_split
@@ -102,7 +102,7 @@ theorem Udp.bind_loop1_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
         → s.tx.len.val ≤ E) :
     Bounded (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at»)
-      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 12))) := by
   have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing free «at» with
@@ -113,7 +113,7 @@ theorem Udp.bind_loop1_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
     have IH : ∀ free', Bounded (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free' nxt)
-        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 12))) :=
       fun free' => ih _ (by scalar_tac) free' nxt rfl
     clear ih
     bound_done_split
@@ -131,7 +131,7 @@ theorem Udp.bind_loop2_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
         → s.tx.len.val ≤ E) :
     Bounded (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at»)
-      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 12))) := by
   have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing free «at» with
@@ -142,7 +142,7 @@ theorem Udp.bind_loop2_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
     have IH : ∀ free', Bounded (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free' nxt)
-        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 12))) :=
       fun free' => ih _ (by scalar_tac) free' nxt rfl
     clear ih
     bound_done_split
@@ -160,7 +160,7 @@ theorem Udp.bind_loop3_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s)
         → s.tx.len.val ≤ E) :
     Bounded (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at»)
-      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 13))) := by
+      ((count.val - «at».val) * 8 + (2 * A + 40 + E * (A + 12))) := by
   have hE1 := UdpWork.bound_tx_le memoryMemoryInst t hRows hE
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing free «at» with
@@ -172,7 +172,7 @@ theorem Udp.bind_loop3_rounds_le {M : Type _} {Clause0_Meta : Type _} {Clause0_P
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
     have IH : ∀ free', Bounded (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free'
         nxt)
-        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 13))) :=
+        ((count.val - nxt.val) * 8 + (2 * A + 40 + E * (A + 12))) :=
       fun free' => ih _ (by scalar_tac) free' nxt rfl
     clear ih
     bound_done_split
