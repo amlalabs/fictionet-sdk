@@ -232,10 +232,10 @@ private theorem host_hold6_keeps_installed_routes {R MB : Usize}
   rw [hEq]
   exact host_hold6_loop_keeps_installed_routes hloop
 
-private theorem host_revalidate_owed6_keeps_installed_routes {R MB : Usize}
-    {h h' : StackIpHost R MB} {now : U64}
-    (hr : Host.revalidate_owed6 (ipMem R MB) h now = ok h') : SameInstalledRoutes h h' := by
-  unfold Host.revalidate_owed6 at hr
+private theorem host_revalidate_owed_keeps_installed_routes {R MB : Usize}
+    {h h' : StackIpHost R MB} {now : U64} {family : reasm.Version}
+    (hr : Host.revalidate_owed (ipMem R MB) h now family = ok h') : SameInstalledRoutes h h' := by
+  unfold Host.revalidate_owed at hr
   pop hr
   obtain ⟨⟨_, _, _, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr
   cases Library.ok_inj hr
@@ -254,7 +254,7 @@ theorem ip_apply6_keeps_installed_routes {R MB : Usize}
   have h12 : SameInstalledRoutes ip.host h2 :=
     (host_hold6_keeps_installed_routes hh1).trans (host_hold6_keeps_installed_routes hh2)
   split at hh3
-  · have h3 := host_revalidate_owed6_keeps_installed_routes hh3
+  · have h3 := host_revalidate_owed_keeps_installed_routes hh3
     exact h12.trans h3
   · cases Library.ok_inj hh3; exact h12
 

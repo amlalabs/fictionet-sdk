@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollConfiguredUdpBundle
 import StackProofs.Top.Glue.PollConfiguredIpCommit
@@ -240,11 +241,8 @@ theorem StackUdpSourcesValid.configure
     rw [(stack_configure_return_fields returned).1 rfl]
     exact valid
   | true =>
-    obtain ⟨⟨steps⟩, _, _, _, _⟩ := stack_configure_factor returned
-    have ipEq := StackConfigureSteps.hIpEq steps
-    have refresh := StackConfigureSteps.hCopied steps
-    have due := StackConfigureSteps.hSyncDue steps
-    exact (copied ipEq.symm refresh).sync_link_due due
+    obtain ⟨stages⟩ := Stack_configure_native_stages returned
+    exact (copied stages.returned_layers.2.1.symm stages.copy).sync_link_due stages.deadline
 
 /-- A generation check either retains a valid cache or refreshes it by copying
 the current IP address fields. -/
