@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapTable
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapSend
-import StackProofs.Top.Glue.PollPublicUdpSplitSendRoom
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPlain
 
 /-! # Reservations from 0.0.0.0
 
@@ -53,24 +53,11 @@ theorem UdpRoomsPlain.carried {udp : sockets.UdpMemory UM UE U P Rows Addr}
   obtain ⟨row', now, held'⟩ := rows slot row es' entry' readRow held read at_ stands is_
   exact ⟨by rw [same_]; exact reserved, slot, row', rfl, now, held'⟩
 
-/-- One entry written: any other keeps its reservation. -/
-theorem UdpSplitEntryWritten.pending_kept {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UE}
-    {slot : Usize} {entry next : sockets.UdpEntry} (written : UdpSplitEntryWritten udp before after slot entry next)
-    (own : next.pending.len ≠ core.num.Usize.MAX → next.pending = entry.pending) :
-    ∀ es' (i : Nat) (entry' : sockets.UdpEntry), udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after = ok es' →
-      es'.val[i]? = some entry' → entry'.pending.len ≠ core.num.Usize.MAX →
-      ∃ es, ∃ entry : sockets.UdpEntry, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before = ok es ∧
-        es.val[i]? = some entry ∧ entry'.pending = entry.pending := by
-  intro es' i entry' read at_ stands
-  obtain ⟨old, new, readOld, readNew, here, is_⟩ := written
-  obtain rfl := Library.ok_inj (readNew.symm.trans read)
-  rw [is_] at at_
-  by_cases same_ : slot.val = i
-  · subst same_
-    rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp here).1] at at_
-    obtain rfl := Option.some.inj at_
-    exact ⟨old, entry, readOld, here, own stands⟩
-  · rw [List.getElem?_set_ne same_] at at_
-    exact ⟨old, entry', readOld, at_, rfl⟩
+/-- The records, the send queues and the reserved rooms together. -/
+structure UdpBootstrapKept (udp : sockets.UdpMemory UM UE U P Rows Addr) (n : Usize)
+    (entries : List BootstrapUdpTracked) (table : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop where
+  records : BootstrapUdpTable (udp.fictionet_layer_udpmemoryMemoryInst) n table.udp entries
+  plain : UdpTxPlain (udp.fictionet_layer_udpmemoryMemoryInst) table.udp
+  rooms : UdpRoomsPlain udp table
 
 end StackGlue.Poll
