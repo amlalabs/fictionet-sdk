@@ -41,8 +41,8 @@ def IpNativeUnifiedArrives
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 /-- Restore the reached Six on a local routed run and append the run to the
-original unified history. The route and Redirect readbacks carry freshness. -/
-theorem IpNativeUnifiedAt.of_routed_shadow_suffix
+original unified history. The post-step route readbacks carry freshness. -/
+theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
@@ -51,8 +51,8 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 (withShadowSix s' e6) q')
     (six : s'.host.six = s.host.six)
     (limits : s'.host.address_limits = s.host.address_limits)
-    (redirect : redirOf s'.host = redirOf s.host)
-    (routes : q'.paths.routes = st.q.paths.routes)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
+    (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
     (reasm : ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm)
     (now : s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
     (aged : q'.aged = s'.host.now.val)
@@ -82,16 +82,42 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     routes6Eq := atSt.routes6Eq
     runs
     inv := atSt.inv.of_shadowStep six limits shadowSix inv
-    noStale4 := atSt.noStale4.imp id (fun clean e member ipv4 => by
-      rw [redirect]
-      exact clean e (routes ▸ member) ipv4)
-    clean6 := atSt.clean6.of_same_routes routes
+    noStale4 := noStale
+    clean6 := clean
     lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
     v6_entries := reasm
     kept := kept_native_routed_append runsInit atSt.kept below above up down
     now_eq := now
     aged
   }
+
+/-- Restore the reached Six on a local routed run and append the run to the
+original unified history. The route and Redirect readbacks carry freshness. -/
+theorem IpNativeUnifiedAt.of_routed_shadow_suffix
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
+      (IpNativeRoutedStep c₀ g4 g6) es { st with q := q' })
+    (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 (withShadowSix s' e6) q')
+    (six : s'.host.six = s.host.six)
+    (limits : s'.host.address_limits = s.host.address_limits)
+    (redirect : redirOf s'.host = redirOf s.host)
+    (routes : q'.paths.routes = st.q.paths.routes)
+    (reasm : ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm)
+    (now : s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
+    (aged : q'.aged = s'.host.now.val)
+    (below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
+    (above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
+    (up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
+    (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))) :
+    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
+      { st with q := { q' with six := st.q.six } } :=
+  atSt.of_routed_shadow_suffix_with_paths run preservesSix inv six limits
+    (atSt.noStale4.imp id (fun clean e member ipv4 => by
+      rw [redirect]
+      exact clean e (routes ▸ member) ipv4))
+    (atSt.clean6.of_same_routes routes) reasm now aged below above up down
 
 /-- A proved shadow packet receipt and its exact local history determine the
 real packet answer and reached unified cursor at native IPv6 capacity. -/
