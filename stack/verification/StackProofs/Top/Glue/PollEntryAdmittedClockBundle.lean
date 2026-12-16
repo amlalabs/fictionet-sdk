@@ -38,11 +38,12 @@ variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice
 variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop}
 variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
 variable {okT : U64 → Prop}
+variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
 
 /-- Telling IP a `TooBig` uses ONLY `IpAdmittedClockSpec.call` (unconditional for
 arbitrary `now`, never touching `arrive`/`prepare`/`wrap`). -/
 theorem ip_told_rec_of_admitted
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
+    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂ headerGuard)
     {valid : fictionet_interface_datagrams.TooBig → Prop} :
     ∀ {s h now x}, okT now → (∃ l, Rel₂ s l h) → valid x →
       ∃ s' q a, (ipTold (ipMem R MB)).told s now x = ok s' ∧
@@ -59,7 +60,7 @@ theorem ip_told_rec_of_admitted
 /-- Outer Network-Transports `JoinLessons` from `IpAdmittedClockSpec` (uses ONLY
 `spec.call`). -/
 theorem admitted_configured_join
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
+    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂ headerGuard)
     (tcpW : TcpBoundaryWitness tcp.fictionet_layer_tcpmemoryMemoryInst Rel₃)
     (udpW : UdpBoundaryWitness udp.fictionet_layer_udpmemoryMemoryInst Rel₄) :
     JoinLessons (networkTakes R MB)
@@ -82,7 +83,7 @@ theorem admitted_configured_join
 /-- Outer `Chain.resolving_v6` from `IpAdmittedClockSpec` (uses ONLY clock-free
 `spec.header_decision`). -/
 theorem admitted_configured_network_resolving
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
+    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂ headerGuard)
     (linkW : LinkBoundaryWitness Rel₁)
     {s : Network R MB} {H} (rq : IpSend U32 Unit)
     (related : ChainInv linkTakes (ipTakes R MB)
@@ -127,7 +128,7 @@ theorem admitted_configured_network_resolving
 
 /-- Outer Network-Transports `JoinResolution` from `IpAdmittedClockSpec`. -/
 theorem admitted_configured_res
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
+    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂ headerGuard)
     (linkW : LinkBoundaryWitness Rel₁) (ipW : IpBoundaryWitness R MB Rel₂)
     (tcpW : TcpBoundaryWitness tcp.fictionet_layer_tcpmemoryMemoryInst Rel₃)
     (udpW : UdpBoundaryWitness udp.fictionet_layer_udpmemoryMemoryInst Rel₄) :
@@ -159,7 +160,7 @@ theorem admitted_configured_res
 /-- Complete `ConfiguredBoundaryLaws` from `IpAdmittedClockSpec` (zero `arrive`,
 `prepare`, or `wrap` requirement). -/
 theorem admitted_configured_boundary_laws
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
+    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂ headerGuard)
     (linkW : LinkBoundaryWitness Rel₁) (ipW : IpBoundaryWitness R MB Rel₂)
     (tcpW : TcpBoundaryWitness tcp.fictionet_layer_tcpmemoryMemoryInst Rel₃)
     (udpW : UdpBoundaryWitness udp.fictionet_layer_udpmemoryMemoryInst Rel₄) :
@@ -201,9 +202,10 @@ structure AdmittedClockJoinedBundle
     (r₄ : Rfc E₄ B₄ U₄ W₄ D₄) (rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄) (b₄ : Nat)
     (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop)
     (al₄ : Bool) (ev₄ : Option (PollIpUp → Prop))
-    (initial : Joined R MB TM UM B G C O U P Rows Addr) : Prop where
+    (initial : Joined R MB TM UM B G C O U P Rows Addr)
+    (headerGuard : Option (StackDriven.IpState R MB → Prop) := none) : Prop where
   m₁ : MeetsRfc linkTakes StackHeadlineJoin.linkApi r₁ rd₁ b₁ (fun _ _ => True) bk₁ Rel₁ sz₁ sz₁d
-  m₂ : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂
+  m₂ : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂ headerGuard
   m₃ : MeetsRfc (StackHeadlineJoin.tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst) a₃ r₃ rd₃ b₃
     bk₂ (fun _ _ => True) Rel₃ (fun _ _ => True) sz₂ al₃ ev₃
   m₄ : MeetsRfc (StackHeadlineJoin.udpTakes udp.fictionet_layer_udpmemoryMemoryInst) a₄ r₄ rd₄ b₄
@@ -275,9 +277,13 @@ variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "Bundle" => AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
+local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
+  AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
   r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-  r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
+  r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial guard
+local notation "Bundle" => BundleAt none
+
+variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
 
 /-- Honest lift from any unguarded `ParametricJoinedBundle` to `AdmittedClockJoinedBundle`. -/
 theorem AdmittedClockJoinedBundle.of_parametric
@@ -306,7 +312,7 @@ theorem AdmittedClockJoinedBundle.of_parametric
   start₄ := bundle.start₄
 
 /-- Unindexed outer chain invariant for `AdmittedClockJoinedBundle`. -/
-def AdmittedOuterChainInv (bundle : Bundle) (s : Layers) : Prop :=
+def AdmittedOuterChainInv (bundle : BundleAt headerGuard) (s : Layers) : Prop :=
   let _ := bundle
   ∃ H, ChainInv (networkTakes R MB) (transportsTakes Tcp Udp)
     (Unlessoned ipLessonCall ipLessonAnswer
@@ -316,7 +322,7 @@ def AdmittedOuterChainInv (bundle : Bundle) (s : Layers) : Prop :=
     s H
 
 /-- Live per-layer state bundle unpacked from `AdmittedOuterChainInv`. -/
-structure AdmittedLayerStatesLive (bundle : Bundle) (s : Layers) : Prop where
+structure AdmittedLayerStatesLive (bundle : BundleAt headerGuard) (s : Layers) : Prop where
   outerInv : AdmittedOuterChainInv bundle s
   unpacked : ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
     Rel₁ s.lower.lower g₁ h₁ ∧ Rel₂ s.lower.upper g₂ h₂ ∧
@@ -325,7 +331,7 @@ structure AdmittedLayerStatesLive (bundle : Bundle) (s : Layers) : Prop where
     JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ rd₂ r₃ rd₃ r₄ rd₄ ipUpRouted
       s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H
 
-theorem admittedLayerStatesLive_of_outerChainInv {bundle : Bundle} {s : Layers}
+theorem admittedLayerStatesLive_of_outerChainInv {bundle : BundleAt headerGuard} {s : Layers}
     (inv : AdmittedOuterChainInv bundle s) : AdmittedLayerStatesLive bundle s := by
   refine ⟨inv, ?_⟩
   obtain ⟨_, -, H, ⟨hC', ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩, rfl⟩,
@@ -340,7 +346,7 @@ theorem admittedLayerStatesLive_of_outerChainInv {bundle : Bundle} {s : Layers}
   · rw [← lk.up, ups_unlesson, ups_unlesson, ← eu, outs_of_losts _ nl]
   · rw [← lk.down, aboves_unlesson, aboves_unlesson, ea]
 
-theorem admittedLayerStatesLive_start {bundle : Bundle} :
+theorem admittedLayerStatesLive_start {bundle : BundleAt headerGuard} :
     AdmittedLayerStatesLive bundle initial := by
   have hStart : ChainInv (networkTakes R MB) (transportsTakes Tcp Udp)
       (Unlessoned ipLessonCall ipLessonAnswer
@@ -357,7 +363,7 @@ theorem admittedLayerStatesLive_start {bundle : Bundle} :
 /-- Fixed-tick outer chain invariant carrying `IpRelAtCeiling Rel₂ T` inside the
 Link-IP chain. Entered at poll start from `LowerStackReady.ipClock` + `T.val < U64.max`
 and exited back to unindexed `AdmittedOuterChainInv` at poll end. -/
-def OuterChainInvAtIpCeiling (bundle : Bundle) (T : U64) (s : Layers) : Prop :=
+def OuterChainInvAtIpCeiling (bundle : BundleAt headerGuard) (T : U64) (s : Layers) : Prop :=
   let _ := bundle
   ∃ H, ChainInv (networkTakes R MB) (transportsTakes Tcp Udp)
     (Unlessoned ipLessonCall ipLessonAnswer
@@ -366,26 +372,26 @@ def OuterChainInvAtIpCeiling (bundle : Bundle) (T : U64) (s : Layers) : Prop :=
     (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
     s H
 
-theorem OuterChainInvAtIpCeiling.of_outer_of_callTime {bundle : Bundle} {T : U64} {s : Layers}
+theorem OuterChainInvAtIpCeiling.of_outer_of_callTime {bundle : BundleAt headerGuard} {T : U64} {s : Layers}
     (inv : AdmittedOuterChainInv bundle s) (hClock : s.lower.upper.host.now.val ≤ callTime T) :
     OuterChainInvAtIpCeiling bundle T s := by
   obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, hL, hI, hRest1⟩, hEq⟩, hUp, hRest⟩ := inv
   exact ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, hL, ⟨hI, hClock⟩, hRest1⟩, hEq⟩, hUp, hRest⟩
 
-theorem OuterChainInvAtIpCeiling.of_outer_of_cap {bundle : Bundle} {T : U64} {s : Layers}
+theorem OuterChainInvAtIpCeiling.of_outer_of_cap {bundle : BundleAt headerGuard} {T : U64} {s : Layers}
     (inv : AdmittedOuterChainInv bundle s)
     (hClock : s.lower.upper.host.now.val ≤ T.val) (hCap : T.val < U64.max) :
     OuterChainInvAtIpCeiling bundle T s :=
   OuterChainInvAtIpCeiling.of_outer_of_callTime inv
     (by rw [callTime_eq_val_of_lt_max hCap]; exact hClock)
 
-theorem OuterChainInvAtIpCeiling.to_outer {bundle : Bundle} {T : U64} {s : Layers}
+theorem OuterChainInvAtIpCeiling.to_outer {bundle : BundleAt headerGuard} {T : U64} {s : Layers}
     (inv : OuterChainInvAtIpCeiling bundle T s) :
     AdmittedOuterChainInv bundle s := by
   obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, hL, ⟨hI, _⟩, hRest1⟩, hEq⟩, hUp, hRest⟩ := inv
   exact ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, hL, hI, hRest1⟩, hEq⟩, hUp, hRest⟩
 
-theorem OuterChainInvAtIpCeiling.to_layerStatesLive {bundle : Bundle} {T : U64} {s : Layers}
+theorem OuterChainInvAtIpCeiling.to_layerStatesLive {bundle : BundleAt headerGuard} {T : U64} {s : Layers}
     (inv : OuterChainInvAtIpCeiling bundle T s) :
     AdmittedLayerStatesLive bundle s :=
   admittedLayerStatesLive_of_outerChainInv (OuterChainInvAtIpCeiling.to_outer inv)
@@ -408,7 +414,7 @@ private theorem chainInv_ipCeiling_of_base {T : U64} {s : Network R MB} {H}
   obtain ⟨h₁, h₂, hL, hI, hRest⟩ := inv
   exact ⟨h₁, h₂, hL, ⟨hI, hclk⟩, hRest⟩
 
-private theorem network_told_eq {s s' : Network R MB} {now : U64} {x}
+theorem network_told_eq {s s' : Network R MB} {now : U64} {x}
     (h : (networkTold R MB).told s now x = ok s') :
     ∃ u', Ip.path_too_big (ipMem R MB) s.upper now x = ok u' ∧ s' = { s with upper := u' } := by
   change (do let u' ← Ip.path_too_big (ipMem R MB) s.upper now x; ok { s with upper := u' }) = ok s' at h
@@ -416,7 +422,7 @@ private theorem network_told_eq {s s' : Network R MB} {now : U64} {x}
   cases Library.ok_inj h
   exact ⟨u', hu', rfl⟩
 
-private theorem network_release_eq {s s' : Network R MB} {now : U64} {k}
+theorem network_release_eq {s s' : Network R MB} {now : U64} {k}
     (h : (networkTakes R MB).HoldsInst.release s now k = ok s') :
     ∃ u', (ipTakes R MB).HoldsInst.release s.upper now k = ok u' ∧ s' = { s with upper := u' } := by
   change (do let u' ← (ipTakes R MB).HoldsInst.release s.upper now k; ok { s with upper := u' }) = ok s' at h
@@ -456,7 +462,7 @@ private theorem heldOn_network_ipCeiling_to_base {T : U64} {s : Network R MB} {h
       let ⟨k', ek, s'', er', hi'⟩ := kr why hw; ⟨k', ek, s'', er', toBase hi'⟩⟩
 
 /-- Inner Link-IP `JoinCalls` lifted to `IpRelAtCeiling Rel₂ T`. -/
-theorem AdmittedClockJoinedBundle.innerJoinCallsAt (bundle : Bundle) (T : U64) :
+theorem AdmittedClockJoinedBundle.innerJoinCallsAt (bundle : BundleAt headerGuard) (T : U64) :
     JoinCalls linkTakes.LayerInst (ipTakes R MB).LayerInst (IpRelAtCeiling Rel₂ T) where
   want := bundle.insideRetry.want
   defer := fun hDef ⟨rel, hclk⟩ retry =>
@@ -467,7 +473,7 @@ theorem AdmittedClockJoinedBundle.innerJoinCallsAt (bundle : Bundle) (T : U64) :
     ⟨v, hrun, rel', by rw [ip_lower_progress_keeps_now hrun]; exact hclk⟩
 
 /-- Inner Link-IP `JoinResolution` lifted to `IpRelAtCeiling Rel₂ T` at `okT := fun now => now = T`. -/
-theorem AdmittedClockJoinedBundle.innerResAt (bundle : Bundle) (T : U64) :
+theorem AdmittedClockJoinedBundle.innerResAt (bundle : BundleAt headerGuard) (T : U64) :
     JoinResolution linkTakes (ipTakes R MB)
       (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T) (fun now => now = T) where
   takeFailed := bundle.resi.takeFailed
@@ -484,7 +490,7 @@ theorem AdmittedClockJoinedBundle.innerResAt (bundle : Bundle) (T : U64) :
 
 /-- Outer Network-Transports `JoinLessons` lifted to `IpRelAtCeiling Rel₂ T` at
 `okT := fun now => now = T` (`T.val < U64.max`). -/
-theorem AdmittedClockJoinedBundle.outerJoinLessonsAt (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.outerJoinLessonsAt (bundle : BundleAt headerGuard) (T : U64) (hCap : T.val < U64.max) :
     JoinLessons (networkTakes R MB) (transportsTakes Tcp Udp)
       (networkTold R MB) (transportsLearns Tcp Udp)
       (Unlessoned ipLessonCall ipLessonAnswer
@@ -515,7 +521,7 @@ theorem AdmittedClockJoinedBundle.outerJoinLessonsAt (bundle : Bundle) (T : U64)
 
 /-- Outer Network-Transports `JoinResolution` lifted to `IpRelAtCeiling Rel₂ T` at
 `okT := fun now => now = T`. -/
-theorem AdmittedClockJoinedBundle.outerResAt (bundle : Bundle) (T : U64) :
+theorem AdmittedClockJoinedBundle.outerResAt (bundle : BundleAt headerGuard) (T : U64) :
     JoinResolution (networkTakes R MB) (transportsTakes Tcp Udp)
       (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T))
       (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))

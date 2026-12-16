@@ -84,6 +84,7 @@ theorem IpAdmittedClockSpec.at_ipv6_header_guard
   arriveAt := spec.arriveAt
   call := spec.call
   pull := spec.pull
+  headerDecision := spec.headerDecision
   header := fun rq rel _ => spec.header rq rel
   want := spec.want
   prepareAt := spec.prepareAt

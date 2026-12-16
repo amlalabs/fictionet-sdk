@@ -576,6 +576,13 @@ theorem ipNativeEvolvedRel_admittedClockSpec_with_header_guard
   arriveAt := fun now b rel hclk => operations.arrive now b rel hclk
   call := fun now q adm rel => ipNativeEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeEvolvedRel_pull_spec now rel
+  headerDecision := fun rq rel => by
+    obtain ⟨o, ran⟩ := headerTotal rq rel
+    have decision := layer_header_of_host ran
+    refine ⟨o, _, decision, rel, decision, fun hd isNow => ?_⟩
+    subst o
+    obtain ⟨headerBound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd ran
+    exact ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
   header := fun rq rel => IpHeaderGuard.map (fun raw => by
     obtain ⟨o, header, ready, later, never⟩ := raw
     have decision := layer_header_of_host header

@@ -158,7 +158,7 @@ theorem IpEgressClockReadyAt.of_pull {tick : U64} {s next : StackDriven.IpState 
   cases (Library.ok_pair_inj (expected.symm.trans ran)).2
   exact h
 
-private theorem IpEgressClockReadyAt.of_same_host {tick : U64} {s next : StackDriven.IpState R MB}
+theorem IpEgressClockReadyAt.of_same_host {tick : U64} {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s) (sameHost : next.host = s.host) :
     IpEgressClockReadyAt tick next :=
   h.of_cache_fields (by rw [sameHost]) (by rw [liveRoutes6, liveRoutes6, sameHost])
@@ -173,14 +173,39 @@ theorem IpEgressClockReadyAt.of_unblocked {tick : U64} {s next : StackDriven.IpS
   cases Library.ok_inj ran
   exact h.of_same_host rfl
 
-theorem IpEgressClockReadyAt.of_deferred {tick : U64} {s next : StackDriven.IpState R MB}
+theorem IpEgressClockReadyAt.of_deferred {tick now : U64} {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s)
-    (ran : (ipLayer R MB).deferred s tick = ok next) : IpEgressClockReadyAt tick next := by
+    (ran : (ipLayer R MB).deferred s now = ok next) : IpEgressClockReadyAt tick next := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (ipMem R MB) s tick = ok next at ran
+    (ipMem R MB) s now = ok next at ran
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   split at ran <;> (cases Library.ok_inj ran; exact h.of_same_host rfl)
+
+theorem IpEgressClockReadyAt.of_lower_progress {tick : U64}
+    {s next : StackDriven.IpState R MB}
+    (h : IpEgressClockReadyAt tick s)
+    (ran : (ipLayer R MB).lower_progress s = ok next) : IpEgressClockReadyAt tick next := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    (ipMem R MB) s = ok next at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at ran
+  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  split at ran
+  · exact h.of_same_host (ip_unblocked_keeps_now ran)
+  · cases Library.ok_inj ran; exact h.of_same_host rfl
+
+theorem IpEgressClockReadyAt.of_deferred_for {tick now : U64}
+    {s next : StackDriven.IpState R MB} {retry : layer.Retry}
+    (h : IpEgressClockReadyAt tick s)
+    (ran : (ipLayer R MB).deferred_for s now retry = ok next) : IpEgressClockReadyAt tick next := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+    (ipMem R MB) s now retry = ok next at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at ran
+  obtain ⟨deferred, ranDefer, ran⟩ := Library.bind_ok_inv ran
+  have ready := h.of_deferred ranDefer
+  obtain ⟨choice, _, ran⟩ := Library.bind_ok_inv ran
+  cases choice <;> (cases Library.ok_inj ran; exact ready.of_same_host rfl)
 
 theorem IpEgressClockReadyAt.of_unsent {tick : U64} {s next : StackDriven.IpState R MB}
     {why : SendRefusal}

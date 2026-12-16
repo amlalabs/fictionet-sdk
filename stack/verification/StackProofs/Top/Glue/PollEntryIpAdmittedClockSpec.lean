@@ -150,6 +150,10 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
+  headerDecision : ∀ {s l h} (rq : IpSend U32 Unit), Rel s l h →
+    ∃ o prepared, (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧
+      Rel prepared l h ∧ (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
+      (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound)
   /-- Clock-free `header` decision (`Now` length bounds, `headerRefusal`, `Later`, `Never`);
   ONLY the `wrap` execution arm requires `prepared.host.now.val ≤ callTime now`. -/
   header : ∀ {s l h} (rq : IpSend U32 Unit), Rel s l h → IpHeaderGuard headerReady s (∃ o prepared,
@@ -227,13 +231,13 @@ variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) �
 /-- Explicit clock-free `header` decision projection: returns the decision,
 preserved state, idempotence, and `.Now` header bounds with no clock premise. -/
 theorem IpAdmittedClockSpec.header_decision
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev headerGuard)
     {s l h} (rq : IpSend U32 Unit) (rel : Rel s l h) :
     ∃ o prepared, (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧
       Rel prepared l h ∧ (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
-      (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound) := by
-  obtain ⟨o, prepared, hhdr, hrel, hidem, hnow, _, _⟩ := spec.header rq rel
-  exact ⟨o, prepared, hhdr, hrel, hidem, fun hd ho => let ⟨h1, h2, _, _⟩ := hnow hd ho; ⟨h1, h2⟩⟩
+      (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound) :=
+  spec.headerDecision rq rel
 
 /-- Explicit admitted-clock `wrap` projection: executes native `Ip.wrap` given a
 `.Now` header and `prepared.host.now.val ≤ callTime now`. -/
@@ -266,6 +270,9 @@ theorem IpAdmittedClockSpec.of_meetsRfc
   arriveAt := fun now b rel _ => hm.arrive now b rel
   call := hm.call
   pull := hm.pull
+  headerDecision := fun rq rel => by
+    obtain ⟨o, prepared, ran, reached, stable, onNow, _, _⟩ := hm.header rq rel
+    exact ⟨o, prepared, ran, reached, stable, fun hd isNow => ⟨(onNow hd isNow).1, (onNow hd isNow).2.1⟩⟩
   header := fun rq rel => by
     obtain ⟨o, p, h1, h2, h3, h4, h5, h6⟩ := hm.header rq rel
     refine ⟨o, p, h1, h2, h3, fun hd ho => ?_, h5, h6⟩
@@ -375,6 +382,9 @@ theorem ipEvolvedRel_admittedClockSpec
   arriveAt := fun now b rel hclk => arriveHook now b rel hclk
   call := fun now q adm rel => ipEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipEvolvedRel_pull_spec now rel
+  headerDecision := fun rq rel => by
+    obtain ⟨o, prepared, ran, reached, stable, onNow, _, _⟩ := headerHook rq rel
+    exact ⟨o, prepared, ran, reached, stable, fun hd isNow => ⟨(onNow hd isNow).1, (onNow hd isNow).2.1⟩⟩
   header := fun rq rel => headerHook rq rel
   want := fun now rq rel => ipEvolvedRel_want_spec headerTotal now rq rel
   prepareAt := fun now rel hclk => prepareHook now rel hclk
