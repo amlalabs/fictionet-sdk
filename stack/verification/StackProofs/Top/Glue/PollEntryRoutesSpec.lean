@@ -33,11 +33,14 @@ inductive LinkRoutesCall where
 /-- Atomic IP-layer configuration commands executed in native order by
 `Stack.configure`. -/
 inductive IpRoutesCall where
+  | takeRedirect4 (now : U64)
   | clearAddrs4
   | add4 (cidr : Cidr4)
   | setRouter4 (router4 : U32)
   | installRoutes (routing : Routing)
   | configured
+  | keepRedirect4 (now : U64) (learned : Option Redirect4)
+  | recheckOwedV4 (now : U64)
   | configure6 (now : U64) (addresses : Slice Cidr6) (router6 : U128)
 
 /-- Combined Link/IP configuration commands for `RoutesApplied`. -/
@@ -55,6 +58,9 @@ def applyLinkRoutesCall (link : StackDriven.LinkState) :
 /-- Execute one atomic IP-layer configuration command. -/
 def applyIpRoutesCall {R MB : Usize} (ip : StackDriven.IpState R MB) :
     IpRoutesCall → Result (StackDriven.IpState R MB)
+  | .takeRedirect4 now => do
+    let (_, host') ← Host.take_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now
+    ok { ip with host := host' }
   | .clearAddrs4 => ok { ip with host := { ip.host with v4_len := 0#usize } }
   | .add4 cidr => do
     let (_, h') ← Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr
@@ -65,6 +71,12 @@ def applyIpRoutesCall {R MB : Usize} (ip : StackDriven.IpState R MB) :
     let h' ← install_routes ip.host routing
     ok { ip with host := h' }
   | .configured => Ip.configured (StackEffect.Tx.ipMem R MB) ip
+  | .keepRedirect4 now learned => do
+    let host' ← Host.keep_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now learned
+    ok { ip with host := host' }
+  | .recheckOwedV4 now => do
+    let host' ← Host.revalidate_owed (StackEffect.Tx.ipMem R MB) ip.host now .V4
+    ok { ip with host := host' }
   | .configure6 now addrs6 router6 =>
     Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6
 

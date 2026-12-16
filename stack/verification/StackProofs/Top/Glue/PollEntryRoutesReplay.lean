@@ -145,49 +145,10 @@ theorem configure_loop1_reaches
       simpa only [hIpEq] using hReach
   exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run ip hHost prior
 
-/-- Replay `Stack.configure_loop2` (repeated `discovery.Link.request now (.Install ...)`)
-into `PollReach` under `chainRoutesApi`, touching only `joined.lower.lower`. -/
-theorem configure_loop2_reaches
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {Q A : Type} {api : Api Layers Q A} {initial : Layers}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState}
-    {ip : StackDriven.IpState R MB}
-    {netPend : layer.Pending (fictionet_interface_packets.Frame U32)}
-    {upper : TransportPair TM UM B G C O U P Rows Addr}
-    {outerPend : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (run : Stack.configure_loop2 addrs6 now len6 link j = ok link')
-    (prior : PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
-    PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link', ip, netPend⟩, upper, outerPend⟩ := by
-  revert prior run
-  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
-    (motive := fun f => ∀ link j link', f link j = ok link' →
-      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link', ip, netPend⟩, upper, outerPend⟩)
-    (Loop.answers_admissible2 fun link _ link' =>
-      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link', ip, netPend⟩, upper, outerPend⟩)
-    ?_ link j link'
-  intro rec ih link j link' h hReach
-  dsimp only at h
-  by_cases hlt : j < len6
-  · simp only [hlt, ↓reduceIte] at h
-    obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨link1, hreq, h⟩ := Library.bind_ok_inv h
-    obtain ⟨j1, _, h⟩ := Library.bind_ok_inv h
-    have hStep : PollReach tcp udp (chainRoutesApi api) initial
-        ⟨⟨link1, ip, netPend⟩, upper, outerPend⟩ :=
-      link_routes_call_reaches
-        (lc := .request6 now (.Install cidr.address false none none)) hReach hreq
-    exact ih link1 j1 link' h hStep
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h
-    subst h
-    exact hReach
-
-/-- Replay `Stack.configure_loop3` (scanning `link.nd.own` and withdrawing
+/-- Replay `Stack.configure_loop2` (scanning `link.nd.own` and withdrawing
 addresses absent from `addrs6[..len6]` via `discovery.Link.request now (.Withdraw held)`)
 into `PollReach` under `chainRoutesApi`, touching only `joined.lower.lower`. -/
-theorem configure_loop3_reaches
+theorem configure_loop2_reaches
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
@@ -196,20 +157,20 @@ theorem configure_loop3_reaches
     {netPend : layer.Pending (fictionet_interface_packets.Frame U32)}
     {upper : TransportPair TM UM B G C O U P Rows Addr}
     {outerPend : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (run : Stack.configure_loop3 addrs6 now len6 link at_ = ok t)
+    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t)
     (prior : PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
     PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨unpackLoop3 t, ip, netPend⟩, upper, outerPend⟩ := by
+      ⟨⟨unpackConfigureWithdrawals t, ip, netPend⟩, upper, outerPend⟩ := by
   revert prior run
-  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
     (motive := fun f => ∀ link at_ t, f link at_ = ok t →
       PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
       PollReach tcp udp (chainRoutesApi api) initial
-        ⟨⟨unpackLoop3 t, ip, netPend⟩, upper, outerPend⟩)
+        ⟨⟨unpackConfigureWithdrawals t, ip, netPend⟩, upper, outerPend⟩)
     (Loop.answers_admissible2 fun link _ t =>
       PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
       PollReach tcp udp (chainRoutesApi api) initial
-        ⟨⟨unpackLoop3 t, ip, netPend⟩, upper, outerPend⟩)
+        ⟨⟨unpackConfigureWithdrawals t, ip, netPend⟩, upper, outerPend⟩)
     ?_ link at_ t
   intro rec ih link at_ t h hReach
   dsimp only at h
@@ -233,11 +194,54 @@ theorem configure_loop3_reaches
     subst h
     exact hReach
 
+/-- Replay `Stack.configure_loop3` (installing only addresses absent from the current Link table)
+into `PollReach` under `chainRoutesApi`, touching only `joined.lower.lower`. -/
+theorem configure_loop3_reaches
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A : Type} {api : Api Layers Q A} {initial : Layers}
+    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
+    {link link' : StackDriven.LinkState}
+    {ip : StackDriven.IpState R MB}
+    {netPend : layer.Pending (fictionet_interface_packets.Frame U32)}
+    {upper : TransportPair TM UM B G C O U P Rows Addr}
+    {outerPend : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (run : Stack.configure_loop3 addrs6 now len6 link j = ok link')
+    (prior : PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
+    PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link', ip, netPend⟩, upper, outerPend⟩ := by
+  revert prior run
+  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+    (motive := fun f => ∀ link j link', f link j = ok link' →
+      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
+      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link', ip, netPend⟩, upper, outerPend⟩)
+    (Loop.answers_admissible2 fun link _ link' =>
+      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
+      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link', ip, netPend⟩, upper, outerPend⟩)
+    ?_ link j link'
+  intro rec ih link j link' h hReach
+  dsimp only at h
+  by_cases hlt : j < len6
+  · simp only [hlt, ↓reduceIte] at h
+    obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨slot, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨link1, requested, h⟩ := Library.bind_ok_inv h
+    obtain ⟨j1, _, h⟩ := Library.bind_ok_inv h
+    by_cases missing : slot = link.nd.own_len
+    · simp only [missing, ↓reduceIte] at requested
+      exact ih link1 j1 link' h
+        (link_routes_call_reaches
+          (lc := .request6 now (.Install cidr.address false none none)) hReach requested)
+    · simp only [missing, ↓reduceIte] at requested
+      cases Result.ok_injective requested
+      exact ih link j1 link' h hReach
+  · simp only [hlt, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact hReach
+
 /-! ## Section 2: Exact `PrefixOperations.routesApplied` discharge -/
 
 /-- Exact discharge of `PrefixOperations.routesApplied` under `chainRoutesApi`:
 from `PollReach` to `joined`, `Related s ss control joined`, and
-`Stack.configure s.stack ... = ok (true, s')`, replays all 9 native stages in
+`Stack.configure s.stack ... = ok (true, s')`, replays the Link and IP calls in
 exact native order to `joinedView { s with changed := false, stack := s' } ss control`
 and proves `s'.link.medium = s.stack.link.medium`. -/
 theorem routes_applied_reaches
@@ -252,72 +256,44 @@ theorem routes_applied_reaches
       (joinedView { s with changed := false, stack := s' } ss control) ∧
       s'.link.medium = s.stack.link.medium := by
   obtain ⟨⟨steps⟩, hLinkStable, -, hTurnEq, -⟩ := stack_configure_factor hcfg
-  rcases steps with ⟨_, _, _, s6Slice, link0, host1, link1, _, _, bcastSlice, link2, link3, link4,
-    host2, ip1, ip2, _, _, _, _, _, _, hLoop0Step, hLoop1, _, hBcast, hLoop2, hLoop3Step,
-    hRoutes, hConfigured, hConfigure6, _, _, hLinkEq, hIpEq⟩
+  obtain ⟨hLinkEq, hIpEq, -, -⟩ := steps.returned_layers
+  obtain ⟨clear, clearRun, clearEq⟩ := steps.clearV4
+  obtain ⟨withdraw, withdrawRun, withdrawEq⟩ := steps.withdraw6
   have hJoinedEq : joined = joinedView s ss control := related
   subst hJoinedEq
-  obtain ⟨t0, hLoop0, hLink0Eq⟩ := hLoop0Step
-  obtain ⟨t3, hLoop3, hLink4Eq⟩ := hLoop3Step
-  let upper0 : TransportPair TM UM B G C O U P Rows Addr :=
-    ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
-      s.stack.turn, control.holder⟩
-  have r0 : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link0, s.stack.ip, control.networkPending⟩, upper0, control.transportPending⟩ := by
-    rw [hLink0Eq]
-    exact configure_loop0_reaches hLoop0 prior
-  have rClear : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link0, { s.stack.ip with host := { s.stack.ip.host with v4_len := 0#usize } },
-        control.networkPending⟩, upper0, control.transportPending⟩ :=
-    ip_routes_call_reaches (ic := .clearAddrs4) r0 rfl
-  have r1 : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link1, { s.stack.ip with host := host1 }, control.networkPending⟩,
-        upper0, control.transportPending⟩ :=
-    configure_loop1_reaches
-      (ip := { s.stack.ip with host := { s.stack.ip.host with v4_len := 0#usize } })
-      hLoop1 rfl rClear
-  have rBcast : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link2, { s.stack.ip with host := host1 }, control.networkPending⟩,
-        upper0, control.transportPending⟩ :=
-    link_routes_call_reaches (lc := .setIpv4Broadcasts bcastSlice) r1 hBcast
-  have r2 : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link3, { s.stack.ip with host := host1 }, control.networkPending⟩,
-        upper0, control.transportPending⟩ :=
-    configure_loop2_reaches hLoop2 rBcast
-  have r3 : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link4, { s.stack.ip with host := host1 }, control.networkPending⟩,
-        upper0, control.transportPending⟩ := by
-    rw [hLink4Eq]
-    exact configure_loop3_reaches hLoop3 r2
-  let host1Gw : StackHost R MB :=
-    { host1 with config := { host1.config with gateway4 := s.cx.addressing.routing.gateway4 } }
-  have rGw4 : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link4, { s.stack.ip with host := host1Gw }, control.networkPending⟩,
-        upper0, control.transportPending⟩ :=
-    ip_routes_call_reaches (ic := .setRouter4 s.cx.addressing.routing.gateway4) r3 rfl
-  have hInstallCall :
-      applyIpRoutesCall { s.stack.ip with host := host1Gw }
-        (.installRoutes s.cx.addressing.routing) = ok { s.stack.ip with host := host2 } := by
-    simp only [applyIpRoutesCall, host1Gw, hRoutes, Std.bind_ok]
-  have rRoutes : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link4, { s.stack.ip with host := host2 }, control.networkPending⟩,
-        upper0, control.transportPending⟩ :=
-    ip_routes_call_reaches (ic := .installRoutes s.cx.addressing.routing) rGw4 hInstallCall
-  have rConf : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link4, ip1, control.networkPending⟩, upper0, control.transportPending⟩ :=
-    ip_routes_call_reaches (ic := .configured) rRoutes hConfigured
-  have rConf6 : PollReach tcp udp (chainRoutesApi api) initial
-      ⟨⟨link4, ip2, control.networkPending⟩, upper0, control.transportPending⟩ :=
-    ip_routes_call_reaches
-      (ic := .configure6 s.stack.last_now s6Slice s.cx.addressing.routing.gateway6)
-      rConf hConfigure6
-  have hViewEq :
-      (⟨⟨link4, ip2, control.networkPending⟩, upper0, control.transportPending⟩ : Layers) =
-      joinedView { s with changed := false, stack := s' } ss control := by
-    unfold joinedView
-    dsimp only [upper0]
-    rw [hLinkEq, hIpEq, hTurnEq]
-  exact ⟨hViewEq ▸ rConf6, hLinkStable.1⟩
+  have rRedirect := ip_routes_call_reaches (ic := .takeRedirect4 s.stack.last_now)
+    prior (by
+      simp only [applyIpRoutesCall, joinedView, steps.takeRedirect, Std.bind_ok]
+      rfl)
+  have rClearLink := configure_loop0_reaches clearRun rRedirect
+  have cleared : steps.linkCleared = unpackLoop0 clear := clearEq
+  rw [← cleared] at rClearLink
+  have rClearIp := ip_routes_call_reaches (ic := .clearAddrs4) rClearLink rfl
+  have rAddresses := configure_loop1_reaches steps.address4 rfl rClearIp
+  have rBroadcasts := link_routes_call_reaches (lc := .setIpv4Broadcasts steps.broadcastSlice)
+    rAddresses steps.setBroadcasts
+  have rWithdraw := configure_loop2_reaches withdrawRun rBroadcasts
+  rw [← withdrawEq] at rWithdraw
+  have rInstall := configure_loop3_reaches steps.install6 rWithdraw
+  have rGateway := ip_routes_call_reaches (ic := .setRouter4 s.cx.addressing.routing.gateway4)
+    rInstall rfl
+  have rRoutes := ip_routes_call_reaches (ip' := { s.stack.ip with host := steps.routed })
+    (ic := .installRoutes s.cx.addressing.routing)
+    rGateway (by simp only [applyIpRoutesCall, steps.routes, Std.bind_ok])
+  have rConfigured := ip_routes_call_reaches (ic := .configured) rRoutes steps.configureIp
+  have rKeep := ip_routes_call_reaches (ip' := { steps.configured with host := steps.keptRedirect })
+    (ic := .keepRedirect4 s.stack.last_now steps.redirect)
+    rConfigured (by simp only [applyIpRoutesCall, steps.keepRedirect, Std.bind_ok])
+  have rRecheck := ip_routes_call_reaches (ip' := { steps.configured with host := steps.recheckedV4 })
+    (ic := .recheckOwedV4 s.stack.last_now)
+    rKeep (by simp only [applyIpRoutesCall, steps.recheckV4, Std.bind_ok])
+  have rConfigure6 := ip_routes_call_reaches
+    (ic := .configure6 s.stack.last_now steps.valid6 s.cx.addressing.routing.gateway6)
+    rRecheck steps.configure6
+  refine ⟨?_, hLinkStable.1⟩
+  unfold joinedView
+  rw [hLinkEq, hIpEq, hTurnEq]
+  exact rConfigure6
 
 /-- When `Stack.configure` rejects invalid addresses (`applied = false`), the
 stack is unchanged and `PollReach` holds under ANY `api` (no `chainRoutesApi`
