@@ -80,6 +80,9 @@ theorem bare_ip_loopback_owned_send_and_sync
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
         iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           s stamp ⟨[], none⟩ { synced with udp_quiet := false } false false ∧
+      s.stack.turn = .First ∧ BareIpLoopbackLowerIdle s.stack ∧
+      iface.egress.InterfaceOf.lower_drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false =
+        ok (true, s, ⟨[], none⟩, false) ∧
       OwnedTcpIdle synced.tcp.host ∧ synced.tcp.due_at = 0#u64 ∧ synced.tcp.input = true ∧
       iface.egress.InterfaceOf.tcp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ { synced with udp_quiet := false } =
@@ -101,7 +104,7 @@ theorem bare_ip_loopback_owned_send_and_sync
         Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
           packet.payload) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
-    now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady⟩ :=
+    now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor id tcpKey udpKey
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
@@ -208,7 +211,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     loc, remote, toPort, len, ⟨packetLen, total, rfl, packetLength, frameLength, prepare, plan⟩,
     syncedView, heldRead, sameOctets.trans octets,
     sameOctets ▸ bytes, idle.generation, now, unchanged, ⟨raw, generation⟩, syncedGen, maintenance,
-    pollRun, sizedIdle, by rw [syncedTcp], by rw [syncedTcp], tcpStep, ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
+    pollRun, turn, lower, lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false, sizedIdle, by rw [syncedTcp], by rw [syncedTcp], tcpStep, ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
       entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
       proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp⟩⟩
   · exact congrArg Udp.source6 native
