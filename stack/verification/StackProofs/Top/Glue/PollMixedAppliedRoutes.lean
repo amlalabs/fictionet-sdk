@@ -129,6 +129,53 @@ theorem applied_routes_step_of_native_route_call
   have obs := public_deferred_route_step_observation_of_step bounds owed ran
   exact ⟨obs, applied_routes_step_of_deferred_observation obs⟩
 
+/-- Exact public observations of a mixed call, including all deferred poll
+outcomes with the commit point and the native device trace. -/
+inductive PublicMixedDeferredObservation
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
+    State → State → Prop where
+  | route {before after : State} (act : PublicDeferredRouteAction)
+      (obs : PublicDeferredRouteStepObservation driver tcp udp before act after) :
+      PublicMixedDeferredObservation driver tcp udp before after
+  | socket {before after : State}
+      (sameStack : after.ifaceState.stack = before.ifaceState.stack)
+      (sameRequest : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+      (samePending : after.ifaceState.changed = before.ifaceState.changed)
+      (sameDevice : after.dev = before.dev) :
+      PublicMixedDeferredObservation driver tcp udp before after
+
+theorem PublicMixedDeferredObservation.appliedRoutesStep
+    {before after : State} {applied : iface.Addressing}
+    (obs : PublicMixedDeferredObservation driver tcp udp before after) :
+    ∃ appliedAfter, AppliedRoutesStep (driver := driver) (tcp := tcp) (udp := udp)
+      before applied after appliedAfter := by
+  cases obs with
+  | route _ routeObs => exact applied_routes_step_of_deferred_observation routeObs
+  | socket sameStack sameRequest samePending _ =>
+    exact ⟨applied, .socket sameStack sameRequest samePending⟩
+
+theorem public_mixed_deferred_observation_of_step
+    {before after : State} {deviceMtu : U32} {frames : List StackBoundary.Frame}
+    (bounds : IpNativeLiveBounds before.ifaceState.stack.ip)
+    (owed : Owes (ipMem R MB) before.ifaceState.stack.ip.host.icmp frames)
+    (ran : PublicRoutedMixedStep driver tcp udp deviceMtu before after) :
+    PublicMixedDeferredObservation driver tcp udp before after := by
+  have ofIfaceEq (same : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
+      PublicMixedDeferredObservation driver tcp udp before after :=
+    .socket (congrArg (·.stack) same) (congrArg (·.cx.addressing) same) (congrArg (·.changed) same) devEq
+  cases ran <;> try
+    exact ofIfaceEq (by assumption) (by assumption)
+  case configure addr result wrote devEq sockEq =>
+    exact .route (.configure addr result)
+      (public_deferred_route_step_observation_of_step bounds owed (.configure addr result wrote devEq sockEq))
+  case poll timestamp answer _ wrote =>
+    exact .route (.poll timestamp answer)
+      (public_deferred_route_step_observation_of_step bounds owed (.poll timestamp answer wrote))
+  case connect _ _ _ _ _ _ _ wrote ifaceEq devEq _ =>
+    have addrEq := (tcpSockets_connect_keeps_addressing_and_mtu wrote).2
+    exact .socket (by rw [ifaceEq]) (by rw [ifaceEq]; exact addrEq) (by rw [ifaceEq]) devEq
+
 /-- The mixed socket and route calls admit the same route provenance even
 while a deferred request is pending, or after its installation was refused. -/
 theorem applied_routes_step_of_routed_mixed_step
@@ -138,21 +185,8 @@ theorem applied_routes_step_of_routed_mixed_step
     (owed : Owes (ipMem R MB) before.ifaceState.stack.ip.host.icmp frames)
     (ran : PublicRoutedMixedStep driver tcp udp deviceMtu before after) :
     ∃ appliedAfter, AppliedRoutesStep (driver := driver) (tcp := tcp) (udp := udp)
-      before applied after appliedAfter := by
-  have ofIfaceEq (same : after.ifaceState = before.ifaceState) :
-      AppliedRoutesStep (driver := driver) (tcp := tcp) (udp := udp) before applied after applied :=
-    .socket (congrArg (·.stack) same) (congrArg (·.cx.addressing) same) (congrArg (·.changed) same)
-  cases ran <;> try
-    exact ⟨applied, ofIfaceEq (by assumption)⟩
-  case configure addr result wrote devEq sockEq =>
-    exact (applied_routes_step_of_native_route_call bounds owed
-      (.configure addr result wrote devEq sockEq)).2
-  case poll timestamp answer _ wrote =>
-    exact (applied_routes_step_of_native_route_call bounds owed
-      (.poll timestamp answer wrote)).2
-  case connect _ _ _ _ _ _ _ wrote ifaceEq _ _ =>
-    have addrEq := (tcpSockets_connect_keeps_addressing_and_mtu wrote).2
-    exact ⟨applied, .socket (by rw [ifaceEq]) (by rw [ifaceEq]; exact addrEq) (by rw [ifaceEq])⟩
+      before applied after appliedAfter :=
+  (public_mixed_deferred_observation_of_step bounds owed ran).appliedRoutesStep
 
 /-- Ordered route provenance across actual deferred observations and
 interleaved socket state changes. -/

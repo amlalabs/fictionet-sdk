@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollPublicRoutedMixedTrace
 import StackProofs.Top.Glue.PollPublicMixedLifecycleSequence
+import StackProofs.Top.Glue.PollDeferredRouteSequence
+import StackProofs.Top.Glue.PollMixedAppliedRoutes
 
 /-! # Inductive sequence and final-poll preservation for routed mixed TCP + UDP traces
 
@@ -86,9 +88,12 @@ private theorem socketOp_obs_of_ifaceEq {before after : State}
     (by rw [ifaceEq]; exact hChg) (by rw [ifaceEq]; exact SameInstalledRoutes.refl _)
     (by rw [ifaceEq]) (by rw [ifaceEq]) hTbl
 
-private theorem routedMixed_iface_configure_step
+/-- The native mixed call preserves the reached live state, including while an
+addressing update is pending. When the immediate configuration invariant
+holds, it also supplies the original public step observation. -/
+theorem admitted_routed_mixed_step
     {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    {bundleInitial initial joined : Layers} {deviceMtu : U32}
+    {bundleInitial initial j : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
@@ -96,89 +101,226 @@ private theorem routedMixed_iface_configure_step
       r₃ rd₃ b₃ Rel₃ al₃ ev₃
       (udpConfiguredForm facts c) UdpLayerTop.udpPullReading Udp.maxLength
       (UdpConfiguredStableRel UdpMem c facts n) al₄ ev₄ bundleInitial}
+    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
+    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (tcpBufLw : PoolProofs.Lawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (tcpBufInj : BufferAsRefInjective
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
+      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
+      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
+        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
     (lawsNoSync : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃
       (UdpConfiguredStableRel UdpMem c facts n) (fun _ => False))
-    {before after : State} {control : Control}
-    {addressing : iface.Addressing} {applied : Bool}
-    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-      (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-      initial before.ifaceState before.sockets control joined)
-    (hInstBefore : InstalledContextRoutes before.ifaceState)
-    (hNotChanged : before.ifaceState.changed = false)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (udpAddresses : UdpAddressesLawful udp)
+    (layerFacts : LayerFactsOf c facts)
     (copyValid : ∀ {source copied : Stack R MB} {log history},
       Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (ran : iface.InterfaceOf.configure before.ifaceState addressing = ok (applied, after.ifaceState))
-    (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets) :
-    ∃ final,
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    {s₁ s₂ : State} {ctrl : Control}
+    (hInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+      (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
+      initial s₁.ifaceState s₁.sockets ctrl j)
+    (step : PublicRoutedMixedStep driver tcp udp deviceMtu s₁ s₂) :
+    ∃ ctrlOut final,
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
         (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-        initial after.ifaceState after.sockets control final ∧
-      InstalledContextRoutes after.ifaceState ∧
-      after.ifaceState.changed = false ∧
-      PublicRouteStepObservation driver tcp udp before (.configure addressing applied) after := by
-  cases applied with
-  | false =>
-    obtain ⟨hObs, hStateEq⟩ := publicRouteStepObservation_of_configure_false (driver := driver)
-      (tcp := tcp) (udp := udp) ran devEq sockEq
-    subst hStateEq
-    exact ⟨joined, stateInv, hInstBefore, hNotChanged, hObs⟩
-  | true =>
-    have ipEq : joined.lower.upper = before.ifaceState.stack.ip := by rw [stateInv.related.2]; rfl
-    obtain ⟨_, _, ipBeforeLive⟩ := emptyRoutes_staged_outer_ip_live stateInv.startLive.2.2.2 ipEq
-    obtain ⟨hBounds, _, hOwed⟩ := lawsNoSync.ipCommitReadback ipBeforeLive
-    obtain ⟨hObs, hInstAfter⟩ := publicRouteStepObservation_of_configure_true (driver := driver)
-      (tcp := tcp) (udp := udp) hBounds hOwed ran devEq sockEq
-    have hCfg := ran
-    unfold iface.InterfaceOf.configure at hCfg
-    obtain ⟨⟨b, stack⟩, wrote, hCfg⟩ := Library.bind_ok_inv hCfg
-    simp only [Std.uncurry_apply_pair] at hCfg
-    cases b with
+        initial s₂.ifaceState s₂.sockets ctrlOut final ∧
+      (InstalledContextRoutes s₁.ifaceState → s₁.ifaceState.changed = false →
+        PublicRoutedMixedStepObservation driver tcp udp s₁ s₂ ∧
+        InstalledContextRoutes s₂.ifaceState ∧ s₂.ifaceState.changed = false) := by
+  have socketObs (ifaceEq : s₂.ifaceState = s₁.ifaceState) (devEq : s₂.dev = s₁.dev)
+      (hTbl : UdpSocketTableInv udp s₂.sockets.udp)
+      (installed : InstalledContextRoutes s₁.ifaceState)
+      (unchanged : s₁.ifaceState.changed = false) :
+      PublicRoutedMixedStepObservation driver tcp udp s₁ s₂ ∧
+        InstalledContextRoutes s₂.ifaceState ∧ s₂.ifaceState.changed = false :=
+    ⟨socketOp_obs_of_ifaceEq ifaceEq devEq unchanged hTbl, ifaceEq ▸ installed, ifaceEq ▸ unchanged⟩
+  cases step with
+  | configure addressing applied ran devEq sockEq =>
+    obtain ⟨final, live⟩ := deferredRoute_iface_configure_step lawsNoSync hInv copyValid ran
+    rw [← sockEq] at live
+    refine ⟨ctrl, final, live, ?_⟩
+    intro installed unchanged
+    cases applied with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hCfg; cases (Library.ok_pair_inj hCfg).1
+      obtain ⟨obs, eq⟩ := publicRouteStepObservation_of_configure_false (driver := driver)
+        (tcp := tcp) (udp := udp) ran devEq sockEq
+      exact ⟨.routeAction (.configure addressing false) obs live.startLive.2.2.1,
+        eq ▸ installed, eq ▸ unchanged⟩
     | true =>
-      simp only [↓reduceIte] at hCfg
-      have hIfaceEq : after.ifaceState =
-          { before.ifaceState with
-            cx := { before.ifaceState.cx with addressing }
-            stack := stack
-            changed := false } := (Library.ok_pair_inj hCfg).2.symm
-      let sAddr : iface.InterfaceOf R MB :=
-        { before.ifaceState with cx := { before.ifaceState.cx with addressing } }
-      have hRelAddr : RelatedByRows TcpRows sAddr before.sockets control joined := stateInv.related
-      have hReadyStack := stack_configure_keeps_ready wrote stateInv.startLive.1.lowerReady
-      have hFields := (stack_configure_return_fields wrote).2 rfl
-      obtain ⟨current, reached, rows, upperEq, _⟩ :=
-        routes_applied_reaches_in_addressed_config_by_rows stateInv.prior hRelAddr wrote
-      have linkEq : joined.lower.lower = before.ifaceState.stack.link := by rw [stateInv.related.2]; rfl
-      have currentEq : current =
-          { joined with lower := { joined.lower with lower := stack.link, upper := stack.ip } } := by
-        have turn := (stack_configure_factor wrote).2.2.2.1
-        have rowsEq : current.upper.first.rows = joined.upper.first.rows := by rw [upperEq]
-        rw [rows.2, hRelAddr.2]; simp [joinedView, withTcpRows, turn, rowsEq, sAddr]
-      have staged := routeLifecycle_staged_outer_stack_configure lawsNoSync linkEq ipEq
-        stateInv.startLive.1.lowerReady.linkClock wrote stateInv.startLive.2.2.2
-      rw [← currentEq] at staged
-      obtain ⟨_, _, ipLive⟩ := emptyRoutes_staged_outer_ip_live staged (by rw [currentEq])
-      have sources := stateInv.startLive.1.udpSources.configure wrote (fun same copied => by
-        rw [← same] at ipLive; exact copyValid ipLive copied)
-      have maxBound : stack.last_now ≤ facade.MAX_INSTANT_MS :=
-        hReadyStack.2.symm ▸ stateInv.ifaceInvariants.lastNowLeMax
-      have clockMicros : facade.micros_to_ms before.ifaceState.now.micros = ok stack.last_now := by
-        rw [hReadyStack.2]; exact stateInv.ifaceInvariants.clockMicros
-      have invAfter : PollIfaceInvariants { sAddr with stack := stack, changed := false } :=
-        ⟨maxBound, clockMicros, hFields.2.2.1⟩
-      have readyAfter : AdmittedNativePollReady udp { sAddr with stack := stack, changed := false } before.sockets :=
-        ⟨stateInv.startLive.1.socketsReady, hReadyStack.1, maxBound, sources⟩
-      have hLiveStruct : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-          (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-          initial { sAddr with stack := stack, changed := false } before.sockets control current :=
-        PollLiveStateByRows.of_parts rows reached invAfter stateInv.quiet
-          ⟨readyAfter, stateInv.startLive.2.1, stateInv.startLive.2.2.1, staged⟩
-      have hLiveAfter : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-          (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-          initial after.ifaceState after.sockets control current := by
-        rw [hIfaceEq, sockEq]; exact hLiveStruct
-      exact ⟨current, hLiveAfter, hInstAfter, by rw [hIfaceEq], hObs⟩
+      have ipEq : j.lower.upper = s₁.ifaceState.stack.ip := by rw [hInv.related.2]; rfl
+      obtain ⟨_, _, ipLive⟩ := emptyRoutes_staged_outer_ip_live hInv.startLive.2.2.2 ipEq
+      obtain ⟨bounds, _, owed⟩ := lawsNoSync.ipCommitReadback ipLive
+      obtain ⟨obs, installedAfter⟩ := publicRouteStepObservation_of_configure_true (driver := driver)
+        (tcp := tcp) (udp := udp) bounds owed ran devEq sockEq
+      refine ⟨.routeAction (.configure addressing true) obs live.startLive.2.2.1, installedAfter, ?_⟩
+      cases obs
+      assumption
+  | poll timestamp answer syncAdm ran =>
+    have hTrim := poll_trimmed_of_native (start := s₁) (out := s₂) ran
+    obtain ⟨ctrlMid, jMid, _, _, hMid, _⟩ :=
+      admitted_routedMixed_poll_step_dispatch (driver := trimmedDriver driver) (bundle := bundle)
+        lawsNoSync (PollFrameInvariant.of_tableInv udp) tcpRows udpLaws entries udpAddresses
+        layerFacts copyValid sizeBound ipHeaderBound
+        (fun t => trimmedDriver_exactTxGrant driver t)
+        linkMediumStable ipPayloadFits bareIpMtus ethCoherent hInv syncAdm.toTrimmed hTrim
+    refine ⟨ctrlMid, jMid, hMid, ?_⟩
+    intro installed unchanged
+    have hStepObs := publicRouteStepObservation_of_poll unchanged ran
+    obtain ⟨hSame, hCx, hChgMid⟩ := poll_keeps_installed_routes unchanged ran
+    exact ⟨.routeAction (.poll timestamp answer) hStepObs hMid.startLive.2.2.1,
+      installed.of_same hSame hCx, hChgMid⟩
+  | add_tcp res ran ifaceEq devEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by
+      rw [socketSet_add_tcp_keeps_udp ran]; exact hInv.startLive.2.2.1
+    have hMid := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      (public_tcp_add_preserves_live (bundle := bundle) (routedMixed_live_to_empty_aid hInv) ran) hTblMid
+    exact ⟨ctrl, j, ifaceEq ▸ hMid, socketObs ifaceEq devEq hTblMid⟩
+  | listen h ep res ts' ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_listen_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | connect h remote ep res ts' cx' v6Adm ran ifaceEq devEq sockEq =>
+    obtain ⟨hMtu, hAddr⟩ := tcpSockets_connect_keeps_addressing_and_mtu ran
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    have hTblUpd : UdpSocketTableInv udp ({ s₁.sockets with tcp := ts' }).udp := hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_routedMixed_tcp_connect_preserves_live (bundle := bundle)
+      (socketPred := fun sk => UdpSocketTableInv udp sk.udp) tcpRows
+      (lawsNoSync.fixedTcp rfl) v6Adm hInv hTblUpd ran
+    have hStackEq : s₂.ifaceState.stack = s₁.ifaceState.stack := by rw [ifaceEq]
+    have hAddrEq : s₂.ifaceState.cx.addressing = s₁.ifaceState.cx.addressing := by
+      rw [ifaceEq]; exact hAddr
+    have hMtuEq : s₂.ifaceState.cx.device_ip_mtu = s₁.ifaceState.cx.device_ip_mtu := by
+      rw [ifaceEq]; exact hMtu
+    refine ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid, ?_⟩
+    intro installed unchanged
+    have hChgMid : s₂.ifaceState.changed = false := by rw [ifaceEq]; exact unchanged
+    exact ⟨.socketOp hStackEq devEq hAddrEq hMtuEq hChgMid
+      (by rw [hStackEq]; exact SameInstalledRoutes.refl _)
+      (by rw [hStackEq]) (by rw [hStackEq]) hTblMid,
+      installed.of_stack_and_addr_eq hStackEq hAddrEq, hChgMid⟩
+  | set_options h opts res ts' ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_set_options_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | send_inplace h first payload back res ts' hNonempty hFits hRoom hWritten hSent ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_send_inplace_preserves_live (bundle := bundle) tcpRows tcpEntriesLaw
+      hNonempty hFits (routedMixed_live_to_empty_aid hInv) hRoom hWritten hSent
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | consume h n res ts' ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_consume_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | send_slice h data res ts' hRowPos ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨g₃, h₃, hTcpLive⟩ := routedMixed_staged_outer_tcp_live hInv.startLive.2.2.2
+    have hRowReady : ∀ at_ row,
+        layer.Rows.row TcpRows s₁.sockets.tcp.host.rows at_ = ok (some row) →
+        TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
+        (∀ n, res = .Ok n → 0 < n.val →
+          row.orphaned = false ∧ s₁.sockets.tcp.host.clock.val ≤ row.now.val) := by
+      intro at_ row hRow
+      have hRowJ : layer.Rows.row TcpRows j.upper.first.rows at_ = ok (some row) :=
+        (hInv.related.1.2 at_).symm.trans hRow
+      exact ⟨(tcpRingWf hTcpLive hRowJ).1, hRowPos at_ row hRow⟩
+    obtain ⟨jMid, hMid⟩ := public_tcp_send_slice_preserves_live (bundle := bundle) tcpRows
+      tcpBufLw tcpBufInj (routedMixed_live_to_empty_aid hInv) hRowReady ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | recv_slice h out out' res ts' hRowPos ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨g₃, h₃, hTcpLive⟩ := routedMixed_staged_outer_tcp_live hInv.startLive.2.2.2
+    have hRowReady : ∀ at_ row,
+        layer.Rows.row TcpRows s₁.sockets.tcp.host.rows at_ = ok (some row) →
+        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer ∧
+        (∀ n, res = .Ok n → 0 < n.val → s₁.sockets.tcp.host.clock.val ≤ row.now.val) := by
+      intro at_ row hRow
+      have hRowJ : layer.Rows.row TcpRows j.upper.first.rows at_ = ok (some row) :=
+        (hInv.related.1.2 at_).symm.trans hRow
+      exact ⟨(tcpRingWf hTcpLive hRowJ).2, hRowPos at_ row hRow⟩
+    obtain ⟨jMid, hMid⟩ := public_tcp_recv_slice_preserves_live (bundle := bundle) tcpRows
+      tcpBufLw (routedMixed_live_to_empty_aid hInv) hRowReady ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | close h res ts' ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_close_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | abort h res ts' ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_abort_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hInv.startLive.2.2.1
+    exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | remove_tcp h res ran ifaceEq devEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by
+      rw [socketSet_remove_tcp_keeps_udp ran]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_remove_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hTblMid
+    exact ⟨ctrl, jMid, ifaceEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | release_tcp h res ran ifaceEq devEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by
+      rw [socketSet_release_tcp_keeps_udp ran]; exact hInv.startLive.2.2.1
+    obtain ⟨jMid, hMid⟩ := public_tcp_release_preserves_live (bundle := bundle) tcpRows
+      (routedMixed_live_to_empty_aid hInv) ran
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      hMid hTblMid
+    exact ⟨ctrl, jMid, ifaceEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | add_udp res ran ifaceEq devEq =>
+    have hMid := public_routedMixed_udp_add_preserves_live entries hInv ran
+    exact ⟨ctrl, _, ifaceEq ▸ hMid, socketObs ifaceEq devEq hMid.startLive.2.2.1⟩
+  | udp_facade_stutter tcpEq udpEq tablePres ifaceEq devEq =>
+    have hTblMid := tablePres hInv.startLive.2.2.1
+    have hMid := public_routedMixed_udp_stutter_preserves_live hInv tcpEq udpEq
+      (hTblMid.toSocketReady (_tcp := tcp)) hTblMid
+    exact ⟨ctrl, j, ifaceEq ▸ hMid, socketObs ifaceEq devEq hTblMid⟩
+  | permit_ipv4_bootstrap h res ran ifaceEq devEq =>
+    obtain ⟨_, hMid⟩ := public_routedMixed_udp_permit_bootstrap_preserves_live udpLaws.rows hInv ran
+    exact ⟨ctrl, _, ifaceEq ▸ hMid, socketObs ifaceEq devEq hMid.startLive.2.2.1⟩
+  | end_ipv4_bootstrap h res hNz ran ifaceEq devEq =>
+    obtain ⟨_, hMid⟩ := public_routedMixed_udp_end_bootstrap_preserves_live udpLaws.rows entries hNz hInv ran
+    exact ⟨ctrl, _, ifaceEq ▸ hMid, socketObs ifaceEq devEq hMid.startLive.2.2.1⟩
+  | udp_layer_call now cmd scratch scratch' ans ran tcpEq tooBigAfter tablePres ifaceEq devEq =>
+    have hTblMid := tablePres hInv.startLive.2.2.1
+    have hMid := public_routedMixed_udp_matched_call_preserves_live hInv tcpEq tooBigAfter
+      (hTblMid.toSocketReady (_tcp := tcp)) hTblMid ran
+    exact ⟨ctrl, _, ifaceEq ▸ hMid, socketObs ifaceEq devEq hTblMid⟩
 
 /-- Arbitrary interleaved `PublicRoutedMixedSequence` starting from
 `InterfaceOf.new` and `SocketSet.new` preserves
@@ -283,216 +425,144 @@ theorem admitted_routed_mixed_sequence
     induction steps generalizing ctrl j with
     | nil st => exact ⟨ctrl, j, .nil st, hInst0, hChg0, hInv⟩
     | @cons s₁ s₂ s₃ step _ ih =>
-      cases step with
-      | configure addressing applied ran devEq sockEq =>
-        obtain ⟨jMid, hMid, hInstMid, hChgMid, hObsStep⟩ :=
-          routedMixed_iface_configure_step (driver := driver) lawsNoSync
-            (before := s₁) (after := s₂) hInv hInst0 hChg0 copyValid ran devEq sockEq
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ := ih hInstMid hChgMid hMid
-        exact ⟨ctrlOut, fin, .cons (.routeAction (.configure addressing applied) hObsStep
-          (by rw [sockEq]; exact hInv.startLive.2.2.1)) obsRest, hInstOut, hChgOut, hOut⟩
-      | poll timestamp answer syncAdm ran =>
-        have hTrim := poll_trimmed_of_native (start := s₁) (out := s₂) ran
-        obtain ⟨ctrlMid, jMid, _, _, hMid, _⟩ :=
-          admitted_routedMixed_poll_step_dispatch (driver := trimmedDriver driver) (bundle := bundle)
-            lawsNoSync (PollFrameInvariant.of_tableInv udp) tcpRows udpLaws entries udpAddresses
-            layerFacts copyValid sizeBound ipHeaderBound
-            (fun t => trimmedDriver_exactTxGrant driver t)
-            linkMediumStable ipPayloadFits bareIpMtus ethCoherent hInv syncAdm.toTrimmed hTrim
-        have hStepObs := publicRouteStepObservation_of_poll hChg0 ran
-        obtain ⟨hSame, hCx, hChgMid⟩ := poll_keeps_installed_routes hChg0 ran
-        have hInstMid := hInst0.of_same hSame hCx
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ := ih hInstMid hChgMid hMid
-        exact ⟨ctrlOut, fin, .cons (.routeAction (.poll timestamp answer) hStepObs hMid.startLive.2.2.1)
-          obsRest, hInstOut, hChgOut, hOut⟩
-      | add_tcp res ran ifaceEq devEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by
-          rw [socketSet_add_tcp_keeps_udp ran]; exact hInv.startLive.2.2.1
-        have hMid := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          (public_tcp_add_preserves_live (bundle := bundle) (routedMixed_live_to_empty_aid hInv) ran) hTblMid
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | listen h ep res ts' ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_listen_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | connect h remote ep res ts' cx' v6Adm ran ifaceEq devEq sockEq =>
-        obtain ⟨hMtu, hAddr⟩ := tcpSockets_connect_keeps_addressing_and_mtu ran
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        have hTblUpd : UdpSocketTableInv udp ({ s₁.sockets with tcp := ts' }).udp := hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_routedMixed_tcp_connect_preserves_live (bundle := bundle)
-          (socketPred := fun sk => UdpSocketTableInv udp sk.udp) tcpRows
-          (lawsNoSync.fixedTcp rfl) v6Adm hInv hTblUpd ran
-        have hStackEq : s₂.ifaceState.stack = s₁.ifaceState.stack := by rw [ifaceEq]
-        have hAddrEq : s₂.ifaceState.cx.addressing = s₁.ifaceState.cx.addressing := by
-          rw [ifaceEq]; exact hAddr
-        have hMtuEq : s₂.ifaceState.cx.device_ip_mtu = s₁.ifaceState.cx.device_ip_mtu := by
-          rw [ifaceEq]; exact hMtu
-        have hChgMid : s₂.ifaceState.changed = false := by rw [ifaceEq]; exact hChg0
-        have hInstMid : InstalledContextRoutes s₂.ifaceState := hInst0.of_stack_and_addr_eq hStackEq hAddrEq
-        have hObs : PublicRoutedMixedStepObservation driver tcp udp s₁ s₂ :=
-          .socketOp hStackEq devEq hAddrEq hMtuEq hChgMid
-            (by rw [hStackEq]; exact SameInstalledRoutes.refl _)
-            (by rw [hStackEq]) (by rw [hStackEq]) hTblMid
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih hInstMid hChgMid (ifaceEq ▸ sockEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons hObs obsRest, hInstOut, hChgOut, hOut⟩
-      | set_options h opts res ts' ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_set_options_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | send_inplace h first payload back res ts' hNonempty hFits hRoom hWritten hSent ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_send_inplace_preserves_live (bundle := bundle) tcpRows tcpEntriesLaw
-          hNonempty hFits (routedMixed_live_to_empty_aid hInv) hRoom hWritten hSent
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | consume h n res ts' ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_consume_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | send_slice h data res ts' hRowPos ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨g₃, h₃, hTcpLive⟩ := routedMixed_staged_outer_tcp_live hInv.startLive.2.2.2
-        have hRowReady : ∀ at_ row,
-            layer.Rows.row TcpRows s₁.sockets.tcp.host.rows at_ = ok (some row) →
-            TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
-            (∀ n, res = .Ok n → 0 < n.val →
-              row.orphaned = false ∧ s₁.sockets.tcp.host.clock.val ≤ row.now.val) := by
-          intro at_ row hRow
-          have hRowJ : layer.Rows.row TcpRows j.upper.first.rows at_ = ok (some row) :=
-            (hInv.related.1.2 at_).symm.trans hRow
-          exact ⟨(tcpRingWf hTcpLive hRowJ).1, hRowPos at_ row hRow⟩
-        obtain ⟨jMid, hMid⟩ := public_tcp_send_slice_preserves_live (bundle := bundle) tcpRows
-          tcpBufLw tcpBufInj (routedMixed_live_to_empty_aid hInv) hRowReady ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | recv_slice h out out' res ts' hRowPos ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨g₃, h₃, hTcpLive⟩ := routedMixed_staged_outer_tcp_live hInv.startLive.2.2.2
-        have hRowReady : ∀ at_ row,
-            layer.Rows.row TcpRows s₁.sockets.tcp.host.rows at_ = ok (some row) →
-            TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer ∧
-            (∀ n, res = .Ok n → 0 < n.val → s₁.sockets.tcp.host.clock.val ≤ row.now.val) := by
-          intro at_ row hRow
-          have hRowJ : layer.Rows.row TcpRows j.upper.first.rows at_ = ok (some row) :=
-            (hInv.related.1.2 at_).symm.trans hRow
-          exact ⟨(tcpRingWf hTcpLive hRowJ).2, hRowPos at_ row hRow⟩
-        obtain ⟨jMid, hMid⟩ := public_tcp_recv_slice_preserves_live (bundle := bundle) tcpRows
-          tcpBufLw (routedMixed_live_to_empty_aid hInv) hRowReady ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | close h res ts' ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_close_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | abort h res ts' ran ifaceEq devEq sockEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_abort_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hInv.startLive.2.2.1
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ sockEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | remove_tcp h res ran ifaceEq devEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by
-          rw [socketSet_remove_tcp_keeps_udp ran]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_remove_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hTblMid
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | release_tcp h res ran ifaceEq devEq =>
-        have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by
-          rw [socketSet_release_tcp_keeps_udp ran]; exact hInv.startLive.2.2.1
-        obtain ⟨jMid, hMid⟩ := public_tcp_release_preserves_live (bundle := bundle) tcpRows
-          (routedMixed_live_to_empty_aid hInv) ran
-        have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
-          hMid hTblMid
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid')
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | add_udp res ran ifaceEq devEq =>
-        have hMid := public_routedMixed_udp_add_preserves_live entries hInv ran
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hMid.startLive.2.2.1)
-          obsRest, hInstOut, hChgOut, hOut⟩
-      | udp_facade_stutter tcpEq udpEq tablePres ifaceEq devEq =>
-        have hTblMid := tablePres hInv.startLive.2.2.1
-        have hMid := public_routedMixed_udp_stutter_preserves_live hInv tcpEq udpEq
-          (hTblMid.toSocketReady (_tcp := tcp)) hTblMid
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
-      | permit_ipv4_bootstrap h res ran ifaceEq devEq =>
-        obtain ⟨_, hMid⟩ := public_routedMixed_udp_permit_bootstrap_preserves_live udpLaws.rows hInv ran
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hMid.startLive.2.2.1)
-          obsRest, hInstOut, hChgOut, hOut⟩
-      | end_ipv4_bootstrap h res hNz ran ifaceEq devEq =>
-        obtain ⟨_, hMid⟩ := public_routedMixed_udp_end_bootstrap_preserves_live udpLaws.rows entries hNz hInv ran
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hMid.startLive.2.2.1)
-          obsRest, hInstOut, hChgOut, hOut⟩
-      | udp_layer_call now cmd scratch scratch' ans ran tcpEq tooBigAfter tablePres ifaceEq devEq =>
-        have hTblMid := tablePres hInv.startLive.2.2.1
-        have hMid := public_routedMixed_udp_matched_call_preserves_live hInv tcpEq tooBigAfter
-          (hTblMid.toSocketReady (_tcp := tcp)) hTblMid ran
-        obtain ⟨ctrlOut, fin, obsRest, hInstOut, hChgOut, hOut⟩ :=
-          ih (ifaceEq ▸ hInst0) (ifaceEq ▸ hChg0) (ifaceEq ▸ hMid)
-        exact ⟨ctrlOut, fin, .cons (socketOp_obs_of_ifaceEq ifaceEq devEq hChg0 hTblMid) obsRest,
-          hInstOut, hChgOut, hOut⟩
+      obtain ⟨ctrlMid, mid, live, observe⟩ :=
+        admitted_routed_mixed_step tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
+          tcpRingWf lawsNoSync entries udpAddresses layerFacts copyValid sizeBound ipHeaderBound
+          linkMediumStable ipPayloadFits bareIpMtus ethCoherent hInv step
+      obtain ⟨head, installed, unchanged⟩ := observe hInst0 hChg0
+      obtain ⟨ctrlOut, final, tail, installedOut, unchangedOut, liveOut⟩ := ih installed unchanged live
+      exact ⟨ctrlOut, final, .cons head tail, installedOut, unchangedOut, liveOut⟩
   obtain ⟨controlOut, final, hObs, hInst, hChg, hFinal⟩ := hRun seq hInitInst hInitChg hInitLive
   exact ⟨controlOut, final, hDevEq, hObs, hInst, hChg, hFinal.startLive.2.2.1,
     hFinal, hFinal.related, hFinal.prior⟩
+
+/-- A native mixed history with addressing updates that are staged for a later
+poll. Socket operations and further requests may occur before that poll. -/
+inductive PublicMixedDeferredSequence
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (deviceMtu : U32) : State → State → Prop where
+  | nil (s : State) : PublicMixedDeferredSequence driver tcp udp deviceMtu s s
+  | mixed {before middle after : State}
+      (call : PublicRoutedMixedStep driver tcp udp deviceMtu before middle)
+      (rest : PublicMixedDeferredSequence driver tcp udp deviceMtu middle after) :
+      PublicMixedDeferredSequence driver tcp udp deviceMtu before after
+  | setAddressing {before middle after : State} (addressing : iface.Addressing)
+      (ran : iface.InterfaceOf.set_addressing before.ifaceState addressing = ok middle.ifaceState)
+      (devEq : middle.dev = before.dev) (sockEq : middle.sockets = before.sockets)
+      (rest : PublicMixedDeferredSequence driver tcp udp deviceMtu middle after) :
+      PublicMixedDeferredSequence driver tcp udp deviceMtu before after
+
+inductive PublicMixedDeferredObservations
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
+    State → State → Prop where
+  | nil (s : State) : PublicMixedDeferredObservations driver tcp udp s s
+  | cons {before middle after : State}
+      (obs : PublicMixedDeferredObservation driver tcp udp before middle)
+      (rest : PublicMixedDeferredObservations driver tcp udp middle after) :
+      PublicMixedDeferredObservations driver tcp udp before after
+
+theorem PublicMixedDeferredObservations.appliedRoutesHistory
+    {before after : State}
+    (obs : PublicMixedDeferredObservations driver tcp udp before after)
+    (applied : iface.Addressing) :
+    ∃ appliedAfter, AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp)
+      before applied after appliedAfter := by
+  induction obs generalizing applied with
+  | nil s => exact ⟨applied, .nil s applied⟩
+  | cons head _ ih =>
+    obtain ⟨appliedMid, step⟩ := head.appliedRoutesStep (applied := applied)
+    obtain ⟨appliedAfter, tail⟩ := ih appliedMid
+    exact ⟨appliedAfter, .cons step tail⟩
+
+/-- Replay all mixed and deferred calls on their original states. Each
+completed poll records the native transmit trace and whether it accepted the
+staged addressing, refused it, or had no update pending. -/
+theorem admitted_mixed_deferred_sequence
+    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
+    {bundleInitial initial : Layers} {deviceMtu : U32}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (tcpHostApiWithSettleOn TcpMem deviceMtu)
+      (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃
+      (udpConfiguredForm facts c) UdpLayerTop.udpPullReading Udp.maxLength
+      (UdpConfiguredStableRel UdpMem c facts n) al₄ ev₄ bundleInitial}
+    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
+    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (tcpBufLw : PoolProofs.Lawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (tcpBufInj : BufferAsRefInjective
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
+      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
+      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
+        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
+    (lawsNoSync : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃
+      (UdpConfiguredStableRel UdpMem c facts n) (fun _ => False))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (udpAddresses : UdpAddressesLawful udp)
+    (layerFacts : LayerFactsOf c facts)
+    (copyValid : ∀ {source copied : Stack R MB} {log history},
+      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    {before after : State} {ctrl : Control} {j : Layers} {applied : iface.Addressing}
+    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+      (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
+      initial before.ifaceState before.sockets ctrl j)
+    (installedBefore : InstalledRoutesFrom before.ifaceState applied)
+    (calls : PublicMixedDeferredSequence driver tcp udp deviceMtu before after) :
+    ∃ ctrlOut final appliedAfter,
+      PublicMixedDeferredObservations driver tcp udp before after ∧
+      AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp) before applied after appliedAfter ∧
+      InstalledRoutesFrom after.ifaceState appliedAfter ∧
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+        (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
+        initial after.ifaceState after.sockets ctrlOut final := by
+  have replay :
+      ∃ ctrlOut final, PublicMixedDeferredObservations driver tcp udp before after ∧
+        PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+          (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
+          initial after.ifaceState after.sockets ctrlOut final := by
+    clear installedBefore applied
+    induction calls generalizing ctrl j with
+    | nil s => exact ⟨ctrl, j, .nil s, stateInv⟩
+    | @mixed start mid _ call _ ih =>
+      have ipEq : j.lower.upper = start.ifaceState.stack.ip := by rw [stateInv.related.2]; rfl
+      obtain ⟨_, _, ipLive⟩ := emptyRoutes_staged_outer_ip_live stateInv.startLive.2.2.2 ipEq
+      obtain ⟨bounds, _, owed⟩ := lawsNoSync.ipCommitReadback ipLive
+      have obs := public_mixed_deferred_observation_of_step bounds owed call
+      obtain ⟨_, _, live, _⟩ :=
+        admitted_routed_mixed_step tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
+          tcpRingWf lawsNoSync entries udpAddresses layerFacts copyValid sizeBound ipHeaderBound
+          linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv call
+      obtain ⟨ctrlOut, final, tail, liveOut⟩ := ih live
+      exact ⟨ctrlOut, final, .cons obs tail, liveOut⟩
+    | @setAddressing start mid _ addressing ran devEq sockEq _ ih =>
+      obtain ⟨ifaceEq, _, _, _, _, _, sameRoutes⟩ := iface_set_addressing_exact ran
+      have obs : PublicMixedDeferredObservation driver tcp udp start mid :=
+        .route (.setAddressing addressing) (.setAddressing addressing ifaceEq devEq sockEq sameRoutes)
+      have live := deferredRoute_iface_set_addressing_step stateInv ran
+      rw [← sockEq] at live
+      obtain ⟨ctrlOut, final, tail, liveOut⟩ := ih live
+      exact ⟨ctrlOut, final, .cons obs tail, liveOut⟩
+  obtain ⟨ctrlOut, final, obs, liveOut⟩ := replay
+  obtain ⟨appliedAfter, history⟩ := obs.appliedRoutesHistory applied
+  exact ⟨ctrlOut, final, appliedAfter, obs, history, history.keeps_routes_from installedBefore, liveOut⟩
 
 /-- Interleaved `PublicRoutedMixedSequence` followed by a closing public
 `InterfaceOf.poll` carrying the same step-local `MixedPollSyncAdmission`
@@ -691,7 +761,9 @@ theorem admitted_routed_mixed_then_poll_exact_tx
 
 end RoutedMixedSequenceInduction
 
+#print axioms admitted_routed_mixed_step
 #print axioms admitted_routed_mixed_sequence
+#print axioms admitted_mixed_deferred_sequence
 #print axioms admitted_routed_mixed_then_poll_native_tx
 #print axioms admitted_routed_mixed_then_poll_exact_tx
 
