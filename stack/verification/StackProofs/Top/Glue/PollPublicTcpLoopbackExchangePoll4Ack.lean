@@ -65,6 +65,8 @@ structure BareIpLoopbackPoll4AckOutcome
   tcpNow : ss4.tcp.now = 0#u64
   tcpDueAt : ss4.tcp.due_at = 0#u64
   tcpCount : ss4.tcp.count = p3.ss3.tcp.count
+  tcpPending : ss4.tcp.pending = false
+  tcpRoomGiven : ss4.tcp.room_given = false
 
 /-- Compose the fourth public poll from the exact native ACK receive and the
 quiet native successor. The facade executes its actual pull, egress and sweep. -/
@@ -120,7 +122,7 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 receivedSockets pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
       received pulled finished
-  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl, p3.ss3TcpPending, p3.ss3TcpRoomGiven⟩
 
 /-- The two actual established rows and final public poll are tied to
 the exact predecessor which emitted the final ACK. -/
@@ -135,6 +137,8 @@ structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcom
   serverRecvNext : server.incarnation.recv.next = p2.cliNext64
   serverQuiet : LoopbackFinalAckServerQuiet server
   hostClock : host.clock = 0#u64
+  hostTurn : host.turn = 0#usize
+  hostMtu : host.device_mtu = 1500#u32
   hostOwedLen : host.owed_len = 0#usize
   hostDeferredMask : host.deferred_mask = 0#u8
   hostPrepared : host.prepared = .Nothing
@@ -190,10 +194,16 @@ theorem bare_ip_loopback_tcp_poll4_ack
       _ = false := by
         rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
         exact opened.hostReportsOwed
+  have mtu : host.device_mtu = 1500#u32 := by
+    calc
+      host.device_mtu = p3.ss3.tcp.host.device_mtu := by nth_rw 1 [shape]
+      _ = 1500#u32 := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+        exact opened.hostDeviceMtu
   have prepare := bare_ip_loopback_tcp_prepare_quiet_pair p3 server host rows clock owed deferred turn
     prepared quiet.wake quiet.twAtFar quiet.owes
   obtain ⟨polled⟩ := bare_ip_loopback_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, owed, deferred, prepared, noReports⟩
+  exact ⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, mtu, owed, deferred, prepared, noReports⟩
 
 /-- A complete public handshake from the actual opened two-row fixture. -/
 theorem bare_ip_loopback_tcp_established

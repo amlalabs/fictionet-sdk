@@ -81,6 +81,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
   cwnd : row.incarnation.congestion.cwnd = 4380#u64
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
+  keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
   earlyLen : row.early.len = 0#usize
   retryEnd : row.flight.retry_end = 0#u64
   resend : row.incarnation.resend = .No
@@ -525,7 +526,7 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
       rw [hC.sendCold]
       unfold conn.SendCold.EMPTY
       rfl
-    cwnd := reachedCwnd, rtoFloor := rtoFloor, earlyLen := hC.earlyLen,
+    cwnd := reachedCwnd, rtoFloor := rtoFloor, keepAliveFar := rfl, earlyLen := hC.earlyLen,
     retryEnd := hC.retryEnd, resend := hC.resend, keepAliveOwed := hC.keepAliveOwed,
     reset := hC.reset, reportsPending := hC.reportsPending, initialWindow := initialWindow, coldTxClear := hColdZero,
     rttConfig := hC.rttConfig, rttBounded := hRtt2Bnd, settings := hC.settings, changed := rfl,

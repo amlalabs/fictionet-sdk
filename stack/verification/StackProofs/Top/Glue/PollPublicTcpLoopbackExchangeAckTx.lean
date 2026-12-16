@@ -105,6 +105,7 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
   cwnd : row.incarnation.congestion.cwnd = 4380#u64
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
+  keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
   txBaseSum : ∃ pc : U64,
     fictionet_proto_tcp.segment.pseudo_const
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok pc ∧
@@ -499,7 +500,7 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
     sendBufOrigin := hE.sendBufOrigin, sendBufStorage := hE.sendBufStorage,
     recvBufStorage := hE.recvBufStorage, receiveShift := hE.receiveShift,
     sendMss := hE.sendMss, stamps := hE.stamps, initialWndSent := hE.initialWndSent,
-    cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, txBaseSum := hE.txBaseSum,
+    cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, keepAliveFar := hE.keepAliveFar, txBaseSum := hE.txBaseSum,
     txMaxLen := hE.txMaxLen,
     earlyLen := hE.earlyLen, initialWindow := hE.initialWindow, coldTxClear := hE.coldTxClear,
     idle := hE.idle, resend := hE.resend, retryEnd := hE.retryEnd,
