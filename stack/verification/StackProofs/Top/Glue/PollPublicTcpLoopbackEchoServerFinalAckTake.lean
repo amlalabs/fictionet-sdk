@@ -190,7 +190,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
   obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, advCold, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
       advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, _, _, advLen, _, advRecv,
-      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, _, advSettings, _, _, _, _, _, _, advReports, _⟩ :=
+      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, advGeneration, advSettings, _, _, _, _, _, _, advReports, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
       sf.cold sf.sendRing sf.sentSegments sf.sacked sf.issCycle issHi unaGe unaLt ackLe maxLim
@@ -292,6 +292,13 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       change (0#u64 : U64).val < adv.incarnation.timers.wake.val
       rw [wake]; decide
     · rw [same]; exact sf.wakeLater
+  obtain ⟨ownerRow, ownerRun, _, owner⟩ :=
+    TcpLayerTopCloseArriveUnaSpec.advance_una_inner_host_frame bRef bMut eRef eMut
+      (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+      sf.cold sf.sendRing sf.sentSegments sf.sacked sf.issCycle issHi unaGe unaLt ackLe maxLim
+      sf.congestion sf.rttConfig sf.rtt usizeRoom
+  have ownerEq := Result.ok_injective (advInner.symm.trans ownerRun)
+  have ownership : adv.orphaned = pre.orphaned := ownerEq ▸ owner
   refine ⟨_, rfl, rfl, rfl, advMax.trans sf.sendMax, rfl, advLenZero, storage.1, advRecv, control.1,
     advWakeLater, ?_⟩
   · refine {
@@ -308,6 +315,8 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       resend := rfl
       retry := by change adv.flight.retry_end = _; rw [control.2]; exact sf.noPathRetry
       reset := advReset
+      ownership := ownership
+      generation := advGeneration
       reports := advReports
       ackTimer := advAckT.trans sf.ackTimer
       persistTimer := advPersistT.trans sf.persistTimer

@@ -91,6 +91,8 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop w
   resend : after.incarnation.resend = .No
   retry : after.flight.retry_end = 0#u64
   reset : after.reset = before.reset
+  ownership : after.orphaned = before.orphaned
+  generation : after.generation = before.generation
   reports : after.reports = before.reports
   ackTimer : after.incarnation.timers.ack = seq.FAR
   persistTimer : after.incarnation.timers.persist = seq.FAR
