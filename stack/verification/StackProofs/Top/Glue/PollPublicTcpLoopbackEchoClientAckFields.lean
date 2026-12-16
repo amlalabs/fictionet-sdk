@@ -86,6 +86,27 @@ structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
   rttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
   rtoCap : row.incarnation.rtt.rto.val ≤ 60000
+  twAtFar : row.incarnation.tw_at_far = false
+  emptyFlight : ∀ iss una top text,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+
+/-- Native send and timer fields retained during receive and application read. -/
+structure LoopbackEchoClientFinFields (row : LoopbackTcpRow) : Prop where
+  cold : ColdMaskSound row
+  sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
+  emptyFlight : ∀ iss una top text,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+  sackedEmpty : row.sacked.len = 0#usize
+  issCycle : seq.CYCLE.val ≤ row.incarnation.send.iss.val
+  congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
+  recovery : row.incarnation.congestion.recovery = .None
+  rttConfigValid : (RttProofs.config row.incarnation.rtt_config).Valid
+  rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
+  earlyLen : row.early.len = 0#usize
+  lastKeepAlive : row.incarnation.last_keep_alive = seq.FAR
+  twAtFar : row.incarnation.tw_at_far = false
+  sendWindow : row.incarnation.send.window = 8186#u64
+  sendShift : row.incarnation.agreed.send_shift = 0#u8
 
 /-- Exact native bookkeeping after the server ACK drains the sent request. -/
 structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where
@@ -113,5 +134,6 @@ structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where
   timeWait : row.incarnation.timers.time_wait = seq.FAR
   idleTimer : row.incarnation.timers.idle = seq.FAR
   rtoPositive : 0#u64 < TcpEffect.rtoMs row
+  finFields : LoopbackEchoClientFinFields row
 
 end StackGlue.Poll

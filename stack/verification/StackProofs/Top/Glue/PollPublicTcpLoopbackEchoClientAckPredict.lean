@@ -94,6 +94,28 @@ def loopbackClientAckInput (pre : LoopbackTcpRow) : LoopbackTcpRow :=
         max_window := if 8186#u64 > pre.incarnation.send.max_window then 8186#u64
           else pre.incarnation.send.max_window } } }
 
+private theorem client_reply_cold_mask (row : LoopbackTcpRow) (ack wl1 wl2 : U64)
+    (stamps : row.incarnation.agreed.stamps = .Off) (window : row.incarnation.send.window = 8192#u64)
+    (cold : ColdMaskSound row) :
+    ColdMaskSound { row with incarnation := { row.incarnation with
+      ack_owed := false, resend := .No, keep_alive_owed := .No,
+      agreed := { row.incarnation.agreed with stamps := .Off },
+      send := { row.incarnation.send with una := ack, next := ack, window := 8186#u64, wl1, wl2 } } } := by
+  let finished : LoopbackTcpRow := { row with incarnation := { row.incarnation with
+    ack_owed := false, resend := .No, keep_alive_owed := .No,
+    agreed := { row.incarnation.agreed with stamps := .Off },
+    send := { row.incarnation.send with una := ack, next := ack, window := 8186#u64, wl1, wl2 } } }
+  change ColdMaskSound finished
+  have tx : coldTx finished = coldTx row := by
+    unfold coldTx conn.Conn.tos conn.Conn.hop_limit conn.Conn.ecn conn.Conn.agreed
+      conn.Conn.send_cold conn.Conn.congestion conn.Conn.state conn.Conn.send
+    dsimp only [finished]
+    rw [stamps, window]
+    rw [show ((8186#u64 : U64) == 0#u64) = false by decide,
+      show ((8192#u64 : U64) == 0#u64) = false by decide]
+  have rx : coldRx finished = coldRx row := rfl
+  exact ⟨fun active => cold.1 (tx ▸ active), fun active => cold.2 (rx ▸ active)⟩
+
 theorem loopback_echo_client_predict_ack_with_reply_fields
     {localPort remotePort : U16} {sendSeq endSeq recvNext : U64} (pre : LoopbackTcpRow)
     (cf : LoopbackEchoClientAckRowFields pre localPort remotePort sendSeq endSeq recvNext)
@@ -242,10 +264,11 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
     omega
   have usizeRoom := (congrArg (fun n : Nat => n < 2 ^ UScalarTy.Usize.numBits) room).mpr
     (by scalar_tac)
-  obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, _, _, _,
+  obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, advCold, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
-      advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, _, _, advLen, _, advRecv,
-      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, _, advSettings, _, _, _, _, _, _, advReports, _⟩ :=
+      advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, advRing, _, advLen, _, advRecv,
+      advCongestion, advRtt, advConfig, _, _, _, _, _, advReset, _, _, _, _, _, _, _, _, advSettings, _, _,
+      _, _, _, _, advReports, _, _, _, _, _, _, advFar, _, advSacked, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
       cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
@@ -363,6 +386,26 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
         cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
         cf.congestion cf.rttConfig cf.rtt usizeRoom
     have ownerEq := Result.ok_injective (advInner.symm.trans ownerRun)
+    let finished := { adv with incarnation := { adv.incarnation with
+      ack_owed := false, resend := .No, keep_alive_owed := .No,
+      agreed := { adv.incarnation.agreed with stamps := .Off },
+      send := { adv.incarnation.send with una := endSeq, next := endSeq, window := 8186#u64, wl1, wl2 } } }
+    change LoopbackEchoClientReplyAfterAck finished
+    have sackLen : adv.sacked.len = 0#usize := by
+      have bounds := TcpLayerSackInv.runsInv_to_sliceRunsOk advSacked
+      have max : c.incarnation.send.max.val = endSeq.val := congrArg UScalar.val cf.sendMax
+      rw [max] at bounds
+      apply UScalar.eq_of_val_eq
+      by_contra nonzero
+      obtain ⟨_, _, _⟩ := bounds.bounds 0 (Nat.pos_of_ne_zero nonzero)
+      omega
+    have noFast : c.incarnation.congestion.recovery ≠ .Fast := by
+      change pre.incarnation.congestion.recovery ≠ .Fast
+      rw [cf.congNone]
+      decide
+    have cold : ColdMaskSound finished := client_reply_cold_mask adv endSeq wl1 wl2 advStamps advWin advCold
+    have recovery : adv.incarnation.congestion.recovery = .None :=
+      TcpEffect.advance_una_inner_hot_recovery_none bRef bMut eRef eMut (row := c) advInner cf.coldHot noFast
     refine {
       past := issNe
       drained := rfl
@@ -397,7 +440,24 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
       retransmit := far
       timeWait := advTwT.trans cf.timeWaitTimer
       idleTimer := advIdleT.trans cf.idleTimer
-      rtoPositive := ?_ }
+      rtoPositive := ?_
+      finFields := {
+        cold := cold
+        sendRing := advRing
+        emptyFlight := by change ∀ iss una top text, FlightWf _ adv.flight iss una top text
+                          rw [control.2]; exact before.emptyFlight
+        sackedEmpty := sackLen
+        issCycle := by change seq.CYCLE.val ≤ adv.incarnation.send.iss.val; rw [advIss]; exact cf.issCycle
+        congestion := advCongestion
+        recovery := recovery
+        rttConfigValid := by change (RttProofs.config adv.incarnation.rtt_config).Valid
+                             rw [advConfig]; exact cf.rttConfig
+        rtt := advRtt
+        earlyLen := (congrArg assemble.Runs.len storage.2).trans cf.earlyLen
+        lastKeepAlive := keepAlive.trans cf.keepAliveFar
+        twAtFar := advFar.trans before.twAtFar
+        sendWindow := rfl
+        sendShift := by change adv.incarnation.agreed.send_shift = _; rw [advAgreed]; exact cf.sendShift } }
     · apply UScalar.eq_of_val_eq
       change (adv.incarnation.cold_mask &&& conn.COLD_TX).val = _
       rw [UScalar.val_and]

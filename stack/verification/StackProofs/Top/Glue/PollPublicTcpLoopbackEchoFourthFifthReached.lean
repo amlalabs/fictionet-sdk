@@ -24,12 +24,14 @@ structure LoopbackTcpEchoFourthFifth
     (clientHandle : sockets.TcpHandle) (out : Slice U8) (serverEnd : U64) where
   receiver : LoopbackTcpRow
   receiverFields : LoopbackTcpEchoAckFields receiver
+  receiverFinFields : LoopbackEchoClientFinFields receiver
   receiverOwned : receiver.orphaned = false
   receiverNoReports : receiver.reports.pending = false
   receiverMax : receiver.incarnation.send.max = receiver.incarnation.send.next
   receiverSeqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max
   receiverPastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next
   receiverHot : receiver.incarnation.cold_mask.val &&& 17 = 0
+  receiverColdRxClear : receiver.incarnation.cold_mask &&& conn.COLD_RX = 0#u8
   receiverRetransmit : receiver.incarnation.timers.retransmit = seq.FAR
   receiverTimeWait : receiver.incarnation.timers.time_wait = seq.FAR
   receiverIdleTimer : receiver.incarnation.timers.idle = seq.FAR
@@ -226,10 +228,27 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     exact tcpCount
   have finalUdp : fifth.socketsAfter.udp = ss.udp := by
     rw [fifth.readback.udp, app.otherSockets, fourth.readback.udp, third.readback.udp]
+  have nativeFin := clientReady.finFields
+  have receiverFinFields : LoopbackEchoClientFinFields receiver := {
+    cold := nativeFin.cold
+    sendRing := nativeFin.sendRing
+    emptyFlight := nativeFin.emptyFlight
+    sackedEmpty := nativeFin.sackedEmpty
+    issCycle := nativeFin.issCycle
+    congestion := nativeFin.congestion
+    recovery := nativeFin.recovery
+    rttConfigValid := nativeFin.rttConfigValid
+    rtt := nativeFin.rtt
+    earlyLen := nativeFin.earlyLen
+    lastKeepAlive := nativeFin.lastKeepAlive
+    twAtFar := nativeFin.twAtFar
+    sendWindow := nativeFin.sendWindow
+    sendShift := nativeFin.sendShift }
   exact ⟨{
-    receiver, receiverFields, receiverOwned := clientReady.owned, receiverNoReports := clientReady.noReports
+    receiver, receiverFields, receiverFinFields, receiverOwned := clientReady.owned, receiverNoReports := clientReady.noReports
     receiverMax := clientReady.drainedMax, receiverSeqBound := clientReady.seqBound
     receiverPastIss := clientReady.pastIss, receiverHot := clientReady.planHot
+    receiverColdRxClear := clientReady.coldRxClear
     receiverRetransmit := clientReady.retransmit, receiverTimeWait := clientReady.timeWait
     receiverIdleTimer := clientReady.idleTimer, receiverRto := clientReady.rtoPositive
     clientLookup, inputPending := third.readback.pending.trans pending

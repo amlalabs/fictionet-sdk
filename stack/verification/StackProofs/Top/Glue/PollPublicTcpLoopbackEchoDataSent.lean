@@ -74,6 +74,7 @@ structure LoopbackTcpEchoSentPreserved (before after : LoopbackTcpRow) : Prop wh
   idleTimer : after.incarnation.timers.idle = before.incarnation.timers.idle
   reports : after.reports = before.reports
   coldMask : after.incarnation.cold_mask = before.incarnation.cold_mask
+  twAtFar : after.incarnation.tw_at_far = before.incarnation.tw_at_far
   postColdSound : TcpLayerTopInv.ColdMaskSound before → TcpLayerTopInv.ColdMaskSound after
 
 private theorem echo_sent_arm_r1 (before planned mid : LoopbackTcpRow)
@@ -97,7 +98,7 @@ private theorem echo_sent_arm_r1 (before planned mid : LoopbackTcpRow)
     · split <;> exact Or.inl rfl
     · exact Or.inl rfl
 
-private theorem echo_sent_cold_sound (before after : LoopbackTcpRow)
+theorem loopback_sent_cold_sound (before after : LoopbackTcpRow)
     (mask : after.incarnation.cold_mask = before.incarnation.cold_mask)
     (tx : TcpLayerTopInv.coldTx after = TcpLayerTopInv.coldTx before)
     (rx : TcpLayerTopInv.coldRx after =
@@ -159,7 +160,7 @@ private theorem echo_sent_preserved_after (row queued karn : LoopbackTcpRow)
   intro pre largest rto largestRow iwSent payloadRow mid midChanged sent6 changed sent8 changed3 settled sent9
   have cold6 : TcpLayerTopInv.ColdMaskSound row → TcpLayerTopInv.ColdMaskSound sent6 := by
     intro initialSound
-    exact echo_sent_cold_sound karn sent6 rfl rfl rfl
+    exact loopback_sent_cold_sound karn sent6 rfl rfl rfl
       (echo_sent_arm_r1 queued pre mid plan endSeq 0#u64 rto midChanged)
       (karnPreserved.postColdSound initialSound)
   unfold sentFinalRow
@@ -171,7 +172,7 @@ private theorem echo_sent_preserved_after (row queued karn : LoopbackTcpRow)
       karnPreserved.lastKeepAlive, karnPreserved.idle, karnPreserved.resend, karnPreserved.reset,
       karnPreserved.keepAliveOwed, karnPreserved.sendFin, karnPreserved.rtt, karnPreserved.congestion,
       karnPreserved.rttConfig, karnPreserved.timerHold, karnPreserved.timeWait,
-      karnPreserved.idleTimer, karnPreserved.reports, karnPreserved.coldMask, cold6⟩
+      karnPreserved.idleTimer, karnPreserved.reports, karnPreserved.coldMask, karnPreserved.twAtFar, cold6⟩
 
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
@@ -577,7 +578,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
     rcases karnFields with eq | eq <;> rw [eq] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
   have preserved := echo_sent_preserved_after row queued karn plan endSeq karnPreserved
   exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed,
     reachedWake, preserved⟩

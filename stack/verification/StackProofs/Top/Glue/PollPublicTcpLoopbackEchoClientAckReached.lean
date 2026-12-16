@@ -210,7 +210,9 @@ theorem loopback_echo_first_sent_client_reply_before_ack
     noReports := by rw [kept.reports]; exact opened.reportsPending
     rttConfig := by rw [kept.rttConfig]; exact opened.rttConfigDefault
     rtoFloor := by rw [kept.rtt]; exact opened.rtoFloor
-    rtoCap := by rw [kept.rtt]; exact opened.rtoCap }
+    rtoCap := by rw [kept.rtt]; exact opened.rtoCap
+    twAtFar := kept.twAtFar.trans opened.twAtFar
+    emptyFlight := by rw [first.sentFlight]; exact opened.emptyFlight }
   · rw [first.sentRetransmit]
     change (if quiet.incarnation.ecn.timer_hold then seq.FAR else TcpEffect.rtoMs quiet) ≠ seq.FAR
     rw [opened.noTimerHold]
