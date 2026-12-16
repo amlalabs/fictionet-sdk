@@ -61,10 +61,11 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "Bundle" =>
+local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial guard
+local notation "Bundle" => BundleAt none
 
 /-- `ReachAt` specialized to the native four-layer poll machine. -/
 abbrev PollReachAt (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -277,7 +278,8 @@ theorem AdmittedClockJoinedBundle.outerChainInvAtIpCeiling_of_configured_reachAt
 preserves `OuterChainInvAtIpCeiling bundle T` without touching `s.lower` or
 `ip.host.now`. -/
 theorem AdmittedClockJoinedBundle.chain_upper_call_keeps_outerChainInvAtIpCeiling
-    {bundle : Bundle} {T now : U64} {s s' : Layers}
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundle : BundleAt headerGuard} {T now : U64} {s s' : Layers}
     {q : layer.Either Q₃ Q₄} {x : layer.Either A₃ A₄}
     (admitted : (chainApi (pairApi a₃ a₄)).admits s q)
     (called : (chainApi (pairApi a₃ a₄)).call s now q = ok (x, s'))
@@ -293,6 +295,7 @@ theorem AdmittedClockJoinedBundle.chain_upper_call_keeps_outerChainInvAtIpCeilin
 /-- Every finite TCP closing-report drain (`TcpPullSteps`) at any `now : U64`
 preserves `OuterChainInvAtIpCeiling bundle T` via TCP's unconditional `m₃.lawful.call`. -/
 theorem AdmittedClockJoinedBundle.tcp_pull_steps_keep_outerChainInvAtIpCeiling
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {deviceMtu : U32}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
@@ -302,7 +305,7 @@ theorem AdmittedClockJoinedBundle.tcp_pull_steps_keep_outerChainInvAtIpCeiling
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu) a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial headerGuard}
     {T now : U64} {joined : Layers} {nextTcp : fictionet_layer_tcp.Tcp TM B G C O} {reports : List _}
     (steps : TcpPullSteps Tcp now joined.upper.first reports nextTcp)
     (inv : OuterChainInvAtIpCeiling bundle T joined) :
@@ -325,6 +328,7 @@ theorem AdmittedClockJoinedBundle.tcp_pull_steps_keep_outerChainInvAtIpCeiling
 /-- Every finite TCP slot settlement (`TcpSettleSteps`) preserves
 `OuterChainInvAtIpCeiling bundle T` via TCP's unconditional `m₃.lawful.call`. -/
 theorem AdmittedClockJoinedBundle.tcp_settle_steps_keep_outerChainInvAtIpCeiling
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {deviceMtu : U32}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
@@ -334,7 +338,7 @@ theorem AdmittedClockJoinedBundle.tcp_settle_steps_keep_outerChainInvAtIpCeiling
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu) a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial headerGuard}
     {T : U64} {joined : Layers} {nextTcp : fictionet_layer_tcp.Tcp TM B G C O} {settled : List Usize}
     (steps : TcpSettleSteps Tcp joined.upper.first settled nextTcp)
     (inv : OuterChainInvAtIpCeiling bundle T joined) :
@@ -359,6 +363,7 @@ theorem AdmittedClockJoinedBundle.tcp_settle_steps_keep_outerChainInvAtIpCeiling
 `OuterChainInvAtIpCeiling bundle T` (and `AdmittedLayerStatesLive bundle`)
 without touching Link/IP or requiring any clock guard on closing TCP calls. -/
 theorem AdmittedClockJoinedBundle.finish_egress_poll_preserves_outerChainInvAtIpCeiling
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {Q A : Type} {api : Api Layers Q A} {deviceMtu : U32}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
@@ -368,7 +373,7 @@ theorem AdmittedClockJoinedBundle.finish_egress_poll_preserves_outerChainInvAtIp
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu) a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial headerGuard}
     {T : U64} {startJoined joined : Layers} {mid out : State} {control : Control} {swept : Bool}
     (rowsLaw : RowsLawful rowOps)
     (embed : ∀ {before after}, PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu a₄)

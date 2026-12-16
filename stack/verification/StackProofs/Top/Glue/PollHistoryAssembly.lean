@@ -7,6 +7,7 @@ transport retry and its first lower step) and `RxDeviceTrace`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
+open Machines.Calls
 
 set_option autoImplicit false
 
@@ -24,11 +25,12 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 /-- Updating `sockets.tcp.now := stack.last_now` inside `egressRound` preserves
 `EgressCursor` without touching `joined` or `dev`. -/
 private theorem cursor_setTcpNow
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool} {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {start : State}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (cur : EgressCursor driver now tcp udp api initial inv dev0 start) :
     EgressCursor driver now tcp udp api initial inv dev0
       { start with sockets := { start.sockets with
@@ -59,14 +61,16 @@ private theorem cursor_setTcpNow
 - stopping rounds produce a settled `PollReach`, ordered `TxDeviceTrace`,
   and live final point. -/
 theorem egress_round_history
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {start : State} {before : Bool} {adv : EgressAdvance State}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (cur : EgressCursor driver now tcp udp api initial inv dev0 start)
-    (ran : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok adv) :
+    (ran : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok adv)
+    (phaseReady : evidenceOk phase start := by trivial) :
     match adv with
     | .next out _ =>
       EgressCursor driver now tcp udp api initial inv dev0 out
@@ -106,7 +110,9 @@ theorem egress_round_history
   · simp only [hEn, ↓reduceIte] at ran
     obtain ⟨⟨went, s1, dev1, set1, marked1⟩, hTurn, ran⟩ := Library.bind_ok_inv ran
     simp only [uncurry_apply_pair] at ran
-    have hOutcome := spec.turn (ready := ready) (after := ⟨s1, dev1, set1⟩) curReady eligibility hEn hTurn
+    have readyAtTurn := spec.readyAfterSetTcpNow start phaseReady
+    have hOutcome := withArrivalEvidence_apply readyAtTurn
+      (spec.turn (ready := ready) (after := ⟨s1, dev1, set1⟩) curReady eligibility hEn hTurn)
     generalize hAfter : (⟨s1, dev1, set1⟩ : State) = afterState at hOutcome
     cases hOutcome with
     | @settled went pt ops hNotRetry hReach hTx hInv =>
@@ -221,15 +227,17 @@ theorem egress_round_history
 /-- Fold an arbitrary finite `UntilRun (egressRound ...)` from an `EgressCursor`
 into a single `PollReach`, ordered `TxDeviceTrace`, and final live point. -/
 theorem until_run_history
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {entry finish : State} {marked after again : Bool}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
       entry marked finish after again)
-    (cur : EgressCursor driver now tcp udp api initial inv dev0 entry) :
+    (cur : EgressCursor driver now tcp udp api initial inv dev0 entry)
+    (phaseReady : evidenceOk phase entry := by trivial) :
     ∃ final ops,
       final.concrete = finish ∧
       PollReach tcp udp api initial final.joined ∧
@@ -237,21 +245,22 @@ theorem until_run_history
       inv final := by
   induction run with
   | stop ran =>
-    exact egress_round_history spec cur ran
+    exact egress_round_history spec cur ran phaseReady
   | next ran _ ih =>
-    exact ih (egress_round_history spec cur ran)
+    exact ih (egress_round_history spec cur ran phaseReady) (spec.readyAfterRound phaseReady ran)
 
 /-- Fold one blocking phase (`UntilBlockedRun`: initial `LowerDrain` followed on
 `continues = true` by `UntilRun (egressRound ...)`) into `PollReach` and ordered
 `TxDeviceTrace`. -/
 theorem until_blocked_history
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D} {ops0 : List (FrameOp D)}
     {startPt : Point} {out : State} {before changed resume : Bool}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (hReach : PollReach tcp udp api initial startPt.joined)
     (hTx : TxDeviceTrace driver now dev0 ops0 startPt.concrete.dev)
     (hInv : inv startPt)
@@ -286,17 +295,18 @@ theorem until_blocked_history
             dev := dev } := by
         rw [hOut]
         exact EgressCursor.afterLowerIdle hR hT hIdle hSock hIface hPre hPost
-      exact until_run_history spec turns hCur
+      exact until_run_history spec turns hCur (spec.readyAfterLowerDrain startPt hInv lower)
 
 /-- Lift `pullAfterRetry` (which only mutates UDP reports when `tcp_first`) into
 `PollReach` without adding any device operations. -/
 theorem pull_after_retry_history
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {pt : Point} {ready : Sockets}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (hReach : PollReach tcp udp api initial pt.joined)
     (hInv : inv pt)
     (pulled : pullAfterRetry udp pt.concrete = ok ready) :
@@ -322,13 +332,14 @@ theorem pull_after_retry_history
 /-- Fold every resume iteration (`ResumeRun`: `pullAfterRetry` + `UntilBlockedRun`)
 into one `PollReach` and ordered `TxDeviceTrace`. -/
 theorem resume_run_history
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop} {dev0 : D}
     {start out : State}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
     ∀ {startPt : Point} {ops0 : List (FrameOp D)},
       startPt.concrete = start →
@@ -341,12 +352,12 @@ theorem resume_run_history
         TxDeviceTrace driver now dev0 ops out.dev ∧
         inv final := by
   induction run with
-  | @stop s finish ready changed pulled phase =>
+  | @stop s finish ready changed pulled nativePhase =>
     intro startPt ops0 hConc hReach hTx hInv
     subst hConc
     obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
       pull_after_retry_history spec hReach hInv pulled
-    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) phase
+    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
     have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
         readyPt.concrete true finish changed false := by
       simpa only [hReadyConc] using hPhase
@@ -354,12 +365,12 @@ theorem resume_run_history
       rw [hReadyConc]
       exact hTx
     exact until_blocked_history spec hReadyReach hReadyTx hReadyInv hPhase'
-  | @again s mid finish ready changed pulled phase _ ih =>
+  | @again s mid finish ready changed pulled nativePhase _ ih =>
     intro startPt ops0 hConc hReach hTx hInv
     subst hConc
     obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
       pull_after_retry_history spec hReach hInv pulled
-    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) phase
+    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
     have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
         readyPt.concrete true mid changed true := by
       simpa only [hReadyConc] using hPhase
@@ -373,6 +384,7 @@ theorem resume_run_history
 /-- Fold a complete `EgressLoopRun` (`egress_loop_iff`: initial `UntilBlockedRun`
 plus optional `ResumeRun`) into one `PollReach` and paired ordered `TxDeviceTrace`. -/
 theorem egress_loop_history
+    {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty : Bool}
@@ -380,7 +392,7 @@ theorem egress_loop_history
     {inv : Point → Prop}
     {startPt : Point} {out : State} {before changed : Bool}
     (egressSpec : ∀ tcpIdle, EgressQueueChoice tcp startPt.concrete udpEmpty tcpIdle →
-      EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+      EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (hReach : PollReach tcp udp api initial startPt.joined)
     (hInv : inv startPt)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty startPt.concrete out before changed) :
@@ -405,6 +417,7 @@ theorem egress_loop_history
 and a closing sweep receipt (`finish_egress_poll`) into `PollReach`, `RxDeviceTrace`,
 `TxDeviceTrace`, observational row agreement `RelatedByRows`, and `rfc final`. -/
 theorem public_poll_history_and_rfc
+    {phase : Option (State → Prop)}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {rfc : Layers → Prop}
@@ -423,7 +436,7 @@ theorem public_poll_history_and_rfc
     (egressSpec : ∀ input tcpIdle,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle api initial (inv input))
+      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle api initial (inv input) phase)
     (closingMatch : ∀ input (midPt : Point) swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       inv input midPt →

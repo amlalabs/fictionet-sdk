@@ -1,4 +1,5 @@
 import Library
+import LayerJoin.ChainIngress
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Top.Glue.PollRankLower
@@ -9,6 +10,7 @@ and transport turns abstracted over the state relation. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
+open Machines.Calls
 
 set_option autoImplicit false
 
@@ -177,6 +179,19 @@ inductive EgressCursor
       (livePre : inv pre) (livePost : inv post) :
       EgressCursor driver now tcp udp api initial inv dev0 post.concrete
 
+theorem EgressCursor.mapInvariant
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv nextInv : Point → Prop} {dev0 : D} {state : State}
+    (cursor : EgressCursor driver now tcp udp api initial inv dev0 state)
+    (keep : ∀ p, inv p → nextInv p) :
+    EgressCursor driver now tcp udp api initial nextInv dev0 state := by
+  cases cursor with
+  | exact reach trace live => exact .exact reach trace (keep _ live)
+  | afterLowerIdle reach trace lower sockets same pre post =>
+    exact .afterLowerIdle reach trace lower sockets same (keep _ pre) (keep _ post)
+
 /-- Handoff from a transport `.Retry` into the first native `lower_step`.
 Extends reach and the device trace with the matching bytes and loan return. -/
 def RetryHandoff
@@ -256,6 +271,18 @@ inductive TurnHistoryOutcome
       TurnHistoryOutcome driver now tcp udp api initial inv dev0 .Retry mid.concrete
 
 /-- Read the reached point, device trace and live state of a successful send. -/
+theorem TurnHistoryOutcome.mapInvariant
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv nextInv : Point → Prop} {dev0 : D} {went : iface.Went} {state : State}
+    (outcome : TurnHistoryOutcome driver now tcp udp api initial inv dev0 went state)
+    (keep : ∀ p, p.concrete = state → inv p → nextInv p) :
+    TurnHistoryOutcome driver now tcp udp api initial nextInv dev0 went state := by
+  cases outcome with
+  | settled stopped reach tx live => exact .settled stopped reach tx (keep _ rfl live)
+  | retry reach tx handoff live => exact .retry reach tx handoff (keep _ rfl live)
+
 theorem TurnHistoryOutcome.sent_parts
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -337,7 +364,7 @@ structure EgressHistorySpec
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool)
     {Q A : Type} (api : Machines.Calls.Api Layers Q A) (initial : Layers)
-    (inv : Point → Prop) : Prop where
+    (inv : Point → Prop) (phase : Option (State → Prop) := none) : Prop where
   lowerStep : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
     inv point →
     iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -390,7 +417,23 @@ structure EgressHistorySpec
     (due || waits) = true →
     iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
       (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
-    TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after
+    withArrivalEvidence phase ready (TurnHistoryOutcome driver now tcp udp api initial inv dev0 went after)
+  readyAfterSetTcpNow : ∀ (start : State), evidenceOk phase start →
+    evidenceOk phase { start with sockets := { start.sockets with
+      tcp := { start.sockets.tcp with now := start.ifaceState.stack.last_now } } } := by
+    intros
+    trivial
+  readyAfterLowerDrain : ∀ (start : Point) {stack : Stack R MB} {dev : D} {before marked : Bool},
+    inv start →
+    LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev before stack dev true marked →
+    evidenceOk phase { start.concrete with ifaceState := { start.concrete.ifaceState with stack }, dev } := by
+    intros
+    trivial
+  readyAfterRound : ∀ {start out : State} {changed marked : Bool}, evidenceOk phase start →
+    egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.next out marked) →
+    evidenceOk phase out := by
+    intros
+    trivial
 
 /-- An idle lower call always preserves `stack.last_now`. -/
 theorem LowerCall.idle_keeps_last_now

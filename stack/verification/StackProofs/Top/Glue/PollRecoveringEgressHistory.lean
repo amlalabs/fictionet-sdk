@@ -18,6 +18,7 @@ local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
 private theorem recovering_lower_drain_history
+    {phaseReady : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool} {Q A Q' A' : Type}
@@ -29,7 +30,7 @@ private theorem recovering_lower_drain_history
         (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
           udp.fictionet_layer_udpmemoryMemoryInst).LayerInst base) p q →
       PollReach tcp udp api p q)
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phaseReady)
     (recover : ∀ answer stack dev,
       iface.egress.InterfaceOf.lower_step driver start.concrete.ifaceState.stack now
         start.concrete.dev = ok (answer, stack, dev) →
@@ -86,6 +87,7 @@ private theorem recovering_lower_drain_history
 initial drain in order, then use the stable scheduler for transport turns and
 resumes. An idle lower step contributes its single scheduled prepare. -/
 theorem egress_loop_history_of_recovering_lower
+    {phaseReady : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty : Bool} {Q A Q' A' : Type}
@@ -97,7 +99,7 @@ theorem egress_loop_history_of_recovering_lower
           udp.fictionet_layer_udpmemoryMemoryInst).LayerInst base) p q →
       PollReach tcp udp api p q)
     (stable : ∀ tcpIdle, EgressQueueChoice tcp start.concrete udpEmpty tcpIdle →
-      EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv)
+      EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phaseReady)
     (recover : ∀ answer stack dev,
       iface.egress.InterfaceOf.lower_step driver start.concrete.ifaceState.stack now
         start.concrete.dev = ok (answer, stack, dev) →
@@ -107,7 +109,12 @@ theorem egress_loop_history_of_recovering_lower
         LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
           udp.fictionet_layer_udpmemoryMemoryInst start answer output post ∧ inv post)
     (reach : PollReach tcp udp api initial start.joined)
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start.concrete out before changed) :
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start.concrete out before changed)
+    (firstReady : ∀ {stack : Stack R MB} {dev : D} {marked : Bool},
+      LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev before stack dev true marked →
+      evidenceOk phaseReady
+        { start.concrete with ifaceState := { start.concrete.ifaceState with stack }, dev } :=
+          by intros; trivial) :
     ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
   obtain ⟨tcpIdle, mid, resume, queueChoice, blocking, tail⟩ := run
@@ -120,7 +127,7 @@ theorem egress_loop_history_of_recovering_lower
     | ready lower turns =>
       obtain ⟨post, ops, same, postReach, trace, live⟩ :=
         recovering_lower_drain_history embed spec recover reach lower
-      apply until_run_history spec turns
+      refine until_run_history spec turns ?_ (firstReady lower)
       rw [← same]
       have postTrace : TxDeviceTrace driver now start.concrete.dev ops post.concrete.dev := by
         rw [congrArg EgressState.dev same]

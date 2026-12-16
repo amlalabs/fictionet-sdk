@@ -69,6 +69,7 @@ abbrev AdmittedStableEgressPoint
 /-- The native UDP report API extends admitted history without touching IP's
 poll tick. The terminal empty read is recorded in the same way as other pulls. -/
 theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
     {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer} {b₄ : Nat}
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
@@ -77,7 +78,7 @@ theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
     {bundle : AdmittedClockJoinedBundle R MB tcp udp a₃
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     {tick time : U64} {joined : Layers} {out : fictionet_layer_udp.Udp UM U P Rows Addr}
     (run : UdpPullRun Udp time joined.upper.second out)
     (outer : OuterChainInvAtIpCeiling bundle tick joined) :
@@ -108,6 +109,8 @@ theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
 /-- Build stable egress history from the actual native lower and UDP drain
 returns. The caller proves only the selected active transport turn. -/
 theorem admitted_stable_egress_history_of_turn
+    {phase : Option (State → Prop)}
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {deviceMtu : U32} {now : time.Instant} {tick : U64} {isIp udpEmpty tcpIdle : Bool} {initial : Layers}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
@@ -123,7 +126,7 @@ theorem admitted_stable_egress_history_of_turn
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
     (udpRows : RowsLawful
       udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
@@ -135,10 +138,22 @@ theorem admitted_stable_egress_history_of_turn
       (due || waits) = true →
       iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
         (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
-      TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
-        (AdmittedStableEgressPoint bundle tick) dev0 went after) :
+      withArrivalEvidence phase ready
+        (TurnHistoryOutcome driver now tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial
+          (AdmittedStableEgressPoint bundle tick) dev0 went after))
+    (setReady : ∀ (start : State), evidenceOk phase start →
+      evidenceOk phase { start with sockets := { start.sockets with
+        tcp := { start.sockets.tcp with now := start.ifaceState.stack.last_now } } } := by intros; trivial)
+    (drainReady : ∀ (start : Point) {stack : Stack R MB} {dev : D} {before marked : Bool},
+      AdmittedStableEgressPoint bundle tick start →
+      LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev before stack dev true marked →
+      evidenceOk phase { start.concrete with ifaceState := { start.concrete.ifaceState with stack }, dev } :=
+        by intros; trivial)
+    (roundReady : ∀ {start out : State} {changed marked : Bool}, evidenceOk phase start →
+      egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.next out marked) →
+      evidenceOk phase out := by intros; trivial) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle
-      (openPollAddressedConfigApi tcp udp deviceMtu false) initial (AdmittedStableEgressPoint bundle tick) := by
+      (openPollAddressedConfigApi tcp udp deviceMtu false) initial (AdmittedStableEgressPoint bundle tick) phase := by
   have liftScheduled {before after : Layers}
       (run : PollReach tcp udp (openPollApi tcp udp deviceMtu) before after) :
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) before after :=
@@ -167,7 +182,10 @@ theorem admitted_stable_egress_history_of_turn
     udpPullAll := ?_
     udpPullAfterIdle := ?_
     quietRound := ?_
-    turn := turn }
+    turn := turn
+    readyAfterSetTcpNow := setReady
+    readyAfterLowerDrain := drainReady
+    readyAfterRound := roundReady }
   · intro point answer stack dev live returned
     have outer : OuterChainInvAtIpCeiling bundle point.concrete.ifaceState.stack.last_now point.joined := by
       rw [live.2.2.1]; exact live.2.2.2

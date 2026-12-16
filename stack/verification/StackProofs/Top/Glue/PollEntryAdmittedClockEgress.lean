@@ -648,7 +648,8 @@ theorem outerChainInvAtIpCeiling_of_lower_prepare_none
 
 /-- Local single-step `OuterChainInvAtIpCeiling bundle T` preservation across an idle TCP prepare. -/
 theorem outerChainInvAtIpCeiling_of_tcp_prepare_none
-    {bundle : Bundle} {T tick : U64} {before : Layers} {written : fictionet_layer_tcp.Tcp TM B G C O}
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundle : BundleAt headerGuard} {T tick : U64} {before : Layers} {written : fictionet_layer_tcp.Tcp TM B G C O}
     (inv : OuterChainInvAtIpCeiling bundle T before)
     (idle : (StackHeadlineJoin.tcpTakes Tcp).LayerInst.prepare before.upper.first tick = ok (none, written)) :
     OuterChainInvAtIpCeiling bundle T { before with upper := { before.upper with first := written } } := by
@@ -658,7 +659,8 @@ theorem outerChainInvAtIpCeiling_of_tcp_prepare_none
 
 /-- Local single-step `OuterChainInvAtIpCeiling bundle T` preservation across an idle UDP prepare. -/
 theorem outerChainInvAtIpCeiling_of_udp_prepare_none
-    {bundle : Bundle} {T tick : U64} {before : Layers} {written : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {bundle : BundleAt headerGuard} {T tick : U64} {before : Layers} {written : fictionet_layer_udp.Udp UM U P Rows Addr}
     (inv : OuterChainInvAtIpCeiling bundle T before)
     (idle : (StackHeadlineJoin.udpTakes Udp).LayerInst.prepare before.upper.second tick = ok (none, written)) :
     OuterChainInvAtIpCeiling bundle T { before with upper := { before.upper with second := written } } := by
