@@ -92,6 +92,17 @@ theorem loopback_choose_len_two (h h1 : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
     rw [ite_eq_left rfl]
   | some _ => rfl
 
+/-- Deterministic native row calls common to both SYN scheduler capacities. -/
+structure LoopbackClientSynTxRun (source seated after : LoopbackTcpRow)
+    (key : Array U8 32#usize) (iss : U64) (built : output.Built) : Prop where
+  seat : seat_syn_iss bRef bMut eRef eMut source key 0#u64 = ok seated
+  seatedIss : seated.incarnation.send.iss = iss
+  plan : built = {
+    plan := { seq := iss, text := 0#u64, flags := arrive.SYN }
+    header := 32#usize
+    window := 8192#u16 }
+  sent : output.Conn.sent bRef bMut eRef eMut seated built 0#u64 = ok after
+
 /-- Result bundle for the concrete bare-IP loopback TCP SYN prepare, emit, and
 post-SYN quiet check at `now = 0`. -/
 structure BareIpLoopbackSynTxOutcome
@@ -150,6 +161,8 @@ structure BareIpLoopbackSynTxOutcome
   prepareQuiet :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
+  rowRun : LoopbackClientSynTxRun opened.synSentRow rowSeated rowAfter tcpKey iss64 synBuilt
+
 
 /-- Physical TCP rows with the optional closed slot carried through both writes. -/
 def loopbackSynTable (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :
@@ -249,6 +262,10 @@ structure BareIpLoopbackNativeSynTxOutcome
   prepareQuiet :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
+  rowRun : ∃ source,
+    host.rows = loopbackSynTable listenRow source extra ∧
+    LoopbackClientSynTxRun source rowSeated rowAfter host.key iss64 synBuilt
+
 
 /-- The native SYN transition uses the same row and wire argument for either
 table capacity and proves the reached scheduler turn and immediate quiescence. -/
@@ -740,7 +757,10 @@ theorem bare_ip_loopback_native_syn_tx
     afterTwAtFar := by unfold rowAfter TcpEffect.sentFinalRow; split <;> (change rowSeated.incarnation.tw_at_far = false; rw [hSeatedEq]; exact hS.twAtFar),
     afterReset := by unfold rowAfter TcpEffect.sentFinalRow; split <;> (change rowSeated.reset = _; rw [hSeatedEq]; exact hS.reset),
     afterReportsPending := by unfold rowAfter TcpEffect.sentFinalRow; split <;> (change rowSeated.reports.pending = _; rw [hSeatedEq]; exact hS.reportsPending),
-    prepareQuiet := hPrepQuiet }, ?_⟩
+    prepareQuiet := hPrepQuiet
+    rowRun := ⟨synSentRow, hostRows, by
+      rw [hostKey]
+      exact ⟨hSeat, by rw [hSeatedEq], rfl, hSent⟩⟩ }, ?_⟩
   unfold rowAfter TcpEffect.sentFinalRow
   split <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
@@ -771,10 +791,16 @@ theorem bare_ip_loopback_tcp_syn_tx_rx_ready
       none serverPort clientPort tcpKey opened.rowsEq opened.hostClock opened.hostKey opened.hostTurn
       opened.hostOwedLen opened.hostDeferredMask ⟨listenFields.1, listenFields.2.2.1⟩
       ready receiveReady (by intro spare impossible; cases impossible)
-  exact ⟨⟨tx.iss32, tx.iss64, tx.next64, tx.rowSeated, tx.rowAfter, tx.hostPrep, tx.hostAfter,
+  refine ⟨⟨tx.iss32, tx.iss64, tx.next64, tx.rowSeated, tx.rowAfter, tx.hostPrep, tx.hostAfter,
     tx.synBuilt, tx.issVal, tx.nextVal, tx.prepareSyn, tx.hostPrepEq, tx.emitSyn, tx.hostAfterEq,
     tx.afterState, tx.afterEnds, tx.afterIss, tx.afterUna, tx.afterNext, tx.afterMax, tx.afterOwes,
-    tx.afterWake, tx.afterTwAtFar, tx.afterReset, tx.afterReportsPending, tx.prepareQuiet⟩, afterReady⟩
+    tx.afterWake, tx.afterTwAtFar, tx.afterReset, tx.afterReportsPending, tx.prepareQuiet, ?_⟩, afterReady⟩
+  obtain ⟨source, rows, native⟩ := tx.rowRun
+  have sameRow : source = opened.synSentRow := by
+    have same := congrArg (fun rows : alloc.vec.Vec LoopbackTcpRow => rows.slice.val[1]?)
+      (rows.symm.trans opened.rowsEq)
+    exact Option.some.inj same
+  rwa [sameRow, opened.hostKey] at native
 
 theorem bare_ip_loopback_tcp_syn_tx
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}

@@ -55,6 +55,7 @@ structure BareIpLoopbackTcpThreeOpenedState
     { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
       local_port := clientPort, remote_port := serverPort }
   clientGen : synSentRow.generation = 2#u64
+  clientOwned : synSentRow.orphaned = false
   clientIss : synSentRow.incarnation.send.iss = fictionet_layer_tcp.seq.CYCLE
   clientNext : synSentRow.incarnation.send.next = fictionet_layer_tcp.seq.CYCLE
   clientIsnDue : synSentRow.incarnation.isn = .Due
@@ -587,6 +588,7 @@ theorem bare_ip_loopback_tcp_open_three
     serverState := hRowL0State, serverPortEq := hRowL0Port,
     serverGen := hRowL0Gen, serverBound := hRowL0Bound, serverAckDelay := rfl,
     clientState := hRowC0State, clientEnds := hRowC0Ends, clientGen := hRowC0Gen,
+    clientOwned := hRowC0Orph,
     clientIss := hRowC0Iss, clientNext := hRowC0Next, clientIsnDue := hRowC0Isn,
     clientOwes := hRowC0Owes, clientAckDelay := rfl,
     hostGen := rfl, hostClock := hHostLClk, hostOwedLen := hHostLOwed,

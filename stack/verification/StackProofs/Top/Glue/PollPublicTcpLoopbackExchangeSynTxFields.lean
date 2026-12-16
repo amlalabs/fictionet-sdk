@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll1Three
 
 /-! # Post-SYN-TX client row fields for the third bare-IP loopback poll
 
@@ -19,23 +20,6 @@ private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
 private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
-
-private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
-    (first : run = ok a) (rest : f a = target) :
-    (do let x ← run; f x) = target := by
-  rw [first, Std.bind_ok, rest]
-
-private theorem thenOk2 {α β γ : Type} {run : Result (α × β)} {a : α} {b : β}
-    {f : α → β → Result γ} {target : Result γ}
-    (first : run = ok (a, b)) (rest : f a b = target) :
-    (do let (x, y) ← run; f x y) = target := by
-  rw [first, Std.bind_ok]; exact rest
-
-private theorem thenOk3 {α β γ δ : Type} {run : Result (α × β × γ)} {a : α} {b : β} {c : γ}
-    {f : α → β → γ → Result δ} {target : Result δ}
-    (first : run = ok (a, b, c)) (rest : f a b c = target) :
-    (do let (x, y, z) ← run; f x y z) = target := by
-  rw [first, Std.bind_ok]; exact rest
 
 /-- Complete field summary of client `row 1` after the first poll's SYN transmission,
 sufficient to drive `arrive_row_with_mtu` / `arrive_syn_sent` during the third poll. -/
@@ -92,33 +76,37 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
     row.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val
   txMaxLen : row.incarnation.tx_max_len = 65515#usize
 
-/-- Extracts all post-SYN-TX fields of `synTx.rowAfter` directly from
-`BareIpLoopbackTcpOpenedState` and `BareIpLoopbackSynTxOutcome`. -/
-theorem loopback_syn_tx_row_after_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
-    {serverPort clientPort : U16}
-    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
-    (synTx : BareIpLoopbackSynTxOutcome opened) :
+/-- The selected connection's after-SYN fields follow from the actual open,
+seat and sent calls irrespective of the scheduler's table capacity. -/
+theorem loopback_native_syn_tx_row_after_fields
+    {serverPort clientPort : U16} {tcpKey : Array U8 32#usize}
+    {host : AppVecTcpHost} {serverRow source closedRow : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    (synTx : BareIpLoopbackNativeSynTxOutcome host serverRow extra serverPort clientPort)
+    (hS : LoopbackSynSentReadyFields source serverPort clientPort)
+    (closedNextRtt : closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (clientGen : source.generation = 2#u64) (clientOwned : source.orphaned = false)
+    (openActive : ∃ rowC0, user.Conn.open_active_with_mtu bRef bMut eRef eMut closedRow
+      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
+        local_port := clientPort, remote_port := serverPort }
+      0#u64 2#u64 1500#u32 = ok (.Ok (), rowC0) ∧
+      source = { rowC0 with settings := { rowC0.settings with ack_delay_ms := 10#u64 } })
+    (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey synTx.iss64 synTx.synBuilt) :
     LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
       synTx.iss64 synTx.next64 := by
-  have hS := loopback_syn_sent_row_ready_fields opened
-  have hL := loopback_listen_row_quiet_fields opened
   have hOpenFields :
-      opened.synSentRow.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
-      opened.synSentRow.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
-      (RttProofs.tcp opened.synSentRow.incarnation.rtt).Bounded ∧
-      opened.synSentRow.incarnation.send_cold = conn.SendCold.EMPTY ∧
-      opened.synSentRow.incarnation.agreed.ecn = .Off ∧
-      opened.synSentRow.early.len = 0#usize ∧
-      opened.synSentRow.incarnation.congestion.recovery = .None ∧
+      source.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
+      source.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
+      (RttProofs.tcp source.incarnation.rtt).Bounded ∧
+      source.incarnation.send_cold = conn.SendCold.EMPTY ∧
+      source.incarnation.agreed.ecn = .Off ∧
+      source.early.len = 0#usize ∧
+      source.incarnation.congestion.recovery = .None ∧
       (∃ pc : U64,
         fictionet_proto_tcp.segment.pseudo_const
           (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok pc ∧
-        opened.synSentRow.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val) ∧
-      opened.synSentRow.incarnation.tx_max_len = 65515#usize := by
-    obtain ⟨rowC0, hAct, hEq⟩ := opened.openActiveRow
+        source.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val) ∧
+      source.incarnation.tx_max_len = 65515#usize := by
+    obtain ⟨rowC0, hAct, hEq⟩ := openActive
     have hRun := TcpEffect.open_active_with_mtu_to_run bRef bMut eRef eMut hAct
     cases hRun with
     | @opened _ started refrRow ps wl bs ml cgAct _ hRst hPs hWl hBs hMl hStart hCong hRefr =>
@@ -141,9 +129,9 @@ theorem loopback_syn_tx_row_after_fields
           split at hSeat
           · obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
             obtain rfl := Result.ok_injective (by simpa [lift] using hSeat)
-            exact f.closedNextRtt
+            exact closedNextRtt
           · obtain rfl := Result.ok_injective hSeat
-            exact f.closedNextRtt
+            exact closedNextRtt
         have hSeatedSet : seated.settings = conn.Settings.DEFAULT := by
           unfold user.Conn.seat_iss at hSeat
           obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
@@ -225,239 +213,21 @@ theorem loopback_syn_tx_row_after_fields
           simpa [TcpEffect.initializedSendRow, hSeatedTx.2] using hMl65
   obtain ⟨hOpenSet, hOpenRttCfg, hOpenRttBnd, hOpenSendCold, hOpenAgreedEcn, hOpenEarly0,
     hOpenCongRec, hOpenTxBase, hOpenTxMax⟩ := hOpenFields
-  have hOpenPathMss : opened.synSentRow.incarnation.send_cold.path_mss = seq.FAR := by
+  have hOpenPathMss : source.incarnation.send_cold.path_mss = seq.FAR := by
     rw [hOpenSendCold]; unfold conn.SendCold.EMPTY; rfl
-  obtain ⟨iss32', iss64', rowSeated', hSeat, hIssVal', _, _, -, -, hSeatedEq'⟩ :=
-    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut opened.synSentRow tcpKey 0#u64
+  obtain ⟨iss32', iss64', rowSeated', hSeat, _, _, _, -, -, hSeatedEq'⟩ :=
+    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut source tcpKey 0#u64
   let synPlan' : output.Plan := { seq := iss64', text := 0#u64, flags := arrive.SYN }
   let synBuilt' : output.Built := { plan := synPlan', header := 32#usize, window := 8192#u16 }
-  let hostPrep' : AppVecTcpHost :=
-    { opened.ssConnect.tcp.host with
-      rows := loopbackTwoTcpRows opened.listenRow rowSeated'
-      prepared := .Row 1#usize
-      built := synBuilt' }
-  have hSeatedSC : rowSeated'.incarnation.send_cold = opened.synSentRow.incarnation.send_cold := by
+  have hSeatedSC : rowSeated'.incarnation.send_cold = source.incarnation.send_cold := by
     rw [hSeatedEq']; simp [hS.urgentActive]
-  have hCast0 : UScalar.cast .Usize (0#u64 : U64) = 0#usize :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-  have hBuild : output.Conn.build bRef bMut eRef eMut rowSeated' synPlan' = ok (some synBuilt') := by
-    have hSeatedWin : output.Conn.window_field bRef bMut eRef eMut rowSeated' arrive.SYN = ok 8192#u16 :=
-      loopback_syn_row_window_8192 rowSeated' arrive.SYN (by unfold arrive.SYN; decide)
-        (by rw [hSeatedEq']; exact hS.recvBufStorage)
-        (by rw [hSeatedEq']; exact hS.recvBufLen)
-        (by rw [hSeatedEq', hS.recvNext, hS.recvEdge])
-        (by rw [hSeatedEq', hS.recvEdge]; omega)
-    have hSeatedOut : output.Conn.outgoing bRef bMut eRef eMut rowSeated' synPlan' 8192#u16 =
-        ok (loopbackSynOutgoing serverPort clientPort iss32') :=
-      loopback_syn_row_outgoing rowSeated' serverPort clientPort iss32' iss64'
-        (by rw [hSeatedEq']; exact hS.ends) (by rw [hSeatedEq']; exact hS.stamps)
-        (by rw [hSeatedEq']; exact hS.agreedEcn)
-        (by rw [hSeatedEq', hS.ecn]; unfold conn.EcnState.OFF; rfl)
-        (by rw [hSeatedSC]; exact hS.urgentActive) (by rw [hSeatedEq']; exact hS.synTimestamp)
-        (by rw [hSeatedSC]; exact hS.activeTsMode) (by rw [hSeatedEq']; exact hS.receiveShift)
-        (by rw [hSeatedEq']; exact hS.receiveMss)
-        (loopback_seq_wire_of_cycle_add iss32' iss64' hIssVal')
-    refine (TcpEffect.build_effect bRef bMut eRef eMut rowSeated' synPlan' (some synBuilt')).mpr ?_
-    refine .full_some hSeatedWin
-      (by rw [TcpEffect.needs_full_header_val]; simp [synPlan', arrive.SYN])
-      (by
-        change output.Conn.full_header_len bRef bMut eRef eMut rowSeated' synPlan' 8192#u16
-          (UScalar.cast .Usize 0#u64) = ok (some 32#usize)
-        rw [hCast0]
-        refine (TcpEffect.full_header_len_effect bRef bMut eRef eMut rowSeated' synPlan' 8192#u16
-          0#usize (some 32#usize)).mpr ?_
-        exact .mk hSeatedOut
-          (by rw [hSeatedEq', hS.ends]; exact loopback_syn_header_len serverPort clientPort iss32'))
-  have hPlanRow : plan_row bRef bMut eRef eMut opened.synSentRow tcpKey
-      opened.ssConnect.tcp.host.built 0#u64 = ok (1#u8, rowSeated', synBuilt') := by
-    rw [TcpEffect.plan_row_eq]
-    have hUnsent : user.Conn.syn_unsent bRef bMut eRef eMut opened.synSentRow = ok true := by
-      unfold user.Conn.syn_unsent; rw [hS.state, hS.isn, hS.sendMax, hS.sendIss]; simp
-    rw [hUnsent, Std.bind_ok, ite_eq_left rfl, hSeat, Std.bind_ok]
-    have hPlan : output.Conn.plan bRef bMut eRef eMut rowSeated' = ok (.Segment synPlan') := by
-      refine (TcpEffect.plan_effect bRef bMut eRef eMut rowSeated' (.Segment synPlan')).mpr ?_
-      refine .syn (by rw [hSeatedEq']; exact hS.state)
-        (TcpEffect.plan_syn_at_iss bRef bMut eRef eMut arrive.SYN (by rw [hSeatedEq']))
-        (by
-          unfold output.segment_or_nothing
-          have hIssSeated : rowSeated'.incarnation.send.iss = iss64' := by rw [hSeatedEq']
-          rw [hIssSeated])
-    rw [hPlan, Std.bind_ok]
-    simp only [synPlan', show ¬ ((0#u64 : U64) > 0#u64) by decide,
-      show ¬ (iss64' < rowSeated'.incarnation.send.max) by rw [hSeatedEq']; exact lt_irrefl _,
-      show ¬ ((0#u64 : U64) > rowSeated'.now) by rw [hSeatedEq', hS.now]; decide,
-      ↓reduceIte, Std.bind_ok]
-    have hRowEta : ({ rowSeated' with now := rowSeated'.now } : LoopbackTcpRow) = rowSeated' := rfl
-    rw [hRowEta, hBuild, Std.bind_ok]
-  have hRow0Quiet : Tcp.offer vecTcpMemory opened.ssConnect.tcp.host 0#usize 0#u64 =
-      ok (none, opened.ssConnect.tcp.host) :=
-    loopback_tcp_row_prepare_quiet opened.ssConnect.tcp.host opened.listenRow opened.synSentRow 0#usize
-      opened.rowsEq opened.hostClock (Or.inl rfl)
-      (by simp [hL.1]; unfold seq.FAR; decide) (by simp [hL.2.1]) (by simp [hL.2.2.1])
-  have hRow1Syn : Tcp.offer vecTcpMemory opened.ssConnect.tcp.host 1#usize 0#u64 =
-      ok (some 32#usize, hostPrep') := by
-    rw [TcpEffect.Tcp.offer_eq, opened.rowsEq, loopback_row_mut _ _ 1#usize,
-      Std.bind_ok, Std.uncurry_apply_pair]
-    have hGet1 : ((loopbackTwoTcpRows opened.listenRow opened.synSentRow).slice.val :
-        List LoopbackTcpRow)[(1#usize : Usize).val]? = some opened.synSentRow := rfl
-    rw [hGet1]; dsimp only
-    have hWakeOff : TcpLayerTier1.offerWakeActive opened.synSentRow = false := by
-      unfold TcpLayerTier1.offerWakeActive
-      rw [hS.timers, hS.twAtFar]; unfold conn.Timers.NONE; simp
-    rw [hWakeOff]
-    simp only [Bool.false_eq_true, ↓reduceIte, opened.hostClock, opened.hostKey,
-      show ¬ ((0#u64 : U64) > 0#u64) by decide, Std.bind_ok, Std.uncurry_apply_pair]
-    have hOwesReset : opened.synSentRow.owes = true ∧ opened.synSentRow.reset = conn.Reset.None :=
-      ⟨hS.owes, hS.reset⟩
-    rw [hOwesReset.1, hOwesReset.2]
-    simp only [↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
-    have hEta : ({ opened.synSentRow with owes := true, reset := conn.Reset.None } : LoopbackTcpRow) =
-        opened.synSentRow := by rw [← hS.owes, ← hS.reset]
-    rw [hEta]
-    apply thenOk3 hPlanRow
-    have hNotAgain : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
-    have hLenBuilt : output.Built.length synBuilt' = ok 32#usize := by
-      unfold output.Built.length
-      simp only [synBuilt', synPlan', lift, Std.bind_ok, hCast0]
-      exact StackDifftest.usize_add_eq 32#usize 0#usize 32#usize rfl
-    apply thenOk3 (a := synBuilt') (b := rowSeated') (c := 1#u8) (by
-      rw [ite_eq_right (by intro h; exact hNotAgain h)])
-    rw [ite_eq_right (by decide : ¬ ((1#u8 : U8) != 1#u8) = true)]
-    apply thenOk hLenBuilt
-    have hSet1 : alloc.vec.Vec.mk ((loopbackTwoTcpRows opened.listenRow opened.synSentRow).slice.set_opt
-        1#usize (some rowSeated')) = loopbackTwoTcpRows opened.listenRow rowSeated' := rfl
-    rw [hSet1]; congr 1; simp [hostPrep', opened.hostClock, opened.hostKey]
-  have hPrepForward :
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        vecTcpMemory opened.ssConnect.tcp.host 0#u64 =
-        ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep') := by
-    rw [TcpEffect.Tcp.layer_prepare_eq]
-    have hChoose := loopback_choose_len_two opened.ssConnect.tcp.host hostPrep' opened.listenRow
-      opened.synSentRow opened.hostOwedLen opened.hostDeferredMask opened.rowsEq opened.hostTurn
-      hRow0Quiet (some 32#usize) hRow1Syn
-    apply thenOk2 hChoose
-    dsimp only [hostPrep']
-    apply thenOk (loopback_row_at opened.listenRow rowSeated' 1#usize)
-    have hGet1S : ((loopbackTwoTcpRows opened.listenRow rowSeated').slice.val :
-        List LoopbackTcpRow)[(1#usize : Usize).val]? = some rowSeated' := rfl
-    rw [hGet1S]
-    apply thenOk (a := (rowSeated'.incarnation.cold_mask &&& conn.COLD_TX)) rfl
-    have hColdClear : (rowSeated'.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
-      rw [hSeatedEq']; exact hS.coldTxClear
-    rw [hColdClear]
-    apply thenOk2 (a := synBuilt') (b := (0#u8, none)) (by rw [ite_eq_right (by decide)])
-    rw [hSeatedEq', hS.ends]
-    exact thenOk loopback_send_of_with_syn rfl
-  have hHostPrepEq : synTx.hostPrep = hostPrep' :=
-    (Prod.mk.inj (Result.ok_injective (synTx.prepareSyn.symm.trans hPrepForward))).2
-  have hSeatedEq : synTx.rowSeated = rowSeated' := by
-    have h1 := congrArg (fun h => h.rows.slice.val[1]?) (synTx.hostPrepEq.symm.trans hHostPrepEq)
-    exact Option.some.inj h1
-  have hBuiltEq : synTx.synBuilt = synBuilt' :=
-    congrArg (fun h => h.built) (synTx.hostPrepEq.symm.trans hHostPrepEq)
-  let dummy32 : Slice U8 := Slice.from (List.replicate 32 0#u8) (by simp; scalar_tac)
-  obtain ⟨out', hEmit, -, -⟩ := synTx.emitSyn dummy32
-    (by change dummy32.val.length = 32; simp [dummy32, Slice.from_val])
+  have hSeatedEq : synTx.rowSeated = rowSeated' :=
+    Result.ok_injective (native.seat.symm.trans hSeat)
+  have issEq : synTx.iss64 = iss64' := by
+    rw [← native.seatedIss, hSeatedEq, hSeatedEq']
   have hSentActual : output.Conn.sent bRef bMut eRef eMut rowSeated' synBuilt' 0#u64 =
       ok synTx.rowAfter := by
-    rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq] at hEmit
-    have hPrepClk : synTx.hostPrep.clock = 0#u64 := by rw [synTx.hostPrepEq]; exact opened.hostClock
-    rw [loopback_step_clock_zero synTx.hostPrep hPrepClk, Std.bind_ok, Std.uncurry_apply_pair,
-      synTx.hostPrepEq] at hEmit
-    dsimp only at hEmit
-    rw [loopback_row_mut opened.listenRow synTx.rowSeated 1#usize, Std.bind_ok,
-      Std.uncurry_apply_pair] at hEmit
-    have hGet1S : ((loopbackTwoTcpRows opened.listenRow synTx.rowSeated).slice.val :
-        List LoopbackTcpRow)[(1#usize : Usize).val]? = some synTx.rowSeated := rfl
-    rw [hGet1S] at hEmit
-    obtain ⟨⟨rows1, out1⟩, hStep, hEmit⟩ := Library.bind_ok_inv hEmit
-    obtain ⟨⟨ok_, out2⟩, _, hStep⟩ := Library.bind_ok_inv hStep
-    cases ok_ with
-    | false =>
-      change ok (alloc.vec.Vec.mk
-        ((loopbackTwoTcpRows opened.listenRow synTx.rowSeated).slice.set_opt 1#usize
-          (some synTx.rowSeated)), out2) = ok (rows1, out1) at hStep
-      have hSetSame :
-          alloc.vec.Vec.mk
-            ((loopbackTwoTcpRows opened.listenRow synTx.rowSeated).slice.set_opt 1#usize
-              (some synTx.rowSeated)) =
-          loopbackTwoTcpRows opened.listenRow synTx.rowSeated := rfl
-      have hRows1Eq : rows1 = loopbackTwoTcpRows opened.listenRow synTx.rowSeated := by
-        have hP := (Prod.mk.inj (Result.ok_injective hStep)).1
-        rw [← hP]; exact hSetSame
-      rw [hRows1Eq] at hEmit
-      change (do
-        let next ← (1#usize + 1#usize : Result Usize)
-        let i ← vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-          (loopbackTwoTcpRows opened.listenRow synTx.rowSeated)
-        if next < i then
-          ok ({ opened.ssConnect.tcp.host with
-            rows := loopbackTwoTcpRows opened.listenRow synTx.rowSeated,
-            turn := next, prepared := .Nothing, built := synTx.synBuilt }, out1)
-        else
-          ok ({ opened.ssConnect.tcp.host with
-            rows := loopbackTwoTcpRows opened.listenRow synTx.rowSeated,
-            turn := 0#usize, prepared := .Nothing, built := synTx.synBuilt }, out1)) =
-        ok (synTx.hostAfter, out') at hEmit
-      rw [StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok,
-        loopback_row_count, Std.bind_ok,
-        ite_eq_right (by decide : ¬ (2#usize : Usize) < 2#usize)] at hEmit
-      have hHostEq := (Prod.mk.inj (Result.ok_injective hEmit)).1
-      rw [synTx.hostAfterEq] at hHostEq
-      have hR1 := Option.some.inj (congrArg (fun h => h.rows.slice.val[1]?) hHostEq)
-      have hNextEq : synTx.next64 = synTx.iss64 := by
-        have h1 := synTx.afterNext
-        have h2 := synTx.afterIss
-        rw [← hR1, hSeatedEq, hSeatedEq'] at h1 h2
-        exact h1.symm.trans h2
-      have hV := congrArg UScalar.val hNextEq
-      have hNV := synTx.nextVal
-      omega
-    | true =>
-      have hNotGt0 : ¬ ((0#u64 : U64) > synTx.rowSeated.now) := by
-        rw [hSeatedEq, hSeatedEq', hS.now]; decide
-      change (do
-        let i ← if (0#u64 : U64) > synTx.rowSeated.now then ok 0#u64 else ok synTx.rowSeated.now
-        let conn1 ← output.Conn.sent bRef bMut eRef eMut { synTx.rowSeated with now := i }
-          synTx.synBuilt 0#u64
-        ok (alloc.vec.Vec.mk
-          ((loopbackTwoTcpRows opened.listenRow synTx.rowSeated).slice.set_opt 1#usize (some conn1)),
-          out2)) = ok (rows1, out1) at hStep
-      rw [ite_eq_right hNotGt0, Std.bind_ok] at hStep
-      have hRowEta : ({ synTx.rowSeated with now := synTx.rowSeated.now } : LoopbackTcpRow) =
-          synTx.rowSeated := rfl
-      rw [hRowEta] at hStep
-      obtain ⟨conn1, hSent1, hStep⟩ := Library.bind_ok_inv hStep
-      have hSet1 :
-          alloc.vec.Vec.mk
-            ((loopbackTwoTcpRows opened.listenRow synTx.rowSeated).slice.set_opt 1#usize
-              (some conn1)) =
-          loopbackTwoTcpRows opened.listenRow conn1 := rfl
-      have hRows1Eq : rows1 = loopbackTwoTcpRows opened.listenRow conn1 := by
-        have hP := (Prod.mk.inj (Result.ok_injective hStep)).1
-        rw [← hP]; exact hSet1
-      rw [hRows1Eq] at hEmit
-      change (do
-        let next ← (1#usize + 1#usize : Result Usize)
-        let i ← vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-          (loopbackTwoTcpRows opened.listenRow conn1)
-        if next < i then
-          ok ({ opened.ssConnect.tcp.host with
-            rows := loopbackTwoTcpRows opened.listenRow conn1,
-            turn := next, prepared := .Nothing, built := synTx.synBuilt }, out1)
-        else
-          ok ({ opened.ssConnect.tcp.host with
-            rows := loopbackTwoTcpRows opened.listenRow conn1,
-            turn := 0#usize, prepared := .Nothing, built := synTx.synBuilt }, out1)) =
-        ok (synTx.hostAfter, out') at hEmit
-      rw [StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok,
-        loopback_row_count, Std.bind_ok,
-        ite_eq_right (by decide : ¬ (2#usize : Usize) < 2#usize)] at hEmit
-      have hHostEq := (Prod.mk.inj (Result.ok_injective hEmit)).1
-      rw [synTx.hostAfterEq] at hHostEq
-      have hR1 := Option.some.inj (congrArg (fun h => h.rows.slice.val[1]?) hHostEq)
-      rw [hR1, hSeatedEq, hBuiltEq] at hSent1
-      exact hSent1
+    simpa only [hSeatedEq, native.plan, issEq, synBuilt', synPlan'] using native.sent
   obtain ⟨next64', hNextAdd, hNextVal'⟩ := Library.ok_of_spec
     (U64.add_spec (x := iss64') (y := 1#u64) (by
       have h1 : (1#u64 : U64).val = 1 := rfl
@@ -593,10 +363,10 @@ theorem loopback_syn_tx_row_after_fields
     sendFin := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send.fin = _; rw [hSeatedEq']; exact hS.sendFin)
     generation := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
-      split <;> (change rowSeated'.generation = _; rw [hSeatedEq']; exact opened.clientGen)
+      split <;> (change rowSeated'.generation = _; rw [hSeatedEq']; exact clientGen)
     owned := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
-      split <;> (change rowSeated'.orphaned = _; rw [hSeatedEq']; exact opened.clientOwned)
+      split <;> (change rowSeated'.orphaned = _; rw [hSeatedEq']; exact clientOwned)
     now := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.now = _; rw [hSeatedEq']; exact hS.now)
     timersWake := synTx.afterWake
     timersAck := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> exact hAckFar
@@ -632,6 +402,51 @@ theorem loopback_syn_tx_row_after_fields
     reportsPending := synTx.afterReportsPending
     txBaseSum := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change ∃ pc, _ ∧ rowSeated'.incarnation.tx_base_sum.val = _; rw [hSeatedEq']; exact hOpenTxBase)
     txMaxLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.tx_max_len = _; rw [hSeatedEq']; exact hOpenTxMax) }
+
+/-- Read the same native row fields from the original two-row public result. -/
+theorem loopback_syn_tx_row_after_fields
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
+    (synTx : BareIpLoopbackSynTxOutcome opened) :
+    LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
+      synTx.iss64 synTx.next64 := by
+  let tx : BareIpLoopbackNativeSynTxOutcome opened.ssConnect.tcp.host opened.listenRow
+      none serverPort clientPort :=
+    ⟨synTx.iss32, synTx.iss64, synTx.next64, synTx.rowSeated, synTx.rowAfter,
+      synTx.hostPrep, synTx.hostAfter, synTx.synBuilt, synTx.issVal, synTx.nextVal,
+      synTx.prepareSyn, synTx.hostPrepEq, synTx.emitSyn, synTx.hostAfterEq,
+      synTx.afterState, synTx.afterEnds, synTx.afterIss, synTx.afterUna, synTx.afterNext,
+      synTx.afterMax, synTx.afterOwes, synTx.afterWake, synTx.afterTwAtFar, synTx.afterReset,
+      synTx.afterReportsPending, synTx.prepareQuiet,
+      ⟨opened.synSentRow, opened.rowsEq, by rw [opened.hostKey]; exact synTx.rowRun⟩⟩
+  exact loopback_native_syn_tx_row_after_fields tx (loopback_syn_sent_row_ready_fields opened)
+    f.closedNextRtt opened.clientGen opened.clientOwned opened.openActiveRow synTx.rowRun
+
+/-- Read the exact native row receipt of the first public three-row poll. -/
+theorem loopback_three_syn_tx_row_after_fields
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
+    (p1 : BareIpLoopbackThreePoll1Outcome opened) :
+    LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort
+      p1.synTx.iss64 p1.synTx.next64 := by
+  obtain ⟨ready, _⟩ :=
+    loopback_syn_sent_row_ready_fields_from_open f.closedRow opened.synSentRow serverPort clientPort
+      f.closedRecvBuf f.closedNextRtt f.closedReset f.closedResend opened.clientState
+      opened.clientEnds opened.clientIsnDue opened.clientOwes opened.clientIss opened.clientNext
+      opened.openActiveRow
+  obtain ⟨source, rows, native⟩ := p1.synTx.rowRun
+  have sameRow : source = opened.synSentRow := by
+    have same := congrArg (fun rows : alloc.vec.Vec LoopbackTcpRow => rows.slice.val[1]?)
+      (rows.symm.trans opened.rowsEq)
+    exact Option.some.inj same
+  rw [sameRow, opened.hostKey] at native
+  exact loopback_native_syn_tx_row_after_fields p1.synTx ready f.closedNextRtt
+    opened.clientGen opened.clientOwned opened.openActiveRow native
 
 /-- When the 8192-byte receive ring is empty and `RCV.NXT = RCV.EDGE` well below
 `seq.LIMIT`, `conn.Conn.window_offered` returns `8192#u64`. -/
@@ -683,7 +498,9 @@ theorem loopback_window_offered_8192_at_eq (row : LoopbackTcpRow)
   simp [hNotNear]
 
 #print axioms LoopbackClientSynSentAfterTxFields
+#print axioms loopback_native_syn_tx_row_after_fields
 #print axioms loopback_syn_tx_row_after_fields
+#print axioms loopback_three_syn_tx_row_after_fields
 #print axioms loopback_window_offered_8192_at_eq
 
 end StackGlue.Poll
