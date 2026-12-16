@@ -192,6 +192,21 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     ipTtl := hTtl3, ipProto := hPr3, ipSrc := hSrc3, ipDst := hDst3, ipOptions := hOpts3,
     ipPayloadAck := hPay3 }⟩
 
+/-- The third public poll consumes the exact reached SYN-ACK and emits the
+native ACK, using the client row of the first public poll. -/
+theorem bare_ip_loopback_three_tcp_poll3
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
+    {p1 : BareIpLoopbackThreePoll1Outcome opened}
+    (p2 : BareIpLoopbackThreePoll2Outcome p1) (portsDistinct : serverPort ≠ clientPort)
+    (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR) :
+    Nonempty (BareIpLoopbackThreePoll3Outcome p2) :=
+  bare_ip_loopback_three_tcp_poll3_with_fields p2 portsDistinct closedWake
+    (loopback_three_syn_tx_row_after_fields p1)
+
 #print axioms bare_ip_loopback_three_tcp_poll3_with_fields
+#print axioms bare_ip_loopback_three_tcp_poll3
 
 end StackGlue.Poll
