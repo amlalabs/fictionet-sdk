@@ -387,17 +387,20 @@ theorem IpNativeStaticRoutes4CacheClean.arriveReadyOrdered
   noRedir4 := redirect
   monoRoutes := Or.inr clock
 
-/-- Ordered specification of `v4.source_for_error4`: returns the selected local
-source together with the exact winning IPv4 static route `selected` at
-`s.host.now`; if the selected source still has no next hop, every local IPv4
-address fails `hop4WithStatic` under that same `selected` row (zero
-`Routes4NoBcastTie`). -/
-theorem native_v4_source_for_error4_ordered_spec
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (dst src : U32) (hloc_d : IsLocal4 e4 dst) :
+/-- The ordered native source selection uses the exact IPv4 address slice and
+ordered next-hop readbacks at the same native clock. -/
+theorem native_v4_source_for_error4_ordered_of_addr4_lookup
+    {c : Config} {e4 : List Cidr4}
+    {r4 : List routes.Route4} {s : StackDriven.IpState R MB}
+    (addr4 : ∃ addrs,
+      (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok addrs ∧
+      s.host.v4_len.val ≤ addrs.length ∧ addrs.val.take s.host.v4_len.val = e4)
+    (dst src : U32) (hloc_d : IsLocal4 e4 dst)
+    (lookup : ∀ origin : U32, ∃ selected : Option U32,
+      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len src s.host.now = ok selected ∧
+      OrderedRoute4Match r4 src.bv s.host.now.val selected ∧
+      Host.next_hop4_for_at (ipMem R MB) s.host origin src 0#u8 s.host.now =
+        ok (hop4WithStatic c e4 (redirOf s.host) selected origin src 0#u8)) :
     ∃ from_ selected,
       v4.source_for_error4 (ipMem R MB) s.host dst src = ok from_ ∧
       IsLocal4 e4 from_ ∧
@@ -405,9 +408,9 @@ theorem native_v4_source_for_error4_ordered_spec
       OrderedRoute4Match r4 src.bv s.host.now.val selected ∧
       (Host.next_hop4_for_at (ipMem R MB) s.host from_ src 0#u8 s.host.now = ok none →
         ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address src 0#u8 = none) := by
-  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
+  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := addr4
   obtain ⟨selected, htable, hord, hnh_at⟩ :=
-    ipNative_next_hop4_at_ordered_lookup hinv dst src 0#u8 s.host.now
+    lookup dst
   have hnh : Host.next_hop4_for (ipMem R MB) s.host dst src 0#u8 =
       ok ((hop4WithStatic c e4 (redirOf s.host) selected dst src 0#u8).map
         fun g => .V4 (core.num.U32.to_be_bytes g)) := by
@@ -460,7 +463,7 @@ theorem native_v4_source_for_error4_ordered_spec
           have hc1_mem : c1 ∈ e4 := by
             rw [← hs4eq]; exact List.mem_of_mem_drop (by rw [hdrop]; exact List.mem_cons_self)
           obtain ⟨sel1, _, hord1, hnh1_at⟩ :=
-            ipNative_next_hop4_at_ordered_lookup hinv c1.address src 0#u8 s.host.now
+            lookup c1.address
           have hsel1 : sel1 = selected := hord1.unique hord
           rw [hsel1] at hnh1_at
           have hnh1 : Host.next_hop4_for (ipMem R MB) s.host c1.address src 0#u8 =
@@ -495,6 +498,27 @@ theorem native_v4_source_for_error4_ordered_spec
     · unfold v4.source_for_error4; rw [hhopD] at hnh
       exact ord_exp_bind hnh (ord_exp_bind hs4 hloop_run)
     · exact hall hnone e (by simpa [hs4eq] using he)
+
+/-- Ordered specification of `v4.source_for_error4`: returns the selected local
+source together with the exact winning IPv4 static route `selected` at
+`s.host.now`; if the selected source still has no next hop, every local IPv4
+address fails `hop4WithStatic` under that same `selected` row (zero
+`Routes4NoBcastTie`). -/
+theorem native_v4_source_for_error4_ordered_spec
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (dst src : U32) (hloc_d : IsLocal4 e4 dst) :
+    ∃ from_ selected,
+      v4.source_for_error4 (ipMem R MB) s.host dst src = ok from_ ∧
+      IsLocal4 e4 from_ ∧
+      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len src s.host.now = ok selected ∧
+      OrderedRoute4Match r4 src.bv s.host.now.val selected ∧
+      (Host.next_hop4_for_at (ipMem R MB) s.host from_ src 0#u8 s.host.now = ok none →
+        ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address src 0#u8 = none) :=
+  native_v4_source_for_error4_ordered_of_addr4_lookup hinv.addr4 dst src hloc_d
+    (fun origin => ipNative_next_hop4_at_ordered_lookup hinv origin src 0#u8 s.host.now)
 
 /-- Shared unified postcondition of native `v4.timed_out` across all three
 expiry sites (`prepare`, `≥ 576` evolved, and `68..575` low-MTU fragment). -/
@@ -601,6 +625,7 @@ end OrderedExpireSpec
 #print axioms IpEvolvedArriveReadyOrdered.of_empty_routes
 #print axioms IpEvolvedArriveReady.toOrdered
 #print axioms IpNativeStaticRoutes4CacheClean.arriveReadyOrdered
+#print axioms native_v4_source_for_error4_ordered_of_addr4_lookup
 #print axioms native_v4_source_for_error4_ordered_spec
 
 end StackGlue.Poll
