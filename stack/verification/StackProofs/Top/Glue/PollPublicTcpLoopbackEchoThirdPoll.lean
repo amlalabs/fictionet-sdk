@@ -237,7 +237,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     endSeq := endSeq
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rows := rfl
     turn := rfl
     owed := owed

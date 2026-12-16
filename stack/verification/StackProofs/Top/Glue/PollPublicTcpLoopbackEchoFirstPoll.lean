@@ -42,6 +42,7 @@ structure LoopbackTcpEchoPollReadback
   hostFlows : socketsAfter.tcp.host.flows = hostAtSend.flows
   hostCookie : socketsAfter.tcp.host.cookie_sent_at = hostAtSend.cookie_sent_at
   hostPrepared : socketsAfter.tcp.host.prepared = .Nothing
+  tcpSet : socketsAfter.tcp.set = ss.tcp.set
 
 /-- Complete result of queueing the six octets and running the first real public poll. -/
 structure LoopbackTcpEchoFirstPoll
@@ -269,7 +270,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     sent := sent
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rows := rfl
     hostOwed := owed
     hostDeferred := deferred

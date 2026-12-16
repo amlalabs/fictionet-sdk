@@ -232,7 +232,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll
     quiet := afterQuiet
     receivedHost := hostRx
     received := take
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rows := afterLayout
     owed := owed
     deferred := deferred

@@ -102,7 +102,7 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     .SocketStateChanged fourth.quiet (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged)
     config receive pull egress
   exact ⟨⟨socketsAfter, poll, fourth.quiet,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
     rfl, rows⟩⟩
 
 #print axioms bare_ip_loopback_tcp_echo_fifth_poll_from_take
