@@ -28,10 +28,14 @@ structure LoopbackFinArrivalReadback (before after : LoopbackTcpRow) : Prop wher
   now : after.now = before.now
   checksum : TcpLayerTopInv.TxChecksumAndMtuOk before → TcpLayerTopInv.TxChecksumAndMtuOk after
   coldClear : TcpLayerTopInv.coldTx before = false → after.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  limited : after.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+    before.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
+  rtt : after.incarnation.rtt = before.incarnation.rtt
 
-private theorem shifted_rx_no_tx (cold : Bool) (shifted : U8)
-    (shift : UScalar.cast_fromBool .U8 cold <<< 1#i32 = ok shifted) :
-    shifted.val &&& conn.COLD_TX.val = 0 := by
+private theorem shifted_rx_disjoint (cold : Bool) (shifted : U8) (mask : Nat)
+    (shift : UScalar.cast_fromBool .U8 cold <<< 1#i32 = ok shifted)
+    (disjoint : 2 &&& mask = 0) :
+    shifted.val &&& mask = 0 := by
   obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 cold) 1#i32
       (UScalar.size .U8) (by decide) (by decide) rfl)
@@ -39,12 +43,11 @@ private theorem shifted_rx_no_tx (cold : Bool) (shifted : U8)
   rw [same, value]
   have sumSize : UScalar.size .U8 = 256 := by simp only [UScalar.size, UScalarTy.numBits]; decide
   have shiftOne : (1#i32).toNat = 1 := rfl
-  rw [sumSize, shiftOne, conn.COLD_TX_val]
+  rw [sumSize, shiftOne]
   cases cold
-  · change (0 <<< 1) % 256 &&& 1 = 0
-    decide
-  · change (1 <<< 1) % 256 &&& 1 = 0
-    decide
+  · change 0 &&& mask = 0
+    exact Nat.zero_and mask
+  · exact disjoint
 
 /-- Native first-FIN accounting on the established row keeps all timer
 coordinates and refreshes the transmit bit after clearing the early queue. -/
@@ -95,7 +98,21 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
     simp only [idleRun, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   have exactAfter := Library.ok_inj (run.symm.trans finish)
   subst after
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_⟩
+  have limited : mask.val &&& conn.COLD_LIMITED.val =
+      before.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
+    have kept : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
+        conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
+      simp only [UScalar.val_or, conn.COLD_DEFERRED_val, conn.COLD_IW_val, conn.COLD_LIMITED_val]
+      decide
+    have tx : (UScalar.cast_fromBool .U8 (TcpLayerTopInv.coldTx received)).val &&&
+        conn.COLD_LIMITED.val = 0 := by
+      rw [conn.COLD_LIMITED_val]
+      cases TcpLayerTopInv.coldTx received <;> decide
+    unfold mask
+    rw [UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right, Nat.and_or_distrib_right,
+      tx, shifted_rx_disjoint _ _ _ shift (by rw [conn.COLD_LIMITED_val]; decide),
+      UScalar.val_and, Nat.and_assoc, kept, Nat.zero_or, Nat.zero_or]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl⟩
   intro beforeHot
   have hot : TcpLayerTopInv.coldTx received = false := by
     unfold TcpLayerTopInv.coldTx at beforeHot ⊢
@@ -108,7 +125,8 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
     decide
   unfold mask
   rw [hot, UScalar.val_and, UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right,
-    Nat.and_or_distrib_right, shifted_rx_no_tx _ _ shift, UScalar.val_and, Nat.and_assoc, kept]
+    Nat.and_or_distrib_right, shifted_rx_disjoint _ _ _ shift (by rw [conn.COLD_TX_val]; decide),
+    UScalar.val_and, Nat.and_assoc, kept]
   change 0 &&& conn.COLD_TX.val ||| 0 ||| (received.incarnation.cold_mask.val &&& 0) = 0
   simp
 
