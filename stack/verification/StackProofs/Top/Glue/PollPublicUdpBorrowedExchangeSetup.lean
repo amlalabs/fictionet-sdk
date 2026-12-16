@@ -364,6 +364,134 @@ theorem borrow_rows_get1 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
     core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val,
     mkSlice_val, concrete_usize1_val, List.getElem?_cons_succ, List.getElem?_cons_zero, Std.bind_ok]
 
+private theorem borrowed_udp_reclaim_inactive (s : AppBorrowSockets) (slot : Usize)
+    {entry : sockets.UdpEntry} (read : s.udp.entries[slot]? = some entry)
+    (inactive : entry.state ≠ .Leaving) :
+    sockets.udp.UdpSockets.free_if_settled borrowUdpSockMem s.udp slot = ok s.udp := by
+  have leaves : sockets.udp.UdpSockets.leaving borrowUdpSockMem s.udp slot = ok false := by
+    unfold sockets.udp.UdpSockets.leaving
+    change (do
+      let entries ← ok s.udp.entries
+      let found ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice sockets.UdpEntry) entries slot
+      match found with
+      | none => ok false
+      | some e => match e.state with
+        | .Free => ok false
+        | .Named => ok false
+        | .Leaving => ok true) = ok false
+    rw [Std.bind_ok]
+    change (do
+      let found ← ok s.udp.entries[slot]?
+      match found with
+      | none => ok false
+      | some e => match e.state with
+        | .Free => ok false
+        | .Named => ok false
+        | .Leaving => ok true) = ok false
+    rw [read, Std.bind_ok]
+    change (match entry.state with
+      | .Free | .Named => ok false
+      | .Leaving => ok true) = ok false
+    cases state : entry.state with
+    | Free | Named => rfl
+    | Leaving => exact (inactive state).elim
+  unfold sockets.udp.UdpSockets.free_if_settled
+  simp only [leaves, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+
+/-- Two empty borrowed entries produce the actual slot-zero and slot-one handles. -/
+theorem borrowed_udp_add_empty_pair (ss : AppBorrowSockets) (tag : U64)
+    (entries : ss.udp.entries = concreteUdpEntries)
+    (count : ss.udp.count = 0#usize)
+    (physical : sockets.udp.UdpSockets.rows borrowUdpSockMem ss.udp = ok 2#usize)
+    (tagRead : sockets.tag_of ss.udp.set 1#u32 = ok tag) :
+    let entry : sockets.UdpEntry :=
+      { sockets.UdpEntry.EMPTY with tag, generation := 1#u32, state := .Named }
+    let one : AppBorrowSockets := { ss with udp := { ss.udp with
+      entries := mkSlice [entry, sockets.UdpEntry.EMPTY] (by simp), count := 1#usize } }
+    let two : AppBorrowSockets := { ss with udp := { ss.udp with
+      entries := mkSlice [entry, entry] (by simp), count := 2#usize } }
+    sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem ss =
+      ok (.Ok { tag, row := 0#u32 }, one) ∧
+    sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem one =
+      ok (.Ok { tag, row := 1#u32 }, two) := by
+  dsimp only
+  let e : sockets.UdpEntry :=
+    { sockets.UdpEntry.EMPTY with tag, generation := 1#u32, state := .Named }
+  let es1 : Slice sockets.UdpEntry := mkSlice [e, sockets.UdpEntry.EMPTY] (by simp)
+  let es2 : Slice sockets.UdpEntry := mkSlice [e, e] (by simp)
+  let one : AppBorrowSockets := { ss with udp := { ss.udp with entries := es1, count := 1#usize } }
+  let two : AppBorrowSockets := { ss with udp := { ss.udp with entries := es2, count := 2#usize } }
+  change sockets.SocketSet.add_udp _ _ ss = ok (.Ok ⟨tag, 0#u32⟩, one) ∧
+    sockets.SocketSet.add_udp _ _ one = ok (.Ok ⟨tag, 1#u32⟩, two)
+  have row0 := concrete_row_u32_zero
+  have row1 : sockets.row_u32 1#usize = ok (some 1#u32) := by
+    unfold sockets.row_u32; simp only [lift, Std.bind_ok]
+    have maxVal : (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val = 2 ^ 32 - 1 := by
+      rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt usize_max_ge_u32_max]; rfl
+    have fits : ¬ ((1#usize : Usize) > UScalar.cast .Usize core.num.U32.MAX) := by
+      change ¬ (1#usize).val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val
+      rw [maxVal]
+      decide
+    simp only [fits, ↓reduceIte, concrete_cast_usize_1_u32]
+  have generation : (0#u32 : U32) + 1#u32 = ok 1#u32 := by
+    obtain ⟨x, hx, val⟩ := Library.ok_of_spec (U32.add_spec (x := 0#u32) (y := 1#u32) (by scalar_tac))
+    rwa [show x = 1#u32 from UScalar.eq_of_val_eq val] at hx
+  have count1 := StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
+  have count2 := StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
+  have get0 : ss.udp.entries[0#usize]? = some sockets.UdpEntry.EMPTY := by
+    change ss.udp.entries.val[0]? = _
+    simp [entries, concreteUdpEntries, mkSlice_val]
+  have getOne0 : one.udp.entries[0#usize]? = some e := by
+    change es1.val[0]? = _
+    simp [es1, mkSlice_val]
+  have getOne1 : one.udp.entries[1#usize]? = some sockets.UdpEntry.EMPTY := by
+    change es1.val[1]? = _
+    simp [es1, mkSlice_val]
+  have emptyInactive : sockets.UdpEntry.EMPTY.state ≠ .Leaving := by simp [sockets.UdpEntry.EMPTY]
+  have free0 := borrowed_udp_reclaim_inactive ss 0#usize get0 emptyInactive
+  have keep0 := borrowed_udp_reclaim_inactive one 0#usize getOne0 (by intro wrong; cases wrong)
+  have free1 := borrowed_udp_reclaim_inactive one 1#usize getOne1 emptyInactive
+  have write0 : ss.udp.entries.set_opt 0#usize (some e) = es1 := by
+    rw [entries]
+    exact mkSlice2_set_opt_0 sockets.UdpEntry.EMPTY sockets.UdpEntry.EMPTY e
+  have same0 : es1.set_opt 0#usize (some e) = es1 := mkSlice2_set_opt_0 e sockets.UdpEntry.EMPTY e
+  have write1 : es1.set_opt 1#usize (some e) = es2 := mkSlice2_set_opt_1 e sockets.UdpEntry.EMPTY e
+  have physicalOne : sockets.udp.UdpSockets.rows borrowUdpSockMem one.udp = ok 2#usize := physical
+  constructor
+  · unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add
+    rw [physical, Std.bind_ok, sockets.udp.UdpSockets.add_loop]
+    simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, free0, Std.bind_ok]
+    simp only [borrowUdpSockMem, borrowUdpSocketsMemory,
+      core.convert.AsMutMut.as_mut, Slice.Insts.CoreConvertAsMutSlice.as_mut,
+      core.slice.Slice.get_mut, get0, Std.bind_ok, uncurry_apply_pair, sockets.UdpEntry.EMPTY,
+      show (0#u32 : U32) < core.num.U32.MAX by decide, ↓reduceIte, generation,
+      tagRead, count, count1, row0]
+    simp only [e, sockets.UdpEntry.EMPTY] at write0
+    rw [write0]
+  · unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add
+    rw [physicalOne, Std.bind_ok, sockets.udp.UdpSockets.add_loop]
+    simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, keep0, Std.bind_ok]
+    simp only [borrowUdpSockMem, borrowUdpSocketsMemory, core.convert.AsMutMut.as_mut,
+      Slice.Insts.CoreConvertAsMutSlice.as_mut, core.slice.Slice.get_mut, getOne0, Std.bind_ok,
+      uncurry_apply_pair, show e.state = .Named from rfl, Bool.false_eq_true, ↓reduceIte,
+      count1]
+    rw [show one.udp.entries.set_opt 0#usize (some e) = one.udp.entries from same0]
+    rw [sockets.udp.UdpSockets.add_loop]
+    simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
+    have free1Fields : sockets.udp.UdpSockets.free_if_settled borrowUdpSockMem
+        ⟨one.udp.set, one.udp.udp, one.udp.entries, one.udp.count, one.udp.queue_entries,
+          one.udp.queue_bytes, one.udp.payload4_max, one.udp.payload6_max⟩ 1#usize = ok one.udp := free1
+    simp only [borrowUdpSockMem, borrowUdpSocketsMemory] at free1Fields
+    rw [free1Fields, Std.bind_ok]
+    simp only [core.convert.AsMutMut.as_mut,
+      Slice.Insts.CoreConvertAsMutSlice.as_mut, core.slice.Slice.get_mut, getOne1, Std.bind_ok,
+      uncurry_apply_pair, sockets.UdpEntry.EMPTY, show (0#u32 : U32) < core.num.U32.MAX by decide,
+      ↓reduceIte, generation, show sockets.tag_of one.udp.set 1#u32 = ok tag from tagRead,
+      show one.udp.count + 1#usize = ok 2#usize from count2, row1]
+    have writeOne : one.udp.entries.set_opt 1#usize (some e) = es2 := write1
+    simp only [e, sockets.UdpEntry.EMPTY] at writeOne
+    rw [writeOne]
+
 /-- From `StandardBorrowedSocketStart`, executes actual `add_udp` x 2,
 `borrowedUdpBind` x 2 (distinct nonzero ports `portA ≠ portB`), and
 `borrowedUdpSend` (nonempty payload `data`, `0 < data.length ≤ 1452` to
@@ -403,20 +531,6 @@ theorem standard_borrowed_udp_pair_send_without_poll
       ∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hB out dest data.val := by
   obtain ⟨t1, ht1⟩ := tag_of_exists 7#u32 1#u32
   have hNz1 : t1 ≠ 0#u64 := tag_of_ne_zero ht1 (by decide)
-  have hR0 := concrete_row_u32_zero
-  have hR1 : sockets.row_u32 1#usize = ok (some 1#u32) := by
-    unfold sockets.row_u32; simp only [lift, Std.bind_ok]
-    have hCastMax : (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val = 2 ^ 32 - 1 := by
-      rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt usize_max_ge_u32_max]; rfl
-    have hNG : ¬ ((1#usize : Usize) > UScalar.cast .Usize core.num.U32.MAX) := by
-      intro h; have : (1#usize : Usize).val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val := h
-      rw [hCastMax] at this; change 1 > 2 ^ 32 - 1 at this; omega
-    simp only [hNG, ↓reduceIte, concrete_cast_usize_1_u32]
-  have hGen1 : (0#u32 : U32) + 1#u32 = ok 1#u32 := by
-    obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (U32.add_spec (x := 0#u32) (y := 1#u32) (by scalar_tac))
-    rwa [show x = 1#u32 from UScalar.eq_of_val_eq hxv] at hx
-  have hCnt1 : (0#usize : Usize) + 1#usize = ok 1#usize := StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
-  have hCnt2 : (1#usize : Usize) + 1#usize = ok 2#usize := StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
   have hRows2 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count ss.udp.udp.rows = ok 2#usize := by
     rw [start.udpRows]
     simp [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
@@ -430,46 +544,14 @@ theorem standard_borrowed_udp_pair_send_without_poll
   let es2 : Slice sockets.UdpEntry := mkSlice [e1, e1] (by simp)
   let s₁ : AppBorrowSockets := { ss with udp := { ss.udp with entries := es1, count := 1#usize } }
   let s₂ : AppBorrowSockets := { ss with udp := { ss.udp with entries := es2, count := 2#usize } }
-  have hAdd1 : sockets.SocketSet.add_udp borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) ss = ok (.Ok hA, s₁) := by
-    unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
-    dsimp only [borrowUdpSocketsMemory]
-    rw [hRows2, Std.bind_ok]
-    unfold sockets.udp.UdpSockets.add_loop
-    have hGet0 : concreteUdpEntries[0#usize]? = some sockets.UdpEntry.EMPTY := by
-      rw [slice_getElem?_eq_val]; simp [concreteUdpEntries, mkSlice_val]
-    have hSet0 : concreteUdpEntries.set_opt 0#usize (some e1) = es1 :=
-      mkSlice2_set_opt_0 sockets.UdpEntry.EMPTY sockets.UdpEntry.EMPTY e1
-    simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
-      start.udpEntries, start.udpCount, start.udpSet,
-      core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-      Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-      core.slice.Slice.get_mut, hGet0, Std.bind_ok, uncurry_apply_pair,
-      sockets.UdpEntry.EMPTY, show (0#u32 : U32) < core.num.U32.MAX by decide,
-      hGen1, ht1, hCnt1, hR0]
-    simp only [hA, s₁, ← hSet0, e1, sockets.UdpEntry.EMPTY, start.udpSet]
-  have hAdd2 : sockets.SocketSet.add_udp borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) s₁ = ok (.Ok hB, s₂) := by
-    unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
-    dsimp only [borrowUdpSocketsMemory]
-    rw [show s₁.udp.udp.rows = ss.udp.udp.rows from rfl, hRows2, Std.bind_ok]
-    unfold sockets.udp.UdpSockets.add_loop
-    have hGet0 : es1[0#usize]? = some e1 := by rw [slice_getElem?_eq_val]; simp [es1, mkSlice_val]
-    have hGet1 : es1[1#usize]? = some sockets.UdpEntry.EMPTY := by
-      rw [slice_getElem?_eq_val]; simp [es1, mkSlice_val]
-    have hSet0Id : es1.set_opt 0#usize (some e1) = es1 := mkSlice2_set_opt_0 e1 sockets.UdpEntry.EMPTY e1
-    have hSet1 : es1.set_opt 1#usize (some e1) = es2 := mkSlice2_set_opt_1 e1 sockets.UdpEntry.EMPTY e1
-    have hE1St : e1.state = .Named := rfl
-    simp only [s₁, show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
-      core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-      Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-      core.slice.Slice.get_mut, hGet0, hE1St, Bool.false_eq_true, Std.bind_ok, uncurry_apply_pair,
-      hSet0Id, hCnt1]
-    unfold sockets.udp.UdpSockets.add_loop
-    simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte, start.udpSet,
-      core.convert.AsMutMut.as_mut, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-      core.slice.Slice.get_mut, hGet1, Std.bind_ok, uncurry_apply_pair,
-      sockets.UdpEntry.EMPTY, show (0#u32 : U32) < core.num.U32.MAX by decide,
-      hGen1, ht1, hCnt2, hR1]
-    simp only [hB, s₂, ← hSet1, e1, sockets.UdpEntry.EMPTY, start.udpSet]
+  have hTag : sockets.tag_of ss.udp.set 1#u32 = ok t1 := by
+    rw [start.udpSet]
+    exact ht1
+  have adds :
+      sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem ss = ok (.Ok hA, s₁) ∧
+      sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ = ok (.Ok hB, s₂) :=
+    borrowed_udp_add_empty_pair ss t1 start.udpEntries start.udpCount hRows2 hTag
+  obtain ⟨hAdd1, hAdd2⟩ := adds
   have hRowOfA : ∀ (u : AppBorrowUdpState),
       sockets.udp.UdpSockets.row_of (borrowUdpSocketsMemory .Off)
         { ss.udp with udp := u, entries := es2, count := 2#usize } hA = ok (.Ok 0#usize) := by
