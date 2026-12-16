@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePrefix
 import StackProofs.Top.Glue.PollPublicMixedLifecycleStep
+import StackProofs.Top.Glue.PollCursorFreshTransportTurn
 
 /-! # Route-capable `pollBeforeEgress` and poll-step lifting over `PollFrameInvariant`
 
@@ -61,20 +62,22 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "RMixedBundle" devMtu:max init:max =>
+local notation "RMixedBundleAt" devMtu:max init:max guard:max =>
   AdmittedClockJoinedBundle R MB tcp udp
     (tcpHostApiWithSettleOn Tcp devMtu)
     (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init guard
+local notation "RMixedBundle" devMtu:max init:max => RMixedBundleAt devMtu init none
 
 /-- Route-capable `pollBeforeEgress` preservation over any `PollFrameInvariant`
 socket predicate using `laws.udpSyncBatch` when a slow sync occurs (zero
 `EmptyRouting` or `EmptySixFitContext` precondition). -/
 theorem routedMixed_poll_before_egress_with_sync
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial headerGuard}
     (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ socketPred)
     (hInvPred : PollFrameInvariant udp socketPred)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
@@ -457,10 +460,176 @@ theorem admitted_routedMixed_poll_step_from_prefix
     ⟨input, mid, changed, swept, rx, tx, prepared, hRx, hFlag, egressRun, hTx, sweep, hAns, ifaceEq, devEq⟩
   exact ⟨midPt.control, final, hObs, hObs.toPollStepTrace, hStateOut, hFinalLayers⟩
 
+/-- The exact routed public poll runs both the ceiling prefix and the reached
+egress invariants on the same native execution and device traces. -/
+theorem admitted_routedMixed_poll_step_from_reached_prefix
+    {bundleInitial initial joined : Layers} {deviceMtu : U32} {socketPred : Socks → Prop}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial
+      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+    {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {start out : State} {control : Control} {timestamp : time.Instant} {answer : iface.PollResult}
+    (hInvPred : PollFrameInvariant udp socketPred)
+    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (exactTx : ∀ now, ExactTxGrant driver now)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+      (AdmittedRouteLifecycleStagedLive bundle linkLaws socketPred) initial start.ifaceState start.sockets control joined)
+    (hPrefix : ∀ {input : Input},
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      ∃ controlEntry joinedEntry,
+        PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial joinedEntry ∧
+        RelatedByRows TcpRows input.state.ifaceState input.state.sockets controlEntry joinedEntry ∧
+        PollIfaceInvariants input.state.ifaceState ∧
+        AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
+        socketPred input.state.sockets ∧
+        AdmittedStagedOuter bundle linkLaws input.state.ifaceState.stack joinedEntry ∧
+        input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
+    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+      ok (answer, out.toTuple)) :
+    ∃ controlOut final,
+      PublicPollStepObservation driver tcp udp start out timestamp answer ∧
+      PollStepTrace driver tcp udp start out timestamp ∧
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+        (AdmittedRouteLifecycleStagedLive bundle linkLaws socketPred) initial out.ifaceState out.sockets controlOut final ∧
+      AdmittedLayerStatesLive bundle final := by
+  obtain ⟨input, mid, changed, swept, prepared, egressRun, sweep, hAns, ifaceEq, devEq⟩ :=
+    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
+  obtain ⟨rx, hRx, hFlag⟩ := poll_before_egress_observes_rx driver tcp udp prepared
+  obtain ⟨controlEntry, joinedEntry, hEntryReach, hEntryRel, hEntryIface, hEntryReady, hEntryPred,
+    hEntryStaged, hEntryQuiet⟩ := hPrefix prepared
+  obtain ⟨hMidIface, _, _⟩ := egress_loop_keeps_iface_invariants egressRun hEntryIface
+  have hOutIface : PollIfaceInvariants out.ifaceState := by rw [← ifaceEq]; exact hMidIface
+  have exactLink : joined.lower.lower = start.ifaceState.stack.link :=
+    congrArg (fun j : Layers => j.lower.lower) stateInv.related.2
+  have media := pollBeforeEgress_medium_and_isIp prepared
+  have medium {link log history} (reached : Rel₁ link log history) :
+      link.medium = if input.isIp then .Ip else .Ethernet := by
+    rw [staged_outer_link_medium_eq_sf stateInv.startLive.2.2.2 linkMediumStable reached,
+      exactLink, ← media.1]
+    exact media.2.2
+  have hEgress : ∀ {tcpIdle : Bool},
+      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+        (openPollAddressedConfigApi tcp udp deviceMtu false) initial
+        (fun pt => RelatedByRows TcpRows pt.concrete.ifaceState pt.concrete.sockets pt.control pt.joined ∧
+          (AdmittedNativePollReady udp pt.concrete.ifaceState pt.concrete.sockets ∧
+            pt.concrete.ifaceState.stack.last_now = input.state.ifaceState.stack.last_now ∧
+            OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now pt.joined) ∧
+          socketPred pt.concrete.sockets) (some (fun s => IpPollClockReady s.ifaceState.stack)) := by
+    intro tcpIdle
+    have hBase := admitted_egress_history_at_reached_clock (bundle := bundle) (initial := initial)
+      (tcpIdle := tcpIdle) (udpEmpty := input.udpEmpty) (tick := input.state.ifaceState.stack.last_now)
+      tcpRows udpRows sizeBound ipHeaderBound (exactTx input.now) medium ipPayloadFits bareIpMtus ethCoherent
+    have hLift := egressHistorySpec_with_poll_frame_inv udpRows
+      (fun pt h => h.2.1.socketsReady.readable) hInvPred hBase
+    have hEq : (fun pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr =>
+          AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now pt ∧
+          socketPred pt.concrete.sockets) =
+        (fun pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr =>
+          RelatedByRows TcpRows pt.concrete.ifaceState pt.concrete.sockets pt.control pt.joined ∧
+          (AdmittedNativePollReady udp pt.concrete.ifaceState pt.concrete.sockets ∧
+            pt.concrete.ifaceState.stack.last_now = input.state.ifaceState.stack.last_now ∧
+            OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now pt.joined) ∧
+          socketPred pt.concrete.sockets) := by
+      funext pt
+      exact propext ⟨fun ⟨⟨r, n, c, o⟩, p⟩ => ⟨r, ⟨n, c, o⟩, p⟩,
+        fun ⟨r, ⟨n, c, o⟩, p⟩ => ⟨⟨r, n, c, o⟩, p⟩⟩
+    rwa [hEq] at hLift
+  obtain ⟨midPt, tx, hMidConc, hMidReach, hTxMid, hMidRel, hMidLive⟩ :=
+    egress_loop_history_of_recovering_lower
+      (base := pollUdpCallsApi udp (tcpHostApiWithSettleOn Tcp deviceMtu))
+      (start := ⟨input.state, controlEntry, joinedEntry⟩)
+      (fun ran => with_addressed_config_api ran false)
+      (fun _ _ => hEgress)
+      (fun answerLow stackLow devLow stepLow => by
+        obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
+          recovering_first_lower_step_of_admitted_staged_outer
+            (point := ⟨input.state, controlEntry, joinedEntry⟩) hEntryStaged hEntryReady hEntryRel
+            sizeBound (deviceTransmitExact_of_exactTxGrant input.state.dev (exactTx input.now)) stepLow
+        exact ⟨ctrl, j, frame, call, rows, ⟨ready,
+          (lower_step_keeps_ready stepLow hEntryReady.lowerReady).2, history⟩, hEntryPred⟩)
+      hEntryReach egressRun (fun lower =>
+        (IpPollClockReady.of_lower_drain_run_true lower hEntryReady.lowerReady
+          (Nat.lt_of_le_of_lt hEntryReady.lastNowLeMax max_instant_lt_u64_max) rfl).2)
+  have hSweep' : sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets =
+      ok (swept, out.sockets) := by simpa only [hMidConc] using sweep
+  have hIface' : midPt.concrete.ifaceState = out.ifaceState := by rw [hMidConc, ifaceEq]
+  obtain ⟨final, hFinalReach, hFinalRel, hBook, _, hFinalLayers⟩ :=
+    bundle.finish_egress_poll_preserves_outerChainInvAtIpCeiling tcpRows
+      (fun r => with_addressed_config_api r false) hMidReach hMidRel hMidLive.1.2.2 hSweep' hIface'
+  have hTx : TxDeviceTrace driver input.now input.state.dev tx out.dev := by
+    rw [← devEq]; exact hTxMid
+  have hOutQuiet := egress_and_closing_keep_empty_notices tcpRows egressRun sweep hEntryQuiet
+  have hCtxEq := public_poll_keeps_context returned
+  have hOutPred : socketPred out.sockets :=
+    hInvPred hMidLive.2 (by rw [hBook.udpKept]; exact .refl _)
+  have hOutLive : AdmittedRouteLifecycleStagedLive bundle linkLaws socketPred
+      out.ifaceState out.sockets midPt.control final :=
+    ⟨hMidLive.1.1.of_closing hIface' hBook, by rw [hCtxEq]; exact stateInv.startLive.2.1,
+      hOutPred, Or.inl hFinalLayers.outerInv⟩
+  have hStateOut := PollLiveStateByRows.of_parts hFinalRel hFinalReach hOutIface hOutQuiet hOutLive
+  have hObs : PublicPollStepObservation driver tcp udp start out timestamp answer :=
+    ⟨input, mid, changed, swept, rx, tx, prepared, hRx, hFlag, egressRun, hTx, sweep, hAns, ifaceEq, devEq⟩
+  exact ⟨midPt.control, final, hObs, hObs.toPollStepTrace, hStateOut, hFinalLayers⟩
+
+/-- Compose the exact native routing and socket prefix with the reached-clock
+egress and closing sweep on the same public poll. -/
+theorem admitted_routedMixed_poll_step_at_reached_clock
+    {bundleInitial initial joined : Layers} {deviceMtu : U32} {socketPred : Socks → Prop}
+    {bundle : RMixedBundleAt deviceMtu bundleInitial
+      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+    {start out : State} {control : Control} {timestamp : time.Instant} {answer : iface.PollResult}
+    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄ socketPred)
+    (hInvPred : PollFrameInvariant udp socketPred)
+    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (copyValid : ∀ {source copied : Stack R MB} {log history},
+      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (exactTx : ∀ now, ExactTxGrant driver now)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+      (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred) initial start.ifaceState start.sockets control joined)
+    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+      ok (answer, out.toTuple)) :
+    ∃ controlOut final,
+      PublicPollStepObservation driver tcp udp start out timestamp answer ∧
+      PollStepTrace driver tcp udp start out timestamp ∧
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred) initial out.ifaceState out.sockets controlOut final ∧
+      AdmittedLayerStatesLive bundle final := by
+  refine admitted_routedMixed_poll_step_from_reached_prefix hInvPred tcpRows udpRows sizeBound
+    ipHeaderBound exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv ?_ returned
+  intro _ prepared
+  exact routedMixed_poll_before_egress_with_sync laws hInvPred tcpRows udpRows entries stateInv.prior
+    stateInv.related stateInv.startLive.1 stateInv.ifaceInvariants stateInv.quiet
+    (fun _ => stateInv.startLive.2.1) stateInv.startLive.2.2.1 stateInv.startLive.2.2.2 copyValid prepared
+
 end RoutedMixedPrefix
 
 #print axioms routedMixed_poll_before_egress_with_sync
 #print axioms routedMixed_poll_before_egress_no_sync
 #print axioms admitted_routedMixed_poll_step_from_prefix
+#print axioms admitted_routedMixed_poll_step_from_reached_prefix
+#print axioms admitted_routedMixed_poll_step_at_reached_clock
 
 end StackGlue.Poll

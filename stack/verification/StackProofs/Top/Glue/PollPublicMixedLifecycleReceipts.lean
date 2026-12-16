@@ -68,12 +68,13 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "MixedBundle" devMtu:max init:max =>
+local notation "MixedBundleAt" devMtu:max init:max guard:max =>
   AdmittedClockJoinedBundle R MB tcp udp
     (tcpHostApiWithSettleOn Tcp devMtu)
     (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init guard
+local notation "MixedBundle" devMtu:max init:max => MixedBundleAt devMtu init none
 
 private theorem egressCursor_map_inv_m {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {now : time.Instant} {dev0 : D} {ready : State} {inv₁ inv₂ : Point → Prop}
@@ -97,13 +98,13 @@ private theorem egressCursor_inv_m {Q A : Type} {api : Api Layers Q A} {initial 
 preserve any `PollFrameInvariant udp socketPred`. -/
 theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A}
     {initial : Layers} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
-    {inv : Point → Prop} {socketPred : Socks → Prop}
+    {inv : Point → Prop} {socketPred : Socks → Prop} {phase : Option (State → Prop)}
     (udpRows : RowsLawful UdpRows)
     (hReadOf : ∀ pt, inv pt → ∃ n, (UdpRows).count pt.concrete.sockets.udp.udp.rows = ok n)
     (hInvPred : PollFrameInvariant udp socketPred)
-    (base : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv) :
+    (base : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial
-      (fun pt => inv pt ∧ socketPred pt.concrete.sockets) where
+      (fun pt => inv pt ∧ socketPred pt.concrete.sockets) phase where
   lowerStep := fun pt ans st dev ⟨hI, hP⟩ hLow => by
     obtain ⟨ctrl, j, out, hCall, hI'⟩ := base.lowerStep pt ans st dev hI hLow
     exact ⟨ctrl, j, out, hCall, hI', hP⟩
@@ -133,17 +134,26 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
     have hRead0 : ∃ n, (UdpRows).count _ = ok n := hEq0 ▸ hReadOf pt0 hI0
     have hPred' : socketPred _ := hInvPred hPred (turn_pollFrame udpRows hRead0 hTurn)
     have hOut := base.turn (egressCursor_map_inv_m (fun _ h => h.1) cursor) elig hAct hTurn
-    cases hOut with
+    apply withArrivalEvidence_map _ hOut
+    intro outcome
+    cases outcome with
     | settled notRetry reach tx live => exact .settled notRetry reach tx ⟨live, hPred'⟩
     | retry reach tx handoff liveMid => exact .retry reach tx handoff ⟨liveMid, hPred'⟩
+
+  readyAfterSetTcpNow := base.readyAfterSetTcpNow
+  readyAfterLowerDrain := by
+    intro point stack dev before marked live lower
+    exact base.readyAfterLowerDrain point live.1 lower
+  readyAfterRound := base.readyAfterRound
 
 /-- Generalized `pull_phase` preservation over any `PollFrameInvariant` socket
 predicate (with an optional slow-sync callback invoked only when
 `changed = true ∧ needs = true`). -/
 theorem mixed_staged_outer_pull_phase
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : MixedBundle deviceMtu bundleInitial}
+    {bundle : MixedBundleAt deviceMtu bundleInitial headerGuard}
     (linkLaws : LinkStagedClockLaws R MB Rel₁)
     (hInvPred : PollFrameInvariant udp socketPred)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
