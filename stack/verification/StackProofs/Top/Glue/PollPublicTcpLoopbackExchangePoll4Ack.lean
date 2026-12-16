@@ -1,0 +1,209 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckTake
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Ack
+import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open StackEffect.StorageSliceVec
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+private abbrev udpSockMem := vecUdpSocketsMemory .Off
+
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
+variable {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+variable {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
+variable {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
+variable {p1 : BareIpLoopbackPoll1SynOutcome opened}
+variable {p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1}
+
+/-- Actual prepare on the reached pair when both native rows are quiet. -/
+theorem bare_ip_loopback_tcp_prepare_quiet_pair
+    (p3 : BareIpLoopbackPoll3AckOutcome p2) (server : LoopbackTcpRow) (host : AppVecTcpHost)
+    (rows : host.rows = loopbackTwoTcpRows server p3.ackTx.clientQuiet)
+    (clock : host.clock = 0#u64) (owed : host.owed_len = 0#usize)
+    (deferred : host.deferred_mask = 0#u8) (turn : host.turn = 0#usize)
+    (prepared : host.prepared = .Nothing)
+    (wake : server.incarnation.timers.wake > 0#u64)
+    (tw : server.incarnation.tw_at_far = false) (owes : server.owes = false) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      vecTcpMemory host 0#u64 = ok (none, host) := by
+  have serverQuiet :=
+    loopback_tcp_row_prepare_quiet host server p3.ackTx.clientQuiet 0#usize rows clock
+      (Or.inl rfl) (by simpa using wake) (by simpa using tw) (by simpa using owes)
+  have clientQuiet :=
+    loopback_tcp_row_prepare_quiet host server p3.ackTx.clientQuiet 1#usize rows clock
+      (Or.inr rfl)
+      (by
+        simp [p3.ackTx.clientFields.timers]
+        unfold conn.Timers.NONE seq.FAR
+        decide)
+      (by simp [p3.ackTx.clientFields.twAtFar])
+      (by simp [p3.ackTx.clientFields.owes])
+  have choose := loopback_choose_len_two host host server p3.ackTx.clientQuiet
+    owed deferred rows turn serverQuiet none clientQuiet
+  have unchanged : { host with prepared := .Nothing } = host := by
+    cases host
+    simp_all
+  rw [unchanged] at choose
+  rw [TcpEffect.Tcp.layer_prepare_eq, choose, Std.bind_ok, Std.uncurry_apply_pair]
+
+/-- The real fourth poll finishes on the host that consumed the final ACK. -/
+structure BareIpLoopbackPoll4AckOutcome
+    (p3 : BareIpLoopbackPoll3AckOutcome p2) (ackedHost : AppVecTcpHost) where
+  ss4 : AppVecSockets
+  poll4 :
+    iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
+      loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
+      ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, ss4)
+  tcpHost : ss4.tcp.host = ackedHost
+  tcpEntries : ss4.tcp.entries = p3.ss3.tcp.entries
+  udp : ss4.udp = p3.ss3.udp
+  configGen : ss4.config_gen = p3.ss3.config_gen
+
+/-- Compose the fourth public poll from the exact native ACK receive and the
+quiet native successor. The facade executes its actual pull, egress and sweep. -/
+theorem bare_ip_loopback_tcp_poll4_after_ack
+    (p3 : BareIpLoopbackPoll3AckOutcome p2) (bytes : Slice U8) (ackedHost : AppVecTcpHost)
+    (payload : bytes.val = p3.ackFrame.val.drop 20)
+    (nativeTake : Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host
+      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes
+      .Taken false 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost))
+    (noReports : ackedHost.reports_owed = false)
+    (quietPrepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      vecTcpMemory ackedHost 0#u64 = ok (none, ackedHost)) :
+    Nonempty (BareIpLoopbackPoll4AckOutcome p3 ackedHost) := by
+  have takeEverySlice (segment : Slice U8) (same : segment.val = p3.ackFrame.val.drop 20) :
+      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segment
+        .Taken false 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost) := by
+    have segmentEq : segment = bytes := Slice.ext segment bytes (same.trans payload.symm)
+    rw [segmentEq]
+    exact nativeTake
+  have received := bare_ip_loopback_receive_one_tcp_frame p3.iface3 p3.ss3 p3.ackFrame p3.ipDatagram
+    (.Row 0#usize) ackedHost p3.quiet3
+    (by rw [p3.ss3TcpCount]; decide)
+    (by rw [p3.frameLen]; decide) (by rw [p3.frameLen]; decide)
+    p3.ipv4Encodes p3.ipIhl (by rw [p3.ipTotalLen, p3.frameLen])
+    p3.ipTos p3.ipMf p3.ipFragOff p3.ipProto p3.ipSrc p3.ipDst takeEverySlice
+  let receivedSockets : AppVecSockets :=
+    { p3.ss3 with
+      tcp := { p3.ss3.tcp with host := ackedHost, due_at := 0#u64, input := true, touched := true },
+      arrived_changed := true }
+  have pulled := bare_ip_loopback_pull_phase_quiet p3.iface3 receivedSockets p3.quiet3
+    noReports p3.ss3UdpSendErr p3.ss3UdpCount
+  let pulledSockets : AppVecSockets := { receivedSockets with udp_quiet := true }
+  let waitingSweep : AppVecSockets :=
+    { pulledSockets with tcp := { pulledSockets.tcp with now := 0#u64, input := false, touched := true } }
+  let finalSockets : AppVecSockets :=
+    { waitingSweep with
+      tcp := { waitingSweep.tcp with touched := false, called := false, reported := false } }
+  have swept : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem waitingSweep =
+      ok (waitingSweep.tcp.called || waitingSweep.tcp.reported, finalSockets) := by
+    unfold sockets.upper.SocketSet.finish_egress_poll
+    have touched : waitingSweep.tcp.touched = true := rfl
+    have noRoom : waitingSweep.tcp.room_given = false := p3.ss3TcpRoomGiven
+    have noPending : waitingSweep.tcp.pending = false := p3.ss3TcpPending
+    rw [touched, ite_eq_left rfl]
+    simp [noRoom, noPending, finalSockets]
+  have finished := bare_ip_loopback_egress_quiet_multi p3.iface3 pulledSockets finalSockets
+    (waitingSweep.tcp.called || waitingSweep.tcp.reported) p3.quiet3 rfl rfl quietPrepare swept
+  have poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
+      loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
+      ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=
+    bare_ip_loopback_poll_synced p3.iface3 p3.iface3 p3.iface3 p3.iface3
+      ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 receivedSockets pulledSockets finalSockets
+      true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
+      received pulled finished
+  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl⟩
+
+/-- The two actual established rows and final public poll are tied to
+the exact predecessor which emitted the final ACK. -/
+structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcome p2) where
+  host : AppVecTcpHost
+  server : LoopbackTcpRow
+  polled : BareIpLoopbackPoll4AckOutcome p3 host
+  rows : polled.ss4.tcp.host.rows = loopbackTwoTcpRows server p3.ackTx.clientQuiet
+  serverState : server.incarnation.state = .Established
+  serverSendUna : server.incarnation.send.una = p2.synAckTx.srvNext64
+  serverSendMax : server.incarnation.send.max = p2.synAckTx.srvNext64
+  serverRecvNext : server.incarnation.recv.next = p2.cliNext64
+  serverQuiet : LoopbackFinalAckServerQuiet server
+
+/-- The fourth public poll executes the actual emitted final ACK on the
+reached host, completes native egress, and returns both established rows. -/
+theorem bare_ip_loopback_tcp_poll4_ack
+    (p3 : BareIpLoopbackPoll3AckOutcome p2)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
+    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
+    Nonempty (BareIpLoopbackTcpEstablishedOutcome p3) := by
+  have fits : (p3.ackFrame.val.drop 20).length ≤ Usize.max :=
+    by rw [List.length_drop]; exact Nat.le_trans (Nat.sub_le _ _) p3.ackFrame.length_ineq
+  let bytes : Slice U8 := Slice.from (p3.ackFrame.val.drop 20) fits
+  have payload : bytes.val = p3.ackFrame.val.drop 20 := Slice.from_val _ _
+  obtain ⟨host, server, take, shape, state, una, max, recv, _, quiet⟩ :=
+    bare_ip_loopback_tcp_take_final_ack_quiet p2 p3 fields storage early keepAlive bytes payload
+  have rows : host.rows = loopbackTwoTcpRows server p3.ackTx.clientQuiet :=
+    congrArg (fun h : AppVecTcpHost => h.rows) shape
+  have clock : host.clock = 0#u64 := by
+    calc
+      host.clock = p3.ss3.tcp.host.clock := by nth_rw 1 [shape]
+      _ = 0#u64 := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+        exact opened.hostClock
+  have owed : host.owed_len = 0#usize := by
+    calc
+      host.owed_len = p3.ss3.tcp.host.owed_len := by nth_rw 1 [shape]
+      _ = 0#usize := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+        exact opened.hostOwedLen
+  have deferred : host.deferred_mask = 0#u8 := by
+    calc
+      host.deferred_mask = p3.ss3.tcp.host.deferred_mask := by nth_rw 1 [shape]
+      _ = 0#u8 := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+        exact opened.hostDeferredMask
+  have turn : host.turn = 0#usize := by
+    calc
+      host.turn = p3.ss3.tcp.host.turn := by nth_rw 1 [shape]
+      _ = 0#usize := by rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq]
+  have prepared : host.prepared = .Nothing := by
+    calc
+      host.prepared = p3.ss3.tcp.host.prepared := by nth_rw 1 [shape]
+      _ = .Nothing := by rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq]
+  have noReports : host.reports_owed = false := by
+    calc
+      host.reports_owed = p3.ss3.tcp.host.reports_owed := by nth_rw 1 [shape]
+      _ = false := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+        exact opened.hostReportsOwed
+  have prepare := bare_ip_loopback_tcp_prepare_quiet_pair p3 server host rows clock owed deferred turn
+    prepared quiet.wake quiet.twAtFar quiet.owes
+  obtain ⟨polled⟩ := bare_ip_loopback_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
+  exact ⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet⟩
+
+/-- A complete public handshake from the actual opened two-row fixture. -/
+theorem bare_ip_loopback_tcp_established
+    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
+    (distinct : serverPort ≠ clientPort) :
+    ∃ first : BareIpLoopbackPoll1SynOutcome opened,
+      ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
+        ∃ third : BareIpLoopbackPoll3AckOutcome second,
+          Nonempty (BareIpLoopbackTcpEstablishedOutcome third) := by
+  obtain ⟨first⟩ := bare_ip_loopback_tcp_poll1_syn_egress opened
+  obtain ⟨second, fields, early, keepAlive, storage⟩ :=
+    bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage distinct first
+  obtain ⟨third⟩ := bare_ip_loopback_tcp_poll3_ack second
+  exact ⟨first, second, third, bare_ip_loopback_tcp_poll4_ack third fields storage early keepAlive⟩
+
+#print axioms bare_ip_loopback_tcp_prepare_quiet_pair
+#print axioms bare_ip_loopback_tcp_poll4_after_ack
+#print axioms bare_ip_loopback_tcp_poll4_ack
+#print axioms bare_ip_loopback_tcp_established
+
+end StackGlue.Poll

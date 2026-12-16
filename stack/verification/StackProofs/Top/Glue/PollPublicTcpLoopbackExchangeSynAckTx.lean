@@ -130,6 +130,15 @@ structure BareIpLoopbackServerSynAckFields
   rttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
   karn : after.incarnation.karn = { seq := serverNext, sent_at := 0#u64, active := true }
   retransmit : after.incarnation.timers.retransmit = 1000#u64
+  timers : after.incarnation.timers =
+    { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 }
+  sendBufLen : after.send_buffer.len = 0#usize
+  flightRetryEnd : after.flight.retry_end = 0#u64
+  recovery : after.incarnation.congestion.recovery = .None
+  ackOwed : after.incarnation.ack_owed = false
+  resend : after.incarnation.resend = .No
+  keepAliveOwed : after.incarnation.keep_alive_owed = .No
+  noTimerHold : after.incarnation.ecn.timer_hold = false
 
 /-- The send ring, flight, SACK scoreboard and RTT state read by the native
 sequence advancement on the server. -/
@@ -421,18 +430,18 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
         have hMax : U64.max = 18446744073709551615 := by scalar_tac
         omega)
     simp [synAckPlan, hNextNe, hRetFar, hEcnHoldOff, hSat1000]
+  have hAckFar : self8.incarnation.timers.ack = seq.FAR := rfl
+  have hTwFar : self8.incarnation.timers.time_wait = seq.FAR := by
+    change serverSeated.incarnation.timers.time_wait = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+  have hIdleFar : self8.incarnation.timers.idle = seq.FAR := by
+    change serverSeated.incarnation.timers.idle = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+  have hPersFar0 : self6.incarnation.timers.persist = seq.FAR := by
+    change serverSeated.incarnation.timers.persist = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+  have hPersFar : self8.incarnation.timers.persist = seq.FAR := by
+    change TcpEffect.sentPersistNoArm self6 0#u64 = seq.FAR
+    unfold TcpEffect.sentPersistNoArm; simp [hPersFar0]
   have hWake1000 : wake64 = 1000#u64 := by
     apply UScalar.eq_of_val_eq
-    have hAckFar : self8.incarnation.timers.ack = seq.FAR := rfl
-    have hTwFar : self8.incarnation.timers.time_wait = seq.FAR := by
-      change serverSeated.incarnation.timers.time_wait = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
-    have hIdleFar : self8.incarnation.timers.idle = seq.FAR := by
-      change serverSeated.incarnation.timers.idle = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
-    have hPersFar0 : self6.incarnation.timers.persist = seq.FAR := by
-      change serverSeated.incarnation.timers.persist = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
-    have hPersFar : self8.incarnation.timers.persist = seq.FAR := by
-      change TcpEffect.sentPersistNoArm self6 0#u64 = seq.FAR
-      unfold TcpEffect.sentPersistNoArm; simp [hPersFar0]
     rw [hWakeVal, hRet1000, hAckFar, hTwFar, hPersFar, hIdleFar]
     have h1000 : (1000#u64 : U64).val = 1000 := rfl
     have hFarVal : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR core.num.U64.MAX U64.rMax; decide
@@ -696,7 +705,15 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
       rtt := ?_
       rttConfig := ?_
       karn := rfl
-      retransmit := ?_ }
+      retransmit := hRet1000
+      timers := ?_
+      sendBufLen := ?_
+      flightRetryEnd := ?_
+      recovery := ?_
+      ackOwed := rfl
+      resend := ?_
+      keepAliveOwed := ?_
+      noTimerHold := hEcnHoldOff }
     · change serverSeated.now = _; rw [hSeatedEq]; exact hR.now
     · change serverSeated.incarnation.idle = _; rw [hSeatedEq]; exact hR.idle
     · change serverSeated.early.len = _; rw [hSeatedEq]
@@ -711,7 +728,19 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
     · change serverSeated.flight = _; rw [hSeatedEq]
     · change serverSeated.incarnation.rtt = _; rw [hSeatedEq]
     · change serverSeated.incarnation.rtt_config = _; rw [hSeatedEq]
-    · exact hRet1000
+    · have adjusted : self9.incarnation.timers =
+          { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } := by
+        change conn.Timers.mk self8.incarnation.timers.retransmit self8.incarnation.timers.persist
+          self8.incarnation.timers.time_wait self8.incarnation.timers.ack
+          self8.incarnation.timers.idle wake64 = _
+        rw [hRet1000, hPersFar, hTwFar, hAckFar, hIdleFar, hWake1000]
+        simp [conn.Timers.NONE, seq.FAR]
+      exact adjusted
+    · change serverSeated.send_buffer.len = _; rw [hSeatedEq]; exact hR.sendBufLen
+    · change serverSeated.flight.retry_end = _; rw [hSeatedEq]; exact hR.flightRetryEnd
+    · change serverSeated.incarnation.congestion.recovery = _; rw [hSeatedEq]; exact hR.recovery
+    · change serverSeated.incarnation.resend = _; rw [hSeatedEq]; exact hR.resend
+    · change serverSeated.incarnation.keep_alive_owed = _; rw [hSeatedEq]; exact hR.keepAliveOwed
   · intro input
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · change RingWf (bufLaw vecTcpStorageLaws) serverSeated.send_buffer

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckTail
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckQuiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
 import TcpLayer.Effect.Seq.Reached
 
@@ -101,7 +102,7 @@ private theorem final_ack_native_checksum {bytes : Slice U8} {clientSeq serverAc
 /-- The native TCP state-prediction core consumes the exact final ACK on the
 server slot of the reached pair, writes the established row, and preserves the
 client slot. -/
-theorem bare_ip_loopback_tcp_predict_final_ack
+theorem bare_ip_loopback_tcp_predict_final_ack_quiet
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
@@ -120,7 +121,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
   let row := p2.synAckTx.serverAfter
   let back := fun next : Option LoopbackTcpRow =>
     alloc.vec.Vec.mk ((loopbackTwoTcpRows row client).slice.set_opt 0#usize next)
@@ -128,7 +129,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack
     rw [rows, loopback_row_mut]
     rfl
   obtain ⟨opening, advanced, finalRow, u, lifted, openRun, advance, wnd, after, unsent, finalEq,
-    state, una, max, recv, noReport⟩ := bare_ip_loopback_tcp_server_final_ack_tail p2 fields
+    state, una, max, recv, noReport, quiet⟩ := bare_ip_loopback_tcp_server_final_ack_tail_quiet p2 fields
       storage wire.seg wire.segSequence (by rw [wire.segAck]; exact ackEq) wire.segStamps
   have hClock : ({ row with now := if (0#u64 : U64) > row.now then 0#u64 else row.now } :
       LoopbackTcpRow) = row := by
@@ -176,7 +177,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack
     rw [← fields.stamps]
   have hLift : seq.lift_seq row.incarnation.send.una ackWire = ok p2.synAckTx.srvNext64 := by
     rwa [wire.segAck] at lifted
-  refine ⟨finalRow, ?_, state, una, max, recv, noReport⟩
+  refine ⟨finalRow, ?_, state, una, max, recv, noReport, quiet⟩
   have finalHost : nextHost = { host with rows := loopbackTwoTcpRows finalRow client } := by
     rw [nextEq, noReport, Bool.or_false]
     rfl
@@ -225,6 +226,35 @@ theorem bare_ip_loopback_tcp_predict_final_ack
     ↓reduceIte, lift, Std.bind_ok, Std.uncurry_apply_pair] at tail
   convert tail using 30
 
+/-- The native TCP state-prediction core consumes the exact final ACK on the
+server slot of the reached pair, writes the established row, and preserves the
+client slot. -/
+theorem bare_ip_loopback_tcp_predict_final_ack
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
+    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
+    (host : AppVecTcpHost) (client : LoopbackTcpRow)
+    (rows : host.rows = loopbackTwoTcpRows p2.synAckTx.serverAfter client)
+    (bytes : Slice U8) (ackWire : U32)
+    (wire : LoopbackFinalAckWireFields bytes serverPort clientPort p2.synAckTx.cliAck32 ackWire)
+    (ackEq : UInt32.ofNat ackWire.val = UInt32.ofNat p2.synAckTx.srvNext64.val) :
+    ∃ server : LoopbackTcpRow,
+      Tcp.take_predicted_state_ack vecTcpMemory host 0#usize bytes 0#u64 =
+        ok (some (.Row 0#usize), { host with rows := loopbackTwoTcpRows server client }) ∧
+      server.incarnation.state = .Established ∧
+      server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
+      server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
+      server.incarnation.recv.next = p2.cliNext64 ∧
+      server.reports.pending = false := by
+  obtain ⟨server, run, state, una, max, recv, noReport, _⟩ :=
+    bare_ip_loopback_tcp_predict_final_ack_quiet p2 fields storage early keepAlive host client rows
+      bytes ackWire wire ackEq
+  exact ⟨server, run, state, una, max, recv, noReport⟩
+
+#print axioms bare_ip_loopback_tcp_predict_final_ack_quiet
 #print axioms bare_ip_loopback_tcp_predict_final_ack
 
 end StackGlue.Poll

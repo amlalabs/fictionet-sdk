@@ -24,9 +24,29 @@ def loopbackServerAckAdvanceInput (row : LoopbackTcpRow) (window : U16) : Loopba
       max_window := if core.convert.num.FromU64U16.from window > row.incarnation.send.max_window
         then core.convert.num.FromU64U16.from window else row.incarnation.send.max_window } }
 
+/-- Exact native fields used to decide whether any output follows the final ACK. -/
+structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64) : Prop where
+  flight : TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut before after ack
+  sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
+  sendNext : after.incarnation.send.next =
+    if before.incarnation.send.next < ack then ack else before.incarnation.send.next
+  ackOwed : after.incarnation.ack_owed = before.incarnation.ack_owed
+  keepAliveOwed : after.incarnation.keep_alive_owed = before.incarnation.keep_alive_owed
+  ackTimer : after.incarnation.timers.ack = before.incarnation.timers.ack
+  timeWaitTimer : after.incarnation.timers.time_wait = before.incarnation.timers.time_wait
+  persistTimer : after.incarnation.timers.persist = before.incarnation.timers.persist
+  idleTimer : after.incarnation.timers.idle = before.incarnation.timers.idle
+  wake : after.incarnation.timers.wake.val = min after.incarnation.timers.retransmit.val
+    (min after.incarnation.timers.ack.val (min after.incarnation.timers.time_wait.val
+      (min after.incarnation.timers.persist.val after.incarnation.timers.idle.val))) ∨
+    after.incarnation.timers = before.incarnation.timers
+  twAtFar : after.incarnation.tw_at_far = before.incarnation.tw_at_far
+  retransmit : before.incarnation.send.max = ack → before.incarnation.ecn.timer_hold = false →
+    after.incarnation.timers.retransmit = seq.FAR
+
 /-- Advance the native server's SND.UNA from ISS through the SYN. Its one
 acknowledged sequence number belongs to the SYN and consumes zero send bytes. -/
-theorem loopback_server_advance_final_ack_with_window
+theorem loopback_server_advance_final_ack_with_readback
     (row : LoopbackTcpRow) (window : U16) (ack : U64)
     (state : row.incarnation.state = .Established)
     (fin : row.incarnation.send.fin = .None)
@@ -49,7 +69,8 @@ theorem loopback_server_advance_final_ack_with_window
       advanced.incarnation.send.window = row.incarnation.send.window ∧
       advanced.incarnation.send.iss = row.incarnation.send.iss ∧
       advanced.incarnation.send.fin = .None ∧
-      advanced.reports = row.reports := by
+      advanced.reports = row.reports ∧
+      LoopbackAckAdvanceReadback row advanced ack := by
   let before : LoopbackTcpRow := { loopbackServerAckAdvanceInput row window with recovery_exit := none }
   have issHi : row.incarnation.send.iss.val < seq.LIMIT.val := by omega
   have unaGe : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := by rw [una]
@@ -81,16 +102,66 @@ theorem loopback_server_advance_final_ack_with_window
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) before ack none false
       cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
       storage.congestion storage.rttConfig storage.rtt hRoom
-  rcases post with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hIss,
-    hUna, _, hMax, hWindow, hWl1, hWl2, _, hFin, _, _, hLen, _, hRecv, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hReports, _⟩
+  rcases post with ⟨flight, ackOwed, _, _, _, keepAliveOwed, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, ackTimer, timeWaitTimer, persistTimer,
+    idleTimer, wake, hIss, hUna, next, hMax, hWindow, hWl1, hWl2, _, hFin,
+    sendRing, _, hLen, _, hRecv, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, hReports, _, _, _,
+    _, _, _, twAtFar, _⟩
   have hLength : advanced.send_buffer.len.val = row.send_buffer.len.val := by
     exact (congrArg (fun n : Nat => advanced.send_buffer.len.val = before.send_buffer.len.val - n)
       room).mp hLen
   refine ⟨advanced, ?_, sameState.trans state, hUna, hMax.trans top, hRecv, hLength,
-    hWl1, hWl2, hWindow, hIss, hFin.trans fin, hReports⟩
-  rw [TcpEffect.advance_una_eq]
-  exact run
+    hWl1, hWl2, hWindow, hIss, hFin.trans fin, hReports, ?_⟩
+  · rw [TcpEffect.advance_una_eq]
+    exact run
+  · obtain ⟨consumed, pending, amount, buffer, acknowledged, owes⟩ := flight.updates
+    have originalBuffer : TcpEffect.AdvanceUnaBuffer bRef bMut row consumed advanced.send_buffer := by
+      cases buffer with
+      | clear all clear => exact .clear all clear
+      | consume fits consume => exact .consume fits consume
+    obtain ⟨stoppedRow, stoppedRun, _, _, _, stops, _⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
+        (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) before ack none false
+        cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
+        storage.congestion storage.rttConfig storage.rtt hRoom
+    have sameRow : stoppedRow = advanced := Result.ok_injective (stoppedRun.symm.trans run)
+    refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
+      sendRing, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_⟩
+    intro max holdOff
+    rw [← sameRow]
+    exact stops max.symm holdOff
+
+/-- Advance the native server's SND.UNA from ISS through the SYN. Its one
+acknowledged sequence number belongs to the SYN and consumes zero send bytes. -/
+theorem loopback_server_advance_final_ack_with_window
+    (row : LoopbackTcpRow) (window : U16) (ack : U64)
+    (state : row.incarnation.state = .Established)
+    (fin : row.incarnation.send.fin = .None)
+    (una : row.incarnation.send.una = row.incarnation.send.iss)
+    (top : row.incarnation.send.max = ack)
+    (succ : ack.val = row.incarnation.send.iss.val + 1)
+    (cycle : seq.CYCLE.val ≤ row.incarnation.send.iss.val)
+    (limit : ack.val ≤ seq.LIMIT.val)
+    (cold : ColdMaskSound row) (storage : BareIpLoopbackServerAckStorage row) :
+    ∃ advanced : LoopbackTcpRow,
+      arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput row window) ack none =
+        ok advanced ∧
+      advanced.incarnation.state = .Established ∧
+      advanced.incarnation.send.una = ack ∧
+      advanced.incarnation.send.max = ack ∧
+      advanced.incarnation.recv = row.incarnation.recv ∧
+      advanced.send_buffer.len.val = row.send_buffer.len.val ∧
+      advanced.incarnation.send.wl1 = row.incarnation.send.wl1 ∧
+      advanced.incarnation.send.wl2 = row.incarnation.send.wl2 ∧
+      advanced.incarnation.send.window = row.incarnation.send.window ∧
+      advanced.incarnation.send.iss = row.incarnation.send.iss ∧
+      advanced.incarnation.send.fin = .None ∧
+      advanced.reports = row.reports := by
+  obtain ⟨advanced, run, state, una, top, recv, length, wl1, wl2, window, iss, fin, reports, _⟩ :=
+    loopback_server_advance_final_ack_with_readback row window ack state fin una top succ cycle limit cold storage
+  exact ⟨advanced, run, state, una, top, recv, length, wl1, wl2, window, iss, fin, reports⟩
 
 /-- Advance the native server's SND.UNA from ISS through the SYN. Its one
 acknowledged sequence number belongs to the SYN and consumes zero send bytes. -/

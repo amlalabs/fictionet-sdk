@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckPredict
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckQuiet
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithCe
 
@@ -122,18 +123,18 @@ private theorem ack_take_core
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
   have count : tcpRows.count host.rows = ok 2#usize := by rw [rows]; exact loopback_row_count _ _
   have chosen := ack_find_server host p2.synAckTx.serverAfter client rows p2.synAckTx.afterState
     p2.synAckTx.afterEnds
-  obtain ⟨server, predicted, state, una, max, recv, idle⟩ :=
-    bare_ip_loopback_tcp_predict_final_ack p2 fields storage early keepAlive host client rows
+  obtain ⟨server, predicted, state, una, max, recv, idle, quiet⟩ :=
+    bare_ip_loopback_tcp_predict_final_ack_quiet p2 fields storage early keepAlive host client rows
       bytes ackWire wire ackEq
   let written : AppVecTcpHost := { host with rows := loopbackTwoTcpRows server client }
   obtain ⟨host', filed⟩ := TcpLayerFlow.afterPredicted_ok vecTcpStorageLaws.rows count written
     loopbackFinalAckNet clientPort serverPort 0#usize (.Row 0#usize)
   have result := TcpLayerFlow.afterPredicted_flows filed
-  refine ⟨host', server, ?_, result, state, una, max, recv, idle⟩
+  refine ⟨host', server, ?_, result, state, una, max, recv, idle, quiet⟩
   have hSize : Slice.len bytes = 20#usize :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val, wire.size]; rfl)
   have long : (20#usize : Usize) ≤ 20#usize := le_refl _
@@ -158,7 +159,7 @@ private theorem ack_take_core
 /-- The native TCP receive call consumes the exact ACK queued by the actual
 third poll, at that poll's reached TCP host and device MTU. The result writes
 only the server row, with the usual native flow-table filing and cookie scratch. -/
-theorem bare_ip_loopback_tcp_take_final_ack
+theorem bare_ip_loopback_tcp_take_final_ack_quiet
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) (p3 : BareIpLoopbackPoll3AckOutcome p2)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
@@ -177,7 +178,7 @@ theorem bare_ip_loopback_tcp_take_final_ack
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
   let oldHost := p3.ss3.tcp.host
   let client := p3.ackTx.clientQuiet
   have oldRows : oldHost.rows = loopbackTwoTcpRows p2.synAckTx.serverAfter client := by
@@ -224,21 +225,21 @@ theorem bare_ip_loopback_tcp_take_final_ack
   change ∃ host server, Tcp.take_with_mtu vecTcpMemory oldHost loopbackFinalAckNet bytes .Taken false
       0#u64 oldHost.device_mtu = ok (.Row 0#usize, host) ∧ _
   by_cases cookie : oldHost.cookie_sent_at = none
-  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport⟩ :=
+  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet⟩ :=
       ack_take_core p2 fields storage early keepAlive oldHost client oldRows oldClock distinct bytes
         p3.ackTx.srvAck32 wire ackEq
-    refine ⟨host, server, ?_, ?_, established, una, max, recv, noReport⟩
+    refine ⟨host, server, ?_, ?_, established, una, max, recv, noReport, quiet⟩
     · rw [TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ long wire.byteFlags noSyn cookie,
         TcpLayerTakeWithCe.take_with_ce_eq]
       exact run
     · have hScratch := congrArg (fun tcp : AppVecTcpHost => tcp.cookie_ack_mtu) shape
       nth_rw 1 [shape]
       rw [show host.cookie_ack_mtu = oldHost.cookie_ack_mtu from hScratch]
-  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport⟩ :=
+  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet⟩ :=
       ack_take_core p2 fields storage early keepAlive scratch client oldRows oldClock distinct bytes
         p3.ackTx.srvAck32 wire ackEq
     let cleared : AppVecTcpHost := { host with cookie_ack_mtu := 0#u32 }
-    refine ⟨cleared, server, ?_, ?_, established, una, max, recv, noReport⟩
+    refine ⟨cleared, server, ?_, ?_, established, una, max, recv, noReport, quiet⟩
     · rw [mtu, TcpEffect.Tcp.take_with_mtu_eq, TcpEffect.Tcp.take_cookie_ack_eq]
       have ackFlag : arrive.ACK &&& (arrive.ACK ||| arrive.RST) = arrive.ACK := by
         unfold arrive.ACK arrive.RST
@@ -255,6 +256,34 @@ theorem bare_ip_loopback_tcp_take_final_ack
     · dsimp only [cleared]
       rw [shape]
 
+/-- The native TCP receive call consumes the exact ACK queued by the actual
+third poll, at that poll's reached TCP host and device MTU. The result writes
+only the server row, with the usual native flow-table filing and cookie scratch. -/
+theorem bare_ip_loopback_tcp_take_final_ack
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) (p3 : BareIpLoopbackPoll3AckOutcome p2)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
+    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
+    (bytes : Slice U8) (payload : bytes.val = p3.ackFrame.val.drop 20) :
+    ∃ (host : AppVecTcpHost) (server : LoopbackTcpRow),
+      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host loopbackFinalAckNet bytes .Taken false
+        0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, host) ∧
+      host = { p3.ss3.tcp.host with
+        rows := loopbackTwoTcpRows server p3.ackTx.clientQuiet
+        flows := host.flows
+        cookie_ack_mtu := host.cookie_ack_mtu } ∧
+      server.incarnation.state = .Established ∧
+      server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
+      server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
+      server.incarnation.recv.next = p2.cliNext64 ∧
+      server.reports.pending = false := by
+  obtain ⟨host, server, run, shape, state, una, max, recv, noReport, _⟩ :=
+    bare_ip_loopback_tcp_take_final_ack_quiet p2 p3 fields storage early keepAlive bytes payload
+  exact ⟨host, server, run, shape, state, una, max, recv, noReport⟩
+
+#print axioms bare_ip_loopback_tcp_take_final_ack_quiet
 #print axioms bare_ip_loopback_tcp_take_final_ack
 
 end StackGlue.Poll

@@ -131,6 +131,7 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   sendFin : row.incarnation.send.fin = .None
   sendWindow : row.incarnation.send.window = 8192#u64
   urgentActive : row.incarnation.send_cold.urgent_active = false
+  recovery : row.incarnation.congestion.recovery = .None
   sendBufLen : row.send_buffer.len = 0#usize
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : row.recv_buffer.len = 0#usize
@@ -616,13 +617,14 @@ theorem bare_ip_loopback_tcp_syn_rx_with_storage
   have hStEcn : started.incarnation.ecn = conn.EcnState.OFF := by
     change ({ conn.EcnState.OFF with enabled := opened.listenRow.settings.offer_ecn } : conn.EcnState) = _
     rw [hListenFields.1]; unfold conn.Settings.DEFAULT conn.EcnState.OFF; rfl
+  have hRecovery : serverSynRcvd.incarnation.congestion.recovery = .None := by
+    change (TcpEffect.agreeCongestion irsR cgAgree 1460#u64).recovery = .None
+    unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
+    change (if match opened.listenRow.incarnation.state, cg0.recovery with
+        | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).recovery = .None
+    rw [opened.serverState]; exact hCgAgreeRec
   have hColdZero : (refrFinal.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
-    refine loopback_refresh_cold_mask_cold_tx_zero preSynRcvd refrFinal hRefrFinal ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-    · change (TcpEffect.agreeCongestion irsR cgAgree 1460#u64).recovery = .None
-      unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
-      change (if match opened.listenRow.incarnation.state, cg0.recovery with
-          | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).recovery = .None
-      rw [opened.serverState]; exact hCgAgreeRec
+    refine loopback_refresh_cold_mask_cold_tx_zero preSynRcvd refrFinal hRefrFinal hRecovery ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · change started.settings.tos = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
     · change started.settings.hop_limit = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
     · change started.settings.algorithm = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
@@ -670,6 +672,7 @@ theorem bare_ip_loopback_tcp_syn_rx_with_storage
       sendFin := rfl
       sendWindow := hWin8192
       urgentActive := by change conn.SendCold.EMPTY.urgent_active = false; unfold conn.SendCold.EMPTY; rfl
+      recovery := hRecovery
       sendBufLen := rfl
       recvBufStorage := hListenFields.2.1
       recvBufLen := rfl
