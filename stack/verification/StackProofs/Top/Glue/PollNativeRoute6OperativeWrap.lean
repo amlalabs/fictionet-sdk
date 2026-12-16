@@ -515,7 +515,7 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
     rw [atSt.hostConfig_eq, hDstBytes]
     exact hRemote
   have hFound := hHand.2.1.2.2.2.2 hRemCfg
-  have hDefEq := ((hPaths'.2.2.1 _ (List.mem_of_find?_eq_some hFound)).1 rfl).2
+  have hDefEq := (hPaths'.entries6 _ (List.mem_of_find?_eq_some hFound) rfl).2
   exact hBytesDiff (hFrameHop.symm.trans hDefEq)
 
 /-! ### Operative IPv6 `headerRefusal` under `IpNativeStaticRoutes6Clean` -/

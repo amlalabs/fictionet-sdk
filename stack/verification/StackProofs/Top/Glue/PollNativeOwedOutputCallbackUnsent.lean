@@ -110,7 +110,9 @@ theorem ipNativeUnifiedAt_owed_unsent
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
     routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
-    runs := hRuns, inv := hInvUni'
+    runs := hRuns
+    inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 nextSh.groups4 nextSh.groups6 s' next.q
+              rw [hShape]; exact hInvUni'
     noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by
       rw [hRedirEq]; exact hns e (hRoutes' ▸ hm) hv4)
     clean6 := related.clean6.of_same_routes hRoutes'

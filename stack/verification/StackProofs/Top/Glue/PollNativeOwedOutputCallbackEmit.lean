@@ -158,7 +158,9 @@ theorem ipNativeUnifiedAt_owed_emit
       addrs4Eq := by show afterSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
       routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
-      runs := hRuns, inv := hInvUni'
+      runs := hRuns
+      inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
+                rw [hShape]; exact hInvUni'
       noStale4 := related.noStale4.imp id (fun hns e hm hv4 => hns e (hRoutesSh' ▸ hm) hv4)
       clean6 := related.clean6.of_same_routes hRoutesSh'
       lt1280NoV6 := related.lt1280NoV6

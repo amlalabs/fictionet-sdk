@@ -54,7 +54,7 @@ private theorem transport_wrap_v4_suffix
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
+    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
@@ -172,7 +172,7 @@ private theorem transport_wrap_v6_suffix
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
+    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by

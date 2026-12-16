@@ -221,7 +221,7 @@ theorem ipNativeV4RefusalOperativeReady_noRoute_of_clean
           split_ifs at hRedir with hSet
           injection hRedir with hProd
           have hRg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) hProd
-          exact hRg ▸ (atSt.inv.redirGateway hSet).2
+          exact hRg ▸ atSt.inv.redirGateway hSet
         obtain ⟨sg, _, hNone⟩ := hConf
         unfold hop4WithStatic at hNone
         by_cases hDir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src32.val) (natBytes 4 dst32.val) = true

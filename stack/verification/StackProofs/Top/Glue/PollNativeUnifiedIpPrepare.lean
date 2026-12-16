@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
 import StackProofs.Top.Glue.PollEntryIpNativePrepare
 
@@ -40,8 +41,8 @@ theorem ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
   have mtu : c.mtu.val ≤ 1280 := by
     have eq : s.host.config = c := related.inv.shadowRouted.cfgEq
     rwa [eq] at small
-  have fits := fitsCurrentLink6 (q := { withShadowQSix state.q s.host.six e6 with paths := { state.q.paths with routes := [] } })
-    (k := Whole.key6 frame.bytes) rfl related.inv.shadowRouted.toEvolvedCleared.paths
+  have fits := related.inv.shadowRouted.paths.fitsCurrentLink6 (q := withShadowQSix state.q s.host.six e6)
+    (k := Whole.key6 frame.bytes) rfl
     (le_min bound (bound.trans mtu)) related.inv.shadowRouted.pmax.mtu6_floor related.inv.shadowRouted.pmax.mtu6_le
   rw [related.hostConfig_eq]
   exact Nat.le_min.mp fits
@@ -248,11 +249,13 @@ theorem ipNativeUnifiedAt_prepare_spec
       have hrunInit_nil : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
       exact ⟨[], st2, {
-        cfgBase := by rw [sp.meta_eq.1]; exact atSt.cfgBase
+        cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
         routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
-        runs := hrun_nil, inv := sp.inv3, v6_entries := sp.inv6_2
+        runs := hrun_nil
+        inv := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv3
+        v6_entries := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
         noStale4 := by
           rw [sp.redir_eq]
           exact hns.imp id (fun clean entry member => clean entry (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
@@ -312,18 +315,25 @@ theorem ipNativeUnifiedAt_prepare_spec
         rw [hqFinEq]
         exact sp.meta_eq.2.2.2.2.2
       exact ⟨es, st_fin, {
-        cfgBase := by rw [show st_fin.gateway4 = st2.gateway4 from rfl, sp.meta_eq.1]; exact atSt.cfgBase
+        cfgBase := by
+          show c = { st2.settings c₀ with gateway4 := st2.gateway4, gateway6 := c.gateway6 }
+          rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
         routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
-        runs := hrun_fin, inv := hInvFin
+        runs := hrun_fin
+        inv := by
+          show IpNativeUnifiedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin
+          rw [sp.same.groups4, sp.same.groups6]; exact hInvFin
         noStale4 := by
           rw [sp.redir_eq]
           exact hns.imp id (fun clean entry member => clean entry (by rw [← routesFin]; exact member))
         lt1280NoV6 := fun hLow => by rw [sp.six_eq]; exact atSt.lt1280NoV6 hLow
         clean6 := atSt.clean6.of_subset_routes (fun entry member =>
           Or.inl (by rw [← routesFin]; exact member))
-        v6_entries := by dsimp only [st_fin]; rw [hqFinEq]; exact sp.inv6_2
+        v6_entries := by
+          show ReasmV6Inv (hostOf c e4 e6 st2.groups4 st2.groups6) q_fin.reasm
+          rw [sp.same.groups4, sp.same.groups6, hqFinEq]; exact sp.inv6_2
         kept := kept_append_silent_routed hrunInit_fin atSt.kept
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
@@ -356,8 +366,8 @@ theorem ipNativeUnifiedAt_prepare_spec
         have hmtu' : 1280 < c'.mtu.val := by
           have hCfg : s3.host.config = c' := related'.inv.shadowRouted.cfgEq
           rwa [hCfg] at hgt1280
-        have hfits := fitsCurrentLink6 (q := { withShadowQSix state'.q s3.host.six e6' with paths := { state'.q.paths with routes := [] } })
-          (k := Whole.key6 frame.bytes) rfl related'.inv.shadowRouted.toEvolvedCleared.paths
+        have hfits := related'.inv.shadowRouted.paths.fitsCurrentLink6 (q := withShadowQSix state'.q s3.host.six e6')
+          (k := Whole.key6 frame.bytes) rfl
           (show frame.bytes.length ≤ min c'.mtu.val 1280 by rw [hbytesEq]; omega)
           related'.inv.shadowRouted.pmax.mtu6_floor related'.inv.shadowRouted.pmax.mtu6_le
         rw [related'.hostConfig_eq]; exact Nat.le_min.mp hfits
@@ -382,7 +392,9 @@ theorem ipNativeUnifiedAt_prepare_spec
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       rw [hAtFin.hostConfig_eq] at hlt0
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
-      dsimp only at hnd; rw [hclk] at hlt0; omega
+      have same : timeout (hostOf c e4 e6 st_fin.groups4 st_fin.groups6) k0 =
+          timeout (hostOf c e4 e6 st.groups4 st.groups6) k0 := by cases k0 <;> rfl
+      dsimp only at hnd; rw [hclk, same] at hlt0; omega
     · obtain ⟨w0, hwk⟩ := ipNativeRoutedInv_wake_native hAtFin.inv.shadowRouted
       have hw0_ok : m.LayerInst.wake s3 = ok w0 :=
         sixLim_transport_read (f := fun ip => m.LayerInst.wake ip)

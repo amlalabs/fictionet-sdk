@@ -64,8 +64,7 @@ theorem IpNativeUnifiedAt.hostConfig_eq
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-  have hSh := @hostsOfConfig_now c₀ c st.gateway4 e4 e6 st.groups4 st.groups6 six₀
-    (withShadowSix s e6).host.six (withShadowQSix st.q s.host.six e6).six
+  have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
     atSt.cfgBase atSt.inv.shadowRouted.six
   have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := atSt.inv.six.held
   have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by

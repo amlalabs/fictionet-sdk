@@ -205,7 +205,7 @@ theorem ipNativeUnifiedRel_prepared_emit
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
         unified_forall₂_snoc related.kept.down hdown
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' after.q :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, hAt, ?_⟩
@@ -218,7 +218,9 @@ theorem ipNativeUnifiedRel_prepared_emit
       addrs4Eq := by show afterSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
       routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
-      runs := hRuns, inv := hInvUni'
+      runs := hRuns
+      inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
+                rw [hShape]; exact hInvUni'
       noStale4 := related.noStale4.imp id (fun hns e hm hv4 => hns e (hRoutesSh' ▸ hm) hv4)
       clean6 := related.clean6.of_same_routes hRoutesSh'
       lt1280NoV6 := related.lt1280NoV6
@@ -291,7 +293,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
         ipEvolvedDown, ev, List.flatMap_append] using unified_forall₂_snoc related.kept.down hreq
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' next.q :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := nextSh.q) hSix' hLim' hSixStep (hShEq'.symm ▸ invSh')
   have hNowEq : s'.host.now = s.host.now := (congrArg (·.host.now) hShEq').trans hNow'
   have hRedirEq : redirOf s'.host = redirOf s.host := by
@@ -315,7 +317,9 @@ theorem ipNativeUnifiedRel_prepared_unsent
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
     routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
-    runs := hRuns, inv := hInvUni'
+    runs := hRuns
+    inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 nextSh.groups4 nextSh.groups6 s' next.q
+              rw [hShape]; exact hInvUni'
     noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by
       rw [hRedirEq]; exact hns e (hRoutes' ▸ hm) hv4)
     clean6 := related.clean6.of_same_routes hRoutes'

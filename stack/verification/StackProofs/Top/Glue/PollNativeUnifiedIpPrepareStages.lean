@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
 
@@ -32,14 +33,15 @@ structure UnifiedPrepareStagesPost
     ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
     st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
+  same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
-  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 g4 g6
-  inv3 : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s3 st2.q
-  inv6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st2.q.reasm
+  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6
+  inv3 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
+  inv6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st2.q.reasm
   redir_eq : redirOf s3.host = redirOf s.host
   now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
   moves_now : E ≠ [] → s3.host.now = callNow now
-  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 st.groups4 st.groups6) kr.1
   o_nil_if_owed_nil : st2.q.owed = [] → o = none
   owed_of_left : LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []
   some_of_owed : s.deferred_at = core.num.U64.MAX → s.retry = none → st2.q.owed ≠ [] → o.isSome
@@ -121,6 +123,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     sil_E := sp.sil_E
     meta_eq := ⟨sp.meta_eq.1, sp.meta_eq.2.1, sp.meta_eq.2.2.1, sp.meta_eq.2.2.2.1, rfl,
       sp.meta_eq.2.2.2.2.2⟩
+    same := by obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedRuns_same suffixReal; exact ⟨a, b, c, d, e, f⟩
     aged_nil := sp.aged_nil
     hostConfig2 := hHost
     inv3 := inv

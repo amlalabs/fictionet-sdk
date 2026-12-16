@@ -195,7 +195,7 @@ theorem IpNativeUnifiedAt.header_never_v6
   let sh := { st with q := withShadowQSix st.q s.host.six e6 }
   have host : sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 sh.q.six).now sh.q.six = _
+    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 sh.q.six).now sh.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have shadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Never why) := by
