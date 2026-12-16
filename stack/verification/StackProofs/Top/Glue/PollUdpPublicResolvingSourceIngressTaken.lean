@@ -23,7 +23,7 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev rowsTk (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- The table after the datagram left. Every send queue and an owed refusal stay. -/
-private theorem PublicSourceState.datagram_taken {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsTk mem))
+theorem PublicSourceState.datagram_taken {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsTk mem))
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s s' : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
