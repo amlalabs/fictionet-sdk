@@ -59,11 +59,11 @@ private theorem expire_route6Part {s s' : StackDriven.IpState R MB} {now : U64}
           cases Library.ok_inj ended
           split at reported
           · cases version : slot.key.version with
-            | V4 => 
+            | V4 =>
               rw [version] at reported
               have same := v4_timed_out_keeps_route6 reported
               exact same
-            | V6 => 
+            | V6 =>
               rw [version] at reported
               have same := v6_timed_out_keeps_route6 reported
               exact same

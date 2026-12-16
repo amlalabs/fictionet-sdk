@@ -24,7 +24,7 @@ private theorem if_eq_ok_cases {α : Type _} {c : Prop} [Decidable c] {t e : Res
   · left; simp only [hc, ↓reduceIte] at h; exact h
   · right; simp only [hc, ↓reduceIte] at h; exact h
 
-private theorem v4_echo_keeps_route6 
+private theorem v4_echo_keeps_route6
     {h h' : StackIpHost R MB} {hdr : fictionet_proto_ip.ipv4.Header}
     {req : fictionet_proto_ip.icmp.Echo} {p : Slice U8}
     (he : fictionet_layer_ip.v4.echo (ipMem R MB) h hdr req p = ok h') : route6Part h' = route6Part h := by
@@ -35,7 +35,7 @@ private theorem v4_echo_keeps_route6
     frame_steps closing (IpLayerTop.v4_send_owed _ _ _ _ _)
   exact owed_only_keeps_route6 hEq he
 
-private theorem v4_handle_redirect_keeps_route6 
+private theorem v4_handle_redirect_keeps_route6
     {h h' : StackIpHost R MB} {sender : U32} {msg : Slice U8}
     (hr : fictionet_layer_ip.v4.handle_redirect (ipMem R MB) h sender msg = ok h') : route6Part h' = route6Part h := by
   have hEq : fictionet_layer_ip.v4.handle_redirect (ipMem R MB) h sender msg =
@@ -47,7 +47,7 @@ private theorem v4_handle_redirect_keeps_route6
   have same := congrArg route6Part hEq
   exact same
 
-private theorem v6_echo_keeps_route6 
+private theorem v6_echo_keeps_route6
     {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}
     {at_ : Usize} {req : fictionet_proto_ip.icmp.Echo} {p : Slice U8}
     (he : fictionet_layer_ip.v6.echo (ipMem R MB) h pkt at_ req p = ok h') : route6Part h' = route6Part h := by
@@ -58,7 +58,7 @@ private theorem v6_echo_keeps_route6
     frame_steps closing (IpLayerTop.v6_send_owed _ _ _ _ _ _)
   exact owed_only_keeps_route6 hEq he
 
-private theorem v6_echo_whole_keeps_route6 
+private theorem v6_echo_whole_keeps_route6
     {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}
     {at_ : Usize} {p : Slice U8}
     (he : fictionet_layer_ip.v6.echo_whole (ipMem R MB) h pkt at_ p = ok h') : route6Part h' = route6Part h := by
@@ -75,7 +75,7 @@ private theorem v6_echo_whole_keeps_route6
       | false => exact v6_echo_keeps_route6 he
     | _ => cases Library.ok_inj he; rfl
 
-private theorem v6_parameter_keeps_route6 
+private theorem v6_parameter_keeps_route6
     {h h' : StackIpHost R MB} {now : U64}
     {cast : fictionet_interface_packets.LinkCast} {p : Slice U8}
     {prob : fictionet_layer_ip.v6.Problem}
@@ -87,7 +87,7 @@ private theorem v6_parameter_keeps_route6
     frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
   exact owed_only_keeps_route6 hEq hp
 
-private theorem ip_expire_key_route6Kept 
+private theorem ip_expire_key_route6Kept
     {ip ip' : StackEffect.StackIp R MB} {key : fictionet_layer_ip.reasm.Key} {now : U64}
     (he : fictionet_layer_ip.Ip.expire_key (ipMem R MB) ip key now = ok ip')
     (hcur : Route6Kept kept ip.host) :
@@ -113,7 +113,7 @@ private theorem ip_expire_key_route6Kept
       · cases Library.ok_inj hh1; exact hcur
   · cases Library.ok_inj he; exact hcur
 
-private theorem v4_reassembled_keeps_route6 
+private theorem v4_reassembled_keeps_route6
     {ip ip' : StackEffect.StackIp R MB} {now : U64} {at_ : Usize} {a}
     (hr : fictionet_layer_ip.v4.reassembled (ipMem R MB) ip now at_ = ok (a, ip')) :
     route6Part ip'.host = route6Part ip.host := by
@@ -159,7 +159,7 @@ private theorem v4_reassembled_keeps_route6
             · cases Library.ok_inj hh1; rfl
         · cases Library.ok_inj hh1; rfl
 
-private theorem v6_reassembled_keeps_route6 
+private theorem v6_reassembled_keeps_route6
     {ip ip' : StackEffect.StackIp R MB} {now : U64} {at_ : Usize} {a}
     (hr : fictionet_layer_ip.v6.reassembled (ipMem R MB) ip now at_ = ok (a, ip')) :
     route6Part ip'.host = route6Part ip.host := by
@@ -199,7 +199,7 @@ private theorem v6_reassembled_keeps_route6
         | none => cases Library.ok_inj hh1; rfl
         | some _ => exact v6_parameter_keeps_route6 hh1
 
-private theorem v4_icmp_route6Kept 
+private theorem v4_icmp_route6Kept
     {h h' : StackIpHost R MB} {now : U64}
     {arr : fictionet_layer_ip.v4.Arrived} {d : Slice U8} {a}
     (hi : fictionet_layer_ip.v4.icmp (ipMem R MB) h now arr d = ok (a, h'))
@@ -289,7 +289,7 @@ private theorem v4_icmp_route6Kept
           · obtain ⟨o1, -, hi⟩ := Library.bind_ok_inv hi
             cases o1 <;> (cases (Library.ok_pair_inj hi).2; exact h2le)
 
-private theorem v6_icmp_keeps_route6 
+private theorem v6_icmp_keeps_route6
     {h h' : StackIpHost R MB} {now : U64} {frags : Bool} {d : Slice U8} {a}
     (hi : fictionet_layer_ip.v6.icmp (ipMem R MB) h now frags d = ok (a, h')) :
     route6Part h' = route6Part h := by
@@ -334,7 +334,7 @@ private theorem v6_icmp_keeps_route6
             obtain ⟨o1, -, hi⟩ := Library.bind_ok_inv hi
             cases o1 <;> (cases (Library.ok_pair_inj hi).2; rfl)
 
-private theorem v4_fragment_route6Kept 
+private theorem v4_fragment_route6Kept
     {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {link : fictionet_interface_packets.LinkCast} {p : Slice U8} {a}
     (hf : fictionet_layer_ip.v4.fragment (ipMem R MB) ip now link p = ok (a, ip'))
@@ -406,7 +406,7 @@ private theorem v4_fragment_route6Kept
                     · exact .of_same (v4_reassembled_keeps_route6 hf) h1le
                     · cases (Library.ok_pair_inj hf).2; exact h1le
 
-private theorem v6_gather_route6Kept 
+private theorem v6_gather_route6Kept
     {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {cast : fictionet_interface_packets.LinkCast} {p : Slice U8}
     {pkt : fictionet_proto_ip.ipv6.Packet} {at_f : Usize} {a}
@@ -478,7 +478,7 @@ private theorem v6_gather_route6Kept
                       · exact .of_same (v6_reassembled_keeps_route6 hg) h1le
                       · cases (Library.ok_pair_inj hg).2; exact h1le
 
-theorem ip_arrive_route6Kept 
+theorem ip_arrive_route6Kept
     {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
     (ha : (StackDriven.Prepare.ipTakes R MB).arrive ip now below = ok (a, ip'))

@@ -258,7 +258,7 @@ theorem ip_release_route6Kept
           exact .of_same (owed_only_keeps_route6 (IpLayerTop.v6_refused_owed (ipMem R MB) h2 now1 slot.cast unit which) hh1) h2le
   · cases Library.ok_inj hh1; exact hcur
 
-theorem v4_timed_out_keeps_route6 
+theorem v4_timed_out_keeps_route6
     {h h' : StackIpHost R MB} {rsm} {at_ : Usize} {now : U64}
     (ht : fictionet_layer_ip.v4.timed_out (ipMem R MB) h rsm at_ now = ok h') : route6Part h' = route6Part h := by
   have hEq : fictionet_layer_ip.v4.timed_out (ipMem R MB) h rsm at_ now =
@@ -268,7 +268,7 @@ theorem v4_timed_out_keeps_route6
     frame_steps closing (IpLayerTop.v4_send_owed _ _ _ _ _)
   exact owed_only_keeps_route6 hEq ht
 
-theorem v6_timed_out_keeps_route6 
+theorem v6_timed_out_keeps_route6
     {h h' : StackIpHost R MB} {rsm} {at_ : Usize} {now : U64}
     (ht : fictionet_layer_ip.v6.timed_out (ipMem R MB) h rsm at_ now = ok h') : route6Part h' = route6Part h := by
   have hEq : fictionet_layer_ip.v6.timed_out (ipMem R MB) h rsm at_ now =
