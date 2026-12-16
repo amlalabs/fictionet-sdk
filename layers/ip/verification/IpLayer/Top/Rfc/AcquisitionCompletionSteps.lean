@@ -51,7 +51,7 @@ theorem forgetIpUnitEvent_append_lift (history : List IpEvWithCompletion) (step 
       List.append_cancel_left ih
     simp only [List.map_cons, List.filterMap_cons, forget_liftIpEvent, mapped]
 
-private theorem forgetIpUnitEvent_downs (history : List IpEvWithCompletion) :
+theorem forgetIpUnitEvent_downs (history : List IpEvWithCompletion) :
     downs (history.filterMap forgetIpUnitEvent) = downs history := by
   have projection (event : IpEvWithCompletion) :
       (forgetIpUnitEvent event).bind Ev.asDown = event.asDown := by
